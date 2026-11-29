@@ -71,7 +71,9 @@ async function runRecoveryScopeChecks() {
     const notices=new Element("section");document.documentElement.append(notices);
     window.mountSubscriptionNotices({container:notices,api,ui,actor:()=>owner});
     pending.shift()({current_page:1,last_page:1,data:[{number:"INV-1",attention:"payment_due",stage:1,currency:"AED",total_minor:100,minor_units:2,created_at:"2026-02-30T08:00:00Z"}]});
-    await Promise.resolve();await Promise.resolve();
+    // The production module runs in a different VM realm. Its promise
+    // adoption may take more than two microtasks in real Node.
+    await new Promise(resolve => setImmediate(resolve));
     assert.ok(find(notices,"Event time unavailable"));
     document.hidden=true;for(const fn of listeners.get("visibilitychange"))fn();
     assert.equal(find(notices,"INV-1"),undefined);
