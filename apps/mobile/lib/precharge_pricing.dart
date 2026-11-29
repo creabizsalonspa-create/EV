@@ -7,7 +7,7 @@ import 'money_input.dart';
 bool validQuoteExpiry(dynamic raw) {
   if (raw is! String) return false;
   final match=RegExp(r'^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})\.(\d{6})Z$').firstMatch(raw);
-  if (match == null) return false;
+  if (match == null || match.end != raw.length) return false;
   final fields=[
     for(var index=1;index<=6;index++) int.parse(match.group(index)!),
   ];
@@ -28,13 +28,13 @@ bool freshPrechargeEstimate(Map<String,dynamic> value, {DateTime? now}) =>
 String? _receiptInstant(dynamic value) {
   if (value is! String) return null;
   final match=RegExp(r'^(\d{4}-\d{2}-\d{2})(?: (\d{2}:\d{2}:\d{2})(?:\.(\d{1,6}))?|T(\d{2}:\d{2}:\d{2})(?:\.(\d{1,6}))?Z)$').firstMatch(value);
-  if (match == null) return null;
+  if (match == null || match.end != value.length) return null;
   final normalized='${match.group(1)}T${match.group(2) ?? match.group(4)}.${(match.group(3) ?? match.group(5) ?? '').padRight(6,'0')}Z';
   return validQuoteExpiry(normalized) ? normalized : null;
 }
 
 bool confirmedPrechargeReceipt(dynamic receipt, Map<String,dynamic> estimate) {
-  if(receipt is! Map || receipt['id'] is! int || receipt['id']<1) return false;
+  if(receipt is! Map || receipt['id'] is! int || receipt['id']<1 || receipt['id']>9007199254740991) return false;
   final accepted = _receiptInstant(receipt['accepted_at']);
   final until = _receiptInstant(receipt['valid_until']);
   return accepted != null && until != null &&
@@ -42,13 +42,13 @@ bool confirmedPrechargeReceipt(dynamic receipt, Map<String,dynamic> estimate) {
 }
 
 bool validPrechargeEstimate(dynamic value) {
-  if (value is! Map || value['version'] != 1 || value['evidence'] != 'SIMULATED' || value['currency'] is! String || !RegExp(r'^[A-Z]{3}$').hasMatch(value['currency'] as String) || value['minor_units'] is! int || value['minor_units'] < 0 || value['minor_units'] > 3 || value['energy_wh'] is! int || value['energy_wh'] < 1 || value['energy_wh'] > 1000000 || value['tax_bps'] is! int || value['tax_bps'] < 0 || value['tax_bps'] > 10000 || value['external_fees_included'] != false || value['automatic_stop'] != false || value['final_total_depends_on_meter'] != true || value['session_fee_minor'] != '0' || value['idle_fee_minor'] != '0') return false;
+  if (value is! Map || value['version'] != 1 || value['evidence'] != 'SIMULATED' || value['currency'] is! String || (value['currency'] as String).length != 3 || !RegExp(r'^[A-Z]{3}$').hasMatch(value['currency'] as String) || value['minor_units'] is! int || value['minor_units'] < 0 || value['minor_units'] > 3 || value['energy_wh'] is! int || value['energy_wh'] < 1 || value['energy_wh'] > 1000000 || value['tax_bps'] is! int || value['tax_bps'] < 0 || value['tax_bps'] > 10000 || value['external_fees_included'] != false || value['automatic_stop'] != false || value['final_total_depends_on_meter'] != true || value['session_fee_minor'] != '0' || value['idle_fee_minor'] != '0') return false;
   final tariff = value['tariff_version_id'];
   if (value['version'] is! int || !value.containsKey('tariff_version_id') ||
       (tariff != null && (tariff is! int || tariff < 1 || tariff > 9007199254740991))) return false;
   BigInt? amount(String name) {
     final text = value[name];
-    return text is String && RegExp(r'^(0|[1-9][0-9]{0,15})$').hasMatch(text) ? BigInt.tryParse(text) : null;
+    return text is String && RegExp(r'^(0|[1-9][0-9]{0,15})$').firstMatch(text)?.end == text.length ? BigInt.tryParse(text) : null;
   }
   final rate = amount('rate_minor_per_kwh'), subtotal = amount('subtotal_minor'), tax = amount('tax_minor'), total = amount('total_minor');
   final expiry = value['expires_at'];
@@ -163,7 +163,7 @@ class _PrechargePricingDialogState extends State<PrechargePricingDialog> with Wi
         throw const ApiException(503,'Invalid estimate');
       if (!freshPrechargeEstimate(Map<String,dynamic>.from(reply['estimate'] as Map), now: widget.clock?.call()))
         throw const ApiException(409,'Price confirmation expired; request a fresh quote');
-      setState(() { estimate = Map<String,dynamic>.from(reply['estimate'] as Map); token = reply['quote_token'] as String; });
+      setState(() { estimate = Map<String,dynamic>.unmodifiable(reply['estimate'] as Map); token = reply['quote_token'] as String; });
     } catch (e) { if (mounted && epoch == generation && current()) setState(() => error = e); }
     finally { if (mounted && epoch == generation) setState(() => busy = false); }
   }
@@ -212,14 +212,16 @@ class _PrechargePricingDialogState extends State<PrechargePricingDialog> with Wi
           keyboardType:TextInputType.number,maxLength:7,
           decoration:InputDecoration(labelText:tr('Estimated energy (Wh)','الطاقة المتوقعة (Wh)')),
           onChanged:(_) { if (!active || busy) return; generation++; setState(() { token = null; estimate = null; error = null; }); }),
-        if (busy) const LinearProgressIndicator(),
-        if (error != null) Text(s.t(errorKey(error!))),
+        if (busy) LinearProgressIndicator(semanticsLabel:s.t('loading')),
+        if (error != null) Semantics(liveRegion:true,child:Text(s.t(errorKey(error!)))),
         if (recorded) Text(tr('A session is already recorded. Refresh session history; do not submit another start.','تم تسجيل جلسة بالفعل. حدّث سجل الجلسات ولا ترسل طلب بدء آخر.')),
         if (estimate != null && authorized) Text(prechargeText(estimate!,s.arabic)),
       ])),
       actions:[
         TextButton(onPressed:() => Navigator.of(context).pop(false),child:Text(s.t('cancel'))),
-        TextButton(onPressed:!authorized || busy ? null : load,
+        TextButton(onPressed:!authorized || busy ? null : () {
+          if (active && top && rendered == generation) load();
+        },
           child:Text(tr('Get estimate','عرض التقدير'))),
         FilledButton(onPressed:!authorized || busy || token == null ||
             estimate == null ? null : () {
