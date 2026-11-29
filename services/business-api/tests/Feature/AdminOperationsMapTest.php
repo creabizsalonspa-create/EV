@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\AdminOperationsMapController;
+use App\Models\OcpiProvider;
+use App\Models\OcpiRecord;
 use App\Models\Station;
 use App\Models\User;
 use App\Models\VendorOps\VendorCompany;
@@ -10,6 +12,7 @@ use App\Models\VendorOps\VendorSite;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
@@ -85,6 +88,46 @@ class AdminOperationsMapTest extends TestCase
         VendorSite::create(['company_id' => $company->id, 'station_id' => $station->id, 'name' => 'Corrupt association', 'country' => 'AE', 'timezone' => 'Asia/Dubai', 'address' => 'PRIVATE address', 'latitude' => 25, 'longitude' => 55]);
         $this->actingAs(User::factory()->create(['role' => 'admin']))->getJson('/api/admin/operations/map')->assertOk()->assertJsonPath('data.0.company', null)->assertJsonPath('data.0.charger_count', 0);
         $this->getJson('/api/admin/operations/map?company_id='.$company->id)->assertOk()->assertJsonPath('total', 0);
+    }
+
+    public function test_partner_layer_has_separate_counts_and_excludes_invalid_or_revoked_source_records(): void
+    {
+        Http::fake();
+        $this->station();
+        $owner = User::factory()->create(['role' => 'vendor', 'account_status' => 'active']);
+        $provider = OcpiProvider::create(['owner_id' => $owner->id, 'name' => 'Synthetic partner',
+            'connection_key' => 'admin-map-fixture', 'authorized' => true, 'version' => '2.2.1']);
+        for ($n = 0; $n < 29; $n++) {
+            OcpiRecord::create(['ocpi_provider_id' => $provider->id, 'module' => 'locations',
+                'country_code' => 'NL', 'party_id' => 'ABC', 'external_id' => 'L'.$n,
+                'payload' => ['private' => 'NEVER DISCLOSE RAW SOURCE'], 'content_hash' => str_repeat('a', 64),
+                'normalized' => ['name' => 'Literal_% report '.$n, 'country' => 'ARE',
+                    'latitude' => '1', 'longitude' => $n === 27 ? 'bad' : ($n % 2 ? '-179' : '179'),
+                    'publish' => $n !== 28, 'private' => 'NEVER DISCLOSE NORMALIZED SECRET'],
+                'source_updated_at' => now()->subMinute(), 'received_at' => now()]);
+        }
+        $url = '/api/admin/operations/map';
+        $this->actingAs(User::factory()->create(['role' => 'vendor']))->getJson($url.'?source_scope=partner')->assertForbidden();
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->getJson($url)->assertOk()->assertJsonPath('total', 1);
+        $partner = $url.'?source_scope=partner&country=ARE&q=Literal_%25&south=0&north=2&west=170&east=-170';
+        $response = $this->getJson($partner)->assertOk()->assertHeader('Cache-Control', 'no-store, private')
+            ->assertJsonPath('scope', 'authorized_published_partner_reports')->assertJsonPath('total', 27)
+            ->assertJsonCount(25, 'data')->assertJsonPath('data.0.evidence', 'PARTNER_REPORTED_UNVERIFIED')
+            ->assertJsonPath('data.0.remote_control', false)->assertJsonPath('data.0.billing_eligible', false)
+            ->assertJsonMissingPath('data.0.company')->assertDontSee('NEVER DISCLOSE');
+        $this->assertSame('ARE', $response->json('data.0.country'));
+        $this->getJson($partner.'&page=2')->assertOk()->assertJsonCount(2, 'data');
+        foreach (['country=AE', 'company_id=1', 'recent_source_status=Available'] as $invalid) {
+            $this->getJson($url.'?source_scope=partner&'.$invalid)->assertUnprocessable();
+        }
+        $provider->update(['authorized' => false]);
+        $this->getJson($partner)->assertOk()->assertJsonPath('total', 0);
+        $provider->update(['authorized' => true]);
+        $owner->update(['account_status' => 'suspended']);
+        $this->getJson($partner)->assertOk()->assertJsonPath('total', 0);
+        $this->assertDatabaseHas('audit_events', ['action' => 'admin.private_list.operations_map_viewed', 'subject' => 'partner:country:ARE']);
+        Http::assertNothingSent();
     }
 
     public function test_stale_admin_snapshot_is_rejected_before_any_private_inventory_read(): void

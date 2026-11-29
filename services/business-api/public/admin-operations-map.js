@@ -32,7 +32,7 @@ window.EvAdminOperationsMap = (() => {
     function clear() { epoch++; erase(); stopMap(); api = null; root.replaceChildren(); }
     function collect() {
         const query = {};
-        for (const [key, input] of Object.entries(fields)) if (input.value.trim()) query[key] = input.value.trim();
+        for (const [key, input] of Object.entries(fields)) if (!input.disabled && input.value.trim()) query[key] = input.value.trim();
         if (viewport.checked && map) {
             const b = map.getBounds(), width = b.getEast() - b.getWest();
             const normalize = value => ((value + 180) % 360 + 360) % 360 - 180;
@@ -42,9 +42,14 @@ window.EvAdminOperationsMap = (() => {
         return query;
     }
     const safeInt = value => Number.isSafeInteger(value) && value >= 0;
-    function safe(data) {
-        if (data?.scope !== 'platform_inventory_all_companies' || data.charging_authority_granted !== false || data.payment_authority_granted !== false ||
+    function safe(data, partner) {
+        if (data?.scope !== (partner ? 'authorized_published_partner_reports' : 'platform_inventory_all_companies') || data.charging_authority_granted !== false || data.payment_authority_granted !== false ||
             !Array.isArray(data.data) || data.data.length > 25 || !safeInt(data.current_page) || !safeInt(data.last_page) || !safeInt(data.total) || typeof data.as_of !== 'string') return false;
+        if (partner) return data.data.every(row => safeInt(row.id) && row.id > 0 && safeInt(row.provider_id) && row.provider_id > 0 &&
+            typeof row.name === 'string' && typeof row.provider_label === 'string' &&
+            Number.isFinite(row.latitude) && Math.abs(row.latitude) <= 90 && Number.isFinite(row.longitude) && Math.abs(row.longitude) <= 180 &&
+            row.evidence === 'PARTNER_REPORTED_UNVERIFIED' && row.availability === 'unknown' && row.physical_availability_verified === false &&
+            row.remote_control === false && row.reservable === false && row.billing_eligible === false);
         return data.data.every(row => safeInt(row.id) && row.id > 0 && typeof row.name === 'string' && typeof row.source === 'string' &&
             Number.isFinite(row.latitude) && Math.abs(row.latitude) <= 90 && Number.isFinite(row.longitude) && Math.abs(row.longitude) <= 180 &&
             safeInt(row.charger_count) && safeInt(row.mapped_connector_count) && row.availability === 'unknown' && row.physical_availability_verified === false && row.remote_control === false &&
@@ -59,12 +64,28 @@ window.EvAdminOperationsMap = (() => {
         try {
             const data = await api('admin/operations/map?' + new URLSearchParams({...filters, page: String(page)}), 'GET', undefined, controller.signal);
             if (ownEpoch !== epoch || ownSequence !== sequence || controller.signal.aborted || document.hidden) return;
-            if (!safe(data)) throw Error('Unexpected map contract');
+            const partner = filters.source_scope === 'partner';
+            if (!safe(data, partner)) throw Error('Unexpected map contract');
             applied = filters; currentPage = data.current_page;
             say(`Loaded ${data.data.length} of ${data.total} locations · page ${currentPage}/${data.last_page} · as of ${data.as_of}`,
                 `تم تحميل ${data.data.length} من ${data.total} موقع · الصفحة ${currentPage}/${data.last_page} · وقت القراءة ${data.as_of}`);
             for (const row of data.data) {
                 const card = document.createElement('article'); card.dataset.stationId = String(row.id);
+                if (partner) {
+                    delete card.dataset.stationId; card.dataset.partnerRecordId = String(row.id);
+                    card.append(plain('h4', row.name + ' · #' + row.id),
+                        plain('p', row.provider_label), plain('p', row.country ?? '—'),
+                        node('p', 'Partner-reported, unverified location. Physical availability unknown; no charging, booking or billing authority.',
+                            'موقع أبلغ عنه الشريك وغير متحقق منه. التوفر الفعلي غير معروف؛ لا صلاحية للشحن أو الحجز أو الفوترة.'),
+                        plain('p', row.source_updated_at ?? '—'), plain('p', row.received_at ?? '—'));
+                    output.append(card);
+                    if (map && Math.abs(row.latitude) <= 85.05112878) {
+                        const popup = document.createElement('div');
+                        popup.append(plain('strong', row.name), node('p', 'Unverified partner report', 'تقرير شريك غير متحقق منه'));
+                        window.L.marker([row.latitude, row.longitude]).bindPopup(popup).addTo(markers).on('click', () => card.scrollIntoView({block:'nearest'}));
+                    }
+                    continue;
+                }
                 card.append(plain('h4', row.name + ' · #' + row.id), plain('p', `${row.country} · ${row.timezone} · ${row.latitude}, ${row.longitude}`),
                     plain('p', row.source), node('p', `Chargers: ${row.charger_count} · mapped connectors: ${row.mapped_connector_count}`,
                         `الشواحن: ${row.charger_count} · الموصلات المرتبطة: ${row.mapped_connector_count}`));
@@ -90,9 +111,15 @@ window.EvAdminOperationsMap = (() => {
     }
     function setActor(actor, request) {
         clear(); if (actor?.role !== 'admin') return; api = request;
-        root.append(node('p', 'All-company platform inventory, 25 locations per page. Report filters describe recent simulator evidence as of the search, never physical availability. Coordinates beyond the map projection remain in the list.',
+        root.append(node('p', 'Separate all-company platform inventory and authorized partner reports, 25 locations per page per source. Report filters describe recent simulator evidence as of the search, never physical availability. Coordinates beyond the map projection remain in the list.',
             'مخزون المنصة لجميع الشركات، 25 موقعاً في الصفحة. تصف مرشحات التقارير أدلة المحاكي الحديثة عند البحث وليس التوفر الفعلي. تبقى الإحداثيات خارج إسقاط الخريطة في القائمة.'));
         const form = document.createElement('form'); fields = {};
+        const scopeLabel = document.createElement('label'), scope = document.createElement('select');
+        scope.name = 'source_scope';
+        scope.append(Object.assign(node('option', 'Platform inventory', 'مخزون المنصة'), {value:'platform'}),
+            Object.assign(node('option', 'Authorized published partner reports', 'تقارير الشركاء المنشورة والمصرح بها'), {value:'partner'}));
+        scopeLabel.append(node('span', 'Inventory source (separate counts)', 'مصدر المخزون (أعداد منفصلة)'), scope);
+        form.append(scopeLabel); fields.source_scope = scope;
         for (const [key, en, ar] of [['q','Station name','اسم المحطة'], ['country','Country code','رمز الدولة'], ['company_id','Company ID','معرف الشركة']]) {
             const label = document.createElement('label'), input = document.createElement('input'); input.name = key; input.maxLength = key === 'q' ? 80 : key === 'country' ? 2 : 16;
             label.append(node('span', en, ar), input); form.append(label); fields[key] = input;
@@ -102,6 +129,17 @@ window.EvAdminOperationsMap = (() => {
         const states = {Available:'متاح', Occupied:'مشغول', Preparing:'قيد التجهيز', Charging:'قيد الشحن', SuspendedEV:'متوقف من المركبة', SuspendedEVSE:'متوقف من الشاحن', Finishing:'قيد الإنهاء', Reserved:'محجوز', Unavailable:'غير متاح', Faulted:'عطل'};
         for (const [value, ar] of Object.entries(states)) select.append(Object.assign(node('option', value, ar), {value}));
         statusLabel.append(node('span', 'Recent simulator report (5 minutes)', 'تقرير المحاكي الحديث (5 دقائق)'), select); fields.recent_source_status = select; form.append(statusLabel);
+        const scopeEpoch = epoch;
+        scope.onchange = () => {
+            if (scopeEpoch !== epoch || !api) return;
+            erase(); applied = {}; currentPage = 1;
+            const partner = scope.value === 'partner';
+            fields.country.value = ''; fields.country.maxLength = partner ? 3 : 2;
+            fields.company_id.value = ''; fields.company_id.disabled = partner;
+            select.value = ''; select.disabled = partner;
+            say(partner ? 'Search partner reports using a three-letter location country code. No provider calls.' : 'Search platform inventory using a two-letter country code.',
+                partner ? 'ابحث في تقارير الشركاء برمز بلد الموقع من ثلاثة أحرف. لا اتصال بالمزود.' : 'ابحث في مخزون المنصة برمز بلد من حرفين.');
+        };
         viewport = document.createElement('input'); viewport.type = 'checkbox'; viewport.disabled = true;
         const viewportLabel = document.createElement('label'); viewportLabel.append(viewport, node('span', 'Search only the current map area', 'البحث في منطقة الخريطة الحالية فقط')); form.append(viewportLabel);
         const submit = node('button', 'Search / refresh inventory', 'بحث / تحديث المخزون'); submit.type = 'submit'; form.append(submit);
