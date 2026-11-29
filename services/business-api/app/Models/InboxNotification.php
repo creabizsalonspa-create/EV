@@ -169,7 +169,15 @@ class InboxNotification extends Model
                             ->where('alert_admin.role', 'admin')
                             ->where('alert_admin.account_status', 'active')
                             ->whereRaw('CAST(alert_admin.auth_epoch AS TEXT) = '.$field('consent_epoch'))
-                            ->whereRaw($field('source')." = 'local_operational_observation'");
+                            ->whereRaw($field('source')." = 'local_operational_observation'")
+                            ->whereExists(function ($receipt) use ($field): void {
+                                $receipt->selectRaw('1')->from('operational_incident_alert_receipts as alert_receipt')
+                                    ->whereColumn('alert_receipt.user_id', 'alert_admin.id')
+                                    ->whereColumn('alert_receipt.notification_id', 'inbox_notifications.id')
+                                    ->whereRaw('alert_receipt.condition_key = '.$field('condition_key'))
+                                    ->whereRaw('CAST(alert_receipt.transition_revision AS TEXT) = '.$field('transition_revision'))
+                                    ->whereRaw('CAST(alert_receipt.consent_epoch AS TEXT) = '.$field('consent_epoch'));
+                            });
                     });
             })
             ->where(function (Builder $visible) use ($adminSimulatorKinds): void {
