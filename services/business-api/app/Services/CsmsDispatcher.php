@@ -19,6 +19,7 @@ use App\Services\Charging\CommandTransportReceipt;
 use App\Services\Charging\OcppTransactionId;
 use App\Services\Charging\OperatingCalendar;
 use App\Services\Charging\OperationsCredentials;
+use App\Services\Charging\RemoteCommandWire;
 use App\Services\Charging\StationGate;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -161,7 +162,7 @@ class CsmsDispatcher
             abort_unless($c->station_id === $stationId && $c->actor_id === $actorId, 409, 'Command station changed.');
             // Never overwrite a retained authority/lineage fence with a
             // transient station-source failure that could later be cleared.
-            if ($c->status === 'pending' && in_array($c->failure_code, ['pre_dispatch_authority_changed', 'pre_dispatch_source_lineage_changed'], true)) {
+            if ($c->status === 'pending' && in_array($c->failure_code, ['pre_dispatch_authority_changed', 'pre_dispatch_source_lineage_changed', 'pre_dispatch_invalid_wire_intent'], true)) {
                 return null;
             }
             // An accepted simulator command is never transportable after
@@ -176,6 +177,12 @@ class CsmsDispatcher
                 return null;
             }
             if ($c->status === 'pending') {
+                if (! in_array($c->action, ['start', 'stop'], true)) {
+                    $c->failure_code = 'pre_dispatch_invalid_wire_intent';
+                    $c->save();
+
+                    return null;
+                }
                 // Repointed canonical inventory or source identity must not
                 // redirect an existing pending command to a different owner
                 // or device. Keep the outbox pending, provably unsent.
@@ -263,18 +270,19 @@ class CsmsDispatcher
             if (! $b || ! preg_match('/^ev-test-[a-zA-Z0-9-]{1,80}$/', $b->identifier)) {
                 throw new \RuntimeException('Invalid simulator binding');
             }
+            $wire = RemoteCommandWire::build($b->protocol, $command->action, $command->id,
+                $command->payload, $sourceConnector, $sourceEvse);
+            if ($wire === null) {
+                ChargerCommand::whereKey($command->id)->where('status', 'dispatching')->update([
+                    'status' => 'pending', 'failure_code' => 'pre_dispatch_invalid_wire_intent',
+                ]);
+
+                return $command->fresh();
+            }
+            $action = $wire['action'];
+            $payload = $wire['payload'];
             $base = config('csms.base_url');
             $credential = app(OperationsCredentials::class)->tokenForDispatch($base);
-            if ($b->protocol === '1.6') {
-                $action = $command->action === 'start' ? 'remoteStartTransaction' : 'remoteStopTransaction';
-                if ($command->action === 'stop' && ! OcppTransactionId::valid16($command->payload['transaction_id'] ?? null)) {
-                    throw new \RuntimeException('OCPP 1.6 transaction id must be numeric');
-                }
-                $payload = $command->action === 'start' ? ['idTag' => $command->payload['id_token'] ?? 'EV-SIMULATOR', 'connectorId' => $sourceConnector] : ['transactionId' => (int) $command->payload['transaction_id']];
-            } else {
-                $action = $command->action === 'start' ? 'requestStartTransaction' : 'requestStopTransaction';
-                $payload = $command->action === 'start' ? ['idToken' => ['idToken' => $command->payload['id_token'] ?? 'EV-SIMULATOR', 'type' => 'Central'], 'remoteStartId' => $command->id, 'evseId' => $sourceEvse] : ['transactionId' => $command->payload['transaction_id']];
-            }
             // Source lineage can be repointed after the claim transaction
             // but before the slow, authenticated token fetch completes.
             // This second check prevents a proved-unsent remote command
