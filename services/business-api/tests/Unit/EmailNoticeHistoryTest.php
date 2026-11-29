@@ -18,6 +18,9 @@ class EmailNoticeHistoryTest extends TestCase
             ['state' => 'handed_off', 'claimed_at' => '2026-11-28 05:00:01+01:00', 'completed_at' => '2026-11-28 04:00:02Z'],
             ['state' => 'cancelled', 'failure_code' => 'user_opted_out', 'completed_at' => '2026-11-28 04:00:02'],
             ['state' => 'outcome_unknown', 'failure_code' => 'interrupted_handoff_unknown', 'completed_at' => '2026-11-28 04:20:02'],
+            ['state' => 'outcome_unknown', 'failure_code' => 'interrupted_handoff_unknown', 'claimed_at' => '2026-11-28 05:00:02+01:00', 'completed_at' => '2026-11-28 04:15:02Z'],
+            ['state' => 'outcome_unknown', 'failure_code' => 'transport_outcome_unknown', 'claimed_at' => '2026-11-28 04:00:01', 'completed_at' => '2026-11-28 04:00:02'],
+            ['state' => 'cancelled', 'failure_code' => 'consent_or_visibility_changed', 'claimed_at' => '2026-11-28 04:00:01', 'completed_at' => '2026-11-28 04:00:02'],
         ] as $changes) {
             $input = array_replace($row, $changes);
             $this->assertSame($input, EmailNoticeHistory::project((object) $input));
@@ -31,6 +34,12 @@ class EmailNoticeHistoryTest extends TestCase
             ['state' => 'claimed', 'claimed_at' => '2026-11-28 04:00:01+01:00'],
             ['state' => 'handed_off', 'claimed_at' => '2026-11-28 04:00:03', 'completed_at' => '2026-11-28 04:00:02'],
             ['state' => 'cancelled', 'failure_code' => 'user_opted_out', 'completed_at' => '2026-11-28 03:59:59'],
+            ['state' => 'cancelled', 'failure_code' => 'user_opted_out', 'claimed_at' => '2026-11-28 04:00:01', 'completed_at' => '2026-11-28 04:00:02'],
+            ['state' => 'outcome_unknown', 'failure_code' => 'transport_outcome_unknown', 'completed_at' => '2026-11-28 04:00:02'],
+            ['state' => 'outcome_unknown', 'failure_code' => 'interrupted_handoff_unknown', 'claimed_at' => '2026-11-28 04:00:01', 'completed_at' => '2026-11-28 04:15:00'],
+            ['state' => 'outcome_unknown', 'failure_code' => 'interrupted_handoff_unknown', 'completed_at' => '2026-11-28 04:14:59'],
+            ['created_at' => '2026-11-28 04:00:00+14:01'],
+            ['created_at' => '2026-11-28 04:00:00-1430'],
         ] as $changes) {
             $projected = EmailNoticeHistory::project((object) array_replace($row, $changes));
             $this->assertSame('review_required', $projected['state']);
