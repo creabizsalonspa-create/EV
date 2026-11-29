@@ -35,12 +35,14 @@ class _TariffWorkspaceViewState extends State<TariffWorkspaceView> with WidgetsB
   late String key;
   late bool Function() accountFence;
   StreamSubscription<int>? subscription;
+  final scheduleInvalidations = StreamController<int>.broadcast();
   bool foreground = true;
   bool get active => mounted && foreground && accountFence();
   bool current(int epoch, EvApi source) =>
       active && epoch == generation && identical(source, widget.api);
   void redact() {
     generation++;
+    scheduleInvalidations.add(generation);
     data = null;
     pricingContext = effectiveTariff = null;
     tariffAsOf = null;
@@ -85,7 +87,10 @@ class _TariffWorkspaceViewState extends State<TariffWorkspaceView> with WidgetsB
       if (active) load();
     } else if (!accountFence()) {
       redact();
-    } else if (oldWidget.station?['id'] != widget.station?['id'] || oldWidget.admin != widget.admin) {
+    } else if (oldWidget.station?['id'] != widget.station?['id'] ||
+        oldWidget.station?['currency'] != widget.station?['currency'] ||
+        oldWidget.station?['minor_units'] != widget.station?['minor_units'] ||
+        oldWidget.admin != widget.admin) {
       redact();
       if (active) load();
     }
@@ -112,6 +117,8 @@ class _TariffWorkspaceViewState extends State<TariffWorkspaceView> with WidgetsB
     generation++;
     WidgetsBinding.instance.removeObserver(this);
     unawaited(subscription?.cancel());
+    scheduleInvalidations.add(generation);
+    unawaited(scheduleInvalidations.close());
     price.dispose();
     tax.dispose();
     super.dispose();
@@ -120,6 +127,7 @@ class _TariffWorkspaceViewState extends State<TariffWorkspaceView> with WidgetsB
   Future<void> load({int page = 1, bool afterPublish = false}) async {
     if (!active || (busy && !afterPublish)) return;
     final epoch = ++generation, source = widget.api;
+    scheduleInvalidations.add(epoch);
     target = page;
     setState(() {
       busy = true;
@@ -311,13 +319,18 @@ class _TariffWorkspaceViewState extends State<TariffWorkspaceView> with WidgetsB
                     onPressed: busy ? null : guard(() {
                       final source = widget.api, pricing = pricingContext!;
                       final parentFence = accountFence, expired = widget.onExpired;
+                      final parentEpoch = generation;
                       final stationId = station['id'] as int, currency = pricing['currency'] as String;
-                      bool origin() => mounted && widget.admin && identical(widget.api, source) &&
-                          widget.station?['id'] == stationId && parentFence();
+                      bool origin() => mounted && foreground && widget.admin && scheduleAvailable &&
+                          generation == parentEpoch && identical(widget.api, source) &&
+                          widget.station?['id'] == stationId && parentFence() &&
+                          pricingContext?['currency'] == currency &&
+                          pricingContext?['minor_units'] == digits;
                       Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) =>
                         ScheduledTariffView(api: source, onExpired: expired,
                           stationId: stationId, currency: currency,
-                          precision: digits, originalSession: origin)));
+                          precision: digits, originalSession: origin,
+                          originInvalidations: scheduleInvalidations.stream)));
                     }),
                     child: Text(s.arabic ? 'مراجعة التسعير المجدول' : 'Review scheduled pricing'),
                   ),
@@ -515,8 +528,10 @@ class ScheduledTariffView extends StatefulWidget {
   final int stationId, precision;
   final String currency;
   final bool Function()? originalSession;
+  final Stream<int>? originInvalidations;
   const ScheduledTariffView({super.key, required this.api, required this.onExpired,
-    required this.stationId, required this.currency, required this.precision, this.originalSession});
+    required this.stationId, required this.currency, required this.precision,
+    this.originalSession, this.originInvalidations});
   @override
   State<ScheduledTariffView> createState() => _ScheduledTariffViewState();
 }
@@ -526,7 +541,7 @@ class _ScheduledTariffViewState extends State<ScheduledTariffView> with WidgetsB
   late final bool Function() fence;
   late final EvApi boundApi;
   bool retired = false;
-  StreamSubscription<int>? session;
+  StreamSubscription<int>? session, originEvents;
   ScheduledTariffReview? review;
   bool foreground = true, busy = false, uncertain = false;
   String? notice;
@@ -551,6 +566,9 @@ class _ScheduledTariffViewState extends State<ScheduledTariffView> with WidgetsB
     session = widget.api.sessionEvents.listen((_) {
       if (mounted && !fence()) setState(clear);
     });
+    originEvents = widget.originInvalidations?.listen((_) {
+      if (mounted && !fence()) setState(() { retired = true; clear(); });
+    });
     if (active) load();
   }
   @override
@@ -558,7 +576,8 @@ class _ScheduledTariffViewState extends State<ScheduledTariffView> with WidgetsB
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.api, widget.api) || oldWidget.stationId != widget.stationId ||
         oldWidget.currency != widget.currency || oldWidget.precision != widget.precision ||
-        !identical(oldWidget.originalSession, widget.originalSession)) {
+        !identical(oldWidget.originalSession, widget.originalSession) ||
+        !identical(oldWidget.originInvalidations, widget.originInvalidations)) {
       retired = true;
       clear();
     }
@@ -573,6 +592,7 @@ class _ScheduledTariffViewState extends State<ScheduledTariffView> with WidgetsB
     generation++;
     WidgetsBinding.instance.removeObserver(this);
     unawaited(session?.cancel());
+    unawaited(originEvents?.cancel());
     for (final controller in [at, price, tax, commission]) { controller.dispose(); }
     super.dispose();
   }

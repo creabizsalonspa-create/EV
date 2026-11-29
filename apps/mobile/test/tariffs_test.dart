@@ -134,19 +134,24 @@ void main() {
     final activation = find.byKey(const Key('schedule-activation'));
     final price = find.byKey(const Key('schedule-price'));
     final submit = find.byKey(const Key('submit-scheduled-tariff'));
-    await tester.scrollUntilVisible(activation, 150);
+    await tester.scrollUntilVisible(activation, 150,
+      scrollable: find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first);
     await tester.enterText(activation, '2026-11-29T03:00:00Z');
-    await tester.scrollUntilVisible(submit, 150);
+    await tester.scrollUntilVisible(submit, 150,
+      scrollable: find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first);
     await tester.tap(submit); await tester.pumpAndSettle();
     expect(api.posts.single['expected_active_tariff_id'], 1);
     expect(api.posts.single['expected_pending_tariff_id'], isNull);
     expect(api.posts.single['idempotency_key'], matches(RegExp(r'^[a-f0-9-]{36}$')));
-    await tester.scrollUntilVisible(activation, -150);
+    await tester.scrollUntilVisible(activation, -150,
+      scrollable: find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first);
     expect(tester.widget<TextField>(activation).readOnly, true);
-    await tester.scrollUntilVisible(price, 100);
+    await tester.scrollUntilVisible(price, 100,
+      scrollable: find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first);
     await tester.enterText(price, '2.50');
     api.lose = true;
-    await tester.scrollUntilVisible(submit, 150);
+    await tester.scrollUntilVisible(submit, 150,
+      scrollable: find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first);
     await tester.tap(submit); await tester.pumpAndSettle();
     expect(api.posts.last['expected_pending_tariff_id'], 2);
     expect(api.posts.last['effective_at'], '2026-11-29T03:00:00Z');
@@ -177,6 +182,33 @@ void main() {
     expect(entry, findsNothing);
     expect(api.publications, isEmpty);
   });
+  testWidgets('parent invalidation redacts a mounted schedule and blocks retained submit', (tester) async {
+    final api = ScheduleApi();
+    final invalidations = StreamController<int>.broadcast();
+    addTearDown(api.close);
+    addTearDown(invalidations.close);
+    bool authorized = true;
+    await tester.pumpWidget(MaterialApp(home: ScheduledTariffView(
+      api: api, onExpired: () {}, stationId: 8, currency: 'AED', precision: 2,
+      originalSession: () => authorized, originInvalidations: invalidations.stream)));
+    await tester.pumpAndSettle();
+    final submit = find.byKey(const Key('submit-scheduled-tariff'));
+    final activation = find.byKey(const Key('schedule-activation'));
+    final scroll = find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first;
+    await tester.scrollUntilVisible(activation, 150, scrollable: scroll);
+    await tester.enterText(activation, '2026-11-29T03:00:00Z');
+    await tester.scrollUntilVisible(submit, 150, scrollable: scroll);
+    final callback = tester.widget<FilledButton>(submit).onPressed!;
+    authorized = false;
+    invalidations.add(1);
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
+    authorized = true;
+    callback();
+    await tester.pumpAndSettle();
+    expect(submit, findsNothing);
+    expect(api.posts, isEmpty);
+  });
   testWidgets('changed schedule origin retires the previously authorized editor', (tester) async {
     final api = ScheduleApi();
     addTearDown(api.close);
@@ -187,7 +219,8 @@ void main() {
     await tester.pumpWidget(screen(first));
     await tester.pumpAndSettle();
     final submit = find.byKey(const Key('submit-scheduled-tariff'));
-    await tester.scrollUntilVisible(submit, 150);
+    await tester.scrollUntilVisible(submit, 150,
+      scrollable: find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first);
     final callback = tester.widget<FilledButton>(submit).onPressed!;
     await tester.pumpWidget(screen(replacement));
     await tester.pumpAndSettle();
