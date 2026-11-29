@@ -26,7 +26,7 @@ MANIFEST = """E: application
     A: android:value(0x01010024)="" (Raw: "")
 """
 EXPECTED = "com.creabiz.hasone.customer.dev"
-DEBUG_CONFIG_REF = "  A: android:networkSecurityConfig(0x01010527)=@0x7f140002\\n"
+DEBUG_CONFIG_REF = "  A: android:networkSecurityConfig(0x01010527)=@0x7f140002\n"
 DEBUG_RESOURCES = (
     "spec resource 0x7f140002 "
     "com.creabiz.hasone.customer.dev:xml/ev_debug_network_security: flags=0x0"
