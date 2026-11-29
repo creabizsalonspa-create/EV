@@ -155,6 +155,46 @@ final class FederatedNearbyDiscoveryTest extends TestCase
         Http::assertSentCount(1);
     }
 
+    public function test_contract_expiry_during_licensed_fetch_redacts_published_and_saved_partner_evidence(): void
+    {
+        $actor = $this->fixture();
+        $provider = OcpiProvider::where('connection_key', 'federated-fixture-private')->firstOrFail();
+        $record = OcpiRecord::where('ocpi_provider_id', $provider->id)->firstOrFail();
+        config(['ocpi.contract_review_authorization_required' => true]);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $this->actingAs($admin)->postJson('/api/ocpi/providers/'.$provider->id.'/contract-review', [
+            'decision' => 'review', 'reference_id' => 'FEDERATED-REVIEW-001',
+            'evidence_sha256' => str_repeat('a', 64), 'valid_until' => now('UTC')->addYear()->toDateString(),
+            'expected_revision' => 0, 'idempotency_key' => 'federated-review-fixture-001',
+            'reason' => 'Synthetic internal review of published partner evidence.',
+        ])->assertCreated();
+        $this->actingAs($actor)->putJson('/api/roaming/favorites/'.$record->id)->assertOk();
+        $this->getJson('/api/discovery/search?saved_only=1')->assertOk()->assertJsonPath('total', 1);
+        Http::fake(['api.openchargemap.io/*' => function () use ($provider) {
+            DB::table('ocpi_partner_contract_reviews')->where('provider_id', $provider->id)
+                ->update(['valid_until' => now('UTC')->subDay()->toDateString()]);
+
+            return Http::response([], 200, ['Content-Type' => 'application/json']);
+        }]);
+        $this->postJson('/api/discovery/federated-nearby', $this->input())->assertOk()
+            ->assertJsonPath('published.total', 1)->assertJsonPath('published.data.0.kind', 'catalog')
+            ->assertJsonPath('licensed.state', 'observed')->assertJsonPath('licensed.sample.count', 0)
+            ->assertDontSee('Partner nearby fixture')->assertDontSee('federated-fixture-private');
+        $this->assertTrue($provider->fresh()->authorized);
+        $this->getJson('/api/discovery/search?saved_only=1')->assertOk()->assertJsonPath('total', 0);
+        $this->getJson('/api/roaming/locations')->assertOk()->assertJsonPath('total', 0);
+        $this->getJson('/api/roaming/favorites')->assertOk()->assertJsonPath('total', 1)
+            ->assertJsonPath('data.0.location_available', false)
+            ->assertJsonPath('data.0.location', null)->assertJsonPath('data.0.provider_label', null);
+        $this->putJson('/api/roaming/favorites/'.$record->id)->assertNotFound();
+        $this->assertDatabaseCount('partner_location_favorites', 1);
+        $this->deleteJson('/api/roaming/favorites/'.$record->id)->assertOk();
+        $this->assertDatabaseCount('partner_location_favorites', 0);
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_payments', 0);
+        Http::assertSentCount(1);
+    }
+
     public function test_license_revocation_during_source_fetch_does_not_release_reports(): void
     {
         $this->actingAs($this->fixture());
