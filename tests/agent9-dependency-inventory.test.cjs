@@ -107,6 +107,20 @@ test('changed checkout locks stay distinct from the recorded source commit',t=>{
  const result=run(root);assert.equal(result.status,0,result.stderr);data=JSON.parse(result.stdout);assert.equal(data.lockfiles_match_source_commit,false);assert.equal(data.tracked_checkout_dirty,true);assert.equal(data.lockfiles.length,1);assert.equal(data.components[0].version,'2.0.0');assert.equal(data.production_accepted,false);
  const rejected=run(root,'--require-source-match');assert.equal(rejected.status,2);assert.equal(rejected.stdout,'');assert.match(rejected.stderr,/clean Git checkout/);
 });
+test('hard-linked lock or release manifest is not independent source evidence',t=>{
+ const root=fixture(t),outside=fixture(t);
+ write(outside,'private.json',{lockfileVersion:3,packages:{'node_modules/demo':{version:'1.0.0'}}});
+ const lock=path.join(root,'package-lock.json');
+ fs.linkSync(path.join(outside,'private.json'),lock);
+ let result=run(root);
+ assert.equal(result.status,2);assert.equal(result.stdout,'');assert.doesNotMatch(result.stderr,/Traceback|private.json/);
+ fs.unlinkSync(lock);
+ write(root,'package-lock.json',{lockfileVersion:3,packages:{'node_modules/demo':{version:'1.0.0'}}});
+ write(outside,'private-manifest.json','DO-NOT-EMIT');
+ fs.linkSync(path.join(outside,'private-manifest.json'),path.join(root,'package.json'));
+ result=run(root);
+ assert.equal(result.status,2);assert.equal(result.stdout,'');assert.doesNotMatch(result.stderr,/Traceback|DO-NOT-EMIT/);
+});
 test('oversized source locks fail before parsing and never return a partial inventory',t=>{
  const root=fixture(t),file=path.join(root,'package-lock.json');fs.writeFileSync(file,'');fs.truncateSync(file,21*1024*1024);const result=run(root);assert.equal(result.status,2);assert.equal(result.stdout,'');assert.doesNotMatch(result.stderr,/Traceback/);
 });
