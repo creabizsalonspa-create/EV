@@ -86,6 +86,35 @@ Widget app(Widget child, {bool arabic = false}) => MaterialApp(
   home: Scaffold(body: child),
 );
 void main() {
+  for(final lost in [false,true]){
+    testWidgets('arrival dispatch remains locked after failed history recovery ($lost)',(tester) async {
+      final api=ArrivalApi();
+      if(lost)api.failure=const ApiException(0,'private diagnostic');
+      addTearDown(api.close);
+      var reads=0;
+      await tester.pumpWidget(app(ReservationArrivalButton(
+        api:api,reservationId:7,customerId:1,
+        onChanged:()async{reads++;throw const ApiException(503,'read unavailable');},
+        onExpired:(){},
+      )));
+      await tester.pumpAndSettle();
+      final check=find.widgetWithText(FilledButton,'Check in');
+      final stale=tester.widget<FilledButton>(check).onPressed!;
+      await tester.tap(check);await tester.pumpAndSettle();
+      await tester.tap(find.text('Confirm'));await tester.pumpAndSettle();
+      expect(api.writes,1);
+      expect(reads,lost?0:1);
+      expect(find.text(arrivalEn[lost?'unconfirmed':'recordedRefresh']!),findsOneWidget);
+      expect(tester.widget<FilledButton>(check).onPressed,isNull);
+      stale();await tester.pumpAndSettle();
+      await tester.tap(find.text('Refresh'));await tester.pumpAndSettle();
+      expect(reads,lost?1:2);
+      expect(api.writes,1);
+      expect(tester.widget<FilledButton>(check).onPressed,isNull);
+      expect(tester.takeException(),isNull);
+    });
+  }
+
   for(final ar in [false,true]){
     testWidgets('unconfirmed arrival requires a read instead of another write ($ar)',(tester) async {
       final api=ArrivalApi()..receiptOverride={
