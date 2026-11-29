@@ -93,6 +93,9 @@ test('private denial status alone cannot conceal leaked account or debug fields'
   for (const body of [
     '{"message":"Unauthenticated.","id":42}',
     '{"message":"PRIVATE-SOURCE-TOKEN"}',
+    '{"message":"PRIVATE-SOURCE-TOKEN","message":"Unauthenticated."}',
+    '{"message":"Unauthenticated.","\\u006dessage":"Unauthenticated."}',
+    '{"message":"Unauthenticated."}\u2028',
     '{"message":"Unauthenticated.","trace":[]}',
     '<html>private profile</html>',
   ]) {
@@ -144,5 +147,22 @@ test('catalog rejects an unsafe integer total and impossible row count', async (
   for (const body of ['{"data":[],"total":9007199254740992}','{"data":[{}],"total":0}']) {
     await liveServer(async config=>assert.equal((await run(config)).ok,false),
       {'/api/stations':{status:200,headers:{'content-type':'application/json'},body}});
+  }
+});
+
+test('private denial wire permits only ordinary JSON whitespace and literal generic messages', async () => {
+  await liveServer(async config => assert.equal((await run(config)).ok,true),
+    {'/api/me':{status:401,headers:{'content-type':'application/json'},body:' \r\n{ "message" : "Unauthenticated." }\t'}});
+});
+test('invalid UTF-8 and unsupported response content encoding fail closed', async () => {
+  for (const value of [
+    {status:200,headers:{'content-type':'text/html','x-content-type-options':'nosniff','content-security-policy':"default-src 'self'"},body:Buffer.from([0xc0,0xaf])},
+    {status:200,headers:{'content-type':'text/html','x-content-type-options':'nosniff','content-security-policy':"default-src 'self'",'content-encoding':'gzip'},body:'not a decoded document'},
+  ]) {
+    await liveServer(async config => {
+      const report=await run(config);
+      assert.equal(report.ok,false);
+      assert.ok(report.results.some(row=>row.path==='/'&&!row.ok));
+    }, {'/':value});
   }
 });
