@@ -352,7 +352,10 @@ class _AdminVehicleModelCatalogState extends State<AdminVehicleModelCatalogView>
   Future<void> load([int target=1]) async {
     if(!active||loading||saving||target<1)return;
     final ticket=++generation;
-    setState(() {loading=true;reviewed=false;rows=[];editing=null;error=success=null;});
+    setState(() {loading=true;reviewed=false;rows=[];editing=null;error=success=null;
+      for(final c in [make,model,variant,year,source]){c.clear();}
+      connector='CCS2';published=false;
+    });
     try {
       final raw=await widget.api.request('vehicle-models',query:{
         'page':target.toString(),'include_archived':'1',
