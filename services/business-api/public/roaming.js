@@ -1283,7 +1283,7 @@ window.createRoamingWorkspace = ({
     async function cpoCatalog(provider, host) {
         const viewer = actor(), epoch = generation, version = ++details;
         const current = () => epoch === generation && version === details && host.isConnected
-            && !document.hidden && actor()?.id === viewer?.id && actor()?.role === "admin";
+            && !document.hidden && !retired && actor()?.id === viewer?.id && actor()?.role === "admin";
         const t = (en, ar) => document.documentElement.lang === "ar" ? ar : en;
         const node = (tag, text) => {
             const element = document.createElement(tag);
@@ -1293,8 +1293,9 @@ window.createRoamingWorkspace = ({
         const root = node("section");
         root.dataset.cpoCatalog = "";
         host.replaceChildren(root);
+        contractReviewClear = () => { retired = true; if (epoch === generation && version === details) host.replaceChildren(); };
         const path = `ocpi/providers/${provider.id}/cpo-catalog`;
-        let page = 1, busy = false;
+        let page = 1, busy = false, uncertain = false, retired = false;
         const title = t("CPO catalog publications", "منشورات كتالوج مشغّل الشحن");
         const moduleName = module => ({
             locations: t("Location", "الموقع"), tariffs: t("Tariff", "التعرفة"),
@@ -1306,7 +1307,7 @@ window.createRoamingWorkspace = ({
             control.type = "button";
             parent.append(control);
             control.onclick = async () => {
-                if (busy || !current() || (confirmText && !confirm(confirmText))) return;
+                if (busy || !current() || !control.isConnected || (uncertain && confirmText) || (confirmText && !confirm(confirmText))) return;
                 busy = true;
                 control.disabled = true;
                 try { await work(); }
@@ -1314,7 +1315,9 @@ window.createRoamingWorkspace = ({
                     if (current()) {
                         const feedback = node("p", t("Outcome unavailable. Refresh and review the recorded publication before retrying.", "النتيجة غير متاحة. حدّث الصفحة وراجع المنشور المسجل قبل المحاولة مجددًا."));
                         feedback.setAttribute("role", "alert");
-                        root.append(feedback);
+                        uncertain = true;
+                        root.replaceChildren(node('h3', title), feedback);
+                        action(root, t('Refresh', 'تحديث'), load);
                     }
                 } finally {
                     busy = false;
@@ -1329,14 +1332,23 @@ window.createRoamingWorkspace = ({
         async function load() {
             const result = await api(`${path}?page=${page}`);
             if (!current()) return;
+            uncertain = false;
             root.replaceChildren(node("h3", title));
             action(root, t("Refresh", "تحديث"), load);
             if (!result.configured) {
                 root.append(node("p", t("No CPO catalog contract is configured for this provider.", "لم يُهيّأ عقد كتالوج لمشغّل الشحن لهذا الشريك.")));
                 return;
             }
+            const extended = Object.hasOwn(result, 'contract_review_required') || Object.hasOwn(result, 'contract_review_permits_new_publication');
+            if (extended && (typeof result.contract_review_required !== 'boolean' ||
+                typeof result.contract_review_permits_new_publication !== 'boolean' ||
+                (!result.contract_review_required && !result.contract_review_permits_new_publication))) {
+                throw Error('Invalid publication review evidence');
+            }
+            const newPublication = !extended || result.contract_review_permits_new_publication === true;
+            if (!newPublication) root.append(node('p', t('Current internal contract review required for new publication and delivery. Existing withdrawal and reconciliation remain available.', 'المراجعة الداخلية الحالية للعقد مطلوبة للنشر والإرسال الجديد. يبقى السحب والمطابقة متاحين.')));
             root.append(node("p", t("Publish approved tariffs before locations that refer to them. Published EVSE availability is unknown.", "انشر التعرفات المعتمدة قبل المواقع المرتبطة بها. حالة توفّر وحدات الشحن المنشورة غير معروفة.")));
-            for (const module of ["tariffs", "locations", "sessions", "cdrs"]) {
+            if (newPublication) for (const module of ["tariffs", "locations", "sessions", "cdrs"]) {
                 const label = node("label", moduleName(module));
                 const source = node("select");
                 for (const id of result.sources[module] ?? []) {
@@ -1357,7 +1369,7 @@ window.createRoamingWorkspace = ({
                 const state = row.withdrawn ? t("Withdrawn", "مسحوب") : t("Published", "منشور");
                 item.append(node("h4", scope), node("p", `${state} · ${row.published_at}`));
                 if (!row.authority_current) item.append(node("p", t("Earlier authorization. Review and publish under the current contract.", "تفويض سابق. راجع وانشر بموجب العقد الحالي.")));
-                if (!row.withdrawn || row.module === "locations") action(item, t("Publish current source", "نشر المصدر الحالي"),
+                if (newPublication && (!row.withdrawn || row.module === "locations")) action(item, t("Publish current source", "نشر المصدر الحالي"),
                     () => change(row.module, row.source_id, "publish", row.published_at),
                     t("Publish the current approved source?", "هل تريد نشر المصدر المعتمد الحالي؟"));
                 if (!row.withdrawn && ["locations", "tariffs"].includes(row.module)) action(item, t("Withdraw publication", "سحب المنشور"),
@@ -1370,7 +1382,7 @@ window.createRoamingWorkspace = ({
                     unknown: t("Delivery outcome unknown. Review partner evidence.", "نتيجة الإرسال غير معروفة. راجع أدلة الشريك."),
                 };
                 if (row.delivery) item.append(node("p", delivery[row.delivery] || t("Review delivery", "راجع الإرسال")));
-                if (result.sandbox_push && row.authority_current && !row.delivery) action(item, t("Send to sandbox receiver", "إرسال إلى المستلم التجريبي"), async () => {
+                if (result.sandbox_push && row.authority_current && !row.delivery && (newPublication || row.withdrawn === true)) action(item, t("Send to sandbox receiver", "إرسال إلى المستلم التجريبي"), async () => {
                     await api(`${path}/${row.module}/${row.source_id}/push`, "POST", {confirmed: true, published_at: row.published_at, operation_key: crypto.randomUUID()});
                     if (current()) await load();
                 }, t("Send this publication to the approved sandbox receiver?", "هل تريد إرسال المنشور إلى المستلم التجريبي المعتمد؟"));
