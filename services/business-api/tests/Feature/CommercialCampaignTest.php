@@ -146,10 +146,15 @@ class CommercialCampaignTest extends TestCase
             'parent_delivery_id' => $parent->id, 'kind' => 'click',
             'occurred_at' => now(), 'created_at' => now(),
         ]);
+        // A newer legitimate delivery hides the foreign click on page 1.
+        $this->delivery($two['id'], 'lineage-newest-valid')->assertOk();
         $before = DB::table('commercial_campaign_deliveries')->count();
         $base = '/campaign-test/commercial/campaigns/';
         $this->actingAs($second['admin'])->getJson($base.$two['id'])->assertConflict();
+        $this->getJson($base.$two['id'].'?per_page=1&page=1')->assertConflict();
+        $this->getJson($base.$two['id'].'?per_page=1&page=100')->assertConflict();
         $this->actingAs($second['vendor'])->getJson($base.$two['id'])->assertConflict();
+        $this->getJson($base.$two['id'].'?per_page=1&page=1')->assertConflict();
         $this->actingAs($first['vendor'])->getJson($base.$one['id'])->assertOk()
             ->assertJsonPath('deliveries.data.0.parent_delivery_id', null)
             ->assertJsonMissingPath('deliveries.data.0.fingerprint')
