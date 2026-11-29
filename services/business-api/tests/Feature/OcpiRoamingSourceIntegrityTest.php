@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\OcpiRecord;
+use App\Services\Ocpi\CdrSessionClaims;
 use App\Services\Ocpi\RecordNormalizer;
 use App\Services\Ocpi\RecordSynchronizer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -187,6 +188,62 @@ class OcpiRoamingSourceIntegrityTest extends TestCase
         $this->postJson($url.'/stop', ['request_key' => (string) \Illuminate\Support\Str::uuid()])->assertOk();
         $this->assertCount(3, $this->writes);
         $this->assertSame('S1', $this->writes[2]['body']['session_id']);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('charging_sessions', 0);
+    }
+
+    public function test_large_indexed_cdr_history_resolves_owned_lineage_without_hiding_corrupt_duplicate(): void
+    {
+        [, $driver, , $provider, $location] = $this->fixture();
+        [$id] = $this->start($driver, $location);
+        $order = DB::table('ocpi_roaming_orders')->find($id);
+        $session = $this->sourceSessionFixture($provider, $order, $this->writes[0]['body'], 'COMPLETED');
+        $sync = app(RecordSynchronizer::class);
+        $sync->ingest($provider, 'sessions', [$session]);
+        $cdr = ['country_code' => 'NL', 'party_id' => 'ABC', 'id' => 'C1', 'session_id' => 'S1',
+            'last_updated' => $session['last_updated'], 'start_date_time' => $session['start_date_time'],
+            'end_date_time' => $session['end_date_time'], 'currency' => 'EUR', 'total_energy' => '0.01',
+            'total_time' => '0.001', 'total_cost' => ['excl_vat' => '0.0025'],
+            'cdr_location' => ['id' => 'L1', 'evse_uid' => 'E1', 'connector_id' => '1'],
+            'cdr_token' => $session['cdr_token'], 'authorization_reference' => $order->authorization_reference];
+        $sync->ingest($provider, 'cdrs', [$cdr]);
+        $source = OcpiRecord::where('module', 'cdrs')->where('external_id', 'C1')->firstOrFail();
+        $archive = [];
+        for ($i = 0; $i < 1001; $i++) {
+            $archive[] = array_replace($cdr, ['id' => 'archive-'.$i, 'session_id' => 'other-'.$i]);
+        }
+        foreach (array_chunk($archive, 200) as $page) {
+            $sync->ingest($provider, 'cdrs', $page);
+        }
+        $url = '/api/roaming/sandbox-orders/'.$id.'/reconcile';
+        $this->postJson($url)->assertOk()->assertJsonPath('state', 'source_completed')
+            ->assertJsonPath('reconciliation_state', 'source_consistent');
+        $this->assertEquals($source->id, DB::table('ocpi_roaming_orders')->find($id)->source_cdr_record_id);
+        $legacy = OcpiRecord::where('external_id', 'archive-0')->firstOrFail();
+        DB::table('ocpi_records')->where('id', $legacy->id)->update(['cdr_session_claim_key' => null]);
+        $this->postJson($url)->assertOk()->assertJsonPath('reconciliation_state', 'requires_review');
+        app(CdrSessionClaims::class)->backfill($provider->id, $legacy->id - 1, 1);
+        $this->postJson($url)->assertOk()->assertJsonPath('reconciliation_state', 'source_consistent');
+
+        $sync->ingest($provider, 'cdrs', [array_replace($cdr, ['id' => 'duplicate'])]);
+        $duplicate = OcpiRecord::where('external_id', 'duplicate')->firstOrFail();
+        $original = $duplicate->getRawOriginal('normalized');
+        $key = $duplicate->cdr_session_claim_key;
+        DB::table('ocpi_records')->where('id', $duplicate->id)->update([
+            'cdr_session_claim_key' => CdrSessionClaims::metadata('other', $duplicate->content_hash)['cdr_session_claim_key'],
+        ]);
+        $this->postJson($url)->assertOk()->assertJsonPath('reconciliation_state', 'requires_review');
+        DB::table('ocpi_records')->where('id', $duplicate->id)->update([
+            'cdr_session_claim_key' => $key,
+            'normalized' => json_encode(array_replace($duplicate->normalized, ['session_id' => 'other']), JSON_THROW_ON_ERROR),
+        ]);
+        $this->postJson($url)->assertOk()->assertJsonPath('reconciliation_state', 'requires_review');
+        DB::table('ocpi_records')->where('id', $duplicate->id)->update(['normalized' => $original]);
+        $this->postJson($url)->assertOk()->assertJsonPath('reconciliation_state', 'requires_review');
+        $held = DB::table('ocpi_roaming_orders')->find($id);
+        $this->assertEquals($source->id, $held->source_cdr_record_id);
+        $this->assertSame($source->content_hash, $held->source_cdr_hash);
+        $this->assertCount(2, $this->writes);
         $this->assertDatabaseCount('finance_invoices', 0);
         $this->assertDatabaseCount('charging_sessions', 0);
     }

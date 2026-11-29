@@ -195,8 +195,8 @@ class RoamingReconciler
             if ($n['status'] === 'INVALID') {
                 $values['reconciliation_state'] = 'requires_review';
             }
-            $cdrs = OcpiRecord::where('ocpi_provider_id', $p->id)->where('module', 'cdrs')->where('country_code', $target['country_code'])->where('party_id', $target['party_id'])->where('id', '>', $row->source_record_floor)->orderByDesc('id')->limit(1001)->get();
-            $claims = $this->cdrClaims($cdrs, $row, $session, $uid, $issuer);
+            $cdrs = app(CdrSessionClaims::class)->roamingCandidates($session, (int) $row->source_record_floor);
+            $claims = $cdrs === null ? null : $this->cdrClaims($cdrs, $row, $session, $uid, $issuer);
             if ($claims === null) {
                 // Record only independently verified session facts; an incomplete
                 // CDR comparison grants neither financial lineage nor billing.

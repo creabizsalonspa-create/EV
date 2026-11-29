@@ -4,6 +4,7 @@ namespace App\Services\Ocpi;
 
 use App\Models\OcpiProvider;
 use App\Models\OcpiRecord;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -89,6 +90,42 @@ final class CdrSessionClaims
         }
 
         return $findings;
+    }
+
+    /**
+     * Caller holds the provider lock used by ingress and backfill.
+     * Complete index: inspect at most two independent identity candidates.
+     * Legacy history: preserve the bounded full-source comparison.
+     * Null means incomplete/ambiguous evidence, never permission to bill.
+     */
+    public function roamingCandidates(OcpiRecord $session, int $floor): ?Collection
+    {
+        $sessionId = $session->external_id;
+        $scope = OcpiRecord::query()->where('ocpi_provider_id', $session->ocpi_provider_id)
+            ->whereRaw("module = 'cdrs'")->where('country_code', $session->country_code)
+            ->where('party_id', $session->party_id);
+        $hasUnindexed = (clone $scope)->where(fn ($query) => $query->whereNull('cdr_session_claim_key')
+            ->orWhereNull('cdr_session_claim_source_hash')->orWhereColumn('cdr_session_claim_source_hash', '<>', 'content_hash'))->exists();
+        if ($hasUnindexed) {
+            $rows = (clone $scope)->where('id', '>', $floor)->orderByDesc('id')->limit(1001)->get();
+
+            return $rows->count() > 1000 ? null : $rows;
+        }
+        $projection = self::projectionExpression($session->getConnection()->getDriverName());
+        $key = self::key($sessionId);
+        $rows = (clone $scope)->where(fn ($query) => $query->where('cdr_session_claim_key', $key)
+            ->orWhereRaw("($projection) = ?", [$sessionId]))->orderBy('id')->limit(2)->get();
+        if ($rows->count() > 1) {
+            return null;
+        }
+        $candidate = $rows->first();
+        if ($candidate !== null && ($candidate->id <= $floor || ! $this->integrity->consistent($candidate)
+            || $candidate->cdr_session_claim_key !== $key
+            || ($candidate->normalized['session_id'] ?? null) !== $sessionId)) {
+            return null;
+        }
+
+        return $rows;
     }
 
     public function backfill(int $providerId, int $after, int $limit): array
