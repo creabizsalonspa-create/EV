@@ -164,3 +164,91 @@ test('rendered reservation mutation authority survives neither account replaceme
 
 
 });
+
+test('session controls share reservation authority and cannot dispatch or publish after retirement',async()=>{
+ const source=fs.readFileSync('services/business-api/public/platform.js','utf8');
+ const begin=source.indexOf('async function simulations('),end=source.indexOf('\nasync function ',begin+1);
+ assert.ok(begin>=0 && end>begin);
+ class Row extends Element{
+  constructor(tag){super(tag);this.isConnected=true;this.disabled=false;}
+  setAttribute(){} removeAttribute(){}
+  replaceChildren(...children){for(const child of this.children)child.detach();this.children=children;}
+  detach(){this.isConnected=false;for(const child of this.children)child.detach();}
+ }
+ function setup(row={},role='customer'){
+  const list=new Row('section'),calls=[],errors=[];
+  let write=async()=>({}),confirmHook=()=>true,failRead=false;
+  const context={simulationPage:1,simulationGeneration:0,simulationRequest:null,simulationOwner:null,
+   reservationMutationOwners:new Map(),user:{id:1,role},client:{sessionEpoch:1},AbortController,
+   document:{visibilityState:'visible',documentElement:{lang:'en'},createElement:tag=>new Row(tag)},
+   window:{EvSessionCost:{attach:()=>{}}},
+   EvLocale:{text:x=>x,attribute:()=>{}},confirm:()=>confirmHook(),el:()=>list,
+   ui:(tag,label)=>{const n=new Row(tag);n.textContent=label;return n;},
+   batteryNode:(tag,label)=>{const n=new Row(tag);n.textContent=label;return n;},
+   node:(tag,label)=>{const n=new Row(tag);n.textContent=label;return n;},
+   notice:e=>errors.push(e),bookings:async()=>{calls.push('bookings');},
+   api:async(path,method,body)=>{
+    calls.push(path);
+    if(method==='GET'){
+      if(failRead)throw Error('history unavailable');
+      return {data:[{id:9,reservation_id:7,status:'charging',energy_wh:100,csms_linked:false,...row}],
+        current_page:1,last_page:1,total:1};
+    }
+    return write(path,body);
+   }};
+  vm.runInNewContext(source.slice(begin,end)+'\nthis.loadSessions=simulations;',context);
+  return {context,list,calls,errors,load:()=>context.loadSessions(),
+   control:label=>list.children[0].children.find(n=>n.textContent===label),
+   setWrite:fn=>{write=fn;},setConfirm:fn=>{confirmHook=fn;},failRead:()=>{failRead=true;}};
+ }
+ const a=setup();await a.load();const old=a.control('Stop simulation');
+ a.context.client.sessionEpoch++;a.context.user={id:2,role:'customer'};
+ await old.onclick();assert.deepEqual(a.calls,['simulations?page=1']);
+ const b=setup();await b.load();const stop=b.control('Stop simulation');
+ b.context.reservationMutationOwners.set('1:1:customer',{});
+ await stop.onclick();assert.deepEqual(b.calls,['simulations?page=1']);
+ b.context.reservationMutationOwners.clear();
+ let finish;b.setWrite(()=>new Promise(resolve=>finish=resolve));
+ const pending=stop.onclick();await stop.onclick();await b.load();
+ assert.equal(stop.disabled,true);
+ assert.equal(b.context.reservationMutationOwners.size,1);
+ assert.deepEqual(b.calls,['simulations?page=1','simulations/9/stop']);
+ finish({});await pending;
+ assert.equal(b.context.reservationMutationOwners.size,0);
+ assert.deepEqual(b.calls,['simulations?page=1','simulations/9/stop','simulations?page=1']);
+ const c=setup({can_cancel_before_dispatch:true});await c.load();
+ c.setConfirm(()=>{c.context.document.visibilityState='hidden';return true;});
+ await c.control('Cancel undispatched start').onclick();
+ assert.deepEqual(c.calls,['simulations?page=1']);
+ c.context.document.visibilityState='visible';c.setConfirm(()=>true);
+ await c.control('Cancel undispatched start').onclick();
+ assert.deepEqual(c.calls,['simulations?page=1','reservations/7','bookings','simulations?page=1']);
+ const d=setup({csms_linked:true,start_command_status:'outcome_unknown'});await d.load();
+ d.setWrite(async()=>({reconciled:'yes'}));
+ await d.control('Reconcile received evidence').onclick();
+ assert.equal(d.errors.length,1);
+ assert.deepEqual(d.calls,['simulations?page=1','charging-sessions/9/reconcile','simulations?page=1']);
+ const e=setup({},'vendor');await e.load();
+ const form=e.list.children[0].children.find(n=>n.tag==='form');
+ const input=form.children[0];input.value='99';
+ await form.onsubmit({preventDefault(){}});
+ assert.deepEqual(e.calls,['simulations?page=1']);
+ input.value='101';
+ e.setWrite(async(path,body)=>{assert.deepEqual(body,{energy_wh:101});return {};});
+ await form.onsubmit({preventDefault(){}});
+ assert.deepEqual(e.calls,['simulations?page=1','simulations/9/meter','simulations?page=1']);
+ const g=setup({status:'stopped'});await g.load();let complete;
+ g.setWrite(()=>new Promise(resolve=>complete=resolve));
+ const invoice=g.control('View simulated invoice');
+ const opening=invoice.onclick();
+ g.context.client.sessionEpoch++;
+ complete({payment_provider:'SIMULATOR_ONLY',real_payment_processed:false,invoice:{number:'PRIVATE'}});
+ await opening;
+ assert.equal(g.list.children[0].children.find(n=>n.tag==='div').children.length,0);
+ assert.equal(g.errors.length,0);
+ const h=setup();await h.load();const retired=h.control('Stop simulation');
+ h.setWrite(async()=>{h.failRead();throw Error('lost receipt');});
+ await retired.onclick();await retired.onclick();
+ assert.deepEqual(h.calls,['simulations?page=1','simulations/9/stop','simulations?page=1']);
+ assert.ok(h.list.children.find(n=>n.dataset.simulationRetry==='true'));
+});
