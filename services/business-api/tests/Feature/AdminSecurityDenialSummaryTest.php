@@ -128,6 +128,39 @@ class AdminSecurityDenialSummaryTest extends TestCase
             ->assertJsonPath('other_attributed_denials', 0);
     }
 
+    public function test_customer_vendor_signin_denials_have_separate_explicit_observation_scope(): void
+    {
+        $viewer = User::factory()->create(['role' => 'admin']);
+        $customer = User::factory()->create(['role' => 'customer']);
+        $vendor = User::factory()->create(['role' => 'vendor']);
+        $action = 'account.second_factor.signin_denied';
+        $this->denial($customer, $action, 'PRIVATE-ACCOUNT-DETAIL', now()->toDateTimeString());
+        $this->denial($vendor, $action, 'synthetic', now()->toDateTimeString());
+        $this->denial($viewer, 'admin.second_factor.verify_denied', 'synthetic', now()->toDateTimeString());
+        $url = '/api/admin/security-denials';
+        $this->actingAs($customer)->getJson($url.'?scope=account')->assertForbidden();
+        $this->actingAs($viewer)->getJson($url)->assertOk()
+            ->assertJsonPath('scope', 'admin')->assertJsonPath('observed_denials', 1);
+        $response = $this->getJson($url.'?scope=account')->assertOk()
+            ->assertJsonPath('scope', 'account')
+            ->assertJsonPath('source', 'account_mfa_signin_denial_audit_only')
+            ->assertJsonPath('observed_denials', 2)
+            ->assertJsonPath('per_action', [$action => 2])
+            ->assertJsonPath('automated_action_taken', false);
+        $this->assertStringNotContainsString('PRIVATE-ACCOUNT-DETAIL', $response->getContent());
+        $this->getJson($url.'?scope=account&actor_id='.$vendor->id)->assertOk()
+            ->assertJsonPath('observed_denials', 1)
+            ->assertJsonPath('top_actors.0.actor_id', $vendor->id);
+        $this->getJson($url.'?scope=admin&actor_id='.$vendor->id)->assertOk()
+            ->assertJsonPath('observed_denials', 0);
+        $this->getJson($url.'?scope=all')->assertUnprocessable();
+        $this->assertDatabaseHas('audit_events', [
+            'actor_id' => $viewer->id,
+            'action' => 'admin.private_list.security_denials_viewed',
+            'subject' => 'account:24h:all',
+        ]);
+    }
+
     public function test_stale_admin_cannot_read_or_audit_security_denials(): void
     {
         foreach ([
