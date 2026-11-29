@@ -226,6 +226,34 @@ void main() {
           findsNothing);
     },
   );
+  testWidgets('retained CSV action cannot export a replacement source page', (tester) async {
+    final api = EarningsApi();
+    addTearDown(api.close);
+    await tester.pumpWidget(app(api));
+    await tester.pumpAndSettle();
+    final export = find.byKey(const Key('vendor-earnings-export'));
+    final callback = tester.widget<OutlinedButton>(export).onPressed!;
+    await tester.tap(find.byKey(const Key('vendor-earnings-refresh')));
+    await tester.pumpAndSettle();
+    callback();
+    await tester.pumpAndSettle();
+    expect(api.csvQueries, isEmpty);
+  });
+  testWidgets('same-session owner mismatch blocks export and subsequent private report', (tester) async {
+    final api = EarningsApi();
+    addTearDown(api.close);
+    await tester.pumpWidget(app(api));
+    await tester.pumpAndSettle();
+    api.vendor = 4;
+    await tester.tap(find.byKey(const Key('vendor-earnings-export')));
+    await tester.pumpAndSettle();
+    expect(api.csvQueries, isEmpty);
+    expect(find.byKey(const Key('vendor-earnings-overall')), findsNothing);
+    await tester.tap(find.byKey(const Key('vendor-earnings-refresh')));
+    await tester.pumpAndSettle();
+    expect(api.calls, isNot(contains('GET commercial/vendors/4/earnings')));
+    expect(find.byKey(const Key('vendor-earnings-overall')), findsNothing);
+  });
   testWidgets('source-mismatched CSV can never appear in a native vendor view',
     (t) async {
       final api = EarningsApi()..invalidCsvAmount = true;

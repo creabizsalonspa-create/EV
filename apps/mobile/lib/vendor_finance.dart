@@ -1441,12 +1441,13 @@ class _VendorEarningsState extends State<VendorEarningsView>
   VendorEarningsSnapshot? report;
   String? csvPreview;
   bool Function()? session;
+  int? boundVendor;
   StreamSubscription<int>? sessionEvents;
 
   void observe(EvApi api) {
     sessionEvents?.cancel();
     sessionEvents = api.sessionEvents.listen((_) {
-      if (!mounted) return;
+      if (!mounted || !identical(api, widget.api)) return;
       setState(() {
         generation++;
         report = null;
@@ -1455,6 +1456,7 @@ class _VendorEarningsState extends State<VendorEarningsView>
         busy = false;
         hidden = true;
         session = null;
+        boundVendor = null;
       });
     });
   }
@@ -1480,8 +1482,13 @@ class _VendorEarningsState extends State<VendorEarningsView>
   void didUpdateWidget(covariant VendorEarningsView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.api != widget.api || oldWidget.currency != widget.currency) {
-      if (oldWidget.api != widget.api) observe(widget.api);
+      if (oldWidget.api != widget.api) {
+        observe(widget.api);
+        session = null;
+        boundVendor = null;
+      }
       generation++;
+      busy = false;
       report = null;
       csvPreview = null;
       error = null;
@@ -1522,8 +1529,10 @@ class _VendorEarningsState extends State<VendorEarningsView>
   }
 
   Future<void> load({int page = 1}) async {
-    if (!foreground) return;
-    final epoch = ++generation, current = widget.api.sessionFence();
+    if (!foreground || (busy && (session?.call() ?? false))) return;
+    if (!(session?.call() ?? false)) boundVendor = null;
+    final source = widget.api, currency = widget.currency;
+    final epoch = ++generation, current = source.sessionFence();
     session = current;
     setState(() {
       busy = true;
@@ -1532,25 +1541,30 @@ class _VendorEarningsState extends State<VendorEarningsView>
       csvPreview = null;
       hidden = false;
     });
-    bool active() => mounted && foreground && generation == epoch && current();
+    bool active() => mounted && foreground && generation == epoch && current() &&
+        identical(source, widget.api) && widget.currency == currency;
     try {
-      if (!RegExp(r'^[A-Z]{3}$').hasMatch(widget.currency))
+      if (!RegExp(r'^[A-Z]{3}$').hasMatch(currency))
         throw const FormatException('Invalid currency.');
-      final me = await widget.api.request('me');
+      final me = await source.request('me');
       if (!active()) return;
       if (me['role'] != 'vendor')
         throw const ApiException(403, 'Vendor role required.');
-      if (me['id'] is! int || me['id'] <= 0)
+      if (me['id'] is! int || me['id'] <= 0 || me['id'] > 9007199254740991)
         throw const FormatException('Invalid account.');
-      final raw = await widget.api.request(
-        'commercial/vendors/${me['id']}/earnings',
-        query: {'currency': widget.currency, 'page': '$page', 'per_page': '20'},
+      final vendorId = me['id'] as int;
+      if (boundVendor != null && boundVendor != vendorId)
+        throw const ApiException(409, 'Vendor identity changed. Reopen this workspace.');
+      boundVendor = vendorId;
+      final raw = await source.request(
+        'commercial/vendors/$vendorId/earnings',
+        query: {'currency': currency, 'page': '$page', 'per_page': '20'},
       );
       if (!active()) return;
       final data = VendorEarningsSnapshot.parse(
         raw,
-        vendorId: me['id'],
-        currency: widget.currency,
+        vendorId: vendorId,
+        currency: currency,
         page: page,
       );
       setState(() => report = data);
@@ -1579,34 +1593,50 @@ class _VendorEarningsState extends State<VendorEarningsView>
 
   /// Copyable in-memory export of the currently visible private invoice
   /// page. Every CSV cell must match the source JSON snapshot.
-  Future<void> viewCsv() async {
-    final data = report;
+  Future<void> viewCsv(VendorEarningsSnapshot data) async {
     final current = session;
-    if (!foreground || busy || data == null || current == null || !current()) {
+    if (!foreground || busy || !identical(report, data) || current == null || !current()) {
       return;
     }
-    final epoch = generation;
+    final epoch = generation, source = widget.api, currency = widget.currency;
     setState(() {
       busy = true;
       error = null;
       csvPreview = null;
     });
     bool active() => mounted && foreground && generation == epoch &&
-        current();
+        current() && identical(source, widget.api) && widget.currency == currency &&
+        identical(report, data);
+    Future<bool> verifyOwner(int vendorId) async {
+      final me = await source.request('me');
+      if (!active()) return false;
+      if (me is! Map || me['role'] != 'vendor' || me['id'] is! int ||
+          me['id'] != vendorId || boundVendor != vendorId) {
+        setState(() {
+          report = null;
+          csvPreview = null;
+          hidden = true;
+          error = const ApiException(409, 'Vendor identity changed. Reopen this workspace.');
+        });
+        return false;
+      }
+      return true;
+    }
     try {
       final vendorId = data.source['vendor_id'] as int;
       final page = data.source['current_page'] as int;
-      final document = await widget.api.downloadVendorEarningsPage(
+      if (!await verifyOwner(vendorId)) return;
+      final document = await source.downloadVendorEarningsPage(
         vendorId,
-        currency: widget.currency,
+        currency: currency,
         page: page,
         perPage: data.source['per_page'] as int,
       );
-      if (!active()) return;
+      if (!active() || !await verifyOwner(vendorId)) return;
       final copy = VendorEarningsCsv.verifiedText(
         document,
         vendorId: vendorId,
-        currency: widget.currency,
+        currency: currency,
         page: page,
         source: data.source,
         rows: data.rows,
@@ -1677,7 +1707,7 @@ class _VendorEarningsState extends State<VendorEarningsView>
           if (data != null) ...[
             OutlinedButton(
               key: const Key('vendor-earnings-export'),
-              onPressed: busy ? null : viewCsv,
+              onPressed: busy ? null : () => viewCsv(data),
               child: Text(t(
                 'View copyable CSV for this invoice page',
                 'عرض CSV قابل للنسخ لصفحة الفواتير هذه',
@@ -1776,7 +1806,10 @@ class _VendorEarningsState extends State<VendorEarningsView>
                   key: const Key('vendor-earnings-previous'),
                   onPressed: busy || data.source['current_page'] <= 1
                       ? null
-                      : () => load(page: data.source['current_page'] - 1),
+                      : () {
+                          if (identical(report, data) && (session?.call() ?? false))
+                            load(page: data.source['current_page'] - 1);
+                        },
                   child: Text(t('Previous', 'السابق')),
                 ),
                 OutlinedButton(
@@ -1786,7 +1819,10 @@ class _VendorEarningsState extends State<VendorEarningsView>
                           data.source['current_page'] >=
                               data.source['last_page']
                       ? null
-                      : () => load(page: data.source['current_page'] + 1),
+                      : () {
+                          if (identical(report, data) && (session?.call() ?? false))
+                            load(page: data.source['current_page'] + 1);
+                        },
                   child: Text(t('Next', 'التالي')),
                 ),
               ],
