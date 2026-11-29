@@ -63,6 +63,25 @@ class ProfileTest(unittest.TestCase):
             with self.subTest(changes=changes), self.assertRaises(AuditError):
                 self.verify(signed={**signed, **changes})
 
+    def test_keychain_groups_require_nonempty_typed_team_scoped_lists(self):
+        key = 'keychain-access-groups'
+        prefix = self.team + '.'
+        for actual, allowed in [
+            (prefix + 'ev', prefix + 'ev'),
+            ([], [prefix + '*']),
+            ([prefix + 'ev'], []),
+            ([prefix], [prefix + '*']),
+            ([prefix + 'ev space'], [prefix + '*']),
+            ([prefix + 'ev\t'], [prefix + '*']),
+            ([prefix + 'ev'], prefix + 'ev'),
+        ]:
+            with self.subTest(actual=actual, allowed=allowed), self.assertRaises(AuditError):
+                gate.verify_main_entitlements({key: actual}, {key: allowed}, self.team)
+        gate.verify_main_entitlements({key: [prefix + 'ev']},
+                                      {key: [prefix + 'ev']}, self.team)
+        gate.verify_main_entitlements({key: [prefix + 'ev']},
+                                      {key: [prefix + '*']}, self.team)
+
     def test_rejects_unapproved_profile(self):
         with patch.object(gate, 'decode_profile') as decode, self.assertRaises(AuditError):
             gate.profile_evidence(self.app, self.team, self.bundle, self.leaf, '0' * 64)
