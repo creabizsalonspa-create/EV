@@ -226,6 +226,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
   int tab = 0;
   int recordPage = 1, recordLast = 1, recordTotal = 0;
   int _recordRequestGeneration = 0;
+  int _publishedRecordGeneration = -1;
   int _performGeneration = 0;
   int _reservationLifecycleGeneration = 0;
   int _nativeNavigationGeneration = 0;
@@ -461,6 +462,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
         account?.role != owner.role) return;
     setState(() {
       records = parsed.items;
+      _publishedRecordGeneration = generation;
       recordPage = parsed.current;
       recordLast = parsed.last;
       recordTotal = parsed.total;
@@ -848,7 +850,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
     final id = row['id'];
     final renderedApi = api, renderedOwner = account;
     final renderedSession = renderedApi?.sessionFence();
-    final renderedPage = _recordRequestGeneration;
+    final renderedPage = _publishedRecordGeneration;
     final renderedOperation = _performGeneration;
     final renderedLifecycle = _reservationLifecycleGeneration;
     bool reservationScope() {
@@ -987,18 +989,18 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
                 spacing: 8,
                 children: [
                   TextButton(
-                    onPressed: busy ? null : reservationAction((requestApi) async {
+                    onPressed: busy || !reservationCurrent() ? null : reservationAction((requestApi) async {
                       await requestApi.request('reservations/$id',method:'DELETE');
                       if (reservationCurrent()) await load(page:recordPage);
                     }),
                     child: Text(s.t('cancelBooking')),
                   ),
                   TextButton(
-                    onPressed:busy ? null : reservationAction((requestApi) async { await reviewPrechargePricing(context,requestApi,id as int); }),
+                    onPressed:busy || !reservationCurrent() ? null : reservationAction((requestApi) async { await reviewPrechargePricing(context,requestApi,id as int); }),
                     child:Text(s.arabic ? 'مراجعة سعر الشحن' : 'Review charging price'),
                   ),
                   FilledButton(
-                    onPressed: busy ? null : reservationAction((requestApi) async {
+                    onPressed: busy || !reservationCurrent() ? null : reservationAction((requestApi) async {
                       final requiredPrice = row['reservation_terms_snapshot'] is Map && row['reservation_terms_snapshot']['price_acceptance_required'] == true;
                       final accepted = !requiredPrice || await reviewPrechargePricing(context,requestApi,id as int);
                       if (!reservationCurrent()) return;
@@ -1068,6 +1070,9 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
                 : () => perform(() => load(page: recordPage)),
             child: Text(s.t('retry')),
           ),
+        if (tab == 1 && !busy && _publishedRecordGeneration != _recordRequestGeneration && records.isNotEmpty)
+          TextButton(onPressed: () => perform(() => load(page: recordPage)),
+            child: Text(s.t('refresh'))),
         ...records.map(recordCard),
         if (!busy && error == null && records.isEmpty)
           Padding(padding: const EdgeInsets.all(24), child: Text(s.t('empty'))),
@@ -2013,6 +2018,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) {
       _reservationLifecycleGeneration++;
+      if (tab == 1) _recordRequestGeneration++;
       _bookingConsent = null; // Old confirmation never survives background/resume.
       secondFactorCode.clear();
       password.clear();
