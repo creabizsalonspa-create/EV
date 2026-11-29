@@ -207,6 +207,35 @@ class CommercialCampaignController extends Controller
                 ->orderBy('id')->limit(1001)->get();
             abort_if($events->count() > 1000, 409, 'Campaign history requires assisted review.');
 
+            // A valid first page cannot certify a campaign whose older
+            // receipts contain a foreign, missing or invalid parent. Check
+            // structural lineage over the entire campaign while holding the
+            // same campaign lock used by the canonical receipt writer.
+            $invalidLineage = DB::table('commercial_campaign_deliveries as d')
+                ->leftJoin('commercial_campaign_deliveries as parent', 'parent.id', '=', 'd.parent_delivery_id')
+                ->where('d.campaign_id', $campaign)
+                ->where(function ($q) {
+                    $q->whereNotIn('d.kind', ['delivery', 'click'])
+                        ->orWhereNull('d.kind')
+                        ->orWhere('d.id', '<', 1)->orWhere('d.id', '>', self::MAX_EXACT)
+                        ->orWhereNull('d.occurred_at')->orWhereNull('d.created_at')
+                        ->orWhere(fn ($q) => $q->where('d.kind', 'delivery')->whereNotNull('d.parent_delivery_id'))
+                        ->orWhere(fn ($q) => $q->where('d.kind', 'click')->where(function ($q) {
+                            $q->whereNull('d.parent_delivery_id')->orWhereNull('parent.id')
+                                ->orWhere('parent.id', '<', 1)->orWhereColumn('parent.id', '>=', 'd.id')
+                                ->orWhereColumn('parent.campaign_id', '!=', 'd.campaign_id')
+                                ->orWhereNull('parent.campaign_id')->orWhereNull('parent.kind')
+                                ->orWhere('parent.kind', '!=', 'delivery')
+                                ->orWhereNotNull('parent.parent_delivery_id')
+                                ->orWhereNull('parent.occurred_at')
+                                ->orWhereColumn('parent.occurred_at', '>', 'd.occurred_at');
+                        }));
+                })->exists();
+            abort_if($invalidLineage, 409, 'Campaign delivery lineage cannot be verified.');
+            $duplicateClick = DB::table('commercial_campaign_deliveries')->where('campaign_id', $campaign)
+                ->where('kind', 'click')->groupBy('parent_delivery_id')->havingRaw('COUNT(*) > 1')->exists();
+            abort_if($duplicateClick, 409, 'Campaign click attribution cannot be verified.');
+
             $deliveries = DB::table('commercial_campaign_deliveries as d')
                 ->leftJoin('commercial_campaign_deliveries as parent', 'parent.id', '=', 'd.parent_delivery_id')
                 ->where('d.campaign_id', $campaign)->orderByDesc('d.id')
