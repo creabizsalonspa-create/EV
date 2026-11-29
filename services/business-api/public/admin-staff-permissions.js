@@ -4,10 +4,29 @@ window.EvAdminStaffPermissions = (() => {
     const root = document.getElementById("admin-staff-permissions");
     const statuses = ["active", "invited", "revoked"];
     const pageLimit = 100000;
+    const knownScopes = ["company.read", "inventory.read", "inventory.write", "charging.read"];
+    const reviewLabels = {
+        held: "Admin hold / تعليق إداري",
+        inactive_membership: "Membership not active / العضوية غير نشطة",
+        not_evaluable: "Evidence requires review / الأدلة تحتاج مراجعة",
+        inactive_account: "Account not active / الحساب غير نشط",
+        email_unverified: "Email not verified / البريد الإلكتروني غير موثق",
+        no_recognized_scopes: "No stored scopes / لا توجد صلاحيات مخزنة",
+        stored_scopes_present: "Stored scopes present; runtime authorization not verified / صلاحيات مخزنة دون تحقق من الوصول الفعلي",
+    };
+    function expectedReview(grant) {
+        if (grant.admin_emergency_hold) return "held";
+        if (grant.status !== "active") return "inactive_membership";
+        if (!grant.company || !grant.user || !grant.permissions_integrity) return "not_evaluable";
+        if (grant.user.account_status !== "active") return "inactive_account";
+        if (!grant.user.email_verified) return "email_unverified";
+        return grant.permissions.length ? "stored_scopes_present" : "no_recognized_scopes";
+    }
     let currentRequest = null;
     let request = null;
     let status = null;
     let company = null;
+    let staff = null;
     let hold = null;
     let message = null;
     let results = null;
@@ -77,10 +96,16 @@ window.EvAdminStaffPermissions = (() => {
         return positiveInteger(grant?.id) && positiveInteger(grant.company_id)
             && positiveInteger(grant.user_id) && positiveInteger(grant.invitation_version)
             && statuses.includes(grant.status) && typeof grant.admin_emergency_hold === "boolean"
-            && Array.isArray(grant.permissions) && grant.permissions.every(value => typeof value === "string")
+            && typeof grant.permissions_integrity === "boolean"
+            && Array.isArray(grant.permissions) && grant.permissions.every(value => knownScopes.includes(value))
+            && new Set(grant.permissions).size === grant.permissions.length
+            && (grant.permissions_integrity || grant.permissions.length === 0)
+            && (grant.user === null || (typeof grant.user?.email_verified === "boolean" && typeof grant.user?.account_status === "string"))
+            && grant.delegation_review === expectedReview(grant)
             && (grant.company === null || grant.company?.id === grant.company_id)
             && (grant.user === null || grant.user?.id === grant.user_id)
             && (scope.company_id === null || scope.company_id === grant.company_id)
+            && (scope.user_id === null || scope.user_id === grant.user_id)
             && (scope.status === null || scope.status === grant.status)
             && (scope.hold === null || (scope.hold === "held") === grant.admin_emergency_hold);
     }
@@ -90,7 +115,8 @@ window.EvAdminStaffPermissions = (() => {
         const releasing = grant.admin_emergency_hold;
         const action = releasing ? "release" : "revoke";
         const trigger = button(
-            releasing ? "Release Admin hold / رفع التعليق" : "Emergency revoke / إلغاء الوصول",
+            releasing ? "Release Admin hold / رفع التعليق" : grant.status === "revoked"
+                ? "Place Admin hold / فرض تعليق إداري" : "Emergency revoke / إلغاء الوصول",
             () => {
                 if (!active(controller)) return;
                 const form = node("form");
@@ -126,7 +152,8 @@ window.EvAdminStaffPermissions = (() => {
                             || (releasing && receipt.requires_fresh_invitation !== true)) {
                             throw new Error("Invalid permission receipt");
                         }
-                        notice = releasing ? "Hold released. The company owner must re-invite staff." : "Staff access revoked.";
+                        notice = releasing ? "Hold released. The company owner must re-invite staff."
+                            : grant.status === "revoked" ? "Admin hold placed. Re-invitation is blocked." : "Staff access revoked.";
                     } catch {
                         notice = "The change could not be confirmed. Review the current grant before trying again.";
                     }
@@ -189,10 +216,17 @@ window.EvAdminStaffPermissions = (() => {
             return;
         }
 
+        const staffText = staff.value.trim();
+        if (staffText && (!/^\d+$/.test(staffText) || !positiveInteger(Number(staffText)))) {
+            message.textContent = "Enter a valid staff account ID / أدخل معرف حساب موظف صالحاً.";
+            return;
+        }
+
         const controller = new AbortController();
         currentRequest = controller;
         const scope = {
             company_id: companyText ? Number(companyText) : null,
+            user_id: staffText ? Number(staffText) : null,
             status: status.value || null,
             hold: hold.value || null,
         };
@@ -218,7 +252,8 @@ window.EvAdminStaffPermissions = (() => {
                     node("h4", (grant.company?.name ?? "Unknown company") + " · " + (grant.user?.name ?? "Unknown")),
                     node("p", String(grant.user?.email ?? "") + " · Company #" + grant.company_id),
                     node("p", "Permission status: " + grant.status + " · Version " + grant.invitation_version),
-                    node("p", "Granted scopes: " + (grant.permissions.join(", ") || "None"))
+                    node("p", "Stored scopes: " + (grant.permissions_integrity ? (grant.permissions.join(", ") || "None") : "Unavailable / غير متاحة")),
+                    node("p", "Delegated grant review: " + reviewLabels[grant.delegation_review])
                 );
                 if (grant.admin_emergency_hold) {
                     card.append(node("p", "Admin security hold active. The company owner cannot re-invite this person."));
@@ -257,10 +292,15 @@ window.EvAdminStaffPermissions = (() => {
         company.min = 1;
         company.max = Number.MAX_SAFE_INTEGER;
         company.setAttribute("aria-label", "Company ID");
+        staff = node("input");
+        staff.type = "number";
+        staff.min = 1;
+        staff.max = Number.MAX_SAFE_INTEGER;
+        staff.setAttribute("aria-label", "Staff account ID");
         const submit = node("button", "Search / بحث");
         submit.type = "submit";
         filters.append(field("Status", status), field("Company ID (optional)", company),
-            field("Admin hold", hold), submit);
+            field("Staff account ID / معرف حساب الموظف", staff), field("Admin hold", hold), submit);
         filters.onsubmit = event => { event.preventDefault(); load(); };
         filters.oninput = () => {
             invalidate();
