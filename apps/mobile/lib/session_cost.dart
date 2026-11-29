@@ -35,13 +35,13 @@ bool _validMeterTime(Map v) {
 
 bool validSessionCost(dynamic v) {
   if (v is! Map || v['evidence'] != 'SIMULATED' || v['scope'] != 'CANONICAL_SESSION_QUOTE' || v['physical_charging_verified'] != false || v['real_payment_processed'] != false || v['external_fees_included'] != false || v['spending_cap'] != false || v['automatic_stop'] != false || !['estimated','invoiced'].contains(v['state'])) return false;
-  if (v['currency'] is! String || !RegExp(r'^[A-Z]{3}$').hasMatch(v['currency'] as String) || v['minor_units'] is! int || v['minor_units'] < 0 || v['minor_units'] > 3 || v['tax_bps'] is! int || v['tax_bps'] < 0 || v['tax_bps'] > 10000) return false;
-  BigInt? number(String key) {final s=v[key];return s is String && RegExp(r'^(0|[1-9][0-9]{0,18})$').hasMatch(s)?BigInt.tryParse(s):null;}
+  if (v['currency'] is! String || (v['currency'] as String).length != 3 || !RegExp(r'^[A-Z]{3}$').hasMatch(v['currency'] as String) || v['minor_units'] is! int || v['minor_units'] < 0 || v['minor_units'] > 3 || v['tax_bps'] is! int || v['tax_bps'] < 0 || v['tax_bps'] > 10000) return false;
+  BigInt? number(String key) {final s=v[key];return s is String && RegExp(r'^(0|[1-9][0-9]{0,18})$').firstMatch(s)?.end == s.length?BigInt.tryParse(s):null;}
   final energy=number('energy_wh'),rate=number('rate_minor_per_kwh'),subtotal=number('subtotal_minor'),tax=number('tax_minor'),total=number('total_minor');
   if (energy==null || rate==null || subtotal==null || tax==null || total==null) return false;
   if (rate>BigInt.from(1000000) || total>BigInt.parse('9223372036854775807') || !['APPLICATION_SIMULATOR','RECENT','STALE','UNKNOWN'].contains(v['meter_freshness_at_read']) || !_validMeterTime(v)) return false;
   final computed=(energy*rate+BigInt.from(500))~/BigInt.from(1000),computedTax=(subtotal*BigInt.from(v['tax_bps'] as int)+BigInt.from(5000))~/BigInt.from(10000);
-  return computed==subtotal && computedTax==tax && subtotal+tax==total && (v['state']!='invoiced' || v['invoice_id'] is int && v['invoice_id']>0);
+  return computed==subtotal && computedTax==tax && subtotal+tax==total && (v['state']!='invoiced' || v['invoice_id'] is int && v['invoice_id']>0 && v['invoice_id']<=9007199254740991);
 }
 String sessionCostText(dynamic value,bool arabic) {
   if (value is Map && value['state']=='awaiting_meter') return arabic?'بانتظار دليل العداد؛ لا يتوفر تقدير تكلفة.':'Waiting for meter evidence; no cost estimate.';
