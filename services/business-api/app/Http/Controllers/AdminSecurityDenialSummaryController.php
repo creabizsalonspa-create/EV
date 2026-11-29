@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 final class AdminSecurityDenialSummaryController extends Controller
 {
     /**
-     * Evidence-based subset of Admin MFA denials. No threat scoring,
+     * Explicitly scoped MFA denial evidence. No threat scoring,
      * inferred account compromise, or automatic enforcement.
      */
     private const ACTIONS = [
@@ -21,6 +21,8 @@ final class AdminSecurityDenialSummaryController extends Controller
         'admin.second_factor.recovery_rotation_denied',
         'admin.second_factor.recovery_reset_password_denied',
     ];
+
+    private const ACCOUNT_ACTIONS = ['account.second_factor.signin_denied'];
 
     public function index(Request $request)
     {
@@ -33,8 +35,11 @@ final class AdminSecurityDenialSummaryController extends Controller
 
             $v = $request->validate([
                 'window' => 'sometimes|required|in:1h,24h,7d',
+                'scope' => 'sometimes|required|in:admin,account',
                 'actor_id' => ['sometimes', 'bail', 'regex:/\A[1-9][0-9]{0,15}\z/', 'integer', 'between:1,9007199254740991'],
             ]);
+            $scope = $v['scope'] ?? 'admin';
+            $actions = $scope === 'admin' ? self::ACTIONS : self::ACCOUNT_ACTIONS;
             $window = $v['window'] ?? '24h';
             $hours = match ($window) {
                 '1h' => 1,
@@ -46,7 +51,7 @@ final class AdminSecurityDenialSummaryController extends Controller
             $limit = 500;
 
             $query = DB::table('audit_events')
-                ->whereIn('action', self::ACTIONS)
+                ->whereIn('action', $actions)
                 ->where('created_at', '>=', $from)
                 ->where('created_at', '<=', $asOf)
                 ->orderByDesc('id')
@@ -58,7 +63,7 @@ final class AdminSecurityDenialSummaryController extends Controller
             $sampleTruncated = $rows->count() > $limit;
             $visible = $rows->take($limit);
 
-            $actionCounts = array_fill_keys(self::ACTIONS, 0);
+            $actionCounts = array_fill_keys($actions, 0);
             $actorCounts = [];
             $unattributed = 0;
             foreach ($visible as $event) {
@@ -88,8 +93,8 @@ final class AdminSecurityDenialSummaryController extends Controller
             DB::table('audit_events')->insert([
                 'actor_id' => $current->id,
                 'action' => 'admin.private_list.security_denials_viewed',
-                'subject' => isset($v['actor_id'])
-                    ? $window.':actor:'.$v['actor_id'] : $window.':all',
+                'subject' => ($scope === 'account' ? 'account:' : '').(isset($v['actor_id'])
+                    ? $window.':actor:'.$v['actor_id'] : $window.':all'),
                 'created_at' => now(),
             ]);
 
@@ -98,7 +103,8 @@ final class AdminSecurityDenialSummaryController extends Controller
                 'actor_id' => isset($v['actor_id']) ? (int) $v['actor_id'] : null,
                 'from' => $from->toISOString(),
                 'as_of' => $asOf->toISOString(),
-                'source' => 'existing_admin_mfa_denial_audit_only',
+                'scope' => $scope,
+                'source' => $scope === 'admin' ? 'existing_admin_mfa_denial_audit_only' : 'account_mfa_signin_denial_audit_only',
                 'observed_denials' => $visible->count(),
                 'per_action' => $actionCounts,
                 'top_actors' => $actors,
