@@ -627,3 +627,33 @@ test('federated map publication is explicit, bounded by source evidence, and rev
  f.control.clear();assert.equal(f.events.at(-1).type,'unified-map-clear');
  assert.equal(map.disabled,true);assert.equal(f.fields.latitude.value,'');
 });
+
+for(const lang of ['en','ar'])test('nearby draft edits retire consent, in-flight results and old map authority '+lang,async()=>{
+ const deferred=[];
+ const f=federationFixture(lang,()=>new Promise(resolve=>deferred.push(resolve)));
+ fillFederation(f);
+ f.fields.consent.checked=true;
+ f.fields.latitude.value='25.4';f.fields.latitude.oninput();
+ assert.equal(f.fields.consent.checked,false);
+ await f.submit();assert.equal(f.calls.length,0);
+ f.fields.consent.checked=true;
+ const first=f.submit();
+ assert.equal(f.calls.length,1);
+ f.fields.country.value='CA';f.fields.country.onchange();
+ assert.equal(f.fields.consent.checked,false);
+ f.fields.consent.checked=true;const second=f.submit();
+ assert.equal(f.calls.length,2);
+ deferred[0](federatedReply());await first;
+ assert.equal(f.published.children.length,0);
+ assert.equal(f.licensed.children.length,0);
+ const reply=federatedReply();
+ Object.assign(reply.published.data[0].station,{latitude:25.4,longitude:55.3});
+ deferred[1](reply);await second;
+ const panel=f.root.children.find(node=>node.id==='unified-federated-nearby'),map=panel.children.at(-1);
+ assert.equal(map.disabled,false);map.onclick();
+ const token=f.events.at(-1).evUnifiedPublication;
+ f.fields.radius_km.value='20';f.fields.radius_km.oninput();
+ assert.equal(map.disabled,true);assert.equal(f.published.children.length,0);
+ assert.equal(f.events.at(-1).type,'unified-map-clear');assert.equal(f.events.at(-1).detail,token);
+ assert.equal(f.calls.length,2);
+});

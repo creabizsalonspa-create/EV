@@ -5,6 +5,7 @@
  function install(root,api,onCatalog){
   let advancedQuery={},viewportQuery={},generation=0,page=1,query='',scope='all',country='',connector='',mapRows=[],mapPublished=false,recentStatus='',maxSourceAge='',savedOnly=false,customer=false,owner=null,favoriteWriter=null,writing=false,uncertain=false,recentPresets=[];
   const form=document.createElement('form'),input=document.createElement('input'),source=document.createElement('select'),plug=document.createElement('select'),state=document.createElement('p'),list=document.createElement('div'),nav=document.createElement('nav');
+  form.id='unified-published-search-form';
   input.maxLength=80;input.name='unified-query';
   const field=text('label','Name, address or operator','الاسم أو العنوان أو المشغل');field.append(input);form.append(field);
   for(const [value,en,ar] of [['all','All published sources','كل المصادر المنشورة'],['catalog','Platform catalog','كتالوج المنصة'],['partner','Authorized partner reports','تقارير الشركاء المصرح لهم']]){const option=text('option',en,ar);option.value=value;source.append(option);}
@@ -94,6 +95,7 @@
   // filters, saved preferences or map coordinates to an external provider.
   const federation=document.createElement('details'),federatedForm=document.createElement('form');
   federation.id='unified-federated-nearby';
+  federatedForm.id='unified-licensed-nearby-form';
   federation.append(text('summary','Nearby across published and licensed sources','المواقع القريبة عبر المصادر المنشورة والمرخصة'),
     text('p','Enter coordinates manually. This search sends the geographic query to Open Charge Map only with your explicit consent. It returns a published first page and a separate licensed sample; neither represents complete coverage or verified live availability.','أدخل الإحداثيات يدوياً. لا يُرسل البحث الجغرافي إلى Open Charge Map إلا بموافقتك الصريحة. يعرض الصفحة الأولى المنشورة وعينة مرخصة منفصلة؛ ولا يؤكد التغطية الكاملة أو التوفر المباشر.'));
   const federationFields={};
@@ -137,6 +139,15 @@
    federationCountry.value='';federationConsent.checked=false;federationSubmit.disabled=false;
    federationState.replaceChildren();federationPublished.replaceChildren();federationLicensed.replaceChildren();
   }
+  // The geographic draft is part of the user's explicit disclosure consent.
+  // A changed draft retires any pending reply and map from the older request.
+  function federationDraftChanged(){
+   federationTurn++;federationConsent.checked=false;federationSubmit.disabled=false;
+   revokeFederationMap();federationPublished.replaceChildren();federationLicensed.replaceChildren();
+   federationState.replaceChildren(text('span','Search details changed. Confirm consent and submit again.','تغيرت تفاصيل البحث. أكد الموافقة وأعد الإرسال.'));
+  }
+  for(const control of Object.values(federationFields))control.oninput=federationDraftChanged;
+  federationCountry.onchange=federationDraftChanged;
   function federatedCards(reply){
    if(!reply||reply.evidence!=='FEDERATED_GEOGRAPHIC_DISCOVERY_ONLY'||reply.distance_basis!=='great_circle'||
       reply.complete_geographic_coverage!==false||reply.live_status_verified!==false||reply.combined_total!==null)throw Error('Unverified federation');
