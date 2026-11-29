@@ -4,6 +4,24 @@ window.EvAdminStaffPermissions = (() => {
     const root = document.getElementById("admin-staff-permissions");
     const statuses = ["active", "invited", "revoked"];
     const pageLimit = 100000;
+    const knownScopes = ["company.read", "inventory.read", "inventory.write", "charging.read"];
+    const reviewLabels = {
+        held: "Admin hold / تعليق إداري",
+        inactive_membership: "Membership not active / العضوية غير نشطة",
+        not_evaluable: "Evidence requires review / الأدلة تحتاج مراجعة",
+        inactive_account: "Account not active / الحساب غير نشط",
+        email_unverified: "Email not verified / البريد الإلكتروني غير موثق",
+        no_recognized_scopes: "No stored scopes / لا توجد صلاحيات مخزنة",
+        stored_scopes_present: "Stored scopes present; runtime authorization not verified / صلاحيات مخزنة دون تحقق من الوصول الفعلي",
+    };
+    function expectedReview(grant) {
+        if (grant.admin_emergency_hold) return "held";
+        if (grant.status !== "active") return "inactive_membership";
+        if (!grant.company || !grant.user || !grant.permissions_integrity) return "not_evaluable";
+        if (grant.user.account_status !== "active") return "inactive_account";
+        if (!grant.user.email_verified) return "email_unverified";
+        return grant.permissions.length ? "stored_scopes_present" : "no_recognized_scopes";
+    }
     let currentRequest = null;
     let request = null;
     let status = null;
@@ -78,7 +96,12 @@ window.EvAdminStaffPermissions = (() => {
         return positiveInteger(grant?.id) && positiveInteger(grant.company_id)
             && positiveInteger(grant.user_id) && positiveInteger(grant.invitation_version)
             && statuses.includes(grant.status) && typeof grant.admin_emergency_hold === "boolean"
-            && Array.isArray(grant.permissions) && grant.permissions.every(value => typeof value === "string")
+            && typeof grant.permissions_integrity === "boolean"
+            && Array.isArray(grant.permissions) && grant.permissions.every(value => knownScopes.includes(value))
+            && new Set(grant.permissions).size === grant.permissions.length
+            && (grant.permissions_integrity || grant.permissions.length === 0)
+            && (grant.user === null || (typeof grant.user?.email_verified === "boolean" && typeof grant.user?.account_status === "string"))
+            && grant.delegation_review === expectedReview(grant)
             && (grant.company === null || grant.company?.id === grant.company_id)
             && (grant.user === null || grant.user?.id === grant.user_id)
             && (scope.company_id === null || scope.company_id === grant.company_id)
@@ -229,7 +252,8 @@ window.EvAdminStaffPermissions = (() => {
                     node("h4", (grant.company?.name ?? "Unknown company") + " · " + (grant.user?.name ?? "Unknown")),
                     node("p", String(grant.user?.email ?? "") + " · Company #" + grant.company_id),
                     node("p", "Permission status: " + grant.status + " · Version " + grant.invitation_version),
-                    node("p", "Granted scopes: " + (grant.permissions.join(", ") || "None"))
+                    node("p", "Stored scopes: " + (grant.permissions_integrity ? (grant.permissions.join(", ") || "None") : "Unavailable / غير متاحة")),
+                    node("p", "Delegated grant review: " + reviewLabels[grant.delegation_review])
                 );
                 if (grant.admin_emergency_hold) {
                     card.append(node("p", "Admin security hold active. The company owner cannot re-invite this person."));
