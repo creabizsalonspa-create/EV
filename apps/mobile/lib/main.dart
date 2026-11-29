@@ -851,7 +851,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
     final renderedPage = _recordRequestGeneration;
     final renderedOperation = _performGeneration;
     final renderedLifecycle = _reservationLifecycleGeneration;
-    bool reservationCurrent() {
+    bool reservationScope() {
       final lifecycle = WidgetsBinding.instance.lifecycleState;
       return mounted && tab == 1 &&
         (lifecycle == null || lifecycle == AppLifecycleState.resumed) &&
@@ -859,10 +859,11 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
         renderedPage == _recordRequestGeneration &&
         renderedOperation == _performGeneration &&
         renderedApi != null && identical(api,renderedApi) &&
-        renderedSession?.call() == true && renderedOwner?.role == 'customer' &&
+        renderedOwner?.role == 'customer' &&
         account?.id == renderedOwner?.id && account?.role == renderedOwner?.role &&
         id is int && id > 0 && records.any((item)=>identical(item,row));
     }
+    bool reservationCurrent() => reservationScope() && renderedSession?.call() == true;
     VoidCallback reservationAction(Future<void> Function(EvApi) action) => () {
       if (!busy && reservationCurrent()) {
         perform(() async {
@@ -905,11 +906,13 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
                 account?.role == 'customer' &&
                 row['can_check_in'] == true)
               ReservationArrivalButton(
+                key: ValueKey('arrival-$id-$renderedPage-$renderedLifecycle'),
                 api: api!,
                 reservationId: id as int,
                 disabled: busy,
-                onChanged: () => perform(() => load(page: recordPage)),
-                onExpired: expiredSession,
+                currentReservation: reservationScope,
+                onChanged: () async { if (reservationCurrent()) await perform(() => load(page: recordPage)); },
+                onExpired: () { if (reservationScope()) expiredSession(); },
               ),
             if (tab == 2)
               Text(
