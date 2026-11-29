@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Models\VendorOps\VendorCompany;
 use App\Models\VendorOps\VendorCompanyStaff;
 use App\Security\AdminTransactionAuthority;
+use App\Services\VendorOps\VendorAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -20,6 +21,31 @@ class AdminStaffPermissionController extends Controller
             && $actor->account_status === 'active', 403);
 
         return $actor;
+    }
+
+    /** Advisory review of this delegated grant only; not a live access decision. */
+    private function delegationReview(VendorCompanyStaff $staff, ?VendorCompany $company, ?User $user, array $permissions): string
+    {
+        if ($staff->admin_revoked_at !== null) {
+            return 'held';
+        }
+        if ($staff->status !== 'active') {
+            return 'inactive_membership';
+        }
+        if (! $company || ! $user) {
+            return 'not_evaluable';
+        }
+        if ($user->account_status !== 'active') {
+            return 'inactive_account';
+        }
+        if (! $user->hasVerifiedEmail()) {
+            return 'email_unverified';
+        }
+        if ($permissions === [] || array_intersect($permissions, VendorAccess::PERMISSIONS) === []) {
+            return 'no_recognized_scopes';
+        }
+
+        return 'stored_scopes_present';
     }
 
     /**
@@ -67,19 +93,26 @@ class AdminStaffPermissionController extends Controller
                 ->keyBy('id');
             $users = User::query()
                 ->whereIn('id', $rows->pluck('user_id'))
-                ->get(['id', 'name', 'email', 'account_status'])
+                ->get(['id', 'name', 'email', 'account_status', 'email_verified_at'])
                 ->keyBy('id');
 
             $view = $page->through(function (VendorCompanyStaff $staff) use ($companies, $users) {
                 $company = $companies->get($staff->company_id);
                 $user = $users->get($staff->user_id);
+                $permissions = $staff->permissions;
+                // Do not expose arbitrary malformed legacy values as granted scopes.
+                abort_unless(is_array($permissions) && array_is_list($permissions)
+                    && count($permissions) <= 64
+                    && collect($permissions)->every(fn ($scope) => is_string($scope) && strlen($scope) <= 128),
+                    409, 'Stored permission evidence requires assisted review.');
 
                 return [
                     'id' => $staff->id,
                     'company_id' => $staff->company_id,
                     'user_id' => $staff->user_id,
                     'status' => $staff->status,
-                    'permissions' => array_values($staff->permissions ?? []),
+                    'permissions' => $permissions,
+                    'delegation_review' => $this->delegationReview($staff, $company, $user, $permissions),
                     'invitation_version' => $staff->invitation_version,
                     'accepted_at' => $staff->accepted_at,
                     'admin_emergency_hold' => $staff->admin_revoked_at !== null,
@@ -93,6 +126,7 @@ class AdminStaffPermissionController extends Controller
                         'name' => $user->name,
                         'email' => $user->email,
                         'account_status' => $user->account_status,
+                        'email_verified' => $user->hasVerifiedEmail(),
                     ] : null,
                 ];
             });
