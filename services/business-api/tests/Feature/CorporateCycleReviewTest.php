@@ -129,6 +129,46 @@ class CorporateCycleReviewTest extends TestCase
         $this->assertSame($before, DB::table('finance_journals')->count());
     }
 
+    public function test_reviewed_batch_replay_refuses_swapped_claim_invoice_lineage_even_with_exact_totals(): void
+    {
+        config(['payments.provider' => 'mock']);
+        $f = $this->fixture();
+        $this->travelTo(Carbon::parse('2026-02-15 12:00:00'));
+        $ids = array_map(fn ($c) => $c->id, $f['claims']);
+        sort($ids);
+        $key = 'cycle-review-v1:'.hash('sha256', json_encode([$f['a']->id, '2026-01', $ids, 2100], JSON_THROW_ON_ERROR));
+        $statement = DB::table('corporate_statements')->insertGetId([
+            'agreement_id' => $f['a']->id, 'fleet_id' => $f['fleet']->id,
+            'issued_by' => $f['owner']->id, 'payer_id' => $f['owner']->id,
+            'number' => 'TEST-SWAPPED-CLAIM-LINES', 'period' => '2026-01',
+            'currency' => 'AED', 'minor_units' => 2, 'subtotal_minor' => 2000,
+            'tax_minor' => 100, 'total_minor' => 2100, 'due_at' => now()->addDays(30),
+            'agreement_snapshot' => json_encode($f['a'], JSON_THROW_ON_ERROR),
+            'request_key' => hash('sha256', $f['owner']->id.':'.$key),
+            'fingerprint' => hash('sha256', json_encode([$f['a']->id, '2026-01', $ids], JSON_THROW_ON_ERROR)),
+            'created_at' => now(),
+        ]);
+        foreach ($f['claims'] as $index => $claim) {
+            $invoice = $f['invoices'][1 - $index];
+            DB::table('corporate_statement_lines')->insert([
+                'statement_id' => $statement, 'claim_id' => $claim->id,
+                'invoice_id' => $invoice->id, 'invoice_number' => $invoice->number,
+                'driver_id' => $claim->driver_id, 'cost_center_id' => $claim->cost_center_id,
+                'cost_center_code' => $claim->cost_center_code, 'cost_center_name' => $claim->cost_center_name,
+                'subtotal_minor' => $invoice->subtotal_minor, 'tax_minor' => $invoice->tax_minor,
+                'total_minor' => $invoice->total_minor, 'created_at' => now(),
+            ]);
+        }
+        $before = DB::table('finance_journals')->count();
+        $this->actingAs($f['owner'])->postJson($this->url($f).'/issue', [
+            'period' => '2026-01', 'claim_ids' => $ids, 'total_minor' => 2100, 'consent' => true,
+        ])->assertConflict();
+        $this->assertDatabaseCount('corporate_statements', 1);
+        $this->assertDatabaseCount('corporate_statement_lines', 2);
+        $this->assertDatabaseCount('finance_payments', 0);
+        $this->assertSame($before, DB::table('finance_journals')->count());
+    }
+
     public function test_reviewed_batch_rechecks_holds_and_is_disabled_outside_local_mock(): void
     {
         config(['payments.provider' => 'mock']);
