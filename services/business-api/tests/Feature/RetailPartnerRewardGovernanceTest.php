@@ -136,6 +136,39 @@ class RetailPartnerRewardGovernanceTest extends TestCase
         $this->assertDatabaseCount('finance_journals', 0);
     }
 
+    public function test_imported_claim_after_revocation_cannot_borrow_historical_approval(): void
+    {
+        [$reviewer, $review, $path] = $this->sandboxOffer();
+        $customer = User::factory()->create();
+        $source = DB::table('partner_reward_reviews')->find($review);
+        $approval = DB::table('partner_reward_review_events')->where('review_id', $review)
+            ->where('decision', 'approve')->first();
+        $this->actingAs($reviewer)->postJson("$path/$review/revoke", $this->evidence(['expected_revision' => 2]))->assertOk();
+        $this->travel(2)->seconds();
+        $key = 'imported-after-revocation';
+        $request = hash('sha256', 'partner-reward-claim:'.$customer->id.':'.$key);
+        $redemption = DB::table('loyalty_redemptions')->insertGetId([
+            'user_id' => $customer->id, 'reward_id' => $source->reward_id, 'points_cost' => 0,
+            'status' => 'pending', 'request_key' => $request, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('partner_reward_claims')->insert([
+            'review_id' => $review, 'approval_event_id' => $approval->id, 'user_id' => $customer->id,
+            'redemption_id' => $redemption, 'request_key' => $request, 'created_at' => now(),
+        ]);
+        $base = '/api/commercial/partner-rewards';
+        $this->actingAs($customer)->getJson("$base/claims")->assertConflict();
+        $this->postJson("$base/claim-receipt", ['idempotency_key' => $key])->assertConflict();
+        $this->actingAs($reviewer)->getJson("$path/$review")->assertConflict();
+        foreach (['fulfill', 'reject'] as $action) {
+            $this->postJson("/api/commercial/loyalty/redemptions/$redemption/$action",
+                ['reason' => 'Invalid historical authority'])->assertConflict();
+        }
+        $this->assertDatabaseHas('loyalty_redemptions', ['id' => $redemption, 'status' => 'pending']);
+        $this->assertDatabaseCount('loyalty_redemption_events', 0);
+        $this->assertDatabaseCount('loyalty_ledger', 0);
+        $this->assertDatabaseCount('finance_journals', 0);
+    }
+
     public function test_imported_later_approval_cannot_authorize_new_claim_or_historical_receipt(): void
     {
         [$reviewer, $review, $path] = $this->sandboxOffer();

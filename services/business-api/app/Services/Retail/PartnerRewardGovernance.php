@@ -96,7 +96,7 @@ final class PartnerRewardGovernance
                 ->leftJoin('loyalty_redemptions as redemption', 'redemption.id', '=', 'claim.redemption_id')
                 ->leftJoin('partner_reward_review_events as approval', 'approval.id', '=', 'claim.approval_event_id')
                 ->where('claim.review_id', $review)->orderByDesc('claim.id')
-                ->paginate(25, [
+                ->select([
                     'claim.id', 'claim.review_id', 'claim.redemption_id', 'claim.approval_event_id',
                     'claim.created_at', 'claim.user_id', 'claim.request_key', 'redemption.user_id as redemption_user_id',
                     'redemption.request_key as redemption_request_key', 'redemption.created_at as redemption_created_at',
@@ -104,11 +104,13 @@ final class PartnerRewardGovernance
                     'approval.review_id as approval_review_id', 'approval.decision as approval_decision',
                     'approval.created_at as approval_created_at', 'approval.revision as approval_revision',
                     'approval.actor_id as approval_actor_id',
-                ], 'claims_page', $claimsPage)->through(function ($claim) use ($row, $review) {
+                ])->selectSub(self::priorRevocationQuery(), 'revoked_before_claim')
+                ->paginate(25, ['*'], 'claims_page', $claimsPage)->through(function ($claim) use ($row, $review) {
                     abort_unless((int) $claim->review_id === $review
                         && $claim->redemption_user_id !== null && (int) $claim->user_id === (int) $claim->redemption_user_id
                         && is_string($claim->request_key) && is_string($claim->redemption_request_key)
                         && hash_equals($claim->request_key, $claim->redemption_request_key)
+                        && (int) $claim->revoked_before_claim === 0
                         && self::independentApproval($claim->approval_revision, $claim->approval_actor_id, $row->proposed_by)
                         && $claim->approval_created_at !== null && $claim->redemption_created_at !== null
                         && $claim->approval_created_at <= $claim->redemption_created_at && $claim->redemption_created_at <= $claim->created_at
@@ -215,6 +217,25 @@ final class PartnerRewardGovernance
         $this->validateRewardTerms(DB::table('loyalty_rewards')->find($row->reward_id), $terms);
 
         return [$row, $event];
+    }
+
+    /**
+     * Historical claims remain readable after revocation, but a receipt
+     * created strictly after the revocation cannot acquire earlier authority.
+     * Equal database seconds remain ambiguous for legacy timestamps.
+     */
+    public static function priorRevocationQuery()
+    {
+        return DB::table('partner_reward_review_events as revoked')->selectRaw('count(*)')
+            ->whereColumn('revoked.review_id', 'claim.review_id')
+            ->where('revoked.decision', 'revoke')
+            ->whereColumn('revoked.created_at', '<', 'claim.created_at');
+    }
+
+    public static function revokedBeforeClaim(int $review, string $createdAt): bool
+    {
+        return DB::table('partner_reward_review_events')->where('review_id', $review)
+            ->where('decision', 'revoke')->where('created_at', '<', $createdAt)->exists();
     }
 
     /** The immutable governance state machine permits exactly one independent approval at revision two. */

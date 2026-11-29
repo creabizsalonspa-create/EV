@@ -509,6 +509,8 @@ class LoyaltyService
                     && $row->points_cost !== null && (string) $row->points_cost === '0'
                     && (int) $approval->review_id === (int) $review->id
                     && $approval->decision === 'approve'
+                    && is_string($partnerClaim->created_at)
+                    && ! PartnerRewardGovernance::revokedBeforeClaim((int) $review->id, $partnerClaim->created_at)
                     && PartnerRewardGovernance::independentApproval($approval->revision, $approval->actor_id, $review->proposed_by),
                     409, 'Partner claim evidence is inconsistent.');
             }
