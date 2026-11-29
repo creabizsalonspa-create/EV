@@ -88,6 +88,37 @@ class IncidentAlertRoutingTest extends TestCase
         $this->assertSame(1, $email->prepare());
     }
 
+    public function test_fresh_scan_with_unknown_signal_does_not_route_an_old_open_incident(): void
+    {
+        config(['operational_health.enabled' => true]);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $this->actingAs($admin)->putJson('/api/admin/operational-health/alert-preference', ['enabled' => true])->assertOk();
+        $health = app(OperationalHealth::class);
+        $scanner = app(OperationalIncidents::class);
+        $routing = app(IncidentAlertRouting::class);
+
+        $health->record('scheduler');
+        $this->travel(180)->seconds();
+        $scanner->scan($health);
+        $prior = $scanner->summary()['open'][0];
+
+        $heartbeat = DB::table('operational_heartbeats')->where('component', 'scheduler')->first();
+        DB::table('operational_heartbeats')->where('component', 'scheduler')->delete();
+        $scanner->scan($health);
+        $summary = $scanner->summary();
+        $this->assertSame('recent', $summary['scanner']['state']);
+        $this->assertSame($prior->transition_revision, $summary['open'][0]->transition_revision);
+        $this->assertSame($prior->updated_at, $summary['open'][0]->updated_at);
+        $this->assertSame(0, $routing->run()['notices_created']);
+        $this->assertDatabaseCount('operational_incident_alert_receipts', 0);
+
+        DB::table('operational_heartbeats')->insert((array) $heartbeat);
+        $scanner->scan($health);
+        $this->assertSame(1, $routing->run()['notices_created']);
+        $this->assertSame(0, $routing->run()['notices_created']);
+        $this->assertDatabaseCount('operational_incident_events', 1);
+    }
+
     public function test_acknowledged_incident_and_disabled_monitoring_do_not_route(): void
     {
         config(['operational_health.enabled' => true]);

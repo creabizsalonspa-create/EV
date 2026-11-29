@@ -55,7 +55,8 @@ final class IncidentAlertRouting
             ->where('pref.enabled', true)->where('recipient.role', 'admin')->where('recipient.account_status', 'active')
             ->whereColumn('pref.consent_epoch', 'recipient.auth_epoch')
             ->whereExists(function ($query) {
-                $query->selectRaw('1')->from('operational_incident_states as incident')->where('incident.state', 'open')
+                $query->selectRaw('1')->from('operational_incident_states as incident')
+                    ->where('incident.state', 'open')->where('incident.confirmed_open', true)
                     ->whereNotExists(fn ($review) => $review->selectRaw('1')->from('operational_incident_acknowledgements as ack')
                         ->whereColumn('ack.condition_key', 'incident.condition_key')->whereColumn('ack.transition_revision', 'incident.transitions'))
                     ->whereNotExists(fn ($receipt) => $receipt->selectRaw('1')->from('operational_incident_alert_receipts as sent')
@@ -80,7 +81,8 @@ final class IncidentAlertRouting
                     return 0;
                 }
                 $count = 0;
-                $states = DB::table('operational_incident_states')->where('state', 'open')->orderBy('condition_key')->limit(6)->lockForUpdate()->get();
+                $states = DB::table('operational_incident_states')->where('state', 'open')->where('confirmed_open', true)
+                    ->orderBy('condition_key')->limit(6)->lockForUpdate()->get();
                 foreach ($states as $state) {
                     $identity = ['condition_key' => $state->condition_key, 'transition_revision' => $state->transitions];
                     if (DB::table('operational_incident_acknowledgements')->where($identity)->exists()) {
