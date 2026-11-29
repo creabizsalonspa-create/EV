@@ -156,6 +156,12 @@ final class PartnerRewardGovernance
             ->where('decision.decision', 'approve')
             ->where('decision.revision', 2)
             ->whereColumn('decision.actor_id', '<>', 'pr.proposed_by')
+            ->whereExists(fn ($query) => $query->from('partner_reward_review_events as proposal')
+                ->whereColumn('proposal.review_id', 'pr.id')
+                ->where('proposal.revision', 1)->where('proposal.decision', 'propose')
+                ->whereColumn('proposal.actor_id', 'pr.proposed_by')
+                ->whereColumn('proposal.created_at', '>=', 'pr.created_at')
+                ->whereColumn('proposal.created_at', '<=', 'decision.created_at'))
             ->whereIn('terms.action', ['approve', 'reinstate'])
             ->whereColumn('terms.revision', 'pr.partner_revision')
             ->whereColumn('terms.version_id', 'pr.partner_version_id')
@@ -257,7 +263,35 @@ final class PartnerRewardGovernance
 
     private function latest(int $review): object
     {
-        return DB::table('partner_reward_review_events')->where('review_id', $review)->orderByDesc('revision')->firstOrFail();
+        $row = DB::table('partner_reward_reviews')->where('id', $review)->firstOrFail();
+        $events = DB::table('partner_reward_review_events')->where('review_id', $review)
+            ->orderBy('revision')->limit(4)->get();
+        abort_unless($events->count() >= 1 && $events->count() <= 3,
+            409, 'Reward review history requires reconciliation.');
+        $proposal = $events[0];
+        abort_unless(($proposal->revision === 1 || $proposal->revision === '1')
+            && $proposal->decision === 'propose'
+            && (string) $proposal->actor_id === (string) $row->proposed_by
+            && is_string($row->created_at) && is_string($proposal->created_at)
+            && $proposal->created_at >= $row->created_at,
+            409, 'Reward proposal evidence is inconsistent.');
+        if ($events->count() >= 2) {
+            $decision = $events[1];
+            abort_unless(in_array($decision->decision, ['approve', 'reject'], true)
+                && self::independentApproval($decision->revision, $decision->actor_id, $row->proposed_by)
+                && is_string($decision->created_at) && $decision->created_at >= $proposal->created_at,
+                409, 'Reward decision evidence is inconsistent.');
+        }
+        if ($events->count() === 3) {
+            $revocation = $events[2];
+            abort_unless($decision->decision === 'approve'
+                && ($revocation->revision === 3 || $revocation->revision === '3')
+                && $revocation->decision === 'revoke'
+                && is_string($revocation->created_at) && $revocation->created_at >= $decision->created_at,
+                409, 'Reward revocation evidence is inconsistent.');
+        }
+
+        return $events->last();
     }
 
     private function validateRewardTerms(object $reward, array $terms): void
