@@ -9,6 +9,8 @@ class PublicationApi extends FixtureApi {
   int writes = 0, reads = 0;
   bool active = true, inactiveToken = false;
   String grantState = 'approved';
+  String tokenExpiry = '2099-01-01T00:00:00Z';
+  String grantExpiry = '2098-01-01 00:00:00';
   @override
   bool Function() sessionFence() =>
       () => active;
@@ -42,7 +44,8 @@ class PublicationApi extends FixtureApi {
           'provisioning_state': 'requires_inspection',
           'revoked_at': null,
           'token_revoked_at': inactiveToken ? '2026-11-15T00:00:00Z' : null,
-          'token_expires_at': '2099-01-01T00:00:00Z',
+          'token_expires_at': tokenExpiry,
+          'expires_at': grantExpiry,
         },
       ],
       'source_adapter_enabled': true,
@@ -66,6 +69,25 @@ Widget view(PublicationApi api, {bool ar = false, int company = 7}) =>
       ),
     );
 void main() {
+  testWidgets('invalid expiry never offers source publication or global retirement', (tester) async {
+    final api = PublicationApi()..tokenExpiry = '2099-02-30T00:00:00Z';
+    await tester.pumpWidget(view(api));
+    await tester.pumpAndSettle();
+    expect(find.text('Provision test-source authorization'), findsNothing);
+    expect(find.text('Retire inactive test-source registration'), findsNothing);
+    expect(find.textContaining('Event time unavailable'), findsOneWidget);
+    expect(api.writes, 0);
+  });
+
+  testWidgets('expired approval does not offer source publication', (tester) async {
+    final api = PublicationApi()..grantExpiry = '2000-01-01 00:00:00';
+    await tester.pumpWidget(view(api));
+    await tester.pumpAndSettle();
+    expect(find.text('Provision test-source authorization'), findsNothing);
+    expect(find.text('Retire inactive test-source registration'), findsNothing);
+    expect(api.writes, 0);
+  });
+
   for (final ar in [false, true])
     testWidgets(
       'RFID publication requires confirmation and unknown writes never auto-repeat ($ar)',

@@ -81,6 +81,22 @@ class PrivateRiderApi extends FixtureApi {
 }
 
 void main() {
+  test('rider expiry uses strict UTC instants and never rolls invalid dates', () {
+    final now = DateTime.utc(2026, 11, 29, 8);
+    expect(riderExpiryInstant('2026-11-29 08:00:00'), now);
+    expect(riderExpiryInstant('2026-11-29T12:00:00+04:00'), now);
+    expect(riderExpiryCurrent('2026-11-29T08:00:00Z', now: now), false);
+    expect(riderExpiryElapsed('2026-11-29T08:00:00Z', now: now), true);
+    expect(riderExpiryCurrent('2026-11-29 08:00:01', now: now), true);
+    for (final invalid in [null, '', '2026-02-30T00:00:00Z',
+      '2026-11-29T08:00:00', '2026-11-29T08:00:00+14:01',
+      '2026-11-29T24:00:00Z', '2026-11-29']) {
+      expect(riderExpiryInstant(invalid), isNull);
+      expect(riderExpiryCurrent(invalid, now: now), false);
+      expect(riderExpiryElapsed(invalid, now: now), false);
+    }
+  });
+
   testWidgets('uncertain registration waits for explicit retry and keeps its original request identity', (tester) async {
     final api = RiderApi();
     await tester.pumpWidget(MaterialApp(home: RiderAccessView(api: api, onExpired: () {})));
