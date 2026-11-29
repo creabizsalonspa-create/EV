@@ -41,6 +41,22 @@ class CsmsDispatcher
             || ($command->action === 'start' ? $link->start_command_id : $link->stop_command_id) !== $command->id)) {
             return false;
         }
+        if ($link) {
+            $session = ChargingSession::find($link->charging_session_id);
+            $reservation = $session ? Reservation::find($session->reservation_id) : null;
+            if (! is_int($sessionId) || $sessionId !== $link->charging_session_id
+                || ! $session || ! $reservation || $session->roaming_order_id !== null
+                || $reservation->station_id !== $station->id
+                || $reservation->connector_mapping_id !== $link->connector_mapping_id
+                || $reservation->charging_evse_id !== $session->charging_evse_id) {
+                return false;
+            }
+            if ($command->action === 'start'
+                && ! RemoteCommandWire::matchesSessionToken($sessionId, $command->payload['id_token'] ?? null,
+                    $link->remote_token_digest, $link->remote_registration_nonce)) {
+                return false;
+            }
+        }
         // The transport payload is frozen at stop request time. A changed
         // canonical transaction cannot authorize stopping its former ID.
         if ($link && $command->action === 'stop'

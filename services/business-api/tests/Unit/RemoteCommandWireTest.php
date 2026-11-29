@@ -19,6 +19,26 @@ final class RemoteCommandWireTest extends TestCase
             RemoteCommandWire::build('2.0.1', 'stop', 7, ['transaction_id' => 'abc-123'], 3, 2));
     }
 
+    public function test_session_tokens_cannot_be_retargeted_or_downgraded(): void
+    {
+        $token = 'EV-0123456789ABCDEF';
+        $digest = hash('sha256', $token);
+        $nonce = '11111111-2222-4333-8444-555555555555';
+        $this->assertTrue(RemoteCommandWire::matchesSessionToken(7, 'EV-SIM-7', null, null));
+        $this->assertTrue(RemoteCommandWire::matchesSessionToken(7, $token, $digest, $nonce));
+        foreach ([
+            [7, 'EV-SIM-8', null, null], [7, 'EV-SIMULATOR', null, null],
+            [7, null, null, null], [0, 'EV-SIM-0', null, null],
+            [7, $token, null, null], [7, $token, $digest, null],
+            [7, $token, null, $nonce], [7, $token, $digest, 'invalid'],
+            [7, $token, strtoupper($digest), $nonce],
+            [7, 'EV-FFFFFFFFFFFFFFFF', $digest, $nonce],
+            [7, 'EV-SIM-7', hash('sha256', 'EV-SIM-7'), $nonce],
+        ] as [$id, $tag, $hash, $registration]) {
+            $this->assertFalse(RemoteCommandWire::matchesSessionToken($id, $tag, $hash, $registration));
+        }
+    }
+
     public function test_malformed_intents_cannot_become_transport_commands(): void
     {
         foreach (['1.6', '2.0.1'] as $protocol) {

@@ -5,6 +5,22 @@ namespace App\Services\Charging;
 /** Build only explicitly supported OCPP command payloads; no network or state changes. */
 final class RemoteCommandWire
 {
+    /** A session credential cannot be replaced by another syntactically valid token. */
+    public static function matchesSessionToken(int $sessionId, mixed $token, mixed $digest, mixed $nonce): bool
+    {
+        if ($sessionId < 1 || ! is_string($token)) {
+            return false;
+        }
+        if ($digest === null && $nonce === null) {
+            return $token === 'EV-SIM-'.$sessionId;
+        }
+
+        return is_string($digest) && preg_match('/^[a-f0-9]{64}$/D', $digest)
+            && is_string($nonce) && preg_match('/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/Di', $nonce)
+            && preg_match('/^EV-[A-F0-9]{16}$/D', $token)
+            && hash_equals($digest, hash('sha256', $token));
+    }
+
     public static function build(string $protocol, string $action, int $id, array $intent, int $connector, int $evse): ?array
     {
         if (! in_array($protocol, ['1.6', '2.0.1'], true)

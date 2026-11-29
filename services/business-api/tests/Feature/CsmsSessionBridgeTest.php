@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\ChargerCommand;
 use App\Models\ChargingSession;
 use App\Models\Finance\Invoice;
 use App\Models\Finance\TariffVersion;
@@ -12,8 +13,10 @@ use App\Models\VendorOps\VendorCharger;
 use App\Models\VendorOps\VendorCompany;
 use App\Models\VendorOps\VendorConnector;
 use App\Models\VendorOps\VendorSite;
+use App\Services\CsmsDispatcher;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
@@ -93,6 +96,58 @@ class CsmsSessionBridgeTest extends TestCase
         $this->sendRaw($raw)->assertOk()->assertJsonPath('outcome', 'duplicate');
         $this->assertDatabaseCount('finance_invoices', 1);
         $this->assertDatabaseCount('csms_inbox_events', 2);
+    }
+
+    #[TestWith(['1.6', 'missing_token'])]
+    #[TestWith(['2.0.1', 'missing_token'])]
+    #[TestWith(['1.6', 'replacement_token'])]
+    #[TestWith(['2.0.1', 'replacement_token'])]
+    #[TestWith(['1.6', 'partial_authority'])]
+    #[TestWith(['2.0.1', 'partial_authority'])]
+    #[TestWith(['1.6', 'foreign_stop_reservation'])]
+    #[TestWith(['2.0.1', 'foreign_stop_reservation'])]
+    public function test_dispatch_fences_changed_session_intent_before_credential_fetch(string $protocol, string $change): void
+    {
+        config(['csms.simulator_enabled' => true, 'csms.remote_authorization_enabled' => false]);
+        Http::preventStrayRequests();
+        Http::fake();
+        [$vendor, $customer, $station, $reservation] = $this->fixture($protocol);
+        $this->actingAs($customer)->postJson('/api/reservations/'.$reservation->id.'/csms-start')->assertAccepted();
+        $session = ChargingSession::where('reservation_id', $reservation->id)->firstOrFail();
+        $link = DB::table('csms_session_links')->where('charging_session_id', $session->id)->first();
+        $command = ChargerCommand::findOrFail($link->start_command_id);
+        $original = $command->payload;
+        if ($change === 'foreign_stop_reservation') {
+            $this->send($this->event($session->id, 'started', 0, 1000))->assertOk();
+            $this->postJson('/api/charging-sessions/'.$session->id.'/csms-stop')->assertAccepted();
+            $command = ChargerCommand::findOrFail(DB::table('csms_session_links')->where('id', $link->id)->value('stop_command_id'));
+            $foreign = Station::create(['vendor_id' => $vendor->id, 'name' => 'Foreign stop fixture',
+                'country' => 'AE', 'currency' => 'AED', 'timezone' => 'Asia/Dubai', 'latitude' => 25,
+                'longitude' => 55, 'source' => 'simulator', 'connector_type' => 'CCS2', 'power_kw' => 50]);
+            $reservation->update(['station_id' => $foreign->id]);
+        } elseif ($change === 'partial_authority') {
+            DB::table('csms_session_links')->where('id', $link->id)
+                ->update(['remote_token_digest' => hash('sha256', $original['id_token'])]);
+        } else {
+            $command->update(['payload' => array_replace($original, [
+                'id_token' => $change === 'missing_token' ? null : 'EV-SIM-999999',
+            ])]);
+        }
+        $result = app(CsmsDispatcher::class)->dispatch($command->id);
+        $this->assertSame('pending', $result->status);
+        $this->assertSame('pre_dispatch_source_lineage_changed', $result->failure_code);
+        // Even restoring the original local data cannot silently retry a fenced intent.
+        if ($change === 'foreign_stop_reservation') {
+            $reservation->update(['station_id' => $station->id]);
+        } elseif ($change === 'partial_authority') {
+            DB::table('csms_session_links')->where('id', $link->id)->update(['remote_token_digest' => null]);
+        } else {
+            $command->update(['payload' => $original]);
+        }
+        $this->assertSame('pending', app(CsmsDispatcher::class)->dispatch($command->id)->status);
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertSame($change === 'foreign_stop_reservation' ? 'stopping' : 'pending_start', $session->fresh()->status);
     }
 
     public function test_source_event_requires_explicit_absolute_time_and_preserves_existing_clock_tolerance(): void
