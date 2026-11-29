@@ -108,10 +108,24 @@ class AdminCommandSecretStorageTest extends TestCase
         }
     }
 
+    public function test_unsafe_lookahead_cursor_is_rejected_without_mutating_command_storage(): void
+    {
+        Http::preventStrayRequests();
+        $first = $this->command('first-safe');
+        $unsafe = $this->command('unsafe-cursor');
+        DB::table('charger_commands')->where('id', $unsafe->id)->update(['id' => 9_007_199_254_740_992]);
+        $before = DB::table('charger_commands')->orderBy('id')->get()->toJson();
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->getJson('/api/admin/command-secret-storage?limit=1')->assertConflict();
+        $this->getJson('/api/admin/command-secret-storage?after='.$first->id)->assertConflict();
+        $this->assertSame($before, DB::table('charger_commands')->orderBy('id')->get()->toJson());
+        Http::assertNothingSent();
+    }
+
     public function test_bad_cursors_and_limits_are_rejected_before_scan(): void
     {
         $this->actingAs(User::factory()->create(['role' => 'admin']));
-        foreach (['limit=0', 'limit=101', 'after=-1', 'after=1.5', 'after[]=1', 'after=9007199254740992'] as $query) {
+        foreach (['limit=0', 'limit=101', 'after=-1', 'after=1.5', 'after[]=1', 'after=9007199254740992', 'after=01', 'after=%2B1', 'limit=01', 'limit=%2B1'] as $query) {
             $this->getJson('/api/admin/command-secret-storage?'.$query)->assertUnprocessable();
         }
     }
