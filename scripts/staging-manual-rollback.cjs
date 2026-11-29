@@ -8,7 +8,7 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { createHash } = require('node:crypto');
 const { parseSnapshot, localDockerSnapshot } = require('./staging-runtime-gate.cjs');
-const { verifyFormerTag, acquireLock, reviewIsolatedConfig, reviewEffectiveCompose, composeUp, verifyRunning, probePostDeploy } = require('./staging-release.cjs');
+const { ReleaseLockIntegrityError, verifyFormerTag, acquireLock, reviewIsolatedConfig, reviewEffectiveCompose, composeUp, verifyRunning, probePostDeploy } = require('./staging-release.cjs');
 const privateEnv = require('./staging-env-integrity.cjs');
 const composeIntegrity = require('./staging-compose-integrity.cjs');
 
@@ -205,6 +205,7 @@ function rollback(config,deps={}) {
   composeIntegrity.assertUnchanged(reviewedCompose,composeBaseline);
   const unlock=acquireLock(deps);
   try {
+    unlock.assertOwned();
     privateEnv.assertUnchanged(record.file,record.baseline);
     const run=deps.run||execFileSync;
     const rows=parseSnapshot(localDockerSnapshot(deps.env||process.env,run));
@@ -229,6 +230,7 @@ function rollback(config,deps={}) {
       privateEnv.assertUnchanged(envFile,baseline);
       composeIntegrity.assertUnchanged(reviewedCompose,composeBaseline);
       privateEnv.assertUnchanged(record.file,record.baseline);
+      unlock.assertOwned();
       return {ok:true,changed:false};
     }
     // Preserve a fail-closed journal even if a concurrent operator retargeted the
@@ -243,12 +245,15 @@ function rollback(config,deps={}) {
     // Reserve room for both the start and terminal records before mutation.
     if(record.events.length>58 || record.baseline.size>128*1024-1024)
       throw Error('Private staging release journal has insufficient recovery capacity');
+    unlock.assertOwned();
     appendReviewed(record,'MANUAL_ROLLBACK_STARTED');
     try {
       privateEnv.assertUnchanged(envFile,baseline);
       composeIntegrity.assertUnchanged(reviewedCompose,composeBaseline);
       privateEnv.assertUnchanged(record.file,record.baseline);
+      unlock.assertOwned();
       composeUp(p.old_ref.slice('creabiz-ev-business:'.length),deps);
+      unlock.assertOwned();
       verifyRunning(p.old_ref,p.old_id,deps);
       const current=parseSnapshot(localDockerSnapshot(deps.env||process.env,run));
       recoverySnapshot(current,p);
@@ -262,14 +267,19 @@ function rollback(config,deps={}) {
       verifyFormerTag(p,deps);
       privateEnv.assertUnchanged(envFile,baseline);
       composeIntegrity.assertUnchanged(reviewedCompose,composeBaseline);
+      unlock.assertOwned();
       appendReviewed(record,'MANUAL_ROLLBACK_VERIFIED',{private_http_routes_checked:true,production_accepted:false});
       return {ok:true,changed:true};
-    } catch {
+    } catch(error) {
+      if(error instanceof ReleaseLockIntegrityError)throw error;
+      unlock.assertOwned();
       // Lost provenance must not cause an append to an unreviewed replacement.
       try {appendReviewed(record,'OPERATOR_RECONCILIATION_REQUIRED',{production_accepted:false});} catch { /* operator must reconcile the original journal */ }
       return {ok:false,changed:true};
     }
-  }finally{unlock();}
+  }finally{
+    try {unlock();} catch {throw new ReleaseLockIntegrityError();}
+  }
 }
 function main(args=process.argv.slice(2),deps={}) {
   try {
@@ -278,7 +288,11 @@ function main(args=process.argv.slice(2),deps={}) {
       'PASS: prior staging application image verified after rollback. Database/gateway untouched; production acceptance NOT granted.\n':
       'FAIL: manual staging recovery needs operator reconciliation. Inspect private release journal.\n');
     return value.ok?0:3;
-  }catch{
+  }catch(error){
+    if(error instanceof ReleaseLockIntegrityError){
+      process.stderr.write('FAIL: staging recovery lock identity uncertain; operator reconciliation required. Inspect private journal before further action.\n');
+      return 3;
+    }
     process.stderr.write('FAIL: private staging manual rollback blocked by missing approval, unsafe state or provenance; no production action.\n');
     return 2;
   }
