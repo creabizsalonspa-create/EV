@@ -280,7 +280,12 @@ void main() {
           OutlinedButton,
           lang == 'ar' ? 'التالي' : 'Next',
         );
-        await tester.ensureVisible(next);
+        // The localized stop clock adds height to a narrow, lazy ListView.
+        // Scroll until the actual control is built and hit-testable.
+        await tester.scrollUntilVisible(next, 160,
+            scrollable: find.byType(Scrollable));
+        await tester.pumpAndSettle();
+        expect(next.hitTestable(), findsOneWidget);
         await tester.tap(next);
         await tester.pumpAndSettle();
         expect(api.reads.last, {'page': '2'});
@@ -298,8 +303,10 @@ void main() {
       await tester.pumpAndSettle();
       api.fail = true;
       final next = find.widgetWithText(OutlinedButton, 'Next');
-      await tester.ensureVisible(next);
+      await tester.scrollUntilVisible(next, 160,
+          scrollable: find.byType(Scrollable));
       await tester.pumpAndSettle();
+      expect(next.hitTestable(), findsOneWidget);
       await tester.tap(next);
       await tester.pumpAndSettle();
       expect(find.text('Owned station 27'), findsNothing);
