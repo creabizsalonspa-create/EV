@@ -254,6 +254,35 @@ class SettlementTest extends TestCase
         $this->assertSame($before, DB::table('finance_journals')->count());
     }
 
+    public function test_overreserved_invoice_cannot_borrow_unrelated_payable_earnings(): void
+    {
+        $first = $this->invoice();
+        $this->invoice();
+        $this->configure();
+        // Gross vendor balance is 1800; an imported line for 1000 against
+        // the first invoice's 900 must not pass an aggregate-only check.
+        $id = DB::table('commercial_settlements')->insertGetId([
+            'number' => 'SIM-SET-OVERRESERVED', 'vendor_id' => $this->vendor->id,
+            'currency' => 'AED', 'minor_units' => 2, 'amount_minor' => 1000,
+            'state' => 'pending', 'request_key' => hash('sha256', 'overreserved-source'),
+            'created_by' => $this->vendor->id, 'evidence' => 'SIMULATED',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('commercial_settlement_lines')->insert([
+            'settlement_id' => $id, 'invoice_id' => $first->id, 'adjustment_id' => null,
+            'amount_minor' => 1000, 'created_at' => now(),
+        ]);
+        $base = '/settlement-test/commercial';
+        $before = DB::table('finance_journals')->count();
+        $this->actingAs($this->vendor)->getJson($base.'/vendors/'.$this->vendor->id.'/statement?currency=AED')->assertConflict();
+        $this->actingAs($this->admin)->postJson($base.'/settlements/'.$id.'/approve')->assertConflict();
+        $this->assertDatabaseCount('commercial_settlement_events', 0);
+        $this->postJson($base.'/settlements/'.$id.'/reject')->assertOk();
+        $this->actingAs($this->vendor)->getJson($base.'/vendors/'.$this->vendor->id.'/statement?currency=AED')
+            ->assertOk()->assertJsonPath('available_minor', 1800);
+        $this->assertSame($before, DB::table('finance_journals')->count());
+    }
+
     public function test_settlement_detail_reconciliation_refuses_lossy_sums(): void
     {
         $service = app(SettlementService::class);
