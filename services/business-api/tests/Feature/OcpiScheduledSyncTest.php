@@ -129,7 +129,9 @@ class OcpiScheduledSyncTest extends TestCase
         $this->getJson($url)->assertOk()->assertJsonPath('plans.0.consent_current', false);
         $intent = ['enabled' => true, 'confirmed' => true, 'interval_minutes' => 15, 'expected_revision' => '1'];
         $this->putJson($url.'/locations', $intent)->assertConflict();
-        Http::fake();
+        Http::fake(['https://partner.example/sessions' => Http::response([
+            'status_code' => 1000, 'timestamp' => now()->toISOString(), 'data' => [],
+        ])]);
         $service = app(ScheduledSync::class);
         $this->assertSame('idle', $service->run()['state']);
         Http::assertNothingSent();
@@ -147,9 +149,6 @@ class OcpiScheduledSyncTest extends TestCase
         ]))->assertCreated();
         $this->actingAs($owner)->getJson($url)->assertOk()
             ->assertJsonPath('plans.0.consent_current', false)->assertJsonPath('plans.2.consent_current', true);
-        Http::fake(['https://partner.example/sessions' => Http::response([
-            'status_code' => 1000, 'timestamp' => now()->toISOString(), 'data' => [],
-        ])]);
         $this->assertSame('completed', $service->run()['state']);
         Http::assertSentCount(1);
         Http::assertSent(fn ($request) => $request->url() === 'https://partner.example/sessions');
@@ -164,6 +163,37 @@ class OcpiScheduledSyncTest extends TestCase
         $this->assertSame('idle', $service->run()['state']);
         Http::assertSentCount(1);
         $this->assertDatabaseCount('ocpi_records', 0);
+    }
+
+    public function test_contract_review_change_during_scheduled_pull_cancels_batch_and_prevents_next_page(): void
+    {
+        [$owner, $provider, $url] = $this->fixture();
+        $admin = User::factory()->create(['role' => 'admin']);
+        config(['ocpi.contract_review_authorization_required' => true]);
+        $this->actingAs($admin)->postJson('/api/ocpi/providers/'.$provider->id.'/contract-review', [
+            'decision' => 'review', 'reference_id' => 'POLL-INFLIGHT-001',
+            'evidence_sha256' => str_repeat('a', 64), 'valid_until' => now('UTC')->addYear()->toDateString(),
+            'expected_revision' => 0, 'idempotency_key' => 'poll-inflight-fixture-001',
+            'reason' => 'Synthetic internal review for polling response.',
+        ])->assertCreated();
+        $this->enable($owner, $url);
+        Http::fake(function () use ($provider) {
+            DB::table('ocpi_partner_contract_reviews')->where('provider_id', $provider->id)
+                ->update(['evidence_sha256' => str_repeat('b', 64)]);
+
+            return Http::response($this->response(), 200, ['Link' => '<https://partner.example/locations?page=2>; rel="next"']);
+        });
+        $this->assertSame('cancelled', app(ScheduledSync::class)->run()['state']);
+        Http::assertSentCount(1);
+        $this->assertDatabaseCount('ocpi_records', 0);
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertNull($provider->fresh()->last_synced_at);
+        $this->getJson($url)->assertOk()->assertJsonPath('plans.0.consent_current', false)
+            ->assertJsonPath('plans.0.running', false)->assertJsonPath('history.data.0.state', 'cancelled');
+        $this->travel(16)->minutes();
+        $this->assertSame('idle', app(ScheduledSync::class)->run()['state']);
+        Http::assertSentCount(1);
+        $this->getJson($url)->assertOk()->assertJsonPath('plans.0.enabled', false);
     }
 
     public function test_opt_out_during_pull_fences_ingress_and_never_changes_charging_capacity(): void
