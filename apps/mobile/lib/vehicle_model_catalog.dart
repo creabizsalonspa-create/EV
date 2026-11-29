@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'api.dart';
 
@@ -25,12 +26,18 @@ class VehicleModelAssociationView extends StatefulWidget {
   State<VehicleModelAssociationView> createState() => _VehicleModelAssociationState();
 }
 
-class _VehicleModelAssociationState extends State<VehicleModelAssociationView> {
+class _VehicleModelAssociationState extends State<VehicleModelAssociationView> with WidgetsBindingObserver {
   final search = TextEditingController();
   Map<String, dynamic>? linked;
   List<Map<String, dynamic>> choices = [];
   int page = 1, lastPage = 1, generation = 0;
   late bool Function() accountFence;
+  StreamSubscription<int>? events;
+  bool foreground=true;
+  bool get active=>mounted&&foreground&&accountFence();
+  bool current(int ticket)=>active&&ticket==generation;
+  void redact(){generation++;search.clear();linked=null;choices=[];selectedId=null;page=lastPage=1;busy=saving=false;error=success=null;}
+  void subscribe(){final api=widget.api;events=api.sessionEvents.listen((_){if(mounted&&identical(api,widget.api)&&!accountFence())setState(redact);});}
   int? selectedId;
   bool busy = false, saving = false;
   String? error, success;
@@ -63,7 +70,10 @@ class _VehicleModelAssociationState extends State<VehicleModelAssociationView> {
   void initState() {
     super.initState();
     accountFence=widget.api.sessionFence();
-    reload();
+    final state=WidgetsBinding.instance.lifecycleState;
+    foreground=state==null||state==AppLifecycleState.resumed;
+    WidgetsBinding.instance.addObserver(this);subscribe();
+    if(active)reload();
   }
 
   @override
@@ -72,32 +82,34 @@ class _VehicleModelAssociationState extends State<VehicleModelAssociationView> {
     if (oldWidget.vehicleId == widget.vehicleId &&
         oldWidget.vehicleConnector == widget.vehicleConnector &&
         identical(oldWidget.api, widget.api) && accountFence()) return;
-    // Do not retain a previous vehicle's model link, search, compatible
-    // choices, or pending save when Flutter reuses this State.
-    generation++;
-    accountFence=widget.api.sessionFence();
-    search.clear();
-    linked = null;choices = [];selectedId = null;
-    page = lastPage = 1;
-    busy = saving = false;
-    error = success = null;
-    reload();
+    redact();
+    if(!identical(oldWidget.api,widget.api)){
+      unawaited(events?.cancel());accountFence=widget.api.sessionFence();subscribe();
+    }
+    if(active)reload();
   }
-
   @override
-  void dispose() {generation++;search.dispose();super.dispose();}
+  void didChangeAppLifecycleState(AppLifecycleState state){
+    final resumed=state==AppLifecycleState.resumed;
+    if(!mounted||resumed==foreground)return;
+    setState((){foreground=resumed;redact();});
+  }
+  @override
+  void dispose(){generation++;WidgetsBinding.instance.removeObserver(this);unawaited(events?.cancel());search.dispose();super.dispose();}
 
   void failed(Object e) {
     if (e is ApiException && [401, 419].contains(e.status)) widget.onExpired();
     if (mounted) setState(() {
       error = e is ApiException && e.status == 409
           ? t('Model association changed. Refresh before saving.', 'تغير ارتباط الطراز. حدّث قبل الحفظ.')
-          : e.toString();
+          : e is StateError ? t('Unexpected vehicle model response; refresh before editing.', 'استجابة غير متوقعة لطراز المركبة؛ حدّث قبل التعديل.')
+          : t('Catalog request not confirmed. Refresh before editing.', 'لم يتأكد طلب الكتالوج؛ حدّث قبل التعديل.');
     });
   }
 
   Future<void> reload([int target = 1]) async {
-    final ticket = ++generation, fence = widget.api.sessionFence();
+    if(!active||busy||saving||target<1)return;
+    final ticket = ++generation, fence = accountFence;
     // A failed refresh must not leave a previous vehicle's editable link
     // visible while the backend response is uncertain.
     setState(() {
@@ -106,7 +118,7 @@ class _VehicleModelAssociationState extends State<VehicleModelAssociationView> {
     try {
       final current = await widget.api.request('vehicles/' +
           widget.vehicleId.toString() + '/model');
-      if (!mounted || ticket != generation || !fence()) return;
+      if (!mounted || !foreground || ticket != generation || !fence()) return;
       final currentLink=Map<String,dynamic>.from(current as Map);
       if(!validLink(currentLink))
         throw StateError('Unexpected vehicle model response; refresh before editing.');
@@ -117,9 +129,9 @@ class _VehicleModelAssociationState extends State<VehicleModelAssociationView> {
         'connector_type': widget.vehicleConnector,
         if (search.text.trim().isNotEmpty) 'q': search.text.trim(),
       });
-      if (!mounted || ticket != generation || !fence()) return;
+      if (!mounted || !foreground || ticket != generation || !fence()) return;
       final listing = ApiPage<Map<String, dynamic>>.fromJson(raw, (v) => v);
-      if(!listing.items.every((m)=>validCatalogModel(m,activeOnly:true)))
+      if(listing.current!=target||listing.last<target||listing.total<0||listing.items.length>25||listing.items.length>listing.total||listing.items.map((m)=>m['id']).toSet().length!=listing.items.length||!listing.items.every((m)=>validCatalogModel(m,activeOnly:true)))
         throw StateError('Unexpected curated vehicle catalog; refresh before editing.');
       final models = listing.items;
       setState(() {
@@ -136,15 +148,15 @@ class _VehicleModelAssociationState extends State<VehicleModelAssociationView> {
                 : models.first['id'] as int;
       });
     } catch (e) {
-      if (mounted && ticket == generation && fence()) failed(e);
+      if (current(ticket)) failed(e);
     } finally {
-      if (mounted && ticket == generation && fence()) setState(() => busy=false);
+      if (current(ticket)) setState(() => busy=false);
     }
   }
 
   Future<void> save(int? modelId) async {
-    if (busy || saving || linked == null) return;
-    final ticket = generation, fence = widget.api.sessionFence();
+    if (!active || busy || saving || linked == null || (modelId!=null&&!choices.any((m)=>m['id']==modelId))) return;
+    final ticket = ++generation, fence = accountFence;
     final expectedId = linked!['model_id'];
     setState(() {saving=true;error=success=null;});
     try {
@@ -153,7 +165,7 @@ class _VehicleModelAssociationState extends State<VehicleModelAssociationView> {
         method:'PUT',
         body:{'model_id':modelId, 'expected_model_id':expectedId},
       );
-      if (!mounted || ticket != generation || !fence()) return;
+      if (!mounted || !foreground || ticket != generation || !fence()) return;
       final saved=Map<String,dynamic>.from(result as Map);
       if(!validLink(saved) || saved['model_id']!=modelId)
         throw StateError('Unexpected vehicle model save response; refresh before editing.');
@@ -162,14 +174,18 @@ class _VehicleModelAssociationState extends State<VehicleModelAssociationView> {
         success = t('Vehicle model association saved.', 'تم حفظ ارتباط طراز المركبة.');
       });
     } catch (e) {
-      if (mounted && ticket == generation && fence()) failed(e);
+      if(current(ticket)){setState((){linked=null;choices=[];selectedId=null;});failed(e);}
     } finally {
-      if (mounted && ticket == generation && fence()) setState(() => saving=false);
+      if (current(ticket)) setState(() => saving=false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final rendered=generation;
+    bool live()=>current(rendered)&&!busy&&!saving;
+    VoidCallback guard(VoidCallback action)=>(){if(live())action();};
+    if(!active)return Scaffold(appBar:AppBar(title:Text(t('Vehicle model catalog','كتالوج طراز المركبة'))),body:const SizedBox.shrink());
     final model = linked?['model'];
     final linkedModel = model is Map ? Map<String,dynamic>.from(model) : null;
     return Scaffold(
@@ -180,7 +196,7 @@ class _VehicleModelAssociationState extends State<VehicleModelAssociationView> {
           'تدير الإدارة سجلات الكتالوج دون تحقق من الشركة المصنعة. ربط الطراز لا يغير موصل المركبة أو صلاحيات الشحن المباشر.',
         )),
         Text(t('Vehicle connector: ', 'موصل المركبة: ')+widget.vehicleConnector),
-        if (busy) const LinearProgressIndicator(),
+        if (busy||saving) LinearProgressIndicator(semanticsLabel:t('Updating vehicle model catalog','جارٍ تحديث كتالوج طراز المركبة')),
         if (error != null) Semantics(liveRegion:true,
           child:Text(error!,key:const Key('model-link-error'))),
         if (success != null) Semantics(liveRegion:true,
@@ -193,13 +209,13 @@ class _VehicleModelAssociationState extends State<VehicleModelAssociationView> {
                     ? t(' (archived)', ' (مؤرشف)') : '')),
           TextField(
             key:const Key('model-search'),
-            controller:search,maxLength:100,
+            controller:search,maxLength:100,enabled:!saving&&!busy,textInputAction:TextInputAction.search,
             decoration:InputDecoration(
               labelText:t('Search make or model', 'البحث عن العلامة أو الطراز'),
-              suffixIcon:IconButton(icon:const Icon(Icons.search),
-                onPressed:busy || saving ? null : () => reload(1)),
+              suffixIcon:IconButton(icon:const Icon(Icons.search),tooltip:t('Search catalog','بحث في الكتالوج'),
+                onPressed:busy || saving ? null : guard(()=>reload(1))),
             ),
-            onSubmitted:(_) => reload(1),
+            onSubmitted:(_) {if(live())reload(1);},
           ),
           if (choices.isEmpty)
             Text(t('No compatible published models on this page.',
@@ -213,7 +229,7 @@ class _VehicleModelAssociationState extends State<VehicleModelAssociationView> {
                 value:m['id'] as int,child:Text(modelLabel(m),
                   overflow:TextOverflow.ellipsis),
               )).toList(),
-              onChanged:busy || saving ? null : (v)=>setState(()=>selectedId=v),
+              onChanged:busy || saving ? null : (v){if(live())setState(()=>selectedId=v);},
             ),
           if (selectedId != null)
             for (final choice in choices)
@@ -225,25 +241,25 @@ class _VehicleModelAssociationState extends State<VehicleModelAssociationView> {
           FilledButton(
             key:const Key('model-link-save'),
             onPressed:busy || saving || selectedId==null
-              ? null : ()=>save(selectedId),
+              ? null : guard(()=>save(selectedId)),
             child:Text(t('Link selected model', 'ربط الطراز المحدد')),
           ),
           TextButton(
             key:const Key('model-link-clear'),
             onPressed:busy || saving || linked?['model_id']==null
-              ? null : ()=>save(null),
+              ? null : guard(()=>save(null)),
             child:Text(t('Remove model link', 'إزالة ارتباط الطراز')),
           ),
           Row(children:[
-            TextButton(onPressed:busy||saving||page<=1 ? null : ()=>reload(page-1),
+            TextButton(onPressed:busy||saving||page<=1 ? null : guard(()=>reload(page-1)),
               child:Text(t('Previous', 'السابق'))),
             Text('$page / $lastPage'),
-            TextButton(onPressed:busy||saving||page>=lastPage ? null : ()=>reload(page+1),
+            TextButton(onPressed:busy||saving||page>=lastPage ? null : guard(()=>reload(page+1)),
               child:Text(t('Next', 'التالي'))),
           ]),
         ],
         TextButton.icon(
-          onPressed:busy||saving ? null : ()=>reload(page),
+          onPressed:busy||saving ? null : guard(()=>reload(page)),
           icon:const Icon(Icons.refresh),label:Text(t('Refresh catalog', 'تحديث الكتالوج')),
         ),
       ])),
