@@ -199,8 +199,13 @@ class PlatformController extends Controller
         $names = $r->user()->role === 'customer' ? Vehicle::where('user_id', $r->user()->id)->whereIn('id', $page->getCollection()->pluck('vehicle_id')->filter())->pluck('name', 'id') : collect();
         // Station timezone is published location metadata, not private rider data.
         $zones = Station::whereIn('id', $page->getCollection()->pluck('station_id'))->pluck('timezone', 'id');
+        $expiredIds = $page->getCollection()->where('status', 'expired_unused')->pluck('id');
+        $expiryEvidence = $expiredIds->isEmpty() ? collect() : DB::table('reservation_lifecycle_events')
+            ->whereIn('reservation_id', $expiredIds)->where('event_type', 'expired_unused')
+            ->pluck('evidence', 'reservation_id');
+        $lifecycle = app(ReservationLifecycle::class);
 
-        return response()->json($page->through(function ($reservation) use ($bound, $names, $zones, $r) {
+        return response()->json($page->through(function ($reservation) use ($bound, $names, $zones, $expiryEvidence, $lifecycle, $r) {
             $csms = $bound->has($reservation->station_id);
             if ($reservation->connector_mapping_id) {
                 $map = ConnectorMapping::findOrFail($reservation->connector_mapping_id);
@@ -232,7 +237,8 @@ class PlatformController extends Controller
             }
 
             return $data + ['station_timezone' => $timezone, 'station_times' => $localTimes,
-                'csms_bound' => $csms, 'can_check_in' => app(ReservationLifecycle::class)->eligible($reservation), 'physical_presence_verified' => false];
+                'unused_outcome' => $lifecycle->unusedOutcome($expiryEvidence->get($reservation->id)),
+                'csms_bound' => $csms, 'can_check_in' => $lifecycle->eligible($reservation), 'physical_presence_verified' => false];
         }))->header('Cache-Control', 'private, no-store');
     }
 
@@ -309,6 +315,8 @@ class PlatformController extends Controller
             abort_unless($reservation->status === 'confirmed', 409, 'Reservation is already closed.');
             if ($session = ChargingSession::where('reservation_id', $reservation->id)->first()) {
                 app(SessionBridge::class)->cancelUndispatched($session, $reservation);
+            } else {
+                abort_if(app(ReservationLifecycle::class)->unusedWindowElapsed($reservation), 409, 'The reservation window ended. Refresh to review its status.');
             }
             $reservation->update(['status' => 'cancelled']);
             $this->audit($r, 'reservation.cancelled', (string) $reservation->id);

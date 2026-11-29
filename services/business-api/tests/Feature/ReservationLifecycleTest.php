@@ -71,11 +71,20 @@ class ReservationLifecycleTest extends TestCase
         $service = app(ReservationLifecycle::class);
         $this->travelTo($end->subSecond());
         $this->assertSame(0, $service->expire()['expired']);
+        $this->getJson('/api/reservations')->assertOk()
+            ->assertJsonPath('data.0.status', 'confirmed')
+            ->assertJsonPath('data.0.unused_outcome', null);
         $this->travelTo($end);
+        // A late cancellation cannot erase the outcome before the scheduler runs.
+        $this->deleteJson('/api/reservations/'.$r->id)->assertConflict();
         $this->assertSame(1, $service->expire()['expired']);
         $this->assertSame(0, $service->expire()['expired']);
         $this->assertSame('expired_unused', $r->fresh()->status);
         $this->assertSame($arrived, $r->fresh()->checked_in_at !== null);
+        $this->getJson('/api/reservations')->assertOk()
+            ->assertJsonPath('data.0.id', $r->id)
+            ->assertJsonPath('data.0.unused_outcome', $arrived ? 'ARRIVAL_REPORTED_UNUSED' : 'NO_ARRIVAL_REPORTED')
+            ->assertJsonPath('data.0.physical_presence_verified', false);
         $event = DB::table('reservation_lifecycle_events')->where('event_type', 'expired_unused')->sole();
         $this->assertNull($event->actor_id);
         $e = json_decode($event->evidence, true);
@@ -85,6 +94,13 @@ class ReservationLifecycleTest extends TestCase
         $this->assertDatabaseCount('finance_invoices', 0);
         $this->deleteJson('/api/reservations/'.$r->id)->assertConflict();
         Http::assertNothingSent();
+    }
+
+    public function test_expired_legacy_row_without_lifecycle_evidence_has_no_inferred_outcome(): void
+    {
+        $r = $this->booking();
+        $r->update(['status' => 'expired_unused']);
+        $this->getJson('/api/reservations')->assertOk()->assertJsonPath('data.0.unused_outcome', null);
     }
 
     public function test_existing_session_any_state_and_uncorrelated_commands_require_separate_reconciliation(): void

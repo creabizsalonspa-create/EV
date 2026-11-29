@@ -10,11 +10,36 @@ use Illuminate\Support\Facades\DB;
 
 class ReservationLifecycle
 {
+    public function unusedOutcome(?string $eventEvidence): ?string
+    {
+        if ($eventEvidence === null) {
+            return null;
+        }
+
+        $evidence = json_decode($eventEvidence, true);
+        if (($evidence['reason'] ?? null) !== 'window_elapsed_without_linked_session'
+            || ($evidence['financial_action'] ?? null) !== 'none'
+            || ($evidence['hardware_action'] ?? null) !== 'none') {
+            return null;
+        }
+
+        return match ($evidence['self_reported_arrival'] ?? null) {
+            true => 'ARRIVAL_REPORTED_UNUSED',
+            false => 'NO_ARRIVAL_REPORTED',
+            default => null,
+        };
+    }
+
     public function eligible(Reservation $reservation): bool
     {
         $start = CarbonImmutable::parse($reservation->starts_at, 'UTC');
 
         return $reservation->status === 'confirmed' && $reservation->checked_in_at === null && now()->gte($start->subMinutes(15)) && now()->lt($start->addMinutes(30));
+    }
+
+    public function unusedWindowElapsed(Reservation $reservation): bool
+    {
+        return now()->gte(CarbonImmutable::parse($reservation->starts_at, 'UTC')->addMinutes(30));
     }
 
     public function checkIn(Reservation $reservation, int $actor): array
@@ -49,7 +74,7 @@ class ReservationLifecycle
             $changed = DB::transaction(function () use ($candidate) {
                 $station = Station::whereKey($candidate->station_id)->lockForUpdate()->firstOrFail();
                 $reservation = Reservation::whereKey($candidate->id)->lockForUpdate()->firstOrFail();
-                if ($station->source !== 'simulator' || $reservation->station_id !== $station->id || $reservation->status !== 'confirmed' || now()->lt(CarbonImmutable::parse($reservation->starts_at, 'UTC')->addMinutes(30)) || ChargingSession::where('reservation_id', $reservation->id)->exists()) {
+                if ($station->source !== 'simulator' || $reservation->station_id !== $station->id || $reservation->status !== 'confirmed' || ! $this->unusedWindowElapsed($reservation) || ChargingSession::where('reservation_id', $reservation->id)->exists()) {
                     return false;
                 }
                 if (DB::table('charger_commands')->where('station_id', $station->id)->whereNull('payload->session_id')->where('status', '!=', 'cancelled')->exists()) {
