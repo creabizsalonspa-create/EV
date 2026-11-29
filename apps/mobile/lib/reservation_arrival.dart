@@ -9,6 +9,7 @@ class ReservationArrivalButton extends StatefulWidget {
   final Future<void> Function() onChanged;
   final VoidCallback onExpired;
   final bool disabled;
+  final bool Function()? currentReservation;
   const ReservationArrivalButton({
     super.key,
     required this.api,
@@ -16,6 +17,7 @@ class ReservationArrivalButton extends StatefulWidget {
     required this.onChanged,
     required this.onExpired,
     this.disabled = false,
+    this.currentReservation,
   });
   @override
   State<ReservationArrivalButton> createState() =>
@@ -95,16 +97,19 @@ class _ReservationArrivalButtonState extends State<ReservationArrivalButton>
   ) => mounted && foreground && generation == epoch &&
       identical(widget.api, api) &&
       identical(authorized, fence) &&
-      widget.reservationId == reservation && fence();
+      widget.reservationId == reservation && fence() &&
+      (widget.currentReservation?.call() ?? true);
 
   Future<void> checkIn() async {
     final api = widget.api;
     final fence = authorized;
     final reservation = widget.reservationId;
     final confirmationEpoch = generation;
+    final parentScope = widget.currentReservation;
+    bool parentCurrent() => parentScope?.call() ?? true;
     final onChanged = widget.onChanged;
     final onExpired = widget.onExpired;
-    bool consentValid() => scoped(api, fence, reservation, confirmationEpoch);
+    bool consentValid() => parentCurrent() && scoped(api, fence, reservation, confirmationEpoch);
     if (widget.disabled || busy || confirming || !consentValid()) return;
     setState(() => confirming = true);
     final yes = await showDialog<bool>(
@@ -130,7 +135,7 @@ class _ReservationArrivalButtonState extends State<ReservationArrivalButton>
     if (!consentValid()) {
       if (mounted && generation == confirmationEpoch &&
           identical(widget.api, api) && identical(authorized, fence) &&
-          widget.reservationId == reservation && !fence()) {
+          widget.reservationId == reservation && (!fence() || !parentCurrent())) {
         // Repaint the retired button after a credential change without
         // granting the replacement account access to the former consent.
         setState(() {
@@ -145,7 +150,7 @@ class _ReservationArrivalButtonState extends State<ReservationArrivalButton>
     setState(() => confirming = false);
     if (yes != true || widget.disabled || busy) return;
     final operationEpoch = ++generation;
-    bool current() => scoped(api, fence, reservation, operationEpoch);
+    bool current() => parentCurrent() && scoped(api, fence, reservation, operationEpoch);
     setState(() {
       busy = true;
       error = null;
@@ -165,7 +170,8 @@ class _ReservationArrivalButtonState extends State<ReservationArrivalButton>
         }
       } else if (mounted && foreground && generation == operationEpoch &&
           identical(widget.api,api) && identical(authorized,fence) &&
-          widget.reservationId == reservation && e is ApiException && e.endsCurrentSession) {
+          widget.reservationId == reservation && parentCurrent() &&
+          (widget.currentReservation?.call() ?? true) && e is ApiException && e.endsCurrentSession) {
         onExpired();
       }
     } finally {
@@ -175,22 +181,23 @@ class _ReservationArrivalButtonState extends State<ReservationArrivalButton>
 
   @override
   Widget build(BuildContext context) {
-    if (!foreground || !authorized()) return const SizedBox.shrink();
+    if (!foreground || !authorized() || !(widget.currentReservation?.call() ?? true)) return const SizedBox.shrink();
     final api = widget.api;
     final fence = authorized;
     final reservation = widget.reservationId;
     final epoch = generation;
+    final parentScope = widget.currentReservation;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         FilledButton.tonal(
           onPressed: busy || confirming || widget.disabled ? null : () {
-            if (scoped(api, fence, reservation, epoch)) checkIn();
+            if ((parentScope?.call() ?? true) && scoped(api, fence, reservation, epoch)) checkIn();
           },
           child: Text(arrivalText(context, 'title')),
         ),
-        if (busy) const LinearProgressIndicator(),
-        if (error != null) Text(EvStrings.of(context).t(errorKey(error!))),
+        if (busy) LinearProgressIndicator(semanticsLabel: EvStrings.of(context).t('loading')),
+        if (error != null) Semantics(liveRegion: true, child: Text(EvStrings.of(context).t(errorKey(error!)))),
       ],
     );
   }
