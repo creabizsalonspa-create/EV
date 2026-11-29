@@ -107,6 +107,42 @@ class FinanceApprovalQueueTest extends TestCase
         $this->assertDatabaseCount('commercial_adjustment_approvals', 1);
     }
 
+    public function test_approval_page_and_summary_share_one_database_statement(): void
+    {
+        $this->seedApprovals();
+        $this->actingAs($this->admin);
+        $before = DB::table('finance_journals')->count();
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        try {
+            $first = $this->getJson($this->base().'?per_page=1&page=1')->assertOk()
+                ->assertJsonPath('total', 3)->assertJsonCount(3, 'summary.groups')
+                ->assertJsonCount(1, 'data');
+            $queries = collect(DB::getQueryLog())->filter(fn ($entry) =>
+                str_contains($entry['query'], 'finance_refund_requests')
+                || str_contains($entry['query'], 'commercial_adjustments')
+                || str_contains($entry['query'], 'commercial_settlements'));
+            $this->assertCount(1, $queries);
+            $this->assertStringContainsString('WITH filtered AS', $queries->first()['query']);
+        } finally {
+            DB::disableQueryLog();
+            DB::flushQueryLog();
+        }
+        $second = $this->getJson($this->base().'?per_page=1&page=2')->assertOk()
+            ->assertJsonPath('total', 3)->assertJsonCount(1, 'data');
+        $this->assertSame($first->json('summary'), $second->json('summary'));
+        $this->assertNotSame(
+            [$first->json('data.0.kind'), $first->json('data.0.record_id')],
+            [$second->json('data.0.kind'), $second->json('data.0.record_id')]
+        );
+        $this->getJson($this->base().'?per_page=1&page=4')->assertOk()
+            ->assertJsonPath('total', 3)->assertJsonCount(0, 'data');
+        $this->getJson($this->base().'?currency=USD')->assertOk()
+            ->assertJsonPath('total', 0)->assertJsonCount(0, 'summary.groups');
+        $this->assertSame($before, DB::table('finance_journals')->count());
+        $this->assertDatabaseCount('finance_refunds', 0);
+    }
+
     public function test_indexed_canonical_review_sources_on_sqlite_and_postgresql(): void
     {
         foreach ([
