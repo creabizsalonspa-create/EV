@@ -35,6 +35,7 @@ void main() {
         '2026-11-16T24:30:00+00:00',
         '2026-11-16T10:61:00Z',
         '2026-11-16T10:00:60Z',
+        '2026-11-16T10:00:00',
       ]) {
         await showTime(tester, {'starts_at': invalid}, language: language);
         expect(find.text('—'), findsOneWidget, reason: invalid);
@@ -123,6 +124,27 @@ void main() {
       findsOneWidget,
     );
   });
+
+  for (final language in ['en', 'ar']) {
+    testWidgets('fractional source cannot round station metadata into the next minute ($language)',
+        (tester) async {
+      final row = <String, dynamic>{
+        'starts_at': '2026-11-16T06:00:59.999999Z',
+        'station_timezone': 'Asia/Dubai',
+        'station_times': {'starts_at': '2026-11-16T10:01:00+04:00'},
+      };
+      await showTime(tester, row, language: language);
+      expect(find.textContaining('Asia/Dubai'), findsNothing);
+      expect(find.textContaining('UTC'), findsOneWidget);
+      row['station_times'] = {'starts_at': '2026-11-16T10:00:59+04:00'};
+      await showTime(tester, row, language: language);
+      expect(find.textContaining('Asia/Dubai (UTC+04:00)'), findsOneWidget);
+      row['station_timezone'] = 'UTC';
+      await showTime(tester, row, language: language);
+      expect(find.textContaining('UTC (UTC+04:00)'), findsNothing);
+      expect(find.textContaining('UTC'), findsOneWidget);
+    });
+  }
 
   testWidgets('older rows and conflicting metadata fall back to UTC', (
     tester,
