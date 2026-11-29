@@ -324,6 +324,7 @@ void main() {
     await tester.pumpAndSettle();
     final button = find.byKey(const Key('federated-nearby-search'));
     await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
     await tester.tap(button);
     await tester.pumpAndSettle();
     expect(api.submitted, isNull);

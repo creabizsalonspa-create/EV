@@ -176,6 +176,12 @@ const reply = {
         await root.locator('[name="ocm_country"]').fill("AE");
         await submit.click();
         assert.equal(federatedRequests.length, 0, "Consent is required");
+        await consent.check();
+        await root.locator('[name="ocm_latitude"]').fill("25.3");
+        assert.equal(await consent.isChecked(), false, "An edited draft needs fresh consent before its first request");
+        await submit.click();
+        assert.equal(federatedRequests.length, 0, "Old consent must not dispatch edited coordinates");
+        await root.locator('[name="ocm_latitude"]').fill("25.2");
         const filter = root.locator('[name="ocm_operator_contains"]');
         await filter.fill("some operator");
         await consent.check();
