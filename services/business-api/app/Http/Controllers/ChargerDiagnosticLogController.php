@@ -176,10 +176,23 @@ class ChargerDiagnosticLogController extends Controller
             $r->setUserResolver(fn () => $actor);
             $b = $this->scope($r, $company, $charger, true, true);
             app(DiagnosticLogSource::class)->enabled($b);
-            app(DiagnosticAuthority::class)->uploadConsent($row, $actor, $b);
             $lockedBinding = DB::table('csms_bindings')->where('id', $b->id)->lockForUpdate()->firstOrFail();
             $op = DB::table('charger_diagnostic_logs')->where('id', $row->id)->lockForUpdate()->firstOrFail();
-            abort_unless(hash_equals($op->source_generation, FaultMonitor::generation($lockedBinding)) && $op->cancelled_at === null && now()->lt(CarbonImmutable::parse($op->expires_at)) && $op->upload_token_digest === $row->upload_token_digest && ! in_array($op->dispatch_state, ['not_dispatched', 'requested', 'device_rejected'], true), 404);
+            abort_unless($op->binding_id === $lockedBinding->id && $op->actor_id === $actor->id
+                && hash_equals($op->source_generation, FaultMonitor::generation($lockedBinding))
+                && $op->cancelled_at === null && now()->lt(CarbonImmutable::parse($op->expires_at))
+                && $op->upload_token_digest === $row->upload_token_digest
+                && ! in_array($op->dispatch_state, ['not_dispatched', 'requested', 'device_rejected'], true), 404);
+            // A capability lookup before acquiring locks is not durable consent.
+            // An amended intent or downgraded consent (including a legacy null
+            // consent marker) cannot adopt an in-flight upload.
+            foreach (['binding_id', 'actor_id', 'protocol', 'source_generation', 'intent_hash',
+                'expires_at', 'consent_role', 'consent_auth_epoch', 'consent_password_hash',
+                'consent_mfa_hash', 'consent_profile_id', 'consent_profile_version',
+                'consent_profile_hash', 'consent_registration_id'] as $field) {
+                abort_unless($op->{$field} === $row->{$field}, 404);
+            }
+            app(DiagnosticAuthority::class)->uploadConsent($op, $actor, $b);
             $hash = hash('sha256', $bytes);
             if ($op->file_sha256 !== null) {
                 abort_unless(hash_equals($op->file_sha256, $hash) && $op->file_size === strlen($bytes), 409);

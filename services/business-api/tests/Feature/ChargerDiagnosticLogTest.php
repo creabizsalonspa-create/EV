@@ -114,6 +114,59 @@ class ChargerDiagnosticLogTest extends TestCase
         $this->postJson($url, $this->requestBody())->assertNotFound();
     }
 
+    public static function uploadConsentDriftCases(): array
+    {
+        $cases = [];
+        foreach (['1.6', '2.0.1'] as $protocol) {
+            foreach (['consent_auth_epoch', 'consent_role', 'intent_hash', 'expires_at', 'actor_id'] as $field) {
+                $cases[] = [$protocol, $field];
+            }
+        }
+
+        return $cases;
+    }
+
+    #[DataProvider('uploadConsentDriftCases')]
+    public function test_upload_rechecks_locked_operation_consent_before_retaining_private_bytes(string $protocol, string $field): void
+    {
+        [$owner, , , $url] = $this->setupLog($protocol);
+        $id = $this->actingAs($owner)->postJson($url, $this->requestBody())->assertCreated()->json('id');
+        $original = DB::table('charger_diagnostic_logs')->find($id);
+        $replacement = match ($field) {
+            'consent_auth_epoch' => $original->consent_auth_epoch + 1,
+            'consent_role' => null,
+            'intent_hash' => str_repeat('f', 64),
+            'expires_at' => CarbonImmutable::parse($original->expires_at)->addMinute(),
+            'actor_id' => User::factory()->create(['role' => 'vendor'])->id,
+        };
+        $changed = false;
+        // Model an intervening durable row update immediately after the
+        // capability lookup, before the upload enters its locked transaction.
+        DB::listen(function ($event) use ($id, $field, $replacement, &$changed) {
+            $sql = strtolower($event->sql);
+            if (! $changed && str_starts_with(ltrim($sql), 'select')
+                && str_contains($sql, 'charger_diagnostic_logs') && str_contains($sql, 'upload_token_digest')) {
+                $changed = true;
+                DB::table('charger_diagnostic_logs')->where('id', $id)->update([$field => $replacement]);
+            }
+        });
+        $bytes = "Synthetic private diagnostic file";
+        $this->upload($id, $bytes)->assertNotFound();
+        $this->assertTrue($changed);
+        $this->assertDatabaseHas('charger_diagnostic_logs', [
+            'id' => $id, 'file_sha256' => null, 'file_ciphertext' => null,
+            'file_received_at' => null, 'file_size' => null,
+        ]);
+
+        DB::table('charger_diagnostic_logs')->where('id', $id)->update([$field => $original->{$field}]);
+        $this->upload($id, $bytes)->assertCreated()->assertJsonPath('replayed', false);
+        $this->upload($id, $bytes)->assertOk()->assertJsonPath('replayed', true);
+        $this->assertSame(hash('sha256', $bytes), DB::table('charger_diagnostic_logs')->find($id)->file_sha256);
+        $this->assertCount(1, Http::recorded(fn ($q) => str_contains($q->url(), '/reporting/')));
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
     public function test_expiration_cancellation_retention_and_rebinding_never_accept_late_content(): void
     {
         [$owner,,,$url] = $this->setupLog();
