@@ -349,6 +349,45 @@ final class OcpiContractEvidenceLedgerTest extends TestCase
         $this->assertDatabaseHas('ocpi_credential_links', ['provider_id' => $provider->id, 'state' => 'revoked']);
     }
 
+    public function test_capability_evidence_distinguishes_negotiation_from_review_bound_readiness(): void
+    {
+        [$owner, $admin, $provider, $path] = $this->fixture();
+        config(['ocpi.contract_review_authorization_required' => true,
+            'ocpi.connections.contract-evidence-test' => ['origin' => 'https://partner.example',
+                'authorization_token' => 'synthetic-token']]);
+        $provider->forceFill(['authorized' => true, 'version' => '2.2.1', 'endpoints' => [
+            'locations' => 'https://partner.example/locations',
+            'tariffs' => 'https://partner.example/tariffs',
+            'sessions' => 'https://partner.example/sessions',
+            'cdrs' => 'https://partner.example/cdrs',
+        ]])->save();
+        $url = '/api/ocpi/providers/'.$provider->id.'/credentials';
+        $this->actingAs($admin);
+        $assertReadiness = function (bool $review, bool $required) use ($url) {
+            $reply = $this->getJson($url)->assertOk()
+                ->assertJsonPath('capability_matrix.contract_review_required', $required)
+                ->assertJsonPath('capability_matrix.contract_review_permits_new_work', $review)
+                ->assertJsonPath('capability_matrix.live_roaming_verified', false)
+                ->assertJsonPath('capability_matrix.payment_authority', false)
+                ->assertJsonPath('capability_matrix.local_token_sender_configured', false)
+                ->assertJsonPath('capability_matrix.local_token_sender_credential_ready', false);
+            foreach (['locations', 'tariffs', 'sessions', 'cdrs'] as $index => $module) {
+                $reply->assertJsonPath('capability_matrix.modules.'.$index.'.module', $module)
+                    ->assertJsonPath('capability_matrix.modules.'.$index.'.partner_sender_negotiated', true)
+                    ->assertJsonPath('capability_matrix.modules.'.$index.'.partner_read_request_ready', $review || $index >= 2);
+            }
+        };
+        $assertReadiness(false, true);
+        $this->postJson($path, $this->review())->assertCreated();
+        $assertReadiness(true, true);
+        DB::table('ocpi_partner_contract_reviews')->where('provider_id', $provider->id)
+            ->update(['valid_until' => now('UTC')->subDay()->toDateString()]);
+        $assertReadiness(false, true);
+        config(['ocpi.contract_review_authorization_required' => false]);
+        $assertReadiness(true, false);
+        Http::assertNothingSent();
+    }
+
     public function test_catalog_sync_requires_current_review_without_blocking_historical_reads(): void
     {
         [$owner, $admin, $provider, $path] = $this->fixture();
