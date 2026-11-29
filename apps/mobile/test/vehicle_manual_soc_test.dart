@@ -17,6 +17,7 @@ class _SocApi extends EvApi {
   bool failReadbackOnce = false;
   bool hideHistoryOnce = false;
   bool foreignHistory = false;
+  bool contradictoryHistory = false, futureHistory = false;
   String reportClock = '2026-11-07 14:00:00';
   bool staleCurrentOnce = false;
   bool denyNewAccount = false;
@@ -99,7 +100,7 @@ class _SocApi extends EvApi {
       return {
         'current_page': 1, 'last_page': 1, 'total': revision,
         'data': revision == 0 || suppress ? [] : [
-          {'vehicle_id': foreignHistory ? 18 : 17, 'battery_percent': percent, 'revision': revision,
+          {'vehicle_id': foreignHistory ? 18 : 17, 'battery_percent': contradictoryHistory ? 99 : percent, 'revision': futureHistory ? revision + 1 : revision,
             'reported_at': reportClock,
             'source': 'CUSTOMER_MANUAL_SELF_REPORT',
             'measured_by_phone':false,'measured_by_vehicle_api':false,'charging_capability_verified':false},
@@ -142,6 +143,51 @@ class _SocApi extends EvApi {
 }
 
 void main() {
+  for (final future in [false,true]) {
+    testWidgets('inconsistent SOC history fails closed (future revision: $future)', (tester) async {
+      final api=_SocApi()..revision=1..percent=63
+        ..contradictoryHistory=!future..futureHistory=future;
+      addTearDown(api.close);
+      await tester.pumpWidget(MaterialApp(home:VehicleManualSocView(
+        api:api,vehicleId:17,onExpired:(){},
+      )));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('manual-soc-save')),findsNothing);
+      expect(find.textContaining('Latest estimate: 63%'),findsNothing);
+      expect(find.byKey(const Key('manual-soc-error')),findsOneWidget);
+      api.contradictoryHistory=false;
+      api.futureHistory=false;
+      await tester.tap(find.text('Refresh from server'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Latest estimate: 63%'),findsOneWidget);
+      expect(api.writes,isEmpty);
+    });
+  }
+
+  testWidgets('uncertain SOC identity cannot be discarded without fresh history review', (tester) async {
+    final api=_SocApi()..hideHistoryOnce=true;
+    addTearDown(api.close);
+    await tester.pumpWidget(MaterialApp(home:VehicleManualSocView(
+      api:api,vehicleId:17,onExpired:(){},
+    )));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('manual-soc-percent')),'42');
+    await tester.ensureVisible(find.byKey(const Key('manual-soc-save')));
+    await tester.tap(find.byKey(const Key('manual-soc-save')));
+    await tester.pumpAndSettle();
+    expect(api.writes,hasLength(1));
+    final clear=find.widgetWithText(TextButton,'Clear pending after checking history');
+    expect(tester.widget<TextButton>(clear).onPressed,isNull);
+    expect(find.text('Retry identical report'),findsOneWidget);
+    final refresh=find.text('Refresh from server');
+    await tester.ensureVisible(refresh);
+    await tester.tap(refresh);
+    await tester.pumpAndSettle();
+    expect(api.writes,hasLength(1));
+    expect(find.text('Manual battery report recorded.'),findsOneWidget);
+    expect(clear,findsNothing);
+  });
+
   testWidgets('failed authoritative SOC refresh removes former report and disables new write', (tester) async {
     final api = _SocApi()..revision=1..percent=63;
     addTearDown(api.close);
