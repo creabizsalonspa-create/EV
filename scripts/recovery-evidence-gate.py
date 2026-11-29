@@ -173,6 +173,8 @@ def inspect_proofs(business, csms, sha, run_id, attempt):
             business.get('scheduler_bootstrapped') is True,
             'Business recovery readiness boundary invalid')
     require(valid_hash(csms.get('database_archive_sha256'), 64) and
+            valid_hash(csms.get('encrypted_archive_sha256'), 64) and
+            csms['encrypted_archive_sha256'] != csms['database_archive_sha256'] and
             valid_hash(csms.get('synthetic_geospatial_data_md5'), 32),
             'PostGIS archive/data fingerprint invalid')
     require(csms.get('classification') ==
@@ -185,6 +187,8 @@ def inspect_proofs(business, csms, sha, run_id, attempt):
             csms.get('rabbitmq_broker_restored') is False and
             csms.get('physical_charger_or_money') is False and
             csms.get('archive_tamper_rejected') is True and
+            csms.get('authenticated_decrypted_archive_restored') is True and
+            csms.get('wrong_encryption_key_rejected') is True and
             csms.get('run_local_manifest_hmac_verified') is True and
             csms.get('single_transaction_restore') is True and
             csms.get('isolated_runtime_verified') is True and
@@ -200,6 +204,8 @@ def inspect_proofs(business, csms, sha, run_id, attempt):
         'business_dump_sha256': business['dump_sha256'],
         'business_private_archive_sha256': business['synthetic_private_archive_sha256'],
         'csms_dump_sha256': csms['database_archive_sha256'],
+        'csms_encrypted_dump_sha256': csms['encrypted_archive_sha256'],
+        'csms_authenticated_decrypted_archive_restored': True,
         'laravel_migrations_restored': business['laravel_migration_rows'],
         'canonical_domain_fingerprint': domain,
         'canonical_domain_restored': True,
