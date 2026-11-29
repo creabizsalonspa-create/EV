@@ -25,7 +25,7 @@ final class CdrSessionClaims
     private static function key(mixed $sessionId): string
     {
         // Retain the conservative historical handling for missing or unusable links.
-        return hash('sha256', is_string($sessionId) && ! empty($sessionId) && strlen($sessionId) <= 64
+        return hash('sha256', is_string($sessionId) && $sessionId !== '' && strlen($sessionId) <= 64
             ? "linked\0".$sessionId : 'unlinked');
     }
 
@@ -38,9 +38,15 @@ final class CdrSessionClaims
         if ($hasUnindexed) {
             // Keep the original bounded review until this party has complete
             // source-verified indexing, including records created before this change.
-            $claims = $scope->orderByDesc('id')->limit(1001)->pluck('normalized');
-            $findings = $claims->count() > 1000 ? ['history_exceeds_comparison_limit'] : [];
-            if ($claims->contains(fn ($claim) => empty($claim['session_id']))) {
+            $rows = $scope->orderByDesc('id')->limit(1001)->get();
+            $findings = $rows->count() > 1000 ? ['history_exceeds_comparison_limit'] : [];
+            // A failed source verification/backfill cannot become a clean
+            // verdict merely because the bounded legacy history is small.
+            if ($rows->count() <= 1000 && $rows->contains(fn (OcpiRecord $row) => ! $this->integrity->consistent($row))) {
+                $findings[] = 'history_contains_unverified_cdr_claims';
+            }
+            $claims = $rows->map(fn (OcpiRecord $row) => $row->normalized);
+            if ($claims->contains(fn ($claim) => self::key($claim['session_id'] ?? null) === self::key(null))) {
                 $findings[] = 'history_contains_unlinked_cdrs';
             }
             if ($claims->filter(fn ($claim) => ($claim['session_id'] ?? null) === $sessionId)->count() > 1) {

@@ -179,6 +179,44 @@ class OcpiReconciliationTest extends TestCase
         $this->assertDatabaseCount('finance_journals', 0);
     }
 
+    public function test_failed_historical_claim_backfill_requires_review_even_below_comparison_limit(): void
+    {
+        [$provider, $cdr, $raw] = $this->source();
+        app(RecordSynchronizer::class)->ingest($provider, 'cdrs', [
+            array_replace($raw, ['id' => 'legacy-other', 'session_id' => 'different-session']),
+        ]);
+        $legacy = OcpiRecord::where('ocpi_provider_id', $provider->id)
+            ->where('external_id', 'legacy-other')->firstOrFail();
+        $ciphertext = $legacy->getRawOriginal('payload');
+        $reconciler = app(CdrReconciler::class);
+        $this->assertSame('source_consistent', $reconciler->inspect($provider, $cdr)['status']);
+
+        DB::table('ocpi_records')->where('id', $legacy->id)->update(['payload' => 'unreadable-history-fixture']);
+        $this->artisan('ocpi:index-cdr-claims', ['provider' => $provider->id, '--after' => $legacy->id - 1])
+            ->expectsOutput('{"indexed":0,"unchanged":0,"requires_review":1,"next_after_id":null}')->assertExitCode(1);
+        $report = $reconciler->inspect($provider, $cdr);
+        $this->assertSame('requires_review', $report['status']);
+        $this->assertContains('history_contains_unverified_cdr_claims', $report['issues']);
+        $this->assertFalse($report['billing_eligible']);
+        $this->assertNull($legacy->fresh()->cdr_session_claim_key);
+        $this->assertSame('unreadable-history-fixture', $legacy->fresh()->getRawOriginal('payload'));
+
+        DB::table('ocpi_records')->where('id', $legacy->id)->update(['payload' => $ciphertext]);
+        $this->assertSame('source_consistent', $reconciler->inspect($provider, $cdr)['status']);
+        $this->assertSame(1, app(CdrSessionClaims::class)->backfill($provider->id, $legacy->id - 1, 1)['indexed']);
+        $this->assertSame('source_consistent', $reconciler->inspect($provider, $cdr)['status']);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('finance_journals', 0);
+    }
+
+    public function test_zero_string_is_a_distinct_session_claim_key(): void
+    {
+        $hash = str_repeat('a', 64);
+        $this->assertNotSame(CdrSessionClaims::metadata(null, $hash), CdrSessionClaims::metadata('0', $hash));
+        $this->assertSame(CdrSessionClaims::metadata('', $hash), CdrSessionClaims::metadata(null, $hash));
+        $this->assertSame(CdrSessionClaims::metadata('0', $hash), CdrSessionClaims::metadata('0', $hash));
+    }
+
     public function test_cdr_indexing_command_clears_unverified_index_metadata_without_repairing_source(): void
     {
         [$provider, $cdr] = $this->source();
