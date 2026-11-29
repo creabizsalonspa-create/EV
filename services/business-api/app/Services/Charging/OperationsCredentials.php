@@ -156,8 +156,14 @@ class OperationsCredentials
     {
         abort_unless(strlen($token) <= 16384 && count($pieces = explode('.', $token)) === 3, 503);
         $header = $this->jwtObject($this->decode($pieces[0]));
-        $claims = $this->jwtObject($this->decode($pieces[1]));
-        abort_unless(is_array($header) && ($header['alg'] ?? null) === 'RS256' && ($header['typ'] ?? null) === 'JWT' && OperationsTrustPolicy::keyId($header['kid'] ?? null) && ! array_key_exists('crit', $header) && ! array_key_exists('jku', $header) && ! array_key_exists('jwk', $header) && ! array_key_exists('x5u', $header) && is_array($claims), 503);
+        $claimsJson = $this->decode($pieces[1]);
+        $claims = $this->jwtObject($claimsJson);
+        // Associative decoding converts {"0":"admin"} into a PHP list.
+        // Require the signed wire representation to contain a real JSON
+        // roles array, not an object that happens to have numeric keys.
+        $typedClaims = json_decode($claimsJson, false, 16, JSON_THROW_ON_ERROR);
+        abort_unless($typedClaims instanceof \stdClass && is_array($typedClaims->roles ?? null), 503);
+        abort_unless(is_array($header) && ($header['alg'] ?? null) === 'RS256' && ($header['typ'] ?? null) === 'JWT' && OperationsTrustPolicy::keyId($header['kid'] ?? null) && ! array_key_exists('crit', $header) && ! array_key_exists('b64', $header) && ! array_key_exists('jku', $header) && ! array_key_exists('jwk', $header) && ! array_key_exists('x5u', $header) && is_array($claims), 503);
         $keys = $authority['keys'];
         $pem = is_array($keys) ? ($keys[$header['kid']] ?? null) : null;
         abort_unless(is_string($pem) && strlen($pem) <= 16384, 503);

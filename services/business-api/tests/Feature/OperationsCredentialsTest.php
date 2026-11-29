@@ -131,7 +131,7 @@ class OperationsCredentialsTest extends TestCase
     public static function invalidClaims(): array
     {
         return [
-            'issuer' => [['iss' => 'https://other.test']], 'audience' => [['aud' => 'https://other.test']], 'audience_array' => [['aud' => ['https://csms.example.test']]], 'subject' => [['sub' => 'other-service']], 'tenant' => [['tenantId' => 2]], 'string_tenant' => [['tenantId' => '1']], 'no_admin' => [['roles' => ['viewer']]], 'duplicate_roles' => [['roles' => ['admin', 'admin']]], 'mixed_roles' => [['roles' => ['admin', 1]]], 'duplicate_scope' => [['scope' => 'csms:operations csms:operations']], 'empty_scope_token' => [['scope' => 'csms:operations  read']], 'no_scope' => [['scope' => 'other:operations']], 'scope_substring' => [['scope' => 'xcsms:operations']], 'string_expiry' => [['exp' => '9999999999']], 'string_issued' => [['iat' => '1']], 'future_not_before' => [['nbf' => 9999999999]], 'null_not_before' => [['nbf' => null]], 'long_lifetime' => [['exp' => 9999999999]],
+            'issuer' => [['iss' => 'https://other.test']], 'audience' => [['aud' => 'https://other.test']], 'audience_array' => [['aud' => ['https://csms.example.test']]], 'subject' => [['sub' => 'other-service']], 'tenant' => [['tenantId' => 2]], 'string_tenant' => [['tenantId' => '1']], 'no_admin' => [['roles' => ['viewer']]], 'duplicate_roles' => [['roles' => ['admin', 'admin']]], 'mixed_roles' => [['roles' => ['admin', 1]]], 'numeric_object_roles' => [['roles' => (object) ['admin']]], 'numeric_multi_object_roles' => [['roles' => (object) ['admin', 'viewer']]], 'empty_object_roles' => [['roles' => (object) []]], 'duplicate_scope' => [['scope' => 'csms:operations csms:operations']], 'empty_scope_token' => [['scope' => 'csms:operations  read']], 'no_scope' => [['scope' => 'other:operations']], 'scope_substring' => [['scope' => 'xcsms:operations']], 'string_expiry' => [['exp' => '9999999999']], 'string_issued' => [['iat' => '1']], 'future_not_before' => [['nbf' => 9999999999]], 'null_not_before' => [['nbf' => null]], 'long_lifetime' => [['exp' => 9999999999]],
         ];
     }
 
@@ -151,7 +151,7 @@ class OperationsCredentialsTest extends TestCase
 
     public static function invalidHeaders(): array
     {
-        return [['alg', 'none'], ['alg', 'HS256'], ['kid', 'unknown'], ['crit', ['exp']], ['jku', 'https://attacker.test/keys'], ['jwk', ['kty' => 'RSA']], ['x5u', 'https://attacker.test/cert'], ['typ', 'other']];
+        return [['alg', 'none'], ['alg', 'HS256'], ['kid', 'unknown'], ['crit', ['exp']], ['b64', false], ['b64', true], ['jku', 'https://attacker.test/keys'], ['jwk', ['kty' => 'RSA']], ['x5u', 'https://attacker.test/cert'], ['typ', 'other']];
     }
 
     #[DataProvider('invalidHeaders')]
