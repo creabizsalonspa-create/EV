@@ -63,6 +63,24 @@ class ChargerAvailabilityCommandTest extends TestCase
         Http::assertNotSent(fn ($request) => str_contains($request->url(), '/configuration/changeAvailability?'));
     }
 
+    #[TestWith(['1.6'])]
+    #[TestWith(['2.0.1'])]
+    public function test_credential_policy_changes_after_token_during_watermark_read_block_dispatch(string $protocol): void
+    {
+        $f = $this->fixture($protocol);
+        config(['csms.operations_auth_mode' => 'development']);
+        $payload = $protocol === '1.6' ? ['connectorId' => 0, 'type' => 'Inoperative'] : ['operationalStatus' => 'Inoperative'];
+        $this->source($f, $payload, onWatermark: fn () => config(['csms.operations_auth_mode' => 'oauth2']));
+        $id = $this->actingAs($f['owner'])->postJson($f['path'], $this->body())->assertCreated()->assertJsonPath('status', 'not_dispatched')->json('id');
+        config(['csms.operations_auth_mode' => 'development']);
+        $this->postJson($f['path'], $this->body())->assertOk()->assertJsonPath('id', $id)->assertJsonPath('status', 'not_dispatched');
+        $this->assertDatabaseHas('charger_availability_operations', ['id' => $id, 'attempted_at' => null]);
+        $this->assertCount(1, Http::recorded(fn ($r) => str_ends_with($r->url(), '/dev/token')));
+        Http::assertNotSent(fn ($r) => str_contains($r->url(), '/configuration/changeAvailability?'));
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
     public function test_live_dispatch_cannot_be_observed_but_interrupted_dispatch_can_recover(): void
     {
         $f = $this->fixture('2.0.1');
@@ -146,6 +164,37 @@ class ChargerAvailabilityCommandTest extends TestCase
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 
+    #[TestWith(['1.6', 'payload'])]
+    #[TestWith(['2.0.1', 'payload'])]
+    #[TestWith(['1.6', 'intent'])]
+    #[TestWith(['2.0.1', 'intent'])]
+    public function test_confirmation_cannot_settle_a_changed_persisted_operation(string $protocol, string $change): void
+    {
+        $f = $this->fixture($protocol);
+        $payload = $protocol === '1.6' ? ['connectorId' => 0, 'type' => 'Inoperative'] : ['operationalStatus' => 'Inoperative'];
+        $id = null;
+        $this->source($f, $payload, onConfirmation: function () use ($protocol, $change, &$id) {
+            $changedPayload = $protocol === '1.6' ? ['connectorId' => 0, 'type' => 'Operative'] : ['operationalStatus' => 'Operative'];
+            DB::table('charger_availability_operations')->where('id', $id)->update($change === 'payload'
+                ? ['source_payload' => json_encode($changedPayload, JSON_THROW_ON_ERROR)]
+                : ['requested_state' => 'Operative', 'request_hash' => str_repeat('f', 64)]);
+        });
+        $id = $this->actingAs($f['owner'])->postJson($f['path'], $this->body())
+            ->assertCreated()->assertJsonPath('status', 'transport_submitted')->json('id');
+        $this->travel(1)->seconds();
+
+        $this->postJson($f['path'].'/'.$id.'/observe')->assertOk()
+            ->assertJsonPath('status', 'transport_submitted')->assertJsonPath('observed_at', null)
+            ->assertJsonPath('physical_availability_verified', false);
+        $this->assertDatabaseHas('charger_availability_operations', [
+            'id' => $id, 'status' => 'transport_submitted', 'observed_at' => null,
+            'source_request_id' => null, 'source_reply_id' => null,
+        ]);
+        $this->assertDatabaseMissing('audit_events', ['action' => 'charger.availability_source_observed', 'subject' => (string) $id]);
+        $this->assertCount(1, Http::recorded(fn ($request) => str_contains($request->url(), '/configuration/changeAvailability?')));
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
     private function body(): array
     {
         return ['requested_state' => 'Inoperative', 'reason' => 'PRIVATE data for simulator', 'idempotency_key' => 'sim-availability'];
@@ -172,11 +221,11 @@ class ChargerAvailabilityCommandTest extends TestCase
         return compact('owner', 'binding', 'connector', 'identifier', 'path', 'protocol');
     }
 
-    private function source(array $fixture, array $payload, string $reply = 'Accepted', ?callable $onToken = null, ?callable $onConfirmation = null): void
+    private function source(array $fixture, array $payload, string $reply = 'Accepted', ?callable $onToken = null, ?callable $onConfirmation = null, ?callable $onWatermark = null): void
     {
         Http::preventStrayRequests();
         $stationId = 9;
-        Http::fake(function ($request) use ($fixture, $payload, $reply, $onToken, $onConfirmation, &$stationId) {
+        Http::fake(function ($request) use ($fixture, $payload, $reply, $onToken, $onConfirmation, $onWatermark, &$stationId) {
             if (str_ends_with($request->url(), '/dev/token')) {
                 $onToken?->__invoke();
 
@@ -207,6 +256,7 @@ class ChargerAvailabilityCommandTest extends TestCase
                     $rows[] = ['id' => 94, 'createdAt' => $time, 'payload' => $payload, 'correlationId' => 'other'];
                 }
             } else {
+                $onWatermark?->__invoke();
                 $rows = [['id' => 90, 'createdAt' => $time]];
             }
 
