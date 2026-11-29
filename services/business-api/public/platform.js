@@ -29,6 +29,8 @@ let reservationPage = 1,
     reservationGeneration = 0,
     reservationRequest = null,
     reservationOwner = null;
+// One original account's pending reservation mutation survives independent refresh requests.
+const reservationMutationOwners = new Map();
 let supportPage = 1,
     supportGeneration = 0,
     supportRequest = null,
@@ -182,6 +184,7 @@ function clearPrivateViews() {
     reservationGeneration++;
     reservationPage = 1;
     reservationOwner = null;
+    reservationMutationOwners.clear();
     el("reservation-list").removeAttribute("aria-busy");
     supportRequest?.abort();
     supportRequest = null;
@@ -1003,6 +1006,7 @@ async function stations(query = "") {
 async function bookings(page = reservationPage) {
     if (!user || !Number.isSafeInteger(page) || page < 1) return;
     const owner = client.sessionEpoch + ":" + user.id + ":" + user.role;
+    if (reservationMutationOwners.has(owner)) return;
     if (reservationOwner !== owner) {
         reservationOwner = owner;
         reservationPage = 1;
@@ -1080,7 +1084,9 @@ async function bookings(page = reservationPage) {
             a.append(recovery);
         };
         const runMutation = async (action) => {
-            if (!rowCurrent() || mutating || dispatched || pendingActions) return;
+            if (!rowCurrent() || mutating || dispatched || pendingActions || reservationMutationOwners.has(owner)) return;
+            const operation = {};
+            reservationMutationOwners.set(owner, operation);
             mutating = true;
             pendingActions++;
             syncPagination();
@@ -1090,9 +1096,10 @@ async function bookings(page = reservationPage) {
             finally {
                 // After dispatch the old row can never authorize another write.
                 // A failed refresh replaces it with read-only recovery controls.
-                if (dispatched && rowCurrent()) await bookings(page);
+                if (reservationMutationOwners.get(owner) === operation) reservationMutationOwners.delete(owner);
                 mutating = false;
                 pendingActions--;
+                if (dispatched && rowCurrent()) await bookings(page);
                 if (rowOwned()) {
                     syncPagination();
                     if (!dispatched) for (const control of controls) control.disabled = false;
