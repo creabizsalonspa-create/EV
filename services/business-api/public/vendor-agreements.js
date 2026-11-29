@@ -6,7 +6,8 @@ window.EvVendorAgreements = {
         root.dataset.vendorAgreements = '';
         host.append(root);
         let generation = 0, busy = false;
-        const valid = epoch => current() && root.isConnected && epoch === generation;
+        const active = () => current() && root.isConnected && !document.hidden;
+        const valid = epoch => active() && epoch === generation;
         const ar = () => document.documentElement.lang === 'ar';
         const t = (en, arabic) => ar() ? arabic : en;
         const node = (tag, text) => {
@@ -14,15 +15,34 @@ window.EvVendorAgreements = {
             if (text !== undefined) n.textContent = text;
             return n;
         };
+        function receiptSummary(before, createdAt, after) {
+            const summary = node('p');
+            summary.append(...before, window.EvStationTime.bindServerEventTime(node('span'), createdAt), ...after);
+            return summary;
+        }
+        function translated(tag, en, arabic) {
+            const element = node(tag, t(en, arabic));
+            element.dataset.en = en;
+            element.dataset.ar = arabic;
+            return element;
+        }
         const base = `vendor-ops/companies/${company.id}/agreement`;
-        const error = () => root.append(node('p', t('Unable to complete this request. Refresh the recorded state before continuing.', 'تعذر إكمال الطلب. حدّث الحالة المسجلة قبل المتابعة.')));
+        function recover() {
+            generation++;
+            root.replaceChildren(translated('p',
+                'Unable to complete this request. Refresh the recorded state before continuing.',
+                'تعذر إكمال الطلب. حدّث الحالة المسجلة قبل المتابعة.'));
+            button(t('Refresh', 'تحديث'), () => load());
+        }
         function button(label, action) {
+            const epoch = generation;
             const b = node('button', label); b.type = 'button';
             b.onclick = async () => {
-                if (busy || !current()) return;
+                if (busy || b.disabled || !valid(epoch) || !root.contains(b)) return;
                 busy = true; b.disabled = true;
-                try { await action(); } catch (e) { if (current() && root.isConnected) { error(); notice(e); } }
-                finally { busy = false; if (b.isConnected) b.disabled = false; }
+                try { await action(); } catch (e) {
+                    if (valid(epoch)) { recover(); notice(e); }
+                } finally { busy = false; if (valid(epoch) && root.contains(b)) b.disabled = false; }
             };
             root.append(b);
             return b;
@@ -32,15 +52,24 @@ window.EvVendorAgreements = {
             const body = node('pre', ar() ? v.body_ar : v.body_en); body.style.whiteSpace = 'pre-wrap'; root.append(body);
         }
         async function load(page = 1) {
+            if (!active()) return;
             const epoch = ++generation;
             root.replaceChildren(node('h3', t('Vendor agreement', 'اتفاقية الشركة')));
-            const data = await api(`${base}?page=${page}`);
+            let data;
+            try { data = await api(`${base}?page=${page}`); }
+            catch (e) { if (valid(epoch)) { recover(); notice(e); } return; }
             if (!valid(epoch)) return;
             root.append(node('p', t('Recorded agreement evidence does not approve a company, authorize charging or payments, or establish legal acceptance. Only the company owner can accept.', 'دليل الاتفاقية المسجل لا يعتمد الشركة أو يفوض الشحن أو الدفع ولا يثبت القبول القانوني. يمكن لمالك الشركة فقط الموافقة.')));
             button(t('Refresh', 'تحديث'), () => load(page));
             if (data.version) {
                 version(data.version);
-                if (data.acceptance) root.append(node('p', `${t('Accepted', 'تمت الموافقة')} · ${data.acceptance.created_at} · ${data.acceptance.id}`));
+                if (data.acceptance) {
+                    root.append(receiptSummary(
+                        [translated('span', 'Accepted', 'تمت الموافقة'), ' · '],
+                        data.acceptance.created_at,
+                        [' · ', node('bdi', data.acceptance.id)]
+                    ));
+                }
                 if (data.can_accept) {
                     const label = node('label'), consent = node('input'); consent.type = 'checkbox';
                     label.append(consent, document.createTextNode(t('I reviewed this exact version and am authorized to accept for this company.', 'راجعت هذه النسخة بالتحديد وأنا مخول بالموافقة عن هذه الشركة.')));
@@ -56,13 +85,22 @@ window.EvVendorAgreements = {
             } else root.append(node('p', t('No agreement is published for this country. Contact the administrator.', 'لا توجد اتفاقية منشورة لهذا البلد. تواصل مع المسؤول.')));
             root.append(node('h4', t('Acceptance history', 'سجل الموافقات')));
             for (const record of data.history.data) {
-                root.append(node('p', `${record.country} · ${record.revision} · ${record.created_at}`));
+                root.append(receiptSummary(
+                    [node('bdi', `${record.country} · ${record.revision}`), ' · '],
+                    record.created_at,
+                    []
+                ));
                 button(t('Read immutable receipt', 'قراءة الإيصال الثابت'), async () => {
                     const receipt = await api(`${base}/receipts/${record.id}`);
                     if (!valid(epoch)) return;
+                    generation++;
                     root.replaceChildren(node('h3', t('Agreement receipt', 'إيصال الاتفاقية')));
                     version(receipt.version);
-                    root.append(node('p', `${receipt.receipt.id} · ${receipt.receipt.created_at} · ${receipt.receipt.version_sha256}`));
+                    root.append(receiptSummary(
+                        [node('bdi', receipt.receipt.id), ' · '],
+                        receipt.receipt.created_at,
+                        [' · ', node('bdi', receipt.receipt.version_sha256)]
+                    ));
                     button(t('Back', 'رجوع'), () => load(page));
                 });
             }
@@ -92,7 +130,7 @@ window.EvVendorAgreements = {
                     for (const [name, field] of Object.entries(fields)) body[name] = field.value;
                     fields.password.value = '';
                     try { await api(base + '/publish', 'POST', body); if (valid(epoch)) await load(); }
-                    catch (e) { if (valid(epoch)) { error(); notice(e); } }
+                    catch (e) { if (valid(epoch)) { recover(); notice(e); } }
                     finally { delete body.password; busy = false; if (publish.isConnected) publish.disabled = false; }
                 };
                 if (data.version) {
@@ -113,10 +151,20 @@ window.EvVendorAgreements = {
             }
         }
         function privateClear() { generation++; root.replaceChildren(); }
-        const observer = new MutationObserver(() => { if (!root.isConnected) { document.removeEventListener('visibilitychange', visibility); observer.disconnect(); } });
-        const visibility = () => { if (document.hidden) privateClear(); };
+        const observer = new MutationObserver(() => {
+            if (!root.isConnected || !current()) {
+                document.removeEventListener('visibilitychange', visibility);
+                observer.disconnect();
+                if (root.isConnected) privateClear();
+            }
+        });
+        const visibility = () => {
+            if (document.hidden) privateClear();
+            else if (active() && !root.childNodes.length)
+                button(t('Refresh', 'تحديث'), () => load());
+        };
         document.addEventListener('visibilitychange', visibility);
         observer.observe(document.body, {childList: true, subtree: true});
-        try { await load(); } catch (e) { if (current() && root.isConnected) { error(); notice(e); } }
+        try { await load(); } catch (e) { if (active()) { recover(); notice(e); } }
     }
 };
