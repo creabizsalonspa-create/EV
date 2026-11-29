@@ -83,6 +83,51 @@ Widget app(Widget child, {bool arabic = false}) => MaterialApp(
   home: Scaffold(body: child),
 );
 void main() {
+  for(final ar in [false,true]){
+    testWidgets('retired parent reservation page cannot approve arrival ($ar)',(tester) async {
+      final api=BoundArrivalApi();
+      addTearDown(api.close);
+      addTearDown(api.changes.close);
+      var current=true, changed=0;
+      final buttonText=ar?arrivalAr['title']!:arrivalEn['title']!;
+      await tester.pumpWidget(app(ReservationArrivalButton(
+        api:api,reservationId:7,currentReservation:()=>current,
+        onChanged:()async{changed++;},onExpired:(){},
+      ),arabic:ar));
+      await tester.pumpAndSettle();
+      final old=tester.widget<FilledButton>(find.widgetWithText(FilledButton,buttonText)).onPressed!;
+      await tester.tap(find.text(buttonText));await tester.pumpAndSettle();
+      current=false;
+      await tester.tap(find.text(ar?'تأكيد':'Confirm'));await tester.pumpAndSettle();
+      old();await tester.pumpAndSettle();
+      expect(api.writes,0);
+      expect(changed,0);
+      expect(find.byType(AlertDialog),findsNothing);
+      expect(tester.takeException(),isNull);
+    });
+  }
+  testWidgets('late arrival acknowledgement cannot refresh retired parent page',(tester) async {
+    final api=BoundArrivalApi()..pending=Completer<void>();
+    addTearDown(api.close);
+    addTearDown(api.changes.close);
+    var current=true, changed=0;
+    await tester.pumpWidget(app(ReservationArrivalButton(
+      api:api,reservationId:7,currentReservation:()=>current,
+      onChanged:()async{changed++;},onExpired:(){},
+    )));
+    await tester.tap(find.text('Check in'));await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirm'));await tester.pump();
+    expect(api.writes,1);
+    current=false;
+    api.pending!.complete();
+    // Parent retirement normally rebuilds or disposes this button.
+    await tester.pumpWidget(app(const SizedBox()));
+    await tester.pumpAndSettle();
+    expect(changed,0);
+    expect(api.writes,1);
+    expect(tester.takeException(),isNull);
+  });
+
   test(
     'arrival translations have equal keys and explicit physical-presence limits',
     () {
