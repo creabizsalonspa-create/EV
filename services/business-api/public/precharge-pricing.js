@@ -39,7 +39,7 @@ window.EvPrechargePricing = (() => {
         if (!Object.prototype.hasOwnProperty.call(e,'tariff_version_id') ||
             (e.tariff_version_id !== null &&
               (!Number.isSafeInteger(e.tariff_version_id) || e.tariff_version_id < 1))) return false;
-        for (const key of ['rate_minor_per_kwh','subtotal_minor','tax_minor','total_minor']) if (typeof e[key] !== 'string' || !/^(0|[1-9][0-9]{0,15})$/.test(e[key])) return false;
+        for (const key of ['rate_minor_per_kwh','subtotal_minor','tax_minor','total_minor']) if (typeof e[key] !== 'string' || !/^(0|[1-9][0-9]{0,15})$/.test(e[key]) || /[^0-9]/.test(e[key])) return false;
         const subtotal = (BigInt(e.energy_wh) * BigInt(e.rate_minor_per_kwh) + 500n) / 1000n;
         const tax = (subtotal * BigInt(e.tax_bps) + 5000n) / 10000n;
         return BigInt(e.rate_minor_per_kwh) <= 1000000n && BigInt(e.subtotal_minor) === subtotal && BigInt(e.tax_minor) === tax && BigInt(e.total_minor) === subtotal + tax && validExpiry(e.expires_at);
@@ -80,14 +80,25 @@ window.EvPrechargePricing = (() => {
         const reviewed = Object.freeze({...reply.estimate});
         const reviewedToken = reply.quote_token;
         const expiry = Date.parse(reviewed.expires_at);
-        if (Date.now() >= expiry)
-            throw new Error('Price confirmation expired. Review a fresh estimate.');
+        const wallStart = Date.now(), monotonicStart = performance.now();
+        let lastWall = wallStart, lastMonotonic = monotonicStart;
+        function ensureFresh() {
+            const wall = Date.now(), monotonic = performance.now();
+            // Keep the original wall-clock deadline and a monotonic budget.
+            // A backward clock correction cannot extend reviewed consent.
+            if (![wallStart, monotonicStart, wall, monotonic].every(Number.isFinite) ||
+                wall < lastWall || monotonic < lastMonotonic ||
+                wall >= expiry || wallStart + (monotonic - monotonicStart) >= expiry)
+                throw new Error('Price confirmation expired. Review a fresh estimate.');
+            lastWall = wall;
+            lastMonotonic = monotonic;
+        }
+        ensureFresh();
         if (!window.confirm(text(reviewed, ar)) ||
             !current() || document.visibilityState !== 'visible') return false;
         // The human confirmation may be delayed past the server's 5-minute
         // quote lifetime. Do not issue a stale approval automatically.
-        if (Date.now() >= expiry)
-            throw new Error('Price confirmation expired. Review a fresh estimate.');
+        ensureFresh();
         const receipt = await api(`reservations/${reservationId}/price-consent`,
             'POST', {quote_token:reviewedToken,accepted:true});
         if (!current() || document.visibilityState !== 'visible') return false;
@@ -95,8 +106,7 @@ window.EvPrechargePricing = (() => {
             throw new Error('Price consent not confirmed. Check session history before retrying.');
         // A valid acknowledgement can arrive after the quote expires. The
         // recorded consent is not permission to start with an expired price.
-        if (Date.now() >= expiry)
-            throw new Error('Price confirmation expired. Review a fresh estimate.');
+        ensureFresh();
         return true;
     }
     return {valid, amount, text, review};
