@@ -451,6 +451,54 @@ class CsmsPilotProbeTest extends TestCase
         $this->assertDatabaseCount('csms_inbox_events', 0);
     }
 
+    public function test_pilot_rejects_malformed_json_envelopes_at_each_read_boundary(): void
+    {
+        foreach (['1.6', '2.0.1'] as $protocol) {
+            foreach ([1, 2, 3] as $changeAt) {
+                foreach (['null_errors', 'empty_errors', 'false_errors', 'object_collection', 'array_row'] as $kind) {
+                    $f = $this->fixture($protocol);
+                    $reads = 0;
+                    Http::swap(new Factory);
+                    Http::preventStrayRequests();
+                    Http::fake(function ($request) use ($protocol, $changeAt, $kind, &$reads) {
+                        $this->assertSame('http://127.0.0.1:8095/v1/graphql', $request->url());
+                        $stationRead = str_contains($request['query'], 'ChargingStations');
+                        $data = $stationRead ? ['ChargingStations' => [[
+                            'id' => 91, 'isOnline' => true, 'protocol' => $protocol,
+                            'chargePointVendor' => 'Synthetic', 'chargePointModel' => 'Fixture',
+                            'firmwareVersion' => 'sim-fw-v1', 'latestOcppMessageTimestamp' => now()->toISOString(),
+                        ]]] : ['Transactions' => [], 'Connectors' => [['id' => 7], ['id' => 8]],
+                            'StatusNotifications' => array_map(fn ($id) => [
+                                'id' => 20 + $id, 'connectorDatabaseId' => 6 + $id,
+                                'evseId' => $protocol === '1.6' ? 0 : 1, 'connectorId' => $id,
+                                'connectorStatus' => 'Available', 'errorCode' => $protocol === '1.6' ? 'NoError' : null,
+                                'timestamp' => now()->subSeconds(2 - $id)->toISOString(),
+                            ], [2, 1])];
+                        $body = ['data' => $data];
+                        if (++$reads === $changeAt) {
+                            $field = $stationRead ? 'ChargingStations' : 'Transactions';
+                            match ($kind) {
+                                'null_errors' => $body['errors'] = null,
+                                'empty_errors' => $body['errors'] = [],
+                                'false_errors' => $body['errors'] = false,
+                                'object_collection' => $body['data'][$field] = (object) $data[$field],
+                                'array_row' => $body['data'][$field] = [[]],
+                            };
+                        }
+
+                        return Http::response(json_encode($body, JSON_THROW_ON_ERROR), 200, ['Content-Type' => 'application/json']);
+                    });
+                    $this->assertSame(1, Artisan::call('csms:pilot-probe', ['binding' => $f['binding']]));
+                    $this->assertStringContainsString('Source pilot probe blocked', Artisan::output());
+                    Http::assertSentCount($changeAt);
+                }
+            }
+        }
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('csms_inbox_events', 0);
+    }
+
     public function test_stale_source_requires_review_without_creating_hardware_authority(): void
     {
         $f = $this->fixture();
