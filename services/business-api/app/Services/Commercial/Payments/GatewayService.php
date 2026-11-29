@@ -85,6 +85,26 @@ class GatewayService
         }, 3);
     }
 
+    /** A financial replay must preserve the original committed receipt, not just its operation key. */
+    private function requireStripePosting(object $checkout, object $operation, string $kind, int $amount): void
+    {
+        if ($checkout->provider !== 'stripe_test' || ! in_array($kind, ['capture', 'refund'], true)) {
+            return;
+        }
+        abort_unless($checkout->status === 'captured'
+            && (string) $operation->checkout_id === (string) $checkout->id
+            && $operation->kind === $kind && (string) $operation->amount_minor === (string) $amount
+            && ($kind === 'capture'
+                ? $operation->provider_reference === $checkout->provider_reference.':capture'
+                : is_string($operation->provider_reference) && preg_match('/^re_[A-Za-z0-9]+$/D', $operation->provider_reference) === 1)
+            && app(PaymentRecovery::class)->chargingPostingMatches(
+                (object) ['amount_minor' => $amount, 'currency' => $checkout->currency],
+                $checkout, $kind === 'capture' ? 'finance_payments' : 'finance_refunds',
+                $kind === 'capture' ? $operation->payment_id : $operation->refund_id,
+                $kind === 'capture' ? 'payment' : 'refund'),
+            409, 'Committed test payment requires receipt reconciliation.');
+    }
+
     public function operate(int $checkoutId, int $actor, string $kind, string $key, ?int $amount = null, ?string $token = null, string $reason = ''): object
     {
         $provider = $this->provider();
@@ -117,6 +137,7 @@ class GatewayService
             $fingerprint = $this->fingerprint([$kind, $amount, $token, $reason]);
             if ($old = DB::table('gateway_operations')->where('request_key', $requestKey)->first()) {
                 abort_unless(hash_equals($old->fingerprint, $fingerprint), 409, 'Payment operation key payload mismatch.');
+                $this->requireStripePosting($checkout, $old, $kind, $amount);
 
                 return DB::table('gateway_checkouts')->find($checkout->id);
             }
@@ -129,8 +150,13 @@ class GatewayService
                 $result = $provider->authorize($checkout->provider_reference, $amount, $checkout->currency, $token ?? '');
                 $values += $result + ['authorization_expires_at' => now()->addMinutes((int) config('payments.authorization_minutes', 30))];
             } elseif ($kind === 'capture') {
-                if ($checkout->status === 'captured' && $amount === (int) $checkout->amount_minor && DB::table('gateway_operations')->where('checkout_id', $checkout->id)->where('kind', 'capture')->exists()) {
-                    return $checkout;
+                if ($checkout->status === 'captured' && $amount === (int) $checkout->amount_minor) {
+                    $committed = DB::table('gateway_operations')->where('checkout_id', $checkout->id)->where('kind', 'capture')->first();
+                    if ($committed) {
+                        $this->requireStripePosting($checkout, $committed, 'capture', $amount);
+
+                        return $checkout;
+                    }
                 }
                 abort_unless($checkout->status === 'authorized' && $checkout->authorization_expires_at && now()->lt($checkout->authorization_expires_at), 409, 'An unexpired authorization is required.');
                 abort_unless($amount === (int) $checkout->amount_minor, 409, 'This adapter captures the full authorization.');
@@ -150,6 +176,7 @@ class GatewayService
                 $result = $provider->refund($checkout->provider_reference, $amount, $requestKey);
                 if ($committed = DB::table('gateway_operations')->where('provider_reference', $result['reference'])->first()) {
                     abort_unless((int) $committed->checkout_id === $checkout->id && $committed->kind === 'refund' && (int) $committed->amount_minor === $amount, 409, 'Provider refund identity conflict.');
+                    $this->requireStripePosting($checkout, $committed, 'refund', $amount);
 
                     return $checkout;
                 }

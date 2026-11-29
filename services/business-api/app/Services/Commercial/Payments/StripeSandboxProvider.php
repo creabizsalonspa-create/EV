@@ -184,7 +184,7 @@ class StripeSandboxProvider implements PaymentProvider
     {
         abort_unless(preg_match('/^pi_[A-Za-z0-9]+$/D', $reference), 409, 'Authorize the test payment first.');
         $result = $this->request('/payment_intents/'.$reference.'/capture', ['amount_to_capture' => $amount], 'capture:'.$key);
-        abort_unless(($result['id'] ?? null) === $reference && ($result['status'] ?? null) === 'succeeded' && (int) ($result['amount_received'] ?? -1) === $amount, 409, 'Test capture is not confirmed; reconcile before posting.');
+        abort_unless(($result['id'] ?? null) === $reference && ($result['status'] ?? null) === 'succeeded' && ($result['amount_received'] ?? null) === $amount, 409, 'Test capture is not confirmed; reconcile before posting.');
 
         return ['reference' => $reference.':capture', 'status' => 'captured'];
     }
@@ -202,7 +202,7 @@ class StripeSandboxProvider implements PaymentProvider
     {
         abort_unless(preg_match('/^pi_[A-Za-z0-9]+$/D', $reference), 409, 'Missing test provider capture.');
         $result = $this->request('/refunds', ['payment_intent' => $reference, 'amount' => $amount], 'refund:'.$key);
-        abort_unless(is_string($result['id'] ?? null) && preg_match('/^re_[A-Za-z0-9]+$/D', $result['id']) && ($result['payment_intent'] ?? null) === $reference && (int) ($result['amount'] ?? -1) === $amount && ($result['status'] ?? null) === 'succeeded', 409, 'Test refund is not confirmed; reconcile before posting.');
+        abort_unless(is_string($result['id'] ?? null) && preg_match('/^re_[A-Za-z0-9]+$/D', $result['id']) && ($result['payment_intent'] ?? null) === $reference && ($result['amount'] ?? null) === $amount && ($result['status'] ?? null) === 'succeeded', 409, 'Test refund is not confirmed; reconcile before posting.');
 
         return ['reference' => $result['id'], 'status' => 'refunded'];
     }

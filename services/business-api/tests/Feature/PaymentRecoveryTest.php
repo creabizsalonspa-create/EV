@@ -188,6 +188,41 @@ class PaymentRecoveryTest extends TestCase
         Http::assertSentCount(1);
     }
 
+    public function test_direct_capture_retry_cannot_complete_an_orphan_operation(): void
+    {
+        [$user, $invoice, $checkout] = $this->fixture();
+        Http::fake(['*' => Http::failedConnection()]);
+        $gateway = app(GatewayService::class);
+        $this->failure(fn () => $gateway->operate($checkout->id, $user->id, 'capture', 'lost-capture'), 503);
+        DB::table('gateway_checkouts')->where('id', $checkout->id)->update(['status' => 'captured']);
+        DB::table('gateway_operations')->insert([
+            'checkout_id' => $checkout->id, 'kind' => 'capture',
+            'request_key' => hash('sha256', 'direct-orphan-capture'),
+            'fingerprint' => hash('sha256', 'direct-orphan-capture'),
+            'amount_minor' => 100, 'provider_reference' => 'pi_recovery:capture',
+            'payment_id' => null, 'created_at' => now(),
+        ]);
+        $before = DB::table('finance_journals')->count();
+        $this->failure(fn () => $gateway->operate($checkout->id, $user->id, 'capture', 'retry-capture'), 409);
+        $this->assertDatabaseHas('payment_recovery_intents', ['checkout_id' => $checkout->id, 'status' => 'uncertain']);
+        $this->assertDatabaseCount('finance_payments', 0);
+        $this->assertDatabaseCount('finance_journals', $before);
+        Http::assertSentCount(1);
+    }
+
+    public function test_direct_test_provider_fractional_capture_never_posts_a_receipt(): void
+    {
+        [$user, $invoice, $checkout] = $this->fixture();
+        Http::fake(['*' => Http::response(['id' => 'pi_recovery', 'livemode' => false,
+            'status' => 'succeeded', 'amount_received' => 100.5])]);
+        $before = DB::table('finance_journals')->count();
+        $this->failure(fn () => app(GatewayService::class)->operate($checkout->id, $user->id, 'capture', 'fractional-capture'), 409);
+        $this->assertDatabaseCount('finance_payments', 0);
+        $this->assertDatabaseCount('finance_journals', $before);
+        $this->assertDatabaseHas('payment_recovery_intents', ['checkout_id' => $checkout->id, 'status' => 'uncertain']);
+        Http::assertSentCount(1);
+    }
+
     public function test_local_capture_operation_without_linked_receipt_cannot_release_recovery_hold(): void
     {
         [$user, $invoice, $checkout] = $this->fixture();
