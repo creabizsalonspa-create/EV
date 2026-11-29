@@ -62,7 +62,7 @@ const assert = require("node:assert/strict");
     await root.locator("[name=q]").fill(invoice.number);
     await root.getByRole("button", { name: "Search", exact: true }).click();
     await root.getByText("Page 1 of 1 · 1 records", { exact: true }).waitFor();
-    const issued = root.locator("article > [data-invoice-event-time]");
+    const issued = root.locator(":scope > article > [data-invoice-event-time]");
     await issued.waitFor();
     assert.match(await issued.textContent(), /\(UTC\)$/);
     const englishIssue = await issued.textContent();
