@@ -99,8 +99,25 @@ class IpaSignatureTest(unittest.TestCase):
                                            self.team, self.pin, pin)
         self.assertTrue(result['profile_identity_and_validity_verified'])
         self.assertEqual(result['profile_sha256'], pin)
+        self.assertTrue(result['main_signed_entitlements_profile_subset_verified'])
         self.assertFalse(result['provisioning_verified'])
         self.assertFalse(result['store_accepted'])
+
+    def test_pinned_profile_rejects_extra_signed_capability(self):
+        raw = b'synthetic profile'
+        self.make([('embedded.mobileprovision', raw)])
+        profile = {'TeamIdentifier': [self.team], 'Platform': ['iOS'],
+                   'CreationDate': datetime(2020, 1, 1),
+                   'ExpirationDate': datetime(2099, 1, 1),
+                   'DeveloperCertificates': [self.cert],
+                   'Entitlements': {**self.entitlements, 'beta-reports-active': True}}
+        self.entitlements['aps-environment'] = 'production'
+        with patch.object(gate.sys, 'platform', 'darwin'), \
+                patch.object(gate, 'run_codesign', side_effect=self.fake_codesign), \
+                patch('ipa_profile.decode_profile', return_value=profile), \
+                self.assertRaises(AuditError):
+            gate.verify_signature(self.path, self.bundle, '1.2.3', '42',
+                                  self.team, self.pin, hashlib.sha256(raw).hexdigest())
 
     def test_device_platform_and_command_bounds(self):
         original = self.binary
