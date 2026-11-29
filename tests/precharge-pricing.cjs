@@ -9,9 +9,9 @@ function fixture({allow=true,visible=true,energy='1500',expiredQuote=false,
  const currentQuote={...estimate,expires_at:expiry};
  const calls=[],document={visibilityState:visible?'visible':'hidden'},window={prompt:()=>{if(hideAfterPrompt)document.visibilityState='hidden';return energy;},confirm:text=>{confirmation=text;onConfirm();return allow;}};
  vm.runInNewContext(fs.readFileSync('services/business-api/public/money-input.js','utf8'),{window});
- let currentTime=Date.now();
+ let currentTime=Date.now(), monotonicTime=0;
  class TestClock extends Date { static now(){return currentTime;} }
- vm.runInNewContext(fs.readFileSync('services/business-api/public/precharge-pricing.js','utf8'),{window,document,Date:TestClock});
+ vm.runInNewContext(fs.readFileSync('services/business-api/public/precharge-pricing.js','utf8'),{window,document,Date:TestClock,performance:{now:()=>monotonicTime}});
  const api=async(path,method,body)=>{
    calls.push({path,method,body});
    if (path.endsWith('price-estimate'))
@@ -23,7 +23,8 @@ function fixture({allow=true,visible=true,energy='1500',expiredQuote=false,
          wrongExpiry?new Date(Date.now()+600_000).toISOString().replace('Z','000Z'):expiry};
  };
  return {p:window.EvPrechargePricing,calls,api,current:()=>current,
-   revoke:()=>{current=false;},confirmation:()=>confirmation,quote:currentQuote};
+   revoke:()=>{current=false;},confirmation:()=>confirmation,quote:currentQuote,
+   shiftWall:delta=>{currentTime+=delta;},shiftMonotonic:delta=>{monotonicTime+=delta;}};
 }
 test('price estimates reconcile integer half-up rounding and exact zero/three precision',()=>{
  const {p}=fixture();assert.equal(p.valid(estimate),true);assert.equal(p.amount('396',3),'0.396');assert.equal(p.amount('396',0),'396');
@@ -214,4 +215,32 @@ test('price and receipt wire values require exact strings, never coercion',async
    assert.equal(h.calls.length,2);
  }
  await assert.rejects(f.p.review({api:async()=>null,reservationId:7,current:f.current}),/Unsupported pricing estimate/);
+});
+
+test('price confirmation cannot outlive its original clock budget',async()=>{
+ for(const shift of [
+  f=>f.shiftWall(-1),
+  f=>f.shiftMonotonic(300000),
+  f=>f.shiftMonotonic(-1),
+  f=>f.shiftWall(NaN),
+  f=>f.shiftMonotonic(Infinity),
+ ]){
+  const f=fixture({onConfirm:()=>shift(f)});
+  await assert.rejects(f.p.review({api:f.api,reservationId:7,current:f.current}),/Price confirmation expired/);
+  assert.equal(f.calls.length,1);
+ }
+ const f=fixture();
+ const api=async(...args)=>{
+  const reply=await f.api(...args);
+  if(args[0].endsWith('price-consent'))f.shiftMonotonic(300000);
+  return reply;
+ };
+ await assert.rejects(f.p.review({api,reservationId:7,current:f.current}),/Price confirmation expired/);
+ assert.equal(f.calls.length,2);
+});
+test('exact quote monetary strings reject trailing data in every amount',()=>{
+ const {p}=fixture();
+ for(const key of ['rate_minor_per_kwh','subtotal_minor','tax_minor','total_minor']){
+  assert.equal(p.valid({...estimate,[key]:estimate[key]+'\n'}),false);
+ }
 });
