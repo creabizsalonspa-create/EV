@@ -7,6 +7,7 @@ use App\Models\OcpiRecord;
 use App\Services\Charging\SourceConsumer;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -67,6 +68,30 @@ class RoamingReconciler
             }
 
             return $claim;
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    /** Bounded CDR review must not hide an independently verified active session. */
+    private function cdrClaims(Collection $cdrs, object $row, OcpiRecord $session, string $uid, array $issuer): ?Collection
+    {
+        if ($cdrs->count() > 1000) {
+            return null;
+        }
+
+        try {
+            return $cdrs->filter(function ($r) use ($row, $session, $uid, $issuer) {
+                $raw = $r->payload;
+
+                return ($raw['session_id'] ?? null) === $session->external_id
+                    && ($raw['authorization_reference'] ?? null) === $row->authorization_reference
+                    && ($raw['cdr_token']['uid'] ?? null) === $uid
+                    && ($raw['cdr_token']['type'] ?? null) === 'APP_USER'
+                    && ($raw['cdr_token']['country_code'] ?? null) === $issuer['country_code']
+                    && ($raw['cdr_token']['party_id'] ?? null) === $issuer['party_id']
+                    && ($raw['cdr_token']['contract_id'] ?? null) === $row->authorization_reference;
+            });
         } catch (Throwable) {
             return null;
         }
@@ -171,16 +196,12 @@ class RoamingReconciler
                 $values['reconciliation_state'] = 'requires_review';
             }
             $cdrs = OcpiRecord::where('ocpi_provider_id', $p->id)->where('module', 'cdrs')->where('country_code', $target['country_code'])->where('party_id', $target['party_id'])->where('id', '>', $row->source_record_floor)->orderByDesc('id')->limit(1001)->get();
-            abort_if($cdrs->count() > 1000, 409, 'Partner CDR history needs bounded manual review.');
-            try {
-                $claims = $cdrs->filter(function ($r) use ($row, $session, $uid, $issuer) {
-                    $raw = $r->payload;
-
-                    return ($raw['session_id'] ?? null) === $session->external_id && ($raw['authorization_reference'] ?? null) === $row->authorization_reference && ($raw['cdr_token']['uid'] ?? null) === $uid && ($raw['cdr_token']['type'] ?? null) === 'APP_USER' && ($raw['cdr_token']['country_code'] ?? null) === $issuer['country_code'] && ($raw['cdr_token']['party_id'] ?? null) === $issuer['party_id'] && ($raw['cdr_token']['contract_id'] ?? null) === $row->authorization_reference;
-                });
-            } catch (Throwable) {
-                $claims = collect();
+            $claims = $this->cdrClaims($cdrs, $row, $session, $uid, $issuer);
+            if ($claims === null) {
+                // Record only independently verified session facts; an incomplete
+                // CDR comparison grants neither financial lineage nor billing.
                 $review = true;
+                $claims = collect();
             }
             // Once a final CDR has been observed, neither a missing claim nor
             // a different otherwise valid claim may silently replace its lineage.

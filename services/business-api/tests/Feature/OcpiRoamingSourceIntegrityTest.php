@@ -153,6 +153,44 @@ class OcpiRoamingSourceIntegrityTest extends TestCase
         $this->assertDatabaseCount('charging_sessions', 0);
     }
 
+    public function test_large_unreviewed_cdr_history_does_not_hide_owned_active_session_or_block_stop(): void
+    {
+        [, $driver, , $provider, $location] = $this->fixture();
+        [$id] = $this->start($driver, $location);
+        $order = DB::table('ocpi_roaming_orders')->find($id);
+        $session = $this->sourceSessionFixture($provider, $order, $this->writes[0]['body']);
+        app(RecordSynchronizer::class)->ingest($provider, 'sessions', [$session]);
+        // Synthetic legacy CDR backlog, intentionally unverified. It must
+        // never become financial lineage or prevent a safe owned stop.
+        $rows = [];
+        $payload = Crypt::encryptString('{"id":"legacy-unreviewed"}');
+        for ($i = 0; $i < 1001; $i++) {
+            $rows[] = ['ocpi_provider_id' => $provider->id, 'module' => 'cdrs',
+                'country_code' => 'NL', 'party_id' => 'ABC', 'external_id' => 'legacy-'.$i,
+                'payload' => $payload, 'normalized' => '{"session_id":"unrelated"}',
+                'content_hash' => hash('sha256', 'legacy-'.$i),
+                'source_updated_at' => now(), 'received_at' => now(),
+                'created_at' => now(), 'updated_at' => now()];
+        }
+        foreach (array_chunk($rows, 50) as $batch) {
+            DB::table('ocpi_records')->insert($batch);
+        }
+        $url = '/api/roaming/sandbox-orders/'.$id;
+        $this->postJson($url.'/reconcile')->assertOk()
+            ->assertJsonPath('state', 'source_active')->assertJsonPath('can_stop', true)
+            ->assertJsonPath('reconciliation_state', 'requires_review');
+        $held = DB::table('ocpi_roaming_orders')->find($id);
+        $this->assertNotNull($held->active_target_key);
+        $this->assertNull($held->source_cdr_record_id);
+        $this->assertNull($held->source_cdr_hash);
+        $this->assertCount(2, $this->writes);
+        $this->postJson($url.'/stop', ['request_key' => (string) \Illuminate\Support\Str::uuid()])->assertOk();
+        $this->assertCount(3, $this->writes);
+        $this->assertSame('S1', $this->writes[2]['body']['session_id']);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('charging_sessions', 0);
+    }
+
     public function test_corrupt_cdr_projection_cannot_become_consistent_financial_lineage(): void
     {
         [, $driver, , $provider, $location] = $this->fixture();
