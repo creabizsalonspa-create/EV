@@ -161,10 +161,13 @@ def _verify_compiled_backup_rules(legacy, extraction):
 
 
 def _verify_network_security(manifest, mode, resources, rules):
-    reference = re.search(
-        r"android:networkSecurityConfig\([^)]*\)=@0x([0-9a-fA-F]+)",
-        manifest,
-    )
+    rows = _application_policy_rows(manifest, "networkSecurityConfig")
+    if len(rows) > 1:
+        raise AuditError("Ambiguous compiled network security reference")
+    reference = re.fullmatch(
+        r"A: android:networkSecurityConfig\([^)]*\)=@0x([0-9a-fA-F]{8})",
+        rows[0],
+    ) if rows else None
     if mode == "release" and "android:networkSecurityConfig" in manifest:
         raise AuditError("Distribution APK contains a network security override")
     if reference is None:
