@@ -29,7 +29,8 @@ class ProfileTest(unittest.TestCase):
     def verify(self, **kwargs):
         with patch.object(gate, 'decode_profile', return_value=self.profile):
             return gate.profile_evidence(self.app, self.team, self.bundle, self.leaf,
-                                         kwargs.get('pin', self.pin), now=self.now)
+                                         kwargs.get('pin', self.pin), now=self.now,
+                                         signed_entitlements=kwargs.get('signed'))
 
     def test_pinned_identity_does_not_claim_cms_or_all_entitlements(self):
         result = self.verify()
@@ -37,6 +38,30 @@ class ProfileTest(unittest.TestCase):
         self.assertFalse(result['provisioning_verified'])
         self.assertFalse(result['profile_cms_trust_verified'])
         self.assertFalse(result['profile_all_entitlements_verified'])
+
+    def test_main_entitlements_subset_with_team_keychain_wildcard(self):
+        rights = self.profile['Entitlements']
+        rights['keychain-access-groups'] = [self.team + '.*']
+        rights['com.apple.developer.associated-domains'] = ['applinks:approved.example']
+        signed = {'application-identifier': self.team + '.' + self.bundle,
+                  'keychain-access-groups': [self.team + '.ev'],
+                  'com.apple.developer.associated-domains': ['applinks:approved.example'],
+                  'get-task-allow': False}
+        result = self.verify(signed=signed)
+        self.assertTrue(result['main_signed_entitlements_profile_subset_verified'])
+        self.assertFalse(result['profile_all_entitlements_verified'])
+        for changes in [
+            {'keychain-access-groups': ['OTHERTEAM0.ev']},
+            {'keychain-access-groups': [self.team + '.*']},
+            {'keychain-access-groups': [self.team + '.ev', self.team + '.ev']},
+            {'com.apple.developer.associated-domains': ['applinks:other.example']},
+            {'aps-environment': 'production'},
+            {'get-task-allow': 0},
+            {'get-task-allow': True},
+            {'get-task-allow': {'nested': False}},
+        ]:
+            with self.subTest(changes=changes), self.assertRaises(AuditError):
+                self.verify(signed={**signed, **changes})
 
     def test_rejects_unapproved_profile(self):
         with patch.object(gate, 'decode_profile') as decode, self.assertRaises(AuditError):
