@@ -188,8 +188,12 @@ class OcpiCpoCatalogTest extends TestCase
         $this->postJson($url.'/push', $push)->assertOk()->assertJsonPath('delivery', 'unknown');
         Http::assertSentCount(1);
         $receipt = DB::table('ocpi_cpo_publication_operations')->where('operation_key', $push['operation_key']);
-        $original = $receipt->first();
+        $original = DB::table('ocpi_cpo_publication_operations')->where('operation_key', $push['operation_key'])
+            ->select(['id', 'contract_review_authority', 'publication_digest'])->first();
+        $this->assertNotNull($original);
         $this->assertSame($reviewFingerprint, $original->contract_review_authority);
+        $originalDigest = $original->publication_digest;
+        $this->assertMatchesRegularExpression('/^[a-f0-9]{64}$/D', $originalDigest);
         foreach ([null, str_repeat('b', 64), str_repeat('z', 64)] as $altered) {
             $receipt->update(['contract_review_authority' => $altered]);
             $this->postJson($url.'/push', $push)->assertConflict();
@@ -197,7 +201,11 @@ class OcpiCpoCatalogTest extends TestCase
             Http::assertSentCount(1);
         }
         $receipt->update(['contract_review_authority' => $reviewFingerprint]);
-        $this->assertSame($original->publication_digest, (clone $receipt)->first(['publication_digest'])->publication_digest);
+        $restored = DB::table('ocpi_cpo_publication_operations')->where('id', $original->id)
+            ->select(['publication_digest', 'contract_review_authority'])->first();
+        $this->assertNotNull($restored);
+        $this->assertSame($reviewFingerprint, $restored->contract_review_authority);
+        $this->assertSame($originalDigest, $restored->publication_digest);
         // An unresolved delivery is never overwritten by a withdrawal.
         $this->publication($url, 'withdraw', $stamp)->assertConflict();
         $this->postJson($url.'/reconcile', ['confirmed' => true, 'published_at' => $stamp])
