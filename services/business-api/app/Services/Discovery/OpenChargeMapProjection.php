@@ -24,7 +24,7 @@ final class OpenChargeMapProjection
         if (! is_array($provider) || ($provider['IsOpenDataLicensed'] ?? null) !== true) {
             return null;
         }
-        if (($provider['DataProviderStatusType']['IsProviderEnabled'] ?? true) === false) {
+        if (! self::optionalTrue($provider, 'DataProviderStatusType', 'IsProviderEnabled')) {
             return null;
         }
         // Data-provider licensing text is an attribution obligation. Never
@@ -34,10 +34,10 @@ final class OpenChargeMapProjection
             return null;
         }
         // Refuse unpublished entries if the upstream describes their state.
-        if (isset($poi['SubmissionStatusTypeID']) && (int) $poi['SubmissionStatusTypeID'] !== 200) {
+        if (array_key_exists('SubmissionStatusTypeID', $poi) && $poi['SubmissionStatusTypeID'] !== 200) {
             return null;
         }
-        if (isset($poi['SubmissionStatus']['IsLive']) && $poi['SubmissionStatus']['IsLive'] !== true) {
+        if (! self::optionalTrue($poi, 'SubmissionStatus', 'IsLive')) {
             return null;
         }
         $address = $poi['AddressInfo'] ?? null;
@@ -127,6 +127,17 @@ final class OpenChargeMapProjection
         ];
     }
 
+    /** Missing optional status metadata is distinct from an explicit malformed grant. */
+    private static function optionalTrue(array $source, string $container, string $flag): bool
+    {
+        if (! array_key_exists($container, $source)) {
+            return true;
+        }
+        $status = $source[$container];
+
+        return is_array($status) && ($status[$flag] ?? null) === true;
+    }
+
     private static function label(mixed $value, int $limit): string
     {
         if (! is_string($value)) {
@@ -158,7 +169,10 @@ final class OpenChargeMapProjection
             // impossible UTC offsets such as +14:30 without parser warnings.
             // The strict source date/offset grammar above rejects both; an
             // untrusted crowd report must never invent source freshness.
-            if (DateTimeImmutable::getLastErrors() !== false) {
+            if (DateTimeImmutable::getLastErrors() !== false
+                || $parsed->format('Y') === '0000'
+                || ! preg_match('/^[0-9]{4}$/D', $parsed->setTimezone(new DateTimeZone('UTC'))->format('Y'))
+                || $parsed->setTimezone(new DateTimeZone('UTC'))->format('Y') === '0000') {
                 return null;
             }
 

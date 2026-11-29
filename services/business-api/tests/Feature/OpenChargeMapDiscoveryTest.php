@@ -300,6 +300,57 @@ class OpenChargeMapDiscoveryTest extends TestCase
             ->assertOk()->assertJsonPath('count', 0)->assertJsonCount(0, 'results');
     }
 
+    public function test_publication_and_provider_status_are_never_coerced_into_licensed_visibility(): void
+    {
+        $valid = $this->point();
+        $explicit = $valid;
+        $explicit['ID'] = 20001;
+        $explicit['SubmissionStatus'] = ['IsLive' => true];
+        $explicit['DataProvider']['DataProviderStatusType'] = ['IsProviderEnabled' => true];
+        $records = [$valid, $explicit];
+        foreach (['200', '200garbage', 200.9, 200.0, true, null, ['value' => 200]] as $status) {
+            $bad = $valid;
+            $bad['ID'] = 21000 + count($records);
+            $bad['SubmissionStatusTypeID'] = $status;
+            // Preserve JSON float types for the direct projection assertion.
+            $this->assertNull(OpenChargeMapProjection::item($bad));
+            if ($status !== 200.0) {
+                $records[] = $bad;
+            }
+        }
+        foreach ([null, false, 'true', [], ['IsLive' => false], ['IsLive' => 1]] as $status) {
+            $bad = $valid;
+            $bad['ID'] = 21000 + count($records);
+            $bad['SubmissionStatus'] = $status;
+            $this->assertNull(OpenChargeMapProjection::item($bad));
+            $records[] = $bad;
+        }
+        foreach ([null, false, 'enabled', [], ['IsProviderEnabled' => false], ['IsProviderEnabled' => 'true'], ['IsProviderEnabled' => 1]] as $status) {
+            $bad = $valid;
+            $bad['ID'] = 21000 + count($records);
+            $bad['DataProvider']['DataProviderStatusType'] = $status;
+            $this->assertNull(OpenChargeMapProjection::item($bad));
+            $records[] = $bad;
+        }
+        Http::fake(fn () => Http::response($records, 200, ['Content-Type' => 'application/json']));
+        $this->postJson('/api/discovery/open-charge-map/search', $this->input())->assertOk()
+            ->assertJsonPath('count', 2)->assertJsonPath('results.0.id', 'ocm:12345')
+            ->assertJsonPath('results.1.id', 'ocm:20001');
+        $this->postJson('/api/v1/discovery/open-charge-map/search', $this->input())->assertOk()->assertJsonPath('count', 2);
+        Http::assertSentCount(1);
+    }
+
+    public function test_invalid_year_boundary_crowd_dates_are_not_freshness_evidence(): void
+    {
+        foreach (['0000-01-01T00:00:00Z', '0001-01-01T00:00:00+14:00', '9999-12-31T23:59:59-14:00'] as $date) {
+            $point = $this->point();
+            $point['DateLastStatusUpdate'] = $date;
+            $item = OpenChargeMapProjection::item($point);
+            $this->assertNull($item['source_updated_at']);
+            $this->assertSame('SOURCE_TIME_UNKNOWN', $item['source_clock_evidence']);
+        }
+    }
+
     public function test_cached_source_age_is_recomputed_and_optional_time_filter_excludes_stale_reports(): void
     {
         $originalClock = now()->startOfMinute();
