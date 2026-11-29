@@ -471,21 +471,38 @@ class SubscriptionService
         $s = DB::table('commercial_subscriptions')->find($id);
         abort_unless($s, 404);
         $s->cancel_at_period_end = (bool) $s->cancel_at_period_end;
-        $invoices = DB::table('commercial_subscription_invoices')->where('subscription_id', $id)->orderBy('cycle_number')->get()->map(function ($i) {
+        $invoices = DB::table('commercial_subscription_invoices')->where('subscription_id', $id)->orderBy('cycle_number')->get();
+        $invoiceIds = $invoices->pluck('id');
+        // Use the same receipt and credit population for every historical
+        // invoice and the aggregate, rather than fetching each source twice.
+        $receipts = DB::table('commercial_subscription_receipts')
+            ->whereIn('invoice_id', $invoiceIds)->orderBy('id')->get();
+        $receiptGroups = $receipts->groupBy('invoice_id');
+        $credits = DB::table('subscription_credits')
+            ->where(fn ($q) => $q->where('subscription_id', $id)->orWhereIn('invoice_id', $invoiceIds))
+            ->orderBy('id')->get();
+        foreach ($credits as $credit) {
+            abort_unless(self::exactMinor($credit->subscription_id) === $id
+                && $invoiceIds->contains(fn ($invoiceId) => self::exactMinor($invoiceId) === self::exactMinor($credit->invoice_id)),
+                409, 'Subscription credit ownership requires reconciliation.');
+        }
+        $creditGroups = $credits->groupBy('invoice_id');
+        $invoices = $invoices->map(function ($i) use ($receiptGroups, $creditGroups) {
             $i->entitlements = json_decode($i->entitlements, true, 512, JSON_THROW_ON_ERROR);
             $i->total_minor = self::exactMinor($i->total_minor);
             $i->subtotal_minor = self::exactMinor($i->subtotal_minor);
             $i->tax_minor = self::exactMinor($i->tax_minor);
             abort_unless(self::checkedAdd($i->subtotal_minor, $i->tax_minor) === $i->total_minor,
                 409, 'Subscription invoice components no longer reconcile.');
-            $receipt = DB::table('commercial_subscription_receipts')->where('invoice_id', $i->id)->first();
+            $invoiceReceipts = $receiptGroups->get($i->id, collect());
+            abort_if($invoiceReceipts->count() > 1, 409, 'Subscription receipt identity requires reconciliation.');
+            $receipt = $invoiceReceipts->first();
             $i->paid = (bool) $receipt;
             $collected = $receipt ? self::exactMinor($receipt->amount_minor) : 0;
             abort_if($receipt && ($collected !== $i->total_minor || $receipt->currency !== $i->currency
                 || ! in_array($receipt->evidence, ['MOCK_PROVIDER', 'STRIPE_TEST_CONTRACT'], true)),
                 409, 'Subscription receipt requires reconciliation.');
-            $creditsForInvoice = DB::table('subscription_credits')
-                ->where('invoice_id', $i->id)->get();
+            $creditsForInvoice = $creditGroups->get($i->id, collect());
             foreach ($creditsForInvoice as $credit) {
                 abort_unless($receipt && self::exactMinor($credit->receipt_id) === self::exactMinor($receipt->id)
                     && self::exactMinor($credit->subscription_id) === self::exactMinor($i->subscription_id)
@@ -516,12 +533,7 @@ class SubscriptionService
         $balanced = self::checkedSum($entries, 'debit_minor')
             === self::checkedSum($entries, 'credit_minor');
 
-        $receipts = DB::table('commercial_subscription_receipts')
-            ->whereIn('invoice_id', $invoices->pluck('id'))->orderBy('id')->get();
         $provider = $receipts->last()?->evidence ?? 'MOCK_PROVIDER';
-
-        $credits = DB::table('subscription_credits')
-            ->where('subscription_id', $id)->orderBy('id')->get();
         $totalCredited = self::checkedSum($credits, 'amount_minor');
         abort_unless($totalCredited === self::checkedSum($invoices, 'refunded_minor'),
             409, 'Subscription credit ownership requires reconciliation.');

@@ -631,6 +631,25 @@ class SubscriptionTest extends TestCase
         $this->assertDatabaseCount('commercial_subscription_invoices', 0);
     }
 
+    public function test_pending_summary_reads_one_receipt_and_credit_population(): void
+    {
+        $f = $this->subscribe($this->plan());
+        DB::enableQueryLog();
+        try {
+            $this->actingAs($f[0])->getJson($f[2])->assertOk()
+                ->assertJsonPath('refunded_minor', 0)->assertJsonPath('net_collected_minor', 0)
+                ->assertJsonCount(0, 'receipts')->assertJsonCount(0, 'credits');
+            $queries = array_column(DB::getQueryLog(), 'query');
+        } finally {
+            DB::disableQueryLog();
+            DB::flushQueryLog();
+        }
+        foreach (['commercial_subscription_receipts', 'subscription_credits'] as $table) {
+            $reads = array_filter($queries, fn ($query) => str_contains($query, $table));
+            $this->assertCount(1, $reads, 'Historical summary must reuse '.$table.' source population.');
+        }
+    }
+
     public function test_imported_receipt_with_wrong_currency_cannot_be_displayed_as_collected(): void
     {
         $f = $this->subscribe($this->plan());
