@@ -175,11 +175,15 @@ final class ChargerLiveConnectorsController extends Controller
             'Current unique typed charger source is required.');
 
         $row = $rows[0];
+        // A GraphQL filter is not proof of the returned row's identity.
+        // Require the exact tenant and connection name for both source modes,
+        // then independently pin the registered direct station database ID.
+        abort_unless(($row['tenantId'] ?? null) === 1
+            && ($row['ocppConnectionName'] ?? null) === $binding->identifier, 409,
+            'Source station does not match the requested tenant and connection.');
         if (isset($binding->registration_receipt)) {
-            abort_unless(($row['tenantId'] ?? null) === 1
-                && ($row['ocppConnectionName'] ?? null) === $binding->identifier
-                && $row['id'] === $binding->registration_receipt[2], 409,
-                'Source station does not match the registered tenant and identity.');
+            abort_unless($row['id'] === $binding->registration_receipt[2], 409,
+                'Source station does not match the registered identity.');
         }
         $row['heartbeat'] = SourceStatusTime::parse($row['latestOcppMessageTimestamp']);
 

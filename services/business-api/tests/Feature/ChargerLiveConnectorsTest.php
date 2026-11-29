@@ -575,6 +575,18 @@ class ChargerLiveConnectorsTest extends TestCase
                     'latestOcppMessageTimestamp' => $case === 'stale'
                         ? now()->subMinutes(10)->toISOString() : now()->toISOString(),
                 ];
+                if ($case === 'missing_tenant') {
+                    unset($row['tenantId']);
+                }
+                if ($case === 'string_tenant') {
+                    $row['tenantId'] = '1';
+                }
+                if ($case === 'missing_connection') {
+                    unset($row['ocppConnectionName']);
+                }
+                if ($stationReads === 2 && $case === 'tenant_changed_during_read') {
+                    $row['tenantId'] = 2;
+                }
                 if ($stationReads === 2 && $case === 'firmware_changed') {
                     $row['firmwareVersion'] = 'unreviewed-fw';
                 }
@@ -950,6 +962,37 @@ class ChargerLiveConnectorsTest extends TestCase
             $this->assertDatabaseCount('charger_commands', 0);
             $this->assertDatabaseCount('finance_invoices', 0);
         }
+    }
+
+    public static function liveSourceModes(): array
+    {
+        return [['1.6', false], ['2.0.1', false], ['1.6', true], ['2.0.1', true]];
+    }
+
+    #[DataProvider('liveSourceModes')]
+    public function test_simulator_and_registered_source_require_exact_station_tenant_and_connection_on_every_read(string $protocol, bool $direct): void
+    {
+        $f = $direct ? $this->registeredFixture($protocol) : $this->fixture($protocol);
+        foreach ([
+            'wrong_tenant' => 1, 'string_tenant' => 1, 'missing_tenant' => 1,
+            'wrong_connection' => 1, 'missing_connection' => 1,
+            'connection_changed_during_read' => 3, 'tenant_changed_during_read' => 3,
+        ] as $case => $count) {
+            $this->source($f, $case);
+            $this->actingAs($f['owner'])->getJson($f['url'])->assertConflict()
+                ->assertJsonMissingPath('connectors')->assertJsonMissingPath('source_online')
+                ->assertDontSee('FOREIGN-CONNECTION');
+            Http::assertSentCount($count);
+            Http::assertNotSent(fn ($request) => str_contains($request['query'], 'mutation'));
+        }
+        $this->source($f);
+        $this->actingAs($f['owner'])->getJson($f['url'])->assertOk()
+            ->assertJsonPath('source_identity_rechecked', true)
+            ->assertJsonPath('physical_availability_verified', false)
+            ->assertJsonPath('commands_sent', false);
+        Http::assertSentCount(3);
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
     }
 
     public function test_live_connector_inspection_cannot_mix_source_authorities(): void
