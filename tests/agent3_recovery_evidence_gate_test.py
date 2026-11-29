@@ -277,6 +277,46 @@ class GateTest(unittest.TestCase):
                     gate.read_proof(candidate)
             self.assertTrue(swapped)
 
+    def test_recovery_proof_rejects_hardlinks(self):
+        import os
+        with tempfile.TemporaryDirectory() as d:
+            proof = Path(d)/'proof.json'
+            proof.write_text('{"status":"PASS"}')
+            os.link(proof, Path(d)/'alias.json')
+            with self.assertRaises(gate.EvidenceError):
+                gate.read_proof(proof)
+
+    def test_recovery_proof_rejects_same_size_edits_and_path_replacement(self):
+        import os
+        for change in ('edit', 'replace', 'link', 'mode'):
+            with self.subTest(change=change), tempfile.TemporaryDirectory() as d:
+                proof = Path(d)/'proof.json'
+                proof.write_text('{"status":"PASS"}')
+                real_fstat = os.fstat
+                changed = False
+
+                def mutate_after_initial_stat(fd):
+                    nonlocal changed
+                    info = real_fstat(fd)
+                    if not changed:
+                        changed = True
+                        if change == 'edit':
+                            proof.write_text('{"status":"FAIL"}')
+                        elif change == 'replace':
+                            replacement = Path(d)/'replacement.json'
+                            replacement.write_bytes(proof.read_bytes())
+                            replacement.replace(proof)
+                        elif change == 'link':
+                            os.link(proof, Path(d)/'alias.json')
+                        else:
+                            proof.chmod(0o600 if info.st_mode & 0o077 else 0o644)
+                    return info
+
+                with patch.object(gate.os, 'fstat', side_effect=mutate_after_initial_stat):
+                    with self.assertRaises(gate.EvidenceError):
+                        gate.read_proof(proof)
+                self.assertTrue(changed)
+
     def test_oversized_proof_is_rejected_without_parsing(self):
         with tempfile.TemporaryDirectory() as d:
             proof = Path(d) / 'huge.json'
