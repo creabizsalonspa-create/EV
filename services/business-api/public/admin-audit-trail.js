@@ -189,7 +189,7 @@ window.EvAdminAuditTrail = (() => {
             }
             denialOutput.append(translated("p",
                 "Only recorded denials are counted; this does not prove compromise, incident or automatic action.",
-                "تُحسب حالات الرفض المسجلة فقط؛ ولا يثبت ذلك اختراقاً أو حادثاً أو إجراءً تلقائياً."));
+                "تُحسب حالات الرفض المسجلة فقط؛ وهذا لا يثبت اختراقاً أو حادثاً ولا يعني اتخاذ إجراء تلقائي."));
             if (response.sample_truncated === true) {
                 denialOutput.append(translated("p",
                     "Limited to the most recent 500 matching events. Counts are partial",
