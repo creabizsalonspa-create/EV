@@ -542,6 +542,7 @@ class ChargerFirmwareController extends Controller
         $release = DB::table('charger_firmware_releases')->where('id', $op->release_id)->whereNull('revoked_at')->first();
         abort_unless($release, 404);
         $bytes = $this->bytes($release);
+
         // Serve exactly the verified snapshot, never a second open of the
         // artifact path after the signature and digest checks have passed.
         return response($bytes)->withHeaders(['Content-Type' => 'application/octet-stream',

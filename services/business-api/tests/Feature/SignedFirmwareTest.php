@@ -11,6 +11,7 @@ use App\Models\VendorOps\VendorCharger;
 use App\Models\VendorOps\VendorCompany;
 use App\Models\VendorOps\VendorSite;
 use App\Services\Charging\FirmwareCompatibility;
+use App\Services\Charging\RemoteSessionAuthorization;
 use App\Services\Charging\SignedFirmwareCatalog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
@@ -1279,9 +1280,9 @@ class SignedFirmwareTest extends TestCase
         try {
             app(ChargerFirmwareController::class)->compatibility(
                 $request, $f['company'], $f['charger'],
-                app(\App\Http\Controllers\ChargerResetController::class),
-                app(\App\Services\Charging\RemoteSessionAuthorization::class),
-                app(\App\Services\Charging\FirmwareCompatibility::class),
+                app(ChargerResetController::class),
+                app(RemoteSessionAuthorization::class),
+                app(FirmwareCompatibility::class),
             );
             $this->fail('Expired or revoked bearer received the firmware matrix.');
         } catch (HttpException $error) {

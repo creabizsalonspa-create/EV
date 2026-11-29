@@ -220,7 +220,7 @@ class ChargerDiagnosticLogTest extends TestCase
                 DB::table('charger_diagnostic_logs')->where('id', $id)->update([$field => $replacement]);
             }
         });
-        $bytes = "Synthetic private diagnostic file";
+        $bytes = 'Synthetic private diagnostic file';
         $this->upload($id, $bytes)->assertNotFound();
         $this->assertTrue($changed);
         $this->assertDatabaseHas('charger_diagnostic_logs', [

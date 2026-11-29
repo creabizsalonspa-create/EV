@@ -468,7 +468,7 @@ class ChargerConfigurationTest extends TestCase
         Http::fake(function ($request) use ($protocol, $change, &$stations) {
             $query = $request['query'];
             if (str_contains($query, 'ChargingStations')) {
-                ++$stations;
+                $stations++;
 
                 return Http::response(['data' => ['ChargingStations' => [[
                     'id' => $change === 'replacement' || ($change === 'late_replacement' && $stations === 2) ? 8 : 7,
@@ -486,7 +486,9 @@ class ChargerConfigurationTest extends TestCase
         $this->assertDatabaseHas('charger_configuration_reads', [
             'id' => $id, 'status' => 'transport_submitted', 'snapshot_ciphertext' => null, 'observed_at' => null,
         ]);
-        Http::assertSentCount(match ($change) { 'legacy', 'rotated_key' => 0, 'replacement' => 1, default => 4 });
+        Http::assertSentCount(match ($change) {
+            'legacy', 'rotated_key' => 0, 'replacement' => 1, default => 4
+        });
         // Restore only synthetic fixture provenance; no production backfill.
         $query->update(['source_station_id' => $original->source_station_id,
             'source_authority_fingerprint' => $original->source_authority_fingerprint]);

@@ -22,7 +22,6 @@ return new class extends Migration
             throw new RuntimeException('Preserve configuration read source provenance before rollback.');
         }
 
-        Schema::table('charger_configuration_reads', fn (Blueprint $table) =>
-            $table->dropColumn(['source_station_id', 'source_authority_fingerprint']));
+        Schema::table('charger_configuration_reads', fn (Blueprint $table) => $table->dropColumn(['source_station_id', 'source_authority_fingerprint']));
     }
 };

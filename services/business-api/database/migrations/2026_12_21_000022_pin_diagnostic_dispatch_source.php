@@ -22,7 +22,6 @@ return new class extends Migration
             throw new RuntimeException('Preserve diagnostic source provenance before rollback.');
         }
 
-        Schema::table('charger_diagnostic_logs', fn (Blueprint $table) =>
-            $table->dropColumn(['source_station_id', 'source_authority_fingerprint']));
+        Schema::table('charger_diagnostic_logs', fn (Blueprint $table) => $table->dropColumn(['source_station_id', 'source_authority_fingerprint']));
     }
 };
