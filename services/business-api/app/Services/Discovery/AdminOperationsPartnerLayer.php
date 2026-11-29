@@ -16,7 +16,7 @@ final class AdminOperationsPartnerLayer
     public function page(array $filters, CarbonInterface $checkedAt): array
     {
         $providers = OcpiProvider::publiclyDiscoverable();
-        $query = OcpiRecord::query()->where('module', 'locations')->where('normalized->publish', true)
+        $query = OcpiRecord::query()->where('module', 'locations')->explicitlyPublished()
             ->whereIn('ocpi_provider_id', (clone $providers)->select('id'));
         $this->viewport->applyToPartner($query, (float) ($filters['south'] ?? -90), (float) ($filters['north'] ?? 90),
             (float) ($filters['west'] ?? -180), (float) ($filters['east'] ?? 180));

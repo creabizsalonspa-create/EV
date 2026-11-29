@@ -243,6 +243,9 @@ class AdminOperationsMapTest extends TestCase
             ['address' => "Literal_% Avenue\n", 'city' => "Test_% City\n"],
             ['country' => 'USA'],
             ['publish' => false],
+            ['publish' => 1],
+            ['publish' => 'true'],
+            ['publish' => '1'],
             ['longitude' => 0],
         ]);
         foreach ($variants as $i => $variant) {

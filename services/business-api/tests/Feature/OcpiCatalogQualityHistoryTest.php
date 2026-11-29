@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\OcpiProvider;
+use App\Models\OcpiRecord;
 use App\Models\User;
 use App\Services\Ocpi\OcpiException;
 use App\Services\Ocpi\RecordSynchronizer;
@@ -95,6 +96,30 @@ class OcpiCatalogQualityHistoryTest extends TestCase
         $this->assertDatabaseCount('ocpi_records', 3);
         $this->assertDatabaseCount('ocpi_catalog_quality_history', 2);
         $this->assertDatabaseMissing('ocpi_records', ['external_id' => 'never-inserted']);
+        Http::assertNothingSent();
+    }
+
+    public function test_quality_counts_exclude_legacy_non_boolean_publication_flags(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-23T10:30:00Z'));
+        [$owner, $provider, $url] = $this->fixture();
+        $sync = app(RecordSynchronizer::class);
+        $sync->ingest($provider, 'locations', [$this->location('original')]);
+        $record = OcpiRecord::where('ocpi_provider_id', $provider->id)->firstOrFail();
+        foreach ([1, '1', 'true', false, null, []] as $index => $flag) {
+            $copy = $record->replicate();
+            $copy->external_id = 'legacy-flag-'.$index;
+            $copy->normalized = array_replace($record->normalized, ['publish' => $flag]);
+            $copy->save();
+        }
+        $sync->ingest($provider, 'locations', [$this->location('new')]);
+        $this->actingAs($owner)->getJson($url)->assertOk()
+            ->assertJsonPath('samples.0.published_count', 2)
+            ->assertJsonPath('samples.0.within_policy_count', 2)
+            ->assertJsonPath('samples.0.unknown_age_count', 0);
+        $this->assertDatabaseCount('ocpi_records', 8);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('charger_commands', 0);
         Http::assertNothingSent();
     }
 
