@@ -47,6 +47,11 @@ window.EvAdminAccounts = (() => {
         return control;
     }
 
+    function validGeneration(value) {
+        return typeof value === "string" && /^(0|[1-9][0-9]{0,18})$/.test(value) &&
+            BigInt(value) <= 9223372036854775807n;
+    }
+
     function active(expected, signal) {
         return revision === expected && !signal.aborted && request !== null;
     }
@@ -76,7 +81,8 @@ window.EvAdminAccounts = (() => {
                 new Set(response.data.map(account => account?.id)).size !== response.data.length ||
                 !response.data.every(account => Number.isSafeInteger(account?.id) && account.id > 0 &&
                     ['customer','vendor','admin'].includes(account.role) && ['active','suspended'].includes(account.account_status) &&
-                    typeof account.email_verified === 'boolean' && Array.isArray(account.companies))) throw Error('Invalid account directory');
+                    typeof account.email_verified === 'boolean' && Array.isArray(account.companies) &&
+                    (account.role === 'admin' ? account.moderation_revision === null : validGeneration(account.moderation_revision)))) throw Error('Invalid account directory');
             currentPage = response.current_page;
             const table = element("table");
             table.className = "audit-table";
@@ -143,11 +149,14 @@ window.EvAdminAccounts = (() => {
                             try {
                                 const receipt = await request("admin/accounts/" + account.id + "/moderate", "PATCH", {
                                     expected_status: currentStatus,
+                                    expected_revision: account.moderation_revision,
                                     account_status: nextStatus,
                                     reason: reason.value.trim()
                                 }, controller.signal);
                                 if (current() && own === actionRevision) {
-                                    if (receipt?.id !== account.id || receipt.account_status !== nextStatus)
+                                    if (receipt?.id !== account.id || receipt.account_status !== nextStatus ||
+                                        !validGeneration(receipt.moderation_revision) ||
+                                        BigInt(receipt.moderation_revision) !== BigInt(account.moderation_revision) + 1n)
                                         throw Error("Unexpected moderation receipt");
                                     state.textContent = "Moderation saved. Existing sessions were revoked.";
                                     await load(currentPage);

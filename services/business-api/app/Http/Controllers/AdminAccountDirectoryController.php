@@ -37,7 +37,7 @@ class AdminAccountDirectoryController extends Controller
             ]);
 
             $query = User::query()->select([
-                'id', 'name', 'email', 'role', 'locale', 'email_verified_at', 'account_status', 'created_at',
+                'id', 'name', 'email', 'role', 'locale', 'email_verified_at', 'account_status', 'created_at', 'auth_epoch',
             ]);
 
             if (isset($filters['q'])) {
@@ -114,6 +114,7 @@ class AdminAccountDirectoryController extends Controller
                     'email' => $user->email,
                     'role' => $user->role,
                     'account_status' => $user->account_status,
+                    'moderation_revision' => $user->role === 'admin' ? null : (string) $user->auth_epoch,
                     'locale' => $user->locale,
                     'email_verified' => $user->email_verified_at !== null,
                     'created_at' => $user->created_at,
@@ -164,6 +165,7 @@ class AdminAccountDirectoryController extends Controller
         }
         $input = $request->validate([
             'expected_status' => 'required|in:active,suspended',
+            'expected_revision' => ['sometimes', 'required', 'string', 'regex:/\A(?:0|[1-9][0-9]{0,18})\z/'],
             'account_status' => 'required|in:active,suspended',
             'reason' => 'required|string|min:10|max:2000',
         ]);
@@ -180,6 +182,14 @@ class AdminAccountDirectoryController extends Controller
             // overwrite another review or disable an administrator.
             abort_if($account->role === 'admin' || $actor->id === $account->id, 403);
             abort_unless($account->account_status === $input['expected_status'], 409, 'Account state changed. Refresh before reviewing.');
+            // The browser always supplies the observed generation. Legacy
+            // status-only callers remain compatible until their migration.
+            if (isset($input['expected_revision'])) {
+                abort_unless(hash_equals((string) $account->auth_epoch, $input['expected_revision']),
+                    409, 'Account generation changed. Refresh before reviewing.');
+            }
+            abort_unless((int) $account->auth_epoch >= 0 && (int) $account->auth_epoch < PHP_INT_MAX,
+                409, 'Account generation cannot be advanced safely.');
 
             $account->forceFill([
                 'account_status' => $input['account_status'],
@@ -215,6 +225,7 @@ class AdminAccountDirectoryController extends Controller
             return response()->json([
                 'id' => $account->id,
                 'account_status' => $account->account_status,
+                'moderation_revision' => (string) $account->auth_epoch,
             ])->header('Cache-Control', 'no-store, private');
         });
     }
@@ -225,12 +236,13 @@ class AdminAccountDirectoryController extends Controller
             AdminTransactionAuthority::requireCurrent(
                 $this->requireActiveAdmin($request)
             );
-            $request->validate(['page' => 'sometimes|integer|min:1|max:100000']);
+            $page = $request->validate(['page' => 'sometimes|integer|min:1|max:100000']);
             $history = DB::table('admin_account_moderations')
                 ->where('target_user_id', $target->id)
                 ->orderByDesc('id')
-                ->paginate(25)
-                ->through(fn ($event) => [
+                ->paginate(25, ['*'], 'page', (int) ($page['page'] ?? 1));
+            abort_if($history->currentPage() > $history->lastPage(), 422, 'Review history page is outside the available range.');
+            $history->through(fn ($event) => [
                     'id' => $event->id,
                     'actor_user_id' => $event->actor_user_id,
                     'from_status' => $event->from_status,
