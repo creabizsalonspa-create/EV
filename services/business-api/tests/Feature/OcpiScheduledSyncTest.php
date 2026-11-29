@@ -113,6 +113,59 @@ class OcpiScheduledSyncTest extends TestCase
         $this->assertDatabaseCount('charger_commands', 0);
     }
 
+    public function test_contract_review_replacement_requires_explicit_catalog_polling_renewal(): void
+    {
+        [$owner, $provider, $url] = $this->fixture();
+        $admin = User::factory()->create(['role' => 'admin']);
+        $reviewUrl = '/api/ocpi/providers/'.$provider->id.'/contract-review';
+        $review = ['decision' => 'review', 'reference_id' => 'POLL-REVIEW-001',
+            'evidence_sha256' => str_repeat('a', 64), 'valid_until' => now('UTC')->addYear()->toDateString(),
+            'expected_revision' => 0, 'idempotency_key' => 'poll-review-fixture-001',
+            'reason' => 'Synthetic internal polling review evidence.'];
+        $this->enable($owner, $url);
+        $oldPlan = DB::table('ocpi_sync_plans')->where('provider_id', $provider->id)->where('module', 'locations');
+        $legacyDigest = $oldPlan->first()->configuration_hash;
+        config(['ocpi.contract_review_authorization_required' => true]);
+        $this->getJson($url)->assertOk()->assertJsonPath('plans.0.consent_current', false);
+        $intent = ['enabled' => true, 'confirmed' => true, 'interval_minutes' => 15, 'expected_revision' => '1'];
+        $this->putJson($url.'/locations', $intent)->assertConflict();
+        Http::fake();
+        $service = app(ScheduledSync::class);
+        $this->assertSame('idle', $service->run()['state']);
+        Http::assertNothingSent();
+
+        $this->actingAs($admin)->postJson($reviewUrl, $review)->assertCreated();
+        $this->actingAs($owner)->putJson($url.'/locations', $intent)
+            ->assertOk()->assertJsonPath('revision', '2')->assertJsonPath('consent_current', true);
+        $this->assertNotSame($legacyDigest, $oldPlan->first()->configuration_hash);
+        $this->putJson($url.'/sessions', array_replace($intent, ['expected_revision' => '0']))
+            ->assertOk()->assertJsonPath('consent_current', true);
+
+        $this->actingAs($admin)->postJson($reviewUrl, array_replace($review, [
+            'expected_revision' => 1, 'idempotency_key' => 'poll-review-fixture-002',
+            'evidence_sha256' => str_repeat('b', 64),
+        ]))->assertCreated();
+        $this->actingAs($owner)->getJson($url)->assertOk()
+            ->assertJsonPath('plans.0.consent_current', false)->assertJsonPath('plans.2.consent_current', true);
+        Http::fake(['https://partner.example/sessions' => Http::response([
+            'status_code' => 1000, 'timestamp' => now()->toISOString(), 'data' => [],
+        ])]);
+        $this->assertSame('completed', $service->run()['state']);
+        Http::assertSentCount(1);
+        Http::assertSent(fn ($request) => $request->url() === 'https://partner.example/sessions');
+        $this->assertFalse((bool) $oldPlan->first()->enabled);
+
+        $this->putJson($url.'/locations', array_replace($intent, ['expected_revision' => '2']))
+            ->assertOk()->assertJsonPath('revision', '3');
+        DB::table('ocpi_partner_contract_reviews')->where('provider_id', $provider->id)
+            ->where('revision', 2)->update(['valid_until' => now('UTC')->subDay()->toDateString()]);
+        $this->getJson($url)->assertOk()->assertJsonPath('plans.0.consent_current', false)
+            ->assertJsonPath('plans.2.consent_current', true);
+        $this->assertSame('idle', $service->run()['state']);
+        Http::assertSentCount(1);
+        $this->assertDatabaseCount('ocpi_records', 0);
+    }
+
     public function test_opt_out_during_pull_fences_ingress_and_never_changes_charging_capacity(): void
     {
         [$owner, $provider, $url] = $this->fixture();
