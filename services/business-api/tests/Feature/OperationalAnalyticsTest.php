@@ -183,6 +183,22 @@ class OperationalAnalyticsTest extends TestCase
             ->assertJsonPath('physical_uptime_verified', false);
     }
 
+    public function test_same_second_distinct_fault_codes_and_missing_healthy_evidence_are_unknown(): void
+    {
+        [$owner, , , $binding, , , $url] = $this->setupReport();
+        $this->legacyStatusRows($binding, [
+            ['id' => 1, 'evseId' => 0, 'connectorId' => 1, 'connectorStatus' => 'Faulted', 'errorCode' => 'GroundFailure', 'timestamp' => '2026-11-06T10:00:00Z'],
+            ['id' => 2, 'evseId' => 0, 'connectorId' => 1, 'connectorStatus' => 'Faulted', 'errorCode' => 'InternalError', 'timestamp' => '2026-11-06T10:00:00Z'],
+            ['id' => 3, 'evseId' => 0, 'connectorId' => 1, 'connectorStatus' => 'Charging', 'timestamp' => '2026-11-06T10:01:00Z'],
+            ['id' => 4, 'evseId' => 0, 'connectorId' => 1, 'connectorStatus' => 'Charging', 'errorCode' => 'NoError', 'timestamp' => '2026-11-06T10:02:00Z'],
+        ]);
+        $this->actingAs($owner)->getJson($url.'?from=2026-11-06&to=2026-11-06')->assertOk()
+            ->assertJsonPath('sites.0.status_known_seconds', 300)
+            ->assertJsonPath('sites.0.status_unknown_seconds', 42900)
+            ->assertJsonPath('sites.0.reported_downtime_seconds', 0)
+            ->assertJsonPath('sites.0.other_known_status_seconds', 300);
+    }
+
     public function test_demand_does_not_bridge_missing_accepted_meter_sequence(): void
     {
         [$owner, , , $binding, $map, $evse, $url] = $this->setupReport();

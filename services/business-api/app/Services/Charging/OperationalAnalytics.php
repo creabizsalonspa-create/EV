@@ -162,6 +162,10 @@ class OperationalAnalytics
         $observations = DB::table('charging_status_observations')->whereIn('binding_id', $bindings->pluck('id'))->where('occurred_at', '>=', $from->subSeconds(300))->where('occurred_at', '<=', $until)->where('created_at', '<=', $asOf)->orderBy('occurred_at')->orderBy('source_event_id')->limit(20001)->get();
         abort_if($observations->count() > 20000, 409, 'Narrow the report period/site.');
         $components = [];
+        $generations = [];
+        foreach ($byBinding as $binding) {
+            $generations[$binding->id] = FaultMonitor::generation($binding);
+        }
         $unavailableBySite = [];
         foreach ($maps as $m) {
             $evse = $byEvse[$m->evse_id];
@@ -171,22 +175,23 @@ class OperationalAnalytics
             }
             $key = $b->id.':'.$evse->source_evse_number.':'.$m->source_connector_number;
             abort_if(isset($components[$key]), 409, 'Ambiguous source connector mapping.');
-            $components[$key] = ['site' => $b->site_id, 'generation' => FaultMonitor::generation($b), 'protocol' => $b->protocol, 'events' => []];
+            $components[$key] = ['site' => $b->site_id, 'generation' => $generations[$b->id], 'protocol' => $b->protocol, 'events' => []];
             $rows[$b->site_id]['mapped_connectors']++;
             $rows[$b->site_id]['possible_connector_seconds'] += $z - $a;
         }
         $lastSourceId = [];
         $conflictingGenerations = [];
         foreach ($observations as $o) {
-            $binding = $byBinding[$o->binding_id] ?? null;
-            if (! $binding || ! hash_equals(FaultMonitor::generation($binding), $o->source_generation)) {
+            $generation = $generations[$o->binding_id] ?? null;
+            if ($generation === null || ! is_string($o->source_generation)
+                || ! hash_equals($generation, $o->source_generation)) {
                 continue;
             }
             // Source progression belongs to the binding, not merely the subset
             // of its connector observations that are currently mapped.
-            $generation = $o->source_generation;
             if (! SourceStatusDurations::followsSourceEvent($o->source_event_id, $lastSourceId[$generation] ?? 0)) {
                 $conflictingGenerations[$generation] = true;
+                continue;
             }
             $lastSourceId[$generation] = (int) $o->source_event_id;
             $key = $o->binding_id.':'.$o->evse_number.':'.$o->connector_number;
@@ -202,15 +207,9 @@ class OperationalAnalytics
             $timeline = [];
             foreach ($component['events'] as $e) {
                 $t = $this->seconds($e->occurred_at);
-                $state = $e->status.'|'.($e->error_code ?? '');
-                if (isset($timeline[$t]) && $timeline[$t]['identity'] !== $state) {
-                    $timeline[$t]['ambiguous'] = true;
-                } else {
-                    $timeline[$t] ??= [
-                        'identity' => $state, 'ambiguous' => false,
-                        'status' => SourceStatusDurations::observedStatus($component['protocol'], $e->status, $e->error_code),
-                    ];
-                }
+                $timeline[$t] = SourceStatusDurations::mergeObservation(
+                    $timeline[$t] ?? null, $component['protocol'], $e->status, $e->error_code
+                );
             }
             $times = array_keys($timeline);
             $known = 0;

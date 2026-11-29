@@ -27,8 +27,8 @@ final class SourceStatusDurations
         if (! in_array($errorCode, [null, '', 'NoError'], true)) {
             return 'Faulted';
         }
-        if ($protocol === '1.6' && $status === 'Available' && $errorCode !== 'NoError') {
-            // Missing OCPP 1.6 fault clearance cannot establish availability.
+        if ($protocol === '1.6' && $status !== 'Faulted' && $errorCode !== 'NoError') {
+            // Missing OCPP 1.6 error evidence cannot establish healthy status.
             return null;
         }
 
@@ -37,7 +37,32 @@ final class SourceStatusDurations
 
     public static function followsSourceEvent(mixed $id, int $previous): bool
     {
-        return (is_int($id) || ctype_digit((string) $id)) && (int) $id > $previous;
+        // Match the persisted source protocol's signed 32-bit ID range.
+        // Do not coerce floats, booleans, leading-zero or overflowing strings.
+        if (! is_int($id) && (! is_string($id)
+            || preg_match('/\\A[1-9][0-9]{0,9}\\z/', $id) !== 1)) {
+            return false;
+        }
+
+        return $previous >= 0 && (int) $id > $previous && (int) $id <= 2147483647;
+    }
+
+    /** Preserve raw disagreement even when two observations map to one fault bucket. */
+    public static function mergeObservation(?array $prior, string $protocol, string $status, ?string $errorCode): array
+    {
+        $identity = [$status, $errorCode];
+        if ($prior !== null) {
+            if ($prior['identity'] !== $identity) {
+                $prior['ambiguous'] = true;
+            }
+
+            return $prior;
+        }
+
+        return [
+            'identity' => $identity, 'ambiguous' => false,
+            'status' => self::observedStatus($protocol, $status, $errorCode),
+        ];
     }
 
     public function report(object $binding): array
@@ -77,11 +102,9 @@ final class SourceStatusDurations
         foreach ($rows as $row) {
             $key = $row->evse_number.':'.$row->connector_number;
             $time = CarbonImmutable::parse($row->occurred_at, 'UTC')->getTimestamp();
-            $status = self::observedStatus($binding->protocol, $row->status, $row->error_code) ?? 'Unknown';
-            // Conflicting observations at the same instant have no defensible
-            // winner. Preserve the ambiguity rather than choosing by record ID.
-            $old = $components[$key][$time] ?? null;
-            $components[$key][$time] = $old === null || $old === $status ? $status : 'Unknown';
+            $components[$key][$time] = self::mergeObservation(
+                $components[$key][$time] ?? null, $binding->protocol, $row->status, $row->error_code
+            );
         }
         if (count($components) > 64) {
             return $base + ['state' => 'requires_review', 'reason' => 'component_budget_exceeded'];
@@ -93,8 +116,10 @@ final class SourceStatusDurations
             foreach ($times as $index => $time) {
                 $until = min($times[$index + 1] ?? $end->getTimestamp(), $time + self::MAX_HOLD_SECONDS, $end->getTimestamp());
                 $seconds = max(0, $until - max($time, $start->getTimestamp()));
-                if ($timeline[$time] !== 'Unknown' && $seconds > 0) {
-                    $durations[$timeline[$time]] = ($durations[$timeline[$time]] ?? 0) + $seconds;
+                $event = $timeline[$time];
+                if (! $event['ambiguous'] && $event['status'] !== null && $seconds > 0) {
+                    $status = $event['status'];
+                    $durations[$status] = ($durations[$status] ?? 0) + $seconds;
                 }
             }
             [$evse, $connector] = array_map('intval', explode(':', $key));

@@ -122,6 +122,23 @@ class SourceStatusDurationsTest extends TestCase
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 
+    public function test_exact_source_ids_and_same_second_raw_disagreement_fail_closed(): void
+    {
+        foreach ([true, false, 1.0, '01', '1e2', '2147483648', 2147483648, [], null, 0, -1] as $invalid) {
+            $this->assertFalse(SourceStatusDurations::followsSourceEvent($invalid, 0));
+        }
+        $this->assertTrue(SourceStatusDurations::followsSourceEvent('2147483647', 2147483646));
+        $this->assertFalse(SourceStatusDurations::followsSourceEvent(2, 2));
+        $binding = $this->binding();
+        $this->observe($binding, 240, 'Faulted', error: 'GroundFailure');
+        $this->observe($binding, 240, 'Faulted', error: 'InternalError');
+        $this->observe($binding, 180, 'Charging', error: null);
+        $this->observe($binding, 120, 'Charging');
+        $report = app(SourceStatusDurations::class)->report($binding);
+        $this->assertSame(['Charging' => 120], (array) $report['components'][0]['observed_status_seconds']);
+        $this->assertSame(86280, $report['components'][0]['unknown_seconds']);
+    }
+
     public function test_observation_budget_fails_closed_without_partial_duration_claims(): void
     {
         $binding = $this->binding();
