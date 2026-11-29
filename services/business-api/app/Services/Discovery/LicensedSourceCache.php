@@ -14,9 +14,11 @@ final class LicensedSourceCache
     }
 
     /** No fetch, retry, cooldown change or quota consumption. */
-    public function peek(string $identity): mixed
+    public function peek(string $identity, string $credential): ?array
     {
-        return Cache::get('ocm-discovery:'.$identity);
+        $cached = Cache::get('ocm-discovery:'.$identity);
+
+        return $cached === null ? null : LicensedCacheEnvelope::open($cached, $identity, $credential, now()->getTimestamp());
     }
 
     public function read(string $identity, string $credential, Closure $fetch): array
@@ -24,7 +26,7 @@ final class LicensedSourceCache
         $key = 'ocm-discovery:'.$identity;
         $cached = Cache::get($key);
         if ($cached !== null) {
-            return $this->cachedArray($cached); // The adapter still validates every cached field.
+            return LicensedCacheEnvelope::open($cached, $identity, $credential, now()->getTimestamp());
         }
         $cooldown = 'ocm-cooldown:'.hash('sha256', $credential);
         $this->checkCooldown($cooldown);
@@ -37,7 +39,7 @@ final class LicensedSourceCache
         try {
             $cached = Cache::get($key);
             if ($cached !== null) {
-                return $this->cachedArray($cached);
+                return LicensedCacheEnvelope::open($cached, $identity, $credential, now()->getTimestamp());
             }
             $this->checkCooldown($cooldown);
             try {
@@ -49,22 +51,13 @@ final class LicensedSourceCache
                 }
                 throw $error;
             }
-            Cache::put($key, $source, now()->addMinutes(5));
+            $issued = now()->getTimestamp();
+            Cache::put($key, LicensedCacheEnvelope::seal($source, $identity, $credential, $issued), LicensedCacheEnvelope::TTL_SECONDS);
 
             return $source;
         } finally {
             $lock->release();
         }
-    }
-
-    private function cachedArray(mixed $cached): array
-    {
-        if (! is_array($cached) || array_is_list($cached)) {
-            // Local cache corruption must not dispatch a replacement provider request.
-            throw new LookupFailure('invalid_response', 503);
-        }
-
-        return $cached;
     }
 
     private function checkCooldown(string $key): void

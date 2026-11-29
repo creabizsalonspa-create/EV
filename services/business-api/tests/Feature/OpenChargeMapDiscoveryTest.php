@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Services\Discovery\LicensedCacheEnvelope;
 use App\Services\Discovery\LicensedCoverageAudit;
 use App\Services\Discovery\LicensedSourceCache;
 use App\Services\Discovery\LicensedSourceQuality;
@@ -165,8 +166,12 @@ class OpenChargeMapDiscoveryTest extends TestCase
             ['distance_km' => 1.0],
         ] as $difference) {
             $corrupt = $cached;
-            $corrupt['results'][0] = array_replace($corrupt['results'][0], $difference);
-            Cache::put($key, $corrupt, 300);
+            $corrupt['sample']['results'][0] = array_replace($corrupt['sample']['results'][0], $difference);
+            // Re-seal only in this synthetic fixture to exercise geography
+            // independently of the cache integrity boundary.
+            $identity = LicensedSourceCache::identity(25.2, 55.3, 10, 'AE', 'synthetic-private-ocm-key');
+            Cache::put($key, LicensedCacheEnvelope::seal($corrupt['sample'], $identity,
+                'synthetic-private-ocm-key', $corrupt['issued_at']), 300);
             $this->postJson('/api/v1/discovery/open-charge-map/search', $input)
                 ->assertStatus(503)->assertJsonPath('reason', 'invalid_response')
                 ->assertJsonMissingPath('results');
@@ -174,6 +179,36 @@ class OpenChargeMapDiscoveryTest extends TestCase
         $report = app(LicensedCoverageAudit::class)->report();
         $this->assertSame(0, $report['observed_areas']);
         $this->assertSame('unverified_cache', $report['areas'][0]['state']);
+        Http::assertSentCount(1);
+    }
+
+    public function test_cached_samples_reject_tampering_cross_query_replay_and_extended_storage_lifetime(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-24T06:15:00Z'));
+        $credential = 'synthetic-private-ocm-key';
+        $input = $this->input();
+        Http::fake(fn () => Http::response([$this->point()], 200, ['Content-Type' => 'application/json']));
+        $this->postJson('/api/discovery/open-charge-map/search', $input)->assertOk()->assertJsonPath('count', 1);
+        $identity = LicensedSourceCache::identity(25.2, 55.3, 10, null, $credential);
+        $key = 'ocm-discovery:'.$identity;
+        $original = Cache::get($key);
+        $tampered = $original;
+        $tampered['sample']['results'][0]['data_license'] = 'Forged license';
+        Cache::put($key, $tampered, 3600);
+        $this->postJson('/api/v1/discovery/open-charge-map/search', $input)->assertStatus(503)
+            ->assertJsonPath('reason', 'invalid_response')->assertDontSee('Forged license');
+
+        $other = LicensedSourceCache::identity(25.2, 55.3, 11, null, $credential);
+        Cache::put('ocm-discovery:'.$other, $original, 3600);
+        $this->postJson('/api/discovery/open-charge-map/search', array_replace($input, ['radius_km' => 11]))
+            ->assertStatus(503)->assertJsonPath('reason', 'invalid_response');
+
+        Cache::put($key, $original, 3600);
+        $this->travel(299)->seconds();
+        $this->postJson('/api/discovery/open-charge-map/search', $input)->assertOk()->assertJsonPath('count', 1);
+        $this->travel(1)->seconds();
+        $this->postJson('/api/v1/discovery/open-charge-map/search', $input)->assertStatus(503)
+            ->assertJsonPath('reason', 'invalid_response');
         Http::assertSentCount(1);
     }
 
@@ -556,7 +591,7 @@ class OpenChargeMapDiscoveryTest extends TestCase
                     ->assertDontSee('synthetic-rotated-private-key');
                 Http::assertSentCount(++$sent);
                 $identity = LicensedSourceCache::identity(25.2, 55.3, 10, null, $key);
-                $this->assertNull(app(LicensedSourceCache::class)->peek($identity));
+                $this->assertNull(app(LicensedSourceCache::class)->peek($identity, $key));
             }
 
             config([

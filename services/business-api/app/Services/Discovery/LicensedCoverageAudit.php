@@ -51,7 +51,7 @@ final class LicensedCoverageAudit
         foreach ($identities as $identity => $area) {
             $entry = ['label' => $area['label'], 'country' => $area['country'], 'state' => 'unobserved', 'quality_sample' => null];
             try {
-                $cached = $this->sources->peek($identity);
+                $cached = $this->sources->peek($identity, $key);
                 if ($cached !== null) {
                     $source = $this->adapter->filterReported($cached);
                     $this->adapter->assertGeography($source, (float) $area['latitude'], (float) $area['longitude'],
