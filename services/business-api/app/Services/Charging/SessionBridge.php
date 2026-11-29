@@ -188,7 +188,7 @@ class SessionBridge
     }
 
     /** A damaged or reassigned command pointer must not disclose another session's receipt. */
-    private function commandSummary(?int $id, string $action, ChargingSession $session, Reservation $reservation): ?array
+    private function commandSummary(?int $id, string $action, ChargingSession $session, Reservation $reservation): ?ChargerCommand
     {
         if ($id === null) {
             return null;
@@ -198,11 +198,14 @@ class SessionBridge
         $command = DB::table('charger_commands')->where('id', $id)
             ->where('station_id', $reservation->station_id)->where('action', $action)
             ->first(['id', 'status', 'failure_code', 'payload']);
-        $payload = $command ? json_decode($command->payload, true) : null;
+        $payload = $command && is_string($command->payload) ? json_decode($command->payload, true) : null;
         abort_unless(is_array($payload) && ($payload['session_id'] ?? null) === $session->id,
             409, 'Charging command receipt requires reconciliation.');
 
-        return ['id' => $command->id, 'status' => $command->status, 'failure_code' => $command->failure_code];
+        // Preserve the existing model-shaped return contract without retaining payload.
+        return (new ChargerCommand)->newFromBuilder([
+            'id' => $command->id, 'status' => $command->status, 'failure_code' => $command->failure_code,
+        ]);
     }
 
     public function ingest(array $v, ?callable $authorize = null): array
