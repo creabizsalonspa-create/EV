@@ -752,6 +752,62 @@ class ContinuousFaultObserverTest extends TestCase
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 
+    public static function corruptCursorBoundaries(): array
+    {
+        $cases = [];
+        foreach (['1.6', '2.0.1'] as $protocol) {
+            foreach (['future_clock', 'wrong_binding', 'invalid_receipt', 'missing_station'] as $change) {
+                $cases[] = [$protocol, $change];
+            }
+        }
+
+        return $cases;
+    }
+
+    #[DataProvider('corruptCursorBoundaries')]
+    public function test_invalid_durable_cursor_boundary_cannot_consume_new_source_events(string $protocol, string $change): void
+    {
+        $f = $this->fixture($protocol);
+        $foreign = $this->fixture($protocol);
+        $this->source($f, $this->events(1, 1), newest: 2);
+        $worker = app(ContinuousFaultObserver::class);
+        $worker->observe($f['binding']);
+        $cursor = DB::table('charging_fault_cursors')->where('binding_id', $f['binding']);
+        $observation = DB::table('charging_status_observations')->where('binding_id', $f['binding']);
+        $original = $observation->first();
+        match ($change) {
+            'future_clock' => $observation->update(['occurred_at' => now()->addHour()]),
+            'wrong_binding' => $observation->update(['binding_id' => $foreign['binding']]),
+            'invalid_receipt' => $observation->update(['status' => 'Unknown']),
+            'missing_station' => $cursor->update(['source_station_id' => null]),
+        };
+        $this->source($f, $this->events(2, 2), newest: 2);
+        try {
+            $worker->observe($f['binding']);
+            $this->fail('Invalid persisted cursor boundary was accepted.');
+        } catch (HttpException $error) {
+            $this->assertSame(503, $error->getStatusCode());
+        }
+        Http::assertNothingSent();
+        $this->assertDatabaseHas('charging_fault_cursors', [
+            'binding_id' => $f['binding'], 'last_event_id' => 1, 'state' => 'requires_review',
+        ]);
+        $this->assertDatabaseCount('charging_status_observations', 1);
+        $this->assertSame(0, InboxNotification::where('kind', 'charging.fault.recovered.simulated')->count());
+        // Restore exact fixture provenance, never infer a historical boundary.
+        DB::table('charging_status_observations')->where('id', $original->id)->update([
+            'binding_id' => $original->binding_id, 'occurred_at' => $original->occurred_at, 'status' => $original->status,
+        ]);
+        $cursor->update(['source_station_id' => 42]);
+        $this->source($f, $this->events(2, 2), newest: 2);
+        $this->assertSame('caught_up', $worker->observe($f['binding'])['state']);
+        $this->assertDatabaseCount('charging_status_observations', 2);
+        $this->assertSame(1, InboxNotification::where('kind', 'charging.fault.recovered.simulated')->count());
+        $this->assertSame(1, InboxNotification::where('kind', 'charging.monitor.resumed.simulated')->count());
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
     #[DataProvider('protocols')]
     public function test_status_source_clock_regression_within_one_page_requires_review(string $protocol): void
     {

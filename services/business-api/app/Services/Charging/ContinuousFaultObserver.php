@@ -80,12 +80,21 @@ class ContinuousFaultObserver
             $lastClock = null;
             $sameTimeTargets = [];
             if ($after > 0) {
-                $lastClock = DB::table('charging_status_observations')
+                $boundary = DB::table('charging_status_observations')
                     ->where('source_generation', $generation)
                     ->where('source_event_id', $after)
-                    ->value('occurred_at');
-                abort_unless(is_string($lastClock), 503, 'Status source cursor lacks durable clock evidence.');
-                $previousClock = CarbonImmutable::parse($lastClock, 'UTC');
+                    ->where('binding_id', $b->id)
+                    ->first();
+                $lastClock = $boundary->occurred_at ?? null;
+                $parsed = FaultRecoveryEvidence::timestamp($lastClock);
+                abort_unless($parsed !== null && $parsed <= now()->toImmutable()
+                    && is_int($cursor->source_station_id ?? null) && $cursor->source_station_id > 0
+                    && $cursor->source_station_id <= 2147483647, 503,
+                    'Status source cursor lacks valid durable station and clock evidence.');
+                FaultMonitor::requireProtocolReceipt($b->protocol, [
+                    'connectorStatus' => $boundary->status ?? null, 'errorCode' => $boundary->error_code ?? null,
+                ]);
+                $previousClock = CarbonImmutable::instance($parsed);
             }
             $source = $this->graph('query($name:String!){ChargingStations(where:{tenantId:{_eq:1},ocppConnectionName:{_eq:$name}},limit:2){id protocol}}', ['name' => $b->identifier], $url, $key)['ChargingStations'] ?? null;
             abort_unless(is_array($source) && array_is_list($source) && count($source) <= 1, 503, 'Malformed source station projection.');
@@ -93,7 +102,7 @@ class ContinuousFaultObserver
             if ($source) {
                 // A malformed row is not an absent charger. Treating missing
                 // or non-numeric ids as a healthy empty poll can hide faults.
-                abort_unless(is_int($sourceId) && $sourceId > 0, 503, 'Malformed source station row.');
+                abort_unless(is_int($sourceId) && $sourceId > 0 && $sourceId <= 2147483647, 503, 'Malformed source station row.');
                 abort_unless(in_array($source[0]['protocol'] ?? null, [$b->protocol, 'ocpp'.$b->protocol], true) && (! $cursor?->source_station_id || $cursor->source_station_id === $sourceId), 409);
             } else {
                 abort_unless(! $cursor?->source_station_id, 409);
@@ -106,7 +115,7 @@ class ContinuousFaultObserver
                 abort_unless(
                     is_array($events) && array_is_list($events) && count($events) <= 101 &&
                     is_array($newest) && array_is_list($newest) && count($newest) <= 1 &&
-                    (! $newest || (is_array($newest[0]) && is_int($newest[0]['id'] ?? null) && $newest[0]['id'] >= 0)) &&
+                    (! $newest || (is_array($newest[0]) && is_int($newest[0]['id'] ?? null) && $newest[0]['id'] >= 0 && $newest[0]['id'] <= 2147483647)) &&
                     ($after === 0 || (is_int($newest[0]['id'] ?? null) && $newest[0]['id'] >= $after)),
                     503,
                     'Malformed source status page or newest-event projection.'
@@ -158,7 +167,7 @@ class ContinuousFaultObserver
                         abort_unless($sameTimeTargets[$target] === $receipt, 503,
                             'Conflicting same-time source status receipts.');
                     }
-                    if ($lastClock !== null && $eventClock->equalTo(CarbonImmutable::parse($lastClock, 'UTC'))) {
+                    if ($lastClock !== null && $eventClock->equalTo(CarbonImmutable::instance($parsed))) {
                         $conflict = DB::table('charging_status_observations')
                             ->where('source_generation', $generation)
                             ->where('source_event_id', '<=', $after)
