@@ -121,11 +121,15 @@ class SettlementController extends Controller
             $lines = DB::table('commercial_settlement_lines')
                 ->where('settlement_id', $settlement)->orderBy('id')->get();
 
+            // A malformed foreign-source line is never disclosed to a vendor.
+            $scopeMatches = $service->linesMatchScope($s, $lines);
+            abort_if($lines->isNotEmpty() && ! $scopeMatches, 409, 'Settlement line scope requires reconciliation.');
+
             return response()->json([
                 'settlement' => $this->safe($s), 'lines' => $lines,
                 'events' => DB::table('commercial_settlement_events')
                     ->where('settlement_id', $settlement)->orderBy('id')->get(),
-                'reconciled' => $service->reconciles($s, $lines),
+                'reconciled' => $scopeMatches && $service->reconciles($s, $lines),
                 'real_payout_enabled' => false,
             ])->header('Cache-Control', 'private, no-store');
         }, 3);

@@ -117,6 +117,18 @@ class SettlementService
         if ($lock) {
             $query->lockForUpdate();
         }
+        $precision = $this->currencyPrecision($vendor, $currency);
+        $invalidReservation = DB::table('commercial_settlement_lines as l')
+            ->join('commercial_settlements as s', 's.id', '=', 'l.settlement_id')
+            ->leftJoin('finance_invoices as i', 'i.id', '=', 'l.invoice_id')
+            ->leftJoin('commercial_adjustments as a', 'a.id', '=', 'l.adjustment_id')
+            ->whereIn('s.state', self::RESERVED)
+            ->where(fn ($q) => $q->where(fn ($q) => $q->where('i.vendor_id', $vendor)->where('i.currency', $currency))
+                ->orWhere(fn ($q) => $q->where('a.vendor_id', $vendor)->where('a.currency', $currency)))
+            ->where(fn ($q) => $q->where('s.vendor_id', '!=', $vendor)->orWhere('s.currency', '!=', $currency)
+                ->orWhere('s.minor_units', '!=', $precision)->orWhere('s.evidence', '!=', 'SIMULATED'))
+            ->exists();
+        abort_if($invalidReservation, 409, 'Settlement reservation scope requires reconciliation.');
         $lines = [];
         $gross = 0;
         $commission = 0;
@@ -176,7 +188,7 @@ class SettlementService
             $totalAvailable = self::addMinor($totalAvailable, $line['amount_minor'], true);
         }
 
-        return ['vendor_id' => $vendor, 'currency' => $currency, 'minor_units' => $this->currencyPrecision($vendor, $currency), 'gross_invoiced_minor' => $gross, 'commission_invoiced_minor' => $commission, 'tax_invoiced_minor' => $tax, 'refunded_minor' => $refunded, 'available_minor' => $totalAvailable, 'lines' => $lines, 'evidence' => 'SIMULATED', 'real_payout_enabled' => false];
+        return ['vendor_id' => $vendor, 'currency' => $currency, 'minor_units' => $precision, 'gross_invoiced_minor' => $gross, 'commission_invoiced_minor' => $commission, 'tax_invoiced_minor' => $tax, 'refunded_minor' => $refunded, 'available_minor' => $totalAvailable, 'lines' => $lines, 'evidence' => 'SIMULATED', 'real_payout_enabled' => false];
     }
 
     /**
@@ -192,6 +204,43 @@ class SettlementService
         }
 
         return $total === self::exactMinor($settlement->amount_minor);
+    }
+
+    /** Persisted reservation lines must belong to this exact vendor denomination. */
+    public function linesMatchScope(object $settlement, iterable $lines): bool
+    {
+        $precision = self::exactMinor($settlement->minor_units);
+        if ($precision > 3 || $settlement->evidence !== 'SIMULATED') {
+            return false;
+        }
+        $seen = [];
+        foreach ($lines as $line) {
+            if (($line->invoice_id === null) === ($line->adjustment_id === null)
+                || self::exactMinor($line->amount_minor, true) === 0) {
+                return false;
+            }
+            $invoice = $line->invoice_id !== null;
+            $id = self::exactMinor($invoice ? $line->invoice_id : $line->adjustment_id);
+            $key = ($invoice ? 'invoice:' : 'adjustment:').$id;
+            if ($id === 0 || isset($seen[$key])) {
+                return false;
+            }
+            $seen[$key] = true;
+            $source = DB::table($invoice ? 'finance_invoices' : 'commercial_adjustments')->find($id);
+            if (! $source || self::exactMinor($source->vendor_id) !== self::exactMinor($settlement->vendor_id)
+                || $source->currency !== $settlement->currency
+                || self::exactMinor($source->minor_units) !== $precision) {
+                return false;
+            }
+            if ($invoice && $source->evidence !== 'SIMULATED') {
+                return false;
+            }
+            if (! $invoice && ! DB::table('commercial_adjustment_approvals')->where('adjustment_id', $id)->exists()) {
+                return false;
+            }
+        }
+
+        return $seen !== [];
     }
 
     private function held(int $invoice): bool
@@ -263,6 +312,7 @@ class SettlementService
             if ($action !== 'reject') {
                 $lines = DB::table('commercial_settlement_lines')->where('settlement_id', $id)->get();
                 abort_unless($lines->isNotEmpty() && $this->reconciles($s, $lines)
+                    && $this->linesMatchScope($s, $lines)
                     && $s->amount_minor > 0, 409, 'Settlement lines do not reconcile.');
                 // Lock invoices in the same order as draft; payment/refund writers
                 // serialize on these exact invoice rows. Every held claim must remain covered.

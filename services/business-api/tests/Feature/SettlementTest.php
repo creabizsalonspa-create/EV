@@ -223,6 +223,37 @@ class SettlementTest extends TestCase
         $this->assertSame($before, DB::table('finance_journals')->count());
     }
 
+    public function test_foreign_invoice_reservation_cannot_disclose_or_authorize_a_settlement(): void
+    {
+        $invoice = $this->invoice();
+        $originalVendor = $this->vendor;
+        $foreignVendor = User::factory()->create(['role' => 'vendor']);
+        $this->vendor = $foreignVendor;
+        $this->configure();
+        $id = DB::table('commercial_settlements')->insertGetId([
+            'number' => 'SIM-SET-FOREIGN-SOURCE', 'vendor_id' => $foreignVendor->id,
+            'currency' => 'AED', 'minor_units' => 2, 'amount_minor' => 900,
+            'state' => 'pending', 'request_key' => hash('sha256', 'foreign-source-test'),
+            'created_by' => $foreignVendor->id, 'evidence' => 'SIMULATED',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('commercial_settlement_lines')->insert([
+            'settlement_id' => $id, 'invoice_id' => $invoice->id, 'adjustment_id' => null,
+            'amount_minor' => 900, 'created_at' => now(),
+        ]);
+        $path = '/settlement-test/commercial/settlements/'.$id;
+        $before = DB::table('finance_journals')->count();
+        $this->actingAs($foreignVendor)->getJson($path)->assertConflict()->assertJsonMissingPath('lines');
+        $this->actingAs($originalVendor)->getJson('/settlement-test/commercial/vendors/'.$originalVendor->id.'/statement?currency=AED')->assertConflict();
+        $this->actingAs($this->admin)->postJson($path.'/approve')->assertConflict();
+        $this->assertDatabaseHas('commercial_settlements', ['id' => $id, 'state' => 'pending']);
+        $this->assertDatabaseCount('commercial_settlement_events', 0);
+        $this->postJson($path.'/reject')->assertOk()->assertJsonPath('state', 'rejected');
+        $this->actingAs($originalVendor)->getJson('/settlement-test/commercial/vendors/'.$originalVendor->id.'/statement?currency=AED')
+            ->assertOk()->assertJsonPath('available_minor', 900);
+        $this->assertSame($before, DB::table('finance_journals')->count());
+    }
+
     public function test_settlement_detail_reconciliation_refuses_lossy_sums(): void
     {
         $service = app(SettlementService::class);

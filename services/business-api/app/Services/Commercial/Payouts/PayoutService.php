@@ -189,6 +189,7 @@ class PayoutService
         abort_unless($balance['minor_units'] === (int) $settlement->minor_units && $balance['available_minor'] >= 0, 409, 'Payable debt, precision or adjustment requires reconciliation.');
         $lines = DB::table('commercial_settlement_lines')->where('settlement_id', $settlement->id)->get();
         abort_unless($lines->isNotEmpty() && $service->reconciles($settlement, $lines)
+            && $service->linesMatchScope($settlement, $lines)
             && $settlement->amount_minor > 0, 409, 'Settlement lines do not reconcile.');
         foreach ($lines->where('amount_minor', '>', 0)->whereNotNull('invoice_id') as $line) {
             $invoice = DB::table('finance_invoices')->where('id', $line->invoice_id)->first();
