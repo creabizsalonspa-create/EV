@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\Charging\ConnectorFreshness;
 use App\Services\Discovery\CatalogTextFilters;
 use App\Services\Discovery\DiscoveryViewport;
+use App\Services\Discovery\PartnerCatalogAge;
 use App\Services\Discovery\PartnerCatalogText;
 use App\Services\Discovery\PublicPartnerLocation;
 use App\Services\Discovery\SourceReportFilter;
@@ -140,8 +141,8 @@ final class AdminOperationsMapController extends Controller
                 'name' => $location['name'] ?? 'Partner location #'.$row->id,
                 'country' => $location['country'] ?? null,
                 'latitude' => (float) $location['latitude'], 'longitude' => (float) $location['longitude'],
-                'source_updated_at' => $row->source_updated_at?->toISOString(),
-                'received_at' => $row->received_at?->toISOString(),
+                'source_updated_at' => PartnerCatalogAge::storedInstant($row, 'source_updated_at')?->toISOString(),
+                'received_at' => PartnerCatalogAge::storedInstant($row, 'received_at')?->toISOString(),
                 'evidence' => 'PARTNER_REPORTED_UNVERIFIED',
                 'availability' => 'unknown', 'physical_availability_verified' => false, 'remote_control' => false,
                 'reservable' => false, 'billing_eligible' => false,

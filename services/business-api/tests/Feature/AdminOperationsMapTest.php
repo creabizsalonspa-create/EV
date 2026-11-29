@@ -121,6 +121,26 @@ class AdminOperationsMapTest extends TestCase
         foreach (['country=AE', 'company_id=1', 'recent_source_status=Available'] as $invalid) {
             $this->getJson($url.'?source_scope=partner&'.$invalid)->assertUnprocessable();
         }
+        if (DB::getDriverName() === 'sqlite') {
+            DB::table('ocpi_records')->where('ocpi_provider_id', $provider->id)->where('external_id', 'L26')
+                ->update(['source_updated_at' => 'malformed-legacy-time', 'received_at' => 'tomorrow']);
+            $this->getJson($partner)->assertOk()->assertJsonPath('data.0.source_updated_at', null)
+                ->assertJsonPath('data.0.received_at', null)->assertJsonPath('total', 27);
+        }
+        config(['ocpi.contract_review_authorization_required' => true]);
+        $this->getJson($partner)->assertOk()->assertJsonPath('total', 0);
+        $this->getJson($url)->assertOk()->assertJsonPath('total', 1);
+        $review = ['decision' => 'review', 'reference_id' => 'MAP-REVIEW-001',
+            'evidence_sha256' => str_repeat('a', 64), 'valid_until' => now('UTC')->addYear()->toDateString(),
+            'expected_revision' => 0, 'idempotency_key' => 'map-review-fixture-001',
+            'reason' => 'Synthetic internal map visibility review.'];
+        $this->postJson('/api/ocpi/providers/'.$provider->id.'/contract-review', $review)->assertCreated();
+        $this->getJson($partner)->assertOk()->assertJsonPath('total', 27);
+        DB::table('ocpi_partner_contract_reviews')->where('provider_id', $provider->id)
+            ->update(['valid_until' => now('UTC')->subDay()->toDateString()]);
+        $this->getJson($partner)->assertOk()->assertJsonPath('total', 0);
+        config(['ocpi.contract_review_authorization_required' => false]);
+        $this->getJson($partner)->assertOk()->assertJsonPath('total', 27);
         $provider->update(['authorized' => false]);
         $this->getJson($partner)->assertOk()->assertJsonPath('total', 0);
         $provider->update(['authorized' => true]);
