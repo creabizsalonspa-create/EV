@@ -163,25 +163,12 @@ class PartnerClient
         try {
             $trace = ['X-Request-ID' => (string) Str::uuid(), 'X-Correlation-ID' => (string) Str::uuid()];
             $response = Http::connectTimeout(5)->timeout(20)->withoutRedirecting()->withOptions(['stream' => true])->withHeaders(['Accept' => 'application/json', 'Authorization' => 'Token '.$c['authorization_token']] + $trace)->get($url);
+            $stream = $response->toPsrResponse()->getBody();
             if (! $response->successful()) {
+                $stream->close();
                 throw new OcpiException('Operator HTTP request failed.');
             }
-            $stream = $response->toPsrResponse()->getBody();
-            $text = '';
-            try {
-                while (! $stream->eof() && strlen($text) <= 2_000_000) {
-                    $chunk = $stream->read(min(8192, 2_000_001 - strlen($text)));
-                    if (! $stream->eof() && strlen($chunk) === 0) {
-                        throw new OcpiException('Operator response stream stopped before completion.');
-                    }
-                    $text .= $chunk;
-                }
-            } finally {
-                $stream->close();
-            }
-            if (strlen($text) > 2_000_000) {
-                throw new OcpiException('Operator response exceeded the accepted size.');
-            }
+            $text = BoundedPartnerBody::read($stream, 2_000_000);
             $this->verifyTrace($response, $trace);
             $body = json_decode($text, true, flags: JSON_THROW_ON_ERROR);
             if (! is_array($body) || ($body['status_code'] ?? null) !== 1000 || ! array_key_exists('data', $body) || ! $this->validEnvelopeTimestamp($body['timestamp'] ?? null)) {
@@ -657,17 +644,11 @@ REGEX;
                 ->withHeaders(['Accept' => 'application/json', 'Authorization' => 'Token '.$token] + $trace + $headers)
                 ->send($method, $url, $body === null ? [] : ['json' => $body]);
             $stream = $r->toPsrResponse()->getBody();
-            $text = '';
-            try {
-                while (! $stream->eof() && strlen($text) <= $maxResponseBytes) {
-                    $text .= $stream->read(min(8192, $maxResponseBytes + 1 - strlen($text)));
-                }
-            } finally {
+            if (! $r->successful() && ! ($allowMissing && $r->notFound())) {
                 $stream->close();
-            }
-            if ((! $r->successful() && ! ($allowMissing && $r->notFound())) || strlen($text) > $maxResponseBytes) {
                 throw new OcpiException('Partner transport outcome requires reconciliation.');
             }
+            $text = BoundedPartnerBody::read($stream, $maxResponseBytes);
             if ($strictTrace && (! $r->toPsrResponse()->hasHeader('X-Request-ID') || ! $r->toPsrResponse()->hasHeader('X-Correlation-ID'))) {
                 throw new OcpiException('Catalog receiver did not confirm request tracing.');
             }
