@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'reservation_times.dart';
 import 'api.dart';
 
 String vendorAgreementTitle(BuildContext context) =>
@@ -28,17 +30,28 @@ class _VendorAgreementsState extends State<VendorAgreementsView>
   String? error;
   int generation = 0, page = 1;
   late bool Function() authorized;
+  late final EvApi originalApi;
+  StreamSubscription<int>? sessionEvents;
+  bool retired = false;
+  bool get visible => mounted && foreground && !retired &&
+      identical(originalApi, widget.api) && authorized();
   String get base => 'vendor-ops/companies/${widget.companyId}/agreement';
   String t(String en, String ar) =>
       Localizations.localeOf(context).languageCode == 'ar' ? ar : en;
   bool current(int epoch) =>
-      mounted && foreground && authorized() && epoch == generation;
+      visible && epoch == generation;
   @override
   void initState() {
     super.initState();
-    authorized = widget.api.sessionFence();
+    originalApi = widget.api;
+    authorized = originalApi.sessionFence();
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    foreground = lifecycle == null || lifecycle == AppLifecycleState.resumed;
     WidgetsBinding.instance.addObserver(this);
-    load();
+    sessionEvents = originalApi.sessionEvents.listen((_) {
+      if (mounted && !authorized()) setState(() { retired = true; clear(); });
+    });
+    if (visible) load();
   }
 
   void clear() {
@@ -57,7 +70,7 @@ class _VendorAgreementsState extends State<VendorAgreementsView>
         oldWidget.companyId != widget.companyId) {
       clear();
       page = 1;
-      authorized = widget.api.sessionFence();
+      retired = true;
     }
   }
 
@@ -73,6 +86,7 @@ class _VendorAgreementsState extends State<VendorAgreementsView>
   @override
   void dispose() {
     generation++;
+    sessionEvents?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -89,7 +103,7 @@ class _VendorAgreementsState extends State<VendorAgreementsView>
   }
 
   Future<void> load({int number = 1, String? id}) async {
-    if (!foreground || !authorized()) return;
+    if (!visible || number < 1 || number > 100000) return;
     final epoch = ++generation;
     setState(() {
       busy = true;
@@ -99,17 +113,33 @@ class _VendorAgreementsState extends State<VendorAgreementsView>
       accepted = false;
     });
     try {
-      final raw = await widget.api.request(
+      final raw = await originalApi.request(
         id == null ? base : '$base/receipts/$id',
         query: {if (id == null) 'page': '$number'},
       );
       if (!current(epoch)) return;
+      final parsed = Map<String, dynamic>.from(raw as Map);
+      if (id != null && (parsed['receipt'] is! Map ||
+          parsed['receipt']['id'] != id || parsed['receipt']['company_id'] != widget.companyId ||
+          parsed['version'] is! Map || parsed['receipt']['version_id'] != parsed['version']['id'] ||
+          parsed['receipt']['version_sha256'] != parsed['version']['sha256'])) {
+        throw const FormatException('Foreign agreement receipt.');
+      }
+      if (id == null) {
+        final history = parsed['history'];
+        if (history is! Map || history['current_page'] != number ||
+            history['last_page'] is! int || history['last_page'] < number ||
+            history['last_page'] > 100000 || history['data'] is! List ||
+            (parsed['can_accept'] == true && parsed['version'] is! Map)) {
+          throw const FormatException('Invalid agreement history.');
+        }
+      }
       setState(() {
         if (id == null) {
-          data = Map<String, dynamic>.from(raw);
+          data = parsed;
           page = number;
         } else {
-          receipt = Map<String, dynamic>.from(raw);
+          receipt = parsed;
         }
       });
     } catch (e) {
@@ -120,8 +150,7 @@ class _VendorAgreementsState extends State<VendorAgreementsView>
   }
 
   Future<void> accept() async {
-    if (!foreground ||
-        !authorized() ||
+    if (!visible ||
         busy ||
         !accepted ||
         data?['can_accept'] != true)
@@ -134,7 +163,7 @@ class _VendorAgreementsState extends State<VendorAgreementsView>
       error = null;
     });
     try {
-      await widget.api.request(
+      final result = await originalApi.request(
         '$base/accept',
         method: 'POST',
         body: {
@@ -143,7 +172,14 @@ class _VendorAgreementsState extends State<VendorAgreementsView>
           'accepted': true,
         },
       );
-      if (current(epoch)) await load();
+      if (!current(epoch)) return;
+      if (result is! Map || result['id'] is! String ||
+          result['version_id'] != version['id'] || result['sha256'] != version['sha256'] ||
+          result['charging_authority_granted'] != false ||
+          result['payment_authority_granted'] != false || result['legal_acceptance_verified'] != false) {
+        throw const FormatException('Unconfirmed agreement acceptance.');
+      }
+      await load();
     } catch (e) {
       if (current(epoch)) setState(() => data = null);
       fail(e, epoch);
@@ -164,11 +200,17 @@ class _VendorAgreementsState extends State<VendorAgreementsView>
   ];
   @override
   Widget build(BuildContext context) {
-    if (!foreground || !authorized())
+    if (!visible)
       return Scaffold(
         appBar: AppBar(title: Text(vendorAgreementTitle(context))),
+        body: Center(child: Semantics(liveRegion: true, child: Text(t(
+          'Private agreement unavailable. Reopen with the authorized account.',
+          'الاتفاقية الخاصة غير متاحة. أعد فتحها بالحساب المخول.',
+        )))),
       );
     final value = data, record = receipt, history = value?['history'] as Map?;
+    final view = generation;
+    bool active() => current(view) && !busy;
     return Scaffold(
       appBar: AppBar(title: Text(vendorAgreementTitle(context))),
       body: ListView(
@@ -181,15 +223,17 @@ class _VendorAgreementsState extends State<VendorAgreementsView>
             ),
           ),
           TextButton(
-            onPressed: busy ? null : () => load(number: page),
+            onPressed: busy ? null : () { if (active()) load(number: page); },
             child: Text(t('Refresh', 'تحديث')),
           ),
-          if (busy) const LinearProgressIndicator(),
-          if (error != null) Text(error!),
+          if (busy) Semantics(liveRegion: true, child: LinearProgressIndicator(
+            semanticsLabel: t('Loading agreement', 'جارٍ تحميل الاتفاقية'),
+          )),
+          if (error != null) Semantics(liveRegion: true, child: Text(error!)),
           if (record != null) ...[
             ...version(record['version'] as Map),
             Text(
-              '${record['receipt']['id']} · ${record['receipt']['created_at']} · ${record['receipt']['version_sha256']}',
+              '${record['receipt']['id']} · ${serverEventTime(context, record['receipt']['created_at'])} · ${record['receipt']['version_sha256']}',
             ),
           ],
           if (value != null) ...[
@@ -204,14 +248,14 @@ class _VendorAgreementsState extends State<VendorAgreementsView>
               ),
             if (value['acceptance'] != null)
               Text(
-                '${t('Accepted', 'تمت الموافقة')} · ${value['acceptance']['created_at']} · ${value['acceptance']['id']}',
+                '${t('Accepted', 'تمت الموافقة')} · ${serverEventTime(context, value['acceptance']['created_at'])} · ${value['acceptance']['id']}',
               ),
             if (value['can_accept'] == true) ...[
               CheckboxListTile(
                 value: accepted,
                 onChanged: busy
                     ? null
-                    : (v) => setState(() => accepted = v == true),
+                    : (v) { if (active()) setState(() => accepted = v == true); },
                 title: Text(
                   t(
                     'I reviewed this exact version and am authorized to accept for this company.',
@@ -220,7 +264,7 @@ class _VendorAgreementsState extends State<VendorAgreementsView>
                 ),
               ),
               FilledButton(
-                onPressed: busy || !accepted ? null : accept,
+                onPressed: busy || !accepted ? null : () { if (active()) accept(); },
                 child: Text(
                   t(
                     'Accept reviewed agreement',
@@ -236,11 +280,11 @@ class _VendorAgreementsState extends State<VendorAgreementsView>
             for (final row in (history?['data'] as List? ?? []))
               ListTile(
                 title: Text(
-                  '${row['country']} · ${row['revision']} · ${row['created_at']}',
+                  '${row['country']} · ${row['revision']} · ${serverEventTime(context, row['created_at'])}',
                 ),
                 subtitle: Text('${row['version_sha256']}'),
                 trailing: TextButton(
-                  onPressed: busy ? null : () => load(id: '${row['id']}'),
+                  onPressed: busy ? null : () { if (active()) load(id: '${row['id']}'); },
                   child: Text(t('Read receipt', 'قراءة الإيصال')),
                 ),
               ),
@@ -250,14 +294,14 @@ class _VendorAgreementsState extends State<VendorAgreementsView>
                   TextButton(
                     onPressed: busy || page <= 1
                         ? null
-                        : () => load(number: page - 1),
+                        : () { if (active()) load(number: page - 1); },
                     child: Text(t('Previous', 'السابق')),
                   ),
                   Text('${history['current_page']} / ${history['last_page']}'),
                   TextButton(
                     onPressed: busy || page >= (history['last_page'] as int)
                         ? null
-                        : () => load(number: page + 1),
+                        : () { if (active()) load(number: page + 1); },
                     child: Text(t('Next', 'التالي')),
                   ),
                 ],
