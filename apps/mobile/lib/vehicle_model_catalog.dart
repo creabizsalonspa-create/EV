@@ -102,6 +102,10 @@ class _VehicleModelAssociationState extends State<VehicleModelAssociationView> w
     if (mounted) setState(() {
       error = e is ApiException && e.status == 409
           ? t('Model association changed. Refresh before saving.', 'تغير ارتباط الطراز. حدّث قبل الحفظ.')
+          : e is StateError && e.message == 'Unexpected curated vehicle catalog; refresh before editing.'
+              ? t('Unexpected curated vehicle catalog; refresh before editing.', 'كتالوج مركبات غير متوقع؛ حدّث قبل التعديل.')
+          : e is StateError && e.message == 'Unexpected vehicle model save response; refresh before editing.'
+              ? t('Unexpected vehicle model save response; refresh before editing.', 'استجابة حفظ غير متوقعة؛ حدّث قبل التعديل.')
           : e is StateError ? t('Unexpected vehicle model response; refresh before editing.', 'استجابة غير متوقعة لطراز المركبة؛ حدّث قبل التعديل.')
           : t('Catalog request not confirmed. Refresh before editing.', 'لم يتأكد طلب الكتالوج؛ حدّث قبل التعديل.');
     });
