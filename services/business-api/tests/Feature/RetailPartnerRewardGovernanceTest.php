@@ -558,6 +558,46 @@ class RetailPartnerRewardGovernanceTest extends TestCase
         $this->assertDatabaseCount('finance_journals', 0);
     }
 
+    public function test_historical_claim_requires_the_original_proposal_even_with_matching_independent_approval(): void
+    {
+        [$reviewer, $validReview, $path] = $this->sandboxOffer();
+        $source = DB::table('partner_reward_reviews')->find($validReview);
+        $customer = User::factory()->create();
+        $review = DB::table('partner_reward_reviews')->insertGetId([
+            'partner_id' => $source->partner_id, 'partner_version_id' => $source->partner_version_id,
+            'partner_revision' => $source->partner_revision, 'reward_id' => $source->reward_id,
+            'proposed_by' => $source->proposed_by, 'created_at' => now(),
+        ]);
+        $approval = DB::table('partner_reward_review_events')->insertGetId([
+            'review_id' => $review, 'actor_id' => $reviewer->id, 'decision' => 'approve',
+            'revision' => 2, 'reason' => 'Historical approval without proposal',
+            'request_key' => hash('sha256', 'historical-no-proposal'), 'fingerprint' => hash('sha256', 'historical-no-proposal'),
+            'created_at' => now(),
+        ]);
+        $key = 'historical-no-proposal-claim';
+        $request = hash('sha256', 'partner-reward-claim:'.$customer->id.':'.$key);
+        $redemption = DB::table('loyalty_redemptions')->insertGetId([
+            'user_id' => $customer->id, 'reward_id' => $source->reward_id, 'points_cost' => 0,
+            'status' => 'pending', 'request_key' => $request, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('partner_reward_claims')->insert([
+            'review_id' => $review, 'approval_event_id' => $approval, 'user_id' => $customer->id,
+            'redemption_id' => $redemption, 'request_key' => $request, 'created_at' => now(),
+        ]);
+        $base = '/api/commercial/partner-rewards';
+        $this->actingAs($customer)->getJson("$base/claims")->assertConflict();
+        $this->postJson("$base/claim-receipt", ['idempotency_key' => $key])->assertConflict();
+        $this->actingAs($reviewer)->getJson("$path/$review")->assertConflict();
+        foreach (['fulfill', 'reject'] as $action) {
+            $this->postJson("/api/commercial/loyalty/redemptions/$redemption/$action",
+                ['reason' => 'Missing original proposal evidence'])->assertConflict();
+        }
+        $this->assertDatabaseHas('loyalty_redemptions', ['id' => $redemption, 'status' => 'pending']);
+        $this->assertDatabaseCount('loyalty_redemption_events', 0);
+        $this->assertDatabaseCount('loyalty_ledger', 0);
+        $this->assertDatabaseCount('finance_journals', 0);
+    }
+
     public function test_governance_history_is_immutable(): void
     {
         [$maker, $reviewer, $partner, $reward] = $this->setupReview();

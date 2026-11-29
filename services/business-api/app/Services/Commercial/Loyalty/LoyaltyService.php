@@ -511,6 +511,7 @@ class LoyaltyService
                     && $approval->decision === 'approve'
                     && is_string($partnerClaim->created_at)
                     && ! PartnerRewardGovernance::revokedBeforeClaim((int) $review->id, $partnerClaim->created_at)
+                    && PartnerRewardGovernance::hasOriginalProposal($review, $approval)
                     && PartnerRewardGovernance::independentApproval($approval->revision, $approval->actor_id, $review->proposed_by),
                     409, 'Partner claim evidence is inconsistent.');
             }

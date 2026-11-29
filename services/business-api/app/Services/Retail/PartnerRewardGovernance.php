@@ -94,6 +94,7 @@ final class PartnerRewardGovernance
 
             $claims = DB::table('partner_reward_claims as claim')
                 ->leftJoin('loyalty_redemptions as redemption', 'redemption.id', '=', 'claim.redemption_id')
+                ->join('partner_reward_reviews as review', 'review.id', '=', 'claim.review_id')
                 ->leftJoin('partner_reward_review_events as approval', 'approval.id', '=', 'claim.approval_event_id')
                 ->where('claim.review_id', $review)->orderByDesc('claim.id')
                 ->select([
@@ -105,12 +106,14 @@ final class PartnerRewardGovernance
                     'approval.created_at as approval_created_at', 'approval.revision as approval_revision',
                     'approval.actor_id as approval_actor_id',
                 ])->selectSub(self::priorRevocationQuery(), 'revoked_before_claim')
+                ->selectSub(self::originalProposalQuery(), 'original_proposal_count')
                 ->paginate(25, ['*'], 'claims_page', $claimsPage)->through(function ($claim) use ($row, $review) {
                     abort_unless((int) $claim->review_id === $review
                         && $claim->redemption_user_id !== null && (int) $claim->user_id === (int) $claim->redemption_user_id
                         && is_string($claim->request_key) && is_string($claim->redemption_request_key)
                         && hash_equals($claim->request_key, $claim->redemption_request_key)
                         && (int) $claim->revoked_before_claim === 0
+                        && (int) $claim->original_proposal_count === 1
                         && self::independentApproval($claim->approval_revision, $claim->approval_actor_id, $row->proposed_by)
                         && $claim->approval_created_at !== null && $claim->redemption_created_at !== null
                         && $claim->approval_created_at <= $claim->redemption_created_at && $claim->redemption_created_at <= $claim->created_at
@@ -236,6 +239,26 @@ final class PartnerRewardGovernance
             ->whereColumn('revoked.review_id', 'claim.review_id')
             ->where('revoked.decision', 'revoke')
             ->whereColumn('revoked.created_at', '<', 'claim.created_at');
+    }
+
+    /** Shared historical approval lineage for bounded customer and Admin pages. */
+    public static function originalProposalQuery()
+    {
+        return DB::table('partner_reward_review_events as proposal')->selectRaw('count(*)')
+            ->whereColumn('proposal.review_id', 'claim.review_id')
+            ->where('proposal.revision', 1)->where('proposal.decision', 'propose')
+            ->whereColumn('proposal.actor_id', 'review.proposed_by')
+            ->whereColumn('proposal.created_at', '>=', 'review.created_at')
+            ->whereColumn('proposal.created_at', '<=', 'approval.created_at');
+    }
+
+    public static function hasOriginalProposal(object $review, object $approval): bool
+    {
+        return DB::table('partner_reward_review_events')->where('review_id', $review->id)
+            ->where('revision', 1)->where('decision', 'propose')
+            ->where('actor_id', $review->proposed_by)
+            ->where('created_at', '>=', $review->created_at)
+            ->where('created_at', '<=', $approval->created_at)->count() === 1;
     }
 
     public static function revokedBeforeClaim(int $review, string $createdAt): bool
