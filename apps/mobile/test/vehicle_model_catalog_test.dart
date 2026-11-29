@@ -15,7 +15,7 @@ class _ModelsApi extends EvApi {
   final catalogQueries = <Map<String, String>>[];
   final requestPaths = <String>[];
   Completer<void>? holdVehicle12, holdSave;
-  bool duplicateModels=false;
+  bool duplicateModels=false, failAdminPost=false, failCatalogRead=false;
   bool denyNewAccount = false;
   bool poisonNextVehicleGet=false, poisonNextCatalogGet=false, poisonNextSave=false;
 
@@ -71,6 +71,7 @@ class _ModelsApi extends EvApi {
     }
     if (path == 'vehicle-models' && method == 'GET') {
       catalogQueries.add(Map<String, String>.from(query));
+      if(failCatalogRead)throw const ApiException(503,'PRIVATE CATALOG ERROR');
       // Simulate a server catalog with many unrelated connector types.
       // Without server-side connector filtering the first page is empty.
       final visible = forAdmin ? <Map<String,dynamic>>[]
@@ -115,6 +116,7 @@ class _ModelsApi extends EvApi {
     if (path == 'vehicle-models' && method == 'POST') {
       final payload = Map<String, dynamic>.from(body!);
       writes.add(payload);
+      if(failAdminPost)throw const ApiException(503,'PRIVATE WRITE ERROR');
       return {...payload, 'id': 7, 'revision': 1};
     }
     throw ApiException(404, 'Unexpected test endpoint: $method $path');
@@ -122,6 +124,55 @@ class _ModelsApi extends EvApi {
 }
 
 void main() {
+  testWidgets('Admin uncertain create requires successful refresh before another write', (tester) async {
+    final api=_ModelsApi(forAdmin:true)..failAdminPost=true;
+    addTearDown(api.close);
+    await tester.pumpWidget(MaterialApp(home:AdminVehicleModelCatalogView(api:api,onExpired:(){})));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('admin-model-make')),'Test maker');
+    await tester.enterText(find.byKey(const Key('admin-model-model')),'Test E');
+    await tester.enterText(find.byKey(const Key('admin-model-source')),'https://example.com/source');
+    final save=find.byKey(const Key('admin-model-save'));
+    await tester.scrollUntilVisible(save,250,scrollable:find.byType(Scrollable).first);
+    final retained=tester.widget<FilledButton>(save).onPressed!;
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(api.writes,hasLength(1));
+    expect(tester.widget<FilledButton>(save).onPressed,isNull);
+    retained();
+    await tester.pumpAndSettle();
+    expect(api.writes,hasLength(1));
+    api.failCatalogRead=true;
+    final refresh=find.text('Refresh catalog');
+    await tester.scrollUntilVisible(refresh,-250,scrollable:find.byType(Scrollable).first);
+    await tester.tap(refresh);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('PRIVATE CATALOG ERROR'),findsNothing);
+    api.failCatalogRead=false;
+    await tester.tap(refresh);
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextFormField>(find.byKey(const Key('admin-model-make'))).controller!.text,'');
+    expect(api.writes,hasLength(1));
+  });
+
+  testWidgets('Admin revoked catalog cannot reuse previous account controls', (tester) async {
+    final api=_ModelsApi(forAdmin:true);
+    addTearDown(api.close);
+    await tester.pumpWidget(MaterialApp(home:AdminVehicleModelCatalogView(api:api,onExpired:(){})));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('admin-model-make')),'Private draft');
+    final refresh=tester.widget<TextButton>(find.widgetWithText(TextButton,'Refresh catalog')).onPressed!;
+    final count=api.requestPaths.length;
+    await api.forgetSession();
+    await tester.pumpAndSettle();
+    refresh();
+    await tester.pumpAndSettle();
+    expect(api.requestPaths.length,count);
+    expect(find.text('Private draft'),findsNothing);
+    expect(tester.widget<TextFormField>(find.byKey(const Key('admin-model-make'))).enabled,isFalse);
+    expect(api.writes,isEmpty);
+  });
+
   testWidgets('retained model search cannot interrupt a reviewed save', (tester) async {
     final api=_ModelsApi()..holdSave=Completer<void>();
     addTearDown(api.close);
