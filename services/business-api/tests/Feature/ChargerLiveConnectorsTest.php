@@ -92,7 +92,7 @@ class ChargerLiveConnectorsTest extends TestCase
         ];
     }
 
-    private function registeredFixture(string $protocol, bool $reverseReceipt = false): array
+    private function registeredFixture(string $protocol, bool $reverseReceipt = false, int $sourceStationId = 42): array
     {
         $f = $this->fixture($protocol);
         $f['station']->update(['source' => 'direct_unverified']);
@@ -112,14 +112,14 @@ class ChargerLiveConnectorsTest extends TestCase
             $f['charger']->manufacturer, $f['charger']->model, $generation], JSON_THROW_ON_ERROR));
         $admin = User::factory()->create(['role' => 'admin']);
         $offline = [
-            'id' => 42, 'tenantId' => 1, 'ocppConnectionName' => $identity,
+            'id' => $sourceStationId, 'tenantId' => 1, 'ocppConnectionName' => $identity,
             'protocol' => 'ocpp'.$protocol, 'isOnline' => false,
             'chargePointVendor' => $f['charger']->manufacturer, 'chargePointModel' => $f['charger']->model,
         ];
         $f['receipt'] = DB::table('charger_source_registrations')->insertGetId([
             'charger_id' => $f['charger']->id, 'binding_id' => $binding->id, 'profile_id' => $profile->id,
             'actor_id' => $admin->id, 'idempotency_key' => 'direct-live-test', 'payload_hash' => $payload,
-            'source_generation' => $generation, 'state' => 'registered', 'source_station_id' => 42,
+            'source_generation' => $generation, 'state' => 'registered', 'source_station_id' => $sourceStationId,
             'source_receipt_hash' => hash('sha256', json_encode($reverseReceipt ? array_reverse($offline, true) : $offline, JSON_THROW_ON_ERROR)), 'verified_at' => now(),
             'attempted_at' => now(), 'created_at' => now(), 'updated_at' => now(),
         ]);
@@ -133,7 +133,7 @@ class ChargerLiveConnectorsTest extends TestCase
     public function test_direct_fleet_lists_only_current_owned_inventory_without_source_reads_or_mapping(): void
     {
         $first = $this->registeredFixture('1.6');
-        $second = $this->registeredFixture('2.0.1');
+        $second = $this->registeredFixture('2.0.1', sourceStationId: 43);
         $simulator = $this->fixture('1.6');
         Http::fake();
         DB::table('charger_source_registrations')->where('id', $second['receipt'])->update(['state' => 'prepared']);
