@@ -163,7 +163,32 @@ class SandboxRoaming
     {
         $driver = User::whereKey($order->user_id)->first();
 
-        return User::whereKey($order->provider_owner_id)->where('role', 'vendor')->where('account_status', 'active')->exists() && $driver?->role === 'customer' && app(ChargingActorConsent::class)->matches($driver, $order->consent_auth_epoch === null ? null : (int) $order->consent_auth_epoch);
+        if (! User::whereKey($order->provider_owner_id)->where('role', 'vendor')->where('account_status', 'active')->exists()
+            || $driver?->role !== 'customer'
+            || ! app(ChargingActorConsent::class)->matches($driver, $order->consent_auth_epoch === null ? null : (int) $order->consent_auth_epoch)) {
+            return false;
+        }
+        // An established grant retains its original replay/cleanup semantics.
+        // Before first grant, the displayed consent and token validity must
+        // reflect the same contract evidence as the actual grant gate.
+        if ($order->authorized_at === null) {
+            try {
+                $provider = OcpiProvider::findOrFail($order->provider_id);
+                $target = json_decode(Crypt::decryptString($order->target_ciphertext), true, flags: JSON_THROW_ON_ERROR);
+                if (! is_array($target) || (int) $provider->owner_id !== (int) $order->provider_owner_id) {
+                    return false;
+                }
+                $expected = $target['contract_review_authority'] ?? null;
+                if ($expected !== null && (! is_string($expected) || ! preg_match('/^[a-f0-9]{64}$/D', $expected))) {
+                    return false;
+                }
+                ContractAuthorizationGate::assertCredentialAuthority($provider, 'new_roaming', $expected);
+            } catch (Throwable) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public function token(object $order, bool $valid = true): array

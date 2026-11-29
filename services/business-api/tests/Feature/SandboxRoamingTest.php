@@ -106,6 +106,52 @@ class SandboxRoamingTest extends TestCase
         $this->assertDatabaseCount('charging_sessions', 0);
     }
 
+    public function test_review_expiry_during_token_registration_denies_start_and_visible_consent(): void
+    {
+        [, $driver, , $provider, $location] = $this->fixture();
+        config(['ocpi.contract_review_authorization_required' => true]);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $this->actingAs($admin)->postJson('/api/ocpi/providers/'.$provider->id.'/contract-review', [
+            'decision' => 'review', 'reference_id' => 'TOKEN-REVIEW-001',
+            'evidence_sha256' => str_repeat('a', 64), 'valid_until' => now('UTC')->addYear()->toDateString(),
+            'expected_revision' => 0, 'idempotency_key' => 'token-review-fixture-001',
+            'reason' => 'Synthetic review for token registration boundary.',
+        ])->assertCreated();
+        Http::swap(new Factory);
+        $attempts = [];
+        $sentToken = null;
+        Http::fake(function ($request) use ($provider, &$attempts, &$sentToken) {
+            $attempts[] = $request->method();
+            if ($request->method() === 'PUT') {
+                $sentToken = $request->data();
+                DB::table('ocpi_partner_contract_reviews')->where('provider_id', $provider->id)
+                    ->update(['valid_until' => now('UTC')->subDay()->toDateString()]);
+            }
+
+            return Http::response(['status_code' => 1000, 'timestamp' => now()->toISOString(),
+                'data' => $request->method() === 'PUT' ? null : ['result' => 'ACCEPTED', 'timeout' => 30]]);
+        });
+        $url = '/api/roaming/locations/'.$location->id;
+        $offer = $this->actingAs($driver)->getJson($url.'/sandbox-offers')->assertOk()->json('offers.0');
+        $body = ['request_key' => (string) Str::uuid(), 'evse_uid' => 'E1', 'connector_id' => '1',
+            'tariff_id' => 'T1', 'offer_hash' => $offer['offer_hash'], 'terms_version' => SandboxRoaming::TERMS, 'consent' => true];
+        $this->postJson($url.'/sandbox-orders', $body)->assertCreated()
+            ->assertJsonPath('state', 'not_dispatched')->assertJsonPath('start_consent_current', false);
+        $this->postJson($url.'/sandbox-orders', $body)->assertOk()->assertJsonPath('start_consent_current', false);
+        $this->assertSame(['PUT'], $attempts);
+        $this->assertNotNull($sentToken);
+        $order = DB::table('ocpi_roaming_orders')->first();
+        $this->assertNull($order->authorized_at);
+        $this->assertNull(DB::table('ocpi_roaming_commands')->first()->attempted_at);
+        $this->assertFalse(app(SandboxRoaming::class)->token($order)['valid']);
+        $this->withHeaders($this->peer())->postJson('/api/roaming-protocol/2.2.1/tokens/'.$sentToken['uid'].'/authorize?type=APP_USER',
+            ['location_id' => 'L1', 'evse_uids' => ['E1']])->assertOk()->assertJsonPath('data.allowed', 'NOT_ALLOWED');
+        $this->assertNull(DB::table('ocpi_roaming_orders')->find($order->id)->authorized_at);
+        $this->assertSame(['PUT'], $attempts);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('charging_sessions', 0);
+    }
+
     public function test_corrupt_offer_and_stop_source_identity_cannot_grant_partner_actions(): void
     {
         [, $driver, , $provider, $location] = $this->fixture();
