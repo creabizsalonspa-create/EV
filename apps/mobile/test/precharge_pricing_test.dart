@@ -252,6 +252,37 @@ void main() {
     expect(tester.takeException(),isNull);
   });
 
+  test('native price and receipt require exact bounded wire values', () {
+    for (final update in <Map<String,dynamic>>[
+      {'currency':['KWD']}, {'currency':'KWD\n'},
+      {'expires_at':(price['expires_at'] as String)+'\n'},
+      {'total_minor':'396\n'}, {'rate_minor_per_kwh':'251\n'},
+    ]) {
+      expect(validPrechargeEstimate({...price,...update}),false);
+    }
+    final receipt = {'id':7,'accepted_at':quoteExpiry(0),'valid_until':price['expires_at']};
+    expect(confirmedPrechargeReceipt(receipt,price),true);
+    expect(confirmedPrechargeReceipt({...receipt,'id':9007199254740992},price),false);
+    for (final field in ['accepted_at','valid_until']) {
+      expect(confirmedPrechargeReceipt({...receipt,field:(receipt[field] as String)+'\n'},price),false);
+    }
+  });
+  testWidgets('retained estimate callback cannot replace newer reviewed price',(tester) async {
+    final api=PricingApi();
+    addTearDown(api.close);
+    addTearDown(api.sessionChanges.close);
+    await tester.pumpWidget(app(api));
+    await tester.tap(find.text('Review'));await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField),'1500');
+    final stale=tester.widget<TextButton>(find.widgetWithText(TextButton,'Get estimate')).onPressed!;
+    await tester.tap(find.text('Get estimate'));await tester.pumpAndSettle();
+    final reads=api.calls.length;
+    stale();await tester.pumpAndSettle();
+    expect(api.calls.length,reads);
+    expect(find.textContaining('KWD 0.396'),findsOneWidget);
+    expect(api.writes,isEmpty);
+  });
+
   test('exact estimate rounding and supported price/fee scope agree with Laravel', () {
     expect(validPrechargeEstimate(price),true);
     expect(prechargeAmount('396',3),'0.396');expect(prechargeAmount('396',0),'396');
