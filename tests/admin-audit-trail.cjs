@@ -145,7 +145,7 @@ test('invalid server responses do not inject records and show safe retry control
 
 const actions = ['enrollment_password_denied','enrollment_code_denied','verify_denied','recovery_denied','recovery_rotation_denied','recovery_reset_password_denied'].map(a=>'admin.second_factor.'+a);
 const denial = (window='24h', actor_id=null, count=1, truncated=false) => ({
-    window, actor_id, from:new Date(Date.UTC(2026,10,28)-({'1h':1,'24h':24,'7d':168}[window])*3600000).toISOString(),
+    scope:'admin', window, actor_id, from:new Date(Date.UTC(2026,10,28)-({'1h':1,'24h':24,'7d':168}[window])*3600000).toISOString(),
     as_of:'2026-11-28T00:00:00.000Z', source:'existing_admin_mfa_denial_audit_only',
     observed_denials:count, sample_limit:500, sample_truncated:truncated,
     complete_for_selected_actions:!truncated, suspicious_activity_verified:false, incident_confirmed:false,
@@ -262,4 +262,29 @@ test('unattributed and omitted actor counts must exactly reconcile before securi
         assert.match(ui.root.textContent,/Security evidence unavailable/);
         assert(!ui.root.textContent.includes('#1 · 1'));
     }
+});
+
+test('account MFA observations are explicitly scoped and cannot render stale Admin evidence', async()=>{
+    const ui=fixture(),calls=[];
+    const account={...denial(),scope:'account',source:'account_mfa_signin_denial_audit_only',
+        per_action:{'account.second_factor.signin_denied':1}};
+    let response=account;
+    ui.setActor({role:'admin'},async p=>{calls.push(p);return p.startsWith('admin/security-denials?')?response:page([]);});
+    await tick();
+    const scope=nodes(ui.root,'select').find(n=>n.getAttribute('aria-label')==='MFA denial evidence scope');
+    const button=nodes(ui.root,'button').find(x=>x.textContent.includes('Review MFA denial evidence'));
+    scope.value='account';scope.onchange();
+    await button.onclick();
+    assert.match(calls[1],/scope=account/);
+    assert.match(ui.root.textContent,/Observed customer\/vendor MFA sign-in denials/);
+    assert.match(ui.root.textContent,/account.second_factor.signin_denied: 1/);
+    response=denial();await button.onclick();
+    assert.match(ui.root.textContent,/Security evidence unavailable/);
+    response=account;await button.onclick();
+    scope.value='admin';scope.onchange();
+    assert(!ui.root.textContent.includes('account.second_factor.signin_denied: 1'));
+    await button.onclick();
+    assert.match(ui.root.textContent,/Security evidence unavailable/);
+    response=denial();await button.onclick();
+    assert.match(ui.root.textContent,/Observed Admin MFA denials/);
 });
