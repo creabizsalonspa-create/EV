@@ -51,11 +51,17 @@ const tick = () => new Promise(resolve => setImmediate(resolve));
 const grant = {
   id:17, company_id:2, user_id:3, status:'active', invitation_version:4,
   admin_emergency_hold:false,
+  permissions_integrity:true,
   permissions:['company.read', 'inventory.write'],
   company:{id:2,name:'<script>Company</script>',country:'AE'},
-  user:{id:3,name:'Staff Member',email:'private-staff@example.test',account_status:'active'},
+  user:{id:3,name:'Staff Member',email:'private-staff@example.test',account_status:'active',email_verified:true},
 };
 function page(data = [grant], url = '') {
+  data = data.map(row => ({...row, delegation_review: row.delegation_review ??
+    (row.admin_emergency_hold ? 'held' : row.status !== 'active' ? 'inactive_membership' :
+      !row.company || !row.user || !row.permissions_integrity ? 'not_evaluable' :
+      row.user.account_status !== 'active' ? 'inactive_account' : !row.user.email_verified ?
+        'email_unverified' : row.permissions.length ? 'stored_scopes_present' : 'no_recognized_scopes')}));
   const params = new URLSearchParams(url.split('?')[1]);
   return {
     current_page:Number(params.get('page') || 1), last_page:2, total:30, data,
@@ -338,4 +344,28 @@ test('owner-revoked grant uses explicit hold action and preserves exact review v
   assert.equal(calls[1].body.expected_version,4);
   assert.match(ui.root.textContent,/Admin hold placed/);
   assert.ok(nodes(ui.root,'button').some(n=>n.textContent.includes('Release Admin hold')));
+});
+
+test('delegation review distinguishes blocked or uncertain evidence without removing emergency controls', async () => {
+  const ui=fixture();
+  ui.setActor({role:'admin'},async url=>page([
+    {...grant,user:{...grant.user,email_verified:false}},
+    {...grant,id:18,user:{...grant.user,account_status:'suspended'}},
+    {...grant,id:19,permissions_integrity:false,permissions:[]},
+  ],url));
+  await tick();
+  assert.match(ui.root.textContent,/Email not verified/);
+  assert.match(ui.root.textContent,/Account not active/);
+  assert.match(ui.root.textContent,/Evidence requires review/);
+  assert.equal(nodes(ui.root,'button').filter(n=>n.textContent.includes('Emergency revoke')).length,3);
+});
+
+test('contradictory delegated review cannot expose private controls', async () => {
+  const ui=fixture();
+  ui.setActor({role:'admin'},async url=>page([
+    {...grant,admin_emergency_hold:true,delegation_review:'stored_scopes_present'},
+  ],url));
+  await tick();
+  assert.match(ui.root.textContent,/Staff permission records unavailable/);
+  assert.doesNotMatch(ui.root.textContent,/private-staff@example.test|Release Admin hold/);
 });
