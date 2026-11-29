@@ -310,11 +310,14 @@ class _TariffWorkspaceViewState extends State<TariffWorkspaceView> with WidgetsB
                     key: const Key('native-scheduled-tariff-review'),
                     onPressed: busy ? null : guard(() {
                       final source = widget.api, pricing = pricingContext!;
-                      final parentFence = accountFence;
+                      final parentFence = accountFence, expired = widget.onExpired;
+                      final stationId = station['id'] as int, currency = pricing['currency'] as String;
+                      bool origin() => mounted && widget.admin && identical(widget.api, source) &&
+                          widget.station?['id'] == stationId && parentFence();
                       Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) =>
-                        ScheduledTariffView(api: source, onExpired: widget.onExpired,
-                          stationId: station['id'] as int, currency: pricing['currency'] as String,
-                          precision: digits, originalSession: parentFence)));
+                        ScheduledTariffView(api: source, onExpired: expired,
+                          stationId: stationId, currency: currency,
+                          precision: digits, originalSession: origin)));
                     }),
                     child: Text(s.arabic ? 'مراجعة التسعير المجدول' : 'Review scheduled pricing'),
                   ),
@@ -554,7 +557,8 @@ class _ScheduledTariffViewState extends State<ScheduledTariffView> with WidgetsB
   void didUpdateWidget(covariant ScheduledTariffView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.api, widget.api) || oldWidget.stationId != widget.stationId ||
-        oldWidget.currency != widget.currency || oldWidget.precision != widget.precision) {
+        oldWidget.currency != widget.currency || oldWidget.precision != widget.precision ||
+        !identical(oldWidget.originalSession, widget.originalSession)) {
       retired = true;
       clear();
     }
@@ -577,9 +581,9 @@ class _ScheduledTariffViewState extends State<ScheduledTariffView> with WidgetsB
     setState(() { clear(); busy = true; });
     final epoch = generation;
     try {
-      final raw = await widget.api.request(path);
-      final parsed = ScheduledTariffReview.parse(raw, widget.stationId, widget.currency, widget.precision);
+      final raw = await boundApi.request(path);
       if (!current(epoch)) return;
+      final parsed = ScheduledTariffReview.parse(raw, widget.stationId, widget.currency, widget.precision);
       setState(() {
         review = parsed;
         final source = parsed.pending ?? parsed.active;
@@ -653,8 +657,8 @@ class _ScheduledTariffViewState extends State<ScheduledTariffView> with WidgetsB
   Widget build(BuildContext context) {
     final ar = EvStrings.of(context).arabic, snapshot = review, epoch = generation;
     String tr(String en, String arabic) => ar ? arabic : en;
-    Widget field(TextEditingController controller, String label, {bool readOnly = false}) =>
-      TextField(controller: controller, enabled: !busy && !uncertain,
+    Widget field(String key, TextEditingController controller, String label, {bool readOnly = false}) =>
+      TextField(key: Key(key), controller: controller, enabled: !busy && !uncertain,
         readOnly: readOnly, maxLength: 20, decoration: InputDecoration(labelText: label));
     return Scaffold(appBar: AppBar(title: Text(tr('Scheduled simulator pricing', 'التسعير التجريبي المجدول'))),
       body: !active ? const SizedBox.shrink() : ListView(padding: const EdgeInsets.all(16), children: [
@@ -672,10 +676,10 @@ class _ScheduledTariffViewState extends State<ScheduledTariffView> with WidgetsB
           for (final pair in [(snapshot.active, tr('Current', 'الحالي')), (snapshot.pending, tr('Pending', 'المعلق'))])
             Text(pair.$1 == null ? '${pair.$2}: —' :
               '${pair.$2}: #${pair.$1!['id']} · ${minorDecimal(pair.$1!['rate_minor_per_kwh'] as int, pair.$1!['minor_units'] as int)} ${pair.$1!['currency']}/kWh · ${pair.$1!['effective_from']}'),
-          field(at, tr('Activation UTC (YYYY-MM-DDTHH:mm:ssZ)', 'التفعيل بالتوقيت العالمي'), readOnly: snapshot.pending != null),
-          field(price, tr('Price per kWh', 'السعر لكل كيلوواط ساعة')),
-          field(tax, tr('Tax percentage', 'نسبة الضريبة')),
-          field(commission, tr('Commission percentage', 'نسبة العمولة')),
+          field('schedule-activation', at, tr('Activation UTC (YYYY-MM-DDTHH:mm:ssZ)', 'التفعيل بالتوقيت العالمي'), readOnly: snapshot.pending != null),
+          field('schedule-price', price, tr('Price per kWh', 'السعر لكل كيلوواط ساعة')),
+          field('schedule-tax', tax, tr('Tax percentage', 'نسبة الضريبة')),
+          field('schedule-commission', commission, tr('Commission percentage', 'نسبة العمولة')),
           FilledButton(key: const Key('submit-scheduled-tariff'), onPressed: busy || uncertain ? null : () => submit(snapshot, epoch),
             child: Text(snapshot.pending == null ? tr('Schedule pricing version', 'جدولة إصدار التسعير') : tr('Correct scheduled version', 'تصحيح الإصدار المجدول'))),
         ],

@@ -12,6 +12,7 @@ class PricingApi extends FixtureApi {
   int reads = 0;
   Completer<void>? pendingPublication;
   bool uncertain = false, expired = false, futureFirst = false, missingAuthority = false;
+  bool scheduleCapability = false;
   int price = 125, version = 1;
   @override
   Future<dynamic> request(
@@ -48,6 +49,7 @@ class PricingApi extends FixtureApi {
       ],
       if (!missingAuthority) 'active_tariff': effective,
       'active_tariff_context_matches': true,
+      'schedule_review_available': scheduleCapability,
       'tariff_as_of': '2026-11-25T00:00:00Z',
       'current_page': 1,
       'last_page': 1,
@@ -61,7 +63,7 @@ class PricingApi extends FixtureApi {
   }
 }
 
-Widget app(PricingApi api, VoidCallback expired) => MaterialApp(
+Widget app(PricingApi api, VoidCallback expired, {bool admin = false}) => MaterialApp(
   locale: const Locale('ar'),
   supportedLocales: const [Locale('en'), Locale('ar')],
   localizationsDelegates: const [
@@ -72,6 +74,7 @@ Widget app(PricingApi api, VoidCallback expired) => MaterialApp(
   home: TariffWorkspaceView(
     api: api,
     onExpired: expired,
+    admin: admin,
     station: const {
       'id': 8,
       'name': 'Literal محطة',
@@ -128,16 +131,23 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: ScheduledTariffView(api: api, onExpired: () {},
       stationId: 8, currency: 'AED', precision: 2)));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).first, '2026-11-29T03:00:00Z');
+    final activation = find.byKey(const Key('schedule-activation'));
+    final price = find.byKey(const Key('schedule-price'));
     final submit = find.byKey(const Key('submit-scheduled-tariff'));
-    await tester.ensureVisible(submit); await tester.tap(submit); await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(activation, 150);
+    await tester.enterText(activation, '2026-11-29T03:00:00Z');
+    await tester.scrollUntilVisible(submit, 150);
+    await tester.tap(submit); await tester.pumpAndSettle();
     expect(api.posts.single['expected_active_tariff_id'], 1);
     expect(api.posts.single['expected_pending_tariff_id'], isNull);
     expect(api.posts.single['idempotency_key'], matches(RegExp(r'^[a-f0-9-]{36}$')));
-    expect(tester.widget<TextField>(find.byType(TextField).first).readOnly, true);
-    await tester.enterText(find.byType(TextField).at(1), '2.50');
+    await tester.scrollUntilVisible(activation, -150);
+    expect(tester.widget<TextField>(activation).readOnly, true);
+    await tester.scrollUntilVisible(price, 100);
+    await tester.enterText(price, '2.50');
     api.lose = true;
-    await tester.ensureVisible(submit); await tester.tap(submit); await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(submit, 150);
+    await tester.tap(submit); await tester.pumpAndSettle();
     expect(api.posts.last['expected_pending_tariff_id'], 2);
     expect(api.posts.last['effective_at'], '2026-11-29T03:00:00Z');
     expect(api.posts.last['rate_minor_per_kwh'], 250);
@@ -145,6 +155,47 @@ void main() {
     await api.forgetSession(); await tester.pumpAndSettle();
     expect(find.byType(TextField), findsNothing);
     expect(api.posts, hasLength(2));
+  });
+  testWidgets('native schedule capability requires Admin and explicit server authorization', (tester) async {
+    final api = PricingApi()..scheduleCapability = true;
+    addTearDown(api.close);
+    final entry = find.byKey(const Key('native-scheduled-tariff-review'));
+    await tester.pumpWidget(app(api, () {}));
+    await tester.pumpAndSettle();
+    expect(entry, findsNothing);
+    await tester.pumpWidget(app(api, () {}, admin: true));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(entry, 150);
+    expect(entry, findsOneWidget);
+    final callback = tester.widget<OutlinedButton>(entry).onPressed!;
+    api.scheduleCapability = false;
+    await tester.pumpWidget(app(api, () {}));
+    await tester.pumpAndSettle();
+    callback();
+    await tester.pumpAndSettle();
+    expect(find.byType(ScheduledTariffView), findsNothing);
+    expect(entry, findsNothing);
+    expect(api.publications, isEmpty);
+  });
+  testWidgets('changed schedule origin retires the previously authorized editor', (tester) async {
+    final api = ScheduleApi();
+    addTearDown(api.close);
+    bool first() => true;
+    bool replacement() => true;
+    Widget screen(bool Function() origin) => MaterialApp(home: ScheduledTariffView(
+      api: api, onExpired: () {}, stationId: 8, currency: 'AED', precision: 2, originalSession: origin));
+    await tester.pumpWidget(screen(first));
+    await tester.pumpAndSettle();
+    final submit = find.byKey(const Key('submit-scheduled-tariff'));
+    await tester.scrollUntilVisible(submit, 150);
+    final callback = tester.widget<FilledButton>(submit).onPressed!;
+    await tester.pumpWidget(screen(replacement));
+    await tester.pumpAndSettle();
+    callback();
+    await tester.pumpAndSettle();
+    expect(submit, findsNothing);
+    expect(find.byType(TextField), findsNothing);
+    expect(api.posts, isEmpty);
   });
   testWidgets('session revocation clears tariff editor and rejects retained publish callback', (tester) async {
     final api = PricingApi();
