@@ -549,6 +549,38 @@ class VendorPayoutTest extends TestCase
         DB::table('commercial_payouts')->where('id', $id)->update(['amount_minor' => 1]);
     }
 
+    public function test_refunded_reserved_source_cannot_dispatch_using_unrelated_paid_invoice_earnings(): void
+    {
+        $f = $this->fixture('stripe_test');
+        $this->state['vendor'] = $f['vendor']->id;
+        $this->stripeFake();
+        $id = $this->approved($f);
+        $finance = app(FinanceService::class);
+        $finance->refund($f['invoice'], $f['maker']->id, 525, 'source-coverage-payout-refund', 'Half refund before dispatch');
+        $station = \App\Models\Station::where('vendor_id', $f['vendor']->id)->firstOrFail();
+        $tariff = \App\Models\Finance\TariffVersion::where('station_id', $station->id)->firstOrFail();
+        $reservation = \App\Models\Reservation::create([
+            'user_id' => $f['customer']->id, 'station_id' => $station->id,
+            'starts_at' => now()->addHour(), 'status' => 'confirmed',
+            'idempotency_key' => (string) \Illuminate\Support\Str::ulid(),
+        ]);
+        $session = \App\Models\ChargingSession::create([
+            'reservation_id' => $reservation->id, 'status' => 'stopped', 'energy_wh' => 10000,
+            'rate_minor_per_kwh' => 100, 'currency' => 'AED', 'total_minor' => 1000, 'stopped_at' => now(),
+        ]);
+        $finance->snapshotSession($session, $tariff);
+        $unrelated = $finance->issue($session, $f['customer']->id);
+        $finance->pay($unrelated, $f['customer']->id, 1050, 'unrelated-payout-earnings');
+        $this->assertSame(450, app(SettlementService::class)->balances($f['vendor']->id, 'AED')['available_minor']);
+        $before = DB::table('finance_journals')->count();
+        $this->actingAs($f['checker'])->postJson($this->path($id, 'execute'))->assertConflict();
+        $this->assertDatabaseCount('commercial_payout_attempts', 0);
+        $this->assertDatabaseHas('commercial_payouts', ['id' => $id, 'status' => 'approved']);
+        $this->assertDatabaseHas('commercial_settlements', ['id' => $f['settlement']->id, 'state' => 'approved']);
+        Http::assertNotSent(fn ($request) => $request->method() === 'POST');
+        $this->assertSame($before, DB::table('finance_journals')->count());
+    }
+
     public function test_refund_request_after_payout_approval_holds_dispatch_without_creating_an_attempt(): void
     {
         $f = $this->fixture();

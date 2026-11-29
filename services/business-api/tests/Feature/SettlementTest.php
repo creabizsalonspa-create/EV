@@ -414,6 +414,28 @@ class SettlementTest extends TestCase
         }
     }
 
+    public function test_unexecuted_negative_offset_cannot_make_a_deficient_positive_reservation_payable(): void
+    {
+        $invoice = $this->invoice();
+        $this->configure();
+        $first = $this->draft('first-unexecuted');
+        app(FinanceService::class)->refund($invoice, $this->admin->id, 525, 'unexecuted-debt', 'Half refund');
+        $this->invoice();
+        $second = $this->draft('unexecuted-offset');
+        $this->assertSame(450, $second['amount_minor']);
+        $base = '/settlement-test/commercial/settlements/';
+        $before = DB::table('finance_journals')->count();
+        $this->actingAs($this->admin)->postJson($base.$first['id'].'/approve')->assertConflict();
+        $this->postJson($base.$second['id'].'/approve')->assertConflict();
+        $this->postJson($base.$second['id'].'/reject')->assertOk();
+        $this->postJson($base.$first['id'].'/reject')->assertOk();
+        $replacement = $this->draft('replacement-after-offset');
+        $this->assertSame(1350, $replacement['amount_minor']);
+        $this->actingAs($this->admin)->postJson($base.$replacement['id'].'/approve')->assertOk();
+        $this->postJson($base.$replacement['id'].'/simulate-payout')->assertOk();
+        $this->assertSame($before, DB::table('finance_journals')->count());
+    }
+
     public function test_post_settlement_refund_debt_is_carried_forward_and_offset_against_next_earnings(): void
     {
         $invoice = $this->invoice();

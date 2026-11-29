@@ -117,21 +117,28 @@ class SettlementService
      * invoice's earnings into this source or reversing an unreserved amount.
      * Refund debt after a completed payout remains a legitimate signed offset.
      */
-    private function reservedSource(string $column, int $id, int $lower, int $upper, ?int $earned = null): int
+    private function reservedSource(string $column, int $id, int $lower, int $upper, ?int $earned = null): array
     {
-        $running = 0;
+        $running = $completed = $positiveOpen = $negativeOpen = 0;
         $seen = [];
         $rows = DB::table('commercial_settlement_lines as l')
             ->join('commercial_settlements as s', 's.id', '=', 'l.settlement_id')
             ->where('l.'.$column, $id)->whereIn('s.state', self::RESERVED)
             ->orderBy('s.id')->orderBy('l.id')
-            ->get(['l.settlement_id', 'l.amount_minor', 'l.invoice_id', 'l.adjustment_id']);
+            ->get(['l.settlement_id', 'l.amount_minor', 'l.invoice_id', 'l.adjustment_id', 's.state']);
         foreach ($rows as $line) {
             $amount = self::exactMinor($line->amount_minor, true);
             abort_unless($amount !== 0 && ! isset($seen[$line->settlement_id])
                 && (($line->invoice_id === null) !== ($line->adjustment_id === null)),
                 409, 'Settlement reservation source is inconsistent.');
-            $seen[$line->settlement_id] = true;
+            $seen[$line->settlement_id] = $amount;
+            if (in_array($line->state, ['simulated_paid', 'provider_paid'], true)) {
+                $completed = self::addMinor($completed, $amount, true);
+            } elseif ($amount > 0) {
+                $positiveOpen = self::addMinor($positiveOpen, $amount);
+            } else {
+                $negativeOpen = self::addMinor($negativeOpen, -$amount);
+            }
             $running = self::addMinor($running, $amount, true);
             abort_unless($running >= $lower && $running <= $upper
                 && ($earned === null || $amount > 0 || $running >= $earned)
@@ -139,7 +146,8 @@ class SettlementService
                 409, 'Settlement reservation exceeds its own source.');
         }
 
-        return $running;
+        return ['reserved' => $running, 'completed' => $completed, 'positive_open' => $positiveOpen,
+            'negative_open' => $negativeOpen, 'settlements' => $seen];
     }
 
     public function balances(int $vendor, string $currency, int $holdDays = 0, bool $lock = false, ?int $executingSettlement = null): array
@@ -191,27 +199,32 @@ class SettlementService
             // Original gross bounds preserve completed reservations even after
             // refunds, while negative offsets may never exceed actual refund debt.
             $sourceEarned = $paid === $invoiceTotal ? $invoiceVendor - $vendorRefund : 0;
-            $reserved = $this->reservedSource('invoice_id', self::exactMinor($invoice->id),
+            $reservations = $this->reservedSource('invoice_id', self::exactMinor($invoice->id),
                 0, $paid === $invoiceTotal ? $invoiceVendor : 0, $sourceEarned);
+            $reserved = $reservations['reserved'];
             // Positive earnings require full capture and a completed holding period.
             // Refund debt after a prior settlement is carried forward immediately.
             $mature = Carbon::parse($invoice->created_at)->addDays($holdDays)->lte(now());
             $earned = $paid === $invoiceTotal && ($mature || $reserved !== 0)
                 ? self::addMinor($invoiceVendor, -$vendorRefund, true) : 0;
             if ($this->held((int) $invoice->id)) {
-                $completed = self::exactMinor(DB::table('commercial_settlement_lines as l')->join('commercial_settlements as s', 's.id', '=', 'l.settlement_id')->where('l.invoice_id', $invoice->id)->whereIn('s.state', ['simulated_paid', 'provider_paid'])->sum('l.amount_minor'), true);
-                $earned = min($earned, $completed);
+                $earned = min($earned, $reservations['completed']);
             }
             if ($executingSettlement !== null) {
-                // A refund may make this source deficient while unrelated
-                // invoices leave the vendor's overall balance positive.
-                // A positive reservation may not consume those other earnings
-                // without an explicit replacement settlement.
-                $positive = DB::table('commercial_settlement_lines')
-                    ->where('settlement_id', $executingSettlement)->where('invoice_id', $invoice->id)
-                    ->where('amount_minor', '>', 0)->exists();
-                abort_if($positive && ($reserved > $earned || ! $mature),
-                    409, 'Reserved invoice earnings changed; reject and rebuild.');
+                // An open negative offset is not yet a completed recovery.
+                // It cannot make a positive reservation safe to dispatch.
+                // Conversely, a negative reservation may offset only debt
+                // from completed payouts, never an unexecuted reservation.
+                $amount = $reservations['settlements'][$executingSettlement] ?? 0;
+                if ($amount > 0) {
+                    $exposure = self::addMinor($reservations['completed'], $reservations['positive_open'], true);
+                    abort_if($exposure > $earned || ! $mature,
+                        409, 'Reserved invoice earnings changed; reject and rebuild.');
+                } elseif ($amount < 0) {
+                    $debt = max(0, self::addMinor($reservations['completed'], -$sourceEarned, true));
+                    abort_if($reservations['negative_open'] > $debt,
+                        409, 'Settlement offset requires completed payout debt; reject and rebuild.');
+                }
             }
             $available = self::addMinor($earned, -$reserved, true);
             if ($available !== 0) {
@@ -226,7 +239,7 @@ class SettlementService
         foreach ($adjustments as $adjustment) {
             $approved = $this->approvedAdjustmentAmount($adjustment);
             $reserved = $this->reservedSource('adjustment_id', self::exactMinor($adjustment->id),
-                min(0, $approved), max(0, $approved));
+                min(0, $approved), max(0, $approved))['reserved'];
             $available = self::addMinor($approved, -$reserved, true);
             if ($available !== 0) {
                 $lines[] = ['invoice_id' => null, 'adjustment_id' => (int) $adjustment->id, 'amount_minor' => $available];
