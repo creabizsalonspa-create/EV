@@ -46,8 +46,12 @@ def _run(command):
 
 
 def _required_false(manifest, name):
-    pattern = r"android:" + re.escape(name) + r"[^\n]*\(type 0x12\)0x0\b"
-    if not re.search(pattern, manifest):
+    # Require one exact boolean attribute, not a substring or decoy value.
+    rows = re.findall(r"(?m)^\s*A:\s*android:" + re.escape(name) + r"\([^\n]*", manifest)
+    if len(rows) != 1 or not re.fullmatch(
+        r"\s*A:\s*android:" + re.escape(name) + r"\([^)]*\)=\(type 0x12\)0x0\s*",
+        rows[0],
+    ):
         raise AuditError("Compiled Android manifest must set " + name + "=false")
 
 
