@@ -27,10 +27,14 @@ window.EvAdminImpersonationReviews = (() => {
     }
     function validRow(row) {
         return row && safeId(row.id) && safeId(row.requester_id) && safeId(row.target_id)
+            && row.requester_id !== row.target_id
             && ["customer", "vendor"].includes(row.target_role)
             && purposes.includes(row.purpose) && states.includes(row.state)
-            && typeof row.expires_at === "string" && row.expires_at.length <= 64
-            && (row.reviewer_id === null || safeId(row.reviewer_id))
+            && typeof row.expires_at === "string" && row.expires_at.length <= 64 && Number.isFinite(Date.parse(row.expires_at))
+            && (["pending","expired"].includes(row.state) ? row.reviewer_id === null && row.decided_at === null :
+                safeId(row.reviewer_id) && row.reviewer_id !== row.requester_id && row.reviewer_id !== row.target_id &&
+                typeof row.decided_at === "string" && Number.isFinite(Date.parse(row.decided_at)) &&
+                Date.parse(row.decided_at) < Date.parse(row.expires_at))
             && row.reason_available === true && !Object.hasOwn(row, "reason")
             && row.session_granted === false && row.target_identity_assumed === false
             && row.execution_available === false;
@@ -107,8 +111,8 @@ window.EvAdminImpersonationReviews = (() => {
             const result = await api(path, "POST", body, controller.signal);
             if (!current(epoch, controller)) return;
             if (!validRow(result) || result.state !== expectedState
-                || (expectedId !== null && result.id !== expectedId)
-                || (expectedId === null && (result.target_id !== body.target_id || result.requester_id !== actor))) throw Error("invalid review response");
+                || (expectedId !== null && (result.id !== expectedId || result.reviewer_id !== actor))
+                || (expectedId === null && (result.target_id !== body.target_id || result.requester_id !== actor || result.purpose !== body.purpose))) throw Error("invalid review response");
             form.reset();
             accepted = true;
         } catch { if (current(epoch, controller)) failure(); }
