@@ -1,4 +1,5 @@
 const fs = require("node:fs");
+const { createHash } = require("node:crypto");
 const { verifyEvidenceFiles } = require("./pilot-evidence-files.cjs");
 
 const GATES = Object.freeze([
@@ -133,7 +134,47 @@ function parseManifest(text) {
   return manifest;
 }
 
-function readManifest(path) {
+// The operator supplies an independently retained approval inventory, not
+// a model list derived from the manifest. Byte binding is not signature proof.
+function compareApprovedScope(manifest, scope, byteDigest) {
+  const issues = new Set();
+  const add = (code) => issues.add(code);
+  if (byteDigest !== manifest.approval_scope_sha256) add("approval_scope_bytes_mismatch");
+  if (!exactKeys(scope, ["schema_version", "release_sha", "csms_version", "scope", "models"]) ||
+      scope.schema_version !== 1 || scope.release_sha !== manifest.release_sha ||
+      scope.csms_version !== manifest.csms_version || scope.scope !== manifest.scope) {
+    add("approval_scope_identity");
+  }
+  const approved = new Map();
+  const tuples = new Set();
+  if (!Array.isArray(scope?.models) || scope.models.length < 2 || scope.models.length > 100) {
+    add("approval_scope_model_coverage");
+  } else {
+    for (const entry of scope.models) {
+      if (!exactKeys(entry, ["scope_id", "protocol", "model_firmware_topology_sha256"]) ||
+          !id(entry.scope_id) || !["1.6", "2.0.1"].includes(entry.protocol) ||
+          !digest(entry.model_firmware_topology_sha256)) {
+        add("approval_scope_model_shape"); continue;
+      }
+      const tuple = entry.protocol + ":" + entry.model_firmware_topology_sha256;
+      if (approved.has(entry.scope_id) || tuples.has(tuple)) add("approval_scope_duplicate_model");
+      approved.set(entry.scope_id, tuple);
+      tuples.add(tuple);
+    }
+  }
+  for (const entry of manifest.models) {
+    if (!approved.has(entry.scope_id)) add("manifest_model_not_in_scope");
+    else if (approved.get(entry.scope_id) !== entry.protocol + ":" + entry.model_firmware_topology_sha256)
+      add("manifest_model_identity_mismatch");
+    approved.delete(entry.scope_id);
+  }
+  if (approved.size) add("approved_model_missing");
+  return { approval_scope_comparison_checked: true,
+    approval_scope_matches_supplied_inventory: issues.size === 0,
+    approval_scope_issue_codes: [...issues].sort() };
+}
+
+function readBoundedJson(path) {
   // Read at most one extra byte rather than loading an unbounded file.
   const fd = fs.openSync(path, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK);
   try {
@@ -146,7 +187,9 @@ function readManifest(path) {
       length += count;
     }
     if (length > MAX_BYTES) throw Error("oversized manifest");
-    return parseManifest(new TextDecoder("utf-8", { fatal: true }).decode(buffer.subarray(0, length)));
+    const bytes = buffer.subarray(0, length);
+    return { value: parseManifest(new TextDecoder("utf-8", { fatal: true }).decode(bytes)),
+      sha256: createHash("sha256").update(bytes).digest("hex") };
   } finally {
     fs.closeSync(fd);
   }
@@ -155,13 +198,34 @@ function readManifest(path) {
 if (require.main === module) {
   let result;
   try {
-    const verifyFiles = process.argv.length === 5 && process.argv[3] === "--evidence-dir";
-    if (process.argv.length !== 3 && !verifyFiles) throw Error("invalid arguments");
-    const manifest = readManifest(process.argv[2]);
+    const options = new Map();
+    if (process.argv.length < 3 || (process.argv.length - 3) % 2) throw Error("invalid arguments");
+    for (let i = 3; i < process.argv.length; i += 2) {
+      const option = process.argv[i];
+      if (!["--evidence-dir", "--approved-scope"].includes(option) || options.has(option))
+        throw Error("invalid arguments");
+      options.set(option, process.argv[i + 1]);
+    }
+    const manifest = readBoundedJson(process.argv[2]).value;
     result = audit(manifest);
-    if (verifyFiles) {
+    if (options.has("--approved-scope")) {
+      let comparison = { approval_scope_comparison_checked: false,
+        approval_scope_matches_supplied_inventory: false,
+        approval_scope_issue_codes: ["manifest_blocked"] };
+      if (result.structurally_complete) {
+        try {
+          const scope = readBoundedJson(options.get("--approved-scope"));
+          comparison = compareApprovedScope(manifest, scope.value, scope.sha256);
+        } catch {
+          comparison.approval_scope_issue_codes = ["approval_scope_unreadable_or_invalid"];
+        }
+      }
+      Object.assign(result, comparison);
+      if (!comparison.approval_scope_matches_supplied_inventory) result.status = "blocked";
+    }
+    if (options.has("--evidence-dir")) {
       const fileResult = result.structurally_complete
-        ? verifyEvidenceFiles(manifest, process.argv[4])
+        ? verifyEvidenceFiles(manifest, options.get("--evidence-dir"))
         : { evidence_file_integrity_checked: false, evidence_file_integrity_verified: false,
             evidence_file_count: 0, evidence_file_issue_codes: ["manifest_blocked"] };
       Object.assign(result, fileResult);
@@ -175,4 +239,4 @@ if (require.main === module) {
   process.exitCode = result.status === "blocked" ? 2 : 0;
 }
 
-module.exports = { audit, parseManifest, GATES, SIGNOFFS, PREFLIGHT, APPROVALS };
+module.exports = { audit, parseManifest, compareApprovedScope, GATES, SIGNOFFS, PREFLIGHT, APPROVALS };

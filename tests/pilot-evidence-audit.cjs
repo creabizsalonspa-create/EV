@@ -173,3 +173,52 @@ test("optional private evidence directory verifies bytes only, never authenticit
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("independent approval inventory comparison binds bytes and exact model set to the release", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pilot-scope-"));
+  const file = path.join(dir, "PRIVATE_MANIFEST");
+  const scopeFile = path.join(dir, "PRIVATE_SCOPE");
+  const script = path.resolve(__dirname, "../scripts/pilot-evidence-audit.cjs");
+  const { createHash } = require("node:crypto");
+  const manifest = fixture();
+  const scope = { schema_version: 1, release_sha: manifest.release_sha,
+    csms_version: manifest.csms_version, scope: manifest.scope,
+    models: manifest.models.map(({scope_id, protocol, model_firmware_topology_sha256}) =>
+      ({scope_id, protocol, model_firmware_topology_sha256})) };
+  const run = (value, expected, bind = true, raw = JSON.stringify(value)) => {
+    if (bind) manifest.approval_scope_sha256 = createHash("sha256").update(raw).digest("hex");
+    fs.writeFileSync(scopeFile, raw);
+    fs.writeFileSync(file, JSON.stringify(manifest));
+    const reply = spawnSync(process.execPath, [script, file, "--approved-scope", scopeFile], {encoding: "utf8"});
+    assert.equal(reply.status, expected);
+    assert.equal(reply.stderr, "");
+    assert(!reply.stdout.includes("PRIVATE_"));
+    assert(!reply.stdout.includes("synthetic_"));
+    const result = JSON.parse(reply.stdout);
+    safety(result);
+    return result;
+  };
+  try {
+    const good = run(scope, 0);
+    assert.equal(good.approval_scope_matches_supplied_inventory, true);
+    assert.equal(good.approval_scope_comparison_checked, true);
+    assert.deepEqual(good.approval_scope_issue_codes, []);
+    assert.equal(run({...scope, models: [...scope.models].reverse()}, 0).approval_scope_matches_supplied_inventory, true);
+    assert(run(scope, 2, false).approval_scope_issue_codes.includes("approval_scope_bytes_mismatch"));
+    assert(run({...scope, release_sha: "c".repeat(40)}, 2).approval_scope_issue_codes.includes("approval_scope_identity"));
+    assert(run({...scope, models: [...scope.models, {scope_id: "extra", protocol: "1.6",
+      model_firmware_topology_sha256: "e".repeat(64)}]}, 2).approval_scope_issue_codes.includes("approved_model_missing"));
+    assert(run({...scope, models: [scope.models[0], {...scope.models[1], scope_id: "replacement"}]}, 2)
+      .approval_scope_issue_codes.includes("manifest_model_not_in_scope"));
+    assert(run({...scope, models: [scope.models[0], {...scope.models[1], protocol: "1.6"}]}, 2)
+      .approval_scope_issue_codes.includes("manifest_model_identity_mismatch"));
+    assert(run({...scope, models: [...scope.models, scope.models[0]]}, 2)
+      .approval_scope_issue_codes.includes("approval_scope_duplicate_model"));
+    assert(run(scope, 2, true, JSON.stringify(scope).replace('"schema_version":1','"schema_version":2,"schema_version":1'))
+      .approval_scope_issue_codes.includes("approval_scope_unreadable_or_invalid"));
+    manifest.preflight.pinned_csms.state = "FAIL";
+    assert.deepEqual(run(scope, 2).approval_scope_issue_codes, ["manifest_blocked"]);
+  } finally {
+    fs.rmSync(dir, {recursive: true, force: true});
+  }
+});
