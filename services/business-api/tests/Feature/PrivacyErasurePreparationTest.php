@@ -57,7 +57,10 @@ class PrivacyErasurePreparationTest extends TestCase
         $this->postJson($url, $confirmation)->assertStatus(409);
         $this->actingAs($first)->postJson($url, $proposal)->assertStatus(409);
         $this->assertDatabaseCount('privacy_erasure_preparations', 1);
-        $this->actingAs($owner->fresh())->postJson('/api/account/privacy-requests/'.$case.'/withdraw')->assertOk();
+        // A fresh model alone does not refresh the revoked browser session.
+        $this->actingAs($owner->fresh(), 'web')->postJson('/api/account/privacy-requests/'.$case.'/withdraw')->assertUnauthorized();
+        $this->actingAs($owner->fresh(), 'web')->withSession(['account_auth_epoch' => $owner->fresh()->auth_epoch])
+            ->postJson('/api/account/privacy-requests/'.$case.'/withdraw')->assertOk();
         $this->actingAs($second)->getJson($url)->assertStatus(409);
         $this->assertDatabaseCount('privacy_erasure_preparation_approvals', 1);
     }
