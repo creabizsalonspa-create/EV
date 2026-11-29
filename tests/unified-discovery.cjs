@@ -544,6 +544,14 @@ const federatedReply = () => ({
   }],
  }},
 });
+test('published and federated country controls have distinct form scope',()=>{
+ const f=federationFixture('en',async()=>federatedReply());
+ assert.equal(f.form.id,'unified-published-search');
+ const country=f.form.children.flatMap(n=>n.children).find(n=>n.name==='country');
+ assert(country);assert(f.fields.country);assert(country!==f.fields.country);
+ country.value='AE';f.fields.country.value='CA';
+ assert.equal(country.value,'AE');assert.equal(f.fields.country.value,'CA');
+});
 const fillFederation=f=>{
  f.fields.latitude.value='٢٥٫٢';f.fields.longitude.value='55.3';f.fields.radius_km.value='10';f.fields.country.value='AE';
 };
