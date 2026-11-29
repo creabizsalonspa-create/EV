@@ -40,7 +40,7 @@ class ReviewApi extends FixtureApi {
   ReviewApi({super.role = 'admin'});
   final events = StreamController<int>.broadcast(sync: true);
   bool current = true;
-  int total = 1;
+  int total = 1, adminId = 1;
   Completer<dynamic>? pending;
   @override
   Stream<int> get sessionEvents => events.stream;
@@ -63,7 +63,7 @@ class ReviewApi extends FixtureApi {
     expect(method, 'GET');
     expect(body, isNull);
     calls.add(path);
-    if (path == 'me') return {'id': 1, 'role': role};
+    if (path == 'me') return {'id': adminId, 'role': role};
     expect(path, 'finance/approval-queue');
     queries.add(Map.of(query));
     return pending == null ? page(number: int.parse(query['page']!), total: total) : pending!.future;
@@ -87,6 +87,38 @@ Future<void> open(WidgetTester t, ReviewApi api, {bool ar = false}) async {
 
 void main() {
   const query = {'page': '1', 'per_page': '20', 'kind': 'all'};
+  test('review timestamps reject normalized dates and invalid offsets', () {
+    for (final good in ['2026-11-29 00:00:00', '2026-11-29 04:00:00.123456+04', '2026-11-29T00:00:00Z']) {
+      expect(validFinanceReviewClock(good), true);
+    }
+    for (final bad in [null, 'now', '2026-02-30 00:00:00', '2026-11-29T24:00:00Z',
+      '2026-11-29T00:00:00+14:01', '2026-11-29T00:00:00Z\n']) {
+      expect(validFinanceReviewClock(bad), false);
+    }
+  });
+  test('explicit scope protects empty filtered pages and partial positive totals', () {
+    final scoped = {...query, 'vendor_id': '9', 'currency': 'KWD'};
+    final empty = page(total: 0)..['scope'] = {'kind': 'all', 'currency': 'KWD', 'vendor_id': 9};
+    expect(FinanceReviewPage.parse(empty, scoped).total, 0);
+    empty['scope']['vendor_id'] = 10;
+    expect(() => FinanceReviewPage.parse(empty, scoped), throwsFormatException);
+    final partial = page(number: 2, total: 21);
+    partial['data'][0] = {...row(21), 'kind': 'settlement', 'amount_minor': 1250, 'status': 'pending'};
+    partial['summary']['groups'][0] = {...partial['summary']['groups'][0],
+      'kind': 'settlement', 'signed_amount_minor': 1249};
+    expect(() => FinanceReviewPage.parse(partial, {...query, 'page': '2'}), throwsFormatException);
+  });
+  testWidgets('changed Admin identity retires private queue before another read', (t) async {
+    final api = ReviewApi();
+    addTearDown(api.close);
+    await open(t, api);
+    api.adminId = 2;
+    await t.tap(find.byKey(const Key('finance-review-refresh')));
+    await t.pumpAndSettle();
+    expect(api.calls, ['me', 'finance/approval-queue', 'me']);
+    expect(find.byKey(const Key('finance-review-refresh')), findsNothing);
+    expect(find.text('KWD -1.250'), findsNothing);
+  });
   test('exact private review parses negative three-decimal source without mutable maps', () {
     final raw = page();
     final accepted = FinanceReviewPage.parse(raw, query);

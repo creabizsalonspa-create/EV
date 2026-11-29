@@ -17,6 +17,20 @@ int _exact(dynamic value, {bool positive = false, bool signed = false}) {
   return value;
 }
 
+// Same database timestamp grammar as the pending Admin source-clock change.
+// DateTime.tryParse alone normalizes impossible dates, rather than rejecting them.
+bool validFinanceReviewClock(dynamic value) {
+  if (value is! String) return false;
+  final match = RegExp(r'^([0-9]{4})-([0-9]{2})-([0-9]{2})[ T]([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.[0-9]{1,6})?(?:Z|[+-]([0-9]{2})(?::?([0-9]{2}))?)?$').firstMatch(value);
+  if (match == null || match.end != value.length) return false;
+  final y = int.parse(match[1]!), m = int.parse(match[2]!), d = int.parse(match[3]!);
+  final date = DateTime.utc(y, m, d);
+  final offsetHour = int.parse(match[7] ?? '0'), offsetMinute = int.parse(match[8] ?? '0');
+  return y > 0 && date.year == y && date.month == m && date.day == d &&
+      int.parse(match[4]!) <= 23 && int.parse(match[5]!) <= 59 && int.parse(match[6]!) <= 59 &&
+      offsetHour <= 14 && offsetMinute <= 59 && (offsetHour != 14 || offsetMinute == 0);
+}
+
 class FinanceReviewRow {
   final String kind, currency, status, createdAt;
   final int id, vendor, amount;
@@ -30,8 +44,7 @@ class FinanceReviewRow {
         raw['currency'] is! String ||
         !RegExp(r'^[A-Z]{3}$').hasMatch(raw['currency']) ||
         raw['status'] != (raw['kind'] == 'adjustment' ? 'awaiting_approval' : 'pending') ||
-        raw['created_at'] is! String ||
-        DateTime.tryParse(raw['created_at']) == null ||
+        !validFinanceReviewClock(raw['created_at']) ||
         raw.keys.any((key) => !const [
           'kind', 'record_id', 'vendor_id', 'invoice_id', 'currency',
           'minor_units', 'amount_minor', 'status', 'created_at',
@@ -100,6 +113,17 @@ class FinanceReviewPage {
         raw['evidence'] != 'SIMULATED_FINANCIAL_APPROVAL_REVIEW' ||
         raw['data'] is! List) {
       throw const FormatException('Untrusted review authority.');
+    }
+    // During backend rollout, old envelopes have no scope key. Once the
+    // explicit scope is supplied, even an empty page must match all filters.
+    if (raw.containsKey('scope')) {
+      final scope = raw['scope'];
+      final vendor = query['vendor_id'] == null ? null : int.tryParse(query['vendor_id']!);
+      if (scope is! Map || !['kind', 'currency', 'vendor_id'].every(scope.containsKey) ||
+          scope['kind'] != query['kind'] || scope['currency'] != query['currency'] ||
+          scope['vendor_id'] != vendor || (vendor != null && scope['vendor_id'] is! int)) {
+        throw const FormatException('Private review scope changed.');
+      }
     }
     final page = _exact(raw['current_page'], positive: true);
     final last = _exact(raw['last_page'], positive: true);
@@ -171,13 +195,15 @@ class FinanceReviewPage {
       // If a group's entire population is present, its signed sum must
       // reconcile exactly. BigInt avoids rounding or intermediate overflow.
       for (final group in groups) {
-        if (pageCounts[group.key] == group.count) {
-          final sum = rows.where((row) =>
-              '${row.kind}:${row.currency}:${row.precision}' == group.key)
-              .fold<BigInt>(BigInt.zero, (value, row) => value + BigInt.from(row.amount));
-          if (sum != BigInt.from(group.amount)) {
-            throw const FormatException('Pending review amount changed.');
-          }
+        final sum = rows.where((row) =>
+            '${row.kind}:${row.currency}:${row.precision}' == group.key)
+            .fold<BigInt>(BigInt.zero, (value, row) => value + BigInt.from(row.amount));
+        final totalAmount = BigInt.from(group.amount);
+        final missing = BigInt.from(group.count - (pageCounts[group.key] ?? 0));
+        final possible = missing * BigInt.from(_maxExact);
+        final lower = group.kind == 'adjustment' ? sum - possible : sum;
+        if (totalAmount < lower || totalAmount > sum + possible) {
+          throw const FormatException('Pending review amount changed.');
         }
       }
     }
@@ -203,6 +229,7 @@ class _FinanceApprovalQueueState extends State<FinanceApprovalQueueView>
   Map<String, String>? applied;
   bool busy = false, foreground = true, revoked = false, failed = false;
   int generation = 0;
+  int? boundAdmin;
   late final bool Function() authorized;
   StreamSubscription<int>? session;
   String t(String en, String ar) => financeReviewText(context, en, ar);
@@ -300,7 +327,14 @@ class _FinanceApprovalQueueState extends State<FinanceApprovalQueueView>
       if (me is! Map || me['role'] != 'admin') {
         throw const ApiException(403, 'Role required.');
       }
-      _exact(me['id'], positive: true);
+      final admin = _exact(me['id'], positive: true);
+      if (boundAdmin != null && boundAdmin != admin) {
+        setState(() {
+          revoked = true; clear(); currency.clear(); vendor.clear(); kind = 'all';
+        });
+        return;
+      }
+      boundAdmin = admin;
       final raw = await api.request('finance/approval-queue', query: query);
       if (!active()) return;
       final result = FinanceReviewPage.parse(raw, query);
