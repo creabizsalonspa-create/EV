@@ -32,7 +32,7 @@ function fixture(api) {
     const sandbox = {
         document: {createElement: tag => new Element(tag)},
         batteryNode: (tag, en) => new Element(tag, en), api,
-        client: {sessionEpoch: 1}, user: {role: 'admin'},
+        client: {sessionEpoch: 1}, user: {role: 'admin'}, URLSearchParams,
     };
     const panel = vm.runInNewContext(helper + '\nregionalRolloutReview({country: "AE", configuration_revision: 1}, 1)', sandbox);
     return {panel, sandbox};
@@ -73,4 +73,45 @@ test('stale account results cannot render private rollout evidence', async () =>
     finish(report());
     await pending;
     assert.equal(find(panel, 'form').length, 0);
+});
+
+function history(changes = {}) {
+    return {country: 'AE', configuration_revision: 1, current_configuration_revision: 1,
+        domain: 'legal', before_id: null, entries: [
+            {review_id: 7, decision: 'reviewed', evidence_reference: 'LEGAL-AE-007', recorded_at: '2026-11-29T00:00:00Z'},
+        ], next_before_id: null, external_evidence_verified: false, rollout_authorized: false, ...changes};
+}
+
+test('private review history is scoped to the exact country, revision and domain', async () => {
+    const calls = [];
+    const {panel} = fixture(async (url) => {
+        calls.push(url);
+        return url.includes('/history?') ? history() : report();
+    });
+    await find(panel, 'button')[0].onclick();
+    await find(panel, 'button').find(button => button.textContent === 'Review history').onclick();
+    assert.match(calls[1], /rollout\/history\?configuration_revision=1&domain=legal$/);
+    assert.match(find(panel, 'li')[0].textContent, /LEGAL-AE-007/);
+});
+
+test('stale configuration and cross-domain history are not displayed', async () => {
+    for (const changes of [{current_configuration_revision: 2}, {domain: 'payments'}]) {
+        const {panel} = fixture(async url => url.includes('/history?') ? history(changes) : report());
+        await find(panel, 'button')[0].onclick();
+        await find(panel, 'button').find(button => button.textContent === 'Review history').onclick();
+        assert.equal(find(panel, 'li').length, 0);
+        assert.ok(find(panel, 'p').some(p => /History unavailable/.test(p.textContent)));
+    }
+});
+
+test('refresh invalidates in-flight private history even within the same account', async () => {
+    let finish;
+    const {panel} = fixture(url => url.includes('/history?')
+        ? new Promise(resolve => { finish = resolve; }) : Promise.resolve(report()));
+    await find(panel, 'button')[0].onclick();
+    const pending = find(panel, 'button').find(button => button.textContent === 'Review history').onclick();
+    await find(panel, 'button')[0].onclick();
+    finish(history());
+    await pending;
+    assert.equal(find(panel, 'li').length, 0);
 });
