@@ -81,7 +81,7 @@ test("reward decision history clears old events before failed private refresh",a
  const h=harness();await h.find("Open loyalty & rewards").onclick();
  h.setNext((path)=>path.endsWith("/redemptions?page=1")
   ?Promise.resolve({data:[{id:31,user_id:7,reward_id:2,points_cost:10,status:"pending"}],current_page:1,last_page:1,per_page:25,total:1,scope:{status:null,user_id:null,reward_id:null}})
-  :Promise.resolve({redemption:{id:31,user_id:7,reward_id:2},reward:{id:2,name:"Private reward",name_ar:"مكافأة"},events:[{action:"requested",reason:"First review",created_at:"2026-11-16T00:00:00Z"}]}));
+  :Promise.resolve({redemption:{id:31,user_id:7,reward_id:2,points_cost:10,status:"pending"},reward:{id:2,name:"Private reward",name_ar:"مكافأة"},events:[{id:1,redemption_id:31,action:"requested",reason:"First review",created_at:"2026-11-16T00:00:00Z"}]}));
  await h.find("Reward requests").onclick();
  await h.find("Inspect reward decision history").onclick();
  assert.match(h.root.textContent,/First review/);
@@ -99,7 +99,7 @@ test("successful reward decision history is read-only and source-scoped",async()
  const h=harness();await h.find("Open loyalty & rewards").onclick();
  h.setNext(path=>path.endsWith("/redemptions?page=1")
   ?Promise.resolve({data:[{id:31,user_id:7,reward_id:2,points_cost:10,status:"pending"}],current_page:1,last_page:1,per_page:25,total:1,scope:{status:null,user_id:null,reward_id:null}})
-  :Promise.resolve({redemption:{id:31,user_id:7,reward_id:2},reward:{id:2,name:"Private reward",name_ar:"مكافأة"},events:[{action:"requested",reason:"Authorized review",created_at:"2026-11-16T00:00:00Z"}]}));
+  :Promise.resolve({redemption:{id:31,user_id:7,reward_id:2,points_cost:10,status:"pending"},reward:{id:2,name:"Private reward",name_ar:"مكافأة"},events:[{id:1,redemption_id:31,action:"requested",reason:"Authorized review",created_at:"2026-11-16T00:00:00Z"}]}));
  await h.find("Reward requests").onclick();
  await h.find("Inspect reward decision history").onclick();
  assert.match(h.root.textContent,/Authorized review/);
@@ -111,9 +111,9 @@ test("wrong-customer reward decision response fails closed without leaking event
  const h=harness();await h.find("Open loyalty & rewards").onclick();
  h.setNext(path=>path.endsWith("/redemptions?page=1")
   ?Promise.resolve({data:[{id:31,user_id:7,reward_id:2,points_cost:10,status:"pending"}],current_page:1,last_page:1,per_page:25,total:1,scope:{status:null,user_id:null,reward_id:null}})
-  :Promise.resolve({redemption:{id:31,user_id:999,reward_id:2},
+  :Promise.resolve({redemption:{id:31,user_id:999,reward_id:2,points_cost:10,status:"pending"},
    reward:{id:2,name:"Private reward",name_ar:"مكافأة"},
-   events:[{action:"requested",reason:"Foreign account event",created_at:"2026-11-16T00:00:00Z"}]}));
+   events:[{id:1,redemption_id:31,action:"requested",reason:"Foreign account event",created_at:"2026-11-16T00:00:00Z"}]}));
  await h.find("Reward requests").onclick();
  await h.find("Inspect reward decision history").onclick();
  assert.match(h.root.textContent,/Reward decisions unavailable/);
@@ -158,4 +158,27 @@ test("private reward review rejects foreign, duplicate and mismatched filtered r
  h.setNext(()=>Promise.resolve(page));
  await h.find("Retry loyalty records").onclick();
  assert(h.find("Inspect reward decision history"));
+});
+
+test("reward history rejects foreign event lineage and contradictory terminal evidence",async()=>{
+ const h=harness();await h.find("Open loyalty & rewards").onclick();
+ const row={id:31,user_id:7,reward_id:2,points_cost:10,status:"pending"};
+ const page={data:[row],current_page:1,last_page:1,per_page:25,total:1,scope:{status:null,user_id:null,reward_id:null}};
+ const event={id:1,redemption_id:31,action:"requested",reason:"Authorized review",created_at:"2026-11-16T00:00:00Z"};
+ const detail={redemption:row,reward:{id:2,name:"Private reward",name_ar:"مكافأة"},events:[event]};
+ h.setNext(()=>Promise.resolve(page));await h.find("Reward requests").onclick();
+ for(const bad of [
+  {...detail,events:[{...event,redemption_id:32,reason:"PRIVATE FOREIGN EVENT"}]},
+  {...detail,events:[event,event]},
+  {...detail,events:[{...event,action:"fulfilled"}]},
+  {...detail,redemption:{...row,status:"fulfilled"}},
+  {...detail,redemption:{...row,user_id:8}},
+  {...detail,events:[{...event,request_key:"PRIVATE"}]},
+ ]) {
+  h.setNext(()=>Promise.resolve(bad));await h.find("Inspect reward decision history").onclick();
+  assert.match(h.root.textContent,/Reward decisions unavailable/);
+  assert.doesNotMatch(h.root.textContent,/PRIVATE FOREIGN EVENT|Authorized review/);
+ }
+ h.setNext(()=>Promise.resolve(detail));await h.find("Inspect reward decision history").onclick();
+ assert.match(h.root.textContent,/Authorized review/);
 });

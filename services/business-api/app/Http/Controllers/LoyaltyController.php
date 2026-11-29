@@ -529,6 +529,7 @@ class LoyaltyController extends Controller
         $this->admin($r);
         $v = $r->validate(['reason' => 'required|string|min:5|max:255']);
 
-        return response()->json(['redemption' => $this->safe($service->transition($redemption, $r->user(), $action, $v['reason']))]);
+        return response()->json(['redemption' => $this->safe($service->transition($redemption, $r->user(), $action, $v['reason']))])
+            ->header('Cache-Control', 'private, no-store');
     }
 }

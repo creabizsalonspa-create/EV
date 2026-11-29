@@ -60,6 +60,31 @@ function verifyLoyaltyDecision(receipt, previous, action) {
     return row;
 }
 
+function verifyLoyaltyHistory(result, expected) {
+    const row = result?.redemption, reward = result?.reward;
+    const events = result?.events;
+    if (!row || !reward || !Array.isArray(events) || events.length < 1 || events.length > 100 ||
+        ["id", "user_id", "reward_id", "points_cost"].some(key => row[key] !== expected[key]) ||
+        !["pending", "fulfilled", "rejected"].includes(row.status) ||
+        reward.id !== expected.reward_id || typeof reward.name !== "string" || typeof reward.name_ar !== "string" ||
+        [row,reward].some(value => Object.hasOwn(value,"request_key") || Object.hasOwn(value,"fingerprint")))
+        throw Error("Unreadable reward decision history");
+    let previous = 0, state = null;
+    for (const event of events) {
+        if (!event || !Number.isSafeInteger(event.id) || event.id <= previous ||
+            event.redemption_id !== expected.id || typeof event.reason !== "string" || event.reason.length > 255 ||
+            typeof event.created_at !== "string" ||
+            Object.hasOwn(event,"request_key") || Object.hasOwn(event,"fingerprint"))
+            throw Error("Unreadable reward decision event");
+        if (state === null && event.action === "requested") state = "pending";
+        else if (state === "pending" && ["fulfilled","rejected"].includes(event.action)) state = event.action;
+        else throw Error("Unreadable reward decision sequence");
+        previous = event.id;
+    }
+    if (state !== row.status) throw Error("Reward decision state mismatch");
+    return result;
+}
+
 window.mountLoyalty = ({ container, api, ui, actor }) => {
     const owner = actor()?.id,
         role = actor()?.role,
@@ -803,7 +828,8 @@ window.mountLoyalty = ({ container, api, ui, actor }) => {
         fulfilled: ["Manually marked fulfilled", "سُجل التسليم يدوياً"],
         rejected: ["Reward request rejected", "رُفض طلب المكافأة"],
     };
-    async function redemptionHistory(parent, id) {
+    async function redemptionHistory(parent, expected) {
+        const id = expected.id;
         const epoch = generation;
         // An old decision history is not authoritative once refreshed.
         parent.querySelector("[data-loyalty-history]")?.remove();
@@ -815,14 +841,7 @@ window.mountLoyalty = ({ container, api, ui, actor }) => {
         try {
             result = await request("redemptions/" + id);
             if (!alive() || epoch !== generation || !parent.isConnected) return;
-            if (!result?.reward || !result.redemption ||
-                !Array.isArray(result.events) ||
-                !Number.isSafeInteger(result.redemption.id) ||
-                result.redemption.id !== id ||
-                !Number.isSafeInteger(result.reward.id) ||
-                result.reward.id !== result.redemption.reward_id ||
-                (role !== "admin" && result.redemption.user_id !== owner))
-                throw Error("Unreadable reward decision history");
+            verifyLoyaltyHistory(result, expected);
         } catch {
             if (alive() && epoch === generation && parent.isConnected)
                 status.replaceChildren(t("span",
@@ -932,7 +951,7 @@ window.mountLoyalty = ({ container, api, ui, actor }) => {
                 n,
                 "Inspect reward decision history",
                 "فحص سجل قرارات المكافأة",
-                () => redemptionHistory(n, row.id),
+                () => redemptionHistory(n, row),
             );
             if (role === "admin" && row.status === "pending") {
                 n.append(
