@@ -210,7 +210,10 @@ class StripeSandboxProvider implements PaymentProvider
     /** Read-only authoritative test-provider evidence; never interprets absence as permission to resend. */
     public function recoveryEvidence(object $intent, object $checkout): array
     {
-        $prior = $intent->observation ? json_decode($intent->observation, true, 16, JSON_THROW_ON_ERROR) : [];
+        // Cached observations are hints, not authority. A damaged hint
+        // must not prevent an exact GET or metadata-bound recovery lookup.
+        $prior = is_string($intent->observation) ? json_decode($intent->observation, true, 16) : null;
+        $prior = is_array($prior) ? $prior : [];
         $knownPayment = preg_match('/^pi_[A-Za-z0-9]+$/D', $checkout->provider_reference) === 1;
         $reference = $intent->kind !== 'refund' && $knownPayment ? $checkout->provider_reference : ($prior['id'] ?? $checkout->provider_reference);
         if ($intent->kind === 'refund') {
@@ -221,6 +224,7 @@ class StripeSandboxProvider implements PaymentProvider
                 abort_unless(preg_match('/^pi_[A-Za-z0-9]+$/D', $checkout->provider_reference), 409, 'Missing capture reference for refund recovery.');
                 $list = $this->request('/refunds', ['payment_intent' => $checkout->provider_reference, 'limit' => 100], 'find-refund:'.$intent->id, 'get');
                 abort_unless(is_array($list['data'] ?? null), 502, 'Invalid provider recovery listing.');
+            abort_if(($list['has_more'] ?? false) !== false, 409, 'Provider recovery listing is incomplete; no retry was sent.');
                 $matches = array_values(array_filter($list['data'], fn ($row) => (string) ($row['metadata']['creabiz_recovery'] ?? '') === (string) $intent->id));
                 abort_unless(count($matches) === 1, 409, 'Provider refund identity is not uniquely established; no retry was sent.');
                 $object = $matches[0];
@@ -233,6 +237,7 @@ class StripeSandboxProvider implements PaymentProvider
         } else {
             $list = $this->request('/payment_intents/search', ['query' => "metadata['creabiz_recovery']:'".(int) $intent->id."'", 'limit' => 100], 'find-intent:'.$intent->id, 'get');
             abort_unless(is_array($list['data'] ?? null), 502, 'Invalid provider recovery listing.');
+            abort_if(($list['has_more'] ?? false) !== false, 409, 'Provider recovery listing is incomplete; no retry was sent.');
             $matches = array_values(array_filter($list['data'], fn ($row) => (string) ($row['metadata']['creabiz_recovery'] ?? '') === (string) $intent->id));
             abort_unless(count($matches) === 1, 409, 'Provider payment identity is not uniquely established; no retry was sent.');
             $object = $matches[0];
@@ -245,7 +250,12 @@ class StripeSandboxProvider implements PaymentProvider
             }
         }
         abort_unless(is_string($object['id'] ?? null) && preg_match($intent->kind === 'refund' ? '/^re_[A-Za-z0-9]+$/D' : '/^pi_[A-Za-z0-9]+$/D', $object['id']), 409, 'Invalid provider recovery identity.');
-        abort_unless((int) ($object['amount'] ?? -1) === (int) $intent->amount_minor && strtoupper($object['currency'] ?? '') === $intent->currency, 409, 'Recovery evidence amount or currency mismatch.');
+        abort_unless(is_int($object['amount'] ?? null) && $object['amount'] >= 0
+            && $object['amount'] === (int) $intent->amount_minor
+            && is_string($object['currency'] ?? null)
+            && preg_match('/^[a-z]{3}$/D', $object['currency']) === 1
+            && strtoupper($object['currency']) === $intent->currency,
+            409, 'Recovery evidence amount or currency mismatch.');
 
         return array_intersect_key($object, array_flip(['id', 'livemode', 'status', 'amount', 'amount_received', 'amount_capturable', 'capture_method', 'currency', 'payment_intent', 'metadata', 'customer']));
     }

@@ -117,12 +117,26 @@ class PaymentRecovery
             if ((int) $intent->amount_minor !== ($evidence['amount'] ?? null) || $intent->currency !== ($evidence['currency'] ?? null)) {
                 continue;
             }
-            $observation = $intent->observation ? json_decode($intent->observation, true, 16, JSON_THROW_ON_ERROR) : [];
-            if ($kind === 'refund' && (isset($evidence['recovery_id']) ? (string) $evidence['recovery_id'] !== (string) $intent->id : ($observation['id'] ?? null) !== ($evidence['id'] ?? null))) {
-                continue;
-            }
-            if ($kind === 'refund' && ! is_string($evidence['id'] ?? null)) {
-                continue;
+            if ($kind === 'refund') {
+                $reference = $evidence['id'] ?? null;
+                if (! is_string($reference) || preg_match('/^re_[A-Za-z0-9]+$/D', $reference) !== 1) {
+                    continue;
+                }
+                // Authenticated explicit recovery metadata takes precedence.
+                // A malformed cached observation cannot veto committed evidence.
+                $recoveryId = $evidence['recovery_id'] ?? null;
+                if ($recoveryId !== null) {
+                    if ((! is_int($recoveryId) && ! is_string($recoveryId))
+                        || (string) $recoveryId !== (string) $intent->id) {
+                        continue;
+                    }
+                } else {
+                    $observation = is_string($intent->observation)
+                        ? json_decode($intent->observation, true, 16) : null;
+                    if (! is_array($observation) || ($observation['id'] ?? null) !== $reference) {
+                        continue;
+                    }
+                }
             }
             DB::table('payment_recovery_intents')->where('id', $intent->id)->update(['status' => 'completed', 'lease' => null, 'lease_until' => null, 'observation' => json_encode(array_intersect_key($evidence, array_flip(['id', 'amount', 'currency'])), JSON_THROW_ON_ERROR), 'updated_at' => now()]);
             $this->event($intent->id, 'completed');
@@ -209,7 +223,14 @@ class PaymentRecovery
             return $this->chargingPostingMatches($intent, $checkout, 'finance_refunds', $operation->refund_id, 'refund');
         }
 
-        return true;
+        // A receipt for a non-financial operation must agree with its
+        // committed checkout state; an imported operation alone cannot
+        // release the recovery hold.
+        return match ($intent->kind) {
+            'cancel' => $checkout->status === 'cancelled',
+            'authorize' => in_array($checkout->status, ['authorized', 'action_required', 'failed', 'captured', 'cancelled'], true),
+            default => false,
+        };
     }
 
     private function chargingPostingMatches(object $intent, object $checkout, string $table, mixed $receiptId, string $kind): bool
