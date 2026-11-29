@@ -69,6 +69,37 @@ final class OcpiContractEvidenceLedgerTest extends TestCase
         $this->assertDatabaseCount('charger_commands', 0);
     }
 
+    public function test_contract_audit_payload_and_replay_reject_changed_recorded_evidence(): void
+    {
+        [$owner, $admin, $provider, $path] = $this->fixture();
+        $this->actingAs($admin)->postJson($path, $this->review())->assertCreated();
+        $ledger = DB::table('ocpi_partner_contract_reviews')->where('provider_id', $provider->id);
+        $original = $ledger->first();
+        $this->getJson($path.'/history')->assertOk()->assertJsonPath('history.data.0.recorded_payload_verified', true);
+        foreach ([
+            ['reference_id' => 'SYNTHETIC-REF-REPLACED'],
+            ['evidence_sha256' => str_repeat('b', 64)],
+            ['reason_ciphertext' => Crypt::encryptString('Different but decryptable audit reason.')],
+            ['valid_until' => now('UTC')->addMonths(6)->toDateString()],
+            ['revision' => 2],
+        ] as $change) {
+            $ledger->update($change);
+            $this->getJson($path.'/history')->assertConflict()->assertJsonMissingPath('history');
+            $this->postJson($path, $this->review())->assertConflict();
+            $this->assertSame(1, $ledger->count());
+            $ledger->update(array_intersect_key((array) $original, $change));
+        }
+        $this->getJson($path.'/history')->assertOk()->assertJsonPath('history.data.0.recorded_payload_verified', true);
+        $this->postJson($path, $this->review())->assertOk()->assertJsonPath('idempotent_replay', true);
+        $this->actingAs($owner)->getJson($path.'/history')->assertOk()
+            ->assertJsonMissingPath('history.data.0.recorded_payload_verified')
+            ->assertJsonMissingPath('history.data.0.reason');
+        $this->assertFalse($provider->fresh()->authorized);
+        $this->assertDatabaseCount('ocpi_partner_contract_reviews', 1);
+        $this->assertDatabaseCount('finance_payments', 0);
+        Http::assertNothingSent();
+    }
+
     public function test_connection_reassignment_hides_former_review_history_and_rejects_old_key(): void
     {
         [$owner, $admin, $provider, $path] = $this->fixture();

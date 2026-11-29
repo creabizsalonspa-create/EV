@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\OcpiProvider;
 use App\Models\User;
 use App\Services\Ocpi\ContractAuthorizationGate;
+use App\Services\Ocpi\ContractReviewPayload;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
@@ -105,7 +106,7 @@ final class OcpiContractReviewController extends Controller
                 ->where('owner_id', $owner->id)->where('connection_key', $current->connection_key)
                 ->orderByDesc('revision')->paginate(25, [
                     'revision', 'decision', 'reference_id', 'evidence_sha256',
-                    'valid_until', 'reason_ciphertext', 'created_at',
+                    'valid_until', 'reason_ciphertext', 'payload_hash', 'created_at',
                 ]);
             $rows->through(function (object $row) use ($actor) {
                 $result = [
@@ -116,9 +117,12 @@ final class OcpiContractReviewController extends Controller
                 ];
                 if ($actor->role === 'admin') {
                     try {
-                        $result['reason'] = Crypt::decryptString($row->reason_ciphertext);
+                        $reason = Crypt::decryptString($row->reason_ciphertext);
+                        abort_unless(ContractReviewPayload::matches($row, $reason), 409);
+                        $result['reason'] = $reason;
+                        $result['recorded_payload_verified'] = true;
                     } catch (\Throwable) {
-                        abort(409, 'Contract review audit note requires recovery.');
+                        abort(409, 'Contract review audit evidence requires recovery.');
                     }
                     $result['reference_id'] = $row->reference_id;
                     $result['evidence_sha256'] = $row->evidence_sha256;
@@ -163,10 +167,10 @@ final class OcpiContractReviewController extends Controller
                 'idempotency_key' => ['required', 'string', 'regex:/^[A-Za-z0-9_-]{16,100}$/D'],
                 'reason' => 'required|string|min:15|max:1000',
             ]);
-            $hash = hash('sha256', json_encode([
+            $hash = ContractReviewPayload::digest(
                 $v['decision'], $v['reference_id'] ?? null, $v['evidence_sha256'] ?? null,
-                $v['valid_until'] ?? null, (int) $v['expected_revision'], $v['reason'],
-            ], JSON_THROW_ON_ERROR));
+                $v['valid_until'] ?? null, (int) $v['expected_revision'], $v['reason']
+            );
             $prior = DB::table(self::TABLE)->where('provider_id', $current->id)
                 ->where('idempotency_key', $v['idempotency_key'])->first();
             $last = self::last($current);
@@ -176,6 +180,13 @@ final class OcpiContractReviewController extends Controller
                     && (int) $prior->reviewer_id === (int) $actor->id
                     && hash_equals($prior->payload_hash, $hash), 409,
                     'Contract review idempotency identity is already bound.');
+
+                try {
+                    $reason = Crypt::decryptString($prior->reason_ciphertext);
+                    abort_unless(ContractReviewPayload::matches($prior, $reason), 409);
+                } catch (\Throwable) {
+                    abort(409, 'Contract review audit evidence requires recovery.');
+                }
 
                 return [self::status($last, $owner, $current) + ['idempotent_replay' => true], false];
             }
