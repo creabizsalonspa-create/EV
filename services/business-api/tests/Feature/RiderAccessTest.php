@@ -358,6 +358,84 @@ class RiderAccessTest extends TestCase
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 
+    public static function localCredentialDriftCases(): array
+    {
+        $cases = [];
+        foreach (['publish', 'retire'] as $operation) {
+            foreach (['lookup', 'readback'] as $phase) {
+                foreach (['token_ciphertext', 'source_registration_nonce', 'token_type', 'token_digest'] as $field) {
+                    $cases[] = [$operation, $phase, $field];
+                }
+            }
+        }
+
+        return $cases;
+    }
+
+    #[DataProvider('localCredentialDriftCases')]
+    public function test_rider_source_receipt_requires_unchanged_local_credential(string $operation, string $phase, string $field): void
+    {
+        [$owner, $customer, $company, $id] = $this->approvedSourceFixture();
+        if ($operation === 'retire') {
+            $this->actingAs($customer)->deleteJson('/api/rider-access/tokens/'.$id)->assertOk();
+        }
+        $token = RiderAccessToken::findOrFail($id);
+        $row = [
+            'id' => 71, 'idToken' => $this->payload()['value'], 'idTokenType' => $token->token_type,
+            'status' => $operation === 'retire' ? 'Accepted' : 'Blocked',
+            'additionalInfo' => [['additionalIdToken' => $token->source_registration_nonce, 'type' => 'CREABIZ_RIDER']],
+        ];
+        $writes = 0;
+        $reads = 0;
+        Http::preventStrayRequests();
+        Http::fake(function ($request) use ($id, $phase, $field, &$row, &$writes, &$reads) {
+            if (str_contains($request->url(), '/capabilities')) {
+                parse_str(parse_url($request->url(), PHP_URL_QUERY), $query);
+
+                return Http::response(['ready' => true, 'adapter_version' => 'creabiz-rider-v1', 'tenant_id' => 1,
+                    'offline_fallback' => false, 'cache_seconds' => 0,
+                    'proof' => hash_hmac('sha256', "creabiz-rider-v1\n".$query['nonce'], str_repeat('s', 64))]);
+            }
+            $this->assertSame('https://source.example.test/v1/graphql', $request->url());
+            if (str_contains($request['query'], 'update_Authorizations')) {
+                $writes++;
+                $row = array_replace($row, $request['variables']['set']);
+
+                return Http::response(['data' => ['update_Authorizations' => ['affected_rows' => 1]]]);
+            }
+            $this->assertStringNotContainsString('mutation', $request['query']);
+            if (++$reads === ($phase === 'lookup' ? 1 : 2)) {
+                $replacement = match ($field) {
+                    'token_ciphertext' => Crypt::encryptString('OTHER3456'),
+                    'source_registration_nonce' => '12345678-1234-4234-8234-123456789abc',
+                    'token_type' => 'ISO15693',
+                    'token_digest' => hash('sha256', 'OTHER3456'),
+                };
+                DB::table('rider_access_tokens')->where('id', $id)->update([$field => $replacement]);
+            }
+
+            return Http::response(['data' => ['Authorizations' => [$row]]]);
+        });
+        try {
+            app(RiderSourceProvisioner::class)->$operation($owner, $company, $id);
+            $this->fail('Changed local credential received source acceptance.');
+        } catch (HttpException $error) {
+            $this->assertSame(409, $error->getStatusCode());
+        }
+        $this->assertSame($phase === 'lookup' ? 0 : 1, $writes);
+        $this->assertSame($phase === 'lookup' ? 1 : 2, $reads);
+        $this->assertDatabaseHas('rider_access_tokens', [
+            'id' => $id, 'provisioning_state' => 'requires_inspection',
+            'source_authorization_id' => null, 'provisioned_at' => null,
+        ]);
+        $this->assertDatabaseHas('rider_authorization_events', [
+            'token_id' => $id, 'actor_id' => $owner->id,
+            'action' => $operation === 'publish' ? 'source.publication_requires_inspection' : 'source.retirement_requires_inspection',
+        ]);
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
     public static function historicalSourceIdentityCases(): array
     {
         return [
