@@ -52,3 +52,27 @@ test('pagination retains applied filters and invalid authority is rejected',asyn
  const q=nodes(f.root,'input').find(x=>x.name==='q');q.value='original';submit(f);await flush();q.value='unsubmitted';click(f,'Next page');await flush();
  assert.match(reads[1],/q=original/);assert.match(reads[1],/page=2/);assert.equal(nodes(f.root,'article').length,0);assert(f.root.textContent.includes('could not load'));
 });
+
+test('partner map is separate, drops owned filters, and rejects forged source authority',async()=>{
+ const f=fixture(),reads=[];
+ const partner={id:1,provider_id:7,provider_label:'Synthetic provider',name:'Partner report',country:'ARE',
+   latitude:25,longitude:55,source_updated_at:'2026-11-28T00:00:00Z',received_at:null,
+   evidence:'PARTNER_REPORTED_UNVERIFIED',availability:'unknown',physical_availability_verified:false,
+   remote_control:false,reservable:false,billing_eligible:false};
+ let forged=false;
+ f.setActor({id:1,role:'admin'},async path=>{reads.push(path);return path.includes('source_scope=partner')
+   ? {...reply([{...partner,billing_eligible:forged}]),scope:'authorized_published_partner_reports'}
+   : reply();});
+ submit(f);await flush();assert.equal(nodes(f.root,'article')[0].dataset.stationId,'1');
+ nodes(f.root,'input').find(x=>x.name==='company_id').value='17';
+ const scope=nodes(f.root,'select').find(x=>x.name==='source_scope');scope.value='partner';scope.onchange();
+ assert.equal(nodes(f.root,'article').length,0);
+ const country=nodes(f.root,'input').find(x=>x.name==='country');country.value='ARE';
+ submit(f);await flush();assert.match(reads.at(-1),/source_scope=partner/);assert.match(reads.at(-1),/country=ARE/);
+ assert(!reads.at(-1).includes('company_id'));assert.equal(nodes(f.root,'article')[0].dataset.partnerRecordId,'1');
+ assert.equal(nodes(f.root,'article')[0].dataset.stationId,undefined);
+ assert(f.root.textContent.includes('no charging, booking or billing authority'));
+ forged=true;submit(f);await flush();assert.equal(nodes(f.root,'article').length,0);
+ scope.value='platform';scope.onchange();submit(f);await flush();
+ assert.equal(nodes(f.root,'article')[0].dataset.stationId,'1');
+});
