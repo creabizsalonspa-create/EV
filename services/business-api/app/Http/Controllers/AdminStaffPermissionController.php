@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Models\VendorOps\VendorCompany;
 use App\Models\VendorOps\VendorCompanyStaff;
 use App\Security\AdminTransactionAuthority;
+use App\Services\VendorOps\VendorAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -22,6 +23,31 @@ class AdminStaffPermissionController extends Controller
         return $actor;
     }
 
+    /** Advisory review of this delegated grant only; not a live access decision. */
+    private function delegationReview(VendorCompanyStaff $staff, ?VendorCompany $company, ?User $user, array $permissions, bool $integrity): string
+    {
+        if ($staff->admin_revoked_at !== null) {
+            return 'held';
+        }
+        if ($staff->status !== 'active') {
+            return 'inactive_membership';
+        }
+        if (! $company || ! $user || ! $integrity) {
+            return 'not_evaluable';
+        }
+        if ($user->account_status !== 'active') {
+            return 'inactive_account';
+        }
+        if (! $user->hasVerifiedEmail()) {
+            return 'email_unverified';
+        }
+        if ($permissions === [] || array_intersect($permissions, VendorAccess::PERMISSIONS) === []) {
+            return 'no_recognized_scopes';
+        }
+
+        return 'stored_scopes_present';
+    }
+
     /**
      * A bounded read-only view of the *existing* company staff grants.
      * The underlying VendorAccess permission checks remain authoritative.
@@ -33,7 +59,8 @@ class AdminStaffPermissionController extends Controller
                 $this->activeAdmin($request)
             );
             $input = $request->validate([
-                'company_id' => 'sometimes|integer|min:1',
+                'company_id' => 'sometimes|integer|min:1|max:9007199254740991',
+                'user_id' => 'sometimes|integer|min:1|max:9007199254740991',
                 'status' => 'sometimes|in:active,invited,revoked',
                 'hold' => 'sometimes|in:held,unheld',
                 'page' => 'sometimes|integer|min:1|max:100000',
@@ -46,6 +73,9 @@ class AdminStaffPermissionController extends Controller
             if (isset($input['company_id'])) {
                 $query->where('company_id', $input['company_id']);
             }
+            if (isset($input['user_id'])) {
+                $query->where('user_id', $input['user_id']);
+            }
             if (isset($input['status'])) {
                 $query->where('status', $input['status']);
             }
@@ -55,7 +85,7 @@ class AdminStaffPermissionController extends Controller
                 $query->whereNull('admin_revoked_at');
             }
 
-            $page = $query->orderByDesc('id')->paginate(25);
+            $page = $query->orderByDesc('id')->paginate(25)->appends($input);
             $rows = $page->getCollection();
             $companies = VendorCompany::query()
                 ->whereIn('id', $rows->pluck('company_id'))
@@ -63,19 +93,29 @@ class AdminStaffPermissionController extends Controller
                 ->keyBy('id');
             $users = User::query()
                 ->whereIn('id', $rows->pluck('user_id'))
-                ->get(['id', 'name', 'email', 'account_status'])
+                ->get(['id', 'name', 'email', 'account_status', 'email_verified_at'])
                 ->keyBy('id');
 
             $view = $page->through(function (VendorCompanyStaff $staff) use ($companies, $users) {
                 $company = $companies->get($staff->company_id);
                 $user = $users->get($staff->user_id);
+                $permissions = $staff->permissions;
+                // A malformed legacy row remains reviewable and revocable,
+                // but never displays arbitrary values as permission scopes.
+                $integrity = is_array($permissions) && array_is_list($permissions)
+                    && count($permissions) <= count(VendorAccess::PERMISSIONS)
+                    && collect($permissions)->every(fn ($scope) => in_array($scope, VendorAccess::PERMISSIONS, true))
+                    && count(array_unique($permissions)) === count($permissions);
+                $permissions = $integrity ? $permissions : [];
 
                 return [
                     'id' => $staff->id,
                     'company_id' => $staff->company_id,
                     'user_id' => $staff->user_id,
                     'status' => $staff->status,
-                    'permissions' => array_values($staff->permissions ?? []),
+                    'permissions' => $permissions,
+                    'permissions_integrity' => $integrity,
+                    'delegation_review' => $this->delegationReview($staff, $company, $user, $permissions, $integrity),
                     'invitation_version' => $staff->invitation_version,
                     'accepted_at' => $staff->accepted_at,
                     'admin_emergency_hold' => $staff->admin_revoked_at !== null,
@@ -89,6 +129,7 @@ class AdminStaffPermissionController extends Controller
                         'name' => $user->name,
                         'email' => $user->email,
                         'account_status' => $user->account_status,
+                        'email_verified' => $user->hasVerifiedEmail(),
                     ] : null,
                 ];
             });
@@ -103,6 +144,7 @@ class AdminStaffPermissionController extends Controller
 
             return response()->json($view->toArray() + ['filters' => [
                 'company_id' => isset($input['company_id']) ? (int) $input['company_id'] : null,
+                'user_id' => isset($input['user_id']) ? (int) $input['user_id'] : null,
                 'status' => $input['status'] ?? null,
                 'hold' => $input['hold'] ?? null,
             ]])->header('Cache-Control', 'no-store, private');
