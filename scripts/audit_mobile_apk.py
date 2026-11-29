@@ -14,9 +14,9 @@ import subprocess
 import sys
 
 try:
-    from mobile_apk_evidence import EvidenceError, verified_snapshot, verify_backup_resource_refs, verify_single_signer
+    from mobile_apk_evidence import EvidenceError, verified_snapshot, verify_backup_resource_refs, verify_single_config_backup_refs, verify_single_signer
 except ModuleNotFoundError:
-    from scripts.mobile_apk_evidence import EvidenceError, verified_snapshot, verify_backup_resource_refs, verify_single_signer
+    from scripts.mobile_apk_evidence import EvidenceError, verified_snapshot, verify_backup_resource_refs, verify_single_config_backup_refs, verify_single_signer
 
 
 class AuditError(ValueError):
@@ -284,8 +284,11 @@ def _audit_snapshot(args, apk):
                    "res/xml/ev_backup_rules.xml"])
     extraction = _run([aapt, "dump", "xmltree", str(apk),
                        "res/xml/ev_data_extraction_rules.xml"])
-    resources = _run([aapt, "dump", "resources", str(apk)])
-    verify_backup_resource_refs(manifest, resources, args.expected_package)
+    resources = _run([aapt, "dump", "--values", "resources", str(apk)]) if args.mode == "release" else _run([aapt, "dump", "resources", str(apk)])
+    if args.mode == "release":
+        verify_single_config_backup_refs(manifest, resources, args.expected_package)
+    else:
+        verify_backup_resource_refs(manifest, resources, args.expected_package)
     network_rules = None
     if "android:networkSecurityConfig" in manifest and args.mode == "debug":
         network_rules = _run([
@@ -308,6 +311,7 @@ def _audit_snapshot(args, apk):
         network_rules=network_rules,
         expected_version_code=getattr(args, "expected_version_code", None),
     )
+    result["backup_resource_default_config_verified"] = args.mode == "release"
     return result
 
 
