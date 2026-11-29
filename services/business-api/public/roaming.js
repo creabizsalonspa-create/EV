@@ -1640,7 +1640,26 @@ window.createRoamingWorkspace = ({
                 (!m.sandbox_delivery_software_enabled || m.local_sender_active)
             )
         );
-        if (!safeMatrix) {
+        const extendedMatrix = matrix && ["contract_review_required","contract_review_permits_new_work","local_role",
+            "local_token_sender_configured","local_token_sender_credential_ready","partner_token_receiver_negotiated",
+            "partner_command_receiver_negotiated"].some(key => Object.hasOwn(matrix,key));
+        const safeExtension = !extendedMatrix || (
+            ["contract_review_required","contract_review_permits_new_work","local_token_sender_configured",
+                "local_token_sender_credential_ready","partner_token_receiver_negotiated","partner_command_receiver_negotiated"]
+                .every(key => typeof matrix[key] === "boolean") &&
+            (matrix.local_role === null || ["CPO","EMSP"].includes(matrix.local_role)) &&
+            (matrix.contract_review_required || matrix.contract_review_permits_new_work) &&
+            (!matrix.local_token_sender_configured || (matrix.local_role === "EMSP" && matrix.peer_role === "CPO")) &&
+            (!matrix.local_token_sender_credential_ready || (matrix.local_token_sender_configured && matrix.credentials_current)) &&
+            (!(matrix.partner_token_receiver_negotiated || matrix.partner_command_receiver_negotiated) || matrix.credentials_current) &&
+            (matrix.contract_review_permits_new_work || !matrix.sandbox_command_policy_ready) &&
+            Array.isArray(matrix.modules) && matrix.modules.every(m =>
+                m && typeof m.partner_read_request_ready === "boolean" &&
+                (!m.partner_read_request_ready || (m.partner_sender_negotiated &&
+                    (matrix.contract_review_permits_new_work || ["sessions","cdrs"].includes(m.module)))) &&
+                (matrix.contract_review_permits_new_work || !m.sandbox_delivery_software_enabled))
+        );
+        if (!safeMatrix || !safeExtension) {
             // Never expose lifecycle actions or historical private operations
             // after contradictory module evidence. Explicit refresh only.
             target.replaceChildren(ui("p", "Roaming credentials unavailable"),
@@ -1659,10 +1678,19 @@ window.createRoamingWorkspace = ({
                 const yesNo = value => value ? (ar ? "نعم" : "yes") : (ar ? "لا" : "no");
                 target.append(raw("p", `${ar ? "سياسة أوامر الاختبار" : "Sandbox command policy"}: ${yesNo(matrix.sandbox_command_policy_ready)} · ${ar ? "سياسة الحجز التجريبي" : "Sandbox reservation policy"}: ${yesNo(matrix.sandbox_reservation_policy_ready)}`));
             }
+            if (extendedMatrix) {
+                const yesNo = value => value ? (ar ? "نعم" : "yes") : (ar ? "لا" : "no");
+                target.append(raw("p", (ar ? "الدور المحلي: " : "Local role: ") + (matrix.local_role || "—") +
+                    " · " + (ar ? "مراجعة العقد للعمل الجديد: " : "Contract review permits new work: ") + yesNo(matrix.contract_review_permits_new_work)));
+                target.append(raw("p", (ar ? "جاهزية بيانات اعتماد مرسل الرموز: " : "Token sender credential readiness: ") + yesNo(matrix.local_token_sender_credential_ready) +
+                    " · " + (ar ? "مستقبل الرموز المتفاوض عليه: " : "Peer token receiver negotiated: ") + yesNo(matrix.partner_token_receiver_negotiated) +
+                    " · " + (ar ? "مستقبل الأوامر المتفاوض عليه: " : "Peer command receiver negotiated: ") + yesNo(matrix.partner_command_receiver_negotiated)));
+            }
             for (const capability of matrix.modules) {
                 if (!["locations", "tariffs", "sessions", "cdrs"].includes(capability.module)) continue;
                 const labels = [
                     ["partner_sender_negotiated", ar ? "قراءة الشريك" : "Partner read"],
+                    ...(extendedMatrix ? [["partner_read_request_ready", ar ? "جاهزية طلب القراءة" : "Read request ready"]] : []),
                     ["local_receiver_active", ar ? "استقبال محلي" : "Local receive"],
                     ["local_sender_active", ar ? "إرسال محلي" : "Local send"],
                     ["sandbox_delivery_software_enabled", ar ? "إرسال تجريبي" : "Sandbox delivery"],
