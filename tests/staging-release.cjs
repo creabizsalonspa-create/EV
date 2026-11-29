@@ -522,7 +522,7 @@ test('lock substitution after actual staging mutation reports uncertain release 
   assert.equal(fs.readFileSync(deps.lockPath,'utf8'),'SECOND_OPERATOR_STAGING_LOCK\n');
   assert.ok(fs.existsSync(retained));
   const events=fs.readFileSync(journalFile,'utf8').trim().split('\n').map(JSON.parse).map(e=>e.event);
-  assert.deepEqual(events,['PREPARED','RELEASE_STARTED','RELEASE_VERIFIED']);
+  assert.deepEqual(events,['PREPARED','RELEASE_STARTED']);
 }));
 test('staging lock removed after verified release or automatic rollback',()=>sandbox((dir,envFile)=>{
   const deps=mock(envFile);deps.state.failCandidate=true;
@@ -728,4 +728,38 @@ test('former rollback tag replaced after successful candidate startup prevents f
   assert.equal(release.main(argv('apply',file),deps),3);
   assert.ok(fs.readFileSync(file,'utf8').includes('OPERATOR_RECONCILIATION_REQUIRED'));
   assert.ok(!fs.readFileSync(file,'utf8').includes('"event":"RELEASE_VERIFIED"'));
+}));
+
+test('lost release lock before candidate mutation prevents Compose up',()=>sandbox((dir,envFile)=>{
+  const deps=mock(envFile),file=path.join(dir,'lock-before-up.jsonl');
+  const getHead=deps.getHead;let calls=0;
+  deps.getHead=()=>{
+    if(++calls===3){
+      fs.renameSync(deps.lockPath,path.join(dir,'retained-lock'));
+      fs.writeFileSync(deps.lockPath,'OTHER_OPERATOR\n',{mode:0o600});
+    }
+    return getHead();
+  };
+  assert.equal(release.main(argv('apply',file),deps),3);
+  assert.equal(deps.state.mutations,0);
+  assert.deepEqual(fs.readFileSync(file,'utf8').trim().split('\n').map(JSON.parse).map(x=>x.event),['PREPARED']);
+  assert.equal(fs.readFileSync(deps.lockPath,'utf8'),'OTHER_OPERATOR\n');
+}));
+
+test('lost release lock during failed candidate prevents automatic rollback',()=>sandbox((dir,envFile)=>{
+  const deps=mock(envFile),file=path.join(dir,'lock-failed-candidate.jsonl'),run=deps.run;
+  deps.state.failCandidate=true;
+  deps.run=(cmd,args,opts)=>{
+    const result=run(cmd,args,opts);
+    if(args.includes('up')){
+      fs.renameSync(deps.lockPath,path.join(dir,'retained-lock'));
+      fs.writeFileSync(deps.lockPath,'OTHER_OPERATOR\n',{mode:0o600});
+      throw Error('Candidate interrupted');
+    }
+    return result;
+  };
+  assert.equal(release.main(argv('apply',file),deps),3);
+  assert.equal(deps.state.mutations,1);
+  assert.deepEqual(fs.readFileSync(file,'utf8').trim().split('\n').map(JSON.parse).map(x=>x.event),['PREPARED','RELEASE_STARTED']);
+  assert.equal(fs.readFileSync(deps.lockPath,'utf8'),'OTHER_OPERATOR\n');
 }));
