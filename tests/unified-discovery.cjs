@@ -197,7 +197,7 @@ test('locale application preserves nested search inputs, source dropdowns and pr
 
 for(const lang of ['en','ar'])test('partner catalog age stays explicit and unknown clocks never become fresh '+lang,async()=>{
  for(const [age,evidence,known] of [[1500,'PARTNER_REPORTED_TIME',true],[0,'PARTNER_REPORTED_TIME',true],[null,'PARTNER_CLOCK_AHEAD',false],[-1,'PARTNER_REPORTED_TIME',false],['0','PARTNER_REPORTED_TIME',false]]){
-  const f=fixture(lang,async()=>({...sample,data:[{...sample.data[1],reported_source_age_minutes:age,source_clock_evidence:evidence,source_timestamp_evidence:'PARTNER_REPORTED_ONLY'}]}));f.form.onsubmit({preventDefault(){}});await tick();
+  const f=fixture(lang,async()=>({...sample,data:[{...sample.data[1],reported_source_age_minutes:age,source_clock_evidence:evidence,source_timestamp_evidence:'PARTNER_REPORTED_ONLY',catalog_checked_at:'2026-11-15T12:00:00Z',source_updated_at:new Date(Date.parse('2026-11-15T12:00:00Z')-(Number.isSafeInteger(age)?age:0)*60000).toISOString()}]}));f.form.onsubmit({preventDefault(){}});await tick();
   assert.match(f.list.textContent,known?(lang==='ar'?/عند البحث/:/age at search/):(lang==='ar'?/غير معروف أو/:/unknown or partner clock/));
   if(age===1500)assert.match(f.list.textContent,lang==='ar'?/أقدم من 24/:/over 24 hours old/);
   assert.match(f.list.textContent,lang==='ar'?/لا تؤكد التوفر الفعلي/:/do not verify physical availability/);assert.equal(f.calls.length,1);assert.equal(f.list.children[0].children.some(n=>n.tag==='button'),false);
