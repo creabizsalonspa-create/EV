@@ -102,6 +102,32 @@ class AdminSecurityDenialSummaryTest extends TestCase
         $this->postJson('/api/admin/security-denials', [])->assertStatus(405);
     }
 
+    public function test_denial_attribution_accounts_for_missing_actors_and_bounded_actor_projection(): void
+    {
+        $viewer = User::factory()->create(['role' => 'admin']);
+        $actors = User::factory()->count(26)->create(['role' => 'admin']);
+        $action = 'admin.second_factor.verify_denied';
+        foreach ($actors as $actor) {
+            $this->denial($actor, $action, 'synthetic', now()->toDateTimeString());
+        }
+        DB::table('audit_events')->insert([
+            'actor_id' => null, 'action' => $action,
+            'subject' => 'PRIVATE-UNATTRIBUTED', 'created_at' => now(),
+        ]);
+        $response = $this->actingAs($viewer)->getJson('/api/admin/security-denials')
+            ->assertOk()->assertJsonPath('observed_denials', 27)
+            ->assertJsonPath('unattributed_denials', 1)
+            ->assertJsonPath('other_attributed_denials', 1)
+            ->assertJsonCount(25, 'top_actors')
+            ->assertJsonPath('top_actors.0.actor_id', $actors->first()->id)
+            ->assertJsonPath('top_actors.24.actor_id', $actors[24]->id);
+        $this->assertStringNotContainsString('PRIVATE-UNATTRIBUTED', $response->getContent());
+        $this->getJson('/api/admin/security-denials?actor_id='.$actors->last()->id)
+            ->assertOk()->assertJsonPath('observed_denials', 1)
+            ->assertJsonPath('unattributed_denials', 0)
+            ->assertJsonPath('other_attributed_denials', 0);
+    }
+
     public function test_stale_admin_cannot_read_or_audit_security_denials(): void
     {
         foreach ([

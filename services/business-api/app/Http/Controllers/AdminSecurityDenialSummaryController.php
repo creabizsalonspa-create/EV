@@ -60,11 +60,19 @@ final class AdminSecurityDenialSummaryController extends Controller
 
             $actionCounts = array_fill_keys(self::ACTIONS, 0);
             $actorCounts = [];
+            $unattributed = 0;
             foreach ($visible as $event) {
                 $actionCounts[$event->action]++;
-                if ($event->actor_id !== null) {
-                    $id = (int) $event->actor_id;
+                // Do not coerce missing, invalid or browser-unsafe actor
+                // identities into an apparently attributable account.
+                $raw = $event->actor_id;
+                $id = (is_int($raw) || is_string($raw))
+                    && preg_match('/\A[1-9][0-9]{0,15}\z/', (string) $raw) === 1
+                    ? filter_var($raw, FILTER_VALIDATE_INT) : false;
+                if ($id !== false && $id <= 9007199254740991) {
                     $actorCounts[$id] = ($actorCounts[$id] ?? 0) + 1;
+                } else {
+                    $unattributed++;
                 }
             }
             // Stable tie order is actor ID ascending, not database encounter order.
@@ -94,6 +102,8 @@ final class AdminSecurityDenialSummaryController extends Controller
                 'observed_denials' => $visible->count(),
                 'per_action' => $actionCounts,
                 'top_actors' => $actors,
+                'unattributed_denials' => $unattributed,
+                'other_attributed_denials' => array_sum(array_slice($actorCounts, 25, null, true)),
                 'sample_limit' => $limit,
                 'sample_truncated' => $sampleTruncated,
                 'complete_for_selected_actions' => ! $sampleTruncated,
