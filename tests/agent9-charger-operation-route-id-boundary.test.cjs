@@ -16,6 +16,8 @@ const guarded = src.split(/\r?\n/).filter(line => line.startsWith('Route::') && 
 test('all inventoried charger-operation numeric routes retain bounded integer matchers', () => {
   assert.doesNotMatch(src, /->whereNumber\(/, 'unbounded route digit constraints must not return');
   const actions = [
+    ['get', '/companies/{company}/chargers/{charger}/direct-connector-reviews', 'company', 'charger'],
+    ['post', '/companies/{company}/chargers/{charger}/direct-connector-reviews', 'company', 'charger'],
     ['get', '/companies/{company}/chargers/{charger}/source-registration', 'company', 'charger'],
     ['post', '/companies/{company}/chargers/{charger}/source-registration', 'company', 'charger'],
     ['post', '/companies/{company}/chargers/{charger}/source-registration/{registration}/register', 'company', 'charger', 'registration'],
