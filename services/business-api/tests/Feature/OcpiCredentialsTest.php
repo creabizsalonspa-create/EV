@@ -448,6 +448,40 @@ class OcpiCredentialsTest extends TestCase
         $this->assertCount(1, $this->writes);
     }
 
+    public function test_corrupt_remote_token_cannot_dispatch_partner_reads_or_rotation(): void
+    {
+        [$provider, $admin, , $url] = $this->fixture();
+        $this->source();
+        $this->actingAs($admin)->postJson($url, $this->intent())->assertOk()->assertJsonPath('state', 'acknowledged');
+        $provider->refresh()->update(['version' => '2.2.1', 'endpoints' => ['sessions' => 'https://partner.example/sessions']]);
+        $provider->refresh();
+        $links = DB::table('ocpi_credential_links')->where('provider_id', $provider->id);
+        $original = $links->first();
+        $client = app(PartnerClient::class);
+        $this->assertSame(base64_encode('REMOTE-C-SYNTHETIC'), $client->connection($provider)['authorization_token']);
+
+        foreach ([null, 'invalid-ciphertext', Crypt::encryptString(''), Crypt::encryptString("bad\ncredential"),
+            Crypt::encryptString('has space'), Crypt::encryptString(str_repeat('X', 65)),
+            Crypt::encryptString('not-ascii-©')] as $corrupt) {
+            $links->update(['remote_token_ciphertext' => $corrupt]);
+            try {
+                $client->pull($provider, 'sessions');
+                $this->fail('Corrupt remote credential must not authorize a partner read.');
+            } catch (OcpiException $error) {
+                $this->assertSame('Managed partner credentials require reconciliation.', $error->getMessage());
+            }
+            $this->getJson($url)->assertOk()->assertJsonPath('available_actions', ['unregister']);
+            $this->postJson($url, $this->intent('rotate', 'corrupt-rotation'))->assertConflict();
+            $this->assertDatabaseCount('ocpi_credential_operations', 1);
+            $this->assertSame('active', $links->value('state'));
+        }
+
+        $links->update(['remote_token_ciphertext' => $original->remote_token_ciphertext]);
+        $this->assertSame(base64_encode('REMOTE-C-SYNTHETIC'), $client->connection($provider)['authorization_token']);
+        Http::assertSentCount(3);
+        $this->assertCount(1, $this->writes);
+    }
+
     #[TestWith(['missing'])]
     #[TestWith(['invalid'])]
     #[TestWith(['mismatched'])]

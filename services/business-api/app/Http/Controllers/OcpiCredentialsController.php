@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Services\Ocpi\ContractAuthorizationGate;
 use App\Services\Ocpi\CredentialExchange;
 use App\Services\Ocpi\IncomingEnrollment;
+use App\Services\Ocpi\ManagedPeerToken;
 use App\Services\Ocpi\OcpiException;
 use App\Services\Ocpi\PartnerCapabilityMatrix;
 use Illuminate\Http\Request;
@@ -100,7 +101,7 @@ class OcpiCredentialsController extends Controller
                     $localToken = Crypt::decryptString($link->local_token_ciphertext);
                     $remoteToken = Crypt::decryptString($link->remote_token_ciphertext);
                     $tokenBound = preg_match('/^[\x21-\x7e]{1,64}$/D', $localToken)
-                        && preg_match('/^[\x21-\x7e]{1,64}$/D', $remoteToken)
+                        && ManagedPeerToken::valid($remoteToken)
                         && hash_equals($link->local_token_digest, hash('sha256', $localToken));
                 } catch (Throwable) {
                     $tokenBound = false;

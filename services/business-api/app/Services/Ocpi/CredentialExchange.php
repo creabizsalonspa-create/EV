@@ -104,7 +104,7 @@ class CredentialExchange
     public function validatePeer(OcpiProvider $p, array $body): array
     {
         [$c] = $this->configuration($p);
-        abort_unless(is_string($body['token'] ?? null) && preg_match('/^[\x21-\x7e]{1,64}$/D', $body['token']) && is_string($body['url'] ?? null) && is_array($body['roles'] ?? null) && array_is_list($body['roles']) && count($body['roles']) === 1, 409, 'Peer credentials or identity are invalid.');
+        abort_unless(ManagedPeerToken::valid($body['token'] ?? null) && is_string($body['url'] ?? null) && is_array($body['roles'] ?? null) && array_is_list($body['roles']) && count($body['roles']) === 1, 409, 'Peer credentials or identity are invalid.');
         $url = app(PartnerClient::class)->guardedUrl($p, $body['url']);
         $role = $body['roles'][0];
         abort_unless(is_array($role) && $url === rtrim($c['origin'], '/').($c['versions_path'] ?? '/ocpi/versions') && ($role['country_code'] ?? null) === $c['party_country'] && ($role['party_id'] ?? null) === $c['party_id'] && ($role['role'] ?? null) === $c['party_role'], 409, 'Peer credentials escaped the approved source identity.');

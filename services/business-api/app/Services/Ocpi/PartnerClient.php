@@ -54,7 +54,12 @@ class PartnerClient
                 if ($link->state !== 'active' || $link->owner_id !== $provider->owner_id || ! hash_equals($link->configuration_hash, app(CredentialExchange::class)->configurationHash($provider)) || ! $link->remote_token_ciphertext) {
                     throw new OcpiException('Managed partner credentials require reconciliation.');
                 }
-                $c['authorization_token'] = base64_encode(Crypt::decryptString($link->remote_token_ciphertext));
+                try {
+                    $remoteToken = Crypt::decryptString($link->remote_token_ciphertext);
+                } catch (\Throwable) {
+                    throw new OcpiException('Managed partner credentials require reconciliation.');
+                }
+                $c['authorization_token'] = ManagedPeerToken::authorization($remoteToken);
             }
         }
 
