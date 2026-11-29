@@ -27,6 +27,19 @@ class CommercialFinanceController extends Controller
         return $number;
     }
 
+    /**
+     * Invoice allocations are original nonnegative postings, not signed
+     * settlement balances. Refunds and unpaid credits cannot reverse more
+     * than their original allocation, even when each aggregate fits JSON.
+     */
+    private static function netAllocation(int $original, int $refunded, int $credited = 0): int
+    {
+        abort_if($refunded > $original || $credited > $original - $refunded,
+            409, 'Financial reversals exceed the original posting; reconcile the source.');
+
+        return $original - $refunded - $credited;
+    }
+
     /** Never echo client replay keys or their future fingerprints in an API DTO. */
     private static function safeRefundRequest(object $row): object
     {
@@ -86,10 +99,10 @@ class CommercialFinanceController extends Controller
             foreach ($fields as $field) {
                 $result[$field] = self::exactAggregate($row->$field);
             }
-            $result['net_collected_minor'] = $result['paid_minor'] - $result['refunded_minor'];
+            $result['net_collected_minor'] = self::netAllocation($result['paid_minor'], $result['refunded_minor']);
             if (isset($result['commission_minor'])) {
-                $result['net_commission_allocated_minor'] = $result['commission_minor'] - $result['commission_refunded_minor'] - $result['commission_credited_minor'];
-                $result['net_vendor_allocated_minor'] = $result['vendor_allocated_minor'] - $result['vendor_refunded_minor'] - $result['vendor_credited_minor'];
+                $result['net_commission_allocated_minor'] = self::netAllocation($result['commission_minor'], $result['commission_refunded_minor'], $result['commission_credited_minor']);
+                $result['net_vendor_allocated_minor'] = self::netAllocation($result['vendor_allocated_minor'], $result['vendor_refunded_minor'], $result['vendor_credited_minor']);
             }
 
             return $result;
