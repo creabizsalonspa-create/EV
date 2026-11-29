@@ -169,6 +169,32 @@ class CorporateCycleReviewTest extends TestCase
         $this->assertSame($before, DB::table('finance_journals')->count());
     }
 
+    public function test_direct_issuance_rejects_approved_claim_with_foreign_cost_center(): void
+    {
+        $f = $this->fixture();
+        // Cost center directory is mutable; the immutable claim still
+        // contains its original center ID and descriptive snapshot.
+        $foreign = \App\Models\Fleet::create(['owner_id' => User::factory()->create()->id,
+            'name' => 'Foreign cost center scope', 'country' => 'AE']);
+        DB::table('cost_centers')->where('id', $f['center'])->update(['fleet_id' => $foreign->id]);
+        $this->travelTo(Carbon::parse('2026-02-15 12:00:00'));
+        $before = DB::table('finance_journals')->count();
+        $this->actingAs($f['owner'])->getJson($this->url($f))->assertConflict();
+        try {
+            app(CorporateBilling::class)->issue($f['a']->id, $f['owner']->id, [
+                'period' => '2026-01', 'claim_ids' => array_map(fn ($c) => $c->id, $f['claims']),
+                'idempotency_key' => 'direct-foreign-center',
+            ]);
+            $this->fail('Foreign cost center source was consolidated.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $error) {
+            $this->assertSame(409, $error->getStatusCode());
+        }
+        $this->assertDatabaseCount('corporate_statements', 0);
+        $this->assertDatabaseCount('corporate_statement_lines', 0);
+        $this->assertDatabaseCount('finance_payments', 0);
+        $this->assertSame($before, DB::table('finance_journals')->count());
+    }
+
     public function test_reviewed_batch_rechecks_holds_and_is_disabled_outside_local_mock(): void
     {
         config(['payments.provider' => 'mock']);
