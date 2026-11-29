@@ -8,6 +8,7 @@ use App\Models\VendorOps\VendorCharger;
 use App\Models\VendorOps\VendorCompany;
 use App\Services\Charging\CsmsGraphqlTransport;
 use App\Services\Charging\FaultMonitor;
+use App\Services\Charging\FirmwareArtifact;
 use App\Services\Charging\FirmwareCompatibility;
 use App\Services\Charging\MaintenanceActor;
 use App\Services\Charging\OperationsCredentials;
@@ -349,16 +350,17 @@ class ChargerFirmwareController extends Controller
     private function bytes(object $release): string
     {
         $path = Storage::disk('local')->path('firmware/releases/'.$release->sha256.'.bin');
-        abort_unless(is_file($path) && filesize($path) === $release->size && hash_equals($release->sha256, hash_file('sha256', $path)), 409, 'Approved firmware bytes changed.');
+        $bytes = FirmwareArtifact::read($path, $release->size, $release->sha256);
+        abort_unless($bytes !== null, 409, 'Approved firmware bytes changed.');
 
         $parsed = openssl_x509_parse($release->signing_certificate);
         $pins = array_map('strtolower', config('csms.firmware_signer_pins', []));
         $signature = base64_decode($release->signature, true);
-        abort_unless(is_array($parsed) && in_array($release->signer_fingerprint, $pins, true) && openssl_x509_fingerprint($release->signing_certificate, 'sha256') === $release->signer_fingerprint && ($parsed['validFrom_time_t'] ?? PHP_INT_MAX) <= time() && ($parsed['validTo_time_t'] ?? 0) > time() && $signature !== false && openssl_verify(file_get_contents($path), $signature, $release->signing_certificate, OPENSSL_ALGO_SHA256) === 1, 409, 'Approved signer or firmware signature is no longer valid.');
+        abort_unless(is_array($parsed) && in_array($release->signer_fingerprint, $pins, true) && openssl_x509_fingerprint($release->signing_certificate, 'sha256') === $release->signer_fingerprint && ($parsed['validFrom_time_t'] ?? PHP_INT_MAX) <= time() && ($parsed['validTo_time_t'] ?? 0) > time() && $signature !== false && openssl_verify($bytes, $signature, $release->signing_certificate, OPENSSL_ALGO_SHA256) === 1, 409, 'Approved signer or firmware signature is no longer valid.');
 
         app(FirmwareCompatibility::class)->approved($release);
 
-        return $path;
+        return $bytes;
     }
 
     private function payload(object $release, int $id, string $token): array
@@ -535,9 +537,13 @@ class ChargerFirmwareController extends Controller
             && hash_equals($op->source_generation, FaultMonitor::generation($binding)), 404);
         $release = DB::table('charger_firmware_releases')->where('id', $op->release_id)->whereNull('revoked_at')->first();
         abort_unless($release, 404);
-        $path = $this->bytes($release);
-
-        return response()->download($path, $release->sha256.'.bin', ['Content-Type' => 'application/octet-stream', 'Cache-Control' => 'private, no-store', 'Referrer-Policy' => 'no-referrer', 'X-Content-Type-Options' => 'nosniff']);
+        $bytes = $this->bytes($release);
+        // Serve exactly the verified snapshot, never a second open of the
+        // artifact path after the signature and digest checks have passed.
+        return response($bytes)->withHeaders(['Content-Type' => 'application/octet-stream',
+            'Content-Disposition' => 'attachment; filename="'.$release->sha256.'.bin"',
+            'Content-Length' => (string) strlen($bytes), 'Cache-Control' => 'private, no-store',
+            'Referrer-Policy' => 'no-referrer', 'X-Content-Type-Options' => 'nosniff']);
     }
 
     public function review(Request $r, VendorCompany $company, VendorCharger $charger, int $operation, ChargerResetController $guard, RemoteSessionAuthorization $source)

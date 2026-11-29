@@ -498,9 +498,19 @@ class SignedFirmwareTest extends TestCase
         $op = DB::table('charger_firmware_operations')->find($id);
         $token = Crypt::decryptString($op->download_token_ciphertext);
         $url = '/api/internal/firmware/'.$token;
-        $this->get($url)->assertOk()->assertHeader('Content-Type', 'application/octet-stream');
-        // The guarded BinaryFileResponse serves the validated local artifact.
-        // Check accessibility without assuming an in-memory response body.
+        $artifactPath = Storage::disk('local')->path('firmware/releases/'.$f['entry']['sha256'].'.bin');
+        $expected = file_get_contents($artifactPath);
+        $response = $this->get($url)->assertOk()->assertHeader('Content-Type', 'application/octet-stream');
+        // The response owns the authenticated byte snapshot, not a path that
+        // can be replaced between validation and transmission.
+        file_put_contents($artifactPath, str_repeat('x', strlen($expected)));
+        try {
+            $this->assertSame($expected, $response->getContent());
+            $this->get($url)->assertConflict();
+        } finally {
+            file_put_contents($artifactPath, $expected);
+        }
+        $this->assertSame($expected, $this->get($url)->assertOk()->getContent());
 
         $before = Http::recorded()->count();
         $this->actingAs($f['admin'])->deleteJson($f['releases'].'/'.$release, [
