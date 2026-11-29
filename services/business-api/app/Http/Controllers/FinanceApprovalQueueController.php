@@ -16,7 +16,7 @@ final class FinanceApprovalQueueController extends Controller
     /** Verify signed source values before numeric coercion in Admin review. */
     private static function exactMinor(mixed $value): int
     {
-        abort_unless(is_int($value) || is_string($value), 409,
+        abort_unless(is_int($value) || (is_string($value) && preg_match('/\A(?:0|-?[1-9][0-9]{0,15})\z/', $value) === 1), 409,
             'Financial approval source is not an exact integer.');
         $amount = filter_var($value, FILTER_VALIDATE_INT);
         abort_unless($amount !== false &&
@@ -25,6 +25,19 @@ final class FinanceApprovalQueueController extends Controller
             409, 'Financial approval amount exceeds browser-safe integer bounds.');
 
         return $amount;
+    }
+
+    /** Accept only absolute database timestamp text before JSON or spreadsheet export. */
+    private static function reviewTimestamp(mixed $value): string
+    {
+        abort_unless(is_string($value) && preg_match('/\A([0-9]{4})-([0-9]{2})-([0-9]{2})[ T]([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.[0-9]{1,6})?(?:Z|[+-]([0-9]{2})(?::?([0-9]{2}))?)?\z/', $value, $parts) === 1
+            && checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1])
+            && (int) $parts[4] <= 23 && (int) $parts[5] <= 59 && (int) $parts[6] <= 59
+            && (int) ($parts[7] ?? 0) <= 14 && (int) ($parts[8] ?? 0) <= 59
+            && ((int) ($parts[7] ?? 0) !== 14 || (int) ($parts[8] ?? 0) === 0),
+            409, 'Financial approval timestamp source is invalid.');
+
+        return $value;
     }
 
     public function index(Request $request)
@@ -41,7 +54,7 @@ final class FinanceApprovalQueueController extends Controller
         $filters = $request->validate([
             'kind' => ['sometimes', Rule::in(['all', 'refund', 'settlement', 'adjustment'])],
             'currency' => ['sometimes', 'regex:/\A[A-Z]{3}\z/'],
-            'vendor_id' => ['sometimes', 'regex:/\A[1-9][0-9]{0,17}\z/'],
+            'vendor_id' => ['sometimes', 'bail', 'regex:/\A[1-9][0-9]{0,15}\z/', 'integer', 'max:9007199254740991'],
             'per_page' => ['sometimes', 'integer', 'between:1,25'],
             'page' => ['sometimes', 'integer', 'between:1,10000'],
         ]);
@@ -157,13 +170,18 @@ final class FinanceApprovalQueueController extends Controller
                     'minor_units' => $precision,
                     'amount_minor' => $amount,
                     'status' => $row->status,
-                    'created_at' => $row->created_at,
+                    'created_at' => self::reviewTimestamp($row->created_at),
                 ];
             })->values()->all(),
             'total' => $page->total(),
             'current_page' => $page->currentPage(),
             'last_page' => $page->lastPage(),
             'per_page' => $page->perPage(),
+            'scope' => [
+                'kind' => $filters['kind'] ?? 'all',
+                'currency' => $filters['currency'] ?? null,
+                'vendor_id' => isset($filters['vendor_id']) ? (int) $filters['vendor_id'] : null,
+            ],
             'summary' => [
                 'groups' => $groups,
                 'scope' => 'ALL_CURRENT_FILTERED_PENDING_RECORDS_NOT_PAGE',

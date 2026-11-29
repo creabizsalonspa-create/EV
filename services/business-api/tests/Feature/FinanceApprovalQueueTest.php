@@ -41,6 +41,37 @@ class FinanceApprovalQueueTest extends TestCase
         return '/approval-test/finance/approval-queue';
     }
 
+    public function test_approval_scope_and_export_fail_closed_on_invalid_identifiers_and_clocks(): void
+    {
+        $this->seedApprovals();
+        $this->actingAs($this->admin);
+        $query = '?kind=refund&currency=AED&vendor_id='.$this->vendor->id;
+        $before = DB::table('finance_journals')->count();
+        $this->getJson($this->base().$query)->assertOk()
+            ->assertJsonPath('scope.kind', 'refund')
+            ->assertJsonPath('scope.currency', 'AED')
+            ->assertJsonPath('scope.vendor_id', $this->vendor->id)
+            ->assertJsonPath('total', 1);
+        foreach (['9007199254740992', '0001', '%2B1', '1.0'] as $invalid) {
+            $this->getJson($this->base().'?vendor_id='.$invalid)->assertUnprocessable();
+            $this->get($this->base().'/export?vendor_id='.$invalid)->assertUnprocessable();
+        }
+        $method = new \ReflectionMethod(FinanceApprovalQueueController::class, 'reviewTimestamp');
+        foreach (['2026-11-29 00:00:00', '2026-11-29 04:00:00.123456+04', '2026-11-29T00:00:00Z'] as $valid) {
+            $this->assertSame($valid, $method->invoke(null, $valid));
+        }
+        foreach ([null, '=1+1', '2026-02-30 00:00:00', '2026-11-29T24:00:00Z', 'now', '2026-11-29T00:00:00+14:01'] as $invalid) {
+            try {
+                $method->invoke(null, $invalid);
+                $this->fail('Invalid source clock was accepted.');
+            } catch (HttpException $error) {
+                $this->assertSame(409, $error->getStatusCode());
+            }
+        }
+        $this->assertSame($before, DB::table('finance_journals')->count());
+        $this->assertDatabaseCount('finance_refunds', 0);
+    }
+
     public function test_indexed_canonical_review_sources_on_sqlite_and_postgresql(): void
     {
         foreach ([
@@ -123,7 +154,7 @@ class FinanceApprovalQueueTest extends TestCase
         $this->assertSame(0, $exact->invoke(null, 0));
         foreach ([
             100.0, -100.0, true, false, 0.1, '1.0', '1e2',
-            '9007199254740992', '-9007199254740992', 'invalid',
+            '9007199254740992', '-9007199254740992', 'invalid', '+1', '-0', ' 1', '1 ', '01',
         ] as $unsafe) {
             try {
                 $exact->invoke(null, $unsafe);
