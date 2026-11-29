@@ -71,6 +71,57 @@ final class AdminRegionalRolloutController extends Controller
         }, 3);
     }
 
+    /** Read bounded, revision-specific evidence history; never authorize rollout. */
+    public function history(Request $request, string $country): JsonResponse
+    {
+        return DB::transaction(function () use ($request, $country) {
+            $actor = AdminTransactionAuthority::requireCurrent($request->user());
+            $values = $request->validate([
+                'configuration_revision' => 'required|integer|min:1|max:9007199254740991',
+                'domain' => ['required', Rule::in(self::DOMAINS)],
+                'before_id' => 'sometimes|integer|min:1|max:9007199254740991',
+            ]);
+            $region = $this->region($country);
+            $revision = (int) $values['configuration_revision'];
+            abort_if($revision > (int) $region->configuration_revision, 409, 'Regional configuration changed.');
+            $query = DB::table('regional_rollout_reviews')
+                ->where('country', $country)->where('configuration_revision', $revision)
+                ->where('domain', $values['domain']);
+            $before = isset($values['before_id']) ? (int) $values['before_id'] : null;
+            if ($before !== null) {
+                abort_unless((clone $query)->where('id', $before)->exists(), 409, 'Review history cursor changed.');
+                $query->where('id', '<', $before);
+            }
+            $rows = $query->orderByDesc('id')->limit(26)
+                ->get(['id', 'decision', 'evidence_reference', 'recorded_at']);
+            $hasMore = $rows->count() > 25;
+            $entries = $rows->take(25)->map(fn ($row) => [
+                'review_id' => (int) $row->id,
+                'decision' => $row->decision,
+                'evidence_reference' => $row->evidence_reference,
+                'recorded_at' => $row->recorded_at,
+            ])->values();
+            DB::table('audit_events')->insert([
+                'actor_id' => $actor->id,
+                'action' => 'region.rollout_review_history_viewed',
+                'subject' => $country.':'.$revision.':'.$values['domain'],
+                'created_at' => now('UTC'),
+            ]);
+
+            return response()->json([
+                'country' => $country,
+                'configuration_revision' => $revision,
+                'current_configuration_revision' => (int) $region->configuration_revision,
+                'domain' => $values['domain'],
+                'before_id' => $before,
+                'entries' => $entries,
+                'next_before_id' => $hasMore ? $entries->last()['review_id'] : null,
+                'external_evidence_verified' => false,
+                'rollout_authorized' => false,
+            ])->header('Cache-Control', 'private, no-store');
+        }, 3);
+    }
+
     private function region(string $country): object
     {
         return DB::table('regions')->where('country', $country)->lockForUpdate()->firstOrFail();
