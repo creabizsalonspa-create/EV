@@ -36,7 +36,7 @@ final class AdminImpersonationReviewController extends Controller
             'target_id' => (int) $row->target_id,
             'target_role' => $row->target_role,
             'purpose' => $row->purpose,
-            'reason' => Crypt::decryptString($row->reason_encrypted),
+            'reason_available' => true,
             'state' => $row->state === 'pending' && $expired ? 'expired' : $row->state,
             'expires_at' => $row->expires_at,
             'reviewer_id' => $row->reviewer_id === null ? null : (int) $row->reviewer_id,
@@ -50,13 +50,33 @@ final class AdminImpersonationReviewController extends Controller
     public function index(Request $request)
     {
         return DB::transaction(function () use ($request) {
-            $this->actor($request);
+            $actor = $this->actor($request);
             $v = $request->validate(['page' => 'sometimes|integer|between:1,100000']);
             $page = DB::table('admin_impersonation_reviews')->orderByDesc('id')
                 ->paginate(25, ['*'], 'page', (int) ($v['page'] ?? 1))
                 ->through(fn ($row) => $this->projection($row));
 
+            $this->audit($actor, (int) $page->currentPage(), 'index_viewed');
+
             return response()->json($page)->header('Cache-Control', 'private, no-store');
+        }, 3);
+    }
+
+    /** Explicit, audited disclosure instead of decrypting every reason in a list. */
+    public function reason(Request $request, int $review)
+    {
+        return DB::transaction(function () use ($request, $review) {
+            $actor = $this->actor($request);
+            abort_unless($review > 0 && $review <= 9_007_199_254_740_991, 422);
+            $row = DB::table('admin_impersonation_reviews')->where('id', $review)->lockForUpdate()->first();
+            abort_unless($row, 404);
+            $reason = Crypt::decryptString($row->reason_encrypted);
+            $this->audit($actor, $review, 'reason_viewed');
+
+            return response()->json([
+                'id' => $review, 'reason' => $reason,
+                'session_granted' => false, 'execution_available' => false,
+            ])->header('Cache-Control', 'private, no-store');
         }, 3);
     }
 

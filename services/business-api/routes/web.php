@@ -99,6 +99,7 @@ Route::post('/api/account/sessions/revoke-all', [AccountSessionController::class
 Route::post('/api/admin/sessions/revoke-all', [AdminSessionController::class, 'revokeAll'])->middleware(['auth', 'throttle:authentication']);
 Route::get('/api/admin/impersonation-reviews', [AdminImpersonationReviewController::class, 'index'])->middleware(['auth', RejectAdminPersonalAccessToken::class, 'throttle:platform-api']);
 Route::post('/api/admin/impersonation-reviews', [AdminImpersonationReviewController::class, 'create'])->middleware(['auth', RejectAdminPersonalAccessToken::class, 'throttle:authentication']);
+Route::get('/api/admin/impersonation-reviews/{review}/reason', [AdminImpersonationReviewController::class, 'reason'])->where('review', '[1-9][0-9]{0,15}')->middleware(['auth', RejectAdminPersonalAccessToken::class, 'throttle:platform-api']);
 Route::post('/api/admin/impersonation-reviews/{review}/decision', [AdminImpersonationReviewController::class, 'decide'])->where('review', '[1-9][0-9]{0,15}')->middleware(['auth', RejectAdminPersonalAccessToken::class, 'throttle:authentication']);
 Route::get('/api/account/privacy-requests', [AccountPrivacyController::class, 'mine'])->middleware(['auth', 'throttle:platform-api']);
 Route::post('/api/account/privacy-requests', [AccountPrivacyController::class, 'submit'])->middleware(['auth', 'throttle:authentication']);
