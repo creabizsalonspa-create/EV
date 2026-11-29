@@ -8,6 +8,7 @@ class RefundHistoryApi extends FixtureApi {
   int identity = 0, reads = 0, writes = 0;
   final events = StreamController<int>.broadcast(sync: true);
   Completer<dynamic>? waiting;
+  Map<String, dynamic>? overridePage;
   Map<String, dynamic> row = {
     'id': 8,
     'invoice_id': 3,
@@ -55,7 +56,7 @@ class RefundHistoryApi extends FixtureApi {
     final pending = waiting;
     waiting = null;
     if (pending != null) return pending.future;
-    return response();
+    return overridePage ?? response();
   }
 }
 
@@ -64,6 +65,48 @@ Widget screen(RefundHistoryApi api) => MaterialApp(
 );
 
 void main() {
+  testWidgets('refund history rejects wrong page or duplicate review identities',
+      (tester) async {
+    final api = RefundHistoryApi();
+    addTearDown(() => api.events.close());
+    api.overridePage = {...api.response(), 'current_page': 2};
+    await tester.pumpWidget(screen(api));
+    await tester.pumpAndSettle();
+    expect(find.text('Review request'), findsNothing);
+    api.overridePage = {
+      ...api.response(), 'total': 2,
+      'data': [api.row, {...api.row}],
+    };
+    await tester.tap(find.text('Refresh'));
+    await tester.pumpAndSettle();
+    expect(find.text('Review request'), findsNothing);
+    api.overridePage = null;
+    await tester.tap(find.text('Refresh'));
+    await tester.pumpAndSettle();
+    expect(find.text('Review request'), findsOneWidget);
+    expect(api.writes, 0);
+  });
+
+  testWidgets('refund history exposes loading and empty states to accessibility',
+      (tester) async {
+    final api = RefundHistoryApi();
+    addTearDown(() => api.events.close());
+    final pending = Completer<dynamic>();
+    api.waiting = pending;
+    await tester.pumpWidget(screen(api));
+    await tester.pump();
+    expect(tester.widget<CircularProgressIndicator>(
+      find.byType(CircularProgressIndicator)).semanticsLabel,
+      'Loading refund requests');
+    pending.complete({...api.response(), 'data': [], 'total': 0});
+    await tester.pumpAndSettle();
+    final empty = find.text('No refund requests.');
+    expect(empty, findsOneWidget);
+    expect(find.ancestor(of: empty, matching: find.byWidgetPredicate(
+      (w) => w is Semantics && w.properties.liveRegion == true)), findsOneWidget);
+    expect(api.writes, 0);
+  });
+
   test('strict refund history denies malformed canonical values', () {
     final row = RefundHistoryApi().row;
     expect(nativeRefundHistoryRecord(row), same(row));

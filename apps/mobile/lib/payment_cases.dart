@@ -26,6 +26,9 @@ const caseEn = {
   'next': 'Next',
   'previous': 'Previous',
   'empty': 'No records.',
+  'loading': 'Loading payment disputes',
+  'processing': 'Processing payment dispute',
+  'loadingEvidence': 'Loading or processing private evidence',
   'evidence': 'Private evidence',
   'choose': 'Choose PDF, PNG or JPEG up to4 MiB',
   'upload': 'Upload private evidence',
@@ -68,6 +71,9 @@ const caseAr = {
   'next': 'التالي',
   'previous': 'السابق',
   'empty': 'لا توجد سجلات.',
+  'loading': 'جارٍ تحميل نزاعات الدفع',
+  'processing': 'جارٍ معالجة نزاع الدفع',
+  'loadingEvidence': 'جارٍ تحميل الأدلة الخاصة أو معالجتها',
   'evidence': 'أدلة خاصة',
   'choose': 'اختيار PDF أو PNG أو JPEG حتى4 MiB',
   'upload': 'رفع دليل خاص',
@@ -279,11 +285,15 @@ class _CasesState extends State<PaymentCasesView>
                   },
             child: Text(t('refresh')),
           ),
-          if (busy && visible) const Center(child: CircularProgressIndicator()),
+          if (busy && visible) Semantics(liveRegion: true, child: Center(
+            child: CircularProgressIndicator(semanticsLabel: t('loading')),
+          )),
           if (currentError != null)
-            Text(EvStrings.of(c).t(errorKey(currentError))),
+            Semantics(liveRegion: true,
+              child: Text(EvStrings.of(c).t(errorKey(currentError)))),
           if (currentPage != null) ...[
-            if (currentPage.items.isEmpty) Text(t('empty')),
+            if (currentPage.items.isEmpty)
+              Semantics(liveRegion: true, child: Text(t('empty'))),
             for (final r in currentPage.items)
               Card(
                 child: Padding(
@@ -649,9 +659,12 @@ class _CreateCaseState extends State<CreatePaymentCaseView>
         children: [
           Text(t('notice')),
           Text('${t('invoice')}: #${widget.invoiceId}'),
-          if (noFunds) Text(t('noFunds')),
-          if (error != null) Text(EvStrings.of(c).t(errorKey(error!))),
-          if (busy) const Center(child: CircularProgressIndicator()),
+          if (noFunds) Semantics(liveRegion: true, child: Text(t('noFunds'))),
+          if (error != null) Semantics(liveRegion: true,
+            child: Text(EvStrings.of(c).t(errorKey(error!)))),
+          if (busy) Semantics(liveRegion: true, child: Center(
+            child: CircularProgressIndicator(semanticsLabel: t('processing')),
+          )),
           TextField(
             controller: amount,
             readOnly: locked,
@@ -668,8 +681,9 @@ class _CreateCaseState extends State<CreatePaymentCaseView>
             maxLength: 500,
             decoration: InputDecoration(labelText: t('reason')),
           ),
-          if (operation?.pending != null) Text(t('pending')),
-          if (done) Text(t('done')),
+          if (operation?.pending != null)
+            Semantics(liveRegion: true, child: Text(t('pending'))),
+          if (done) Semantics(liveRegion: true, child: Text(t('done'))),
           if (!done) ...[
             CheckboxListTile(
               value: consent,
@@ -1178,8 +1192,11 @@ class _EvidenceState extends State<CaseEvidenceView>
             onPressed: busy ? null : () { if (currentView(view)) load(number: target); },
             child: Text(t('refresh')),
           ),
-          if (busy) const Center(child: CircularProgressIndicator()),
-          if (error != null) Text(EvStrings.of(c).t(errorKey(error!))),
+          if (busy) Semantics(liveRegion: true, child: Center(
+            child: CircularProgressIndicator(semanticsLabel: t('loadingEvidence')),
+          )),
+          if (error != null) Semantics(liveRegion: true,
+            child: Text(EvStrings.of(c).t(errorKey(error!)))),
           if (page != null && operation != null &&
               (canUpload || operation!.pending != null)) ...[
             DropdownButtonFormField<String>(
@@ -1207,7 +1224,7 @@ class _EvidenceState extends State<CaseEvidenceView>
                     },
             ),
             if (operation?.pending != null) ...[
-              Text(t('pending')),
+              Semantics(liveRegion: true, child: Text(t('pending'))),
               Text(t('reselect')),
             ],
             OutlinedButton(
@@ -1229,9 +1246,10 @@ class _EvidenceState extends State<CaseEvidenceView>
               child: Text(t('upload')),
             ),
           ],
-          if (done) Text(t('done')),
+          if (done) Semantics(liveRegion: true, child: Text(t('done'))),
           if (page != null) ...[
-            if (page!.items.isEmpty) Text(t('empty')),
+            if (page!.items.isEmpty)
+              Semantics(liveRegion: true, child: Text(t('empty'))),
             for (final r in page!.items)
               Card(
                 child: Padding(

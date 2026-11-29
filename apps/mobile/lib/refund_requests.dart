@@ -23,6 +23,8 @@ const refundEn = {
       'A saved request is awaiting confirmation. Review history before explicitly resending it.',
   'invalid': 'Enter an exact positive amount and a reason (1–500 characters).',
   'empty': 'No refund requests.',
+  'loading': 'Loading refund requests',
+  'processing': 'Processing refund request',
   'refresh': 'Refresh',
   'next': 'Next',
   'previous': 'Previous',
@@ -53,6 +55,8 @@ const refundAr = {
       'يوجد طلب محفوظ بانتظار التأكيد. راجع السجل قبل إعادة إرسال الطلب نفسه صراحةً.',
   'invalid': 'أدخل مبلغاً موجباً دقيقاً وسبباً من ١ إلى ٥٠٠ حرف.',
   'empty': 'لا توجد طلبات استرداد.',
+  'loading': 'جارٍ تحميل طلبات الاسترداد',
+  'processing': 'جارٍ معالجة طلب الاسترداد',
   'refresh': 'تحديث',
   'next': 'التالي',
   'previous': 'السابق',
@@ -252,10 +256,22 @@ class _RefundListState extends State<RefundRequestsView>
         ),
         nativeRefundHistoryRecord,
       );
+      final ids = <int>{};
+      if (result.current != number ||
+          result.last < number ||
+          result.last > 100000 ||
+          result.total < result.items.length ||
+          (result.total == 0 && result.last != 1) ||
+          result.items.any((row) => !ids.add(row['id'] as int))) {
+        throw const FormatException('Invalid private refund page.');
+      }
       if (current(epoch)) setState(() => page = result);
     } catch (e) {
       if (current(epoch)) {
-        setState(() => error = e);
+        setState(() {
+          error = e;
+          if (e is FormatException) target = 1;
+        });
         if (e is ApiException && [401, 419].contains(e.status))
           widget.onExpired();
       }
@@ -280,9 +296,13 @@ class _RefundListState extends State<RefundRequestsView>
           },
           child: Text(t('refresh')),
         ),
-        if (busy) const Center(child: CircularProgressIndicator()),
-        if (error != null) Text(EvStrings.of(c).t(errorKey(error!))),
-        if (page != null && page!.items.isEmpty) Text(t('empty')),
+        if (busy) Semantics(liveRegion: true, child: Center(
+          child: CircularProgressIndicator(semanticsLabel: t('loading')),
+        )),
+        if (error != null) Semantics(liveRegion: true,
+          child: Text(EvStrings.of(c).t(errorKey(error!)))),
+        if (page != null && page!.items.isEmpty)
+          Semantics(liveRegion: true, child: Text(t('empty'))),
         if (page != null) ...[
           for (final row in page!.items)
             Card(
@@ -606,10 +626,13 @@ class _RefundRequestState extends State<RefundRequestView>
               ? 'مُسح الطلب الخاص. افتح الطلب مجدداً.'
               : 'Private request cleared. Reopen the request.'),
         if (visible) ...[
-        if (uncertain) Text(t('uncertain')),
-        if (confirmed) Text(t('confirmed')),
-        if (error != null) Text(EvStrings.of(c).t(errorKey(error!))),
-        if (busy) const LinearProgressIndicator(),
+        if (uncertain) Semantics(liveRegion: true, child: Text(t('uncertain'))),
+        if (confirmed) Semantics(liveRegion: true, child: Text(t('confirmed'))),
+        if (error != null) Semantics(liveRegion: true,
+          child: Text(EvStrings.of(c).t(errorKey(error!)))),
+        if (busy) Semantics(liveRegion: true, child: LinearProgressIndicator(
+          semanticsLabel: t('processing'),
+        )),
         TextField(
           controller: amount,
           readOnly: busy || uncertain || confirmed,
@@ -923,9 +946,13 @@ class _RefundDecisionState extends State<RefundDecisionView>
         children: [
           Text(t('notice')),
           if (visible) ...[
-          if (error != null) Text(EvStrings.of(c).t(errorKey(error!))),
-          if (uncertain) Text(t('uncertain')),
-          if (confirmed) Text(t('confirmed')),
+          if (busy) Semantics(liveRegion: true, child: LinearProgressIndicator(
+            semanticsLabel: t('processing'),
+          )),
+          if (error != null) Semantics(liveRegion: true,
+            child: Text(EvStrings.of(c).t(errorKey(error!)))),
+          if (uncertain) Semantics(liveRegion: true, child: Text(t('uncertain'))),
+          if (confirmed) Semantics(liveRegion: true, child: Text(t('confirmed'))),
           DropdownButtonFormField<String>(
             key: ValueKey(decision),
             initialValue: decision,
