@@ -228,6 +228,20 @@ test('session controls share reservation authority and cannot dispatch or publis
  await d.control('Reconcile received evidence').onclick();
  assert.equal(d.errors.length,1);
  assert.deepEqual(d.calls,['simulations?page=1','charging-sessions/9/reconcile','simulations?page=1']);
+ for(const count of [0,2]){
+  const good=setup({csms_linked:true,start_command_status:'outcome_unknown'});await good.load();
+  good.setWrite(async()=>({reconciled:count,source:'authenticated_applied_inbox_only',network_requests:0,command_acceptance_verified:false}));
+  await good.control('Reconcile received evidence').onclick();
+  assert.deepEqual(good.errors,[count?'Source evidence reconciled':'No new applied source evidence']);
+ }
+ for(const bad of [{reconciled:true},{reconciled:-1},{network_requests:1},{command_acceptance_verified:true},{source:'external'}]){
+  const invalid=setup({csms_linked:true,start_command_status:'outcome_unknown'});await invalid.load();
+  invalid.setWrite(async()=>({reconciled:1,source:'authenticated_applied_inbox_only',network_requests:0,command_acceptance_verified:false,...bad}));
+  await invalid.control('Reconcile received evidence').onclick();
+  assert.equal(invalid.errors.length,1);
+  assert.equal(invalid.errors[0].message,'Unrecognized reconciliation receipt.');
+ }
+
  const e=setup({},'vendor');await e.load();
  const form=e.list.children[0].children.find(n=>n.tag==='form');
  const input=form.children[0];input.value='99';
@@ -246,6 +260,20 @@ test('session controls share reservation authority and cannot dispatch or publis
  await opening;
  assert.equal(g.list.children[0].children.find(n=>n.tag==='div').children.length,0);
  assert.equal(g.errors.length,0);
+ const validInvoice={payment_provider:'SIMULATOR_ONLY',real_payment_processed:false,paid_minor:0,refunded_minor:0,amount_due_minor:125,ledger_balanced:true,
+  invoice:{number:'SIM-01ARZ3NDEKTSV4RRFFQ69G5FAV',charging_session_id:9,user_id:1,vendor_id:2,evidence:'SIMULATED',currency:'AED',subtotal_minor:100,tax_minor:25,total_minor:125}};
+ const good=setup({status:'stopped'});await good.load();
+ good.setWrite(async()=>validInvoice);
+ await good.control('View simulated invoice').onclick();
+ const details=good.list.children[0].children.find(n=>n.tag==='div');
+ assert.equal(details.children[1].textContent,validInvoice.invoice.number);
+ assert.equal(good.errors.length,0);
+ for(const bad of [{charging_session_id:10},{user_id:2},{currency:'AED\n'},{subtotal_minor:'100'},{tax_minor:26},{number:'other'},{evidence:'LIVE'}]){
+  good.setWrite(async()=>({...validInvoice,invoice:{...validInvoice.invoice,...bad}}));
+  await good.control('View simulated invoice').onclick();
+  assert.equal(details.children.length,0);
+  assert.equal(good.errors.at(-1).message,'Unsupported finance evidence.');
+ }
  const h=setup();await h.load();const retired=h.control('Stop simulation');
  h.setWrite(async()=>{h.failRead();throw Error('lost receipt');});
  await retired.onclick();await retired.onclick();
