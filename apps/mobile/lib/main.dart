@@ -227,6 +227,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
   int recordPage = 1, recordLast = 1, recordTotal = 0;
   int _recordRequestGeneration = 0;
   int _performGeneration = 0;
+  int _reservationLifecycleGeneration = 0;
   int _nativeNavigationGeneration = 0;
   final email = TextEditingController(),
       password = TextEditingController(),
@@ -845,6 +846,30 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
 
   Widget recordCard(Map<String, dynamic> row) {
     final id = row['id'];
+    final renderedApi = api, renderedOwner = account;
+    final renderedSession = renderedApi?.sessionFence();
+    final renderedPage = _recordRequestGeneration;
+    final renderedOperation = _performGeneration;
+    final renderedLifecycle = _reservationLifecycleGeneration;
+    bool reservationCurrent() {
+      final lifecycle = WidgetsBinding.instance.lifecycleState;
+      return mounted && tab == 1 &&
+        (lifecycle == null || lifecycle == AppLifecycleState.resumed) &&
+        renderedLifecycle == _reservationLifecycleGeneration &&
+        renderedPage == _recordRequestGeneration &&
+        renderedOperation == _performGeneration &&
+        renderedApi != null && identical(api,renderedApi) &&
+        renderedSession?.call() == true && renderedOwner?.role == 'customer' &&
+        account?.id == renderedOwner?.id && account?.role == renderedOwner?.role &&
+        id is int && id > 0 && records.any((item)=>identical(item,row));
+    }
+    VoidCallback reservationAction(Future<void> Function(EvApi) action) => () {
+      if (!busy && reservationCurrent()) {
+        perform(() async {
+          if (reservationCurrent()) await action(renderedApi!);
+        });
+      }
+    };
     final title = tab == 1
         ? s.t('reservation', {'id': id, 'status': s.t(row['status'])})
         : tab == 2
@@ -958,61 +983,30 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
                 spacing: 8,
                 children: [
                   TextButton(
-                    onPressed: busy
-                        ? null
-                        : () => perform(() async {
-                            final requestApi = api!;
-                            final owner = account!;
-                            final generation = _performGeneration;
-                            final session = requestApi.sessionFence();
-                            await requestApi.request(
-                              'reservations/$id',
-                              method: 'DELETE',
-                            );
-                            if (!mounted ||
-                                generation != _performGeneration ||
-                                !identical(api, requestApi) ||
-                                !session() ||
-                                account?.id != owner.id ||
-                                account?.role != owner.role) return;
-                            await load(page: recordPage);
-                          }),
+                    onPressed: busy ? null : reservationAction((requestApi) async {
+                      await requestApi.request('reservations/$id',method:'DELETE');
+                      if (reservationCurrent()) await load(page:recordPage);
+                    }),
                     child: Text(s.t('cancelBooking')),
                   ),
                   TextButton(
-                    onPressed:busy ? null : () => perform(() async { await reviewPrechargePricing(context,api!,id); }),
+                    onPressed:busy ? null : reservationAction((requestApi) async { await reviewPrechargePricing(context,requestApi,id as int); }),
                     child:Text(s.arabic ? 'مراجعة سعر الشحن' : 'Review charging price'),
                   ),
                   FilledButton(
-                    onPressed: busy
-                        ? null
-                        : () => perform(() async {
-                            final requestApi = api!;
-                            final owner = account!;
-                            final generation = _performGeneration;
-                            final session = requestApi.sessionFence();
-                            bool current() =>
-                                mounted &&
-                                generation == _performGeneration &&
-                                identical(api, requestApi) &&
-                                session() &&
-                                account?.id == owner.id &&
-                                account?.role == owner.role;
-                            final requiredPrice = row['reservation_terms_snapshot'] is Map && row['reservation_terms_snapshot']['price_acceptance_required'] == true;
-                            final accepted = !requiredPrice || await reviewPrechargePricing(context, requestApi, id);
-                            if (!current()) return;
-                            if (!accepted) { await load(page:recordPage); return; }
-                            await requestApi.request(
-                              'reservations/$id/${row['csms_bound'] == true ? 'csms-start' : 'simulate-start'}',
-                              method: 'POST',
-                            );
-                            // A late accepted command cannot navigate or read
-                            // under another account. It never retries an
-                            // uncertain command or creates a second dispatch.
-                            if (!current()) return;
-                            setState(() => tab = 2);
-                            await load();
-                          }),
+                    onPressed: busy ? null : reservationAction((requestApi) async {
+                      final requiredPrice = row['reservation_terms_snapshot'] is Map && row['reservation_terms_snapshot']['price_acceptance_required'] == true;
+                      final accepted = !requiredPrice || await reviewPrechargePricing(context,requestApi,id as int);
+                      if (!reservationCurrent()) return;
+                      if (!accepted) { await load(page:recordPage); return; }
+                      await requestApi.request(
+                        'reservations/$id/${row['csms_bound'] == true ? 'csms-start' : 'simulate-start'}',
+                        method:'POST',
+                      );
+                      if (!reservationCurrent()) return;
+                      setState(() => tab = 2);
+                      await load();
+                    }),
                     child: Text(
                       s.t(
                         row['csms_bound'] == true
@@ -2014,10 +2008,12 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) {
+      _reservationLifecycleGeneration++;
       _bookingConsent = null; // Old confirmation never survives background/resume.
       secondFactorCode.clear();
       password.clear();
     } else {
+      if (mounted) setState(() {});
       _onNavigationAvailable();
     }
   }
