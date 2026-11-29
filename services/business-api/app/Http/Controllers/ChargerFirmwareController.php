@@ -417,7 +417,7 @@ class ChargerFirmwareController extends Controller
             $this->sourceAuthority($authority);
             $this->requireCurrentDeployment($r, $company, $charger, $b, $release, $guard);
             $raw = bin2hex(random_bytes(32));
-            $id = DB::table('charger_firmware_operations')->insertGetId(['binding_id' => $b->id, 'source_generation' => FaultMonitor::generation($b), 'release_id' => $release->id, 'actor_id' => $r->user()->id, 'idempotency_key' => $v['idempotency_key'], 'payload_hash' => $hash, 'reason' => Crypt::encryptString($v['reason']), 'status' => 'requested', 'download_token_digest' => hash('sha256', $raw), 'download_token_ciphertext' => Crypt::encryptString($raw), 'download_expires_at' => now()->addHours(2), 'created_at' => now(), 'updated_at' => now()]);
+            $id = DB::table('charger_firmware_operations')->insertGetId(['binding_id' => $b->id, 'source_generation' => FaultMonitor::generation($b), 'source_station_id' => $sourceIdentity[0], 'release_id' => $release->id, 'actor_id' => $r->user()->id, 'idempotency_key' => $v['idempotency_key'], 'payload_hash' => $hash, 'reason' => Crypt::encryptString($v['reason']), 'status' => 'requested', 'download_token_digest' => hash('sha256', $raw), 'download_token_ciphertext' => Crypt::encryptString($raw), 'download_expires_at' => now()->addHours(2), 'created_at' => now(), 'updated_at' => now()]);
             abort_unless($id <= 2147483647, 409, 'Firmware request range exhausted.');
             // Commit exact source provenance with the request before any delivery.
             // A process crash after send must not roll this capsule back.
@@ -444,6 +444,8 @@ class ChargerFirmwareController extends Controller
                     abort_unless($current->status === 'dispatching' && $current->reviewed_at === null, 409);
                     $guard->requireCurrentScope($r, $company, $charger, $b);
                     $guard->requireOperationGeneration($current, $b);
+                    abort_unless($current->source_station_id === $created['source_identity'][0], 409,
+                        'Original firmware source station identity changed.');
                     $release = DB::table('charger_firmware_releases')->where('id', $row->release_id)->whereNull('revoked_at')->lockForUpdate()->firstOrFail();
                     $this->bytes($release);
                     $authority = $this->sourceAuthority($created['authority']);
@@ -564,14 +566,20 @@ class ChargerFirmwareController extends Controller
                 $guard->requireOperationGeneration($op, $b);
                 abort_unless(in_array($op->status, ['transport_submitted', 'outcome_unknown', 'dispatching'], true) && $op->attempted_at && ($op->status !== 'dispatching' || now()->gte(CarbonImmutable::parse($op->attempted_at)->addMinute())), 409, 'Firmware source outcome remains uncertain.');
                 $authority = $this->sourceAuthority();
-                $guard->idle($b, $op->attempted_at);
+                // Historical unpinned attempts must stay quarantined: a
+                // current connection name cannot reconstruct the old target.
+                abort_unless(is_int($op->source_station_id) && $op->source_station_id > 0, 409,
+                    'Original firmware source station requires manual inspection.');
+                $idleStation = $guard->idle($b, $op->attempted_at);
+                abort_unless($idleStation === $op->source_station_id, 409,
+                    'Firmware source station differs from the original dispatch target.');
                 $this->sourceAuthority($authority);
                 $release = DB::table('charger_firmware_releases')->where('id', $op->release_id)->firstOrFail();
                 $stationData = $source->graph('query($name:String!){ChargingStations(where:{tenantId:{_eq:1},ocppConnectionName:{_eq:$name}},limit:2){id firmwareVersion}}', ['name' => $b->identifier]);
                 $this->sourceAuthority($authority);
                 $station = $stationData['ChargingStations'] ?? null;
                 abort_unless(is_array($station) && array_is_list($station) && count($station) === 1
-                    && is_array($station[0]) && is_int($station[0]['id'] ?? null) && $station[0]['id'] > 0
+                    && is_array($station[0]) && ($station[0]['id'] ?? null) === $idleStation
                     && is_string($station[0]['firmwareVersion'] ?? null), 409, 'Typed source firmware station proof is required.');
                 abort_unless($op->source_payload_ciphertext && $op->source_payload_digest, 409, 'Owned source request provenance is required.');
                 $serialized = Crypt::decryptString($op->source_payload_ciphertext);
@@ -619,17 +627,21 @@ class ChargerFirmwareController extends Controller
                 }
                 abort_unless($terminal !== null, 409, 'A correlated terminal firmware report is required.');
                 $installed = $terminal === 'Installed';
+                // Both success and failure release a maintenance hold. Bind
+                // either outcome to the original station after the status read.
+                $currentStation = $source->graph('query($name:String!){ChargingStations(where:{tenantId:{_eq:1},ocppConnectionName:{_eq:$name}},limit:2){id firmwareVersion}}', ['name' => $b->identifier])['ChargingStations'] ?? null;
+                $this->sourceAuthority($authority);
+                abort_unless(is_array($currentStation) && array_is_list($currentStation) && count($currentStation) === 1
+                    && is_array($currentStation[0]) && ($currentStation[0]['id'] ?? null) === $idleStation
+                    && is_string($currentStation[0]['firmwareVersion'] ?? null), 409,
+                    'Firmware source station changed during terminal review.');
                 if ($installed) {
-                    // Re-read after status history; an earlier station snapshot
-                    // cannot certify a version which changed during review.
-                    $currentStation = $source->graph('query($name:String!){ChargingStations(where:{tenantId:{_eq:1},ocppConnectionName:{_eq:$name}},limit:2){id firmwareVersion}}', ['name' => $b->identifier])['ChargingStations'] ?? null;
-                    $this->sourceAuthority($authority);
-                    abort_unless($release->revoked_at === null && ($station[0]['firmwareVersion'] ?? null) === $release->version
-                        && is_array($currentStation) && array_is_list($currentStation) && count($currentStation) === 1
-                        && is_array($currentStation[0]) && ($currentStation[0]['id'] ?? null) === $station[0]['id']
-                        && ($currentStation[0]['firmwareVersion'] ?? null) === $release->version, 409,
+                    abort_unless($release->revoked_at === null && $station[0]['firmwareVersion'] === $release->version
+                        && $currentStation[0]['firmwareVersion'] === $release->version, 409,
                         'Installed version must match the approved release and current source identity.');
                 }
+                abort_unless($guard->idle($b, $op->attempted_at) === $idleStation, 409,
+                    'Firmware source idle identity changed during terminal review.');
                 $this->sourceAuthority($authority);
                 $guard->requireCurrentScope($r, $company, $charger, $b);
                 $guard->requireLocalIdle($b);

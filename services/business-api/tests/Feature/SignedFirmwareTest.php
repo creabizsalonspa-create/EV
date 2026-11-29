@@ -348,6 +348,9 @@ class SignedFirmwareTest extends TestCase
                     $status = ['id' => 42, 'createdAt' => now()->toISOString(),
                         'action' => $f['protocol'] === '1.6' ? 'SignedFirmwareStatusNotification' : 'FirmwareStatusNotification',
                         'payload' => ['status' => 'Installed', 'requestId' => $requestId]];
+                    if (in_array($malformedReview, ['failed_terminal', 'failed_station_drift'], true)) {
+                        $status['payload']['status'] = 'InstallationFailed';
+                    }
                     if ($malformedReview === 'bad_status_list') {
                         return Http::response(['data' => ['OCPPMessages' => ['status' => $status]]]);
                     }
@@ -395,12 +398,18 @@ class SignedFirmwareTest extends TestCase
                     if (! $isCompatibility && $malformedReview === 'string_review_station_id') {
                         $row['id'] = '9';
                     }
+                    if ($malformedReview === 'replaced_station') {
+                        $row['id'] = 10;
+                    }
                     if (! $isCompatibility && str_contains($q, '{id firmwareVersion}')) {
                         $reviewStationReads++;
+                        if ($malformedReview === 'foreign_receipt_station') {
+                            $row['id'] = 10;
+                        }
                         if ($reviewStationReads > 1 && $malformedReview === 'version_drift_after_status') {
                             $row['firmwareVersion'] = 'changed-after-status';
                         }
-                        if ($reviewStationReads > 1 && $malformedReview === 'station_drift_after_status') {
+                        if ($reviewStationReads > 1 && in_array($malformedReview, ['station_drift_after_status', 'failed_station_drift'], true)) {
                             $row['id'] = 10;
                         }
                     }
@@ -853,7 +862,7 @@ class SignedFirmwareTest extends TestCase
                 'wrong_status_request', 'string_status_request', 'missing_status_payload',
                 'wrong_status_action', 'status_before_request_id', 'conflicting_terminal',
                 'nonterminal_after_terminal', 'oversized_status_history', 'version_drift_after_status',
-                'station_drift_after_status'] as $kind) {
+                'station_drift_after_status', 'replaced_station', 'foreign_receipt_station', 'failed_station_drift'] as $kind) {
                 $cases[$protocol.'_'.$kind] = [$protocol, $kind];
             }
         }
@@ -887,6 +896,36 @@ class SignedFirmwareTest extends TestCase
         Http::assertNotSent(fn ($r) => str_contains($r->url(), '/signedUpdateFirmware?')
             || str_contains($r->url(), '/updateFirmware?'));
         $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
+    #[DataProvider('protocols')]
+    public function test_original_firmware_station_pin_is_required_even_for_failed_terminal_recovery(string $protocol): void
+    {
+        $f = $this->fixture($protocol);
+        $this->source($f);
+        $release = $this->actingAs($f['admin'])->postJson($f['releases'], [
+            'catalog_key' => 'synthetic-v1', 'note' => 'Approve pinned synthetic firmware',
+        ])->assertCreated()->json('id');
+        $id = $this->actingAs($f['owner'])->postJson($f['path'], [
+            'release_id' => $release, 'reason' => 'Preserve original firmware source target',
+            'idempotency_key' => 'pinned-station-review',
+        ])->assertCreated()->assertJsonPath('status', 'transport_submitted')->json('id');
+        $this->assertDatabaseHas('charger_firmware_operations', ['id' => $id, 'source_station_id' => 9]);
+        DB::table('charger_firmware_operations')->where('id', $id)->update(['source_station_id' => null]);
+        Http::swap(new Factory);
+        $this->source($f, malformedReview: 'failed_terminal');
+        $review = ['note' => 'Review correlated terminal failure on original station'];
+        $this->postJson($f['path'].'/'.$id.'/review', $review)->assertConflict();
+        Http::assertNothingSent();
+        $this->assertDatabaseHas('charger_firmware_operations', ['id' => $id, 'reviewed_at' => null]);
+        // Restore the original test fixture, not an inferred historical ID.
+        DB::table('charger_firmware_operations')->where('id', $id)->update(['source_station_id' => 9]);
+        $this->postJson($f['path'].'/'.$id.'/review', $review)->assertOk()
+            ->assertJsonPath('physical_execution_verified', false);
+        $this->assertDatabaseHas('charger_firmware_operations', ['id' => $id, 'status' => 'source_failed']);
+        Http::assertNotSent(fn ($r) => str_contains($r->url(), '/signedUpdateFirmware?')
+            || str_contains($r->url(), '/updateFirmware?'));
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 
