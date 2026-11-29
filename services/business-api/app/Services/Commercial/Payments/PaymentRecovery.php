@@ -240,7 +240,8 @@ class PaymentRecovery
         };
     }
 
-    private function chargingPostingMatches(object $intent, object $checkout, string $table, mixed $receiptId, string $kind): bool
+    /** Shared recovery and authenticated provider replay gate; never posts money. */
+    public function chargingPostingMatches(object $intent, object $checkout, string $table, mixed $receiptId, string $kind): bool
     {
         $linked = DB::table($table.' as p')->join('finance_journals as j', 'j.id', '=', 'p.journal_id')
             ->where('p.id', $receiptId)->where('p.invoice_id', $checkout->invoice_id)

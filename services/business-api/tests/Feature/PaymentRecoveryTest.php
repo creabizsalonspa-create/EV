@@ -281,6 +281,38 @@ class PaymentRecoveryTest extends TestCase
         Http::assertSentCount(2);
     }
 
+    public function test_authenticated_replay_does_not_release_orphan_capture_or_fractional_provider_amount(): void
+    {
+        [$user, $invoice, $checkout] = $this->fixture();
+        Http::fake(['*' => Http::failedConnection()]);
+        $gateway = app(GatewayService::class);
+        $this->failure(fn () => $gateway->operate($checkout->id, $user->id, 'capture', 'orphan-webhook'), 503);
+        DB::table('gateway_checkouts')->where('id', $checkout->id)->update(['status' => 'captured']);
+        DB::table('gateway_operations')->insert([
+            'checkout_id' => $checkout->id, 'kind' => 'capture',
+            'request_key' => hash('sha256', 'orphan-webhook-operation'),
+            'fingerprint' => hash('sha256', 'orphan-webhook-operation'),
+            'amount_minor' => 100, 'provider_reference' => 'pi_recovery:capture',
+            'payment_id' => null, 'created_at' => now(),
+        ]);
+        $before = DB::table('finance_journals')->count();
+        foreach ([[100.5, 100], [100, 100.5], [100, 100]] as [$amount, $received]) {
+            $event = ['id' => 'evt_orphan_replay', 'type' => 'payment_intent.succeeded',
+                'livemode' => false, 'data' => ['object' => ['id' => 'pi_recovery',
+                    'status' => 'succeeded', 'livemode' => false, 'amount' => $amount,
+                    'amount_received' => $received, 'currency' => 'aed']]];
+            $raw = json_encode($event, JSON_THROW_ON_ERROR);
+            $timestamp = time();
+            $signature = 't='.$timestamp.',v1='.hash_hmac('sha256', $timestamp.'.'.$raw, 'whsec_'.str_repeat('r', 40));
+            $this->failure(fn () => $gateway->stripeWebhook($raw, $signature), 409);
+        }
+        $this->assertDatabaseCount('gateway_webhook_events', 0);
+        $this->assertDatabaseCount('finance_payments', 0);
+        $this->assertDatabaseCount('finance_journals', $before);
+        $this->assertDatabaseMissing('payment_recovery_intents', ['status' => 'completed']);
+        Http::assertSentCount(1);
+    }
+
     public function test_authenticated_capture_webhook_completes_uncertain_recovery_only_with_committed_ledger(): void
     {
         [$user, $invoice, $checkout] = $this->fixture();
