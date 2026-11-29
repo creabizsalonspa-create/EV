@@ -16,7 +16,6 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
-use Laravel\Sanctum\Sanctum;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
@@ -253,12 +252,14 @@ class ChargingDashboardTest extends TestCase
         for ($i = 0; $i < 26; $i++) {
             $this->link($vendor, null);
         }
-        Sanctum::actingAs($vendor);
-        $this->getJson('/api/v1/charging-operations/dashboard?page=2')->assertOk()
+        $token = $vendor->createToken('dashboard-owner')->plainTextToken;
+        $this->withToken($token)->getJson('/api/v1/charging-operations/dashboard?page=2')->assertOk()
             ->assertJsonPath('attention.current_page', 2)->assertJsonPath('attention.last_page', 2)
             ->assertJsonPath('attention.total', 26)->assertJsonCount(1, 'attention.data')
             ->assertJsonPath('missing_recent_evidence_count', 26);
-        Sanctum::actingAs(User::factory()->create(['role' => 'vendor']));
-        $this->getJson('/api/v1/charging-operations/dashboard')->assertOk()->assertJsonPath('attention.total', 0);
+        $this->app['auth']->forgetGuards();
+        $other = User::factory()->create(['role' => 'vendor']);
+        $otherToken = $other->createToken('dashboard-other')->plainTextToken;
+        $this->withToken($otherToken)->getJson('/api/v1/charging-operations/dashboard')->assertOk()->assertJsonPath('attention.total', 0);
     }
 }
