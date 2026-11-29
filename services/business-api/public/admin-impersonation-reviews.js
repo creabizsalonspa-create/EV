@@ -4,7 +4,7 @@
 window.EvAdminImpersonationReviews = (() => {
     const root = document.getElementById("admin-impersonation-reviews");
     let generation = 0, active = null, api = null, actor = null;
-    let list = null, status = null, form = null;
+    let list = null, status = null, form = null, view = 0;
     const states = ["pending", "expired", "approved_for_review", "denied"];
     const purposes = ["support_diagnosis", "account_issue_review"];
     const safeId = value => Number.isSafeInteger(value) && value > 0;
@@ -45,6 +45,7 @@ window.EvAdminImpersonationReviews = (() => {
         return active;
     }
     function failure() {
+        view++;
         list.replaceChildren();
         say("Review unavailable. Fresh Admin MFA may be required. Refresh before retrying; no action is assumed.",
             "المراجعة غير متاحة. قد يلزم تحقق حديث للمسؤول. حدّث قبل إعادة المحاولة؛ لا يُفترض تنفيذ أي إجراء.");
@@ -52,6 +53,7 @@ window.EvAdminImpersonationReviews = (() => {
     async function load(epoch, page = 1) {
         const controller = start(epoch);
         if (!controller) return;
+        const revision = ++view;
         list.replaceChildren();
         say("Loading review records…", "جاري تحميل سجلات المراجعة…");
         try {
@@ -68,15 +70,15 @@ window.EvAdminImpersonationReviews = (() => {
                         + tr(" · Target: ", " · الحساب المستهدف: ") + row.target_id + " (" + row.target_role + ")"),
                     node("p", row.purpose + " · " + row.state),
                     node("p", tr("Expires: ", "ينتهي: ") + row.expires_at),
-                    button("Read private reason", "قراءة السبب الخاص", () => readReason(epoch, row.id, reason)), reason);
+                    button("Read private reason", "قراءة السبب الخاص", () => revision === view && readReason(epoch, row.id, reason)), reason);
                 if (row.state === "pending" && actor !== row.requester_id) {
-                    article.append(button("Approve for review only", "موافقة للمراجعة فقط", () => decide(epoch, row.id, "approve")),
-                        button("Deny review", "رفض المراجعة", () => decide(epoch, row.id, "deny")));
+                    article.append(button("Approve for review only", "موافقة للمراجعة فقط", () => revision === view && decide(epoch, row.id, "approve")),
+                        button("Deny review", "رفض المراجعة", () => revision === view && decide(epoch, row.id, "deny")));
                 }
                 list.append(article);
             }
-            if (page > 1) list.append(button("Previous", "السابق", () => load(epoch, page - 1)));
-            if (page < result.last_page) list.append(button("Next", "التالي", () => load(epoch, page + 1)));
+            if (page > 1) list.append(button("Previous", "السابق", () => revision === view && load(epoch, page - 1)));
+            if (page < result.last_page) list.append(button("Next", "التالي", () => revision === view && load(epoch, page + 1)));
             say("Review-only records loaded. Identity assumption is unavailable.", "تم تحميل سجلات المراجعة فقط. لا يمكن انتحال الهوية.");
         } catch {
             if (current(epoch, controller)) failure();
@@ -98,6 +100,7 @@ window.EvAdminImpersonationReviews = (() => {
     async function mutate(epoch, path, body, expectedState, expectedId) {
         const controller = start(epoch);
         if (!controller) return;
+        view++;
         list.replaceChildren();
         let accepted = false;
         try {
