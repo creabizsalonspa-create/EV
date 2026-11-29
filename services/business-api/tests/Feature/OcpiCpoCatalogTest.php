@@ -135,6 +135,34 @@ class OcpiCpoCatalogTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_invalid_canonical_site_coordinates_cannot_publish_or_replace_a_cpo_location(): void
+    {
+        Http::fake();
+        $owner = User::factory()->create(['role' => 'vendor']);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $sources = $this->source($owner);
+        [$site, $tariff] = $sources;
+        [, $token, $operations] = $this->peer($owner, 'coordinate-integrity', $sources);
+        $this->actingAs($admin);
+        $this->publication($operations.'/tariffs/'.$tariff)->assertOk();
+        $siteRow = DB::table('vendor_sites')->where('id', $site);
+        $original = $siteRow->first();
+        $siteRow->update(['latitude' => 90.0000001]);
+        $this->publication($operations.'/locations/'.$site)->assertConflict();
+        $this->getJson(self::SENDER.'/locations', $token)->assertOk()->assertJsonCount(0, 'data');
+        $this->assertDatabaseCount('ocpi_cpo_catalog', 1);
+
+        $siteRow->update(['latitude' => $original->latitude]);
+        $published = $this->publication($operations.'/locations/'.$site)->assertOk()->json('published_at');
+        $before = DB::table('ocpi_cpo_catalog')->where('module', 'locations')->first();
+        $siteRow->update(['longitude' => -180.0000001]);
+        $this->publication($operations.'/locations/'.$site, 'publish', $published)->assertConflict();
+        $this->assertEquals($before, DB::table('ocpi_cpo_catalog')->where('module', 'locations')->first());
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('charger_commands', 0);
+        Http::assertNothingSent();
+    }
+
     public function test_publish_is_fenced_by_binding_generation_and_sender_pagination_uses_utc_and_configured_origin(): void
     {
         $owner = User::factory()->create(['role' => 'vendor']);
