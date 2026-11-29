@@ -22,7 +22,51 @@ def decode_profile(path):
         raise AuditError('Invalid provisioning profile') from exc
 
 
-def profile_evidence(app, team, bundle, leaf, pin, *, now=None):
+def _entitlement_equal(actual, allowed):
+    # bool is an int subclass in Python, but distinct in signed plists.
+    return type(actual) is type(allowed) and actual == allowed
+
+
+def _keychain_group_allowed(group, candidate, team):
+    if not isinstance(group, str) or not isinstance(candidate, str):
+        return False
+    if not group.startswith(team + '.') or '*' in group:
+        return False
+    return group == candidate or candidate == team + '.*'
+
+
+def verify_main_entitlements(signed, allowed, team):
+    """Conservative main-app entitlement subset; no generic wildcard expansion.
+
+    Profile list values grant a set of individual values, not all possible
+    values. Unknown nested entitlement types require separate manual review.
+    Only the conventional team-scoped keychain wildcard is recognized.
+    """
+    require(isinstance(signed, dict) and isinstance(allowed, dict),
+            'Invalid main-app entitlement data')
+    for key, actual in signed.items():
+        require(isinstance(key, str) and key in allowed,
+                'Signed entitlement absent from pinned profile')
+        permitted = allowed[key]
+        if isinstance(actual, list):
+            require(isinstance(permitted, list) and
+                    all(isinstance(value, str) for value in actual) and
+                    all(isinstance(value, str) for value in permitted) and
+                    len(actual) == len(set(actual)),
+                    'Unsupported signed entitlement list')
+            if key == 'keychain-access-groups':
+                valid = all(any(_keychain_group_allowed(value, candidate, team)
+                                for candidate in permitted) for value in actual)
+            else:
+                valid = all(value in permitted and '*' not in value for value in actual)
+        else:
+            valid = (type(actual) in (str, bool, int, bytes) and
+                     _entitlement_equal(actual, permitted) and
+                     (not isinstance(actual, str) or '*' not in actual))
+        require(valid, 'Signed entitlement exceeds pinned profile')
+
+
+def profile_evidence(app, team, bundle, leaf, pin, *, now=None, signed_entitlements=None):
     require(isinstance(pin, str) and re.fullmatch(r'[0-9a-fA-F]{64}', pin),
             'Expected independently approved provisioning profile digest')
     path = app / 'embedded.mobileprovision'
@@ -50,8 +94,11 @@ def profile_evidence(app, team, bundle, leaf, pin, *, now=None):
     require(isinstance(certs, list) and 0 < len(certs) <= 100 and
             all(isinstance(c, bytes) and 0 < len(c) <= 1024 * 1024 for c in certs)
             and leaf in certs, 'Signing certificate not authorized by pinned profile')
+    if signed_entitlements is not None:
+        verify_main_entitlements(signed_entitlements, rights, team)
     require(hashlib.sha256(path.read_bytes()).hexdigest() == before, 'Provisioning profile changed during inspection')
     return {'profile_pin_verified': True, 'profile_identity_and_validity_verified': True,
             'profile_distribution_type': 'app-store', 'profile_expires_utc': end.isoformat(),
             'profile_sha256': before, 'profile_cms_trust_verified': False,
+            'main_signed_entitlements_profile_subset_verified': signed_entitlements is not None,
             'profile_all_entitlements_verified': False, 'provisioning_verified': False}
