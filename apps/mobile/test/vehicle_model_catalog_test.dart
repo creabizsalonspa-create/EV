@@ -14,7 +14,8 @@ class _ModelsApi extends EvApi {
   int? selectedModel;
   final catalogQueries = <Map<String, String>>[];
   final requestPaths = <String>[];
-  Completer<void>? holdVehicle12;
+  Completer<void>? holdVehicle12, holdSave;
+  bool duplicateModels=false;
   bool denyNewAccount = false;
   bool poisonNextVehicleGet=false, poisonNextCatalogGet=false, poisonNextSave=false;
 
@@ -84,7 +85,7 @@ class _ModelsApi extends EvApi {
         'current_page': 1, 'last_page': 1, 'total': visible.length,
         'data': bad && visible.isNotEmpty
           ? [{...visible.first,'provenance':'MANUFACTURER_CERTIFIED'}]
-          : visible,
+          : duplicateModels && visible.isNotEmpty ? [visible.first,visible.first] : visible,
       };
     }
     if (path == 'vehicles/13/model' && method == 'PUT') {
@@ -101,6 +102,7 @@ class _ModelsApi extends EvApi {
       final payload = Map<String, dynamic>.from(body!);
       writes.add(payload);
       selectedModel = payload['model_id'] as int?;
+      if(holdSave!=null)await holdSave!.future;
       final bad=poisonNextSave;
       poisonNextSave=false;
       return {
@@ -120,6 +122,64 @@ class _ModelsApi extends EvApi {
 }
 
 void main() {
+  testWidgets('retained model search cannot interrupt a reviewed save', (tester) async {
+    final api=_ModelsApi()..holdSave=Completer<void>();
+    addTearDown(api.close);
+    addTearDown((){if(!api.holdSave!.isCompleted)api.holdSave!.complete();});
+    await tester.pumpWidget(MaterialApp(home:VehicleModelAssociationView(
+      api:api,vehicleId:12,vehicleConnector:'CCS2',onExpired:(){},
+    )));
+    await tester.pumpAndSettle();
+    final search=tester.widget<TextField>(find.byKey(const Key('model-search'))).onSubmitted!;
+    await tester.ensureVisible(find.byKey(const Key('model-link-save')));
+    await tester.tap(find.byKey(const Key('model-link-save')));
+    await tester.pump();
+    search('Demo');
+    await tester.pump();
+    expect(api.writes,hasLength(1));
+    expect(api.catalogQueries,hasLength(1));
+    api.holdSave!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Vehicle model association saved.'),findsOneWidget);
+  });
+
+  testWidgets('duplicate curated choices fail closed and revoke retained actions', (tester) async {
+    final api=_ModelsApi();
+    addTearDown(api.close);
+    await tester.pumpWidget(MaterialApp(home:VehicleModelAssociationView(
+      api:api,vehicleId:12,vehicleConnector:'CCS2',onExpired:(){},
+    )));
+    await tester.pumpAndSettle();
+    final stale=tester.widget<FilledButton>(find.byKey(const Key('model-link-save'))).onPressed!;
+    api.duplicateModels=true;
+    await tester.ensureVisible(find.text('Refresh catalog'));
+    await tester.tap(find.text('Refresh catalog'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('model-link-save')),findsNothing);
+    stale();
+    await tester.pumpAndSettle();
+    expect(api.writes,isEmpty);
+    expect(tester.takeException(),isNull);
+  });
+
+  testWidgets('revoked model screen cannot adopt replacement account without reopening', (tester) async {
+    final api=_ModelsApi()..selectedModel=4;
+    addTearDown(api.close);
+    await tester.pumpWidget(MaterialApp(home:VehicleModelAssociationView(
+      api:api,vehicleId:12,vehicleConnector:'CCS2',onExpired:(){},
+    )));
+    await tester.pumpAndSettle();
+    final stale=tester.widget<FilledButton>(find.byKey(const Key('model-link-save'))).onPressed!;
+    final count=api.requestPaths.length;
+    await api.forgetSession();
+    await tester.pumpAndSettle();
+    stale();
+    await tester.pumpAndSettle();
+    expect(api.requestPaths.length,count);
+    expect(find.byKey(const Key('model-link-save')),findsNothing);
+    expect(find.textContaining('Linked: Test brand'),findsNothing);
+  });
+
   testWidgets('customer links a curated compatible model without changing connector',
       (tester) async {
     final api = _ModelsApi();
@@ -194,6 +254,7 @@ void main() {
       expect(find.textContaining('Unexpected vehicle model save response'),findsOneWidget);
       expect(find.text('Vehicle model association saved.'),findsNothing);
       expect(api.writes,hasLength(1));
+      expect(find.byKey(const Key('model-link-save')),findsNothing);
     } finally {api.close();}
   });
 
