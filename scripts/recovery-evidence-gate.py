@@ -78,13 +78,26 @@ def read_proof(path):
         fd = os.open(path, flags)
     except OSError:
         raise EvidenceError('Recovery evidence cannot be opened safely') from None
+    def identity(info):
+        return (info.st_dev, info.st_ino, info.st_mode, info.st_nlink,
+                info.st_uid, info.st_gid, info.st_size, info.st_mtime_ns,
+                info.st_ctime_ns)
+
     with os.fdopen(fd, 'rb') as proof:
         info = os.fstat(proof.fileno())
-        require(stat.S_ISREG(info.st_mode) and 0 < info.st_size <= 65536,
-                'Recovery evidence must be a bounded regular file')
-        payload = proof.read(65537)
-        require(len(payload) == info.st_size and len(payload) <= 65536,
+        require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1
+                and 0 < info.st_size <= 65536,
+                'Recovery evidence must be a bounded single-link regular file')
+        payload = proof.read(info.st_size + 1)
+        require(len(payload) == info.st_size,
                 'Recovery evidence changed size while reading')
+        after = os.fstat(proof.fileno())
+        try:
+            current = os.stat(path, follow_symlinks=False)
+        except OSError:
+            raise EvidenceError('Recovery evidence path changed while reading') from None
+        require(identity(info) == identity(after) == identity(current),
+                'Recovery evidence identity or contents changed while reading')
     try:
         result = read_strict_json(payload)
     except (ValueError, UnicodeError, RecursionError):
