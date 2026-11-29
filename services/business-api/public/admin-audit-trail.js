@@ -132,7 +132,9 @@ window.EvAdminAuditTrail = (() => {
             Array.isArray(groups) || Object.keys(groups).length !== denialActions.length ||
             !denialActions.every(key => Object.hasOwn(groups,key) && count(groups[key])) ||
             denialActions.reduce((total,key) => total + groups[key],0) !== response.observed_denials ||
-            !Array.isArray(response.top_actors) || response.top_actors.length > 25) return false;
+            !Array.isArray(response.top_actors) || response.top_actors.length > 25 ||
+            !count(response.unattributed_denials) || !count(response.other_attributed_denials) ||
+            (response.other_attributed_denials > 0 && response.top_actors.length !== 25)) return false;
         const ids = new Set();
         let attributed = 0, previous = null;
         for (const row of response.top_actors) {
@@ -145,8 +147,8 @@ window.EvAdminAuditTrail = (() => {
             ids.add(row.actor_id);
             previous = row;
         }
-        return attributed <= response.observed_denials &&
-            (actorId === null || attributed === response.observed_denials);
+        return attributed + response.unattributed_denials + response.other_attributed_denials === response.observed_denials &&
+            (actorId === null || (response.unattributed_denials === 0 && response.other_attributed_denials === 0));
     }
 
     async function loadDenials() {
@@ -187,6 +189,11 @@ window.EvAdminAuditTrail = (() => {
             for (const row of response.top_actors) {
                 denialOutput.append(node("p", "#" + row.actor_id + " · " + row.observed_denials));
             }
+            denialOutput.append(translated("p",
+                "Unattributed denials: " + response.unattributed_denials +
+                    " · Other attributed denials: " + response.other_attributed_denials,
+                "حالات الرفض غير المنسوبة: " + response.unattributed_denials +
+                    " · حالات الرفض الأخرى المنسوبة: " + response.other_attributed_denials));
             denialOutput.append(translated("p",
                 "Only recorded denials are counted; this does not prove compromise, incident or automatic action.",
                 "تُحسب حالات الرفض المسجلة فقط؛ وهذا لا يثبت اختراقاً أو حادثاً ولا يعني اتخاذ إجراء تلقائي."));
