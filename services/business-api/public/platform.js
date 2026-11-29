@@ -1220,6 +1220,7 @@ async function bookings(page = reservationPage) {
 async function simulations(page = simulationPage) {
     if (!user || !Number.isSafeInteger(page) || page < 1) return;
     const owner = client.sessionEpoch + ":" + user.id + ":" + user.role;
+    if (reservationMutationOwners.get(owner)?.kind === 'simulation') return;
     if (simulationOwner !== owner) {
         simulationOwner = owner;
         simulationPage = 1;
@@ -1234,6 +1235,9 @@ async function simulations(page = simulationPage) {
         epoch === client.sessionEpoch && actor === user?.id &&
         simulationRequest === controller && !controller.signal.aborted;
     const list = el("simulation-list");
+    let pending = false;
+    const pageControls = [];
+    const syncPager = () => { for (const [button, disabled] of pageControls) button.disabled = disabled || pending; };
     list.setAttribute("aria-busy", "true");
     list.replaceChildren(batteryNode("p", "Loading charging sessions…",
         "جارٍ تحميل جلسات الشحن…"));
@@ -1265,6 +1269,39 @@ async function simulations(page = simulationPage) {
                 currency: s.currency,
             },
         );
+        const renderedRole = user.role;
+        const controls = [];
+        let dispatched = false;
+        const rowOwned = () => active() && a.isConnected &&
+            user?.role === renderedRole && Number.isSafeInteger(s.id) && s.id > 0;
+        const rowCurrent = () => rowOwned() && document.visibilityState === 'visible';
+        const mutate = async (action, {refreshBookings = false, refreshSessions = true} = {}) => {
+            if (!rowCurrent() || pending || dispatched || reservationMutationOwners.has(owner)) return;
+            const operation = {kind:'simulation'};
+            reservationMutationOwners.set(owner, operation);
+            pending = true;
+            syncPager();
+            for (const control of controls) control.disabled = true;
+            const dispatch = () => {
+                if (!rowCurrent()) return false;
+                dispatched = true;
+                return true;
+            };
+            try { await action(dispatch); }
+            catch (error) { if (rowCurrent()) notice(error); }
+            finally {
+                if (reservationMutationOwners.get(owner) === operation) reservationMutationOwners.delete(owner);
+                pending = false;
+                if (rowOwned()) syncPager();
+                if (dispatched && rowCurrent() && refreshSessions) {
+                    if (refreshBookings) await Promise.all([bookings(), simulations(page)]);
+                    else await simulations(page);
+                } else if (rowOwned() && (!dispatched || !refreshSessions)) {
+                    for (const control of controls) control.disabled = false;
+                    if (!refreshSessions) dispatched = false;
+                }
+            }
+        };
         window.EvSessionCost.attach(a,s.cost_projection);
         if (s.csms_linked) a.append(ui("p", "Source controls disclaimer"));
         if (s.authorization_method === "rider_token")
@@ -1297,28 +1334,16 @@ async function simulations(page = simulationPage) {
                 !["cancelled", "expired_unstarted"].includes(s.status)
             ) {
                 const reconcile = ui("button", "Reconcile received evidence");
-                reconcile.onclick = async () => {
-                    reconcile.disabled = true;
-                    try {
-                        const result = await api(
-                            `charging-sessions/${s.id}/reconcile`,
-                            "POST",
-                            {},
-                        );
-                        await simulations();
-                        notice(
-                            EvLocale.text(
-                                result.reconciled
-                                    ? "Source evidence reconciled"
-                                    : "No new applied source evidence",
-                            ),
-                        );
-                    } catch (error) {
-                        notice(error);
-                    } finally {
-                        if (reconcile.isConnected) reconcile.disabled = false;
+                controls.push(reconcile);
+                reconcile.onclick = () => mutate(async dispatch => {
+                    if (!dispatch()) return;
+                    const result = await api(`charging-sessions/${s.id}/reconcile`, "POST", {});
+                    if (rowCurrent()) {
+                        if (typeof result?.reconciled !== 'boolean') throw new Error("Unrecognized reconciliation receipt.");
+                        notice(EvLocale.text(result.reconciled
+                            ? "Source evidence reconciled" : "No new applied source evidence"));
                     }
-                };
+                });
                 a.append(reconcile);
             }
         }
@@ -1328,33 +1353,26 @@ async function simulations(page = simulationPage) {
             a.append(ui("p", "Start admission blocked"));
         if (user.role === "customer" && s.can_cancel_before_dispatch) {
             const cancel = ui("button", "Cancel undispatched start");
-            cancel.onclick = async () => {
-                if (!confirm(EvLocale.text("Cancel undispatched consent")))
-                    return;
-                cancel.disabled = true;
-                try {
-                    await api("reservations/" + s.reservation_id, "DELETE");
-                    await bookings();
-                    await simulations();
-                } catch (e) {
-                    notice(e);
-                } finally {
-                    if (cancel.isConnected) cancel.disabled = false;
-                }
-            };
+            controls.push(cancel);
+            cancel.onclick = () => mutate(async dispatch => {
+                if (!Number.isSafeInteger(s.reservation_id) || s.reservation_id < 1 ||
+                    !confirm(EvLocale.text("Cancel undispatched consent")) || !dispatch()) return;
+                await api("reservations/" + s.reservation_id, "DELETE");
+            }, {refreshBookings:true});
             a.append(cancel);
         }
 
         if (s.status === "stopped") {
             const button = ui("button", "View simulated invoice"),
                 details = document.createElement("div");
-            button.onclick = async () => {
-                button.disabled = true;
-                try {
+            controls.push(button);
+            button.onclick = () => mutate(async dispatch => {
+                    if (!dispatch()) return;
                     const summary = await api(
                         "finance/sessions/" + s.id + "/invoice",
                         "POST",
                     );
+                    if (!rowCurrent()) return;
                     if (
                         summary.payment_provider !== "SIMULATOR_ONLY" ||
                         summary.real_payment_processed !== false
@@ -1393,12 +1411,7 @@ async function simulations(page = simulationPage) {
                                 : "Ledger needs reconciliation",
                         ),
                     );
-                } catch (error) {
-                    notice(error);
-                } finally {
-                    button.disabled = false;
-                }
-            };
+            }, {refreshSessions:false});
             a.append(button, details);
         }
         if (s.status === "charging") {
@@ -1406,19 +1419,13 @@ async function simulations(page = simulationPage) {
                 "button",
                 s.csms_linked ? "Request CSMS stop" : "Stop simulation",
             );
-            stop.onclick = async () => {
-                try {
-                    await api(
-                        s.csms_linked
-                            ? "charging-sessions/" + s.id + "/csms-stop"
-                            : "simulations/" + s.id + "/stop",
-                        "POST",
-                    );
-                    await simulations();
-                } catch (e) {
-                    notice(e);
-                }
-            };
+            controls.push(stop);
+            stop.onclick = () => mutate(async dispatch => {
+                if (!dispatch()) return;
+                await api(s.csms_linked
+                    ? "charging-sessions/" + s.id + "/csms-stop"
+                    : "simulations/" + s.id + "/stop", "POST");
+            });
             a.append(stop);
             if (user.role === "vendor" && !s.csms_linked) {
                 let f = document.createElement("form"),
@@ -1434,16 +1441,15 @@ async function simulations(page = simulationPage) {
                 );
                 let b = ui("button", "Submit simulated meter (Wh)");
                 f.append(i, b);
-                f.onsubmit = async (e) => {
+                controls.push(i,b);
+                f.onsubmit = e => {
                     e.preventDefault();
-                    try {
-                        await api("simulations/" + s.id + "/meter", "PUT", {
-                            energy_wh: Number(i.value),
-                        });
-                        await simulations();
-                    } catch (e) {
-                        notice(e);
-                    }
+                    return mutate(async dispatch => {
+                        const amount = Number(i.value);
+                        if (!i.value || !Number.isSafeInteger(amount) ||
+                            amount < s.energy_wh || amount > 1000000 || !dispatch()) return;
+                        await api("simulations/" + s.id + "/meter", "PUT", {energy_wh:amount});
+                    });
                 };
                 a.append(f);
             }
@@ -1466,7 +1472,11 @@ async function simulations(page = simulationPage) {
         button.type = "button";
         button.dataset.simulationPageAction = key;
         button.disabled = disabled;
-        button.onclick = () => { if (active()) void simulations(target); };
+        pageControls.push([button,disabled]);
+        button.onclick = () => {
+            if (active() && !pending && !disabled && document.visibilityState === 'visible')
+                void simulations(target);
+        };
         pager.append(button);
     }
     list.append(pager);
