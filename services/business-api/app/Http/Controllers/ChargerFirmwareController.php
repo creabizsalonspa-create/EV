@@ -143,11 +143,14 @@ class ChargerFirmwareController extends Controller
     public function compatibility(Request $r, VendorCompany $company, VendorCharger $charger, ChargerResetController $guard, RemoteSessionAuthorization $source, FirmwareCompatibility $compatibility)
     {
         $this->enabled();
-        $sourceAuthority = [(string) config('csms.graphql_url'), (string) config('csms.graphql_secret')];
-        $requireAuthority = function () use ($sourceAuthority): void {
+        $actor = app(MaintenanceActor::class);
+        $actor->checkBearer($r->user());
+        $endpoint = app(CsmsGraphqlTransport::class)->requireApproved();
+        $secretHash = hash('sha256', (string) config('csms.graphql_secret'));
+        $requireAuthority = function () use ($endpoint, $secretHash): void {
             $this->enabled();
-            abort_unless(config('csms.graphql_url') === $sourceAuthority[0]
-                && hash_equals($sourceAuthority[1], (string) config('csms.graphql_secret')), 503,
+            abort_unless(app(CsmsGraphqlTransport::class)->requireApproved() === $endpoint
+                && hash_equals($secretHash, hash('sha256', (string) config('csms.graphql_secret'))), 503,
                 'Firmware source authority changed during inspection.');
         };
         $binding = $guard->scope($r, $company, $charger);
@@ -234,7 +237,10 @@ class ChargerFirmwareController extends Controller
             $finalBinding->vendor_charger_id === $binding->vendor_charger_id, 409,
             'Owned firmware source changed after source recheck.');
 
+        $actor->checkBearer($r->user());
         $matrix = [];
+        $pins = array_map('strtolower', config('csms.firmware_signer_pins', []));
+        $now = now()->timestamp;
         $releases = DB::table('charger_firmware_releases')
             ->where('company_id', $company->id)
             ->where('manufacturer', $charger->manufacturer)
@@ -251,14 +257,13 @@ class ChargerFirmwareController extends Controller
             // recommendation when its signer was unpinned or its certificate
             // expired after approval. Firmware dispatch separately checks
             // private artifact bytes and transport authority.
-            $certificate = openssl_x509_parse($release->signing_certificate);
-            $fingerprint = openssl_x509_fingerprint($release->signing_certificate, 'sha256');
-            $pins = array_map('strtolower', config('csms.firmware_signer_pins', []));
+            $certificate = @openssl_x509_parse($release->signing_certificate);
+            $fingerprint = @openssl_x509_fingerprint($release->signing_certificate, 'sha256');
             $signerTrusted = is_array($certificate) && is_string($fingerprint) &&
                 hash_equals((string) $release->signer_fingerprint, $fingerprint) &&
                 in_array(strtolower($fingerprint), $pins, true) &&
-                ($certificate['validFrom_time_t'] ?? PHP_INT_MAX) <= time() &&
-                ($certificate['validTo_time_t'] ?? 0) > time();
+                ($certificate['validFrom_time_t'] ?? PHP_INT_MAX) <= $now &&
+                ($certificate['validTo_time_t'] ?? 0) > $now;
             $matching = $active && $signerTrusted && $policy !== null &&
                 in_array($binding->protocol, $policy['protocols'], true) &&
                 in_array($observed['firmwareVersion'], $policy['from_versions'], true);
@@ -276,6 +281,9 @@ class ChargerFirmwareController extends Controller
         }
 
         $requireAuthority();
+        $actor->checkBearer($r->user());
+        abort_unless(array_map('strtolower', config('csms.firmware_signer_pins', [])) === $pins, 409,
+            'Firmware signer trust changed during inspection.');
 
         return response()->json([
             'charger_id' => $charger->id,
