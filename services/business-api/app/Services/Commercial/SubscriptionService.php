@@ -3,7 +3,6 @@
 namespace App\Services\Commercial;
 
 use App\Models\User;
-use App\Security\CurrentFinanceReader;
 use App\Services\Commercial\Payments\HostedCheckout;
 use App\Services\Finance\Money;
 use Carbon\CarbonImmutable;
@@ -44,6 +43,19 @@ class SubscriptionService
         return $total;
     }
 
+    /** Request-bound account authority must survive acquisition of the user lock. */
+    private function currentActor(User $snapshot): User
+    {
+        $current = User::whereKey($snapshot->id)->lockForUpdate()->firstOrFail();
+        abort_unless($current->account_status === 'active'
+            && $current->role === $snapshot->role
+            && (int) $current->auth_epoch === (int) $snapshot->auth_epoch
+            && hash_equals((string) $current->password, (string) $snapshot->password),
+            409, 'Account authorization changed; sign in again.');
+
+        return $current;
+    }
+
     public function plan(int $id): object
     {
         $plan = DB::table('commercial_plan_versions')->find($id);
@@ -58,7 +70,7 @@ class SubscriptionService
         abort_unless($actor->role === 'admin', 403);
 
         return DB::transaction(function () use ($actor, $v) {
-            $actor = app(CurrentFinanceReader::class)->requireSnapshot($actor);
+            $actor = $this->currentActor($actor);
             abort_unless($actor->role === 'admin', 403);
             // Serialize catalog version allocation across all administrators and plan codes.
             DB::table('regions')->orderBy('country')->lockForUpdate()->firstOrFail();
@@ -127,11 +139,10 @@ class SubscriptionService
     private function availablePlan(int $id, User $user, bool $lock = false): object
     {
         $p = $this->plan($id);
-        // Serialize new commitments with catalog retirement.
-        $query = DB::table('commercial_plan_availability')->where('plan_id', $id);
-        $availability = ($lock ? $query->lockForUpdate() : $query)->first();
-        abort_unless($availability && (bool) $availability->available, 409, 'Plan is not open for enrollment.');
-        abort_unless($p->audience === $user->role && in_array($user->role, ['customer', 'vendor'], true), 409, 'Plan audience does not match this account.');
+        $availability = DB::table('commercial_plan_availability')->where('plan_id', $id)
+            ->when($lock, fn ($q) => $q->lockForUpdate())->first();
+        abort_unless($availability && $availability->available, 409, 'Plan is not open for enrollment.');
+        abort_unless($user->account_status === 'active' && $p->audience === $user->role && in_array($user->role, ['customer', 'vendor'], true), 409, 'Plan audience or account eligibility does not match this account.');
 
         return $p;
     }
@@ -139,10 +150,11 @@ class SubscriptionService
     public function subscribe(User $user, int $planId, string $key): array
     {
         return DB::transaction(function () use ($user, $planId, $key) {
-            $user = app(CurrentFinanceReader::class)->requireSnapshot($user);
+            $user = $this->currentActor($user);
             $k = $this->key($user->id, $key);
             $hash = $this->hash('subscribe', [$planId]);
             if ($old = $this->prior($k, $hash)) {
+                $this->access($user, (int) $old->subscription_id, true);
                 return $this->operationSummary((int) $old->subscription_id, $user->id, $key, $hash, 'enroll', $planId);
             }
             $p = $this->availablePlan($planId, $user, true);
@@ -234,7 +246,7 @@ class SubscriptionService
     {
         abort_unless(! $subscription->cancel_at_period_end && SubscriptionPaidCycle::current($subscription), 409, 'Only a current paid subscription can schedule a plan change.');
         abort_unless($planId !== null, 422, 'A target plan is required.');
-        $owner = User::findOrFail($subscription->user_id);
+        $owner = User::whereKey($subscription->user_id)->when($lock, fn ($q) => $q->lockForUpdate())->firstOrFail();
         abort_unless($owner->account_status === 'active', 409, 'Subscription owner is not active.');
         $plan = $this->availablePlan($planId, $owner, $lock);
         $current = $this->plan($subscription->plan_id);
@@ -291,7 +303,7 @@ class SubscriptionService
     public function change(User $actor, int $id, string $action, ?int $planId, string $key): array
     {
         return DB::transaction(function () use ($actor, $id, $action, $planId, $key) {
-            $actor = app(CurrentFinanceReader::class)->requireSnapshot($actor);
+            $actor = $this->currentActor($actor);
             $s = $this->access($actor, $id, true);
             $k = $this->key($actor->id, $key);
             $h = $this->hash('change', [$id, $action, $planId]);
@@ -325,8 +337,11 @@ class SubscriptionService
         abort_if(app()->environment('production'), 503, 'Mock subscription billing is disabled in production.');
 
         return DB::transaction(function () use ($actor, $id, $invoiceId, $outcome, $key) {
-            $actor = app(CurrentFinanceReader::class)->requireSnapshot($actor);
+            $actor = $this->currentActor($actor);
+            $hint = $this->access($actor, $id);
+            $owner = User::whereKey($hint->user_id)->lockForUpdate()->firstOrFail();
             $s = $this->access($actor, $id, true);
+            abort_unless((int) $s->user_id === $owner->id, 409, 'Subscription owner changed.');
             HostedCheckout::guard('subscription', $invoiceId);
             $k = $this->key($actor->id, $key);
             $h = $this->hash('mock_pay', [$id, $invoiceId, $outcome]);
@@ -337,6 +352,9 @@ class SubscriptionService
             abort_unless($s->status !== 'cancelled', 409, 'Cancelled subscriptions cannot be charged.');
             $i = DB::table('commercial_subscription_invoices')->where('subscription_id', $id)->where('id', $invoiceId)->first();
             abort_unless($i, 404);
+            $plan = $this->plan($i->plan_id);
+            abort_unless($owner->account_status === 'active' && in_array($owner->role, ['customer', 'vendor'], true)
+                && $plan->audience === $owner->role, 409, 'Subscription owner is no longer eligible for manual payment.');
             abort_if(DB::table('commercial_subscription_receipts')->where('invoice_id', $invoiceId)->exists(), 409, 'Invoice already paid.');
             abort_unless((int) $i->cycle_number === (int) $s->cycle_number + 1, 409, 'Invoice is not the next billing cycle.');
             abort_if(DB::table('subscription_gateway_checkouts')->where('invoice_id', $invoiceId)->whereIn('status', ['pending', 'authorized', 'action_required'])->exists(), 409, 'Resolve the gateway checkout before using manual mock settlement.');
@@ -399,10 +417,12 @@ class SubscriptionService
     public function renew(int $id, ?int $expectedCycle = null): array
     {
         return DB::transaction(function () use ($id, $expectedCycle) {
+            // Match enrollment/change/payment lock order: owner before cycle.
+            $hint = DB::table('commercial_subscriptions')->where('id', $id)->first();
+            abort_unless($hint, 404);
+            $owner = User::whereKey($hint->user_id)->lockForUpdate()->firstOrFail();
             $s = DB::table('commercial_subscriptions')->where('id', $id)->lockForUpdate()->first();
-            abort_unless($s, 404);
-            // A delayed native confirmation must not advance a different
-            // paid cycle. Existing scheduler and web callers may omit it.
+            abort_unless($s && (int) $s->user_id === $owner->id, 409, 'Subscription owner changed.');
             abort_unless($expectedCycle === null || (int) $s->cycle_number === $expectedCycle,
                 409, 'Subscription cycle changed; refresh before checking renewal.');
             if ($s->status === 'cancelled' || ! $s->period_end || CarbonImmutable::parse($s->period_end)->isFuture()) {
@@ -413,6 +433,13 @@ class SubscriptionService
                 $this->event($id, null, 'cancelled_on_expiry', []);
             } elseif (! DB::table('commercial_subscription_invoices')->where('subscription_id', $id)->where('cycle_number', $s->cycle_number + 1)->exists()) {
                 $p = $this->plan($s->next_plan_id ?? $s->plan_id);
+                // Do not create new liabilities for an ineligible owner.
+                // Expiring cancellations above must remain available. A hold
+                // does not alter historical invoices or discard a saved plan.
+                if ($owner->account_status !== 'active' || ! in_array($owner->role, ['customer', 'vendor'], true)
+                    || $p->audience !== $owner->role) {
+                    return $this->summary($id) + ['renewal_hold_reason' => 'ACCOUNT_INELIGIBLE'];
+                }
                 $i = $this->invoice($id, $p, CarbonImmutable::parse($s->period_end), $s->cycle_number + 1);
                 DB::table('commercial_subscriptions')->where('id', $id)->update(['status' => 'past_due', 'updated_at' => now()]);
                 $this->event($id, null, 'renewal_invoiced', ['invoice_id' => $i]);
