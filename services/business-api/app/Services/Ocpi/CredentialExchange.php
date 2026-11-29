@@ -116,7 +116,8 @@ class CredentialExchange
     private function validPeerTimestamp(mixed $value): bool
     {
         if (! is_string($value)
-            || ! preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z?$/D', $value)) {
+            || ! preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z?$/D', $value)
+            || str_starts_with($value, '0000-')) {
             return false;
         }
         $format = '!Y-m-d\TH:i:s'
@@ -162,19 +163,12 @@ class CredentialExchange
         try {
             $trace = ['X-Request-ID' => (string) Str::uuid(), 'X-Correlation-ID' => (string) Str::uuid()];
             $response = Http::connectTimeout(5)->timeout(20)->withoutRedirecting()->withOptions(['stream' => true])->withHeaders(['Accept' => 'application/json', 'Authorization' => 'Token '.$encodedToken] + $trace)->send($method, $url, $body === null ? [] : ['json' => $body]);
-            abort_unless($response->successful(), 503);
             $stream = $response->toPsrResponse()->getBody();
-            $text = '';
-            try {
-                while (! $stream->eof() && strlen($text) <= 65536) {
-                    $chunk = $stream->read(min(8192, 65537 - strlen($text)));
-                    abort_if(! $stream->eof() && strlen($chunk) === 0, 503);
-                    $text .= $chunk;
-                }
-            } finally {
+            if (! $response->successful()) {
                 $stream->close();
+                throw new OcpiException('Partner credential HTTP request failed.');
             }
-            abort_unless(strlen($text) <= 65536, 503);
+            $text = BoundedPartnerBody::read($stream, 65536);
             $this->verifyCredentialTrace($response, $trace);
             $reply = json_decode($text, true, flags: JSON_THROW_ON_ERROR);
             abort_unless(is_array($reply) && ($reply['status_code'] ?? null) === 1000 && $this->validPeerTimestamp($reply['timestamp'] ?? null) && ($method === 'DELETE' || array_key_exists('data', $reply)), 503);
