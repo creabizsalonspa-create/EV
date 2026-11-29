@@ -62,6 +62,10 @@ const assert = require("node:assert/strict");
     await root.locator("[name=q]").fill(invoice.number);
     await root.getByRole("button", { name: "Search", exact: true }).click();
     await root.getByText("Page 1 of 1 · 1 records", { exact: true }).waitFor();
+    const issued = root.locator("article > [data-invoice-event-time]");
+    await issued.waitFor();
+    assert.match(await issued.textContent(), /\(UTC\)$/);
+    const englishIssue = await issued.textContent();
     await root
       .getByRole("button", { name: "View invoice", exact: true })
       .click();
@@ -73,6 +77,10 @@ const assert = require("node:assert/strict");
       .getByText("Literal <img src=x onerror=alert(1)>", { exact: true })
       .waitFor();
     assert.equal(await detail.locator("img").count(), 0);
+    const clocks = detail.locator("[data-invoice-event-time]");
+    assert.equal(await clocks.count(), 2);
+    for (const value of await clocks.allTextContents())
+      assert.match(value, /\(UTC\)$/);
     assert.equal(
       await detail.getByRole("button", { name: /pay|refund|capture/i }).count(),
       0,
@@ -86,6 +94,10 @@ const assert = require("node:assert/strict");
     await root
       .getByRole("heading", { name: "سجل الفواتير", exact: true })
       .waitFor();
+    assert.notEqual(await issued.textContent(), englishIssue);
+    assert.equal(await issued.textContent(), await issued.getAttribute("data-ar"));
+    for (const clock of await clocks.all())
+      assert.equal(await clock.textContent(), await clock.getAttribute("data-ar"));
     assert(
       await customer.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth + 1,
