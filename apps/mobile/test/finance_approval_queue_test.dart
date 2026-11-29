@@ -142,7 +142,16 @@ void main() {
     }
     final legacy = page();
     legacy['data'][0]['minor_units'] = null;
-    expect(FinanceReviewPage.parse(legacy, query).groups, isEmpty);
+    expect(() => FinanceReviewPage.parse(legacy, query), throwsFormatException);
+    final missing = page()..remove('summary');
+    expect(() => FinanceReviewPage.parse(missing, query), throwsFormatException);
+    final forged = page();
+    forged['summary']['groups'][0]['signed_amount_minor'] = -1251;
+    expect(() => FinanceReviewPage.parse(forged, query), throwsFormatException);
+    final zero = page();
+    zero['data'][0]['minor_units'] = 0;
+    zero['summary']['groups'][0]['minor_units'] = 0;
+    expect(FinanceReviewPage.parse(zero, query).groups.single.amountLabel, 'KWD -1250');
   });
   testWidgets('Admin can review whole filtered scope without financial action authority', (t) async {
     final api = ReviewApi()..total = 21;
@@ -197,7 +206,10 @@ void main() {
     await t.pumpAndSettle();
     expect(next.hitTestable(), findsOneWidget);
     expect(t.widget<OutlinedButton>(next).onPressed, isNotNull);
+    final staleNext = t.widget<OutlinedButton>(next).onPressed!;
     await t.tap(next);
+    await t.pumpAndSettle();
+    staleNext();
     await t.pumpAndSettle();
     expect(api.queries.last, {
       'kind': 'all', 'page': '2', 'per_page': '20',

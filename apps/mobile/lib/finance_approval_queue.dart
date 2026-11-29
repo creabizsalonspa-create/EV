@@ -130,7 +130,7 @@ class FinanceReviewPage {
     }
     final summary = raw['summary'];
     final groups = <FinanceReviewGroup>[];
-    if (summary != null) {
+    {
       if (summary is! Map ||
           summary['scope'] != 'ALL_CURRENT_FILTERED_PENDING_RECORDS_NOT_PAGE' ||
           summary['currency_and_precision_isolated'] != true ||
@@ -147,14 +147,19 @@ class FinanceReviewPage {
         }
         byKey[group.key] = group;
         groups.add(group);
-        count = _exact(count + group.count);
+        if (group.count > total - count) {
+          throw const FormatException('Pending review summary count changed.');
+        }
+        count += group.count;
       }
       if (count != total) {
         throw const FormatException('Pending review summary count changed.');
       }
       final pageCounts = <String, int>{};
       for (final row in rows) {
-        if (row.precision == null) continue;
+        if (row.precision == null) {
+          throw const FormatException('Pending review precision unavailable.');
+        }
         final key = '${row.kind}:${row.currency}:${row.precision}';
         final group = byKey[key];
         final n = (pageCounts[key] ?? 0) + 1;
@@ -163,10 +168,18 @@ class FinanceReviewPage {
         }
         pageCounts[key] = n;
       }
-      // A zero-precision group might contain a legacy null-precision
-      // source on another page. Never format those amounts as money.
-      groups.removeWhere((group) => group.precision == 0);
-      if (rows.any((row) => row.precision == null)) groups.clear();
+      // If a group's entire population is present, its signed sum must
+      // reconcile exactly. BigInt avoids rounding or intermediate overflow.
+      for (final group in groups) {
+        if (pageCounts[group.key] == group.count) {
+          final sum = rows.where((row) =>
+              '${row.kind}:${row.currency}:${row.precision}' == group.key)
+              .fold<BigInt>(BigInt.zero, (value, row) => value + BigInt.from(row.amount));
+          if (sum != BigInt.from(group.amount)) {
+            throw const FormatException('Pending review amount changed.');
+          }
+        }
+      }
     }
     return FinanceReviewPage._(List.unmodifiable(rows), List.unmodifiable(groups), page, last, total);
   }
@@ -270,7 +283,7 @@ class _FinanceApprovalQueueState extends State<FinanceApprovalQueueView>
   }
 
   Future<void> load({Map<String, String>? previous, int number = 1}) async {
-    if (!visible) return;
+    if (!visible || busy) return;
     final api = widget.api;
     final epoch = ++generation;
     bool active() => mounted && visible && identical(api, widget.api) && epoch == generation;
@@ -350,8 +363,8 @@ class _FinanceApprovalQueueState extends State<FinanceApprovalQueueView>
               title: Text(t('Filtered pending records by scope', 'السجلات المعلقة المصفاة حسب النطاق')),
               subtitle: Text(t('Not a balance or payout amount', 'ليس رصيداً أو مبلغ تحويل')),
               children: [
-                Text(t('Amounts cover all filtered pages for the shown scopes. Uncertain precision is omitted.',
-                  'تشمل المبالغ جميع الصفحات المصفاة للنطاقات المعروضة. تستبعد الدقة غير المؤكدة.')),
+                Text(t('Amounts cover all filtered pages for each currency and precision.',
+                  'تشمل المبالغ جميع الصفحات المصفاة لكل عملة ودقة.')),
                 for (final group in data.groups) ListTile(
                   title: Text('${kindLabel(group.kind)} · ${group.currency} · ${t('Precision', 'الدقة')} ${group.precision}'),
                   subtitle: Text('${t('Records', 'السجلات')}: ${group.count}'),
@@ -375,11 +388,17 @@ class _FinanceApprovalQueueState extends State<FinanceApprovalQueueView>
               ))),
             Wrap(spacing: 12, children: [
               OutlinedButton(key: const Key('finance-review-previous'),
-                onPressed: data.page > 1 ? () => load(previous: applied, number: data.page - 1) : null,
+                onPressed: data.page > 1 ? () {
+                  if (!identical(page, data)) return;
+                  load(previous: applied, number: data.page - 1);
+                } : null,
                 child: Text(t('Previous', 'السابق'))),
               OutlinedButton(key: const Key('finance-review-next'),
                 onPressed: data.page < data.last && data.page < 10000
-                    ? () => load(previous: applied, number: data.page + 1) : null,
+                    ? () {
+                      if (!identical(page, data)) return;
+                      load(previous: applied, number: data.page + 1);
+                    } : null,
                 child: Text(t('Next', 'التالي'))),
             ]),
           ],
