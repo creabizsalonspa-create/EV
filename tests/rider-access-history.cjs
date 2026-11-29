@@ -136,6 +136,20 @@ async function verifyRiderAccessHistory() {
       await page.getByText("وافق المشغل على الوصول", { exact: true }).count(),
       0,
     );
+    await page.evaluate(() => {
+      window.oldRefresh = [...document.querySelectorAll("#access button")]
+        .find(b => b.textContent === window.EvLocale.text("Refresh") || b.textContent === "Refresh").onclick;
+      window.oldActivity = [...document.querySelectorAll("#access button")]
+        .find(b => b.textContent === window.EvLocale.text("Charging access activity") || b.textContent === "Charging access activity").onclick;
+      Object.defineProperty(document, "hidden", { configurable: true, value: false });
+    });
+    await page.evaluate(async () => {
+      await window.workspace.setActor({ id: 2, role: "customer" });
+      const count = window.calls.length;
+      await window.oldRefresh();
+      await window.oldActivity();
+      if (window.calls.length !== count) throw new Error("Retired actor dispatched a request");
+    });
     await page.evaluate(() => window.workspace.clear());
     assert.equal(await page.locator("#access").textContent(), "");
     assert.equal(

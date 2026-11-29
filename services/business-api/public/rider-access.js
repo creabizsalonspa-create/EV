@@ -23,17 +23,20 @@ window.createRiderAccessWorkspace = ({ root, api, ui, notice, expired }) => {
         account?.role === "customer" &&
         !controller?.signal.aborted;
     function button(parent, key, action) {
+        const epoch = generation;
         const b = ui("button", key);
         b.type = "button";
         b.onclick = async () => {
+            if (!live(epoch) || !b.isConnected || b.disabled || document.hidden) return;
             b.disabled = true;
             try {
                 await action();
             } catch (e) {
+                if (!live(epoch) || !b.isConnected || document.hidden) return;
                 if (e.status === 401 || e.status === 419) expired();
                 else notice(e);
             } finally {
-                if (b.isConnected) b.disabled = false;
+                if (live(epoch) && b.isConnected) b.disabled = false;
             }
         };
         parent.append(b);
@@ -71,7 +74,7 @@ window.createRiderAccessWorkspace = ({ root, api, ui, notice, expired }) => {
         f.append(send);
         f.onsubmit = async (e) => {
             e.preventDefault();
-            if (!live(epoch) || send.disabled) return;
+            if (!live(epoch) || !f.isConnected || send.disabled || document.hidden) return;
             frozen ??= {
                 ...Object.fromEntries(new FormData(f)),
                 idempotency_key: key,
@@ -84,7 +87,7 @@ window.createRiderAccessWorkspace = ({ root, api, ui, notice, expired }) => {
                 key = crypto.randomUUID();
                 f.reset();
             } catch (error) {
-                if (!live(epoch)) return;
+                if (!live(epoch) || !f.isConnected || document.hidden) return;
                 if ([409, 422].includes(error.status)) frozen = null;
                 if ([401, 419].includes(error.status)) expired();
                 else notice(error);
@@ -108,6 +111,19 @@ window.createRiderAccessWorkspace = ({ root, api, ui, notice, expired }) => {
         account = user;
         controller = new AbortController();
         const epoch = generation;
+        const signal = controller.signal;
+        const report = (error) => { if (live(epoch) && !document.hidden) notice(error); };
+        const expiry = (value) => {
+            if (!window.EvStationTime.displayStationTime(value, "UTC")) return null;
+            const wire = value.includes(" ") ? value.replace(" ", "T") + "Z" : value;
+            const millis = Date.parse(wire);
+            return Number.isFinite(millis) ? millis : null;
+        };
+        const active = (token) => {
+            const expires = expiry(token.expires_at);
+            return !token.revoked_at && expires !== null && expires > Date.now();
+        };
+        const clock = (value) => window.EvStationTime.bindServerEventTime(document.createElement("p"), value);
         root.hidden = false;
         if (nav) nav.hidden = false;
         root.append(
@@ -152,7 +168,7 @@ window.createRiderAccessWorkspace = ({ root, api, ui, notice, expired }) => {
                     "rider-access/tokens",
                     "POST",
                     body,
-                    controller.signal,
+                    signal,
                 );
                 if (!live(epoch)) return;
                 secrets.replaceChildren();
@@ -173,7 +189,7 @@ window.createRiderAccessWorkspace = ({ root, api, ui, notice, expired }) => {
                         secrets.replaceChildren();
                     });
                 }
-                loadCards().catch(notice);
+                loadCards().catch(report);
             },
             epoch,
         );
@@ -184,7 +200,7 @@ window.createRiderAccessWorkspace = ({ root, api, ui, notice, expired }) => {
                 `rider-access/tokens/${token.id}/grants?page=${page}`,
                 "GET",
                 undefined,
-                controller.signal,
+                signal,
             );
             if (!live(epoch) || !pane.isConnected) return;
             pane.replaceChildren(ui("h4", "Station approvals"));
@@ -195,7 +211,7 @@ window.createRiderAccessWorkspace = ({ root, api, ui, notice, expired }) => {
                         "p",
                         `${grant.station_name ?? grant.station_id} · ${grant.state}`,
                     ),
-                    raw("p", grant.expires_at ?? "—"),
+                    clock(grant.expires_at),
                 );
                 if (!grant.revoked_at)
                     button(row, "Withdraw station approval", async () => {
@@ -203,7 +219,7 @@ window.createRiderAccessWorkspace = ({ root, api, ui, notice, expired }) => {
                             `rider-access/tokens/${token.id}/grants/${grant.id}`,
                             "DELETE",
                             undefined,
-                            controller.signal,
+                            signal,
                         );
                         if (live(epoch) && pane.isConnected)
                             await grants(token, pane, page);
@@ -214,8 +230,7 @@ window.createRiderAccessWorkspace = ({ root, api, ui, notice, expired }) => {
                 button(pane, "Previous", () => grants(token, pane, page - 1));
             if (result.current_page < result.last_page)
                 button(pane, "Next", () => grants(token, pane, page + 1));
-            if (token.revoked_at || new Date(token.expires_at) <= new Date())
-                return;
+            if (!active(token)) return;
             const search = document.createElement("input");
             search.maxLength = 100;
             const label = ui("label", "Station search");
@@ -228,7 +243,7 @@ window.createRiderAccessWorkspace = ({ root, api, ui, notice, expired }) => {
                     `rider-access/stations?q=${encodeURIComponent(search.value)}&page=${page}`,
                     "GET",
                     undefined,
-                    controller.signal,
+                    signal,
                 );
                 if (!live(epoch) || !choices.isConnected) return;
                 choices.replaceChildren();
@@ -237,11 +252,12 @@ window.createRiderAccessWorkspace = ({ root, api, ui, notice, expired }) => {
                     stationRow.append(raw("p", station.name));
                     choices.append(stationRow);
                     button(stationRow, "Request station approval", async () => {
+                        if (!active(token)) return;
                         await api(
                             `rider-access/tokens/${token.id}/grants`,
                             "POST",
                             { station_id: station.id },
-                            controller.signal,
+                            signal,
                         );
                         if (live(epoch) && pane.isConnected)
                             await grants(token, pane);
@@ -261,7 +277,7 @@ window.createRiderAccessWorkspace = ({ root, api, ui, notice, expired }) => {
                 `rider-access/tokens?page=${page}`,
                 "GET",
                 undefined,
-                controller.signal,
+                signal,
             );
             if (!live(epoch) || version !== listVersion) return;
             cards.replaceChildren();
@@ -271,12 +287,14 @@ window.createRiderAccessWorkspace = ({ root, api, ui, notice, expired }) => {
                 row.append(
                     raw("h3", token.label),
                     raw("p", `${token.token_type} · ••••${token.suffix}`),
-                    raw("p", token.expires_at),
+                    clock(token.expires_at),
                     ui(
                         "p",
                         token.revoked_at
                             ? "Rider token revoked"
-                            : new Date(token.expires_at) <= new Date()
+                            : expiry(token.expires_at) === null
+                              ? "Rider access unavailable"
+                              : !active(token)
                               ? "Rider token expired"
                               : "Operator approval required",
                     ),
@@ -297,7 +315,7 @@ window.createRiderAccessWorkspace = ({ root, api, ui, notice, expired }) => {
                             `rider-access/tokens/${token.id}`,
                             "DELETE",
                             undefined,
-                            controller.signal,
+                            signal,
                         );
                         if (live(epoch)) await loadCards(page);
                     });
@@ -316,9 +334,9 @@ window.createRiderAccessWorkspace = ({ root, api, ui, notice, expired }) => {
                                 `rider-access/tokens/${token.id}`,
                                 "PATCH",
                                 { expires_at: body.expires_at },
-                                controller.signal,
+                                signal,
                             );
-                            if (live(epoch)) loadCards(page).catch(notice);
+                            if (live(epoch)) loadCards(page).catch(report);
                         },
                         epoch,
                     );
@@ -335,7 +353,7 @@ window.createRiderAccessWorkspace = ({ root, api, ui, notice, expired }) => {
                         api,
                         ui,
                         valid: () => live(epoch),
-                        signal: controller.signal,
+                        signal: signal,
                     }),
                 );
                 cards.append(row);
@@ -371,6 +389,7 @@ window.loadRiderAccessHistory = (() => {
         kind = "events",
         page = 1,
     }) {
+        if (!valid() || !root.isConnected || signal?.aborted || document.hidden) return;
         const version = (versions.get(root) || 0) + 1;
         versions.set(root, version);
         const oldHandler = visibilityHandlers.get(root);
@@ -411,6 +430,7 @@ window.loadRiderAccessHistory = (() => {
             const b = ui("button", key);
             b.type = "button";
             b.onclick = async () => {
+                if (!valid() || !b.isConnected || b.disabled || document.hidden || versions.get(root) !== version) return;
                 b.disabled = true;
                 try {
                     await load({
@@ -427,7 +447,7 @@ window.loadRiderAccessHistory = (() => {
                     if (
                         valid() &&
                         root.isConnected &&
-                        versions.get(root) === version
+                        versions.get(root) === version + 1 && !document.hidden
                     )
                         root.replaceChildren(
                             ui("p", "Rider access unavailable"),
