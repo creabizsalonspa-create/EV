@@ -102,11 +102,14 @@ final class PartnerRewardGovernance
                     'redemption.request_key as redemption_request_key', 'redemption.created_at as redemption_created_at',
                     'redemption.reward_id', 'redemption.points_cost', 'redemption.status',
                     'approval.review_id as approval_review_id', 'approval.decision as approval_decision',
-                    'approval.created_at as approval_created_at',
+                    'approval.created_at as approval_created_at', 'approval.revision as approval_revision',
+                    'approval.actor_id as approval_actor_id',
                 ], 'claims_page', $claimsPage)->through(function ($claim) use ($row, $review) {
                     abort_unless((int) $claim->review_id === $review
                         && $claim->redemption_user_id !== null && (int) $claim->user_id === (int) $claim->redemption_user_id
-                        && $claim->redemption_request_key !== null && hash_equals($claim->request_key, $claim->redemption_request_key)
+                        && is_string($claim->request_key) && is_string($claim->redemption_request_key)
+                        && hash_equals($claim->request_key, $claim->redemption_request_key)
+                        && self::independentApproval($claim->approval_revision, $claim->approval_actor_id, $row->proposed_by)
                         && $claim->approval_created_at !== null && $claim->redemption_created_at !== null
                         && $claim->approval_created_at <= $claim->redemption_created_at && $claim->redemption_created_at <= $claim->created_at
                         && (int) $claim->reward_id === (int) $row->reward_id
@@ -149,6 +152,8 @@ final class PartnerRewardGovernance
             ->join('loyalty_rewards as reward', 'reward.id', '=', 'pr.reward_id')
             ->join('regions', 'regions.country', '=', 'version.country')
             ->where('decision.decision', 'approve')
+            ->where('decision.revision', 2)
+            ->whereColumn('decision.actor_id', '<>', 'pr.proposed_by')
             ->whereIn('terms.action', ['approve', 'reinstate'])
             ->whereColumn('terms.revision', 'pr.partner_revision')
             ->whereColumn('terms.version_id', 'pr.partner_version_id')
@@ -205,10 +210,22 @@ final class PartnerRewardGovernance
         $terms = $this->registry->read($row->partner_id);
         $event = $this->latest($review);
         abort_unless($this->termsCurrent($row, $terms) && $event->decision === 'approve'
+            && self::independentApproval($event->revision, $event->actor_id, $row->proposed_by)
             && ($approvalEvent === null || (int) $event->id === $approvalEvent), 409, 'Current partner reward approval is required.');
         $this->validateRewardTerms(DB::table('loyalty_rewards')->find($row->reward_id), $terms);
 
         return [$row, $event];
+    }
+
+    /** The immutable governance state machine permits exactly one independent approval at revision two. */
+    public static function independentApproval(mixed $revision, mixed $reviewer, mixed $proposer): bool
+    {
+        $positiveId = static fn (mixed $id): bool => (is_int($id) || is_string($id))
+            && preg_match('/\\A[1-9][0-9]{0,17}\\z/', (string) $id) === 1;
+
+        return ($revision === 2 || $revision === '2')
+            && $positiveId($reviewer) && $positiveId($proposer)
+            && (string) $reviewer !== (string) $proposer;
     }
 
     public function sandboxEvidence(): array

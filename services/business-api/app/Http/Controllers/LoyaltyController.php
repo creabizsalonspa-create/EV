@@ -479,6 +479,8 @@ class LoyaltyController extends Controller
                 'redemption.user_id as redemption_user_id', 'redemption.reward_id', 'redemption.points_cost',
                 'redemption.status', 'review.reward_id as reviewed_reward_id',
                 'approval.review_id as approval_review_id', 'approval.decision as approval_decision',
+                'approval.revision as approval_revision', 'approval.actor_id as approval_actor_id',
+                'review.proposed_by as review_proposed_by',
             ]);
     }
 
@@ -497,6 +499,7 @@ class LoyaltyController extends Controller
             && $claim->points_cost !== null && (string) $claim->points_cost === '0'
             && (int) $claim->approval_review_id === (int) $claim->review_id
             && $claim->approval_decision === 'approve'
+            && PartnerRewardGovernance::independentApproval($claim->approval_revision, $claim->approval_actor_id, $claim->review_proposed_by)
             && in_array($claim->status, ['pending', 'fulfilled', 'rejected'], true),
             409, 'Partner claim evidence is inconsistent.');
 

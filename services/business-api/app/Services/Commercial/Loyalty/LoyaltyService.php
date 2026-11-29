@@ -508,7 +508,9 @@ class LoyaltyService
                     && (int) $review->reward_id === (int) $row->reward_id
                     && $row->points_cost !== null && (string) $row->points_cost === '0'
                     && (int) $approval->review_id === (int) $review->id
-                    && $approval->decision === 'approve', 409, 'Partner claim evidence is inconsistent.');
+                    && $approval->decision === 'approve'
+                    && PartnerRewardGovernance::independentApproval($approval->revision, $approval->actor_id, $review->proposed_by),
+                    409, 'Partner claim evidence is inconsistent.');
             }
             $target = ['fulfill' => 'fulfilled', 'reject' => 'rejected'][$action] ?? null;
             abort_unless($target, 422);

@@ -136,6 +136,43 @@ class RetailPartnerRewardGovernanceTest extends TestCase
         $this->assertDatabaseCount('finance_journals', 0);
     }
 
+    public function test_imported_later_approval_cannot_authorize_new_claim_or_historical_receipt(): void
+    {
+        [$reviewer, $review, $path] = $this->sandboxOffer();
+        $customer = User::factory()->create();
+        $source = DB::table('partner_reward_reviews')->find($review);
+        $this->actingAs($reviewer)->postJson("$path/$review/revoke", $this->evidence(['expected_revision' => 2]))->assertOk();
+        $approval = DB::table('partner_reward_review_events')->insertGetId([
+            'review_id' => $review, 'actor_id' => $reviewer->id, 'decision' => 'approve',
+            'revision' => 4, 'reason' => 'Contradictory imported approval',
+            'request_key' => hash('sha256', 'imported-later-approval'),
+            'fingerprint' => hash('sha256', 'imported-later-approval'), 'created_at' => now(),
+        ]);
+        $base = '/api/commercial/partner-rewards';
+        $this->actingAs($customer)->getJson("$base/offers")->assertOk()->assertJsonCount(0, 'data');
+        $this->postJson("$base/offers/$review/claim", ['idempotency_key' => 'new-after-revoke'])->assertConflict();
+        $request = hash('sha256', 'partner-reward-claim:'.$customer->id.':imported-claim');
+        $redemption = DB::table('loyalty_redemptions')->insertGetId([
+            'user_id' => $customer->id, 'reward_id' => $source->reward_id, 'points_cost' => 0,
+            'status' => 'pending', 'request_key' => $request, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('partner_reward_claims')->insert([
+            'review_id' => $review, 'approval_event_id' => $approval, 'user_id' => $customer->id,
+            'redemption_id' => $redemption, 'request_key' => $request, 'created_at' => now(),
+        ]);
+        $this->getJson("$base/claims")->assertConflict();
+        $this->postJson("$base/claim-receipt", ['idempotency_key' => 'imported-claim'])->assertConflict();
+        $this->actingAs($reviewer)->getJson("$path/$review")->assertConflict();
+        foreach (['fulfill', 'reject'] as $action) {
+            $this->postJson("/api/commercial/loyalty/redemptions/$redemption/$action",
+                ['reason' => 'Imported invalid approval must not release or fulfill'])->assertConflict();
+        }
+        $this->assertDatabaseHas('loyalty_redemptions', ['id' => $redemption, 'status' => 'pending']);
+        $this->assertDatabaseCount('loyalty_redemption_events', 0);
+        $this->assertDatabaseCount('loyalty_ledger', 0);
+        $this->assertDatabaseCount('finance_journals', 0);
+    }
+
     public function test_member_eligibility_is_rechecked_at_fulfillment_but_not_valid_release(): void
     {
         [$reviewer, $review] = $this->sandboxOffer();
