@@ -336,7 +336,7 @@ function acquireLock(deps={}) {
     throw error;
   }
   let attempted=false;
-  return ()=>{
+  const unlock=()=>{
     if(attempted)throw Error('Staging release lock cleanup already attempted');
     attempted=true;
     try {
@@ -346,6 +346,11 @@ function acquireLock(deps={}) {
       fs.closeSync(fd);
     }
   };
+  // Check during the operation, not only after a possible mutation.
+  unlock.assertOwned=()=>{
+    try {return checkOwned();} catch {throw new ReleaseLockIntegrityError();}
+  };
+  return unlock;
 }
 function apply(config,deps={}) {
   // Acquire a shared release lock before inspecting the local deployment.
@@ -375,11 +380,14 @@ function apply(config,deps={}) {
     verifyCheckoutSource(config,deps);
     privateEnv.assertUnchanged(envFile,baseline);
     composeIntegrity.assertUnchanged(reviewedCompose,composeBaseline);
+    unlock.assertOwned();
     journal(saved,'RELEASE_STARTED');
     try {
       privateEnv.assertUnchanged(envFile,baseline);
       composeIntegrity.assertUnchanged(reviewedCompose,composeBaseline);
+      unlock.assertOwned();
       composeUp(config.tag,deps);
+      unlock.assertOwned();
       verifyRunning(plan.candidate_ref,plan.candidate_id,deps);
       verifyProtectedServices(plan,deps);
       verifyFormerTag(plan,deps);
@@ -396,9 +404,14 @@ function apply(config,deps={}) {
       verifyCandidateTag(plan,deps);
       privateEnv.assertUnchanged(envFile,baseline);
       composeIntegrity.assertUnchanged(reviewedCompose,composeBaseline);
+      unlock.assertOwned();
       journal(saved,'RELEASE_VERIFIED',{service_count:3,private_http_routes_checked:true,production_accepted:false});
       return {ok:true,rollback_verified:false,plan};
-    } catch {
+    } catch(error) {
+      // A lost lock means a competing operator may now own staging.
+      // Do not initiate automatic recovery or publish terminal evidence.
+      if(error instanceof ReleaseLockIntegrityError)throw error;
+      unlock.assertOwned();
       journal(saved,'RELEASE_UNCERTAIN_ROLLBACK_STARTED');
       // A changed .env can redirect a rollback to live integrations.
       // Preserve operator-reconciliation evidence instead of running Compose.
@@ -408,7 +421,9 @@ function apply(config,deps={}) {
         verifyFormerTag(plan,deps);
         privateEnv.assertUnchanged(envFile,baseline);
         composeIntegrity.assertUnchanged(reviewedCompose,composeBaseline);
+        unlock.assertOwned();
         composeUp(plan.old_ref.split(':').slice(1).join(':'),deps);
+        unlock.assertOwned();
         verifyRunning(plan.old_ref,plan.old_id,deps);
         verifyProtectedServices(plan,deps);
         probePostDeploy(plan,deps);
@@ -417,9 +432,12 @@ function apply(config,deps={}) {
         verifyFormerTag(plan,deps);
         privateEnv.assertUnchanged(envFile,baseline);
         composeIntegrity.assertUnchanged(reviewedCompose,composeBaseline);
+        unlock.assertOwned();
         journal(saved,'ROLLBACK_VERIFIED',{private_http_routes_checked:true,production_accepted:false});
         return {ok:false,rollback_verified:true,plan};
-      } catch {
+      } catch(error) {
+        if(error instanceof ReleaseLockIntegrityError)throw error;
+        unlock.assertOwned();
         journal(saved,'OPERATOR_RECONCILIATION_REQUIRED',{production_accepted:false});
         return {ok:false,rollback_verified:false,plan};
       }
@@ -458,4 +476,4 @@ function main(args=process.argv.slice(2),deps={}) {
   }
 }
 if(require.main===module)process.exitCode=main();
-module.exports={parseArgs,assertLocalSafety,verifyCheckoutSource,inspectImage,inspectPlan,outputJournal,createJournal,journal,acquireLock,reviewIsolatedConfig,reviewEffectiveCompose,composeUp,verifyRunning,verifyProtectedServices,verifyCandidateTag,verifyFormerTag,probePostDeploy,apply,main};
+module.exports={ReleaseLockIntegrityError,parseArgs,assertLocalSafety,verifyCheckoutSource,inspectImage,inspectPlan,outputJournal,createJournal,journal,acquireLock,reviewIsolatedConfig,reviewEffectiveCompose,composeUp,verifyRunning,verifyProtectedServices,verifyCandidateTag,verifyFormerTag,probePostDeploy,apply,main};
