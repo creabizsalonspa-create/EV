@@ -118,8 +118,8 @@ final class OperationalHealth
             $row = $rows->get($name);
             if ($readable && $row && hash_equals($this->scope($name), $row->scope_hash)) {
                 try {
-                    $observed = CarbonImmutable::parse($row->observed_at, 'UTC');
-                    if ($observed->lte($now)) {
+                    $observed = ObservationClock::parse($row->observed_at);
+                    if ($observed && $observed->lte($now)) {
                         $at = $observed->toISOString();
                         $state = $observed->gt($now->subSeconds(150)) ? 'recent' : 'stale';
                     }

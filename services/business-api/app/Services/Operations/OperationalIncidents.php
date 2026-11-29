@@ -165,20 +165,13 @@ final class OperationalIncidents
         try {
             // Database timestamps may include a timezone or fractional seconds.
             // Reject relative expressions and malformed or future chronology.
-            $parse = static function ($value): ?CarbonImmutable {
-                if (! is_string($value) || ! preg_match('/\A[0-9]{4}-[0-9]{2}-[0-9]{2}[ T][0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?(?:Z|[+-][0-9]{2}(?::?[0-9]{2})?)?\z/', $value)) {
-                    return null;
-                }
-
-                return CarbonImmutable::parse($value, 'UTC');
-            };
-            $opened = $parse($state->opened_at);
+            $opened = ObservationClock::parse($state->opened_at);
             if (! $opened || $opened->gt($now)) {
                 return $unknown;
             }
             $age = $now->getTimestamp() - $opened->getTimestamp();
             if ($state->acknowledged_at !== null) {
-                $reviewed = $parse($state->acknowledged_at);
+                $reviewed = ObservationClock::parse($state->acknowledged_at);
                 if (! $reviewed || $reviewed->lt($opened) || $reviewed->gt($now)) {
                     return $unknown;
                 }
@@ -267,9 +260,9 @@ final class OperationalIncidents
             return $this->unknownScanner();
         }
         try {
-            $observed = CarbonImmutable::parse($row->last_completed_at, 'UTC');
+            $observed = ObservationClock::parse($row->last_completed_at);
             $now = CarbonImmutable::now('UTC');
-            if ($observed->lte($now)) {
+            if ($observed && $observed->lte($now)) {
                 return ['state' => $observed->gt($now->subSeconds(self::SCANNER_MAX_AGE_SECONDS)) ? 'recent' : 'stale',
                     'last_completed_at' => $observed->toISOString(),
                     'max_age_seconds' => self::SCANNER_MAX_AGE_SECONDS];
