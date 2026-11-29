@@ -4,6 +4,7 @@ window.EvAdminOperationsMap = (() => {
     if (!root) return {setActor() {}};
     let epoch = 0, sequence = 0, api = null, pending = null, map = null, markers = null;
     let fields, output, status, canvas, viewport, enable, disable, applied = {}, currentPage = 1;
+    const reviews = new Set();
     const text = (en, ar) => document.documentElement.lang === 'ar' ? ar : en;
     const node = (tag, en, ar = en) => {
         const element = document.createElement(tag);
@@ -15,6 +16,8 @@ window.EvAdminOperationsMap = (() => {
     const say = (en, ar) => { status.replaceChildren(node('span', en, ar)); };
     function erase() {
         sequence++; pending?.abort(); pending = null;
+        for (const review of reviews) review.abort();
+        reviews.clear();
         output?.replaceChildren(); markers?.clearLayers();
     }
     function stopMap() {
@@ -85,6 +88,64 @@ window.EvAdminOperationsMap = (() => {
         }
         return name;
     }
+    function verifyProvisioning(result, row) {
+        const fields = ['owned_site_count', 'charger_count', 'connector_count',
+            'consistent_mapping_count', 'unmapped_connector_count', 'inconsistent_station_mapping_count'];
+        if (!result || result.station_id !== row.id || result.source !== row.source ||
+            result.evidence !== 'LOCAL_INVENTORY_ASSOCIATIONS_ONLY' ||
+            !fields.every(key => safeInt(result[key])) ||
+            result.consistent_mapping_count > result.connector_count ||
+            result.unmapped_connector_count !== result.connector_count - result.consistent_mapping_count ||
+            !['physical_connectivity_verified','production_provisioning_verified','commands_sent','external_requests_sent']
+                .every(key => result[key] === false) ||
+            typeof result.as_of !== 'string' || !Number.isFinite(Date.parse(result.as_of))) return false;
+        const expected = result.owned_site_count !== 1 || result.inconsistent_station_mapping_count !== 0
+            ? 'association_review_required'
+            : result.connector_count === 0 || result.charger_count === 0 || result.unmapped_connector_count !== 0
+                ? 'incomplete' : 'inventory_mapped';
+        return result.state === expected;
+    }
+    function provisioningReview(card, row) {
+        const detail = document.createElement('div');
+        detail.dataset.provisioningReview = String(row.id);
+        detail.setAttribute('aria-live', 'polite');
+        let activeReview = null;
+        const inspect = button('Review provisioning inventory', 'مراجعة مخزون التجهيز', async () => {
+            if (!api || document.hidden || !output) return;
+            activeReview?.abort();
+            if (activeReview) reviews.delete(activeReview);
+            const ownEpoch = epoch, ownSequence = sequence, controller = new AbortController();
+            activeReview = controller; reviews.add(controller);
+            detail.replaceChildren(node('p', 'Loading provisioning evidence…', 'جارٍ تحميل أدلة التجهيز…'));
+            const current = () => ownEpoch === epoch && ownSequence === sequence &&
+                activeReview === controller && !controller.signal.aborted && !document.hidden;
+            try {
+                const result = await api('admin/operations/provisioning/' + row.id, 'GET', undefined, controller.signal);
+                if (!current()) return;
+                if (!verifyProvisioning(result, row)) throw Error('Invalid provisioning evidence');
+                const labels = {
+                    association_review_required: ['Association review required', 'مراجعة الارتباطات مطلوبة'],
+                    incomplete: ['Inventory incomplete', 'المخزون غير مكتمل'],
+                    inventory_mapped: ['Local inventory mapped', 'المخزون المحلي مرتبط'],
+                };
+                detail.replaceChildren(node('h5', ...labels[result.state]),
+                    node('p', `Owned sites: ${result.owned_site_count} · chargers: ${result.charger_count} · connectors: ${result.connector_count}`,
+                        `المواقع المملوكة: ${result.owned_site_count} · الشواحن: ${result.charger_count} · الموصلات: ${result.connector_count}`),
+                    node('p', `Consistent mappings: ${result.consistent_mapping_count} · unmapped connectors: ${result.unmapped_connector_count} · inconsistent mappings: ${result.inconsistent_station_mapping_count}`,
+                        `الارتباطات المتسقة: ${result.consistent_mapping_count} · الموصلات غير المرتبطة: ${result.unmapped_connector_count} · الارتباطات غير المتسقة: ${result.inconsistent_station_mapping_count}`),
+                    plain('p', result.as_of),
+                    node('p', 'Local inventory associations only. Physical connectivity and production provisioning are not verified.',
+                        'ارتباطات المخزون المحلي فقط. لم يتم التحقق من الاتصال الفعلي أو تجهيز الإنتاج.'));
+            } catch {
+                if (current()) detail.replaceChildren(node('p', 'Provisioning evidence unavailable. Review again to retry.',
+                    'أدلة التجهيز غير متاحة. أعد المراجعة للمحاولة.'));
+            } finally {
+                reviews.delete(controller);
+                if (activeReview === controller) activeReview = null;
+            }
+        });
+        card.append(inspect, detail);
+    }
     function renderPlatform(card, row) {
         card.dataset.stationId = String(row.id);
         card.append(plain('h4', row.name + ' · #' + row.id), plain('p', `${row.country} · ${row.timezone} · ${row.latitude}, ${row.longitude}`),
@@ -92,6 +153,7 @@ window.EvAdminOperationsMap = (() => {
                 `الشواحن: ${row.charger_count} · الموصلات المرتبطة: ${row.mapped_connector_count}`));
         if (row.company) card.append(plain('p', `${row.company.name} · #${row.company.id} · ${row.company.review_status}`));
         else card.append(node('p', 'No matching company ownership', 'لا توجد ملكية شركة مطابقة'));
+        provisioningReview(card, row);
         return row.name;
     }
     async function load(page = 1, fresh = false) {

@@ -94,3 +94,32 @@ test('late responses and mismatched source contracts cannot create partner pins'
  assert.equal(nodes(f.root,'article').length,0);
  assert.match(f.root.textContent,/could not load/);
 });
+
+const provisioning=(overrides={})=>({station_id:1,source:'simulator',state:'inventory_mapped',owned_site_count:1,charger_count:1,connector_count:2,consistent_mapping_count:2,unmapped_connector_count:0,inconsistent_station_mapping_count:0,as_of:'2026-11-29T00:00:00Z',evidence:'LOCAL_INVENTORY_ASSOCIATIONS_ONLY',physical_connectivity_verified:false,production_provisioning_verified:false,commands_sent:false,external_requests_sent:false,...overrides});
+test('provisioning review requires explicit station GET and displays only reconciled evidence',async()=>{
+ const f=fixture(),reads=[];f.setActor({id:1,role:'admin'},async(path,method)=>{
+  reads.push([path,method]);return path.includes('/provisioning/')?provisioning():reply();
+ });
+ submit(f);await flush();assert.equal(reads.length,1);
+ click(f,'Review provisioning inventory');await flush();
+ assert.equal(reads[1][0],'admin/operations/provisioning/1');assert.equal(reads[1][1],'GET');
+ assert.match(f.root.textContent,/Local inventory mapped/);assert.match(f.root.textContent,/Physical connectivity and production provisioning are not verified/);
+});
+test('provisioning rejects forged identity, state, arithmetic and authority before rendering',async()=>{
+ const f=fixture();let value=provisioning();
+ f.setActor({id:1,role:'admin'},async(path)=>path.includes('/provisioning/')?value:reply());
+ submit(f);await flush();
+ for(const override of [{station_id:2},{production_provisioning_verified:true},{state:'incomplete'},{unmapped_connector_count:1},{as_of:'not-a-date'}]){
+  value=provisioning(override);click(f,'Review provisioning inventory');await flush();
+  assert.match(f.root.textContent,/Provisioning evidence unavailable/);assert(!f.root.textContent.includes('Local inventory mapped'));
+ }
+});
+test('provisioning response cannot survive map refresh or logout',async()=>{
+ const f=fixture();let resolve,signal;
+ f.setActor({id:1,role:'admin'},(path,method,body,s)=>path.includes('/provisioning/')?(signal=s,new Promise(r=>resolve=r)):Promise.resolve(reply()));
+ submit(f);await flush();click(f,'Review provisioning inventory');
+ submit(f);await flush();assert(signal.aborted);resolve(provisioning());await flush();
+ assert(!f.root.textContent.includes('Local inventory mapped'));
+ click(f,'Review provisioning inventory');f.setActor(null,()=>{});assert(signal.aborted);resolve(provisioning());await flush();
+ assert.equal(f.root.children.length,0);
+});
