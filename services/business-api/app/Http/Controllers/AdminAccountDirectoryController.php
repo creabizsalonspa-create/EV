@@ -165,7 +165,7 @@ class AdminAccountDirectoryController extends Controller
         }
         $input = $request->validate([
             'expected_status' => 'required|in:active,suspended',
-            'expected_revision' => ['sometimes', 'required', 'string', 'regex:/\A(?:0|[1-9][0-9]{0,18})\z/'],
+            'expected_revision' => ['required', 'string', 'regex:/\A(?:0|[1-9][0-9]{0,18})\z/'],
             'account_status' => 'required|in:active,suspended',
             'reason' => 'required|string|min:10|max:2000',
         ]);
@@ -182,12 +182,10 @@ class AdminAccountDirectoryController extends Controller
             // overwrite another review or disable an administrator.
             abort_if($account->role === 'admin' || $actor->id === $account->id, 403);
             abort_unless($account->account_status === $input['expected_status'], 409, 'Account state changed. Refresh before reviewing.');
-            // The browser always supplies the observed generation. Legacy
-            // status-only callers remain compatible until their migration.
-            if (isset($input['expected_revision'])) {
-                abort_unless(hash_equals((string) $account->auth_epoch, $input['expected_revision']),
-                    409, 'Account generation changed. Refresh before reviewing.');
-            }
+            // Every client must present the generation it reviewed. A
+            // status-only request can otherwise survive suspend/restore ABA.
+            abort_unless(hash_equals((string) $account->auth_epoch, $input['expected_revision']),
+                409, 'Account generation changed. Refresh before reviewing.');
             abort_unless((int) $account->auth_epoch >= 0 && (int) $account->auth_epoch < PHP_INT_MAX,
                 409, 'Account generation cannot be advanced safely.');
 
