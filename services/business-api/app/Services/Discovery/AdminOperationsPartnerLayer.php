@@ -28,9 +28,15 @@ final class AdminOperationsPartnerLayer
         if ($text !== '') {
             $comparison = DB::connection()->getDriverName() === 'pgsql' ? 'ILIKE' : 'LIKE';
             $pattern = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $text).'%';
-            $query->where(fn (Builder $match) => $match->whereRaw("$name $comparison ? ESCAPE '!'", [$pattern])
-                ->orWhereIn('ocpi_provider_id', (clone $providers)
-                    ->whereRaw("ocpi_providers.name $comparison ? ESCAPE '!'", [$pattern])->select('id')));
+            $query->where(function (Builder $match) use ($name, $comparison, $pattern, $providers) {
+                $match->whereRaw("$name $comparison ? ESCAPE '!'", [$pattern]);
+                foreach (['address', 'city'] as $field) {
+                    $column = PartnerCatalogText::field($field);
+                    $match->orWhereRaw("$column $comparison ? ESCAPE '!'", [$pattern]);
+                }
+                $match->orWhereIn('ocpi_provider_id', (clone $providers)
+                    ->whereRaw("ocpi_providers.name $comparison ? ESCAPE '!'", [$pattern])->select('id'));
+            });
         }
 
         [$latitude, $longitude] = $this->viewport->partnerCoordinates();
