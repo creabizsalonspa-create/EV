@@ -473,6 +473,14 @@ class SubscriptionService
         $s->cancel_at_period_end = (bool) $s->cancel_at_period_end;
         $invoices = DB::table('commercial_subscription_invoices')->where('subscription_id', $id)->orderBy('cycle_number')->get();
         $invoiceIds = $invoices->pluck('id');
+        $invoiceIdentity = [];
+        foreach ($invoiceIds as $invoiceId) {
+            $invoiceIdentity[self::exactMinor($invoiceId)] = true;
+        }
+        $entries = DB::table('commercial_subscription_ledger')
+            ->whereIn('invoice_id', $invoiceIds)
+            ->get(['invoice_id', 'kind', 'account', 'debit_minor', 'credit_minor']);
+        $entryGroups = $entries->groupBy('invoice_id');
         // Use the same receipt and credit population for every historical
         // invoice and the aggregate, rather than fetching each source twice.
         $receipts = DB::table('commercial_subscription_receipts')
@@ -483,11 +491,11 @@ class SubscriptionService
             ->orderBy('id')->get();
         foreach ($credits as $credit) {
             abort_unless(self::exactMinor($credit->subscription_id) === $id
-                && $invoiceIds->contains(fn ($invoiceId) => self::exactMinor($invoiceId) === self::exactMinor($credit->invoice_id)),
+                && isset($invoiceIdentity[self::exactMinor($credit->invoice_id)]),
                 409, 'Subscription credit ownership requires reconciliation.');
         }
         $creditGroups = $credits->groupBy('invoice_id');
-        $invoices = $invoices->map(function ($i) use ($receiptGroups, $creditGroups) {
+        $invoices = $invoices->map(function ($i) use ($receiptGroups, $creditGroups, $entryGroups) {
             $i->entitlements = json_decode($i->entitlements, true, 512, JSON_THROW_ON_ERROR);
             $i->total_minor = self::exactMinor($i->total_minor);
             $i->subtotal_minor = self::exactMinor($i->subtotal_minor);
@@ -510,6 +518,8 @@ class SubscriptionService
                     && $credit->evidence === $receipt->evidence && self::exactMinor($credit->amount_minor) > 0,
                     409, 'Subscription credit requires reconciliation.');
             }
+            SubscriptionPaidCycle::assertHistory($i, $receipt, $creditsForInvoice,
+                $entryGroups->get($i->id, collect()));
             $i->refunded_minor = self::checkedSum($creditsForInvoice, 'amount_minor');
             $i->net_collected_minor = self::checkedAdd($collected, -$i->refunded_minor, true);
             abort_unless($i->net_collected_minor >= 0, 409,
@@ -527,9 +537,6 @@ class SubscriptionService
 
         // Read exact individual ledger entries; SQL SUM/Collection::sum may
         // become a PHP float before an unsafe legacy (int) cast.
-        $entries = DB::table('commercial_subscription_ledger')
-            ->whereIn('invoice_id', $invoices->pluck('id'))
-            ->get(['debit_minor', 'credit_minor']);
         $balanced = self::checkedSum($entries, 'debit_minor')
             === self::checkedSum($entries, 'credit_minor');
 

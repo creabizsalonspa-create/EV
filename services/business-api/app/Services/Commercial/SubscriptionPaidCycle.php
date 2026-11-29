@@ -61,6 +61,50 @@ final class SubscriptionPaidCycle
         return $expected === [];
     }
 
+    /** Reconcile each historical invoice with its own canonical postings. */
+    public static function assertHistory(object $invoice, ?object $receipt, iterable $credits, iterable $entries): void
+    {
+        $groups = [];
+        foreach ($entries as $entry) {
+            $groups[$entry->kind][] = $entry;
+        }
+        $total = self::exactMinor($invoice->total_minor);
+        $subtotal = self::exactMinor($invoice->subtotal_minor);
+        $tax = self::exactMinor($invoice->tax_minor);
+        abort_unless(self::invoicePosted($groups['invoice'] ?? [], $total, $subtotal, $tax),
+            409, 'Subscription invoice journal requires reconciliation.');
+        unset($groups['invoice']);
+        if ($receipt) {
+            abort_unless(self::paymentPosted($groups['payment'] ?? [], $total, $receipt->evidence),
+                409, 'Subscription payment journal requires reconciliation.');
+            unset($groups['payment']);
+        }
+        $remainingSubtotal = $subtotal;
+        $remainingTax = $tax;
+        foreach ($credits as $credit) {
+            $amount = self::exactMinor($credit->amount_minor);
+            $creditSubtotal = self::exactMinor($credit->subtotal_minor);
+            $creditTax = self::exactMinor($credit->tax_minor);
+            abort_unless($receipt && $creditSubtotal <= $remainingSubtotal && $creditTax <= $remainingTax
+                && $creditSubtotal <= $amount && $creditTax === $amount - $creditSubtotal,
+                409, 'Subscription credit allocation requires reconciliation.');
+            $remainingSubtotal -= $creditSubtotal;
+            $remainingTax -= $creditTax;
+            $cash = $receipt->evidence === 'STRIPE_TEST_CONTRACT'
+                ? 'cash:stripe_test_subscription' : 'cash:mock_subscription';
+            $kind = 'c'.self::exactMinor($credit->id);
+            $expected = array_filter([
+                'subscription_revenue' => [$creditSubtotal, 0],
+                'subscription_tax_payable' => [$creditTax, 0],
+                $cash => [0, $amount],
+            ], static fn (array $entry): bool => $entry !== [0, 0]);
+            abort_unless(self::entriesMatch($groups[$kind] ?? [], $expected),
+                409, 'Subscription credit journal requires reconciliation.');
+            unset($groups[$kind]);
+        }
+        abort_unless($groups === [], 409, 'Unexpected subscription journal requires reconciliation.');
+    }
+
     public static function current(object $s): bool
     {
         if ($s->status !== 'active' || ! $s->period_start || ! $s->period_end) {

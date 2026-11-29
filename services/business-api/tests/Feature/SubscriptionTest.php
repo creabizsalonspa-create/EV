@@ -650,6 +650,21 @@ class SubscriptionTest extends TestCase
         }
     }
 
+    public function test_pending_summary_rejects_exact_receipt_without_payment_posting(): void
+    {
+        $f = $this->subscribe($this->plan());
+        $invoice = $f[1]['invoices'][0];
+        DB::table('commercial_subscription_receipts')->insert([
+            'invoice_id' => $invoice['id'], 'provider_reference' => 'imported-unposted-pending-receipt',
+            'amount_minor' => $invoice['total_minor'], 'currency' => $invoice['currency'],
+            'evidence' => 'MOCK_PROVIDER', 'created_at' => now(),
+        ]);
+        $before = DB::table('commercial_subscription_ledger')->count();
+        $this->actingAs($f[0])->getJson($f[2])->assertConflict();
+        $this->assertSame($before, DB::table('commercial_subscription_ledger')->count());
+        $this->assertDatabaseCount('commercial_subscription_receipts', 1);
+    }
+
     public function test_imported_receipt_with_wrong_currency_cannot_be_displayed_as_collected(): void
     {
         $f = $this->subscribe($this->plan());
