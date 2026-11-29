@@ -100,16 +100,31 @@ class ChargerConfigurationController extends Controller
         $op = DB::table('charger_configuration_reads')->where('id', $operation)->where('binding_id', $b->id)->first();
         abort_unless($op && $op->protocol === $b->protocol && $op->source_identifier === $b->identifier, 404);
         if (! $op->observed_at && $op->attempted_at && $op->status !== 'not_dispatched') {
+            $authority = [config('csms.graphql_url'), config('csms.graphql_secret')];
+            $requireAuthority = function () use ($source, $authority): void {
+                $source->enabled();
+                abort_unless([config('csms.graphql_url'), config('csms.graphql_secret')] === $authority,
+                    503, 'Configuration observation authority changed.');
+            };
+            $graph = function (string $query, array $variables) use ($source, $requireAuthority): array {
+                $requireAuthority();
+                $data = $source->graph($query, $variables);
+                $requireAuthority();
+
+                return $data;
+            };
+            $requireAuthority();
             $station = $source->station($b, false);
+            $requireAuthority();
             $action = $b->protocol === '1.6' ? 'GetConfiguration' : 'GetVariables';
-            $requests = $source->messages($source->graph('query($station:Int!,$action:String!,$after:timestamptz!,$until:timestamptz!,$match:jsonb!){OCPPMessages(where:{tenantId:{_eq:1},stationId:{_eq:$station},origin:{_eq:"csms"},type:{_eq:2},action:{_eq:$action},createdAt:{_gte:$after,_lte:$until},payload:{_eq:$match}},limit:2){id createdAt}}', ['station' => $station, 'action' => $action, 'after' => CarbonImmutable::parse($op->attempted_at)->toISOString(), 'until' => CarbonImmutable::parse($op->attempted_at)->addSeconds(30)->toISOString(), 'match' => $op->request_payload ? json_decode($op->request_payload, true, flags: JSON_THROW_ON_ERROR) : $source->payload($b->protocol)]), false);
+            $requests = $source->messages($graph('query($station:Int!,$action:String!,$after:timestamptz!,$until:timestamptz!,$match:jsonb!){OCPPMessages(where:{tenantId:{_eq:1},stationId:{_eq:$station},origin:{_eq:"csms"},type:{_eq:2},action:{_eq:$action},createdAt:{_gte:$after,_lte:$until},payload:{_eq:$match}},limit:2){id createdAt}}', ['station' => $station, 'action' => $action, 'after' => CarbonImmutable::parse($op->attempted_at)->toISOString(), 'until' => CarbonImmutable::parse($op->attempted_at)->addSeconds(30)->toISOString(), 'match' => $op->request_payload ? json_decode($op->request_payload, true, flags: JSON_THROW_ON_ERROR) : $source->payload($b->protocol)]), false);
             if (count($requests) === 1) {
-                $replies = $source->messages($source->graph('query($station:Int!,$request:Int!){OCPPMessages(where:{tenantId:{_eq:1},stationId:{_eq:$station},origin:{_eq:"cs"},requestMessageId:{_eq:$request},type:{_in:[3,4]}},limit:2){id type payload createdAt}}', ['station' => $station, 'request' => $requests[0]['id']]), true);
+                $replies = $source->messages($graph('query($station:Int!,$request:Int!){OCPPMessages(where:{tenantId:{_eq:1},stationId:{_eq:$station},origin:{_eq:"cs"},requestMessageId:{_eq:$request},type:{_in:[3,4]}},limit:2){id type payload createdAt}}', ['station' => $station, 'request' => $requests[0]['id']]), true);
                 if (count($replies) === 1 && ($replies[0]['type'] === 4 || is_array($replies[0]['payload']))) {
                     $reply = $replies[0];
                     $state = $reply['type'] === 3 ? 'source_observed' : 'device_rejected';
                     $observedAt = CarbonImmutable::parse($reply['createdAt'])->utc();
-                    if ($observedAt->lessThan(CarbonImmutable::parse($requests[0]['createdAt']))) {
+                    if ($reply['id'] <= $requests[0]['id'] || $observedAt->lessThan(CarbonImmutable::parse($requests[0]['createdAt']))) {
                         abort(409);
                     }
                     try {
@@ -118,10 +133,16 @@ class ChargerConfigurationController extends Controller
                         $state = 'invalid_source_response';
                         $snapshot = [];
                     }
-                    DB::transaction(function () use ($r, $company, $charger, $op, $b, $requests, $reply, $snapshot, $state, $observedAt) {
+                    DB::transaction(function () use ($r, $company, $charger, $op, $b, $requests, $reply, $snapshot, $state, $observedAt, $requireAuthority) {
+                        $requireAuthority();
                         $current = $this->scope($r, $company, $charger);
-                        abort_unless($current->id === $b->id && $current->protocol === $op->protocol && $current->identifier === $op->source_identifier, 409);
+                        abort_unless($current->id === $b->id && $current->protocol === $op->protocol && $current->identifier === $op->source_identifier
+                            && $current->station_id === $b->station_id && $current->vendor_charger_id === $b->vendor_charger_id, 409);
                         $locked = DB::table('charger_configuration_reads')->where('id', $op->id)->lockForUpdate()->firstOrFail();
+                        abort_unless($locked->binding_id === $op->binding_id && $locked->protocol === $op->protocol
+                            && $locked->source_identifier === $op->source_identifier && $locked->attempted_at === $op->attempted_at
+                            && $locked->request_payload === $op->request_payload && $locked->status !== 'not_dispatched', 409);
+                        $requireAuthority();
                         if (! $locked->observed_at) {
                             DB::table('charger_configuration_reads')->where('id', $op->id)->update(['status' => $state, 'snapshot_ciphertext' => Crypt::encryptString(json_encode($snapshot, JSON_THROW_ON_ERROR)), 'source_payload_hash' => hash('sha256', json_encode($reply['payload'], JSON_THROW_ON_ERROR)), 'source_request_id' => $requests[0]['id'], 'source_reply_id' => $reply['id'], 'observed_at' => $observedAt->format('Y-m-d H:i:s.u'), 'updated_at' => now()]);
                         }
