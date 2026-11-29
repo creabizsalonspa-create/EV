@@ -356,6 +356,47 @@ class OcpiScheduledSyncTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_replaced_claim_clock_cannot_accept_a_page_or_continue_polling(): void
+    {
+        [$owner, $provider, $url] = $this->fixture();
+        $this->enable($owner, $url);
+        Http::fake(function () {
+            $plan = DB::table('ocpi_sync_plans')->whereNotNull('active_run')->first();
+            // Even coherent replacement of both stored clocks cannot renew the
+            // lease that authorized the original request.
+            $changed = now('UTC')->subMinute()->toDateTimeString();
+            DB::table('ocpi_sync_plans')->where('id', $plan->id)->update(['claimed_at' => $changed]);
+            DB::table('ocpi_sync_runs')->where('id', $plan->active_run)->update(['started_at' => $changed]);
+
+            return Http::response($this->response(), 200, ['Link' => '<https://partner.example/locations?page=2>; rel="next"']);
+        });
+        $this->assertSame('cancelled', app(ScheduledSync::class)->run()['state']);
+        Http::assertSentCount(1);
+        $this->assertDatabaseCount('ocpi_records', 0);
+        $this->assertDatabaseHas('ocpi_sync_runs', ['state' => 'cancelled']);
+        $this->assertNull($provider->fresh()->last_synced_at);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
+    public function test_interrupted_plan_pointer_cannot_modify_another_providers_receipt(): void
+    {
+        [$owner, , $url] = $this->fixture();
+        $this->enable($owner, $url);
+        $first = DB::table('ocpi_sync_plans')->first();
+        [$other, $provider, $otherUrl] = $this->fixture();
+        $this->enable($other, $otherUrl);
+        $second = DB::table('ocpi_sync_plans')->where('provider_id', $provider->id)->first();
+        $id = (string) Str::uuid();
+        DB::table('ocpi_sync_runs')->insert(['id' => $id, 'plan_id' => $second->id, 'plan_revision' => 1, 'state' => 'claimed', 'started_at' => now()]);
+        DB::table('ocpi_sync_plans')->where('id', $second->id)->update(['active_run' => $id, 'claimed_at' => now()]);
+        DB::table('ocpi_sync_plans')->where('id', $first->id)->update(['active_run' => $id, 'claimed_at' => now()->subMinutes(31)]);
+        $this->assertSame('idle', app(ScheduledSync::class)->run()['state']);
+        $this->assertDatabaseHas('ocpi_sync_runs', ['id' => $id, 'plan_id' => $second->id, 'state' => 'claimed', 'completed_at' => null]);
+        $this->assertDatabaseHas('ocpi_sync_plans', ['id' => $second->id, 'active_run' => $id, 'enabled' => true]);
+        $this->assertDatabaseHas('ocpi_sync_plans', ['id' => $first->id, 'active_run' => null, 'enabled' => false, 'stopped_reason' => 'interrupted_poll']);
+        Http::assertNothingSent();
+    }
+
     public function test_interrupted_claim_stops_plan_until_explicit_operator_renewal(): void
     {
         [$owner, $provider, $url] = $this->fixture();

@@ -159,8 +159,7 @@ final class ScheduledSync
             && $current->actor_role === $plan->actor_role
             && (int) $current->provider_revision === (int) $plan->provider_revision
             && $this->currentConsent($current, $provider)
-            && DB::table('ocpi_sync_runs')->where('id', $id)->where('plan_id', $current->id)
-                ->where('plan_revision', $plan->revision)->where('state', 'claimed')->exists();
+            && PollingClaim::current($plan, $current, DB::table('ocpi_sync_runs')->where('id', $id)->first(), $id, now('UTC'));
     }
 
     public function run(): array
@@ -170,12 +169,19 @@ final class ScheduledSync
         }
         // An interrupted poll never starts another request invisibly. An operator
         // can disable the plan; the next worker releases only the expired claim.
-        $expired = DB::table('ocpi_sync_plans')->whereNotNull('active_run')->where('claimed_at', '<=', now()->subMinutes(30))->orderBy('id')->limit(100)->get();
+        $clock = now('UTC');
+        $expired = DB::table('ocpi_sync_plans')->whereNotNull('active_run')
+            ->where(fn ($query) => $query->whereNull('claimed_at')
+                ->orWhere('claimed_at', '<=', $clock->copy()->subSeconds(PollingClaim::LEASE_SECONDS))
+                ->orWhere('claimed_at', '>', $clock))
+            ->orderBy('id')->limit(100)->get();
         foreach ($expired as $hint) {
             DB::transaction(function () use ($hint) {
                 [, $p] = $this->locked($hint);
-                if ($p->active_run && $p->claimed_at <= now()->subMinutes(30)->toDateTimeString()) {
-                    DB::table('ocpi_sync_runs')->where('id', $p->active_run)->where('state', 'claimed')->update(['state' => 'interrupted', 'result_code' => 'operator_review_required', 'completed_at' => now()]);
+                if ($p->active_run === $hint->active_run && ! PollingClaim::live($p->claimed_at, now('UTC'))) {
+                    // A damaged plan pointer must never interrupt another plan's run.
+                    DB::table('ocpi_sync_runs')->where('id', $p->active_run)->where('plan_id', $p->id)
+                        ->where('state', 'claimed')->update(['state' => 'interrupted', 'result_code' => 'operator_review_required', 'completed_at' => now()]);
                     DB::table('ocpi_sync_plans')->where('id', $p->id)->update(['enabled' => false, 'active_run' => null, 'claimed_at' => null, 'next_run_at' => null, 'stopped_reason' => 'interrupted_poll', 'updated_at' => now()]);
                 }
             });
@@ -194,8 +200,11 @@ final class ScheduledSync
                     return null;
                 }
                 $id = (string) Str::uuid();
-                DB::table('ocpi_sync_runs')->insert(['id' => $id, 'plan_id' => $plan->id, 'plan_revision' => $plan->revision, 'state' => 'claimed', 'started_at' => now()]);
-                DB::table('ocpi_sync_plans')->where('id', $plan->id)->update(['active_run' => $id, 'claimed_at' => now(), 'next_run_at' => now()->addMinutes($plan->interval_minutes), 'updated_at' => now()]);
+                $claimed = now('UTC')->toDateTimeString();
+                DB::table('ocpi_sync_runs')->insert(['id' => $id, 'plan_id' => $plan->id, 'plan_revision' => $plan->revision, 'state' => 'claimed', 'started_at' => $claimed]);
+                DB::table('ocpi_sync_plans')->where('id', $plan->id)->update(['active_run' => $id, 'claimed_at' => $claimed, 'next_run_at' => now()->addMinutes($plan->interval_minutes), 'updated_at' => now()]);
+                // Preserve the original claim instant, not a subsequently re-read clock.
+                $plan->claimed_at = $claimed;
 
                 return [$provider, $plan, $id];
             }, 3);
@@ -221,7 +230,7 @@ final class ScheduledSync
                             throw new OcpiException('Source polling consent changed during ingestion.');
                         }
                     }
-                    DB::table('ocpi_sync_runs')->where('id', $id)->where('state', 'claimed')->update(['state' => $valid ? 'completed' : 'cancelled', 'result_code' => $valid ? null : 'consent_or_partner_changed', 'counts' => $counts ? json_encode($counts, JSON_THROW_ON_ERROR) : null, 'completed_at' => now()]);
+                    DB::table('ocpi_sync_runs')->where('id', $id)->where('plan_id', $plan->id)->where('plan_revision', $plan->revision)->where('state', 'claimed')->update(['state' => $valid ? 'completed' : 'cancelled', 'result_code' => $valid ? null : 'consent_or_partner_changed', 'counts' => $counts ? json_encode($counts, JSON_THROW_ON_ERROR) : null, 'completed_at' => now()]);
                     DB::table('ocpi_sync_plans')->where('id', $plan->id)->where('active_run', $id)->update(['active_run' => null, 'claimed_at' => null, 'updated_at' => now()]);
 
                     return ['state' => $valid ? 'completed' : 'cancelled', 'run_id' => $id];
@@ -230,7 +239,7 @@ final class ScheduledSync
                 return DB::transaction(function () use ($plan, $id) {
                     [$provider, $current] = $this->locked($plan);
                     $state = $this->claimCurrent($plan, $current, $provider, $id) ? 'failed' : 'cancelled';
-                    DB::table('ocpi_sync_runs')->where('id', $id)->where('state', 'claimed')->update([
+                    DB::table('ocpi_sync_runs')->where('id', $id)->where('plan_id', $plan->id)->where('plan_revision', $plan->revision)->where('state', 'claimed')->update([
                         'state' => $state, 'result_code' => $state === 'failed' ? 'poll_requires_review' : 'consent_or_partner_changed',
                         'completed_at' => now(),
                     ]);
