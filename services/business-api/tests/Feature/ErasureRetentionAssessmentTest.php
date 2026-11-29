@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Models\VendorOps\VendorCompany;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 class ErasureRetentionAssessmentTest extends TestCase
@@ -65,5 +66,35 @@ class ErasureRetentionAssessmentTest extends TestCase
         ])->assertCreated()->json('id');
         $this->getJson('/api/admin/privacy-requests/'.$own.'/erasure-assessment')->assertForbidden();
         $this->assertSame(0, DB::table('audit_events')->where('action', 'privacy.erasure.retention_assessed')->count());
+    }
+
+    public function test_missing_store_preserves_positive_evidence_from_other_store_and_unknown_without_it(): void
+    {
+        $owner = User::factory()->create();
+        $admin = User::factory()->create(['role' => 'admin']);
+        $case = $this->actingAs($owner)->postJson('/api/account/privacy-requests', [
+            'kind' => 'erasure', 'details' => 'Review my retained account data.',
+        ])->assertCreated()->json('id');
+        DB::table('vehicles')->insert([
+            'user_id' => $owner->id, 'name' => 'PRIVATE VEHICLE',
+            'connector_type' => 'type2', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $url = '/api/admin/privacy-requests/'.$case.'/erasure-assessment';
+        $this->actingAs($admin);
+        Schema::rename('reservations', 'retention_test_reservations');
+        try {
+            $response = $this->getJson($url)->assertOk()
+                ->assertJsonPath('execution_authorized', false);
+            $states = array_column($response->json('dependencies'), 'state', 'key');
+            $this->assertSame('present', $states['charging_records']);
+            $this->assertStringNotContainsString('PRIVATE VEHICLE', $response->getContent());
+            DB::table('vehicles')->where('user_id', $owner->id)->delete();
+            $states = array_column($this->getJson($url)->assertOk()->json('dependencies'), 'state', 'key');
+            $this->assertSame('unknown', $states['charging_records']);
+        } finally {
+            Schema::rename('retention_test_reservations', 'reservations');
+        }
+        $states = array_column($this->getJson($url)->assertOk()->json('dependencies'), 'state', 'key');
+        $this->assertSame('not_observed', $states['charging_records']);
     }
 }
