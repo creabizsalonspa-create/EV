@@ -17,6 +17,8 @@ window.EvAdminAuditTrail = (() => {
     let denialOutput = null;
     let denialWindow = null;
     let denialActor = null;
+    let denialScope = null;
+    const accountDenialActions = ['account.second_factor.signin_denied'];
     const denialActions = [
         'admin.second_factor.enrollment_password_denied', 'admin.second_factor.enrollment_code_denied',
         'admin.second_factor.verify_denied', 'admin.second_factor.recovery_denied',
@@ -115,13 +117,15 @@ window.EvAdminAuditTrail = (() => {
         denialController = null;
         denialOutput?.replaceChildren();
     }
-    function validDenials(response, window, actorId) {
+    function validDenials(response, window, actorId, scope) {
+        const actions = scope === 'account' ? accountDenialActions : denialActions;
         const count = n => Number.isSafeInteger(n) && n >= 0 && n <= 500;
         const groups = response?.per_action;
         const hours = {'1h':1, '24h':24, '7d':168}[window];
         const from = Date.parse(response?.from), asOf = Date.parse(response?.as_of);
         if (!response || response.window !== window || response.actor_id !== actorId ||
-            response.source !== 'existing_admin_mfa_denial_audit_only' ||
+            response.scope !== scope || response.source !== (scope === 'account'
+                ? 'account_mfa_signin_denial_audit_only' : 'existing_admin_mfa_denial_audit_only') ||
             !hours || !Number.isFinite(from) || !Number.isFinite(asOf) || asOf - from !== hours * 3600000 ||
             response.sample_limit !== 500 || !count(response.observed_denials) ||
             typeof response.sample_truncated !== 'boolean' ||
@@ -129,9 +133,9 @@ window.EvAdminAuditTrail = (() => {
             response.complete_for_selected_actions !== !response.sample_truncated ||
             response.suspicious_activity_verified !== false || response.incident_confirmed !== false ||
             response.automated_action_taken !== false || !groups || typeof groups !== 'object' ||
-            Array.isArray(groups) || Object.keys(groups).length !== denialActions.length ||
-            !denialActions.every(key => Object.hasOwn(groups,key) && count(groups[key])) ||
-            denialActions.reduce((total,key) => total + groups[key],0) !== response.observed_denials ||
+            Array.isArray(groups) || Object.keys(groups).length !== actions.length ||
+            !actions.every(key => Object.hasOwn(groups,key) && count(groups[key])) ||
+            actions.reduce((total,key) => total + groups[key],0) !== response.observed_denials ||
             !Array.isArray(response.top_actors) || response.top_actors.length > 25 ||
             !count(response.unattributed_denials) || !count(response.other_attributed_denials) ||
             (response.other_attributed_denials > 0 && response.top_actors.length !== 25)) return false;
@@ -152,11 +156,11 @@ window.EvAdminAuditTrail = (() => {
     }
 
     async function loadDenials() {
-        if (!request || !denialOutput || !denialWindow || !denialActor) return;
+        if (!request || !denialOutput || !denialWindow || !denialActor || !denialScope) return;
         invalidateDenials();
-        const window = denialWindow.value, rawActor = denialActor.value.trim();
+        const window = denialWindow.value, rawActor = denialActor.value.trim(), scope = denialScope.value;
         const actorId = rawActor ? Number(rawActor) : null;
-        if (!['1h','24h','7d'].includes(window) || (rawActor &&
+        if (!['admin','account'].includes(scope) || !['1h','24h','7d'].includes(window) || (rawActor &&
             (!/^[1-9][0-9]{0,15}$/.test(rawActor) || !Number.isSafeInteger(actorId)))) {
             denialOutput.append(translated("p", "Invalid observation filters.", "مرشحات الرصد غير صالحة."));
             return;
@@ -165,23 +169,25 @@ window.EvAdminAuditTrail = (() => {
         denialController = activeController;
         const epoch = generation;
         denialOutput.replaceChildren(translated("p",
-            "Reading observed Admin MFA denials…", "قراءة محاولات المصادقة المرفوضة…"));
+            "Reading observed MFA denials…", "قراءة محاولات المصادقة المرفوضة…"));
         try {
             const response = await request(
                 "admin/security-denials?window=" + encodeURIComponent(window) +
-                    (actorId === null ? "" : "&actor_id=" + actorId),
+                    (actorId === null ? "" : "&actor_id=" + actorId) +
+                    (scope === "account" ? "&scope=account" : ""),
                 "GET", undefined, activeController.signal);
             if (!alive(epoch, activeController.signal) || denialController !== activeController) return;
-            if (!validDenials(response, window, actorId)) throw Error('Unverified MFA evidence');
+            if (!validDenials(response, window, actorId, scope)) throw Error('Unverified MFA evidence');
             denialOutput.replaceChildren();
             denialOutput.append(
-                node("h4", "Observed Admin MFA denials / حالات رفض المصادقة المسجلة"),
+                scope === "admin" ? node("h4", "Observed Admin MFA denials / حالات رفض المصادقة المسجلة") :
+                    translated("h4", "Observed customer/vendor MFA sign-in denials", "حالات رفض مصادقة دخول العملاء والتجار المسجلة"),
                 translated("p", "Window: " + response.window +
                     " · Observed: " + response.observed_denials +
-                    " · Source: Admin MFA audit only",
+                    (scope === "admin" ? " · Source: Admin MFA audit only" : " · Source: Account MFA sign-in audit only"),
                     "الفترة: " + response.window + " · الحالات المسجلة: " + response.observed_denials +
-                    " · المصدر: سجل تدقيق مصادقة المشرف فقط"));
-            for (const action of denialActions) {
+                    (scope === "admin" ? " · المصدر: سجل تدقيق مصادقة المشرف فقط" : " · المصدر: سجل رفض مصادقة دخول الحساب فقط")));
+            for (const action of scope === 'account' ? accountDenialActions : denialActions) {
                 denialOutput.append(node("p", action + ": " + response.per_action[action]));
             }
             denialOutput.append(translated("h4", "Observed actors (up to 25; not a risk ranking)",
@@ -221,6 +227,7 @@ window.EvAdminAuditTrail = (() => {
         denialOutput = null;
         denialWindow = null;
         denialActor = null;
+        denialScope = null;
         root.replaceChildren();
         if (user?.role !== "admin") return;
 
@@ -263,12 +270,22 @@ window.EvAdminAuditTrail = (() => {
         denialActor.maxLength = 16;
         denialActor.setAttribute("aria-label", "MFA denial actor ID");
         denialActor.oninput = invalidateDenials;
+        denialScope = node('select');
+        denialScope.setAttribute('aria-label', 'MFA denial evidence scope');
+        for (const [value, en, ar] of [['admin', 'Admin MFA', 'مصادقة المشرف'],
+            ['account', 'Customer/vendor sign-in MFA', 'مصادقة دخول العملاء والتجار']]) {
+            const option = translated('option', en, ar);
+            option.value = value;
+            denialScope.append(option);
+        }
+        denialScope.value = 'admin';
+        denialScope.onchange = invalidateDenials;
         const denialButton = button("Review MFA denial evidence / مراجعة رفض المصادقة",
             () => loadDenials());
         denialOutput = node("section");
         denialOutput.setAttribute("aria-label", "Observed MFA denial evidence");
         root.append(filters, message, results, field("Security observation window", denialWindow),
-            field("Security actor ID (optional)", denialActor), denialButton, denialOutput);
+            field("Security actor ID (optional)", denialActor), field("Security evidence scope", denialScope), denialButton, denialOutput);
         load(true);
     }
     return {setActor};
