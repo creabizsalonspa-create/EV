@@ -17,7 +17,8 @@ class CorporateBilling
 
     public static function exactMinor(mixed $value): int
     {
-        abort_unless(is_int($value) || is_string($value), 409,
+        abort_unless(is_int($value) || (is_string($value)
+            && preg_match('/\A(?:0|[1-9][0-9]{0,15})\z/', $value) === 1), 409,
             'Corporate source amount must be an exact minor-unit integer.');
         $amount = filter_var($value, FILTER_VALIDATE_INT);
         abort_unless($amount !== false && $amount >= 0 && $amount <= self::MAX_EXACT_MINOR,
@@ -218,13 +219,36 @@ class CorporateBilling
         }, 3);
     }
 
+    /** Direct approval and issuance must enforce the same source scope as cycle review. */
+    private function claimComponents(object $claim, Invoice $invoice, object $agreement, Fleet $fleet, ?object $decision = null): array
+    {
+        $components = self::invoiceComponents($invoice);
+        $center = DB::table('cost_centers')->where('id', $claim->cost_center_id)->first();
+        $issuedAt = $invoice->getRawOriginal('created_at');
+        abort_unless($center && self::exactMinor($center->fleet_id) === self::exactMinor($fleet->id)
+            && self::exactMinor($claim->agreement_id) === self::exactMinor($agreement->id)
+            && self::exactMinor($claim->invoice_id) === self::exactMinor($invoice->id)
+            && self::exactMinor($claim->driver_id) === self::exactMinor($invoice->user_id)
+            && self::exactMinor($claim->amount_minor) === $components['total_minor']
+            && $invoice->country === $fleet->country
+            && $claim->currency === $invoice->currency && $claim->currency === $agreement->currency
+            && self::exactMinor($claim->minor_units) === self::exactMinor($invoice->getRawOriginal('minor_units'))
+            && self::exactMinor($claim->minor_units) === self::exactMinor($agreement->minor_units)
+            && is_string($issuedAt) && is_string($claim->created_at) && $issuedAt <= $claim->created_at
+            && ($decision === null || ($decision->decision === 'approved'
+                && is_string($decision->created_at) && $claim->created_at <= $decision->created_at)),
+            409, 'Approved claim differs from its canonical invoice.');
+
+        return $components;
+    }
+
     public function decide(int $claimId, int $actor, string $decision, string $reason): object
     {
         return DB::transaction(function () use ($claimId, $actor, $decision, $reason) {
             $this->lockActor($actor);
             $claim = DB::table('corporate_claims')->find($claimId) ?? abort(404);
             $a = $this->agreement($claim->agreement_id);
-            $this->lockManager((int) $a->fleet_id, $actor);
+            $fleet = $this->lockManager((int) $a->fleet_id, $actor);
             if ($old = DB::table('corporate_claim_decisions')->where('claim_id', $claimId)->first()) {
                 abort_unless($old->decision === $decision && $old->reason === $reason, 409, 'Claim decision is immutable.');
 
@@ -232,7 +256,9 @@ class CorporateBilling
             }
             if ($decision === 'approved') {
                 $this->active($a);
-                $this->cleanInvoice(Invoice::whereKey($claim->invoice_id)->lockForUpdate()->firstOrFail());
+                $invoice = Invoice::whereKey($claim->invoice_id)->lockForUpdate()->firstOrFail();
+                $this->claimComponents($claim, $invoice, $a, $fleet);
+                $this->cleanInvoice($invoice);
             }
             $id = DB::table('corporate_claim_decisions')->insertGetId(['claim_id' => $claimId, 'actor_id' => $actor, 'decision' => $decision, 'reason' => $reason, 'created_at' => now()]);
 
@@ -291,18 +317,13 @@ class CorporateBilling
             foreach ($ids as $id) {
                 $claim = DB::table('corporate_claims')->where('id', $id)->where('agreement_id', $agreementId)->first();
                 abort_unless($claim, 404);
-                abort_unless(DB::table('corporate_claim_decisions')->where('claim_id', $id)->where('decision', 'approved')->exists(), 409, 'Every consolidated claim requires approval.');
+                $decision = DB::table('corporate_claim_decisions')->where('claim_id', $id)->where('decision', 'approved')->first();
+                abort_unless($decision, 409, 'Every consolidated claim requires approval.');
                 abort_if(DB::table('corporate_statement_lines')->where('claim_id', $id)->exists(), 409, 'Claim already consolidated.');
                 $invoice = Invoice::whereKey($claim->invoice_id)->lockForUpdate()->firstOrFail();
                 $this->cleanInvoice($invoice);
                 abort_unless(Carbon::parse($invoice->created_at)->format('Y-m') === $v['period'], 409, 'Invoice is outside statement month.');
-                $components = self::invoiceComponents($invoice);
-                abort_unless(self::exactMinor($claim->amount_minor) === $components['total_minor']
-                    && $claim->currency === $invoice->currency && $claim->currency === $a->currency
-                    && (int) $claim->minor_units === (int) $invoice->minor_units
-                    && (int) $claim->minor_units === (int) $a->minor_units
-                    && (int) $claim->driver_id === (int) $invoice->user_id,
-                    409, 'Approved claim differs from its canonical invoice.');
+                $components = $this->claimComponents($claim, $invoice, $a, $fleet, $decision);
                 $subtotal = self::addMinor($subtotal, $components['subtotal_minor']);
                 $tax = self::addMinor($tax, $components['tax_minor']);
                 $total = self::addMinor($total, $components['total_minor']);
