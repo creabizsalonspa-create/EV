@@ -67,11 +67,19 @@ class CorporateCycleReviewTest extends TestCase
         $this->actingAs(User::factory()->create())->getJson($this->url($f))->assertNotFound();
         $this->actingAs($f['admin'])->getJson($this->url($f))->assertOk()->assertJsonPath('state', 'ready_for_review');
         app(FinanceService::class)->pay($f['invoices'][0], $f['driver']->id, 100, 'cycle-review-partial');
+        DB::enableQueryLog();
         $this->actingAs($f['owner'])->getJson($this->url($f))->assertOk()
             ->assertJsonPath('state', 'source_hold')
             ->assertJsonPath('blocked_count', 1)
             ->assertJsonPath('claims.0.held', true)
             ->assertJsonPath('claims.1.held', false);
+        $queries = array_column(DB::getQueryLog(), 'query');
+        DB::disableQueryLog();
+        DB::flushQueryLog();
+        $holdQueries = array_values(array_filter($queries, fn ($query) => str_contains($query, 'finance_payments')
+            || str_contains($query, 'finance_refund_requests') || str_contains($query, 'corporate_hosted_lines')));
+        $this->assertCount(1, $holdQueries, 'Claim holds must be read in one statement.');
+        $this->assertStringContainsString('source_held', $holdQueries[0]);
         $this->assertDatabaseCount('corporate_statements', 0);
         $this->assertDatabaseCount('finance_payments', 1);
     }
@@ -138,6 +146,41 @@ class CorporateCycleReviewTest extends TestCase
         $this->assertDatabaseCount('corporate_statements', 0);
         $this->assertDatabaseCount('corporate_statement_lines', 0);
         $this->assertDatabaseCount('finance_payments', 1);
+    }
+
+    public function test_incompatible_outstanding_statement_precision_blocks_review_and_issuance(): void
+    {
+        config(['payments.provider' => 'mock']);
+        $f = $this->fixture();
+        $this->travelTo(Carbon::parse('2026-02-15 12:00:00'));
+        $ids = array_map(fn ($c) => $c->id, $f['claims']);
+        $this->actingAs($f['owner'])->getJson($this->url($f))->assertOk()
+            ->assertJsonPath('remaining_credit_minor', 10000);
+        // Historical statement with a different scale must not be subtracted
+        // as though it used the current agreement's minor units.
+        DB::table('corporate_statements')->insert([
+            'agreement_id' => $f['a']->id, 'fleet_id' => $f['fleet']->id,
+            'issued_by' => $f['owner']->id, 'payer_id' => $f['owner']->id,
+            'number' => 'TEST-HISTORICAL-PRECISION', 'period' => '2025-12',
+            'currency' => $f['a']->currency, 'minor_units' => 3,
+            'subtotal_minor' => 1000, 'tax_minor' => 0, 'total_minor' => 1000,
+            'due_at' => now()->addDays(30), 'agreement_snapshot' => json_encode($f['a'], JSON_THROW_ON_ERROR),
+            'request_key' => hash('sha256', 'historical-precision'),
+            'fingerprint' => hash('sha256', 'historical-precision-source'), 'created_at' => now(),
+        ]);
+        $before = DB::table('finance_journals')->count();
+        $this->getJson($this->url($f))->assertConflict();
+        $this->postJson($this->url($f).'/issue', [
+            'period' => '2026-01', 'claim_ids' => $ids, 'total_minor' => 2100, 'consent' => true,
+        ])->assertConflict();
+        $this->postJson('/api/commercial/corporate/agreements/'.$f['a']->id.'/statements', [
+            'period' => '2026-01', 'claim_ids' => $ids, 'idempotency_key' => 'precision-guard',
+        ])->assertConflict();
+        $this->assertDatabaseCount('corporate_statements', 1);
+        $this->assertDatabaseCount('corporate_statement_lines', 0);
+        $this->assertDatabaseCount('corporate_receipts', 0);
+        $this->assertDatabaseCount('finance_payments', 0);
+        $this->assertSame($before, DB::table('finance_journals')->count());
     }
 
     public function test_credit_limit_and_ownership_change_never_create_a_partial_statement(): void

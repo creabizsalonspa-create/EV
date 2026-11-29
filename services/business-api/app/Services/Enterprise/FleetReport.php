@@ -43,7 +43,7 @@ final class FleetReport
                 && is_string($claim->cost_center_code) && is_string($claim->cost_center_name),
                 409, 'Invalid recorded fleet claim source.');
             // Historic cost-center snapshots and precision form separate groups.
-            $key = json_encode([$claim->cost_center_id, $claim->cost_center_code, $claim->cost_center_name, $claim->currency, $claim->minor_units], JSON_THROW_ON_ERROR);
+            $key = json_encode([(int) $claim->cost_center_id, $claim->cost_center_code, $claim->cost_center_name, $claim->currency, (int) $claim->minor_units], JSON_THROW_ON_ERROR);
             $groups[$key] ??= ['cost_center_id' => (int) $claim->cost_center_id, 'code' => $claim->cost_center_code, 'name' => $claim->cost_center_name, 'currency' => $claim->currency, 'minor_units' => (int) $claim->minor_units, 'claims' => 0, 'amount_minor' => '0'];
             $groups[$key]['claims']++;
             $groups[$key]['amount_minor'] = $this->add($groups[$key]['amount_minor'], (string) $claim->amount_minor);

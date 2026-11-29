@@ -62,8 +62,8 @@ class CorporateBillingTest extends TestCase
 
     private function agreement(int $limit = 100000): array
     {
-        $a = $this->actingAs($this->admin)->postJson($this->url('fleets/'.$this->fleet->id.'/agreements'), ['currency' => 'AED', 'minor_units' => 2, 'credit_limit_minor' => $limit, 'payment_terms_days' => 30, 'billing_day' => 1, 'effective_from' => now()->subDay()->toIso8601String(), 'expires_at' => now()->addYear()->toIso8601String(), 'legal_name' => 'Test corporate issuer', 'terms' => 'Test contract; no real credit granted', 'idempotency_key' => 'agreement'])->assertCreated()->json('agreement');
-        $this->actingAs($this->owner)->postJson($this->url('agreements/'.$a['id'].'/accept'), ['consent' => true])->assertOk();
+        $a = $this->actingAs($this->admin)->postJson($this->url('fleets/'.$this->fleet->id.'/agreements'), ['currency' => 'AED', 'minor_units' => 2, 'credit_limit_minor' => $limit, 'payment_terms_days' => 30, 'billing_day' => 1, 'effective_from' => now()->subDay()->toIso8601String(), 'expires_at' => now()->addYear()->toIso8601String(), 'legal_name' => 'Test corporate issuer', 'terms' => 'Test contract; no real credit granted', 'idempotency_key' => 'agreement'])->assertCreated()->assertHeader('Cache-Control', 'no-store, private')->json('agreement');
+        $this->actingAs($this->owner)->postJson($this->url('agreements/'.$a['id'].'/accept'), ['consent' => true])->assertOk()->assertHeader('Cache-Control', 'no-store, private');
 
         return $a;
     }
@@ -82,13 +82,13 @@ class CorporateBillingTest extends TestCase
 
     private function claim(array $a, object $invoice): array
     {
-        return $this->actingAs($this->driver)->postJson($this->url('agreements/'.$a['id'].'/claims'), ['invoice_id' => $invoice->id, 'cost_center_id' => $this->center, 'idempotency_key' => 'claim-'.$invoice->id])->assertCreated()->json('claim');
+        return $this->actingAs($this->driver)->postJson($this->url('agreements/'.$a['id'].'/claims'), ['invoice_id' => $invoice->id, 'cost_center_id' => $this->center, 'idempotency_key' => 'claim-'.$invoice->id])->assertCreated()->assertHeader('Cache-Control', 'no-store, private')->json('claim');
     }
 
     private function approved(array $a, object $invoice): array
     {
         $c = $this->claim($a, $invoice);
-        $this->actingAs($this->owner)->postJson($this->url('claims/'.$c['id'].'/review'), ['decision' => 'approved', 'reason' => 'Authorized business charging'])->assertOk();
+        $this->actingAs($this->owner)->postJson($this->url('claims/'.$c['id'].'/review'), ['decision' => 'approved', 'reason' => 'Authorized business charging'])->assertOk()->assertHeader('Cache-Control', 'no-store, private');
 
         return $c;
     }
@@ -182,6 +182,71 @@ class CorporateBillingTest extends TestCase
         $this->assertSame($before, DB::table('finance_journals')->count());
     }
 
+    public function test_unallocated_receipt_cannot_restore_corporate_credit_for_new_statement(): void
+    {
+        $a = $this->agreement(1050);
+        $first = $this->approved($a, $this->invoice());
+        $second = $this->approved($a, $this->invoice());
+        $s = $this->issue($a, [$first])->assertCreated()->json('statement');
+        $this->issue($a, [$second], 'next-statement')->assertConflict();
+        DB::table('corporate_receipts')->insert([
+            'statement_id' => $s['id'], 'actor_id' => $this->owner->id,
+            'number' => 'SIM-CORP-CREDIT-UNALLOCATED', 'amount_minor' => 1050,
+            'request_key' => hash('sha256', 'credit-unallocated'),
+            'fingerprint' => hash('sha256', 'credit-unallocated-source'),
+            'evidence' => 'SIMULATED', 'created_at' => now(),
+        ]);
+        $before = DB::table('finance_journals')->count();
+        $this->issue($a, [$second], 'next-statement')->assertConflict();
+        $this->assertDatabaseCount('corporate_statements', 1);
+        $this->assertDatabaseCount('corporate_statement_lines', 1);
+        $this->assertDatabaseCount('corporate_receipt_payments', 0);
+        $this->assertDatabaseCount('finance_payments', 0);
+        $this->assertDatabaseCount('finance_journals', $before);
+    }
+
+    public function test_verified_receipt_restores_corporate_credit_without_duplicate_collection(): void
+    {
+        $a = $this->agreement(1050);
+        $first = $this->approved($a, $this->invoice());
+        $second = $this->approved($a, $this->invoice());
+        $s = $this->issue($a, [$first])->assertCreated()->json('statement');
+        $this->issue($a, [$second], 'next-statement')->assertConflict();
+        $this->postJson($this->url('statements/'.$s['id'].'/simulate-payment'), [
+            'idempotency_key' => 'restore-credit',
+        ])->assertOk()->assertJsonPath('receipt.amount_minor', 1050);
+        $this->issue($a, [$second], 'next-statement')->assertCreated()->assertJsonPath('statement.total_minor', 1050);
+        $this->assertDatabaseCount('corporate_statements', 2);
+        $this->assertDatabaseCount('corporate_receipts', 1);
+        $this->assertDatabaseCount('corporate_receipt_payments', 1);
+        $this->assertDatabaseCount('finance_payments', 1);
+    }
+
+    public function test_unallocated_corporate_receipt_cannot_claim_a_collected_statement(): void
+    {
+        $a = $this->agreement();
+        $claim = $this->approved($a, $this->invoice());
+        $s = $this->issue($a, [$claim])->assertCreated()->json('statement');
+        DB::table('corporate_receipts')->insert([
+            'statement_id' => $s['id'], 'actor_id' => $this->owner->id,
+            'number' => 'SIM-CORP-UNALLOCATED', 'amount_minor' => $s['total_minor'],
+            'request_key' => hash('sha256', 'unallocated-corporate-receipt'),
+            'fingerprint' => hash('sha256', 'unallocated-corporate-source'),
+            'evidence' => 'SIMULATED', 'created_at' => now(),
+        ]);
+        $before = DB::table('finance_journals')->count();
+        $this->actingAs($this->owner)->getJson($this->url('statements/'.$s['id']))->assertConflict();
+        $this->get($this->url('statements/'.$s['id'].'/export'))->assertConflict();
+        $this->getJson($this->url('agreements/'.$a['id'].'/statements'))->assertConflict();
+        $this->postJson($this->url('statements/'.$s['id'].'/simulate-payment'), [
+            'idempotency_key' => 'blocked-unallocated-receipt',
+        ])->assertConflict();
+        $this->assertDatabaseCount('corporate_receipts', 1);
+        $this->assertDatabaseCount('corporate_receipt_payments', 0);
+        $this->assertDatabaseCount('finance_payments', 0);
+        $this->assertDatabaseCount('finance_journals', $before);
+    }
+
     public function test_complete_claim_consolidation_cost_center_statement_and_atomic_canonical_simulated_receipts(): void
     {
         $a = $this->agreement();
@@ -203,6 +268,10 @@ class CorporateBillingTest extends TestCase
         $this->assertSame(0, app(FinanceService::class)->summary($invoice)['amount_due_minor']);
         $this->assertTrue(app(FinanceService::class)->summary($invoice)['ledger_balanced']);
         $this->getJson($this->url('statements/'.$s['id']))->assertOk()->assertJsonPath('state', 'simulated_paid');
+        $this->getJson($this->url('agreements/'.$a['id'].'/statements'))->assertOk()
+            ->assertJsonPath('data.0.receipt.amount_minor', 2100)
+            ->assertJsonMissingPath('data.0.receipt.request_key')
+            ->assertJsonMissingPath('data.0.receipt.fingerprint');
     }
 
     public function test_corporate_business_receipts_hide_internal_idempotency_material_across_all_clients(): void
@@ -233,12 +302,25 @@ class CorporateBillingTest extends TestCase
         $statement = $this->issue($agreement, [$claim])->assertCreated()
             ->assertJsonMissingPath('statement.request_key')
             ->assertJsonMissingPath('statement.fingerprint')->json('statement');
-        $this->getJson($this->url('agreements/'.$agreement['id'].'/statements'))
+        $listed = $this->getJson($this->url('agreements/'.$agreement['id'].'/statements'))
             ->assertOk()->assertJsonMissingPath('data.0.request_key')
-            ->assertJsonMissingPath('data.0.fingerprint');
-        $this->getJson($this->url('statements/'.$statement['id']))
+            ->assertJsonMissingPath('data.0.fingerprint')->json('data.0');
+        $detail = $this->getJson($this->url('statements/'.$statement['id']))
             ->assertOk()->assertJsonMissingPath('statement.request_key')
-            ->assertJsonMissingPath('statement.fingerprint');
+            ->assertJsonMissingPath('statement.fingerprint')->json('statement');
+        $rawSnapshot = DB::table('corporate_statements')
+            ->where('id', $statement['id'])->value('agreement_snapshot');
+        $originalSnapshot = json_decode($rawSnapshot, true, 512, JSON_THROW_ON_ERROR);
+        $this->assertArrayHasKey('request_key', $originalSnapshot);
+        $this->assertArrayHasKey('fingerprint', $originalSnapshot);
+        $expected = $originalSnapshot;
+        unset($expected['request_key'], $expected['fingerprint']);
+        foreach ([$statement, $listed, $detail] as $projection) {
+            $this->assertIsString($projection['agreement_snapshot']);
+            $this->assertSame($expected, json_decode($projection['agreement_snapshot'], true, 512, JSON_THROW_ON_ERROR));
+        }
+        $this->assertSame($rawSnapshot, DB::table('corporate_statements')
+            ->where('id', $statement['id'])->value('agreement_snapshot'));
 
         $this->postJson($this->url('statements/'.$statement['id'].'/simulate-payment'), [
             'idempotency_key' => 'corporate-secret-output',
@@ -262,6 +344,35 @@ class CorporateBillingTest extends TestCase
         $this->assertSame(64, strlen(DB::table('corporate_receipts')
             ->where('statement_id', $statement['id'])->value('fingerprint')));
         $this->assertSame($before + 2, DB::table('finance_journals')->count());
+    }
+
+    public function test_corporate_private_pages_are_bounded_after_scope_checks(): void
+    {
+        $agreement = $this->agreement();
+        $claim = $this->approved($agreement, $this->invoice());
+        $this->issue($agreement, [$claim])->assertCreated()->assertHeader('Cache-Control', 'no-store, private');
+        $claims = $this->url('agreements/'.$agreement['id'].'/claims');
+        $statements = $this->url('agreements/'.$agreement['id'].'/statements');
+        $before = DB::table('finance_journals')->count();
+
+        foreach ([$claims, $statements] as $path) {
+            $this->getJson($path)->assertOk()->assertJsonPath('current_page', 1)
+                ->assertJsonPath('per_page', 25)->assertJsonPath('total', 1)
+                ->assertHeader('Cache-Control', 'no-store, private');
+            $this->getJson($path.'?page=2')->assertOk()->assertJsonPath('current_page', 2)
+                ->assertJsonCount(0, 'data');
+            foreach (['0', '-1', '100001', '1.5', 'invalid'] as $invalid) {
+                $this->getJson($path.'?page='.$invalid)->assertUnprocessable();
+            }
+            $this->getJson($path.'?page[]=1')->assertUnprocessable();
+        }
+        $this->actingAs($this->driver)->getJson($claims.'?page=0')->assertUnprocessable();
+        $this->getJson($statements.'?page=0')->assertNotFound();
+        $this->actingAs(User::factory()->create())->getJson($claims.'?page=0')->assertNotFound();
+        $this->getJson($statements.'?page=0')->assertNotFound();
+        $this->assertSame($before, DB::table('finance_journals')->count());
+        $this->assertDatabaseCount('corporate_statements', 1);
+        $this->assertDatabaseCount('corporate_receipts', 0);
     }
 
     public function test_corporate_statement_export_refuses_rounded_source_money_and_hidden_formulas(): void
@@ -475,6 +586,36 @@ class CorporateBillingTest extends TestCase
         $this->assertDatabaseCount('finance_payments', 0);
     }
 
+    public function test_exact_corporate_claim_and_statement_replays_survive_agreement_expiry(): void
+    {
+        $agreement = $this->agreement();
+        $invoice = $this->invoice();
+        $claim = $this->approved($agreement, $invoice);
+        $statementUrl = $this->url('agreements/'.$agreement['id'].'/statements');
+        $claimUrl = $this->url('agreements/'.$agreement['id'].'/claims');
+        $statementInput = ['period' => now()->format('Y-m'), 'claim_ids' => [$claim['id']], 'idempotency_key' => 'recover-statement'];
+        $claimInput = ['invoice_id' => $invoice->id, 'cost_center_id' => $this->center, 'idempotency_key' => 'claim-'.$invoice->id];
+        $statement = $this->postJson($statementUrl, $statementInput)->assertCreated()->json('statement');
+
+        $this->travel(2)->years();
+        $this->postJson($statementUrl, $statementInput)->assertCreated()
+            ->assertJsonPath('statement.id', $statement['id'])->assertJsonPath('statement.number', $statement['number']);
+        $this->postJson($statementUrl, array_replace($statementInput, ['idempotency_key' => 'new-statement']))
+            ->assertConflict();
+        $this->postJson($statementUrl, array_replace($statementInput, ['claim_ids' => [$claim['id'] + 1]]))
+            ->assertConflict()->assertJsonPath('message', 'Corporate request key payload changed.');
+
+        $this->actingAs($this->driver)->postJson($claimUrl, $claimInput)->assertCreated()->assertJsonPath('claim.id', $claim['id']);
+        $this->postJson($claimUrl, array_replace($claimInput, ['idempotency_key' => 'new-claim']))
+            ->assertConflict();
+        DB::table('fleet_members')->where('fleet_id', $this->fleet->id)->where('user_id', $this->driver->id)->update(['status' => 'revoked']);
+        $this->postJson($claimUrl, $claimInput)->assertNotFound();
+        $this->assertDatabaseCount('corporate_claims', 1);
+        $this->assertDatabaseCount('corporate_statements', 1);
+        $this->assertDatabaseCount('corporate_statement_lines', 1);
+        $this->assertDatabaseCount('corporate_receipts', 0);
+    }
+
     public function test_wrong_cost_center_month_duplicate_claims_and_changed_key_payload_are_rejected(): void
     {
         $a = $this->agreement();
@@ -488,6 +629,57 @@ class CorporateBillingTest extends TestCase
         $foreign = Fleet::create(['name' => 'Foreign fleet', 'country' => 'AE', 'owner_id' => $this->owner->id]);
         $center = DB::table('cost_centers')->insertGetId(['fleet_id' => $foreign->id, 'code' => 'FOREIGN', 'name' => 'Private', 'created_at' => now(), 'updated_at' => now()]);
         $this->actingAs($this->driver)->postJson($this->url('agreements/'.$a['id'].'/claims'), ['invoice_id' => $invoice->id, 'cost_center_id' => $center, 'idempotency_key' => 'foreign-center'])->assertNotFound();
+    }
+
+    public function test_internal_corporate_service_cannot_mutate_or_replay_as_suspended_accounts(): void
+    {
+        $agreement = $this->agreement();
+        $claim = $this->approved($agreement, $this->invoice());
+        $statement = $this->issue($agreement, [$claim])->assertCreated()->json('statement');
+        $service = app(CorporateBilling::class);
+        $freshInvoice = $this->invoice();
+        $counts = [];
+        foreach (['corporate_agreements', 'corporate_agreement_acceptances', 'corporate_claims',
+            'corporate_claim_decisions', 'corporate_statements', 'corporate_receipts',
+            'finance_journals', 'finance_payments'] as $table) {
+            $counts[$table] = DB::table($table)->count();
+        }
+
+        $operations = [
+            [$this->admin, fn () => $service->publish($this->fleet->id, $this->admin->id, [
+                'currency' => 'AED', 'minor_units' => 2, 'credit_limit_minor' => 10000,
+                'payment_terms_days' => 30, 'billing_day' => 1, 'effective_from' => now()->addYears(2),
+                'expires_at' => now()->addYears(3), 'legal_name' => 'Future contract',
+                'terms' => 'Synthetic test contract', 'idempotency_key' => 'suspended-publish',
+            ])],
+            [$this->owner, fn () => $service->accept($agreement['id'], $this->owner->id)],
+            [$this->driver, fn () => $service->claim($agreement['id'], $this->driver->id, [
+                'invoice_id' => $freshInvoice->id, 'cost_center_id' => $this->center,
+                'idempotency_key' => 'suspended-claim',
+            ])],
+            [$this->owner, fn () => $service->decide($claim['id'], $this->owner->id, 'approved', 'Authorized business charging')],
+            [$this->owner, fn () => $service->issue($agreement['id'], $this->owner->id, [
+                'period' => now()->format('Y-m'), 'claim_ids' => [$claim['id']], 'idempotency_key' => 'statement',
+            ])],
+            [$this->owner, fn () => $service->simulatePayment($statement['id'], $this->owner->id, 'suspended-payment')],
+        ];
+        foreach ($operations as [$account, $operation]) {
+            DB::table('users')->where('id', $account->id)->update(['account_status' => 'suspended']);
+            try {
+                $operation();
+                $this->fail('Suspended account reached the corporate service.');
+            } catch (HttpException $error) {
+                $this->assertSame(403, $error->getStatusCode());
+            }
+            DB::table('users')->where('id', $account->id)->update(['account_status' => 'active']);
+        }
+        foreach ($counts as $table => $count) {
+            $this->assertDatabaseCount($table, $count);
+        }
+        $this->assertSame($agreement['id'], $service->accept($agreement['id'], $this->owner->id)->id);
+        $this->assertSame($statement['id'], $service->issue($agreement['id'], $this->owner->id, [
+            'period' => now()->format('Y-m'), 'claim_ids' => [$claim['id']], 'idempotency_key' => 'statement',
+        ])->id);
     }
 
     public function test_only_administrator_can_publish_and_only_owner_can_accept(): void

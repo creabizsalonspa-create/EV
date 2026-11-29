@@ -64,7 +64,7 @@ final class FleetReportController extends Controller
                 $query->where('owner_id', (int) $v['owner_id']);
             }
 
-            $page = $query->orderBy('id')->paginate(25);
+            $page = $query->orderBy('id')->paginate(25, ['*'], 'page', (int) ($v['page'] ?? 1));
             $view = $page;
             if ($includeOwnerInventory) {
                 $fleetIds = $page->getCollection()->pluck('id');
@@ -131,7 +131,7 @@ final class FleetReportController extends Controller
                 $filters = $request->validate([
                     'from' => 'required|date_format:Y-m-d',
                     'through' => 'required|date_format:Y-m-d',
-                    'cost_center_id' => 'nullable|integer|min:1',
+                    'cost_center_id' => 'nullable|integer|between:1,9007199254740991',
                     'format' => 'nullable|in:json,csv',
                 ]);
 

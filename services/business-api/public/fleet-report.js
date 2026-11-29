@@ -45,7 +45,7 @@ window.EvFleetReport = (() => {
         form.onsubmit=async e=>{e.preventDefault();if(identity!==serial||document.hidden||!form.isConnected||button.disabled)return;const run=++request;output.replaceChildren();button.disabled=true;
             const query=new URLSearchParams({from:from.value,through:through.value});if(center.value)query.set('cost_center_id',center.value);
             try{const d=await api(`fleets/${id}/report?${query}`);
-                if(identity!==serial||run!==request||document.hidden||!root.isConnected)return;
+                if(identity!==serial||run!==request||document.hidden||!form.isConnected||!output.isConnected)return;
                 verified(d,id,query);
                 output.append(raw('h4',d.fleet.name),raw('p',`${d.period.from} — ${d.period.through} · ${d.period.timezone} · ${d.as_of}`));
                 const labels={active_members:['Active members','الأعضاء النشطون'],invited_members:['Pending invitations','الدعوات المعلقة'],assigned_vehicles:['Assigned vehicles','المركبات المسندة'],cost_centers:['Cost centers','مراكز التكلفة']};
@@ -53,7 +53,7 @@ window.EvFleetReport = (() => {
                 output.append(text('p',`Approved claims: ${d.approved_claims}`,`المطالبات المعتمدة: ${d.approved_claims}`));
                 for(const g of d.groups){const amount=String(g.amount_minor).padStart(g.minor_units+1,'0');const formatted=g.minor_units?amount.slice(0,-g.minor_units)+'.'+amount.slice(-g.minor_units):amount;output.append(raw('p',`${g.code} · ${g.name} · ${g.currency} ${formatted} · ${g.claims}`));}
                 const csv=text('button','Download private CSV snapshot','تنزيل لقطة CSV خاصة');csv.type='button';csv.onclick=()=>{if(identity!==serial||run!==request||document.hidden||!csv.isConnected)return;const cell=v=>'"'+(/^[\p{Z}\p{Cc}\p{Cf}]*[=+@-]/u.test(String(v))?"'":'')+String(v).replaceAll('"','""')+'"';const rows=[['Fleet',d.fleet.name,d.as_of],['Approved claims submitted',d.period.from,d.period.through,d.period.timezone],['Recorded claims only; not payment, balance or physical charging proof'],...['active_members','invited_members','assigned_vehicles','cost_centers'].map(k=>[k,d.current_inventory[k]]),['Cost center','Historic name','Currency','Minor units','Claims','Amount minor'],...d.groups.map(g=>[g.code,g.name,g.currency,g.minor_units,g.claims,g.amount_minor])];const url=URL.createObjectURL(new Blob([rows.map(r=>r.map(cell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='fleet-report.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),0);};output.append(csv);
-            }catch(error){if(identity===serial&&run===request&&!document.hidden)output.replaceChildren(text('p','Report unavailable. Check access, dates and cost center, then read again.','التقرير غير متاح. تحقق من الصلاحية والتواريخ ومركز التكلفة ثم اقرأ مجدداً.'));}finally{if(identity===serial&&run===request)button.disabled=false;}
+            }catch(error){if(identity===serial&&run===request&&!document.hidden&&output.isConnected)output.replaceChildren(text('p','Report unavailable. Check access, dates and cost center, then read again.','التقرير غير متاح. تحقق من الصلاحية والتواريخ ومركز التكلفة ثم اقرأ مجدداً.'));}finally{if(identity===serial&&run===request)button.disabled=false;}
         };
     }
     function verifyDirectory(d,page,filters){
@@ -95,7 +95,7 @@ window.EvFleetReport = (() => {
             search.disabled=false;
         });
         async function load(page=1,applied=null){
-            if(identity!==serial||document.hidden)return;
+            if(identity!==serial||document.hidden||!form.isConnected||search.disabled)return;
             const run=++turn, filters=applied||{q:name.value.trim(),country:country.value.trim().toUpperCase(),include:'owner_inventory'};
             if(!applied&&ownerId.value.trim())filters.owner_id=ownerId.value.trim();
             const params=new URLSearchParams({...filters,page:String(page)});

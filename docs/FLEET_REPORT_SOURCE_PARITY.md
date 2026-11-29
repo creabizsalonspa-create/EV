@@ -27,3 +27,5 @@ generation changes and clears the accepted report, errors and CSV immediately;
 a captured CSV callback cannot restore the former report. Browser submits are
 single-flight and detached/hidden callbacks cannot initiate a report request.
 Added native parser and live-widget logout regressions. Fresh CI required.
+
+Current integration additionally normalizes validated integer grouping keys before exact decimal aggregation, bounds report cost-center identifiers to JSON-safe integers, makes directory pages explicit, clears native filter controllers at session loss, and rejects detached or duplicate browser report/directory callbacks.

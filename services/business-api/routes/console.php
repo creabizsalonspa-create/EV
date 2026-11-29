@@ -17,6 +17,7 @@ use App\Services\Notifications\EmailNotices;
 use App\Services\Ocpi\CatalogQualityHistory;
 use App\Services\Ocpi\CatalogQualitySampler;
 use App\Services\Ocpi\ScheduledSync;
+use App\Services\Operations\IncidentAlertRouting;
 use App\Services\Operations\OperationalHealth;
 use App\Services\Operations\OperationalIncidents;
 use App\Services\Operations\OperationalWatchdog;
@@ -299,6 +300,16 @@ Artisan::command('ocpi:sample-source-quality {--limit=25}', function () {
 })->purpose('Observe bounded stored OCPI location age, never live source/charging availability');
 Schedule::command('ocpi:sample-source-quality --limit=25')->everyMinute()->withoutOverlapping(30);
 
+// Explicitly enabled cache-only coverage sampler. The source cache lasts
+// five minutes, so hourly scheduling could miss all approved observations.
+// The capture service stores at most one sample per UTC hour and scope.
+Schedule::command('discovery:licensed-coverage-history --capture')
+    ->everyMinute()->withoutOverlapping(5)
+    ->when(fn () => config('discovery.ocm_coverage_sampling_enabled') === true
+        && config('discovery.ocm_coverage_enabled') === true
+        && config('discovery.ocm_enabled') === true
+        && config('discovery.ocm_terms_accepted') === true);
+
 // Source-only quality samples must not live indefinitely when a provider
 // stops synchronizing: remove already-expired history without any remote I/O.
 Artisan::command('ocpi:expire-source-quality-snapshots {--limit=500}', function () {
@@ -354,6 +365,19 @@ Artisan::command('operations:scan-incidents', function () {
     }
 })->purpose('Record idempotent read-only operational incident transitions; no retries or external actions');
 Schedule::command('operations:scan-incidents')->everyMinute()->withoutOverlapping();
+
+Artisan::command('operations:route-incident-alerts', function () {
+    try {
+        $this->line(json_encode(app(IncidentAlertRouting::class)->run(), JSON_THROW_ON_ERROR));
+
+        return 0;
+    } catch (Throwable) {
+        $this->error('Local incident alert routing requires operator review.');
+
+        return 1;
+    }
+})->purpose('Route bounded local incident inbox notices to current opted-in Admin accounts');
+Schedule::command('operations:route-incident-alerts')->everyMinute()->withoutOverlapping();
 
 Artisan::command('operations:watchdog-check', function () {
     // Must be launched by a separately supervised host/external monitor.

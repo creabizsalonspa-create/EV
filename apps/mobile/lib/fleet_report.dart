@@ -100,6 +100,9 @@ class _FleetReportState extends State<FleetReportView>
       if (!mounted || !identical(api, widget.api)) return;
       setState(() {
         clear();
+        from.clear();
+        through.clear();
+        center.clear();
         // Do not silently authorize a former fleet screen for a new account.
         authorized = () => false;
       });

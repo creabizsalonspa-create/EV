@@ -120,6 +120,9 @@ void main() {
     expect(find.textContaining('Private company'), findsNothing);
     expect(find.textContaining('90071992547409.93'), findsNothing);
     expect(api.reads.length, 1);
+    for (final field in tester.widgetList<TextField>(find.byType(TextField))) {
+      expect(field.controller!.text, isEmpty);
+    }
   });
 
   test('fleet report rejects incorrect scope, precision, totals and evidence', () {
