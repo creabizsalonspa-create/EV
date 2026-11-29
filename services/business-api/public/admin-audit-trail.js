@@ -194,10 +194,6 @@ window.EvAdminAuditTrail = (() => {
                 denialOutput.append(translated("p",
                     "Limited to the most recent 500 matching events. Counts are partial",
                     "النتائج محدودة بآخر ٥٠٠ حدث مطابق؛ الأعداد جزئية وليست إحصاءً شاملاً."));
-            } else {
-                denialOutput.append(translated("p",
-                    "Only recorded MFA denials are counted; this does not prove compromise, incident or automatic action.",
-                    "تُحسب حالات رفض المصادقة المسجلة فقط؛ وهذا لا يثبت اختراقاً أو حادثاً ولا يعني اتخاذ إجراء تلقائي."));
             }
         } catch {
             if (alive(epoch, activeController.signal)) {
