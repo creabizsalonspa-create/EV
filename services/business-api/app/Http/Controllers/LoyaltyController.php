@@ -11,6 +11,7 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class LoyaltyController extends Controller
 {
@@ -330,12 +331,20 @@ class LoyaltyController extends Controller
 
     public function ledger(Request $r)
     {
-        return DB::table('loyalty_ledger')->where('user_id', $r->user()->id)->orderByDesc('id')->paginate(25);
+        $v = $r->validate(['page' => 'sometimes|integer|between:1,100000']);
+
+        return response()->json(DB::table('loyalty_ledger')->where('user_id', $r->user()->id)
+            ->orderByDesc('id')->paginate(25, ['*'], 'page', (int) ($v['page'] ?? 1)))
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function policies(Request $r)
     {
-        return DB::table('loyalty_policies')->orderByDesc('effective_from')->orderByDesc('id')->paginate(25)->through(fn ($row) => $this->safe($row));
+        $v = $r->validate(['page' => 'sometimes|integer|between:1,100000']);
+
+        return response()->json(DB::table('loyalty_policies')->orderByDesc('effective_from')->orderByDesc('id')
+            ->paginate(25, ['*'], 'page', (int) ($v['page'] ?? 1))->through(fn ($row) => $this->safe($row)))
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function publishPolicy(Request $r, LoyaltyService $service)
@@ -355,12 +364,15 @@ class LoyaltyController extends Controller
 
     public function rewards(Request $r)
     {
-        return DB::table('loyalty_rewards')->when($r->user()->role !== 'admin', fn ($q) => $q->where('starts_at', '<=', now())->where('ends_at', '>', now()))->orderByDesc('id')->paginate(25)->through(function ($row) {
+        $v = $r->validate(['page' => 'sometimes|integer|between:1,100000']);
+
+        return response()->json(DB::table('loyalty_rewards')->when($r->user()->role !== 'admin', fn ($q) => $q->where('starts_at', '<=', now())->where('ends_at', '>', now()))
+            ->orderByDesc('id')->paginate(25, ['*'], 'page', (int) ($v['page'] ?? 1))->through(function ($row) {
             $safe = $this->safe($row);
             $used = DB::table('loyalty_redemptions')->where('reward_id', $row->id)->whereIn('status', ['pending', 'fulfilled'])->count();
 
             return $safe + ['available_stock' => max(0, (int) $row->stock - $used), 'fulfillment' => 'MANUAL_NON_MONETARY', 'cash_value' => false];
-        });
+        }))->header('Cache-Control', 'private, no-store');
     }
 
     public function publishReward(Request $r, LoyaltyService $service)
@@ -402,7 +414,31 @@ class LoyaltyController extends Controller
 
     public function redemptions(Request $r)
     {
-        return DB::table('loyalty_redemptions')->when($r->user()->role !== 'admin', fn ($q) => $q->where('user_id', $r->user()->id))->orderByDesc('id')->paginate(25)->through(fn ($row) => $this->safe($row));
+        $v = $r->validate([
+            'page' => 'sometimes|integer|between:1,100000',
+            'status' => ['sometimes', Rule::in(['pending', 'fulfilled', 'rejected'])],
+            'user_id' => ['sometimes', 'bail', 'regex:/\\A[1-9][0-9]{0,15}\\z/', 'integer', 'max:9007199254740991'],
+            'reward_id' => ['sometimes', 'bail', 'regex:/\\A[1-9][0-9]{0,15}\\z/', 'integer', 'max:9007199254740991'],
+        ]);
+        // Filters can only narrow the current actor's authorized records.
+        $query = DB::table('loyalty_redemptions')
+            ->when($r->user()->role !== 'admin', fn ($q) => $q->where('user_id', $r->user()->id));
+        foreach (['status', 'user_id', 'reward_id'] as $key) {
+            if (isset($v[$key])) {
+                $query->where($key, $v[$key]);
+            }
+        }
+        $page = $query->orderByDesc('id')
+            ->paginate(25, ['*'], 'page', (int) ($v['page'] ?? 1))
+            ->appends($v)->through(fn ($row) => $this->safe($row));
+
+        return response()->json($page->toArray() + [
+            'scope' => [
+                'status' => $v['status'] ?? null,
+                'user_id' => isset($v['user_id']) ? (int) $v['user_id'] : null,
+                'reward_id' => isset($v['reward_id']) ? (int) $v['reward_id'] : null,
+            ],
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     public function partnerRewardOffers(Request $r, PartnerRewardGovernance $governance, LoyaltyService $service)
@@ -480,7 +516,12 @@ class LoyaltyController extends Controller
         abort_unless($row, 404);
         $this->owner($r, (int) $row->user_id);
 
-        return response()->json(['redemption' => $this->safe($row), 'reward' => $this->safe(DB::table('loyalty_rewards')->find($row->reward_id)), 'events' => DB::table('loyalty_redemption_events')->where('redemption_id', $redemption)->orderBy('id')->get()]);
+        $events = DB::table('loyalty_redemption_events')->where('redemption_id', $redemption)
+            ->orderBy('id')->limit(101)->get();
+        abort_if($events->count() > 100, 409, 'Reward decision history requires assisted review.');
+
+        return response()->json(['redemption' => $this->safe($row), 'reward' => $this->safe(DB::table('loyalty_rewards')->find($row->reward_id)), 'events' => $events])
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function transition(Request $r, int $redemption, string $action, LoyaltyService $service)
