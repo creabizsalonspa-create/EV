@@ -21,21 +21,65 @@ final class ErasureRetentionAssessment
         }
     }
 
+    /** A positive independent observation survives a different missing store. */
+    private function dependencies(callable ...$probes): string
+    {
+        $unknown = false;
+        foreach ($probes as $probe) {
+            $state = $this->observed($probe);
+            if ($state === 'present') {
+                return 'present';
+            }
+            $unknown = $unknown || $state === 'unknown';
+        }
+
+        return $unknown ? 'unknown' : 'not_observed';
+    }
+
     public function inspect(User $owner, AccountPrivacyRequest $case): array
     {
         abort_unless(DB::transactionLevel() > 0 && $case->user_id === $owner->id && $case->kind === 'erasure', 409);
         $id = $owner->id;
         $owned = fn ($table) => DB::table($table)->where('user_id', $id);
-        $financial = $this->observed(fn () => DB::table('finance_invoices')->where(function ($q) use ($id) {
-            $q->where('user_id', $id)->orWhere('vendor_id', $id);
-        })->exists() || $owned('loyalty_ledger')->exists() || $owned('commercial_subscriptions')->exists());
-        $charging = $this->observed(fn () => $owned('reservations')->exists() || $owned('vehicles')->exists());
-        $business = $this->observed(fn () => DB::table('vendor_companies')->where('owner_id', $id)->exists()
-            || $owned('vendor_company_staff')->exists());
-        $support = $this->observed(fn () => $owned('support_tickets')->exists()
-            || DB::table('ticket_messages')->where('author_id', $id)->exists());
-        $privacy = $this->observed(fn () => $owned('account_privacy_requests')->exists() || $owned('account_privacy_exports')->exists());
-        $credentials = $this->observed(fn () => $owner->tokens()->exists() || $owned('sessions')->exists());
+        $financial = $this->dependencies(
+            fn () => DB::table('finance_invoices')->where(function ($q) use ($id) {
+                $q->where('user_id', $id)->orWhere('vendor_id', $id);
+            })->exists(),
+            fn () => $owned('loyalty_ledger')->exists(),
+            fn () => $owned('commercial_subscriptions')->exists(),
+        );
+        $charging = $this->dependencies(
+            fn () => $owned('reservations')->exists(),
+            fn () => $owned('vehicles')->exists(),
+        );
+        $business = $this->dependencies(
+            fn () => DB::table('vendor_companies')->where('owner_id', $id)->exists(),
+            fn () => $owned('vendor_company_staff')->exists(),
+        );
+        $support = $this->dependencies(
+            fn () => $owned('support_tickets')->exists(),
+            fn () => DB::table('ticket_messages')->where('author_id', $id)->exists(),
+        );
+        $privacy = $this->dependencies(
+            fn () => $owned('account_privacy_requests')->exists(),
+            fn () => $owned('account_privacy_exports')->exists(),
+            fn () => $owned('inbox_notifications')->exists(),
+            fn () => $owned('notification_email_outbox')->exists(),
+            fn () => $owned('account_phone_challenges')->exists(),
+        );
+        $credentials = $this->dependencies(
+            fn () => $owner->tokens()->exists(),
+            fn () => $owned('sessions')->exists(),
+            function () {
+                if (config('session.driver') !== 'database') {
+                    // File/Redis/other session stores are not inspected by
+                    // this local database assessment.
+                    throw new \RuntimeException('Session store not assessed.');
+                }
+
+                return false;
+            },
+        );
         $dependencies = [
             'financial_records' => $financial,
             'charging_records' => $charging,
