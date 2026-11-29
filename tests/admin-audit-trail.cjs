@@ -151,6 +151,7 @@ const denial = (window='24h', actor_id=null, count=1, truncated=false) => ({
     complete_for_selected_actions:!truncated, suspicious_activity_verified:false, incident_confirmed:false,
     automated_action_taken:false, per_action:Object.fromEntries(actions.map((a,i)=>[a,i===2?count:0])),
     top_actors:count?[{actor_id:actor_id??7,observed_denials:count}]:[],
+    unattributed_denials:0, other_attributed_denials:0,
 });
 test('Admin may request bounded MFA-denial evidence without default extra requests', async () => {
     const ui = fixture(), paths = [];
@@ -244,4 +245,21 @@ test('editing the observation filters cancels old in-flight scoped evidence', as
     select.value='1h';select.onchange();
     resolve(denial('24h'));await pending;
     assert(!ui.root.textContent.includes('Observed: 1'));
+});
+
+test('unattributed and omitted actor counts must exactly reconcile before security evidence renders', async()=>{
+    const ui=fixture();
+    let response={...denial('24h',null,27),top_actors:Array.from({length:25},(_,i)=>({actor_id:i+1,observed_denials:1})),unattributed_denials:1,other_attributed_denials:1};
+    ui.setActor({role:'admin'},async p=>p.startsWith('admin/security-denials?')?response:page([]));
+    await tick();
+    const button=nodes(ui.root,'button').find(x=>x.textContent.includes('Review MFA denial evidence'));
+    await button.onclick();
+    assert.match(ui.root.textContent,/Unattributed denials: 1 · Other attributed denials: 1/);
+    const valid=response;
+    for(const patch of [{unattributed_denials:0},{other_attributed_denials:2},{unattributed_denials:-1},{top_actors:valid.top_actors.slice(0,24),other_attributed_denials:2}]){
+        response={...valid,...patch};
+        await button.onclick();
+        assert.match(ui.root.textContent,/Security evidence unavailable/);
+        assert(!ui.root.textContent.includes('#1 · 1'));
+    }
 });
