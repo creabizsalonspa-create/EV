@@ -10,6 +10,7 @@ class ArrivalApi extends FixtureApi {
   int writes = 0;
   Object? failure;
   Completer<void>? pending;
+  Map<String,dynamic>? receiptOverride;
   @override
   Future<dynamic> request(
     String path, {
@@ -23,7 +24,8 @@ class ArrivalApi extends FixtureApi {
     writes++;
     if (pending != null) await pending!.future;
     if (failure != null) throw failure!;
-    return {'physical_presence_verified': false};
+    return receiptOverride ?? {'evidence':'SELF_REPORTED','physical_presence_verified':false,'replayed':false,
+      'reservation':{'id':7,'user_id':1,'checked_in_at':'2026-11-29T04:00:00.000000Z'}};
   }
 }
 
@@ -56,7 +58,8 @@ class BoundArrivalApi extends FixtureApi {
     paths.add(path);
     final waiter = pending;
     if (waiter != null) await waiter.future;
-    return {'physical_presence_verified': false};
+    return {'evidence':'SELF_REPORTED','physical_presence_verified':false,'replayed':false,
+      'reservation':{'id':int.parse(path.split('/')[1]),'user_id':1,'checked_in_at':'2026-11-29T04:00:00.000000Z'}};
   }
 }
 
@@ -83,6 +86,32 @@ Widget app(Widget child, {bool arabic = false}) => MaterialApp(
   home: Scaffold(body: child),
 );
 void main() {
+  for(final ar in [false,true]){
+    testWidgets('unconfirmed arrival requires a read instead of another write ($ar)',(tester) async {
+      final api=ArrivalApi()..receiptOverride={
+        'evidence':'SELF_REPORTED','physical_presence_verified':false,'replayed':false,
+        'reservation':{'id':7,'user_id':2,'checked_in_at':'2026-11-29T04:00:00.000000Z'},
+      };
+      addTearDown(api.close);
+      var reads=0;
+      await tester.pumpWidget(app(ReservationArrivalButton(
+        api:api,reservationId:7,customerId:1,
+        onChanged:()async{reads++;},onExpired:(){},
+      ),arabic:ar));
+      final label=ar?arrivalAr['title']!:arrivalEn['title']!;
+      await tester.tap(find.text(label));await tester.pumpAndSettle();
+      await tester.tap(find.text(ar?'تأكيد':'Confirm'));await tester.pumpAndSettle();
+      expect(api.writes,1);
+      expect(reads,0);
+      expect(find.text(ar?arrivalAr['unconfirmed']!:arrivalEn['unconfirmed']!),findsOneWidget);
+      expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton,label)).onPressed,isNull);
+      await tester.tap(find.text(ar?'تحديث':'Refresh'));await tester.pumpAndSettle();
+      expect(reads,1);
+      expect(api.writes,1);
+      expect(tester.takeException(),isNull);
+    });
+  }
+
   for(final ar in [false,true]){
     testWidgets('retired parent reservation page cannot approve arrival ($ar)',(tester) async {
       final api=BoundArrivalApi();
