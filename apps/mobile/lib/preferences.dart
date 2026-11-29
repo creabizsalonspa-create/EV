@@ -38,12 +38,13 @@ class AppPreferences extends ChangeNotifier {
   AppPreferences(this.store);
 
   Future<void> load() async {
-    if (_disposed || _loading || ready || saving) return;
+    if (_disposed || _loading || saving || (ready && !storageError)) return;
     _loading = true;
     final generation = ++_generation;
     try {
       final raw = await store.read();
       if (_disposed || generation != _generation) return;
+      storageError = false;
       if (raw != null) {
         try {
           final data = jsonDecode(raw);
@@ -71,7 +72,7 @@ class AppPreferences extends ChangeNotifier {
   }
 
   Future<void> update({ThemeMode? theme, Locale? locale}) async {
-    if (_disposed || saving || _loading) return;
+    if (_disposed || !ready || saving || _loading) return;
     final nextTheme = theme ?? this.theme;
     final requestedLocale = locale ?? this.locale;
     final nextLocale = Locale(requestedLocale.languageCode);
