@@ -108,6 +108,35 @@ class MobileApkAuditTests(unittest.TestCase):
         with self.assertRaisesRegex(audit.AuditError, "unexpectedly allows"):
             self.audit(backup_rules=LEGACY + "  E: include\n")
 
+    def test_compiled_backup_tree_rejects_decoy_nested_and_duplicate_rules(self):
+        # Old text matching accepted domain/path pairs under any element.
+        variants = [
+            LEGACY.replace("E: exclude", "E: ignored"),
+            LEGACY.replace("  E: exclude\n", "  E: wrapper\n    E: exclude\n", 1),
+            LEGACY + exclusions(2),
+            LEGACY.replace('A: path="." (Raw: ".")',
+                           'A: path="." (Raw: "different")', 1),
+            LEGACY.replace('A: path="." (Raw: ".")',
+                           'A: path="." (Raw: ".")\n    A: path="."', 1),
+        ]
+        for variant in variants:
+            with self.subTest(variant=variant[:80]), self.assertRaises(audit.AuditError):
+                self.audit(backup_rules=variant)
+
+    def test_compiled_extraction_requires_exact_direct_sections(self):
+        for variant in [
+            EXTRACTION + "  E: cloud-backup\n" + exclusions(4),
+            EXTRACTION.replace("  E: cloud-backup", "  E: ignored"),
+            "E: data-extraction-rules\n  E: wrapper\n" +
+            "\n".join("  " + line for line in EXTRACTION.splitlines()[1:]),
+        ]:
+            with self.subTest(variant=variant[:80]), self.assertRaises(audit.AuditError):
+                self.audit(extraction_rules=variant)
+        # Actual aapt output includes line annotations.
+        annotated = "\n".join(line + " (line=2)" if line.strip().startswith("E:") else line
+                              for line in LEGACY.splitlines())
+        self.assertTrue(self.audit(backup_rules=annotated)["compiled_backup_exclusions_verified"])
+
     def test_compiled_cloud_and_transfer_exclusions_are_both_required(self):
         missing_transfer = EXTRACTION.split("  E: device-transfer", 1)[0]
         with self.assertRaisesRegex(audit.AuditError, "cloud/device"):
