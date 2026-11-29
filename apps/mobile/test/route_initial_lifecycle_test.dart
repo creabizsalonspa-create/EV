@@ -8,6 +8,65 @@ import 'package:flutter_map/flutter_map.dart' show FlutterMap;
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('captured navigation callback is single-flight and launches only once', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(900, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    var launches = 0;
+    final launched = Completer<bool>();
+    await tester.pumpWidget(MaterialApp(home: RoutePlannerView(
+      stations: const [], origin: GeoPoint(25.2, 55.3),
+      navigate: (_) { launches++; return launched.future; },
+    )));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('destination-lat')), '25.3');
+    await tester.enterText(find.byKey(const Key('destination-lng')), '55.4');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    final navigation = find.byKey(const Key('route-navigation'));
+    await tester.ensureVisible(navigation);
+    final old = tester.widget<OutlinedButton>(navigation).onPressed!;
+    old(); old();
+    await tester.pumpAndSettle();
+    expect(find.text('Open Google Maps?'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('navigation-consent')));
+    await tester.pumpAndSettle();
+    expect(launches, 1);
+    old();
+    await tester.pumpAndSettle();
+    expect(find.text('Open Google Maps?'), findsNothing);
+    expect(launches, 1);
+    launched.complete(true);
+    await tester.pumpAndSettle();
+    expect(tester.widget<OutlinedButton>(navigation).onPressed, isNotNull);
+  });
+
+  testWidgets('retained capability retry cannot read a replacement client', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(900, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    var nextReads = 0;
+    final oldClient = DiscoveryClient.withRequest((path, method, body) async {
+      throw StateError('first unavailable');
+    });
+    final nextClient = DiscoveryClient.withRequest((path, method, body) async {
+      nextReads++;
+      throw StateError('replacement unavailable');
+    });
+    Widget screen(DiscoveryClient client) => MaterialApp(home: RoutePlannerView(
+      client: client, stations: const [],
+    ));
+    await tester.pumpWidget(screen(oldClient));
+    await tester.pumpAndSettle();
+    final retry = find.byKey(const Key('route-capability-check'));
+    await tester.ensureVisible(retry);
+    final stale = tester.widget<OutlinedButton>(retry).onPressed!;
+    await tester.pumpWidget(screen(nextClient));
+    await tester.pumpAndSettle();
+    expect(nextReads, 1);
+    stale();
+    await tester.pumpAndSettle();
+    expect(nextReads, 1);
+  });
+
   for (final language in ['en', 'ar']) {
     testWidgets(
       'initially inactive route discards private intent and tile consent $language',
