@@ -46,7 +46,7 @@ test('rendered reservation mutation authority survives neither account replaceme
  function setup(){
   const list=new Row('section'),calls=[],errors=[];
   let finish,failRead=false,confirmHook=()=>true,priceHook=async()=>true;
-  const context={reservationPage:1,reservationGeneration:0,reservationRequest:null,reservationOwner:null,
+  const context={reservationPage:1,reservationGeneration:0,reservationRequest:null,reservationOwner:null,reservationMutationOwners:new Map(),
    user:{id:1,role:'customer'},client:{sessionEpoch:1},AbortController,
    document:{visibilityState:'visible',documentElement:{lang:'en'},createElement:tag=>new Row(tag)},
    window:{EvStationTime:{displayStationTime:()=>null},EvReservationPolicy:{attach:()=>{}},
@@ -119,11 +119,16 @@ test('rendered reservation mutation authority survives neither account replaceme
  lost.setWrite((resolve,reject)=>{rejectLost=reject;});
  const pending=retained.onclick();
  assert.equal(refresh.disabled,true);
+ // An independent workspace refresh must not replace the in-flight row.
+ await lost.load();
+ assert.equal(lost.control('Cancel'),retained);
+ assert.equal(lost.context.reservationMutationOwners.size,1);
  refresh.onclick();
  assert.deepEqual(lost.calls,['reservations?page=1','reservations/7']);
  lost.failRead();
  rejectLost(Error('lost acknowledgement'));await pending;
  await retained.onclick();
+ assert.equal(lost.context.reservationMutationOwners.size,0);
  assert.equal(retained.disabled,true);
  assert.deepEqual(lost.calls,['reservations?page=1','reservations/7','reservations?page=1']);
  const retry=lost.list.children.find(n=>n.dataset.reservationRetry==='true');
@@ -146,6 +151,16 @@ test('rendered reservation mutation authority survives neither account replaceme
  assert.equal(recover.disabled,false);
  await hidden.load();
  assert.equal(hidden.control('Start simulator').disabled,false);
+ // A new account is not blocked by a retired account's outstanding request.
+ const next=setup();await next.load();let finishOld;
+ next.setWrite(resolve=>{finishOld=resolve;});
+ const oldRequest=next.control('Cancel').onclick();
+ next.context.client.sessionEpoch++;next.context.user={id:2,role:'customer'};
+ await next.load();
+ assert.equal(next.control('Cancel').disabled,false);
+ finishOld({});await oldRequest;
+ assert.equal(next.context.reservationMutationOwners.size,0);
+ assert.deepEqual(next.calls,['reservations?page=1','reservations/7','reservations?page=1']);
 
 
 });
