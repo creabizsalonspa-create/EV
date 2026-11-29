@@ -5,6 +5,7 @@
 const http = require('node:http');
 const https = require('node:https');
 const { URL } = require('node:url');
+const { TextDecoder } = require('node:util');
 
 const maxBytes = 512 * 1024;
 const timeoutMs = 6500;
@@ -70,6 +71,7 @@ function receive({ url, tlsLoopback }, pathname, deadlineMs = timeoutMs) {
       path: pathname,
       method: 'GET',
       agent: false,
+      maxHeaderSize: 16 * 1024,
       // Pin DNS names to loopback even when Node requests all addresses.
       // Numeric IPv6 loopback remains ::1; neither mode consults public DNS.
       hostname: url.hostname === '[::1]' ? '::1' : url.hostname,
@@ -83,6 +85,12 @@ function receive({ url, tlsLoopback }, pathname, deadlineMs = timeoutMs) {
     }, res => {
       const chunks = [];
       let total = 0;
+      const encoding = res.headers['content-encoding'];
+      if (encoding !== undefined && String(encoding).toLowerCase() !== 'identity') {
+        req.destroy(Error('Unsupported response encoding'));
+        finish(Error('Unsupported response encoding'));
+        return;
+      }
       const length = res.headers['content-length'];
       if (length !== undefined && (!/^\d+$/.test(length) || Number(length) > maxBytes)) {
         req.destroy(Error('Response limit exceeded'));
@@ -101,7 +109,13 @@ function receive({ url, tlsLoopback }, pathname, deadlineMs = timeoutMs) {
       });
       res.on('end', () => {
         if (!res.complete) return finish(Error('Incomplete response'));
-        finish(null, { status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString('utf8') });
+        let body;
+        try {
+          body = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(Buffer.concat(chunks));
+        } catch {
+          return finish(Error('Invalid response text encoding'));
+        }
+        finish(null, { status: res.statusCode, headers: res.headers, body });
       });
       res.on('error', error => finish(error));
     });
@@ -120,11 +134,13 @@ function validate(check, response) {
     if (status !== 401 && status !== 403) throw Error('Anonymous private endpoint must deny access');
     if (!/^application\/json(?:\s*;|$)/i.test(String(headers?.['content-type'] || '')))
       throw Error('Private denial is not JSON');
-    let data;
-    try { data = JSON.parse(body); } catch { throw Error('Invalid private denial'); }
+    // JSON.parse alone silently discards duplicate keys. A denial could
+    // conceal private information in an overwritten "message" property.
+    // Accept only the literal, one-property wire representation emitted by
+    // the application; whitespace is limited to JSON whitespace.
+    const denial = /^[\x20\t\r\n]*\{[\x20\t\r\n]*"message"[\x20\t\r\n]*:[\x20\t\r\n]*"([^"\\]*)"[\x20\t\r\n]*\}[\x20\t\r\n]*$/.exec(body);
     const messages = status === 401 ? ['Unauthenticated.'] : ['Forbidden', 'Forbidden.', 'This action is unauthorized.'];
-    if (!data || Array.isArray(data) || Object.keys(data).length !== 1 ||
-        !messages.includes(data.message)) throw Error('Private denial contains unverified content');
+    if (!denial || !messages.includes(denial[1])) throw Error('Private denial contains unverified content');
     return;
   }
   if (status !== 200) throw Error('Unexpected non-200 response');
