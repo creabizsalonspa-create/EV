@@ -95,7 +95,52 @@ class DelayedMandatesApi extends MandatesApi {
   }
 }
 
+class MandateHistoryApi extends MandatesApi {
+  bool foreign = false;
+  final history = <String, dynamic>{
+    'subscription': {'id': 4, 'user_id': 1},
+    'ledger_balanced': true, 'real_payment_processed': false,
+    'invoices': [
+      {'id': 11, 'subscription_id': 4, 'number': 'Private billing history',
+        'total_minor': 125, 'minor_units': 2, 'currency': 'AED', 'paid': true},
+    ],
+    'receipts': [{'id': 8, 'invoice_id': 11, 'amount_minor': 125}],
+    'credits': [],
+  };
+  @override
+  Future<dynamic> request(String path, {
+    String method = 'GET', Map<String, dynamic>? body,
+    Map<String, String> query = const {},
+  }) async {
+    if (path == 'me') return {'id': 1, 'role': 'customer'};
+    if (path == 'commercial/subscriptions/4') return {
+      ...history,
+      if (foreign) 'subscription': {'id': 4, 'user_id': 2},
+    };
+    return super.request(path, method: method, body: body, query: query);
+  }
+}
+
 void main() {
+  testWidgets('payment history rejects foreign owner and clears on revocation',
+      (tester) async {
+    final api = MandateHistoryApi()..foreign = true;
+    await tester.pumpWidget(MaterialApp(home: SubscriptionPaymentHistory(
+      api: api, subscription: 4, onExpired: () {},
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('Private billing history'), findsNothing);
+    api.foreign = false;
+    await tester.tap(find.text('Refresh status'));
+    await tester.pumpAndSettle();
+    expect(find.text('Private billing history'), findsOneWidget);
+    await api.forgetSession();
+    await tester.pumpAndSettle();
+    expect(find.text('Private billing history'), findsNothing);
+    expect(find.text('Refresh status'), findsNothing);
+    expect(api.mutations, isEmpty);
+  });
+
   testWidgets('mounted replacement cannot invoke retained recurring mutation',
       (tester) async {
     final old = MandatesApi(), next = MandatesApi();

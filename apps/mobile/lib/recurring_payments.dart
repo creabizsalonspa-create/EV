@@ -694,11 +694,26 @@ class SubscriptionPaymentHistory extends StatefulWidget {
       _SubscriptionHistoryState();
 }
 
-class _SubscriptionHistoryState extends State<SubscriptionPaymentHistory> {
+class _SubscriptionHistoryState extends State<SubscriptionPaymentHistory>
+    with WidgetsBindingObserver {
   Map<String, dynamic>? data;
   Object? error;
   bool busy = false;
   int generation = 0;
+  late final EvApi originalApi;
+  late final bool Function() originalSession;
+  StreamSubscription<int>? session;
+  bool retired = false, foreground = true;
+  bool get visible => mounted && foreground && !retired &&
+      identical(originalApi, widget.api) && originalSession();
+  bool current(int view) => visible && generation == view;
+
+  void clearPrivate() {
+    generation++;
+    data = null;
+    error = null;
+    busy = false;
+  }
   String t(String k) =>
       (Localizations.localeOf(context).languageCode == 'ar'
           ? recurringAr
@@ -707,31 +722,83 @@ class _SubscriptionHistoryState extends State<SubscriptionPaymentHistory> {
   @override
   void initState() {
     super.initState();
-    load();
+    originalApi = widget.api;
+    originalSession = originalApi.sessionFence();
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    foreground = lifecycle == null || lifecycle == AppLifecycleState.resumed;
+    WidgetsBinding.instance.addObserver(this);
+    session = originalApi.sessionEvents.listen((_) {
+      if (mounted) setState(() {
+        retired = true;
+        clearPrivate();
+      });
+    });
+    if (visible) load();
+  }
+
+  @override
+  void didUpdateWidget(covariant SubscriptionPaymentHistory oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.api, widget.api) ||
+        oldWidget.subscription != widget.subscription) {
+      retired = true;
+      clearPrivate();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!mounted) return;
+    setState(() {
+      foreground = state == AppLifecycleState.resumed;
+      if (!foreground) clearPrivate();
+    });
   }
 
   @override
   void dispose() {
+    retired = true;
     generation++;
+    session?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
   Future<void> load() async {
+    if (!visible) return;
     final epoch = ++generation;
+    final subscription = widget.subscription;
     setState(() {
       busy = true;
       data = null;
       error = null;
     });
     try {
+      final me = await originalApi.request('me');
+      if (!current(epoch)) return;
+      if (me is! Map || me['id'] is! int || me['id'] < 1 ||
+          !['customer', 'vendor'].contains(me['role'])) {
+        throw const ApiException(403, 'Role required.');
+      }
       final r = Map<String, dynamic>.from(
-        await widget.api.request(
-              'commercial/subscriptions/${widget.subscription}',
+        await originalApi.request(
+              'commercial/subscriptions/$subscription',
             )
             as Map,
       );
+      if (!current(epoch)) return;
+      final source = r['subscription'];
+      if (source is! Map || source['id'] != subscription ||
+          source['user_id'] != me['id'] || r['ledger_balanced'] != true ||
+          r['real_payment_processed'] != false || r['invoices'] is! List ||
+          r['receipts'] is! List || r['credits'] is! List) {
+        throw const ApiException(502, 'Unsupported subscription history');
+      }
+      final invoices = <int>{};
       for (final i in r['invoices'] as List) {
-        if (i['total_minor'] is! int ||
+        if (i is! Map || i['id'] is! int || i['id'] < 1 ||
+            !invoices.add(i['id'] as int) || i['subscription_id'] != subscription ||
+            i['paid'] is! bool || i['total_minor'] is! int ||
             i['minor_units'] is! int ||
             i['minor_units'] < 0 ||
             i['minor_units'] > 3 ||
@@ -739,30 +806,38 @@ class _SubscriptionHistoryState extends State<SubscriptionPaymentHistory> {
           throw const ApiException(502, 'Unsupported monetary precision');
       }
       for (final row in [...r['receipts'] as List, ...r['credits'] as List]) {
-        if (row['amount_minor'] is! int || row['amount_minor'] < 0)
+        if (row is! Map || row['id'] is! int || row['id'] < 1 ||
+            !invoices.contains(row['invoice_id']) ||
+            row['amount_minor'] is! int || row['amount_minor'] < 0)
           throw const ApiException(502, 'Unsupported monetary precision');
       }
-      if (mounted && epoch == generation) setState(() => data = r);
+      if (current(epoch)) setState(() => data = r);
     } catch (e) {
-      if (mounted && epoch == generation) {
+      if (current(epoch)) {
         setState(() => error = e);
         if (e is ApiException && [401, 419].contains(e.status))
           widget.onExpired();
       }
     } finally {
-      if (mounted && epoch == generation) setState(() => busy = false);
+      if (current(epoch)) setState(() => busy = false);
     }
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) {
+    final view = generation;
+    return Scaffold(
     appBar: AppBar(title: Text(t('history'))),
     body: SafeArea(
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           Text(t('notice')),
-          if (busy) const LinearProgressIndicator(),
+          if (!visible) Semantics(liveRegion: true, child: Text(t('closed'))),
+          if (visible) ...[
+          if (busy) Semantics(liveRegion: true, child: LinearProgressIndicator(
+            semanticsLabel: t('loading'),
+          )),
           if (error != null) Text(EvStrings.of(context).t(errorKey(error!))),
           if (data != null)
             for (final i in data!['invoices'] as List)
@@ -794,9 +869,12 @@ class _SubscriptionHistoryState extends State<SubscriptionPaymentHistory> {
                   ),
                 ),
               ),
-          TextButton(onPressed: busy ? null : load, child: Text(t('refresh'))),
+          TextButton(onPressed: busy ? null : () { if (current(view)) load(); },
+            child: Text(t('refresh'))),
+          ],
         ],
       ),
     ),
   );
+  }
 }
