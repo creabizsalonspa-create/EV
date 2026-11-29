@@ -33,8 +33,7 @@ class OcpiProtocolCredentialsController extends Controller
         // A registering peer may verify our versions URL with token B before
         // acknowledging token C. That provisional token grants only bounded
         // read-only discovery, never credentials reads/updates or any modules.
-        $provisional = $link->state === 'dispatching' && $r->isMethod('GET') && in_array($resource, ['versions', 'details'], true)
-            && DB::table('ocpi_credential_operations')->where('provider_id', $link->provider_id)->where('generation', $link->generation)->where('state', 'dispatching')->whereIn('action', ['register', 'rotate'])->where('attempted_at', '>=', now()->subSeconds(60))->exists();
+        $provisional = $link->state === 'dispatching' && $r->isMethod('GET') && in_array($resource, ['versions', 'details'], true);
         $enrolling = $link->state === 'awaiting_registration' && IncomingEnrollment::bootstrapCurrent($link) && (($r->isMethod('GET') && in_array($resource, ['versions', 'details'], true)) || ($r->isMethod('POST') && $resource === 'credentials'));
         abort_unless($link->state === 'active' || $provisional || $enrolling, 401);
         // All module requests share this authentication boundary. A digest
@@ -46,6 +45,11 @@ class OcpiProtocolCredentialsController extends Controller
         }
         $p = OcpiProvider::findOrFail($link->provider_id);
         abort_unless($p->authorized && $p->owner_id === $link->owner_id && User::whereKey($p->owner_id)->where('role', 'vendor')->exists() && ($resource !== 'catalog' || User::whereKey($p->owner_id)->where('account_status', 'active')->exists()) && hash_equals($link->configuration_hash, $exchange->configurationHash($p)), 401);
+
+        if ($provisional) {
+            abort_unless(User::whereKey($p->owner_id)->where('role', 'vendor')->where('account_status', 'active')->exists()
+                && $exchange->provisionalDiscovery($p, $link, $raw), 401);
+        }
 
         // Enrollment discovery must not advertise capability using a
         // bootstrap prepared for retired contractual evidence.

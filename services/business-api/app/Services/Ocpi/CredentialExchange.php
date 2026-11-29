@@ -365,6 +365,45 @@ class CredentialExchange
         abort_unless($current->authorized && $current->owner_id === $original->owner_id && $current->connection_key === $original->connection_key && $current->authorization_revision === $original->authorization_revision && ($unregister || $current->authorization_revision < PHP_INT_MAX) && User::whereKey($current->owner_id)->where('role', 'vendor')->when(! $unregister, fn ($q) => $q->where('account_status', 'active'))->exists() && hash_equals($configuration, $this->configurationHash($current)), 409, 'Partner authority changed; exchange was fenced.');
     }
 
+    /** Provisional discovery is evidence of an intact, recent one-shot exchange only. */
+    public function provisionalDiscovery(OcpiProvider $provider, object $link, string $raw): bool
+    {
+        try {
+            if ($link->state !== 'dispatching' || ! hash_equals($raw, Crypt::decryptString($link->local_token_ciphertext))) {
+                return false;
+            }
+            $claims = DB::table('ocpi_credential_operations')->where('provider_id', $provider->id)
+                ->where('generation', $link->generation)->where('state', 'dispatching')
+                ->whereIn('action', ['register', 'rotate'])->limit(2)->get();
+            if ($claims->count() !== 1) {
+                return false;
+            }
+            $claim = $claims->first();
+            $now = CarbonImmutable::now('UTC');
+            $attempt = StoredSourceTimestamp::parse($claim->attempted_at);
+            if ($claim->actor_id === null || $claim->completed_at !== null || $attempt === null
+                || ! StoredSourceTimestamp::ordered($claim->created_at, $claim->attempted_at, $now)
+                || $attempt < $now->subSeconds(60)) {
+                return false;
+            }
+            $capsule = Crypt::decryptString($claim->source_payload_ciphertext);
+            if (! hash_equals($claim->source_payload_hash, hash('sha256', $capsule))) {
+                return false;
+            }
+            $intent = json_decode($capsule, true, flags: JSON_THROW_ON_ERROR);
+            if (! is_array($intent) || ($intent['method'] ?? null) !== ($claim->action === 'register' ? 'POST' : 'PUT')
+                || ($intent['body'] ?? null) !== $this->localPayload($raw, $provider)
+                || ! is_string($intent['endpoint'] ?? null)) {
+                return false;
+            }
+            app(PartnerClient::class)->guardedUrl($provider, $intent['endpoint']);
+
+            return true;
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
     public function operation(object $row): array
     {
         return array_intersect_key((array) $row, array_flip(['id', 'generation', 'action', 'state', 'attempted_at', 'completed_at', 'created_at']));

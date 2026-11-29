@@ -289,6 +289,54 @@ class OcpiCredentialsTest extends TestCase
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 
+    public function test_provisional_discovery_requires_intact_unique_recent_credential_claim(): void
+    {
+        [$provider, $admin, , $url] = $this->fixture();
+        Http::fake(function ($request) use ($provider) {
+            if (str_ends_with($request->url(), '/ocpi/versions')) {
+                return Http::response($this->envelope([['version' => '2.2.1', 'url' => 'https://partner.example/ocpi/2.2.1']]));
+            }
+            if (str_ends_with($request->url(), '/ocpi/2.2.1')) {
+                return Http::response($this->envelope(['version' => '2.2.1', 'endpoints' => [['identifier' => 'credentials', 'role' => 'RECEIVER', 'url' => 'https://partner.example/ocpi/2.2.1/credentials']]]));
+            }
+            $this->assertSame('POST', $request->method());
+            $headers = $this->protocol($request->data()['token']);
+            $operations = DB::table('ocpi_credential_operations')->where('provider_id', $provider->id);
+            $links = DB::table('ocpi_credential_links')->where('provider_id', $provider->id);
+            $operation = $operations->first();
+            $link = $links->first();
+            $this->getJson('/api/roaming-protocol/versions', $headers)->assertOk();
+            foreach ([
+                ['attempted_at' => now()->addMinute()],
+                ['attempted_at' => now()->subMinutes(2)],
+                ['completed_at' => now()],
+                ['source_payload_hash' => str_repeat('a', 64)],
+            ] as $change) {
+                $operations->update($change);
+                $this->getJson('/api/roaming-protocol/versions', $headers)->assertUnauthorized();
+                $operations->update(array_intersect_key((array) $operation, $change));
+            }
+            $links->update(['local_token_ciphertext' => Crypt::encryptString('OTHER-SYNTHETIC-TOKEN')]);
+            $this->getJson('/api/roaming-protocol/versions', $headers)->assertUnauthorized();
+            $links->update(['local_token_ciphertext' => $link->local_token_ciphertext]);
+            $duplicate = (array) $operation;
+            unset($duplicate['id']);
+            $duplicate['idempotency_key'] = 'duplicate-provisional-fixture';
+            $duplicateId = DB::table('ocpi_credential_operations')->insertGetId($duplicate);
+            $this->getJson('/api/roaming-protocol/versions', $headers)->assertUnauthorized();
+            DB::table('ocpi_credential_operations')->where('id', $duplicateId)->delete();
+            $this->getJson('/api/roaming-protocol/2.2.1', $headers)->assertOk();
+            $this->getJson('/api/roaming-protocol/2.2.1/credentials', $headers)->assertUnauthorized();
+
+            return Http::response($this->envelope($this->peer('REMOTE-VALID-SYNTHETIC')));
+        });
+        $this->actingAs($admin)->postJson($url, $this->intent())->assertOk()->assertJsonPath('state', 'acknowledged');
+        Http::assertSentCount(3);
+        $this->assertDatabaseCount('ocpi_credential_operations', 1);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('charger_commands', 0);
+    }
+
     public function test_valid_partner_envelope_cannot_activate_a_changed_dispatch_claim(): void
     {
         [$provider, $admin, , $url] = $this->fixture();
