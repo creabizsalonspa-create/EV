@@ -83,6 +83,25 @@ final class FederatedNearbyDiscoveryTest extends TestCase
         $this->assertDatabaseCount('finance_payments', 0);
     }
 
+    public function test_all_public_geographic_searches_exclude_non_boolean_publication_flags(): void
+    {
+        $actor = $this->fixture();
+        $record = OcpiRecord::where('module', 'locations')->firstOrFail();
+        foreach ([1, '1', 'true', null, false, ['true']] as $index => $value) {
+            $copy = $record->replicate();
+            $copy->external_id = 'invalid-publish-'.$index;
+            $copy->normalized = array_replace($record->normalized, ['publish' => $value]);
+            $copy->save();
+        }
+        Http::fake(['api.openchargemap.io/*' => Http::response([], 200, ['Content-Type' => 'application/json'])]);
+        $this->actingAs($actor)->postJson('/api/discovery/federated-nearby', $this->input())->assertOk()
+            ->assertJsonPath('published.total', 2)->assertJsonCount(2, 'published.data');
+        $this->getJson('/api/discovery/search?scope=partner')->assertOk()
+            ->assertJsonPath('total', 1)->assertJsonPath('data.0.record_id', $record->id);
+        Http::assertSentCount(1);
+        $this->assertDatabaseCount('ocpi_records', 7);
+    }
+
     public function test_missing_consent_unsupported_filters_and_invalid_input_never_dispatch(): void
     {
         $url = '/api/discovery/federated-nearby';

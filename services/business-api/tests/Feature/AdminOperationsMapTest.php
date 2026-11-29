@@ -99,6 +99,10 @@ class AdminOperationsMapTest extends TestCase
             ['name' => 'Wrong country', 'country' => 'USA'],
             ['name' => 'Malformed coordinate', 'longitude' => ['value' => 179]],
             ['name' => 'Unpublished location', 'publish' => false],
+            ['name' => 'Numeric publication flag', 'publish' => 1],
+            ['name' => 'String publication flag', 'publish' => 'true'],
+            ['name' => 'String numeric publication flag', 'publish' => '1'],
+            ['name' => 'Null publication flag', 'publish' => null],
         ];
         foreach (array_merge($variants, array_fill(0, 26, ['name' => 'Outside market', 'country' => 'CAN'])) as $i => $variant) {
             $copy = $record->replicate();
