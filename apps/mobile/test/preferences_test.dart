@@ -8,11 +8,17 @@ import 'package:creabiz_ev/strings.dart';
 
 class MemoryStore implements PreferenceStore {
   String? value;
-  bool fail = false;
+  bool fail = false, failRead = false;
+  int reads = 0, writes = 0;
   @override
-  Future<String?> read() async => value;
+  Future<String?> read() async {
+    reads++;
+    if (failRead) throw StateError('Storage unavailable');
+    return value;
+  }
   @override
   Future<void> write(String value) async {
+    writes++;
     if (fail) throw StateError('Storage unavailable');
     this.value = value;
   }
@@ -37,6 +43,35 @@ class DeferredStore implements PreferenceStore {
 }
 
 void main() {
+  test('pre-initialization writes cannot replace persisted appearance', () async {
+    final store = MemoryStore()..value = '{"theme":"light","locale":"ar"}';
+    final prefs = AppPreferences(store);
+    addTearDown(prefs.dispose);
+    await prefs.update(theme: ThemeMode.dark);
+    expect(store.writes, 0);
+    expect(prefs.ready, isFalse);
+    await prefs.load();
+    expect(prefs.theme, ThemeMode.light);
+    expect(prefs.locale, const Locale('ar'));
+  });
+
+  test('explicit retry recovers failed startup storage without repeated reads', () async {
+    final store = MemoryStore()..failRead = true;
+    final prefs = AppPreferences(store);
+    addTearDown(prefs.dispose);
+    await prefs.load();
+    expect(prefs.ready, isTrue);
+    expect(prefs.storageError, isTrue);
+    store.failRead = false;
+    store.value = '{"theme":"dark","locale":"ar"}';
+    await prefs.load();
+    expect(prefs.storageError, isFalse);
+    expect(prefs.theme, ThemeMode.dark);
+    expect(prefs.locale, const Locale('ar'));
+    await prefs.load();
+    expect(store.reads, 2);
+    expect(store.writes, 0);
+  });
   test('startup read cannot race preference writes or repeat initialization', () async {
     final store = DeferredStore();
     final prefs = AppPreferences(store);
