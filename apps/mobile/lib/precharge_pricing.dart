@@ -25,6 +25,41 @@ bool freshPrechargeEstimate(Map<String,dynamic> value, {DateTime? now}) =>
     DateTime.parse(value['expires_at'] as String).toUtc()
         .isAfter((now ?? DateTime.now()).toUtc());
 
+/// An admitted quote cannot gain lifetime from a device clock correction.
+class PrechargeLifetime {
+  final DateTime expiry;
+  final DateTime Function() wall;
+  final Duration Function() elapsed;
+  late final DateTime _startWall = wall().toUtc();
+  late final Duration _startElapsed = elapsed();
+  late DateTime _lastWall = _startWall;
+  late Duration _lastElapsed = _startElapsed;
+  bool _invalid = false;
+
+  PrechargeLifetime(this.expiry, this.wall, this.elapsed) {
+    // Capture both clocks at admission, not at the first later approval.
+    _startWall;
+    _startElapsed;
+    _lastWall;
+    _lastElapsed;
+  }
+
+  bool fresh() {
+    if (_invalid) return false;
+    final now = wall().toUtc(), tick = elapsed();
+    if (now.isBefore(_lastWall) || tick < _lastElapsed ||
+        _startElapsed.isNegative ||
+        !now.isBefore(expiry) ||
+        tick - _startElapsed >= expiry.difference(_startWall)) {
+      _invalid = true;
+      return false;
+    }
+    _lastWall = now;
+    _lastElapsed = tick;
+    return true;
+  }
+}
+
 String? _receiptInstant(dynamic value) {
   if (value is! String) return null;
   final match=RegExp(r'^(\d{4}-\d{2}-\d{2})(?: (\d{2}:\d{2}:\d{2})(?:\.(\d{1,6}))?|T(\d{2}:\d{2}:\d{2})(?:\.(\d{1,6}))?Z)$').firstMatch(value);
@@ -82,7 +117,8 @@ class PrechargePricingDialog extends StatefulWidget {
   final EvApi api;
   final int reservation;
   final DateTime Function()? clock;
-  const PrechargePricingDialog({super.key, required this.api, required this.reservation, this.clock});
+  final Duration Function()? monotonicClock;
+  const PrechargePricingDialog({super.key, required this.api, required this.reservation, this.clock, this.monotonicClock});
   @override
   State<PrechargePricingDialog> createState() => _PrechargePricingDialogState();
 }
@@ -90,6 +126,8 @@ class _PrechargePricingDialogState extends State<PrechargePricingDialog> with Wi
   final energy = TextEditingController(text:'10000');
   Map<String,dynamic>? estimate;
   String? token;
+  final Stopwatch _monotonic = Stopwatch()..start();
+  PrechargeLifetime? lifetime;
   Object? error;
   bool busy = false, recorded = false, foreground = true;
   int generation = 0;
@@ -99,7 +137,7 @@ class _PrechargePricingDialogState extends State<PrechargePricingDialog> with Wi
   bool get active => mounted && foreground && !retired && ownSession();
   bool get top => ModalRoute.of(context)?.isCurrent ?? true;
   void redact() {
-    token = null; estimate = null; error = null;
+    token = null; estimate = null; lifetime = null; error = null;
     recorded = false; busy = false;
     energy.text = '10000';
   }
@@ -127,7 +165,7 @@ class _PrechargePricingDialogState extends State<PrechargePricingDialog> with Wi
     }
   }
   @override
-  void dispose() { generation++; unawaited(sessionSubscription?.cancel()); WidgetsBinding.instance.removeObserver(this); energy.dispose(); token = null; estimate = null; super.dispose(); }
+  void dispose() { generation++; unawaited(sessionSubscription?.cancel()); WidgetsBinding.instance.removeObserver(this); energy.dispose(); _monotonic.stop(); token = null; estimate = null; lifetime = null; super.dispose(); }
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (!mounted) return;
@@ -150,7 +188,7 @@ class _PrechargePricingDialogState extends State<PrechargePricingDialog> with Wi
     }
     final epoch = ++generation, api = widget.api, reservation = widget.reservation;
     bool current() => active && epoch == generation;
-    setState(() { busy = true; estimate = null; token = null; error = null; recorded = false; });
+    setState(() { busy = true; estimate = null; token = null; lifetime = null; error = null; recorded = false; });
     try {
       final reply = await api.request('reservations/$reservation/price-estimate',method:'POST',body:{'energy_wh':amount});
       if (!mounted || epoch != generation || !current()) return;
@@ -161,9 +199,15 @@ class _PrechargePricingDialogState extends State<PrechargePricingDialog> with Wi
           (reply['quote_token'] as String).isEmpty ||
           (reply['quote_token'] as String).length > 16384)
         throw const ApiException(503,'Invalid estimate');
-      if (!freshPrechargeEstimate(Map<String,dynamic>.from(reply['estimate'] as Map), now: widget.clock?.call()))
+      final frozen = Map<String,dynamic>.unmodifiable(reply['estimate'] as Map);
+      final budget = PrechargeLifetime(
+        DateTime.parse(frozen['expires_at'] as String).toUtc(),
+        widget.clock ?? DateTime.now,
+        widget.monotonicClock ?? () => _monotonic.elapsed,
+      );
+      if (!budget.fresh())
         throw const ApiException(409,'Price confirmation expired; request a fresh quote');
-      setState(() { estimate = Map<String,dynamic>.unmodifiable(reply['estimate'] as Map); token = reply['quote_token'] as String; });
+      setState(() { estimate = frozen; token = reply['quote_token'] as String; lifetime = budget; });
     } catch (e) { if (mounted && epoch == generation && current()) setState(() => error = e); }
     finally { if (mounted && epoch == generation) setState(() => busy = false); }
   }
@@ -171,12 +215,13 @@ class _PrechargePricingDialogState extends State<PrechargePricingDialog> with Wi
     if (!active || !top || busy) return;
     final confirmation = token;
     final reviewedEstimate = estimate;
-    if (confirmation == null || reviewedEstimate == null) return;
+    final reviewedLifetime = lifetime;
+    if (confirmation == null || reviewedEstimate == null || reviewedLifetime == null) return;
     // Even a fully reviewed quote becomes invalid at its exact expiry.
-    if (!freshPrechargeEstimate(reviewedEstimate, now: widget.clock?.call())) {
+    if (!reviewedLifetime.fresh()) {
       generation++;
       setState(() {
-        token = null; estimate = null;
+        token = null; estimate = null; lifetime = null;
         error = const ApiException(409,'Price confirmation expired; request a fresh quote');
       });
       return;
@@ -191,12 +236,12 @@ class _PrechargePricingDialogState extends State<PrechargePricingDialog> with Wi
       if (!confirmedPrechargeReceipt(receipt,reviewedEstimate)) {
         throw const ApiException(503,'Price consent not confirmed; check session history before retrying');
       }
-      if (!freshPrechargeEstimate(reviewedEstimate, now: widget.clock?.call())) {
+      if (!reviewedLifetime.fresh()) {
         throw const ApiException(409,'Price confirmation expired; request a fresh quote');
       }
       if (top) { Navigator.of(context).pop(true); }
-      else { setState(() { token = null; estimate = null; error = const ApiException(409,'Review current price again'); }); }
-    } catch (e) { if (mounted && epoch == generation && current()) setState(() { error = e; token = null; estimate = null; }); }
+      else { setState(() { token = null; estimate = null; lifetime = null; error = const ApiException(409,'Review current price again'); }); }
+    } catch (e) { if (mounted && epoch == generation && current()) setState(() { error = e; token = null; estimate = null; lifetime = null; }); }
     finally { if (mounted && epoch == generation) setState(() => busy = false); }
   }
   @override
@@ -211,7 +256,7 @@ class _PrechargePricingDialogState extends State<PrechargePricingDialog> with Wi
         TextField(controller:energy,enabled:authorized && !busy,
           keyboardType:TextInputType.number,maxLength:7,
           decoration:InputDecoration(labelText:tr('Estimated energy (Wh)','الطاقة المتوقعة (Wh)')),
-          onChanged:(_) { if (!active || busy) return; generation++; setState(() { token = null; estimate = null; error = null; }); }),
+          onChanged:(_) { if (!active || busy) return; generation++; setState(() { token = null; estimate = null; lifetime = null; error = null; }); }),
         if (busy) LinearProgressIndicator(semanticsLabel:s.t('loading')),
         if (error != null) Semantics(liveRegion:true,child:Text(s.t(errorKey(error!)))),
         if (recorded) Text(tr('A session is already recorded. Refresh session history; do not submit another start.','تم تسجيل جلسة بالفعل. حدّث سجل الجلسات ولا ترسل طلب بدء آخر.')),
