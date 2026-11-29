@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'strings.dart';
+import 'reservation_times.dart';
 
 String availabilityCommandTitle(BuildContext context) =>
     Localizations.localeOf(context).languageCode == 'ar'
@@ -29,6 +31,14 @@ class _ChargerAvailabilityState extends State<ChargerAvailabilityView>
     with WidgetsBindingObserver {
   final reason = TextEditingController();
   late bool Function() authorized;
+  StreamSubscription<int>? sessionEvents;
+  bool get active => mounted && foreground && authorized();
+  void subscribe() {
+    final api = widget.api;
+    sessionEvents = api.sessionEvents.listen((_) {
+      if (mounted && identical(api, widget.api) && !authorized()) setState(clear);
+    });
+  }
   int epoch = 0;
   bool foreground = true, busy = false, canRequest = false;
   ApiPage<Map<String, dynamic>>? operations;
@@ -45,22 +55,25 @@ class _ChargerAvailabilityState extends State<ChargerAvailabilityView>
       Localizations.localeOf(context).languageCode == 'ar' ? arabic : english;
 
   bool current(int generation) =>
-      mounted && foreground && authorized() && generation == epoch;
+      active && generation == epoch;
 
   @override
   void initState() {
     super.initState();
     authorized = widget.api.sessionFence();
+    final state = WidgetsBinding.instance.lifecycleState;
+    foreground = state == null || state == AppLifecycleState.resumed;
     WidgetsBinding.instance.addObserver(this);
-    load();
+    subscribe();
+    if (active) load();
   }
 
-  void clear() {
+  void clear({bool preservePending = false}) {
     epoch++;
     reason.clear();
     operations = null;
     connectors = [];
-    pending = null;
+    if (!preservePending) pending = null;
     error = null;
     target = 0;
     busy = false;
@@ -73,49 +86,66 @@ class _ChargerAvailabilityState extends State<ChargerAvailabilityView>
     if (oldWidget.api != widget.api ||
         oldWidget.companyId != widget.companyId ||
         oldWidget.chargerId != widget.chargerId) {
+      unawaited(sessionEvents?.cancel());
       clear();
       authorized = widget.api.sessionFence();
-      load();
+      subscribe();
+      if (active) load();
     }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    foreground = state == AppLifecycleState.resumed;
-    if (!foreground) {
-      setState(clear);
-    } else {
-      load();
-    }
+    final resumed = state == AppLifecycleState.resumed;
+    if (!mounted || foreground == resumed) return;
+    setState(() {
+      foreground = resumed;
+      clear(preservePending: authorized());
+    });
+    // Require explicit refresh; never replay a command on resume.
   }
 
   @override
   void dispose() {
     epoch++;
     WidgetsBinding.instance.removeObserver(this);
+    unawaited(sessionEvents?.cancel());
     reason.dispose();
     super.dispose();
   }
 
-  Future<void> load([int page = 1]) => run((_) => read(page));
+  Future<void> load([int page = 1]) => run((_) async {
+    setState(() { operations = null; canRequest = false; connectors = []; target = 0; });
+    await read(page);
+  });
 
   Future<void> read(int page) async {
     final generation = epoch;
     final result = await widget.api.request(path, query: {'page': '$page'});
     if (!current(generation)) return;
+    final parsed = ApiPage<Map<String, dynamic>>.fromJson(result, (row) => row);
+    final ids = <int>{}, connectorIds = <int>{};
+    final rawConnectors = result['connectors'];
+    if (parsed.current != page || parsed.last < page || parsed.total < 0 ||
+        parsed.items.length > 25 || parsed.items.length > parsed.total ||
+        result['can_request'] is! bool || rawConnectors is! List ||
+        parsed.items.any((row) => row['id'] is! int || row['id'] <= 0 ||
+          !ids.add(row['id'] as int) || row['evidence'] != 'SIMULATED_SOURCE' ||
+          row['physical_availability_verified'] != false || row['can_observe'] is! bool) ||
+        rawConnectors.any((row) => row is! Map || row['id'] is! int || row['id'] <= 0 ||
+          !connectorIds.add(row['id'] as int) || row['connector_number'] is! int || row['connector_number'] <= 0)) {
+      throw const FormatException('Invalid simulator availability history.');
+    }
     setState(() {
-      operations = ApiPage<Map<String, dynamic>>.fromJson(result, (row) => row);
+      operations = parsed;
       canRequest = result['can_request'] == true;
-      connectors = (result['connectors'] as List? ?? [])
-          .whereType<Map<String, dynamic>>()
-          .where((row) => row['id'] is int && row['connector_number'] is int)
-          .toList();
+      connectors = rawConnectors.map((row) => Map<String, dynamic>.from(row as Map)).toList();
       if (!connectors.any((row) => row['id'] == target)) target = 0;
     });
   }
 
   Future<void> request() async {
-    if (!canRequest || (pending == null && reason.text.trim().length < 10))
+    if (!active || !canRequest || (pending == null && reason.text.trim().length < 10))
       return;
     await run((generation) async {
       pending ??= {
@@ -144,7 +174,7 @@ class _ChargerAvailabilityState extends State<ChargerAvailabilityView>
   });
 
   Future<void> run(Future<void> Function(int generation) action) async {
-    if (!foreground || !authorized() || busy) return;
+    if (!active || busy) return;
     final generation = ++epoch;
     setState(() {
       busy = true;
@@ -181,6 +211,9 @@ class _ChargerAvailabilityState extends State<ChargerAvailabilityView>
   Widget build(BuildContext context) {
     final page = operations;
     final locked = busy || pending != null;
+    final rendered = epoch;
+    bool live() => current(rendered) && !busy;
+    VoidCallback guard(VoidCallback action) => () { if (live()) action(); };
 
     return Scaffold(
       appBar: AppBar(title: Text(availabilityCommandTitle(context))),
@@ -195,11 +228,11 @@ class _ChargerAvailabilityState extends State<ChargerAvailabilityView>
                     'لا تؤكد ردود المحاكي إتاحة الشاحن الفعلية ولا تغيّر إشعارات المحطة.',
                   ),
                 ),
-                if (busy) const LinearProgressIndicator(),
+                if (busy) LinearProgressIndicator(semanticsLabel: t('Loading availability history', 'جارٍ تحميل سجل الإتاحة')),
                 if (error != null)
-                  Text(EvStrings.of(context).t(errorKey(error!))),
+                  Semantics(liveRegion: true, child: Text(EvStrings.of(context).t(errorKey(error!)))),
                 TextButton(
-                  onPressed: busy ? null : () => load(page?.current ?? 1),
+                  onPressed: busy ? null : guard(() => load(page?.current ?? 1)),
                   child: Text(t('Refresh', 'تحديث')),
                 ),
                 if (canRequest) ...[
@@ -224,7 +257,7 @@ class _ChargerAvailabilityState extends State<ChargerAvailabilityView>
                     ],
                     onChanged: locked
                         ? null
-                        : (value) => setState(() => target = value ?? 0),
+                        : (value) { if (live() && pending == null) setState(() => target = value ?? 0); },
                   ),
                   DropdownButton<String>(
                     value: requestedState,
@@ -241,9 +274,7 @@ class _ChargerAvailabilityState extends State<ChargerAvailabilityView>
                     ],
                     onChanged: locked
                         ? null
-                        : (value) => setState(
-                            () => requestedState = value ?? 'Inoperative',
-                          ),
+                        : (value) { if (live() && pending == null) setState(() => requestedState = value ?? 'Inoperative'); },
                   ),
                   TextField(
                     controller: reason,
@@ -263,7 +294,7 @@ class _ChargerAvailabilityState extends State<ChargerAvailabilityView>
                         busy ||
                             (pending == null && reason.text.trim().length < 10)
                         ? null
-                        : request,
+                        : guard(() { request(); }),
                     child: Text(
                       pending == null
                           ? t(
@@ -279,24 +310,24 @@ class _ChargerAvailabilityState extends State<ChargerAvailabilityView>
                       row['physical_availability_verified'] == false)
                     ListTile(
                       title: Text('#${row['id']} · ${status(row['status'])}'),
-                      subtitle: Text('${row['created_at']}'),
+                      subtitle: Text(serverEventTime(context, row['created_at'])),
                       trailing: row['can_observe'] == true && row['id'] is int
                           ? TextButton(
                               onPressed: busy
                                   ? null
-                                  : () => observe(row['id'] as int),
+                                  : guard(() => observe(row['id'] as int)),
                               child: Text(t('Check response', 'تحقق من الرد')),
                             )
                           : null,
                     ),
                 if (page != null && page.current > 1)
                   TextButton(
-                    onPressed: busy ? null : () => load(page.current - 1),
+                    onPressed: busy ? null : guard(() => load(page.current - 1)),
                     child: Text(t('Previous', 'السابق')),
                   ),
                 if (page != null && page.current < page.last)
                   TextButton(
-                    onPressed: busy ? null : () => load(page.current + 1),
+                    onPressed: busy ? null : guard(() => load(page.current + 1)),
                     child: Text(t('Next', 'التالي')),
                   ),
               ],
