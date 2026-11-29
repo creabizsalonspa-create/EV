@@ -27,6 +27,11 @@ class ChargerConfigurationController extends Controller
         return app(ChargerResetController::class)->scope($r, $company->fresh(), $charger->fresh(), $write);
     }
 
+    private function sourceFingerprint(string $url, string $secret): string
+    {
+        return hash('sha256', json_encode(['configuration-source-v1', $url, hash('sha256', $secret)], JSON_THROW_ON_ERROR));
+    }
+
     private function present(object $row): array
     {
         return ['id' => $row->id, 'protocol' => $row->protocol, 'status' => $row->status, 'attempted_at' => $row->attempted_at, 'observed_at' => $row->observed_at,
@@ -93,8 +98,14 @@ class ChargerConfigurationController extends Controller
                 $current = $this->scope($r, $company, $charger, true);
                 app(VendorAccess::class)->operational($company->fresh());
                 abort_unless($current->id === $b->id && $current->identifier === $b->identifier && $current->protocol === $b->protocol && $current->station_id === $b->station_id, 409);
-                $status = $source->submit($b, function () use ($credential, &$sent): string {
+                $fingerprint = $this->sourceFingerprint($sourceUrl, $sourceKey);
+                abort_unless(DB::table('charger_configuration_reads')->where('id', $row->id)
+                    ->where('status', 'dispatching')->whereNull('source_station_id')->whereNull('source_authority_fingerprint')
+                    ->update(['source_station_id' => $stationId, 'source_authority_fingerprint' => $fingerprint, 'updated_at' => now()]) === 1, 409,
+                    'Configuration read provenance changed before dispatch.');
+                $status = $source->submit($b, function () use ($credential, &$sent, $sourceUrl, $sourceKey): string {
                     $token = $credential();
+                    abort_unless(config('csms.graphql_url') === $sourceUrl && hash_equals($sourceKey, (string) config('csms.graphql_secret')), 503);
                     $sent = true;
 
                     return $token;
@@ -117,6 +128,10 @@ class ChargerConfigurationController extends Controller
         abort_unless($op && $op->protocol === $b->protocol && $op->source_identifier === $b->identifier, 404);
         if (! $op->observed_at && $op->attempted_at && $op->status !== 'not_dispatched') {
             $authority = [config('csms.graphql_url'), config('csms.graphql_secret')];
+            abort_unless(is_int($op->source_station_id) && $op->source_station_id > 0
+                && $op->source_station_id <= 2147483647 && is_string($op->source_authority_fingerprint)
+                && hash_equals($op->source_authority_fingerprint, $this->sourceFingerprint((string) $authority[0], (string) $authority[1])), 409,
+                'Original configuration source provenance requires inspection.');
             $requireAuthority = function () use ($source, $authority): void {
                 $source->enabled();
                 abort_unless([config('csms.graphql_url'), config('csms.graphql_secret')] === $authority,
@@ -132,6 +147,7 @@ class ChargerConfigurationController extends Controller
             $requireAuthority();
             $station = $source->station($b, false);
             $requireAuthority();
+            abort_unless($station === $op->source_station_id, 409, 'Original configuration source station changed.');
             $action = $b->protocol === '1.6' ? 'GetConfiguration' : 'GetVariables';
             $requests = $source->messages($graph('query($station:Int!,$action:String!,$after:timestamptz!,$until:timestamptz!,$match:jsonb!){OCPPMessages(where:{tenantId:{_eq:1},stationId:{_eq:$station},origin:{_eq:"csms"},type:{_eq:2},action:{_eq:$action},createdAt:{_gte:$after,_lte:$until},payload:{_eq:$match}},limit:2){id createdAt}}', ['station' => $station, 'action' => $action, 'after' => CarbonImmutable::parse($op->attempted_at)->toISOString(), 'until' => CarbonImmutable::parse($op->attempted_at)->addSeconds(30)->toISOString(), 'match' => $op->request_payload ? json_decode($op->request_payload, true, flags: JSON_THROW_ON_ERROR) : $source->payload($b->protocol)]), false);
             if (count($requests) === 1) {
@@ -149,6 +165,8 @@ class ChargerConfigurationController extends Controller
                         $state = 'invalid_source_response';
                         $snapshot = [];
                     }
+                    abort_unless($source->station($b, false) === $station, 409, 'Configuration source station changed during observation.');
+                    $requireAuthority();
                     DB::transaction(function () use ($r, $company, $charger, $op, $b, $requests, $reply, $snapshot, $state, $observedAt, $requireAuthority) {
                         $requireAuthority();
                         $current = $this->scope($r, $company, $charger);
@@ -157,7 +175,10 @@ class ChargerConfigurationController extends Controller
                         $locked = DB::table('charger_configuration_reads')->where('id', $op->id)->lockForUpdate()->firstOrFail();
                         abort_unless($locked->binding_id === $op->binding_id && $locked->protocol === $op->protocol
                             && $locked->source_identifier === $op->source_identifier && $locked->attempted_at === $op->attempted_at
-                            && $locked->request_payload === $op->request_payload && $locked->status !== 'not_dispatched', 409);
+                            && $locked->request_payload === $op->request_payload
+                            && $locked->source_station_id === $op->source_station_id
+                            && $locked->source_authority_fingerprint === $op->source_authority_fingerprint
+                            && $locked->status !== 'not_dispatched', 409);
                         $requireAuthority();
                         if (! $locked->observed_at) {
                             DB::table('charger_configuration_reads')->where('id', $op->id)->update(['status' => $state, 'snapshot_ciphertext' => Crypt::encryptString(json_encode($snapshot, JSON_THROW_ON_ERROR)), 'source_payload_hash' => hash('sha256', json_encode($reply['payload'], JSON_THROW_ON_ERROR)), 'source_request_id' => $requests[0]['id'], 'source_reply_id' => $reply['id'], 'observed_at' => $observedAt->format('Y-m-d H:i:s.u'), 'updated_at' => now()]);

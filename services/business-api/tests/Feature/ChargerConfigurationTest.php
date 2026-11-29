@@ -433,6 +433,72 @@ class ChargerConfigurationTest extends TestCase
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 
+    public static function configurationProvenanceCases(): array
+    {
+        $cases = [];
+        foreach (['1.6', '2.0.1'] as $protocol) {
+            foreach (['legacy', 'rotated_key', 'replacement', 'late_replacement'] as $change) {
+                $cases[] = [$protocol, $change];
+            }
+        }
+
+        return $cases;
+    }
+
+    #[DataProvider('configurationProvenanceCases')]
+    public function test_configuration_snapshot_requires_original_dispatch_source(string $protocol, string $change): void
+    {
+        $f = $this->fixture($protocol);
+        $this->source($protocol);
+        $id = $this->postJson($f['path'], [
+            'idempotency_key' => 'pinned-source', 'reason' => 'Verify original configuration read source',
+        ])->assertCreated()->assertJsonPath('status', 'transport_submitted')->json('id');
+        $query = DB::table('charger_configuration_reads')->where('id', $id);
+        $original = $query->first();
+        $this->assertSame(7, $original->source_station_id);
+        $this->assertMatchesRegularExpression('/^[a-f0-9]{64}$/D', $original->source_authority_fingerprint);
+        if ($change === 'legacy') {
+            $query->update(['source_station_id' => null, 'source_authority_fingerprint' => null]);
+        } elseif ($change === 'rotated_key') {
+            config(['csms.graphql_secret' => str_repeat('z', 64)]);
+        }
+        Http::swap(new Factory);
+        Http::preventStrayRequests();
+        $stations = 0;
+        Http::fake(function ($request) use ($protocol, $change, &$stations) {
+            $query = $request['query'];
+            if (str_contains($query, 'ChargingStations')) {
+                ++$stations;
+
+                return Http::response(['data' => ['ChargingStations' => [[
+                    'id' => $change === 'replacement' || ($change === 'late_replacement' && $stations === 2) ? 8 : 7,
+                    'protocol' => $protocol, 'isOnline' => true,
+                ]]]]);
+            }
+
+            return Http::response(['data' => ['OCPPMessages' => [
+                str_contains($query, 'requestMessageId')
+                    ? ['id' => 12, 'type' => 3, 'payload' => [], 'createdAt' => now()->toISOString()]
+                    : ['id' => 11, 'createdAt' => now()->toISOString()],
+            ]]]);
+        });
+        $this->postJson($f['path'].'/'.$id.'/observe')->assertConflict();
+        $this->assertDatabaseHas('charger_configuration_reads', [
+            'id' => $id, 'status' => 'transport_submitted', 'snapshot_ciphertext' => null, 'observed_at' => null,
+        ]);
+        Http::assertSentCount(match ($change) { 'legacy', 'rotated_key' => 0, 'replacement' => 1, default => 4 });
+        // Restore only synthetic fixture provenance; no production backfill.
+        $query->update(['source_station_id' => $original->source_station_id,
+            'source_authority_fingerprint' => $original->source_authority_fingerprint]);
+        config(['csms.graphql_secret' => str_repeat('x', 64)]);
+        $this->source($protocol);
+        $this->postJson($f['path'].'/'.$id.'/observe')->assertOk()->assertJsonPath('status', 'source_observed');
+        Http::assertSentCount(4);
+        Http::assertNotSent(fn ($r) => str_contains($r->url(), '/ocpp/') || str_contains($r->url(), '/dev/token'));
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
     public function test_uncertain_transport_is_not_replayed_and_source_observation_does_not_dispatch(): void
     {
         $f = $this->fixture();
@@ -445,7 +511,7 @@ class ChargerConfigurationTest extends TestCase
         $this->postJson($f['path'], array_replace($body, ['idempotency_key' => 'replacement']))->assertConflict();
         Http::assertSentCount(4);
         $this->postJson($f['path'].'/'.$id.'/observe')->assertOk()->assertJsonPath('status', 'source_observed');
-        Http::assertSentCount(7);
+        Http::assertSentCount(8);
     }
 
     public function test_offline_device_error_reply_can_be_observed_without_another_command_or_private_error_text(): void
@@ -463,7 +529,7 @@ class ChargerConfigurationTest extends TestCase
             return Http::response(['data' => $rows]);
         });
         $this->postJson($f['path'].'/'.$id.'/observe')->assertOk()->assertJsonPath('status', 'device_rejected')->assertJsonPath('snapshot', [])->assertJsonPath('settings_changed', false)->assertDontSee('PRIVATE');
-        Http::assertSentCount(3);
+        Http::assertSentCount(4);
         Http::assertNotSent(fn ($r) => str_contains($r->url(), '/ocpp/') || str_contains($r->url(), '/dev/token'));
     }
 
