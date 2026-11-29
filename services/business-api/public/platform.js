@@ -313,6 +313,7 @@ function renderIdentity() {
             : "Your charging companion",
     );
     window.EvAdminAccounts?.setActor(user, api);
+    window.EvAdminImpersonationReview?.setActor(user, api);
     window.EvAdminOperationalHealth?.setActor(user, api);
     window.EvAdminCommandSecretStorage?.setActor(user, api);
     window.EvCompanySessionObservations?.clear();
