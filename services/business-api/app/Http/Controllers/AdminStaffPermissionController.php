@@ -24,7 +24,7 @@ class AdminStaffPermissionController extends Controller
     }
 
     /** Advisory review of this delegated grant only; not a live access decision. */
-    private function delegationReview(VendorCompanyStaff $staff, ?VendorCompany $company, ?User $user, array $permissions): string
+    private function delegationReview(VendorCompanyStaff $staff, ?VendorCompany $company, ?User $user, array $permissions, bool $integrity): string
     {
         if ($staff->admin_revoked_at !== null) {
             return 'held';
@@ -32,7 +32,7 @@ class AdminStaffPermissionController extends Controller
         if ($staff->status !== 'active') {
             return 'inactive_membership';
         }
-        if (! $company || ! $user) {
+        if (! $company || ! $user || ! $integrity) {
             return 'not_evaluable';
         }
         if ($user->account_status !== 'active') {
@@ -100,11 +100,13 @@ class AdminStaffPermissionController extends Controller
                 $company = $companies->get($staff->company_id);
                 $user = $users->get($staff->user_id);
                 $permissions = $staff->permissions;
-                // Do not expose arbitrary malformed legacy values as granted scopes.
-                abort_unless(is_array($permissions) && array_is_list($permissions)
-                    && count($permissions) <= 64
-                    && collect($permissions)->every(fn ($scope) => is_string($scope) && strlen($scope) <= 128),
-                    409, 'Stored permission evidence requires assisted review.');
+                // A malformed legacy row remains reviewable and revocable,
+                // but never displays arbitrary values as permission scopes.
+                $integrity = is_array($permissions) && array_is_list($permissions)
+                    && count($permissions) <= count(VendorAccess::PERMISSIONS)
+                    && collect($permissions)->every(fn ($scope) => in_array($scope, VendorAccess::PERMISSIONS, true))
+                    && count(array_unique($permissions)) === count($permissions);
+                $permissions = $integrity ? $permissions : [];
 
                 return [
                     'id' => $staff->id,
@@ -112,7 +114,8 @@ class AdminStaffPermissionController extends Controller
                     'user_id' => $staff->user_id,
                     'status' => $staff->status,
                     'permissions' => $permissions,
-                    'delegation_review' => $this->delegationReview($staff, $company, $user, $permissions),
+                    'permissions_integrity' => $integrity,
+                    'delegation_review' => $this->delegationReview($staff, $company, $user, $permissions, $integrity),
                     'invitation_version' => $staff->invitation_version,
                     'accepted_at' => $staff->accepted_at,
                     'admin_emergency_hold' => $staff->admin_revoked_at !== null,
