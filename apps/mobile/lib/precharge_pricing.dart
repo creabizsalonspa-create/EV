@@ -30,18 +30,18 @@ class PrechargeLifetime {
   final DateTime expiry;
   final DateTime Function() wall;
   final Duration Function() elapsed;
-  late final DateTime _startWall = wall().toUtc();
-  late final Duration _startElapsed = elapsed();
-  late DateTime _lastWall = _startWall;
-  late Duration _lastElapsed = _startElapsed;
+  late final DateTime _startWall;
+  late final Duration _startElapsed;
+  late DateTime _lastWall;
+  late Duration _lastElapsed;
   bool _invalid = false;
 
   PrechargeLifetime(this.expiry, this.wall, this.elapsed) {
     // Capture both clocks at admission, not at the first later approval.
-    _startWall;
-    _startElapsed;
-    _lastWall;
-    _lastElapsed;
+    _startWall = wall().toUtc();
+    _startElapsed = elapsed();
+    _lastWall = _startWall;
+    _lastElapsed = _startElapsed;
   }
 
   bool fresh() {
