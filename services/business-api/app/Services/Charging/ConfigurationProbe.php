@@ -3,7 +3,9 @@
 namespace App\Services\Charging;
 
 use Illuminate\Support\Facades\Http;
+use JsonException;
 use RuntimeException;
+use stdClass;
 
 /** Fixed non-secret device keys. No generic configuration writes or credentials. */
 class ConfigurationProbe
@@ -34,12 +36,35 @@ class ConfigurationProbe
         // This public helper must remain safe even when a future caller
         // forgets to invoke the stricter dispatch-only enabled() gate.
         $url = app(CsmsGraphqlTransport::class)->requireApproved();
-        $r = Http::connectTimeout(3)->timeout(8)->withoutRedirecting()->withHeaders(['x-hasura-admin-secret' => config('csms.graphql_secret')])->post($url, compact('query', 'variables'));
-        if (! $r->successful() || $r->json('errors') || ! is_array($r->json('data'))) {
-            throw new RuntimeException('Authenticated source is unavailable.');
+        $key = (string) config('csms.graphql_secret');
+        abort_unless(strlen($key) >= 32, 503);
+        $r = Http::connectTimeout(3)->timeout(8)->withoutRedirecting()->withHeaders(['x-hasura-admin-secret' => $key])->post($url, compact('query', 'variables'));
+        abort_unless(app(CsmsGraphqlTransport::class)->requireApproved() === $url
+            && hash_equals($key, (string) config('csms.graphql_secret')), 503, 'Configuration source authority changed.');
+        abort_unless($r->successful(), 503, 'Authenticated source is unavailable.');
+
+        return $this->decodeProjection($r->body());
+    }
+
+    private function decodeProjection(string $body): array
+    {
+        try {
+            $envelope = json_decode($body, false, 32, JSON_THROW_ON_ERROR);
+        } catch (JsonException) {
+            abort(503, 'Authenticated source is unavailable.');
+        }
+        abort_unless($envelope instanceof stdClass && ! property_exists($envelope, 'errors')
+            && ($envelope->data ?? null) instanceof stdClass, 503, 'Authenticated source is unavailable.');
+        // Validate collection and row types before associative decoding loses
+        // the distinction between an empty JSON object and an empty list.
+        foreach (get_object_vars($envelope->data) as $rows) {
+            abort_unless(is_array($rows), 503, 'Malformed source projection.');
+            foreach ($rows as $row) {
+                abort_unless($row instanceof stdClass, 503, 'Malformed source projection.');
+            }
         }
 
-        return $r->json('data');
+        return json_decode($body, true, 32, JSON_THROW_ON_ERROR)['data'];
     }
 
     /**
@@ -84,11 +109,11 @@ class ConfigurationProbe
         return $station['id'];
     }
 
-    public function serviceToken(string $operationsBase): string
+    public function dispatchCredential(string $operationsBase): \Closure
     {
         $this->requireOperationsBase($operationsBase);
 
-        return app(OperationsCredentials::class)->token($operationsBase);
+        return app(OperationsCredentials::class)->tokenForDispatch($operationsBase);
 
     }
 
@@ -98,10 +123,11 @@ class ConfigurationProbe
         abort_unless(rtrim((string) config('csms.operations_base_url'), '/') === $operationsBase, 409, 'Operations authority changed before configuration dispatch.');
     }
 
-    public function submit(object $binding, string $token, array $payload, string $operationsBase): bool
+    public function submit(object $binding, \Closure $credential, array $payload, string $operationsBase): bool
     {
         $this->requireOperationsBase($operationsBase);
         $path = $binding->protocol === '1.6' ? 'configuration/getConfiguration' : 'monitoring/getVariables';
+        $token = $credential();
         $r = Http::connectTimeout(3)->timeout(10)->withoutRedirecting()->withToken($token)->post($operationsBase.'/ocpp/'.$binding->protocol.'/'.$path.'?'.http_build_query(['identifier' => $binding->identifier, 'tenantId' => 1, 'staleAfterSeconds' => 10]), $payload);
 
         $reply = $r->json();
@@ -151,7 +177,9 @@ class ConfigurationProbe
                 $status = $matches === [] ? (in_array($key, $unknown, true) ? 'unsupported' : 'missing') : (count($matches) === 1 && ! in_array($key, $unknown, true) ? 'observed' : 'ambiguous');
             } else {
                 [$component, $variable] = explode('.', $key);
-                $matches = array_values(array_filter($reply['getVariableResult'] ?? [], fn ($row) => is_array($row) && ($row['component']['name'] ?? null) === $component && ($row['variable']['name'] ?? null) === $variable && ($row['attributeType'] ?? 'Actual') === 'Actual' && ! isset($row['component']['instance']) && ! isset($row['component']['evse']) && ! isset($row['variable']['instance'])));
+                // Omitted attributeType defaults to Actual; explicit null does not.
+                // A present instance or EVSE selector never proves a global setting.
+                $matches = array_values(array_filter($reply['getVariableResult'] ?? [], fn ($row) => is_array($row) && ($row['component']['name'] ?? null) === $component && ($row['variable']['name'] ?? null) === $variable && (! array_key_exists('attributeType', $row) || $row['attributeType'] === 'Actual') && ! array_key_exists('instance', $row['component']) && ! array_key_exists('evse', $row['component']) && ! array_key_exists('instance', $row['variable'])));
                 $value = count($matches) === 1 && ($matches[0]['attributeStatus'] ?? null) === 'Accepted' ? ($matches[0]['attributeValue'] ?? null) : null;
                 $status = count($matches) > 1 ? 'ambiguous' : ($matches === [] ? 'missing' : ($value !== null ? 'observed' : (in_array($matches[0]['attributeStatus'] ?? null, ['UnknownComponent', 'UnknownVariable', 'NotSupportedAttributeType', 'Rejected'], true) ? 'unsupported' : 'invalid_value')));
             }
