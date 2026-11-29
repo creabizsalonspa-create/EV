@@ -118,6 +118,18 @@ final class ChargerSourceRegistration
 
         $hash = hash('sha256', json_encode([$charger->company_id, $station->vendor_id, $charger->id, $station->id, $binding->identifier, $charger->ocpp_protocol, $charger->manufacturer, $charger->model, $row->source_generation], JSON_THROW_ON_ERROR));
         abort_unless(hash_equals($row->payload_hash, $hash), 409, 'Prepared registration inventory changed; retain the original request for review.');
+        if ($row->state === 'registered') {
+            // Admission, diagnostics and registration replay share this
+            // lineage check. A non-null digest alone is not a valid receipt.
+            abort_unless(is_int($row->source_station_id) && $row->source_station_id > 0
+                && $row->source_station_id <= 2147483647
+                && is_string($row->source_receipt_hash)
+                && FaultRecoveryEvidence::timestamp($row->verified_at) !== null
+                && FaultRecoveryEvidence::timestamp($row->verified_at) <= now()->toImmutable()
+                && DirectRegistrationReceipt::matches($row->source_receipt_hash, $row->source_station_id,
+                    $binding->identifier, $binding->protocol, $charger->manufacturer, $charger->model), 409,
+                'Original registered source receipt requires inspection.');
+        }
 
         return $binding;
     }
@@ -163,7 +175,7 @@ final class ChargerSourceRegistration
     {
         abort_unless($row instanceof \stdClass, 409, 'Typed source registration identity is required.');
         $row = (array) $row;
-        abort_unless(is_int($row['id'] ?? null) && $row['id'] > 0, 409, 'Typed source registration identity is required.');
+        abort_unless(is_int($row['id'] ?? null) && $row['id'] > 0 && $row['id'] <= 2147483647, 409, 'Typed source registration identity is required.');
         foreach (['tenantId', 'ocppConnectionName', 'protocol', 'isOnline', 'chargePointVendor', 'chargePointModel'] as $field) {
             abort_unless(array_key_exists($field, $row) && $row[$field] === $object[$field], 409, 'Source registration differs from the owned request.');
         }
@@ -180,10 +192,12 @@ final class ChargerSourceRegistration
                 if ($charger->company_id !== $company->id) {
                     return false;
                 }
-                $site = VendorSite::find($charger->site_id);
-                $station = $site ? Station::find($site->station_id) : null;
-                $row = DB::table('charger_source_registrations')->where('charger_id', $charger->id)->where('state', 'registered')->whereNotNull('source_station_id')->whereNotNull('source_receipt_hash')->whereNotNull('verified_at')->first();
-                if (! $row || ! $station || $site->company_id !== $company->id || $station->vendor_id !== $company->owner_id) {
+                $site = VendorSite::whereKey($charger->site_id)->lockForUpdate()->first();
+                $station = $site ? Station::whereKey($site->station_id)->lockForUpdate()->first() : null;
+                $row = DB::table('charger_source_registrations')->where('charger_id', $charger->id)->where('state', 'registered')->whereNotNull('source_station_id')->whereNotNull('source_receipt_hash')->whereNotNull('verified_at')->lockForUpdate()->first();
+                if (! $row || ! $station || $site->company_id !== $company->id || $station->vendor_id !== $company->owner_id
+                    || $site->country !== $company->country || $station->country !== $company->country
+                    || $charger->source !== 'direct_unverified' || $station->source !== 'direct_unverified') {
                     return false;
                 }
                 $this->lineage($row, $charger, $station, $currentSource);

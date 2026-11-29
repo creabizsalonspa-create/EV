@@ -167,6 +167,55 @@ class ChargerSourceRegistrationTest extends TestCase
         $this->assertDatabaseHas('stations', ['id' => $f['station']->id, 'source' => 'direct_unverified']);
     }
 
+    public static function invalidRegisteredReceipts(): array
+    {
+        $cases = [];
+        foreach (['1.6', '2.0.1'] as $protocol) {
+            foreach (['digest', 'station', 'future_time', 'country'] as $change) {
+                $cases[] = [$protocol, $change];
+            }
+        }
+
+        return $cases;
+    }
+
+    #[DataProvider('invalidRegisteredReceipts')]
+    public function test_registered_receipt_integrity_is_required_for_bound_admission(string $protocol, string $change): void
+    {
+        $f = $this->fixture($protocol);
+        $this->source();
+        $id = $this->prepare($f);
+        $this->postJson($f['path'].'/'.$id.'/register')->assertOk()->assertJsonPath('state', 'registered');
+        $service = app(ChargerSourceRegistration::class);
+        $query = DB::table('charger_source_registrations')->where('id', $id);
+        $original = $query->first();
+        $this->assertTrue($service->verified($f['company'], $f['charger']));
+        match ($change) {
+            'digest' => $query->update(['source_receipt_hash' => str_repeat('a', 64)]),
+            'station' => $query->update(['source_station_id' => 402]),
+            'future_time' => $query->update(['verified_at' => now()->addHour()->format('Y-m-d H:i:s.u')]),
+            'country' => $f['site']->update(['country' => 'US']),
+        };
+        $this->assertFalse($service->verified($f['company'], $f['charger']));
+        $this->assertFalse($service->verified($f['company'], $f['charger'], false));
+        $this->assertFalse(app(AdmissionIdentity::class)->compatible($f['company'], $f['charger'], 'CB-OWNED-001', $protocol, true));
+        if ($change !== 'country') {
+            $this->postJson($f['path'].'/'.$id.'/register')->assertConflict();
+        }
+        $query->update(['source_receipt_hash' => $original->source_receipt_hash,
+            'source_station_id' => $original->source_station_id, 'verified_at' => $original->verified_at]);
+        $f['site']->update(['country' => 'AE']);
+        $this->assertTrue($service->verified($f['company'], $f['charger']));
+        $this->assertTrue(app(AdmissionIdentity::class)->compatible($f['company'], $f['charger'], 'CB-OWNED-001', $protocol, true));
+        $this->postJson($f['path'].'/'.$id.'/register')->assertOk()->assertJsonPath('state', 'registered');
+        Http::assertSentCount(3);
+        $this->assertSame(1, $this->writes);
+        $this->assertFalse(AdmissionProfile::firstOrFail()->enabled);
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('charging_sessions', 0);
+        $this->assertDatabaseCount('finance_journals', 0);
+    }
+
     #[DataProvider('protocols')]
     public function test_registered_direct_inventory_gates_production_tls_credential_and_ingress_lifecycle(string $protocol): void
     {
