@@ -27,7 +27,9 @@ const assert = require("node:assert/strict");
   try {
     // Isolated browser contract; the connected Laravel flow below is unchanged.
     const scopePage = await browser.newPage();
-    await scopePage.setContent('<main id="scope"></main>');
+    await scopePage.route("https://documents.example.test/**", route =>
+      route.fulfill({contentType: "text/html", body: '<main id="scope"></main>'}));
+    await scopePage.goto("https://documents.example.test/");
     await scopePage.addScriptTag({path: "services/business-api/public/financial-documents.js"});
     await scopePage.evaluate(async () => {
       window.EV_MESSAGES = {};
