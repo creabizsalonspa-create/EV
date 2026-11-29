@@ -4,6 +4,7 @@ import 'hosted_checkout.dart';
 import 'package:flutter/material.dart';
 import 'api.dart';
 import 'strings.dart';
+import 'reservation_times.dart';
 import 'financial_operation_store.dart';
 import 'financial_documents.dart';
 import 'vendor_finance.dart' show nativeFinancialAmount;
@@ -30,6 +31,8 @@ const subscriptionEn = {
   'next': 'Next',
   'previous': 'Previous',
   'empty': 'No records.',
+  'loading': 'Loading subscriptions',
+  'retired': 'Private subscription view closed. Reopen it to continue.',
   'confirm': 'Confirm saved intent',
   'consent':
       'I reviewed this operation. It does not capture a payment or prove active benefits.',
@@ -79,6 +82,8 @@ const subscriptionAr = {
   'next': 'التالي',
   'previous': 'السابق',
   'empty': 'لا توجد سجلات.',
+  'loading': 'جارٍ تحميل الاشتراكات',
+  'retired': 'أُغلق عرض الاشتراك الخاص. افتحه مجدداً للمتابعة.',
   'confirm': 'تأكيد النية المحفوظة',
   'consent': 'راجعت العملية. لا تحصّل دفعة ولا تثبت تفعيل المزايا.',
   'pendingIntent':
@@ -171,26 +176,77 @@ class SubscriptionsView extends StatefulWidget {
   State<SubscriptionsView> createState() => _SubscriptionsState();
 }
 
-class _SubscriptionsState extends State<SubscriptionsView> {
+class _SubscriptionsState extends State<SubscriptionsView>
+    with WidgetsBindingObserver {
   bool plans = true, busy = false;
   int generation = 0, number = 1;
   Object? error;
   ApiPage<Map<String, dynamic>>? page;
+  late final EvApi originalApi;
+  late final bool Function() originalSession;
+  StreamSubscription<int>? session;
+  bool retired = false, foreground = true;
+  bool get visible => mounted && !retired && foreground &&
+      identical(widget.api, originalApi) && originalSession();
+  bool current(int view) => visible && view == generation;
   String t(String k) => subscriptionText(context, k);
+  void clearPrivate() {
+    generation++;
+    busy = false;
+    error = null;
+    page = null;
+    number = 1;
+    plans = true;
+  }
+
   @override
   void initState() {
     super.initState();
-    load();
+    originalApi = widget.api;
+    originalSession = originalApi.sessionFence();
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    foreground = lifecycle == null || lifecycle == AppLifecycleState.resumed;
+    WidgetsBinding.instance.addObserver(this);
+    session = originalApi.sessionEvents.listen((_) {
+      if (mounted) setState(() {
+        retired = true;
+        clearPrivate();
+      });
+    });
+    if (visible) load();
+  }
+
+  @override
+  void didUpdateWidget(covariant SubscriptionsView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.api, widget.api) || oldWidget.changeSubscription != widget.changeSubscription) {
+      retired = true;
+      clearPrivate();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!mounted) return;
+    setState(() {
+      foreground = state == AppLifecycleState.resumed;
+      if (!foreground) clearPrivate();
+    });
   }
 
   @override
   void dispose() {
+    retired = true;
     generation++;
+    session?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
   Future<void> load({int target = 1}) async {
+    if (!visible || target < 1 || target > 100000) return;
     final epoch = ++generation;
+    final readingPlans = plans;
     setState(() {
       busy = true;
       error = null;
@@ -198,19 +254,26 @@ class _SubscriptionsState extends State<SubscriptionsView> {
       number = target;
     });
     try {
-      final me = await widget.api.request('me');
-      if (!['customer', 'vendor'].contains(me['role']))
+      final me = await originalApi.request('me');
+      if (!current(epoch)) return;
+      if (!['customer', 'vendor'].contains(me['role']) || me['id'] is! int || me['id'] < 1)
         throw const ApiException(403, 'Role required.');
-      final raw = await widget.api.request(
-        'commercial/${plans ? 'plans' : 'subscriptions'}',
+      final raw = await originalApi.request(
+        'commercial/${readingPlans ? 'plans' : 'subscriptions'}',
         query: {'page': '$target'},
       );
-      if (!mounted || epoch != generation) return;
+      if (!current(epoch)) return;
       final parsed = ApiPage.fromJson(raw, (r) => r);
+      final ids = <int>{};
+      if (parsed.current != target || parsed.last < target ||
+          parsed.last > 100000 || parsed.total < parsed.items.length ||
+          (parsed.total == 0 && parsed.last != 1)) {
+        throw const FormatException('Invalid subscription page.');
+      }
       for (final r in parsed.items) {
-        if (r['id'] is! int || r['id'] < 1)
+        if (r['id'] is! int || r['id'] < 1 || !ids.add(r['id'] as int))
           throw const FormatException('Invalid source.');
-        if (plans) {
+        if (readingPlans) {
           if (r['audience'] != me['role'] ||
               r['available'] != true ||
               !['month', 'year'].contains(r['interval']))
@@ -222,46 +285,55 @@ class _SubscriptionsState extends State<SubscriptionsView> {
       }
       page = parsed;
     } catch (e) {
-      if (mounted && epoch == generation) {
+      if (current(epoch)) {
         error = e;
+        if (e is FormatException) number = 1;
         if (e is ApiException && [401, 419].contains(e.status))
           widget.onExpired();
       }
     } finally {
-      if (mounted && epoch == generation) setState(() => busy = false);
+      if (current(epoch)) setState(() => busy = false);
     }
   }
 
-  Future<void> open(Map<String, dynamic> row) async {
+  Future<void> open(int view, Map<String, dynamic> row) async {
+    if (!current(view) || busy) return;
+    final readingPlans = plans;
+    final change = widget.changeSubscription;
+    final onExpired = widget.onExpired;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => plans
+        builder: (_) => !current(view) ? const SizedBox.shrink() : readingPlans
             ? SubscriptionActionView(
-                api: widget.api,
-                onExpired: widget.onExpired,
-                action: widget.changeSubscription == null
+                api: originalApi,
+                onExpired: onExpired,
+                action: change == null
                     ? 'enroll'
                     : 'change_plan',
-                subscriptionId: widget.changeSubscription,
+                subscriptionId: change,
                 plan: row,
               )
             : SubscriptionDetailView(
-                api: widget.api,
-                onExpired: widget.onExpired,
+                api: originalApi,
+                onExpired: onExpired,
                 id: row['id'] as int,
               ),
       ),
     );
-    if (mounted) load(target: number);
+    if (current(view)) load(target: number);
   }
 
   @override
-  Widget build(BuildContext c) => Scaffold(
+  Widget build(BuildContext c) {
+    final view = generation;
+    return Scaffold(
     appBar: AppBar(title: Text(t('title'))),
     body: ListView(
       padding: const EdgeInsets.all(16),
       children: [
         Text(t('notice')),
+        if (!visible) Semantics(liveRegion: true, child: Text(t('retired'))),
+        if (visible) ...[
         if (widget.changeSubscription == null)
           Wrap(
             spacing: 8,
@@ -273,6 +345,7 @@ class _SubscriptionsState extends State<SubscriptionsView> {
                   onSelected: busy
                       ? null
                       : (_) {
+                          if (!current(view) || busy) return;
                           plans = p;
                           load();
                         },
@@ -280,10 +353,12 @@ class _SubscriptionsState extends State<SubscriptionsView> {
             ],
           ),
         OutlinedButton(
-          onPressed: busy ? null : () => load(target: number),
+          onPressed: busy ? null : () { if (current(view)) load(target: number); },
           child: Text(t('refresh')),
         ),
-        if (busy) const Center(child: CircularProgressIndicator()),
+        if (busy) Semantics(liveRegion: true, child: Center(
+          child: CircularProgressIndicator(semanticsLabel: t('loading')),
+        )),
         if (error != null) Text(EvStrings.of(c).t(errorKey(error!))),
         if (page != null) ...[
           if (page!.items.isEmpty) Text(t('empty')),
@@ -307,7 +382,7 @@ class _SubscriptionsState extends State<SubscriptionsView> {
                       Text('${r['entitlements']}'),
                     ],
                     OutlinedButton(
-                      onPressed: busy ? null : () => open(r),
+                      onPressed: busy ? null : () => open(view, r),
                       child: Text(
                         t(
                           plans
@@ -328,22 +403,24 @@ class _SubscriptionsState extends State<SubscriptionsView> {
               OutlinedButton(
                 onPressed: busy || number <= 1
                     ? null
-                    : () => load(target: number - 1),
+                    : () { if (current(view)) load(target: number - 1); },
                 child: Text(t('previous')),
               ),
               Text('$number / ${page!.last}'),
               OutlinedButton(
                 onPressed: busy || number >= page!.last
                     ? null
-                    : () => load(target: number + 1),
+                    : () { if (current(view)) load(target: number + 1); },
                 child: Text(t('next')),
               ),
             ],
           ),
         ],
+        ],
       ],
     ),
   );
+  }
 }
 
 class SubscriptionActionView extends StatefulWidget {
@@ -606,27 +683,78 @@ class SubscriptionDetailView extends StatefulWidget {
   State<SubscriptionDetailView> createState() => _SubscriptionDetailState();
 }
 
-class _SubscriptionDetailState extends State<SubscriptionDetailView> {
+class _SubscriptionDetailState extends State<SubscriptionDetailView>
+    with WidgetsBindingObserver {
   Map<String, dynamic>? summary;
   ApiPage<Map<String, dynamic>>? events;
   int generation = 0, page = 1;
   bool busy = false;
   Object? error;
+  late final EvApi originalApi;
+  late final bool Function() originalSession;
+  StreamSubscription<int>? session;
+  bool retired = false, foreground = true;
+  bool get visible => mounted && !retired && foreground &&
+      identical(widget.api, originalApi) && originalSession();
+  bool current(int view) => visible && view == generation;
   String t(String k) => subscriptionText(context, k);
+  void clearPrivate() {
+    generation++;
+    busy = false;
+    error = null;
+    summary = null;
+    events = null;
+    page = 1;
+  }
+
   @override
   void initState() {
     super.initState();
-    load();
+    originalApi = widget.api;
+    originalSession = originalApi.sessionFence();
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    foreground = lifecycle == null || lifecycle == AppLifecycleState.resumed;
+    WidgetsBinding.instance.addObserver(this);
+    session = originalApi.sessionEvents.listen((_) {
+      if (mounted) setState(() {
+        retired = true;
+        clearPrivate();
+      });
+    });
+    if (visible) load();
+  }
+
+  @override
+  void didUpdateWidget(covariant SubscriptionDetailView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.api, widget.api) || oldWidget.id != widget.id) {
+      retired = true;
+      clearPrivate();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!mounted) return;
+    setState(() {
+      foreground = state == AppLifecycleState.resumed;
+      if (!foreground) clearPrivate();
+    });
   }
 
   @override
   void dispose() {
+    retired = true;
     generation++;
+    session?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
   Future<void> load({int number = 1}) async {
+    if (!visible || number < 1 || number > 100000) return;
     final epoch = ++generation;
+    final id = widget.id;
     setState(() {
       busy = true;
       summary = null;
@@ -635,20 +763,33 @@ class _SubscriptionDetailState extends State<SubscriptionDetailView> {
       page = number;
     });
     try {
-      final me = await widget.api.request('me');
+      final me = await originalApi.request('me');
+      if (!current(epoch)) return;
+      if (me['id'] is! int || me['id'] < 1 || !['customer', 'vendor'].contains(me['role'])) {
+        throw const ApiException(403, 'Role required.');
+      }
       final data = subscriptionSummary(
-        await widget.api.request('commercial/subscriptions/${widget.id}'),
+        await originalApi.request('commercial/subscriptions/$id'),
         me['id'] as int,
-        id: widget.id,
+        id: id,
       );
+      if (!current(epoch)) return;
       final history = ApiPage.fromJson(
-        await widget.api.request(
-          'commercial/subscriptions/${widget.id}/events',
+        await originalApi.request(
+          'commercial/subscriptions/$id/events',
           query: {'page': '$number'},
         ),
         (r) => r,
       );
-      if (!mounted || epoch != generation) return;
+      if (!current(epoch)) return;
+      final ids = <int>{};
+      if (history.current != number || history.last < number ||
+          history.last > 100000 || history.total < history.items.length ||
+          (history.total == 0 && history.last != 1) ||
+          history.items.any((e) => e['id'] is! int || e['id'] < 1 ||
+              !ids.add(e['id'] as int) || e['kind'] is! String)) {
+        throw const FormatException('Invalid subscription history.');
+      }
       for (final i in data['invoices'] as List) {
         nativeFinancialAmount(
           context,
@@ -659,35 +800,43 @@ class _SubscriptionDetailState extends State<SubscriptionDetailView> {
       summary = data;
       events = history;
     } catch (e) {
-      if (mounted && epoch == generation) {
+      if (current(epoch)) {
         error = e;
+        if (e is FormatException) page = 1;
         if (e is ApiException && [401, 419].contains(e.status))
           widget.onExpired();
       }
     } finally {
-      if (mounted && epoch == generation) setState(() => busy = false);
+      if (current(epoch)) setState(() => busy = false);
     }
   }
 
-  Future<void> push(Widget view) async {
-    await Navigator.of(
-      context,
-    ).push(MaterialPageRoute<void>(builder: (_) => view));
-    if (mounted) load(number: page);
+  Future<void> push(int view, Widget Function() create) async {
+    if (!current(view) || busy) return;
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => current(view) ? create() : const SizedBox.shrink(),
+    ));
+    if (current(view)) load(number: page);
   }
 
   @override
-  Widget build(BuildContext c) => Scaffold(
-    appBar: AppBar(title: Text('${t('title')} #${widget.id}')),
+  Widget build(BuildContext c) {
+    final view = generation;
+    return Scaffold(
+    appBar: AppBar(title: Text(visible ? '${t('title')} #${widget.id}' : t('title'))),
     body: ListView(
       padding: const EdgeInsets.all(16),
       children: [
         Text(t('notice')),
+        if (!visible) Semantics(liveRegion: true, child: Text(t('retired'))),
+        if (visible) ...[
         OutlinedButton(
-          onPressed: busy ? null : () => load(number: page),
+          onPressed: busy ? null : () { if (current(view)) load(number: page); },
           child: Text(t('refresh')),
         ),
-        if (busy) const Center(child: CircularProgressIndicator()),
+        if (busy) Semantics(liveRegion: true, child: Center(
+          child: CircularProgressIndicator(semanticsLabel: t('loading')),
+        )),
         if (error != null) Text(EvStrings.of(c).t(errorKey(error!))),
         if (summary != null) ...[
           Text(
@@ -713,7 +862,7 @@ class _SubscriptionDetailState extends State<SubscriptionDetailView> {
             Map<String, dynamic>.from(summary!['subscription'] as Map),
           ).contains('change_plan')) ...[
             OutlinedButton(
-              onPressed: () => push(
+              onPressed: () => push(view, () => 
                 SubscriptionsView(
                   api: widget.api,
                   onExpired: widget.onExpired,
@@ -727,7 +876,7 @@ class _SubscriptionDetailState extends State<SubscriptionDetailView> {
             Map<String, dynamic>.from(summary!['subscription'] as Map),
           ).where((a) => a != 'change_plan'))
             OutlinedButton(
-              onPressed: () => push(
+              onPressed: () => push(view, () => 
                 SubscriptionActionView(
                   api: widget.api,
                   onExpired: widget.onExpired,
@@ -738,7 +887,7 @@ class _SubscriptionDetailState extends State<SubscriptionDetailView> {
               child: Text(t(action)),
             ),
           OutlinedButton(
-            onPressed: () => push(
+            onPressed: () => push(view, () => 
               RecurringPaymentsView(
                 api: widget.api,
                 onExpired: widget.onExpired,
@@ -747,13 +896,13 @@ class _SubscriptionDetailState extends State<SubscriptionDetailView> {
             child: Text(t('payments')),
           ),
           OutlinedButton(
-            onPressed: () => push(
+            onPressed: () => push(view, () => 
               PaymentRecoveryView(api: widget.api, onExpired: widget.onExpired),
             ),
             child: Text(t('recovery')),
           ),
           OutlinedButton(
-            onPressed: () => push(
+            onPressed: () => push(view, () => 
               PaymentRecoveryView(
                 api: widget.api,
                 onExpired: widget.onExpired,
@@ -775,7 +924,7 @@ class _SubscriptionDetailState extends State<SubscriptionDetailView> {
                     ),
                     Text(t(raw['paid'] == true ? 'paid' : 'unpaid')),
                     OutlinedButton(
-                      onPressed: () => push(
+                      onPressed: () => push(view, () => 
                         HostedCheckoutView(
                           api: widget.api,
                           onExpired: widget.onExpired,
@@ -790,7 +939,7 @@ class _SubscriptionDetailState extends State<SubscriptionDetailView> {
                     ),
                     Text('${raw['period_start']} — ${raw['period_end']}'),
                     OutlinedButton(
-                      onPressed: () => push(
+                      onPressed: () => push(view, () => 
                         FinancialDocumentsView(
                           api: widget.api,
                           onExpired: widget.onExpired,
@@ -808,26 +957,28 @@ class _SubscriptionDetailState extends State<SubscriptionDetailView> {
           for (final e in events!.items)
             ListTile(
               title: Text(t('${e['kind']}')),
-              subtitle: Text('${e['created_at']}'),
+              subtitle: Text(serverEventTime(c, e['created_at'])),
             ),
           Wrap(
             spacing: 8,
             children: [
               OutlinedButton(
-                onPressed: page <= 1 ? null : () => load(number: page - 1),
+                onPressed: page <= 1 ? null : () { if (current(view)) load(number: page - 1); },
                 child: Text(t('previous')),
               ),
               Text('$page / ${events!.last}'),
               OutlinedButton(
                 onPressed: page >= events!.last
                     ? null
-                    : () => load(number: page + 1),
+                    : () { if (current(view)) load(number: page + 1); },
                 child: Text(t('next')),
               ),
             ],
           ),
         ],
+        ],
       ],
     ),
   );
+  }
 }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -92,7 +93,73 @@ Future<void> confirm(WidgetTester t) async {
   await t.pumpAndSettle();
 }
 
+class DelayedSubscriptionApi extends SubscriptionApi {
+  final waiting = Completer<dynamic>();
+  @override
+  Future<dynamic> request(String path, {
+    String method = 'GET', Map<String, dynamic>? body,
+    Map<String, String> query = const {},
+  }) async {
+    if (path == 'commercial/subscriptions/4/events') return waiting.future;
+    return super.request(path, method: method, body: body, query: query);
+  }
+}
+
 void main() {
+  testWidgets('replacement subscription catalog invalidates retained enrollment action',
+      (t) async {
+    final old = SubscriptionApi(), next = SubscriptionApi();
+    Widget screen(SubscriptionApi api) => host(SubscriptionsView(api: api, onExpired: () {}));
+    await t.pumpWidget(screen(old));
+    await t.pumpAndSettle();
+    final action = t.widget<OutlinedButton>(
+      find.widgetWithText(OutlinedButton, 'Enroll in this plan')).onPressed!;
+    await t.pumpWidget(screen(next));
+    await t.pumpAndSettle();
+    action();
+    await t.pumpAndSettle();
+    expect(find.text('Published <literal> plan'), findsNothing);
+    expect(find.byType(SubscriptionActionView), findsNothing);
+    expect(next.calls, isEmpty);
+    expect(old.writes, 0);
+  });
+
+  testWidgets('delayed subscription history cannot restore a revoked account',
+      (t) async {
+    final api = DelayedSubscriptionApi();
+    var expired = 0;
+    await t.pumpWidget(host(SubscriptionDetailView(
+      api: api, onExpired: () => expired++, id: 4,
+    )));
+    await t.pump();
+    await api.forgetSession();
+    api.waiting.completeError(const ApiException(401, 'old session'));
+    await t.pumpAndSettle();
+    expect(find.text('Benefits are not active'), findsNothing);
+    expect(find.text('Private subscription view closed. Reopen it to continue.'), findsOneWidget);
+    expect(expired, 0);
+    expect(api.writes, 0);
+  });
+
+  testWidgets('subscription lifecycle history formats verified event instants',
+      (t) async {
+    final api = DelayedSubscriptionApi();
+    api.waiting.complete({
+      'data': [
+        {'id': 2, 'kind': 'subscribed', 'created_at': '2026-11-28T12:30:00+04:00'},
+        {'id': 1, 'kind': 'renewal_invoiced', 'created_at': '2026-02-30T12:00:00Z'},
+      ],
+      'current_page': 1, 'last_page': 1, 'total': 2,
+    });
+    await t.pumpWidget(host(SubscriptionDetailView(api: api, onExpired: () {}, id: 4), ar: true));
+    await t.pumpAndSettle();
+    await t.scrollUntilVisible(find.text('وقت الحدث غير متاح'), 220,
+      scrollable: find.byType(Scrollable).first);
+    expect(find.text('وقت الحدث غير متاح'), findsOneWidget);
+    expect(find.textContaining('2026-11-28T12:30:00+04:00'), findsNothing);
+    expect(api.writes, 0);
+  });
+
   testWidgets('mounted subscription action replacement cannot reuse original consent',
       (t) async {
     final old = SubscriptionApi(), next = SubscriptionApi();
