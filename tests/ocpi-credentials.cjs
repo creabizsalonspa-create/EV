@@ -24,6 +24,7 @@ withCredentialsFixture(async (f) => {
   assert.equal(state.capability_matrix.payment_authority, false);
   assert.equal(state.capability_matrix.sandbox_command_policy_ready, false);
   assert.equal(state.capability_matrix.sandbox_reservation_policy_ready, false);
+  assert.equal(state.capability_matrix.local_token_sender_configured, false);
   assert.equal(state.capability_matrix.local_token_sender_request_ready, false);
   assert.deepEqual(state.capability_matrix.modules.map((m) => m.module), ["locations", "tariffs", "sessions", "cdrs"]);
   assert(state.capability_matrix.modules.every((m) => Object.values(m).every((v) => typeof v === "string" || typeof v === "boolean")));
@@ -107,6 +108,7 @@ withCredentialsFixture(async (f) => {
       .waitFor();
     await detail.getByText("Configured or negotiated modules only", { exact: false }).waitFor();
     await detail.getByText("locations: Partner read", { exact: false }).waitFor();
+    await detail.getByText("Sandbox token sender configured: no", { exact: false }).waitFor();
     await detail.getByText("Sandbox token protocol readiness: no", { exact: false }).waitFor();
     await detail.getByText("Receive requests ready no", { exact: false }).first().waitFor();
     assert(!(await detail.textContent()).includes(newToken));
@@ -130,6 +132,13 @@ withCredentialsFixture(async (f) => {
       matrix => {
         matrix.modules[0].local_receiver_request_ready = true;
         matrix.modules[0].local_receiver_active = false;
+      },
+      matrix => {
+        matrix.contract_review_required = true;
+        matrix.contract_review_permits_new_work = false;
+        matrix.modules[0].local_receiver_configured = true;
+        matrix.modules[0].local_receiver_active = true;
+        matrix.modules[0].local_receiver_request_ready = true;
       },
     ]) {
       const forgeCapability = async (route) => {
@@ -162,6 +171,7 @@ withCredentialsFixture(async (f) => {
       .waitFor();
     await detail.getByText("وحدات الشريك المُهيأة", { exact: false }).waitFor();
     await detail.getByText("locations: قراءة الشريك", { exact: false }).waitFor();
+    await detail.getByText("مرسل رموز الاختبار مهيأ: لا", { exact: false }).waitFor();
     assert(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= window.innerWidth + 1,

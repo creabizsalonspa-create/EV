@@ -103,7 +103,7 @@ class OcpiProtocolCredentialsController extends Controller
             $base = substr($local['url'], 0, -strlen('versions'));
             if ($r->isMethod('GET')) {
                 $sandbox = [];
-                if (app(SandboxRoaming::class)->configuredTokenSender($p)) {
+                if ($resource === 'details' && app(SandboxRoaming::class)->configuredTokenSender($p)) {
                     $sandbox[] = ['identifier' => 'tokens', 'role' => 'SENDER', 'url' => $base.'2.2.1/tokens'];
                 }
                 $senders = app(CpoCatalogContract::class)->approved($p)

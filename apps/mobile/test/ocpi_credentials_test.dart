@@ -17,6 +17,7 @@ class CredentialsApi extends FixtureApi {
   bool forgedSandboxPolicy = false;
   bool extended = false, forgedReviewReadiness = false;
   bool forgedTokenReadiness = false, forgedReceiverReadiness = false;
+  bool forgedCatalogReviewReceiver = false;
   Map<String, dynamic>? intent;
   @override
   Future<dynamic> request(
@@ -82,7 +83,9 @@ class CredentialsApi extends FixtureApi {
               if (extended) 'partner_read_request_ready': !lost && (forgedReviewReadiness || ['sessions', 'cdrs'].contains(module)),
               'local_receiver_configured': module != 'tariffs',
               'local_receiver_active': module != 'tariffs' && !lost,
-              if (extended) 'local_receiver_request_ready': module == 'tariffs' && forgedReceiverReadiness,
+              if (extended) 'local_receiver_request_ready':
+                  (module == 'tariffs' && forgedReceiverReadiness) ||
+                  (module == 'locations' && forgedCatalogReviewReceiver),
               'local_sender_configured': false,
               'local_sender_active': forgedCapability && module == 'locations',
               'sandbox_delivery_software_enabled': false,
@@ -125,7 +128,9 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.textContaining(ar ? 'وحدات المصدر المهيأة' : 'Configured/negotiated source modules only'), 150);
       expect(find.textContaining(ar ? 'وحدات المصدر المهيأة' : 'Configured/negotiated source modules only'), findsOneWidget);
+      await tester.scrollUntilVisible(find.textContaining(ar ? 'قراءة الشريك نعم' : 'Partner read yes'), 150);
       expect(find.textContaining(ar ? 'قراءة الشريك نعم' : 'Partner read yes'), findsOneWidget);
       expect(find.textContaining(ar ? 'سياسة أوامر الاختبار: لا' : 'Sandbox command policy: no'), findsOneWidget);
       expect(find.textContaining('SYNTHETIC-PEER-BOOTSTRAP'), findsNothing);
@@ -139,7 +144,11 @@ void main() {
       home: OcpiCredentialsView(api: api, providerId: 7, onExpired: () {}),
     ));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Contract review permits new work: no'), 150);
     expect(find.text('Contract review permits new work: no'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Sandbox token sender configured: yes'), 150);
+    expect(find.text('Sandbox token sender configured: yes'), findsOneWidget);
+    await tester.scrollUntilVisible(find.textContaining('locations: Partner read yes · Read request ready no'), 150);
     expect(find.textContaining('locations: Partner read yes · Read request ready no'), findsOneWidget);
     await tester.scrollUntilVisible(find.textContaining('sessions: Partner read yes · Read request ready yes'), 200);
     expect(find.textContaining('sessions: Partner read yes · Read request ready yes'), findsOneWidget);
@@ -149,6 +158,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Partner credentials unavailable.'), findsOneWidget);
     expect(find.textContaining('Contract review permits new work'), findsNothing);
+    expect(find.text('Rotate partner credentials'), findsNothing);
+    expect(api.writes, 0);
+  });
+
+  testWidgets('catalog receiver readiness cannot bypass a required review', (tester) async {
+    final api = CredentialsApi()..extended = true;
+    await tester.pumpWidget(MaterialApp(
+      home: OcpiCredentialsView(api: api, providerId: 7, onExpired: () {}),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Credentials active'), findsOneWidget);
+    api.forgedCatalogReviewReceiver = true;
+    await tester.tap(find.text('Refresh'));
+    await tester.pumpAndSettle();
+    expect(find.text('Partner credentials unavailable.'), findsOneWidget);
     expect(find.text('Rotate partner credentials'), findsNothing);
     expect(api.writes, 0);
   });
@@ -368,7 +392,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.textContaining('#8'), 150);
     expect(find.textContaining('#8'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Refresh'), -200);
     api.expired = true;
     await tester.tap(find.text('Refresh'));
     await tester.pumpAndSettle();

@@ -1676,7 +1676,9 @@ window.createRoamingWorkspace = ({
                 m && typeof m.partner_read_request_ready === "boolean" &&
                 (!m.partner_read_request_ready || (m.partner_sender_negotiated &&
                     (matrix.contract_review_permits_new_work || ["sessions","cdrs"].includes(m.module)))) &&
-                (matrix.contract_review_permits_new_work || !m.sandbox_delivery_software_enabled))
+                (matrix.contract_review_permits_new_work || !m.sandbox_delivery_software_enabled) &&
+                (matrix.contract_review_permits_new_work || ["sessions","cdrs"].includes(m.module) ||
+                    (!m.local_receiver_request_ready && !m.local_sender_active)))
         );
         if (!safeMatrix || !safeExtension) {
             // Never expose lifecycle actions or historical private operations
@@ -1701,7 +1703,8 @@ window.createRoamingWorkspace = ({
                 const yesNo = value => value ? (ar ? "نعم" : "yes") : (ar ? "لا" : "no");
                 target.append(raw("p", (ar ? "الدور المحلي: " : "Local role: ") + (matrix.local_role || "—") +
                     " · " + (ar ? "مراجعة العقد للعمل الجديد: " : "Contract review permits new work: ") + yesNo(matrix.contract_review_permits_new_work)));
-                target.append(raw("p", (ar ? "جاهزية بيانات اعتماد مرسل الرموز: " : "Token sender credential readiness: ") + yesNo(matrix.local_token_sender_credential_ready) +
+                target.append(raw("p", (ar ? "مرسل رموز الاختبار مهيأ: " : "Sandbox token sender configured: ") + yesNo(matrix.local_token_sender_configured) +
+                    " · " + (ar ? "جاهزية بيانات اعتماد مرسل الرموز: " : "Token sender credential readiness: ") + yesNo(matrix.local_token_sender_credential_ready) +
                     " · " + (ar ? "مستقبل الرموز المتفاوض عليه: " : "Peer token receiver negotiated: ") + yesNo(matrix.partner_token_receiver_negotiated) +
                     " · " + (ar ? "مستقبل الأوامر المتفاوض عليه: " : "Peer command receiver negotiated: ") + yesNo(matrix.partner_command_receiver_negotiated)));
                 if (typeof matrix.local_token_sender_request_ready === "boolean")
