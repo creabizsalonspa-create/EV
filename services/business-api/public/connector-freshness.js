@@ -33,11 +33,22 @@ window.EvConnectorFreshness = (() => {
     const arabic = {Available:'متاح بحسب المصدر', Occupied:'مشغول', Preparing:'قيد التحضير', Charging:'جارٍ الشحن', SuspendedEV:'معلق من المركبة', SuspendedEVSE:'معلق من الشاحن', Finishing:'قيد الإنهاء', Reserved:'محجوز', Unavailable:'غير متاح', Faulted:'عطل', stale:'قديم', unknown:'غير معروف'};
     function attach(root, value, requestAge = 0) {
         const p = document.createElement('p'), received = performance.now() - requestAge;
+        p.setAttribute('role', 'status');
+        p.setAttribute('aria-atomic', 'true');
+        let previousLabel;
         const render = () => {
             const {state: label, observedAt: observed} = observation(value, performance.now() - received);
-            p.dataset.en = `Simulated source status: ${label}. Physical availability is unverified. Observed: ${observed || 'unknown'}`;
-            p.dataset.ar = `حالة مصدر المحاكاة: ${arabic[label]}. التوفر الفعلي غير مؤكد. وقت الرصد: ${observed || 'غير معروف'}`;
-            p.textContent = document.documentElement.lang === 'ar' ? p.dataset.ar : p.dataset.en;
+            if (label !== previousLabel) {
+                const display = language => observed
+                    ? window.EvStationTime?.serverEventTime(observed, language) ||
+                        (language === 'ar' ? 'وقت الحدث غير متاح' : 'Event time unavailable')
+                    : language === 'ar' ? 'غير معروف' : 'unknown';
+                p.dataset.en = `Simulated source status: ${label}. Physical availability is unverified. Observed: ${display('en')}`;
+                p.dataset.ar = `حالة مصدر المحاكاة: ${arabic[label]}. التوفر الفعلي غير مؤكد. وقت الرصد: ${display('ar')}`;
+                previousLabel = label;
+            }
+            const text = document.documentElement.lang === 'ar' ? p.dataset.ar : p.dataset.en;
+            if (p.textContent !== text) p.textContent = text;
         };
         root.append(p); render();
         const timer = setInterval(() => { if (!p.isConnected) clearInterval(timer); else render(); }, 1000);
