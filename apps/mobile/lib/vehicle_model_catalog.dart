@@ -282,7 +282,7 @@ class AdminVehicleModelCatalogView extends StatefulWidget {
   State<AdminVehicleModelCatalogView> createState()=>_AdminVehicleModelCatalogState();
 }
 
-class _AdminVehicleModelCatalogState extends State<AdminVehicleModelCatalogView> {
+class _AdminVehicleModelCatalogState extends State<AdminVehicleModelCatalogView> with WidgetsBindingObserver {
   final make=TextEditingController(), model=TextEditingController();
   final variant=TextEditingController(), year=TextEditingController();
   final source=TextEditingController(), query=TextEditingController();
@@ -292,6 +292,12 @@ class _AdminVehicleModelCatalogState extends State<AdminVehicleModelCatalogView>
   bool published=false, loading=false, saving=false;
   int page=1, lastPage=1, generation=0;
   late bool Function() accountFence;
+  StreamSubscription<int>? events;
+  bool foreground=true, reviewed=false;
+  bool get active=>mounted&&foreground&&accountFence();
+  bool current(int ticket)=>active&&ticket==generation;
+  void subscribe(){final api=widget.api;events=api.sessionEvents.listen((_){if(mounted&&identical(api,widget.api)&&!accountFence())setState(redact);});}
+  void redact(){generation++; for(final c in [make,model,variant,year,source,query]){c.clear();} rows=[];editing=null;connector='CCS2';page=lastPage=1;published=loading=saving=reviewed=false;error=success=null;}
   String? error,success;
   String t(String en,String ar)=>modelText(context,en,ar);
 
@@ -299,24 +305,25 @@ class _AdminVehicleModelCatalogState extends State<AdminVehicleModelCatalogView>
   void initState() {
     super.initState();
     accountFence=widget.api.sessionFence();
-    load();
+    final state=WidgetsBinding.instance.lifecycleState;
+    foreground=state==null||state==AppLifecycleState.resumed;
+    WidgetsBinding.instance.addObserver(this);subscribe();
+    if(active)load();
   }
   @override
   void didUpdateWidget(covariant AdminVehicleModelCatalogView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (identical(oldWidget.api,widget.api) && accountFence()) return;
-    generation++;
-    accountFence=widget.api.sessionFence();
-    for (final c in [make,model,variant,year,source,query]) {c.clear();}
-    rows=[];editing=null;connector='CCS2';
-    page=lastPage=1;
-    published=loading=saving=false;
-    error=success=null;
-    load();
+    redact();
+    if(!identical(oldWidget.api,widget.api)){unawaited(events?.cancel());accountFence=widget.api.sessionFence();subscribe();}
+    if(active)load();
   }
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state){final resumed=state==AppLifecycleState.resumed;if(!mounted||resumed==foreground)return;setState((){foreground=resumed;redact();});}
   @override
   void dispose() {
     generation++;
+    WidgetsBinding.instance.removeObserver(this);unawaited(events?.cancel());
     for (final c in [make,model,variant,year,source,query]) {c.dispose();}
     super.dispose();
   }
@@ -325,7 +332,7 @@ class _AdminVehicleModelCatalogState extends State<AdminVehicleModelCatalogView>
     if (e is ApiException && [401, 419].contains(e.status)) widget.onExpired();
     if (mounted) setState(()=>error=e is ApiException&&e.status==409
       ? t('Record changed. Refresh to edit again.', 'تغير السجل؛ حدث قبل التعديل.')
-      : e.toString());
+      : t('Catalog request not confirmed. Refresh before editing.', 'لم يتأكد طلب الكتالوج؛ حدّث قبل التعديل.'));
   }
 
   void edit(Map<String,dynamic>? entry) {
@@ -343,26 +350,29 @@ class _AdminVehicleModelCatalogState extends State<AdminVehicleModelCatalogView>
   }
 
   Future<void> load([int target=1]) async {
-    final ticket=++generation,fence=widget.api.sessionFence();
-    setState(() {loading=true;error=null;});
+    if(!active||loading||saving||target<1)return;
+    final ticket=++generation;
+    setState(() {loading=true;reviewed=false;rows=[];editing=null;error=success=null;});
     try {
       final raw=await widget.api.request('vehicle-models',query:{
         'page':target.toString(),'include_archived':'1',
         if(query.text.trim().isNotEmpty)'q':query.text.trim(),
       });
-      if (!mounted||ticket!=generation||!fence()) return;
+      if (!current(ticket)) return;
       final data=ApiPage<Map<String,dynamic>>.fromJson(raw,(v)=>v);
-      setState(() {page=data.current;lastPage=data.last;rows=data.items;});
+      final ids=<int>{};
+      if(data.current!=target||data.last<target||data.total<0||data.items.length>25||data.items.length>data.total||data.items.any((r)=>r['id'] is! int||r['id']<=0||!ids.add(r['id'] as int)||r['revision'] is! int||r['revision']<1||r['published'] is! bool||r['provenance']!='ADMIN_CURATED_UNVERIFIED'||!['CCS2','Type2','CHAdeMO'].contains(r['connector_type'])))throw const FormatException('Invalid catalog page');
+      setState(() {page=data.current;lastPage=data.last;rows=data.items;reviewed=true;});
     } catch (e) {
-      if(mounted&&ticket==generation&&fence())failed(e);
+      if(current(ticket))failed(e);
     } finally {
-      if(mounted&&ticket==generation&&fence())setState(()=>loading=false);
+      if(current(ticket))setState(()=>loading=false);
     }
   }
 
   Future<void> publish(Map<String,dynamic> entry) async {
-    if(saving||loading)return;
-    final ticket=generation,fence=widget.api.sessionFence();
+    if(!active||!reviewed||saving||loading||!rows.any((r)=>identical(r,entry)))return;
+    final ticket=++generation;
     setState(() {saving=true;error=success=null;});
     try {
       await widget.api.request('vehicle-models/'+entry['id'].toString(),
@@ -371,18 +381,18 @@ class _AdminVehicleModelCatalogState extends State<AdminVehicleModelCatalogView>
           key:entry[key],
         'revision':entry['revision'],'published':entry['published']!=true,
       });
-      if(!mounted||ticket!=generation||!fence())return;
+      if(!current(ticket))return;
       setState(()=>saving=false);
       await load(page);
     }catch(e) {
-      if(mounted&&ticket==generation&&fence())failed(e);
+      if(current(ticket)){setState((){reviewed=false;rows=[];editing=null;});failed(e);}
     }finally {
-      if(mounted&&ticket==generation&&fence())setState(()=>saving=false);
+      if(current(ticket))setState(()=>saving=false);
     }
   }
 
   Future<void> save() async {
-    if(saving||loading)return;
+    if(!active||!reviewed||saving||loading)return;
     final y=year.text.trim().isEmpty?null:int.tryParse(year.text.trim());
     if(make.text.trim().length<2||model.text.trim().isEmpty||
        !source.text.trim().startsWith('https://')||
@@ -398,50 +408,55 @@ class _AdminVehicleModelCatalogState extends State<AdminVehicleModelCatalogView>
       'source_url':source.text.trim(),'published':published,
       if(editing!=null)'revision':editing!['revision'],
     };
-    final ticket=generation,fence=widget.api.sessionFence();
+    final ticket=++generation;
     setState(() {saving=true;error=success=null;});
     try {
       await widget.api.request(editing==null?'vehicle-models':
          'vehicle-models/'+editing!['id'].toString(),
          method:editing==null?'POST':'PUT',body:body);
-      if(!mounted||ticket!=generation||!fence())return;
+      if(!current(ticket))return;
       edit(null);
       setState(()=>saving=false);
       // load() increments the request generation; accept only that exact
       // follow-up reload, never a later account/selection transition.
       final refreshTicket=generation+1;
       await load(1);
-      if(mounted&&generation==refreshTicket&&fence())
+      if(current(refreshTicket)&&reviewed)
         setState(()=>success=t('Catalog record saved.','تم حفظ سجل الكتالوج.'));
     }catch(e) {
-      if(mounted&&ticket==generation&&fence())failed(e);
+      if(current(ticket)){setState((){reviewed=false;rows=[];editing=null;});failed(e);}
     }finally {
-      if(mounted&&ticket==generation&&fence())setState(()=>saving=false);
+      if(current(ticket))setState(()=>saving=false);
     }
   }
 
   Widget field(String name,String en,String ar,TextEditingController controller,
       {TextInputType keyboard=TextInputType.text,int max=100})=>
     TextFormField(key:Key('admin-model-'+name),controller:controller,
-      maxLength:max,keyboardType:keyboard,
+      maxLength:max,keyboardType:keyboard,enabled:active&&reviewed&&!loading&&!saving,
       decoration:InputDecoration(labelText:t(en,ar)));
 
   @override
-  Widget build(BuildContext context)=>Scaffold(
+  Widget build(BuildContext context){
+    final rendered=generation;
+    bool live()=>current(rendered)&&!loading&&!saving;
+    VoidCallback guard(VoidCallback action)=>(){if(live())action();};
+    return Scaffold(
     appBar:AppBar(title:Text(t('Curated vehicle catalog','كتالوج المركبات المنسق'))),
     body:SafeArea(child:ListView(padding:const EdgeInsets.all(16),children:[
       Text(t('Admin-sourced entries require an HTTPS reference. Publishing does not certify vehicle specifications.',
         'تتطلب السجلات رابط مصدر HTTPS؛ النشر لا يصادق على مواصفات المركبات.')),
-      if(loading)const LinearProgressIndicator(),
+      if(loading||saving)LinearProgressIndicator(semanticsLabel:t('Updating catalog','جارٍ تحديث الكتالوج')),
       if(error!=null)Semantics(liveRegion:true,
         child:Text(error!,key:const Key('admin-model-error'))),
       if(success!=null)Semantics(liveRegion:true,
         child:Text(success!,key:const Key('admin-model-success'))),
-      TextField(controller:query,maxLength:100,
+      TextField(controller:query,maxLength:100,enabled:active&&!loading&&!saving,textInputAction:TextInputAction.search,
         decoration:InputDecoration(labelText:t('Search catalog','بحث في الكتالوج'),
-          suffixIcon:IconButton(icon:const Icon(Icons.search),
-            onPressed:loading||saving?null:()=>load(1))),
-        onSubmitted:(_)=>load(1)),
+          suffixIcon:IconButton(icon:const Icon(Icons.search),tooltip:t('Search catalog','بحث في الكتالوج'),
+            onPressed:!active||loading||saving?null:guard(()=>load(1)))),
+        onSubmitted:(_){if(live())load(1);}),
+      TextButton(onPressed:!active||loading||saving?null:guard(()=>load(page)),child:Text(t('Refresh catalog','تحديث الكتالوج'))),
       Text(editing==null?t('Create catalog entry','إنشاء سجل في الكتالوج')
         :t('Edit catalog entry','تعديل سجل الكتالوج'),
         style:Theme.of(context).textTheme.titleMedium),
@@ -456,36 +471,37 @@ class _AdminVehicleModelCatalogState extends State<AdminVehicleModelCatalogView>
         decoration:InputDecoration(labelText:t('Catalog connector claim','الموصل بحسب الكتالوج')),
         items:['CCS2','Type2','CHAdeMO'].map((c)=>DropdownMenuItem(
           value:c,child:Text(c))).toList(),
-        onChanged:saving?null:(v)=>setState(()=>connector=v??'CCS2'),
+        onChanged:!active||!reviewed||loading||saving?null:(v){if(live())setState(()=>connector=v??'CCS2');},
       ),
       CheckboxListTile(value:published,
         title:Text(t('Published for customers','منشور للعملاء')),
-        onChanged:saving?null:(v)=>setState(()=>published=v==true)),
-      FilledButton(key:const Key('admin-model-save'),onPressed:loading||saving?null:save,
+        onChanged:!active||!reviewed||loading||saving?null:(v){if(live())setState(()=>published=v==true);}),
+      FilledButton(key:const Key('admin-model-save'),onPressed:!active||!reviewed||loading||saving?null:guard(()=>save()),
         child:Text(t('Save catalog entry','حفظ سجل الكتالوج'))),
-      if(editing!=null)TextButton(onPressed:saving?null:()=>edit(null),
+      if(editing!=null)TextButton(onPressed:!active||loading||saving?null:guard(()=>edit(null)),
         child:Text(t('Cancel edit','إلغاء التعديل'))),
       const Divider(),
       Text(t('Catalog records','سجلات الكتالوج'),style:Theme.of(context).textTheme.titleMedium),
-      if(rows.isEmpty&&!loading)Text(t('No catalog entries yet.','لا توجد سجلات بعد.')),
+      if(reviewed&&rows.isEmpty&&!loading)Text(t('No catalog entries yet.','لا توجد سجلات بعد.')),
       for(final entry in rows)
         Card(child:Column(children:[
           ListTile(title:Text(modelLabel(entry)),
             subtitle:Text(entry['published']==true?t('Published','منشور'):t('Archived','مؤرشف'))),
           Wrap(children:[
-            TextButton(onPressed:loading||saving?null:()=>edit(entry),
+            TextButton(onPressed:!reviewed||loading||saving?null:guard(()=>edit(entry)),
               child:Text(t('Edit','تعديل'))),
-            TextButton(onPressed:loading||saving?null:()=>publish(entry),
+            TextButton(onPressed:!reviewed||loading||saving?null:guard(()=>publish(entry)),
               child:Text(entry['published']==true?t('Archive','أرشفة'):t('Publish','نشر'))),
           ]),
         ])),
       Row(children:[
-        TextButton(onPressed:loading||saving||page<=1?null:()=>load(page-1),
+        TextButton(onPressed:loading||saving||page<=1?null:guard(()=>load(page-1)),
           child:Text(t('Previous','السابق'))),
         Text('$page / $lastPage'),
-        TextButton(onPressed:loading||saving||page>=lastPage?null:()=>load(page+1),
+        TextButton(onPressed:loading||saving||page>=lastPage?null:guard(()=>load(page+1)),
           child:Text(t('Next','التالي'))),
       ]),
     ])),
   );
+  }
 }
