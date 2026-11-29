@@ -36,6 +36,7 @@ class _ReservationArrivalButtonState extends State<ReservationArrivalButton>
   StreamSubscription<int>? sessionSubscription;
   bool confirming = false;
   bool receiptUnconfirmed = false;
+  bool receiptRecorded = false;
   void subscribeSession() {
     final api = widget.api;
     sessionSubscription = api.sessionEvents.listen((_) {
@@ -71,6 +72,7 @@ class _ReservationArrivalButtonState extends State<ReservationArrivalButton>
       busy = false;
       confirming = false;
       receiptUnconfirmed = false;
+      receiptRecorded = false;
       error = null;
     }
   }
@@ -159,6 +161,8 @@ class _ReservationArrivalButtonState extends State<ReservationArrivalButton>
     bool current() => parentCurrent() && scoped(api, fence, reservation, operationEpoch);
     setState(() {
       busy = true;
+      receiptUnconfirmed = true;
+      receiptRecorded = false;
       error = null;
     });
     try {
@@ -177,10 +181,8 @@ class _ReservationArrivalButtonState extends State<ReservationArrivalButton>
           row['user_id'] is int && row['user_id'] > 0 &&
           (widget.customerId == null || row['user_id'] == widget.customerId) &&
           serverUtcTime(context, row['checked_in_at']) != '—';
-      if (!confirmed) {
-        setState(() => receiptUnconfirmed = true);
-        return;
-      }
+      if (!confirmed) return;
+      setState(() => receiptRecorded = true);
       await onChanged();
     } catch (e) {
       if (current()) {
@@ -217,7 +219,7 @@ class _ReservationArrivalButtonState extends State<ReservationArrivalButton>
           child: Text(arrivalText(context, 'title')),
         ),
         if (receiptUnconfirmed) ...[
-          Semantics(liveRegion: true, child: Text(arrivalText(context, 'unconfirmed'))),
+          Semantics(liveRegion: true, child: Text(arrivalText(context, receiptRecorded ? 'recordedRefresh' : 'unconfirmed'))),
           TextButton(
             onPressed: busy || widget.disabled ? null : () async {
               if (!(parentScope?.call() ?? true) ||
@@ -252,6 +254,7 @@ const arrivalEn = {
       'Record your arrival for this reservation? This is self-reported, does not verify physical presence, extend the slot or start charging.',
   'reported': 'Self-reported arrival recorded',
   'unconfirmed': 'Arrival not confirmed. Refresh reservation history before retrying.',
+  'recordedRefresh': 'Arrival recorded. Refresh reservation history for the current status.',
   'unused': 'Reservation window ended without a linked charging session',
 };
 const arrivalAr = {
@@ -260,5 +263,6 @@ const arrivalAr = {
       'هل تريد تسجيل وصولك لهذا الحجز؟ هذا إبلاغ ذاتي لا يثبت الوجود الفعلي ولا يمدد الموعد ولا يبدأ الشحن.',
   'reported': 'سُجل الوصول بإبلاغ ذاتي',
   'unconfirmed': 'لم يتم تأكيد تسجيل الوصول. حدّث سجل الحجز قبل المحاولة مجدداً.',
+  'recordedRefresh': 'تم تسجيل الوصول. حدّث سجل الحجز لمعرفة الحالة الحالية.',
   'unused': 'انتهى موعد الحجز دون جلسة شحن مرتبطة',
 };
