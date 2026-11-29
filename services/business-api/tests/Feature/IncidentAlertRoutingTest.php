@@ -197,4 +197,28 @@ class IncidentAlertRoutingTest extends TestCase
         $scanner->scan($health);
         $this->assertSame(1, $routing->run()['notices_created']);
     }
+    public function test_incident_visibility_requires_exact_persisted_notification_receipt(): void
+    {
+        config(['operational_health.enabled' => true]);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $this->actingAs($admin)->putJson('/api/admin/operational-health/alert-preference', [
+            'enabled' => true, 'expected_revision' => '0',
+        ])->assertOk();
+        $health = app(OperationalHealth::class);
+        $health->record('scheduler');
+        $this->travel(180)->seconds();
+        app(OperationalIncidents::class)->scan($health);
+        $this->assertSame(1, app(IncidentAlertRouting::class)->run()['notices_created']);
+        $notice = InboxNotification::visibleTo($admin)->where('kind', 'operations.incident.review')->sole();
+        InboxNotification::create(['user_id' => $admin->id, 'kind' => $notice->kind, 'metadata' => $notice->metadata]);
+        $this->assertSame(1, InboxNotification::visibleTo($admin)->where('kind', $notice->kind)->count());
+        $metadata = $notice->metadata;
+        $notice->update(['metadata' => array_replace($metadata, ['transition_revision' => 999])]);
+        $this->assertSame(0, InboxNotification::visibleTo($admin)->where('kind', $notice->kind)->count());
+        $notice->update(['metadata' => $metadata]);
+        $this->assertSame(1, InboxNotification::visibleTo($admin)->where('kind', $notice->kind)->count());
+        DB::table('operational_incident_alert_receipts')->where('user_id', $admin->id)->update(['notification_id' => null]);
+        $this->assertSame(0, InboxNotification::visibleTo($admin)->where('kind', $notice->kind)->count());
+    }
+
 }
