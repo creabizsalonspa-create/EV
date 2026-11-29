@@ -122,7 +122,16 @@ class ChargerDiagnosticLogController extends Controller
                 $source->requireAuthority($b, $authority);
                 abort_unless($probe->station($b) === $stationId, 409, 'Diagnostic source station changed before dispatch.');
                 $source->requireAuthority($b, $authority);
-                DB::transaction(function () use ($r, $company, $charger, $b, $row, $source, $credential, $authority, &$sent) {
+                // Persist provenance outside the network transaction so a
+                // lost acknowledgement or rollback cannot erase the target.
+                $fingerprint = $source->fingerprint($authority);
+                abort_unless(DB::table('charger_diagnostic_logs')->where('id', $row->id)
+                    ->where('dispatch_state', 'dispatching')->whereNull('source_station_id')
+                    ->whereNull('source_authority_fingerprint')->update([
+                        'source_station_id' => $stationId, 'source_authority_fingerprint' => $fingerprint,
+                        'updated_at' => now(),
+                    ]) === 1, 409);
+                DB::transaction(function () use ($r, $company, $charger, $b, $row, $source, $credential, $authority, $stationId, $fingerprint, &$sent) {
                     VendorCompany::whereKey($company->id)->lockForUpdate()->firstOrFail();
                     User::whereKey($r->user()->id)->lockForUpdate()->firstOrFail();
                     $current = $this->scope($r, $company, $charger, true);
@@ -132,6 +141,8 @@ class ChargerDiagnosticLogController extends Controller
                     abort_unless(hash_equals(FaultMonitor::generation($b), FaultMonitor::generation($current)), 409);
                     $fresh = $this->record($current, $row->id, lock: true);
                     abort_unless($fresh->dispatch_state === 'dispatching' && $fresh->cancelled_at === null && now()->lt(CarbonImmutable::parse($fresh->expires_at)), 409);
+                    abort_unless($fresh->source_station_id === $stationId
+                        && $fresh->source_authority_fingerprint === $fingerprint, 409);
                     app(DiagnosticAuthority::class)->uploadConsent($fresh, $r->user(), $current);
                     $payload = json_decode(Crypt::decryptString($fresh->payload_ciphertext), true, flags: JSON_THROW_ON_ERROR);
 
@@ -189,9 +200,15 @@ class ChargerDiagnosticLogController extends Controller
             foreach (['binding_id', 'actor_id', 'protocol', 'source_generation', 'intent_hash',
                 'expires_at', 'consent_role', 'consent_auth_epoch', 'consent_password_hash',
                 'consent_mfa_hash', 'consent_profile_id', 'consent_profile_version',
-                'consent_profile_hash', 'consent_registration_id'] as $field) {
+                'consent_profile_hash', 'consent_registration_id', 'source_station_id',
+                'source_authority_fingerprint'] as $field) {
                 abort_unless($op->{$field} === $row->{$field}, 404);
             }
+            $source = app(DiagnosticLogSource::class);
+            abort_unless(is_int($op->source_station_id) && $op->source_station_id > 0
+                && $op->source_station_id <= 2147483647 && is_string($op->source_authority_fingerprint)
+                && hash_equals($op->source_authority_fingerprint, $source->fingerprint($source->authority($b)))
+                && (empty($b->diagnostic_direct) || $op->source_station_id === $b->diagnostic_source_station_id), 404);
             app(DiagnosticAuthority::class)->uploadConsent($op, $actor, $b);
             $hash = hash('sha256', $bytes);
             if ($op->file_sha256 !== null) {
@@ -250,10 +267,16 @@ class ChargerDiagnosticLogController extends Controller
         if (! $op->attempted_at || ! $op->payload_ciphertext || $op->cancelled_at !== null || $op->dispatch_state === 'not_dispatched') {
             return $this->json($this->present($op, $this->privileged($r, $company)));
         }
+        abort_unless(is_int($op->source_station_id) && $op->source_station_id > 0
+            && $op->source_station_id <= 2147483647 && is_string($op->source_authority_fingerprint)
+            && hash_equals($op->source_authority_fingerprint, $source->fingerprint($authority)), 409,
+            'Original diagnostic source provenance requires review.');
         $source->requireAuthority($b, $authority);
         $station = $probe->station($b, false);
         $source->requireAuthority($b, $authority);
-        abort_unless(empty($b->diagnostic_direct) || $station === $b->diagnostic_source_station_id, 409, 'Registered source station identity changed.');
+        abort_unless($station === $op->source_station_id
+            && (empty($b->diagnostic_direct) || $station === $b->diagnostic_source_station_id), 409,
+            'Original diagnostic source station changed.');
         $graph = function (string $query, array $variables) use ($probe, $source, $b, $authority): array {
             $source->requireAuthority($b, $authority);
             $data = $probe->graph($query, $variables);
@@ -338,14 +361,11 @@ class ChargerDiagnosticLogController extends Controller
                 }
             }
         }
-        if (! empty($b->diagnostic_direct)) {
-            // Recheck the registered identity after every source message
-            // read before allowing the operation to retain a receipt.
-            $source->requireAuthority($b, $authority);
-            abort_unless($probe->station($b, false) === $station, 409,
-                'Diagnostic source identity changed during observation.');
-            $source->requireAuthority($b, $authority);
-        }
+        // Recheck the original identity after all source message reads.
+        $source->requireAuthority($b, $authority);
+        abort_unless($probe->station($b, false) === $station, 409,
+            'Diagnostic source identity changed during observation.');
+        $source->requireAuthority($b, $authority);
         DB::transaction(function () use ($r, $company, $charger, $op, $updates, $source, $authority, $b) {
             $current = $this->scope($r, $company, $charger);
             $source->requireAuthority($current, $authority);
@@ -368,6 +388,8 @@ class ChargerDiagnosticLogController extends Controller
                     && $row->protocol === $op->protocol && $row->actor_id === $op->actor_id
                     && $row->intent_hash === $op->intent_hash && $row->attempted_at === $op->attempted_at
                     && $row->expires_at === $op->expires_at && $row->payload_ciphertext === $op->payload_ciphertext
+                    && $row->source_station_id === $op->source_station_id
+                    && $row->source_authority_fingerprint === $op->source_authority_fingerprint
                     && $row->dispatch_state !== 'not_dispatched', 409, 'Diagnostic operation changed during observation.');
                 if (isset($updates['source_reply_digest']) && $row->source_reply_id !== null) {
                     abort_unless($row->source_request_id === $updates['source_request_id'] && $row->source_reply_id === $updates['source_reply_id'] && $row->source_reply_digest && hash_equals($row->source_reply_digest, $updates['source_reply_digest']), 409);

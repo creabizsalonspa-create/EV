@@ -134,6 +134,56 @@ class ChargerDiagnosticLogTest extends TestCase
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 
+    public static function diagnosticProvenanceCases(): array
+    {
+        $cases = [];
+        foreach (['1.6', '2.0.1'] as $protocol) {
+            foreach (['legacy', 'rotated_secret', 'replacement'] as $change) {
+                $cases[] = [$protocol, $change];
+            }
+        }
+
+        return $cases;
+    }
+
+    #[DataProvider('diagnosticProvenanceCases')]
+    public function test_diagnostic_receipts_require_original_source_provenance(string $protocol, string $change): void
+    {
+        [$owner, , , $url] = $this->setupLog($protocol);
+        $id = $this->actingAs($owner)->postJson($url, $this->requestBody())->assertCreated()
+            ->assertJsonPath('dispatch_state', 'transport_submitted')->json('id');
+        $query = DB::table('charger_diagnostic_logs')->where('id', $id);
+        $original = $query->first();
+        $this->assertSame(42, $original->source_station_id);
+        $this->assertMatchesRegularExpression('/^[a-f0-9]{64}$/D', $original->source_authority_fingerprint);
+        if ($change === 'legacy') {
+            $query->update(['source_station_id' => null, 'source_authority_fingerprint' => null]);
+        } elseif ($change === 'rotated_secret') {
+            config(['csms.graphql_secret' => str_repeat('r', 32)]);
+        }
+        Http::swap(new Factory);
+        Http::preventStrayRequests();
+        Http::fake(fn () => Http::response(['data' => ['ChargingStations' => [[
+            'id' => 43, 'protocol' => $protocol, 'isOnline' => true,
+        ]]]]));
+        $this->postJson($url.'/'.$id.'/observe')->assertConflict();
+        Http::assertSentCount($change === 'replacement' ? 1 : 0);
+        if ($change !== 'replacement') {
+            $this->upload($id, 'Synthetic diagnostic bytes')->assertNotFound();
+        }
+        $this->assertDatabaseHas('charger_diagnostic_logs', [
+            'id' => $id, 'accepted_at' => null, 'source_request_id' => null, 'source_reply_id' => null,
+            'file_ciphertext' => null,
+        ]);
+        $query->update(['source_station_id' => $original->source_station_id,
+            'source_authority_fingerprint' => $original->source_authority_fingerprint]);
+        config(['csms.graphql_secret' => str_repeat('s', 32)]);
+        $this->upload($id, 'Synthetic diagnostic bytes')->assertCreated();
+        $this->get($url.'/'.$id.'/download')->assertNotFound();
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('charger_commands', 0);
+    }
+
     public static function uploadConsentDriftCases(): array
     {
         $cases = [];
@@ -528,7 +578,7 @@ class ChargerDiagnosticLogTest extends TestCase
                     'id' => $id, 'accepted_at' => null, 'source_request_id' => null,
                     'source_reply_id' => null, 'source_status_at' => null,
                 ]);
-                Http::assertSentCount(4);
+                Http::assertSentCount(5);
                 Http::assertNotSent(fn ($request) => str_contains($request->url(), '/reporting/') || str_contains($request->url(), '/dev/token'));
             }
         }

@@ -47,6 +47,12 @@ class DiagnosticLogSource
             config(! empty($binding->diagnostic_direct) ? 'csms.production_diagnostic_upload_origin' : 'csms.diagnostic_upload_origin')];
     }
 
+    public function fingerprint(array $authority): string
+    {
+        return hash('sha256', json_encode(['diagnostic-source-v1', $authority[0], $authority[1],
+            hash('sha256', $authority[2]), $authority[3]], JSON_THROW_ON_ERROR));
+    }
+
     public function requireAuthority(object $binding, array $authority): void
     {
         abort_unless($this->authority($binding) === $authority, 503, 'Diagnostic source authority changed.');
