@@ -180,6 +180,43 @@ class ChargerConfigurationTest extends TestCase
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 
+    public static function configurationVariableScopes(): array
+    {
+        return [
+            ['attributeType', null], ['attributeType', 'Target'],
+            ['component.instance', null], ['component.instance', 'other'],
+            ['component.evse', null], ['component.evse', ['id' => 1]],
+            ['variable.instance', null], ['variable.instance', 'other'],
+        ];
+    }
+
+    #[DataProvider('configurationVariableScopes')]
+    public function test_noncanonical_variable_scope_never_supplies_global_configuration_value(string $selector, mixed $value): void
+    {
+        $probe = app(ConfigurationProbe::class);
+        $valid = ['component' => ['name' => 'OCPPCommCtrlr'], 'variable' => ['name' => 'HeartbeatInterval'],
+            'attributeStatus' => 'Accepted', 'attributeValue' => '30'];
+        $invalid = $valid;
+        $parts = explode('.', $selector);
+        if (count($parts) === 1) {
+            $invalid[$selector] = $value;
+        } else {
+            $invalid[$parts[0]][$parts[1]] = $value;
+        }
+        $invalid['attributeValue'] = '45';
+        $snapshot = $probe->snapshot('2.0.1', ['getVariableResult' => [$invalid]]);
+        $this->assertSame('missing', $snapshot[0]['status']);
+        $this->assertNull($snapshot[0]['value']);
+
+        foreach ([$valid, $valid + ['attributeType' => 'Actual']] as $canonical) {
+            $snapshot = $probe->snapshot('2.0.1', ['getVariableResult' => [$invalid, $canonical]]);
+            $this->assertSame('observed', $snapshot[0]['status']);
+            $this->assertSame('30', $snapshot[0]['value']);
+        }
+        $this->assertDatabaseCount('charger_configuration_reads', 0);
+        $this->assertDatabaseCount('charger_commands', 0);
+    }
+
     public static function invalidMessageProjections(): array
     {
         $cases = [];
