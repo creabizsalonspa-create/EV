@@ -1514,11 +1514,14 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
                         );
                     });
                 } else if (value == 'tariffs') {
+                  final source = api!, owner = account!;
+                  if (!['vendor', 'admin'].contains(owner.role)) return;
                   Navigator.of(context).push(
                     MaterialPageRoute<void>(
                       builder: (_) => TariffWorkspaceView(
-                        api: api!,
+                        api: source,
                         onExpired: expiredSession,
+                        admin: owner.role == 'admin',
                       ),
                     ),
                   );
@@ -1770,7 +1773,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
                   enabled: !busy,
                   child: Text(inventoryText(context, 'companies')),
                 ),
-                if (account!.role == 'vendor')
+                if (['vendor', 'admin'].contains(account!.role))
                   PopupMenuItem(
                     value: 'tariffs',
                     enabled: !busy,

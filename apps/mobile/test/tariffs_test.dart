@@ -80,7 +80,71 @@ Widget app(PricingApi api, VoidCallback expired) => MaterialApp(
     },
   ),
 );
+Map<String, dynamic> scheduledFixture() => {
+  'evidence': 'SIMULATED', 'physical_availability_verified': false,
+  'pricing_context': {'currency': 'AED', 'minor_units': 2},
+  'server_time': '2026-11-29T02:00:00Z',
+  'active_tariff': {'id': 1, 'station_id': 8, 'currency': 'AED', 'minor_units': 2,
+    'rate_minor_per_kwh': 125, 'tax_bps': 500, 'commission_bps': 1250,
+    'effective_from': '2026-11-29 01:00:00'},
+  'pending_tariff': null, 'active_tariff_context_matches': true,
+  'pending_tariff_context_matches': false,
+};
+class ScheduleApi extends FixtureApi {
+  final posts = <Map<String, dynamic>>[];
+  final payload = scheduledFixture();
+  bool lose = false;
+  @override
+  Future<dynamic> request(String path, {String method = 'GET', Map<String, dynamic>? body,
+      Map<String, String> query = const {}}) async {
+    expect(path, 'stations/8/tariffs/schedule');
+    if (method == 'GET') return payload;
+    final intent = body!;
+    posts.add({...intent});
+    final receipt = {'id': posts.length + 1, 'station_id': 8,
+      'currency': intent['expected_currency'], 'minor_units': intent['expected_minor_units'],
+      'rate_minor_per_kwh': intent['rate_minor_per_kwh'], 'tax_bps': intent['tax_bps'],
+      'commission_bps': intent['commission_bps'],
+      'effective_from': (intent['effective_at'] as String).replaceFirst('T', ' ').replaceFirst('Z', '')};
+    payload['pending_tariff'] = receipt; payload['pending_tariff_context_matches'] = true;
+    if (lose) throw const ApiException(0, 'lost acknowledgement');
+    return receipt;
+  }
+}
 void main() {
+  test('scheduled authority rejects contradictory denomination and activation', () {
+    final data = scheduledFixture();
+    expect(ScheduledTariffReview.parse(data, 8, 'AED', 2).active!['id'], 1);
+    expect(() => ScheduledTariffReview.parse(data, 9, 'AED', 2), throwsFormatException);
+    expect(() => ScheduledTariffReview.parse({...data, 'active_tariff_context_matches': false}, 8, 'AED', 2), throwsFormatException);
+    expect(() => ScheduledTariffReview.parse({...data, 'pending_tariff': data['active_tariff'],
+      'pending_tariff_context_matches': true}, 8, 'AED', 2), throwsFormatException);
+    expect(ScheduledTariffReview.utcSecond('2026-02-30T01:00:00Z'), isNull);
+  });
+  testWidgets('native schedule creation and correction are bound to reviewed versions', (tester) async {
+    final api = ScheduleApi();
+    addTearDown(api.close);
+    await tester.pumpWidget(MaterialApp(home: ScheduledTariffView(api: api, onExpired: () {},
+      stationId: 8, currency: 'AED', precision: 2)));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, '2026-11-29T03:00:00Z');
+    final submit = find.byKey(const Key('submit-scheduled-tariff'));
+    await tester.ensureVisible(submit); await tester.tap(submit); await tester.pumpAndSettle();
+    expect(api.posts.single['expected_active_tariff_id'], 1);
+    expect(api.posts.single['expected_pending_tariff_id'], isNull);
+    expect(api.posts.single['idempotency_key'], matches(RegExp(r'^[a-f0-9-]{36}$')));
+    expect(tester.widget<TextField>(find.byType(TextField).first).readOnly, true);
+    await tester.enterText(find.byType(TextField).at(1), '2.50');
+    api.lose = true;
+    await tester.ensureVisible(submit); await tester.tap(submit); await tester.pumpAndSettle();
+    expect(api.posts.last['expected_pending_tariff_id'], 2);
+    expect(api.posts.last['effective_at'], '2026-11-29T03:00:00Z');
+    expect(api.posts.last['rate_minor_per_kwh'], 250);
+    expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+    await api.forgetSession(); await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
+    expect(api.posts, hasLength(2));
+  });
   testWidgets('session revocation clears tariff editor and rejects retained publish callback', (tester) async {
     final api = PricingApi();
     addTearDown(api.close);
