@@ -42,7 +42,7 @@ class IncomingEnrollment
             DB::table('ocpi_credential_operations')->where('provider_id', $p->id)->where('action', 'prepare_incoming')->where('state', 'awaiting_peer')->update(['state' => 'superseded', 'completed_at' => now(), 'updated_at' => now()]);
             $generation = (int) ($link->generation ?? 0) + 1;
             abort_unless($generation <= 2147483647, 409, 'Credential generation exhausted.');
-            $expires = now()->addMinutes(30)->startOfSecond();
+            $expires = CarbonImmutable::now('UTC')->addMinutes(30)->startOfSecond();
             $capsule = json_encode(['configuration_hash' => $configuration, 'expires_at' => $expires->toISOString(), 'review_authority' => $reviewAuthority], JSON_THROW_ON_ERROR);
             $id = DB::table('ocpi_credential_operations')->insertGetId(['provider_id' => $p->id, 'actor_id' => $actor, 'generation' => $generation, 'action' => 'prepare_incoming', 'idempotency_key' => $v['idempotency_key'], 'payload_hash' => $payloadHash, 'reason' => Crypt::encryptString($v['reason']), 'source_payload_ciphertext' => Crypt::encryptString($capsule), 'source_payload_hash' => hash('sha256', $capsule), 'state' => 'awaiting_peer', 'created_at' => now(), 'updated_at' => now()]);
             DB::table('ocpi_credential_links')->updateOrInsert(['provider_id' => $p->id], ['owner_id' => $p->owner_id, 'generation' => $generation, 'state' => 'awaiting_registration', 'configuration_hash' => $configuration, 'bootstrap_hash' => hash('sha256', $encoded), 'bootstrap_expires_at' => $expires, 'local_token_digest' => hash('sha256', $raw), 'local_token_ciphertext' => null, 'remote_token_ciphertext' => null, 'exchanged_at' => null, 'created_at' => $link->created_at ?? now(), 'updated_at' => now()]);
@@ -57,7 +57,7 @@ class IncomingEnrollment
     {
         $exchange = app(CredentialExchange::class);
         $peer = $exchange->validatePeer($p, $body);
-        abort_unless($link->state === 'awaiting_registration' && $link->bootstrap_expires_at && CarbonImmutable::parse($link->bootstrap_expires_at)->isFuture(), 401);
+        abort_unless($link->state === 'awaiting_registration' && self::bootstrapCurrent($link), 401);
         // Read-only discovery with the peer's newly offered token B. It cannot
         // modify the peer and is fenced again before local activation.
         $prepared = $this->preparedOperation($p, $link);
@@ -65,8 +65,7 @@ class IncomingEnrollment
         $guard = function () use ($p, $link, $prepared, $reviewAuthority) {
             $current = OcpiProvider::findOrFail($p->id);
             $latest = $this->preparedOperation($current, $link);
-            abort_unless($latest->id === $prepared->id
-                && hash_equals($prepared->source_payload_hash, $latest->source_payload_hash)
+            abort_unless($this->samePrepared($prepared, $latest)
                 && $this->reviewAuthority($current, $link, $latest) === $reviewAuthority, 409,
                 'Enrollment review authority changed.');
         };
@@ -80,10 +79,9 @@ class IncomingEnrollment
             $active = DB::table('ocpi_credential_links')->where('id', $link->id)->lockForUpdate()->firstOrFail();
             abort_unless($active->owner_id === $owner->id && hash_equals($link->configuration_hash, $active->configuration_hash)
                 && $active->state === 'awaiting_registration' && $exchange->sameLink($link, $active)
-                && $active->bootstrap_expires_at && CarbonImmutable::parse($active->bootstrap_expires_at)->isFuture(), 401);
+                && self::bootstrapCurrent($active), 401);
             $latest = $this->preparedOperation($current, $active, true);
-            abort_unless($latest->id === $prepared->id
-                && hash_equals($prepared->source_payload_hash, $latest->source_payload_hash)
+            abort_unless($this->samePrepared($prepared, $latest)
                 && $this->reviewAuthority($current, $active, $latest) === $reviewAuthority, 409,
                 'Enrollment review authority changed.');
             $token = bin2hex(random_bytes(32));
@@ -97,6 +95,14 @@ class IncomingEnrollment
         }, 3);
     }
 
+    /** An opaque bootstrap never becomes valid through permissive date parsing. */
+    public static function bootstrapCurrent(object $link): bool
+    {
+        $expires = StoredSourceTimestamp::parse($link->bootstrap_expires_at ?? null);
+
+        return $expires !== null && $expires > CarbonImmutable::now('UTC');
+    }
+
     public function assertPreparedReview(OcpiProvider $provider, object $link): void
     {
         $this->reviewAuthority($provider, $link, $this->preparedOperation($provider, $link));
@@ -108,7 +114,26 @@ class IncomingEnrollment
             ->where('generation', $link->generation)->where('action', 'prepare_incoming')
             ->where('state', 'awaiting_peer');
 
-        return ($lock ? $query->lockForUpdate() : $query)->firstOrFail();
+        $rows = ($lock ? $query->lockForUpdate() : $query)->limit(2)->get();
+        abort_unless($rows->count() === 1, 409, 'Enrollment approval requires reconciliation.');
+        $prepared = $rows->first();
+        abort_unless($prepared->actor_id !== null && $prepared->attempted_at === null
+            && $prepared->completed_at === null, 409, 'Enrollment approval requires reconciliation.');
+
+        return $prepared;
+    }
+
+    private function samePrepared(object $original, object $current): bool
+    {
+        foreach (['id', 'provider_id', 'actor_id', 'generation', 'action', 'state',
+            'idempotency_key', 'payload_hash', 'reason', 'source_payload_ciphertext',
+            'source_payload_hash', 'created_at', 'attempted_at', 'completed_at'] as $field) {
+            if ($original->$field !== $current->$field) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /** Verify the original durable approval, including the exact review
@@ -118,10 +143,13 @@ class IncomingEnrollment
         $proof = Crypt::decryptString($prepared->source_payload_ciphertext);
         abort_unless(hash_equals($prepared->source_payload_hash, hash('sha256', $proof)), 409);
         $evidence = json_decode($proof, true, flags: JSON_THROW_ON_ERROR);
+        $created = StoredSourceTimestamp::parse($prepared->created_at);
+        $expires = StoredSourceTimestamp::parse($link->bootstrap_expires_at);
+        $now = CarbonImmutable::now('UTC');
         abort_unless(is_array($evidence) && ($evidence['configuration_hash'] ?? null) === $link->configuration_hash
-            && isset($evidence['expires_at']) && is_string($evidence['expires_at'])
-            && CarbonImmutable::parse($evidence['expires_at'])->isFuture()
-            && CarbonImmutable::parse($evidence['expires_at'])->equalTo(CarbonImmutable::parse($link->bootstrap_expires_at)), 409);
+            && is_string($evidence['expires_at'] ?? null)
+            && $created !== null && $expires !== null && $created <= $now && $now < $expires
+            && StoredSourceTimestamp::matches($link->bootstrap_expires_at, $evidence['expires_at']), 409);
         $expected = $evidence['review_authority'] ?? null;
         abort_unless($expected === null || (is_string($expected) && preg_match('/^[a-f0-9]{64}$/D', $expected)), 409);
         ContractAuthorizationGate::assertCredentialAuthority($provider, 'prepare_incoming', $expected);

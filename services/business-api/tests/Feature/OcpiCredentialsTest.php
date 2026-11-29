@@ -603,6 +603,54 @@ class OcpiCredentialsTest extends TestCase
         $this->assertSame([], $this->writes);
     }
 
+    #[TestWith(['idempotency_key', 'changed-preparation-key'])]
+    #[TestWith(['attempted_at', '2026-01-01 00:00:00'])]
+    public function test_changed_incoming_preparation_cannot_activate_after_discovery(string $field, string $value): void
+    {
+        [$provider, $admin, , $url] = $this->incomingFixture();
+        $this->actingAs($admin)->postJson($url, $this->intent('prepare_incoming'))->assertOk();
+        $operation = DB::table('ocpi_credential_operations')->where('provider_id', $provider->id);
+        $revision = $provider->fresh()->authorization_revision;
+        $this->source(duringDiscovery: fn () => $operation->update([$field => $value]));
+        $this->postJson('/api/roaming-protocol/2.2.1/credentials', $this->peer('STALE-INCOMING-PEER'),
+            $this->protocol('INCOMING-A-SYNTHETIC'))->assertStatus(400);
+        Http::assertSentCount(2);
+        $this->assertSame([], $this->writes);
+        $this->assertDatabaseCount('ocpi_credential_operations', 1);
+        $this->assertSame('awaiting_peer', $operation->value('state'));
+        $this->assertDatabaseHas('ocpi_credential_links', [
+            'provider_id' => $provider->id, 'state' => 'awaiting_registration',
+            'generation' => 1, 'remote_token_ciphertext' => null,
+        ]);
+        $this->assertSame($revision, $provider->fresh()->authorization_revision);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('charger_commands', 0);
+    }
+
+    public function test_invalid_incoming_bootstrap_clock_is_not_a_discovery_or_enrollment_grant(): void
+    {
+        if (DB::getDriverName() !== 'sqlite') {
+            $this->markTestSkipped('PostgreSQL rejects invalid stored timestamp syntax.');
+        }
+        [$provider, $admin, , $url] = $this->incomingFixture();
+        $this->actingAs($admin)->postJson($url, $this->intent('prepare_incoming'))->assertOk();
+        $link = DB::table('ocpi_credential_links')->where('provider_id', $provider->id);
+        $original = $link->value('bootstrap_expires_at');
+        $revision = $provider->fresh()->authorization_revision;
+        foreach (['tomorrow', '2026-02-30 12:00:00', '0000-01-01 00:00:00'] as $clock) {
+            $link->update(['bootstrap_expires_at' => $clock]);
+            $this->getJson('/api/roaming-protocol/versions', $this->protocol('INCOMING-A-SYNTHETIC'))->assertUnauthorized();
+            $this->postJson('/api/roaming-protocol/2.2.1/credentials', $this->peer('INVALID-CLOCK-PEER'),
+                $this->protocol('INCOMING-A-SYNTHETIC'))->assertUnauthorized();
+            $this->withHeader('Authorization', '')->getJson($url)->assertOk()->assertJsonPath('state', 'enrollment_expired');
+        }
+        $link->update(['bootstrap_expires_at' => $original]);
+        $this->getJson('/api/roaming-protocol/versions', $this->protocol('INCOMING-A-SYNTHETIC'))->assertOk();
+        $this->assertSame($revision, $provider->fresh()->authorization_revision);
+        $this->assertDatabaseCount('ocpi_credential_operations', 1);
+        Http::assertNothingSent();
+    }
+
     public function test_owner_revocation_between_peer_proof_reads_stops_the_remaining_request(): void
     {
         [$provider, $admin, $owner, $url] = $this->fixture();
