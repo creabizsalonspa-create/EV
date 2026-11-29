@@ -106,6 +106,21 @@ class DelayedSubscriptionApi extends SubscriptionApi {
 }
 
 void main() {
+  test('paid-cycle actions require a valid authoritative billing deadline', () {
+    final now = DateTime.utc(2026, 11, 29, 8);
+    List<String> actions(dynamic value) => subscriptionActions({
+      'status': 'active', 'cancel_at_period_end': false, 'period_end': value,
+    }, now: now);
+    expect(actions('2026-11-29 08:00:01'), contains('change_plan'));
+    expect(actions('2026-11-29T12:00:01+04:00'), contains('change_plan'));
+    for (final raw in [null, '2026-11-29T08:00:00Z',
+      '2026-11-29T08:00:01', '2026-12-32T08:00:00Z',
+      '2026-12-01T24:00:00Z', '2026-12-01T08:00:00+14:01',
+      '2026-12-01']) {
+      expect(actions(raw), ['cancel_now']);
+    }
+  });
+
   testWidgets('replacement subscription catalog invalidates retained enrollment action',
       (t) async {
     final old = SubscriptionApi(), next = SubscriptionApi();

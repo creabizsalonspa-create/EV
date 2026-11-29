@@ -149,7 +149,27 @@ Map<String, dynamic> subscriptionSummary(dynamic value, int owner, {int? id}) {
 
 List<String> subscriptionActions(Map<String, dynamic> sub, {DateTime? now}) {
   if (sub['status'] == 'cancelled') return const [];
-  final end = DateTime.tryParse('${sub['period_end']}');
+  final raw = sub['period_end'];
+  // Billing periods are server UTC SQL timestamps or explicit-offset ISO.
+  // A malformed or timezone-less ISO value cannot enable paid-cycle actions.
+  final match = raw is String ? RegExp(
+    r'^(\d{4})-(\d{2})-(\d{2})([T ])(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,6})?(Z|[+-]\d{2}:\d{2})?$',
+  ).firstMatch(raw) : null;
+  DateTime? end;
+  if (raw is String && match != null && match.end == raw.length) {
+    final parts = [for (final n in [1, 2, 3, 5, 6, 7]) int.parse(match.group(n)!)];
+    final calendar = DateTime.utc(parts[0], parts[1], parts[2], parts[3], parts[4], parts[5]);
+    final offset = match.group(8);
+    final h = offset == null || offset == 'Z' ? 0 : int.parse(offset.substring(1, 3));
+    final m = offset == null || offset == 'Z' ? 0 : int.parse(offset.substring(4));
+    if (parts[0] > 0 && calendar.year == parts[0] && calendar.month == parts[1] &&
+        calendar.day == parts[2] && calendar.hour == parts[3] &&
+        calendar.minute == parts[4] && calendar.second == parts[5] &&
+        h <= 14 && m <= 59 && (h != 14 || m == 0) &&
+        ((match.group(4) == ' ') == (offset == null))) {
+      end = DateTime.tryParse(offset == null ? raw.replaceFirst(' ', 'T') + 'Z' : raw);
+    }
+  }
   final current =
       sub['status'] == 'active' &&
       end != null &&
@@ -851,7 +871,7 @@ class _SubscriptionDetailState extends State<SubscriptionDetailView>
           ),
           if (summary!['entitlements_active'] == true)
             Text('${summary!['entitlements']}'),
-          Text('${t('end')}: ${summary!['subscription']['period_end'] ?? '—'}'),
+          Text('${t('end')}: ${serverEventTime(c, summary!['subscription']['period_end'])}'),
           if (summary!['subscription']['next_plan_id'] != null)
             Text(
               '${t('scheduled')}: ${summary!['subscription']['next_plan_id']}',
@@ -937,7 +957,7 @@ class _SubscriptionDetailState extends State<SubscriptionDetailView>
                       ),
                       child: Text(hostedText(c, 'title')),
                     ),
-                    Text('${raw['period_start']} — ${raw['period_end']}'),
+                    Text('${serverEventTime(c, raw['period_start'])} — ${serverEventTime(c, raw['period_end'])}'),
                     OutlinedButton(
                       onPressed: () => push(view, () => 
                         FinancialDocumentsView(
