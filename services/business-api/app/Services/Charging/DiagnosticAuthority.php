@@ -63,6 +63,18 @@ final class DiagnosticAuthority
         $charger = VendorCharger::findOrFail($binding->vendor_charger_id);
         $company = VendorCompany::findOrFail($charger->company_id);
         abort_unless(app(ChargerSourceRegistration::class)->verified($company, $charger), 409, 'Current diagnostic source configuration requires review.');
+        // Registered diagnostics may not inherit a newly provisioned
+        // source epoch until the exact original registration is reconciled.
+        $authority = app(DirectSourceAuthority::class)->requireCurrent();
+        $registration = DB::table('charger_source_registrations')
+            ->where('id', $binding->diagnostic_registration_id)->first();
+        abort_unless($registration && $registration->state === 'registered'
+            && $registration->binding_id === $binding->id
+            && $registration->charger_id === $charger->id
+            && $registration->profile_id === $binding->diagnostic_profile_id
+            && $registration->source_station_id === $binding->diagnostic_source_station_id, 409,
+            'Original diagnostic registration requires review.');
+        app(DirectSourceRegistrationEpoch::class)->requireCurrent($registration, $authority);
     }
 
     public function dispatchable(object $binding): void

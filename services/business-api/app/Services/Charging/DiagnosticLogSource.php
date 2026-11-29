@@ -42,15 +42,27 @@ class DiagnosticLogSource
     {
         $this->enabled($binding);
 
-        return [rtrim((string) config('csms.operations_base_url'), '/'),
+        $authority = [rtrim((string) config('csms.operations_base_url'), '/'),
             config('csms.graphql_url'), (string) config('csms.graphql_secret'),
             config(! empty($binding->diagnostic_direct) ? 'csms.production_diagnostic_upload_origin' : 'csms.diagnostic_upload_origin')];
+        if (! empty($binding->diagnostic_direct)) {
+            // Snapshot the epoch as well as the endpoint and secret. Even
+            // rotating back to identical credentials must not adopt old work.
+            $authority[] = (int) config('csms.registered_source_authority_epoch');
+        }
+
+        return $authority;
     }
 
     public function fingerprint(array $authority): string
     {
-        return hash('sha256', json_encode(['diagnostic-source-v1', $authority[0], $authority[1],
-            hash('sha256', $authority[2]), $authority[3]], JSON_THROW_ON_ERROR));
+        $material = ['diagnostic-source-v1', $authority[0], $authority[1],
+            hash('sha256', $authority[2]), $authority[3]];
+        if (array_key_exists(4, $authority)) {
+            $material[] = $authority[4];
+        }
+
+        return hash('sha256', json_encode($material, JSON_THROW_ON_ERROR));
     }
 
     public function requireAuthority(object $binding, array $authority): void

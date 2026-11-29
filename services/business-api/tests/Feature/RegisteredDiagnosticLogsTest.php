@@ -9,6 +9,8 @@ use App\Models\VendorOps\VendorCharger;
 use App\Models\VendorOps\VendorCompany;
 use App\Models\VendorOps\VendorSite;
 use App\Services\Charging\ChargerSourceRegistration;
+use App\Services\Charging\DirectSourceAuthority;
+use App\Services\Charging\DirectSourceRegistrationEpoch;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request as HttpRequest;
@@ -155,13 +157,17 @@ class RegisteredDiagnosticLogsTest extends TestCase
         $service = app(ChargerSourceRegistration::class);
         $registration = $service->prepare($request, $company, $charger, ['identity' => 'CB-DIAGNOSTIC-001', 'idempotency_key' => 'register-diagnostic']);
         $service->register($request, $company, $charger, $registration['registration_id']);
+        config(['csms.registered_source_authority_epoch' => 1]);
+        app(DirectSourceAuthority::class)->provision('diagnostics-test-epoch-1');
+        $receipt = DB::table('charger_source_registrations')->find($registration['registration_id']);
+        app(DirectSourceRegistrationEpoch::class)->reconcile($receipt->id, $receipt->source_receipt_hash, 'diagnostics-test-registration-1');
         $profile = AdmissionProfile::where('charger_id', $charger->id)->firstOrFail();
         $profile->update(['enabled' => true, 'credential_version' => 1, 'credential_digest' => hash('sha256', 'private-synthetic-credential'), 'expires_at' => now()->addDay()]);
         $this->ready = true;
         $path = '/api/vendor-ops/companies/'.$company->id.'/chargers/'.$charger->id.'/diagnostic-logs';
         $this->actingAs($owner);
 
-        return compact('owner', 'company', 'charger', 'profile', 'path');
+        return compact('owner', 'company', 'charger', 'profile', 'path', 'receipt');
     }
 
     private function create(array $f): int
@@ -199,6 +205,36 @@ class RegisteredDiagnosticLogsTest extends TestCase
         $this->assertDatabaseCount('charging_sessions', 0);
         $this->assertDatabaseCount('finance_journals', 0);
         $this->assertCount(1, Http::recorded(fn ($r) => str_contains($r->url(), '/reporting/')));
+    }
+
+    #[DataProvider('protocols')]
+    public function test_direct_diagnostics_require_explicit_current_epoch_without_adopting_old_uploads(string $protocol): void
+    {
+        $f = $this->fixture($protocol);
+        $id = $this->create($f);
+        $count = Http::recorded()->count();
+        config(['csms.registered_source_authority_epoch' => 2]);
+        $this->getJson($f['path'])->assertOk()->assertJsonPath('can_request', false);
+        $this->postJson($f['path'].'/'.$id.'/observe')->assertConflict();
+        app(DirectSourceAuthority::class)->provision('diagnostics-test-epoch-2');
+        $this->getJson($f['path'])->assertOk()->assertJsonPath('can_request', false);
+        $this->postJson($f['path'], ['request_key' => (string) Str::uuid(),
+            'reason' => 'Reject unreconciled diagnostic authority'])->assertConflict();
+        app(DirectSourceRegistrationEpoch::class)->reconcile($f['receipt']->id,
+            $f['receipt']->source_receipt_hash, 'diagnostics-test-registration-2');
+        $this->getJson($f['path'])->assertOk()->assertJsonPath('can_request', true);
+        $this->postJson($f['path'].'/'.$id.'/observe')->assertConflict();
+        $this->upload($id, 'expired source authority bytes')->assertNotFound();
+        $this->assertDatabaseHas('charger_diagnostic_logs', ['id' => $id, 'file_ciphertext' => null, 'accepted_at' => null]);
+        $this->deleteJson($f['path'].'/'.$id)->assertOk();
+        $this->assertSame($count, Http::recorded()->count());
+        $new = $this->create($f);
+        $this->assertNotSame($id, $new);
+        $this->upload($new, 'new authorized diagnostic bytes')->assertCreated();
+        $this->postJson($f['path'].'/'.$new.'/observe')->assertOk()->assertJsonPath('can_download', true);
+        $this->assertSame(2, $this->reportingAttempts);
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_journals', 0);
     }
 
     public static function revocations(): array
