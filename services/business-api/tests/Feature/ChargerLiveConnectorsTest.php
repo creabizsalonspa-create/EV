@@ -196,6 +196,26 @@ class ChargerLiveConnectorsTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_direct_connector_review_routes_reject_overflowing_identifiers_without_source_reads(): void
+    {
+        $f = $this->registeredFixture('2.0.1');
+        $this->actingAs($f['owner']);
+        $company = $f['company']->id;
+        $charger = $f['charger']->id;
+        foreach ([str_repeat('9', 19), '-1', 'not-an-id'] as $invalid) {
+            foreach ([
+                '/api/vendor-ops/companies/'.$invalid.'/chargers/'.$charger.'/direct-connector-reviews',
+                '/api/vendor-ops/companies/'.$company.'/chargers/'.$invalid.'/direct-connector-reviews',
+            ] as $path) {
+                $this->getJson($path)->assertNotFound();
+                $this->postJson($path, [])->assertNotFound();
+            }
+        }
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('direct_connector_review_receipts', 0);
+        $this->assertDatabaseCount('charger_commands', 0);
+    }
+
     public static function directReviewProtocols(): array
     {
         return [['1.6'], ['2.0.1']];
