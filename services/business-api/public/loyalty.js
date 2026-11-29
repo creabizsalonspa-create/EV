@@ -27,6 +27,39 @@ function verifyPartnerRewardPage(result, page, kind) {
     return result;
 }
 
+function verifyLoyaltyReviewPage(result, page, scope, owner, role) {
+    const positive = value => Number.isSafeInteger(value) && value > 0;
+    const states = ["pending", "fulfilled", "rejected"];
+    if (!positive(page) || page > 100000 || !Array.isArray(result?.data) ||
+        result.current_page !== page || result.per_page !== 25 ||
+        !Number.isSafeInteger(result.total) || result.total < 0 ||
+        result.last_page !== Math.max(1, Math.ceil(result.total / 25)) ||
+        result.data.length !== Math.min(25, Math.max(0, result.total - (page - 1) * 25)) ||
+        !result.scope || Object.keys(scope).some(key => result.scope[key] !== scope[key]))
+        throw Error("Unreadable reward review scope");
+    let previous = Infinity;
+    for (const row of result.data) {
+        if (!row || !positive(row.id) || row.id >= previous ||
+            !positive(row.user_id) || !positive(row.reward_id) ||
+            !Number.isSafeInteger(row.points_cost) || row.points_cost < 0 || row.points_cost > 10000000 ||
+            !states.includes(row.status) || (role !== "admin" && row.user_id !== owner) ||
+            Object.keys(scope).some(key => scope[key] !== null && row[key] !== scope[key]) ||
+            Object.hasOwn(row, "request_key") || Object.hasOwn(row, "fingerprint"))
+            throw Error("Unreadable reward review records");
+        previous = row.id;
+    }
+    return result;
+}
+function verifyLoyaltyDecision(receipt, previous, action) {
+    const row = receipt?.redemption;
+    if (!row || !["fulfill", "reject"].includes(action) || previous.status !== "pending" ||
+        row.status !== (action === "fulfill" ? "fulfilled" : "rejected") ||
+        ["id", "user_id", "reward_id", "points_cost"].some(key => row[key] !== previous[key]) ||
+        Object.hasOwn(row, "request_key") || Object.hasOwn(row, "fingerprint"))
+        throw Error("Reward decision receipt unverified");
+    return row;
+}
+
 window.mountLoyalty = ({ container, api, ui, actor }) => {
     const owner = actor()?.id,
         role = actor()?.role,
@@ -35,6 +68,8 @@ window.mountLoyalty = ({ container, api, ui, actor }) => {
         generation = 0,
         section = "account",
         page = 1;
+    const emptyScope = () => ({ status: null, user_id: null, reward_id: null });
+    let reviewScope = emptyScope();
     const alive = () => container.isConnected &&
         actor()?.id === owner && actor()?.role === role;
     const observer = new MutationObserver(() => {
@@ -819,6 +854,59 @@ window.mountLoyalty = ({ container, api, ui, actor }) => {
         }
         parent.append(history);
     }
+    function rewardReviewFilters(parent) {
+        const f = node("form"), results = node("div");
+        f.dataset.loyaltyReviewFilters = "true";
+        const label = node("label"), select = node("select");
+        select.name = "status";
+        for (const [value, en, ar] of [
+            ["", "All reward statuses", "جميع حالات المكافآت"],
+            ["pending", "Pending", "قيد الانتظار"],
+            ["fulfilled", "Fulfilled", "تم التسليم"],
+            ["rejected", "Rejected", "مرفوض"],
+        ]) {
+            const option = t("option", en, ar);
+            option.value = value;
+            select.append(option);
+        }
+        select.value = reviewScope.status ?? "";
+        label.append(t("span", "Reward status filter", "مرشح حالة المكافأة"), select);
+        f.append(label);
+        field(f, "user_id", "Member ID filter", "مرشح معرف العضو", reviewScope.user_id ?? "", "text", false).maxLength = 16;
+        field(f, "reward_id", "Reward ID filter", "مرشح معرف المكافأة", reviewScope.reward_id ?? "", "text", false).maxLength = 16;
+        const apply = t("button", "Apply reward filters", "تطبيق مرشحات المكافآت");
+        apply.type = "submit";
+        f.append(apply);
+        button(f, "Clear reward filters", "مسح مرشحات المكافآت", () => {
+            reviewScope = emptyScope();
+            return load("redemptions", 1);
+        });
+        f.oninput = () => {
+            if (alive() && !busy) results.replaceChildren();
+        };
+        f.onchange = f.oninput;
+        f.onsubmit = event => {
+            event.preventDefault();
+            if (!alive() || !f.isConnected || busy) return;
+            const raw = Object.fromEntries(new FormData(f)), scope = emptyScope();
+            scope.status = raw.status || null;
+            if (scope.status !== null && !["pending", "fulfilled", "rejected"].includes(scope.status)) return;
+            for (const key of ["user_id", "reward_id"]) {
+                const value = (raw[key] || "").trim();
+                if (!value) continue;
+                if (!/^[1-9][0-9]{0,15}$/.test(value) || !Number.isSafeInteger(Number(value))) {
+                    results.replaceChildren();
+                    status.replaceChildren(t("span", "Invalid reward filter identity", "معرف مرشح المكافأة غير صالح"));
+                    return;
+                }
+                scope[key] = Number(value);
+            }
+            reviewScope = scope;
+            run(() => load("redemptions", 1));
+        };
+        parent.append(f, results);
+        return results;
+    }
     function redemptions(parent, rows) {
         if (!rows.data.length)
             parent.append(
@@ -899,12 +987,29 @@ window.mountLoyalty = ({ container, api, ui, actor }) => {
                         reason.maxLength = 255;
                     },
                     async (data) => {
-                        await request(
-                            "redemptions/" + row.id + "/" + data.action,
-                            "POST",
-                            { reason: data.reason },
-                        );
-                        if (alive()) await load("redemptions", page);
+                        if (!["fulfill", "reject"].includes(data.action) ||
+                            typeof data.reason !== "string" || data.reason.trim().length < 5 ||
+                            data.reason.length > 255) throw Error("Invalid reward decision");
+                        const epoch = generation;
+                        try {
+                            const receipt = await request(
+                                "redemptions/" + row.id + "/" + data.action,
+                                "POST",
+                                { reason: data.reason },
+                            );
+                            if (!alive() || epoch !== generation) return;
+                            verifyLoyaltyDecision(receipt, row, data.action);
+                        } catch {
+                            if (!alive() || epoch !== generation) return;
+                            content.replaceChildren();
+                            status.replaceChildren(t("span",
+                                "Reward decision outcome unverified. Refresh before another action.",
+                                "نتيجة قرار المكافأة غير مؤكدة؛ حدّث السجل قبل إجراء آخر."));
+                            button(content, "Retry loyalty records", "إعادة تحميل سجلات الولاء",
+                                () => load("redemptions", page));
+                            return;
+                        }
+                        if (alive() && epoch === generation) await load("redemptions", page);
                     },
                 );
             }
@@ -922,9 +1027,11 @@ window.mountLoyalty = ({ container, api, ui, actor }) => {
             t("span", "Loading loyalty records…", "جار تحميل سجلات الولاء…"),
         );
         try {
-            const result = await request(
-                kind === "account" ? "account" : kind + "?page=" + requestedPage,
-            );
+            const scope = kind === "redemptions" ? { ...reviewScope } : null;
+            const query = ["page=" + requestedPage];
+            if (scope) for (const [key, value] of Object.entries(scope))
+                if (value !== null) query.push(key + "=" + encodeURIComponent(String(value)));
+            const result = await request(kind === "account" ? "account" : kind + "?" + query.join("&"));
             if (!alive() || epoch !== generation) return;
             if (!["account", "ledger", "policies", "rewards", "redemptions"].includes(kind) ||
                 !result) throw Error("Unreadable loyalty response");
@@ -939,6 +1046,8 @@ window.mountLoyalty = ({ container, api, ui, actor }) => {
                         "pending_reconciliation_points", "qualified_lifetime_points"]
                         .every(key => Number.isSafeInteger(result[key])))
                     throw Error("Unreadable account points");
+            } else if (kind === "redemptions") {
+                verifyLoyaltyReviewPage(result, requestedPage, scope, owner, role);
             } else if (!Array.isArray(result.data) ||
                 !Number.isSafeInteger(result.current_page) ||
                 !Number.isSafeInteger(result.last_page) ||
@@ -961,10 +1070,10 @@ window.mountLoyalty = ({ container, api, ui, actor }) => {
                 load(kind, requestedPage),
             );
             content.append(nav);
-            ({ account, ledger, policies, rewards, redemptions })[kind](
-                content, result,
-            );
-            if (kind !== "account") pager(content, result, kind);
+            const target = kind === "redemptions" && role === "admin"
+                ? rewardReviewFilters(content) : content;
+            ({ account, ledger, policies, rewards, redemptions })[kind](target, result);
+            if (kind !== "account") pager(target, result, kind);
             status.textContent = "";
         } catch {
             if (!alive() || epoch !== generation) return;
