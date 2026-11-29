@@ -83,3 +83,13 @@ test('independent decision posts review-only intent and refreshes authoritative 
     assert.equal(ui.find('button','Approve for review only').length,0);
     assert.match(ui.root.textContent,/approved_for_review/);
 });
+
+test('detached controls from a replaced review page are inert',async()=>{
+    const ui=fixture();let calls=0;
+    ui.setActor({role:'admin',id:1},async()=>{calls++;return page();});
+    await ui.find('button','Load review records')[0].onclick();
+    const old=ui.find('button','Approve for review only')[0].onclick;
+    await ui.find('button','Load review records')[0].onclick();
+    await old();
+    assert.equal(calls,2);
+});
