@@ -44,7 +44,7 @@ class OcpiScheduledSyncTest extends TestCase
         config(['partner_catalog.max_age_seconds' => 86400]);
         [$owner, $provider, $url] = $this->fixture();
         $this->actingAs($owner)->getJson($url)->assertOk()->assertJsonPath('catalog_health.state', 'empty')->assertJsonPath('catalog_health.published_count', 0);
-        foreach ([[-30, -20, true], [-1500, 0, true], [-5, -1500, true], [1, 0, true], [0, 1, true], [-1440, 0, true], [-1500, 0, false]] as $n => [$source, $receipt, $published]) {
+        foreach ([[-30, -20, true], [-1500, 0, true], [-5, -1500, true], [1, 0, true], [0, 1, true], [-1440, 0, true], [-1500, 0, false], [-30, -20, 1], [-30, -20, 1.0], [-30, -20, '1'], [-30, -20, 'true'], [-30, -20, null], [-30, -20, ['true']]] as $n => [$source, $receipt, $published]) {
             OcpiRecord::create(['ocpi_provider_id' => $provider->id, 'module' => 'locations', 'country_code' => 'AE', 'party_id' => 'ABC', 'external_id' => 'health-'.$n, 'payload' => ['private' => 'DO-NOT-REPORT-CATALOG-PAYLOAD'], 'content_hash' => str_repeat('a', 64), 'normalized' => ['publish' => $published, 'name' => 'DO-NOT-REPORT-LOCATION'], 'source_updated_at' => now()->addMinutes($source), 'received_at' => now()->addMinutes($receipt)]);
         }
         $this->getJson($url)->assertOk()->assertHeader('Cache-Control', 'no-store, private')
