@@ -47,6 +47,31 @@ Widget app(PricingApi api,{bool arabic=false}) => MaterialApp(
   home:Builder(builder:(context)=>Scaffold(body:TextButton(onPressed:()=>reviewPrechargePricing(context,api,7),child:const Text('Review')))),
 );
 void main() {
+  test('reviewed price lifetime is bounded by both clocks and latches rollback', () {
+    final start = DateTime.utc(2026,11,29,4);
+    for(final failure in ['wall rollback','elapsed rollback','elapsed expiry','wall expiry']){
+      var wall=start;
+      var tick=const Duration(seconds:1);
+      final budget=PrechargeLifetime(start.add(const Duration(seconds:30)),()=>wall,()=>tick);
+      expect(budget.fresh(),isTrue);
+      switch(failure){
+        case 'wall rollback': wall=start.subtract(const Duration(microseconds:1)); break;
+        case 'elapsed rollback': tick=Duration.zero; break;
+        case 'elapsed expiry': tick=const Duration(seconds:31); break;
+        case 'wall expiry': wall=start.add(const Duration(seconds:30)); break;
+      }
+      expect(budget.fresh(),isFalse,reason:failure);
+      wall=start;tick=const Duration(seconds:1);
+      expect(budget.fresh(),isFalse,reason:'No restoration without a new quote');
+    }
+    var tick=Duration.zero;
+    final budget=PrechargeLifetime(start.add(const Duration(seconds:30)),()=>start,()=>tick);
+    tick=const Duration(microseconds:29999999);
+    expect(budget.fresh(),isTrue);
+    tick=const Duration(seconds:30);
+    expect(budget.fresh(),isFalse);
+  });
+
   for(final ar in [false,true]){
     testWidgets('consent received at quote expiry cannot authorize start ($ar)',(tester)async{
       final api=PricingApi()..pendingConsent=Completer<dynamic>();
