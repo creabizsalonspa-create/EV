@@ -9,6 +9,9 @@ class ObservedSiteDemand
     {
         $events = [];
         foreach ($spans as $id => [$start, $end, $evse, $watts]) {
+            abort_unless(is_int($start) && is_int($end) && $end > $start
+                && is_int($watts) && $watts >= 0 && $watts <= OperationalAnalytics::MAX,
+                409, 'Invalid accepted demand interval.');
             $events[$start][$evse][] = [$id, $watts];
             $events[$end][$evse][] = [$id, null];
         }
@@ -27,6 +30,8 @@ class ObservedSiteDemand
             if ($seconds <= 0) {
                 break;
             }
+            abort_unless(is_int($seconds) && $seconds <= OperationalAnalytics::MAX,
+                409, 'Report exceeds exact numeric bounds.');
 
             $newContributions = [];
             foreach ($events[$time] as $evse => $changes) {
@@ -62,8 +67,12 @@ class ObservedSiteDemand
                 $siteWatts += $watts;
             }
 
+            abort_unless($ambiguousEvses <= intdiv(OperationalAnalytics::MAX - $ambiguous, $seconds),
+                409, 'Report exceeds exact numeric bounds.');
             $ambiguous += $ambiguousEvses * $seconds;
             if ($knownEvses > 0) {
+                abort_unless($observed <= OperationalAnalytics::MAX - $seconds,
+                    409, 'Report exceeds exact numeric bounds.');
                 $observed += $seconds;
                 $maximum = $maximum === null ? $siteWatts : max($maximum, $siteWatts);
             }
