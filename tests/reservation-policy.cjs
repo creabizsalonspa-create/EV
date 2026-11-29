@@ -93,4 +93,19 @@ test('rendered reservation mutation authority survives neither account replaceme
  const cancelling=g.control('Cancel').onclick();g.context.client.sessionEpoch++;
  rejectWrite(Error('retired'));await cancelling;
  assert.deepEqual(g.calls,['reservations?page=1','reservations/7']);assert.equal(g.errors.length,0);
+ for(const change of [{},{reservation:{id:8,user_id:1,checked_in_at:'2026-11-29T04:00:00.000000Z'}},{physical_presence_verified:true},{replayed:'false'},{reservation:{id:7,user_id:2,checked_in_at:'2026-11-29T04:00:00.000000Z'}},{reservation:{id:7,user_id:1,checked_in_at:'invalid'}}]){
+  const h=setup();await h.load();
+  h.context.window.EvStationTime.displayStationTime=raw=>raw==='2026-11-29T04:00:00.000000Z'?'04:00 UTC':null;
+  h.setWrite(resolve=>resolve(Object.keys(change).length?{evidence:'SELF_REPORTED',physical_presence_verified:false,replayed:false,reservation:{id:7,user_id:1,checked_in_at:'2026-11-29T04:00:00.000000Z'},...change}:{}));
+  await h.control('Check in').onclick();
+  assert.equal(h.errors.length,1);
+  assert.deepEqual(h.calls,['reservations?page=1','reservations/7/check-in','reservations?page=1']);
+ }
+ const h=setup();await h.load();
+ h.context.window.EvStationTime.displayStationTime=raw=>raw==='2026-11-29T04:00:00.000000Z'?'04:00 UTC':null;
+ h.setWrite(resolve=>resolve({evidence:'SELF_REPORTED',physical_presence_verified:false,replayed:true,reservation:{id:7,user_id:1,checked_in_at:'2026-11-29T04:00:00.000000Z'}}));
+ await h.control('Check in').onclick();
+ assert.equal(h.errors.length,0);
+ assert.deepEqual(h.calls,['reservations?page=1','reservations/7/check-in','reservations?page=1']);
+
 });
