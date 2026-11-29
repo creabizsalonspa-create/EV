@@ -47,7 +47,7 @@ final class AdminCommandSecretStorageController extends Controller
                     $attributes = $row->getAttributes();
                     $payload = CommandSecretFields::inspect($attributes['payload'] ?? null, $attributes, 'payload');
                     $confirmation = CommandSecretFields::inspect($attributes['confirmation'] ?? null, $attributes, 'confirmation');
-                    if (! $payload['shape_known']) {
+                    if (! $payload['shape_known'] || ! $confirmation['shape_known']) {
                         $counts['unknown_shape_rows']++;
 
                         continue;
