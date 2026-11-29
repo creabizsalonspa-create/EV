@@ -504,3 +504,21 @@ test('journal growth during bounded descriptor read is denied',()=>temp(dir=>{
   try{assert.throws(()=>recovery.loadJournal(file),/changed/);assert.equal(changed,true);}
   finally{fs.openSync=originalOpen;fs.readSync=originalRead;}
 }));
+
+test('noncanonical or undecodable journal records cannot authorize rollback',()=>temp(dir=>{
+  const file=setup(dir), original=fs.readFileSync(file), deps=mock(dir);
+  const lines=original.toString('utf8').trimEnd().split('\n');
+  const variants=[
+    Buffer.from(lines[0]+'\n'+lines[1].replace('"event":','"event":"MANUAL_ROLLBACK_VERIFIED","event":')+'\n'),
+    Buffer.concat([original,Buffer.from('\n')]),
+    Buffer.concat([Buffer.from([0xef,0xbb,0xbf]),original]),
+    Buffer.concat([Buffer.from(lines[0]+'\n'),Buffer.from('{"event":"RELEASE_STARTED","comment":"'),Buffer.from([0xff]),Buffer.from('"}\n')]),
+    Buffer.from(lines[0]+'\n '+lines[1]+'\n'),
+  ];
+  for(const bytes of variants){
+    fs.writeFileSync(file,bytes);
+    assert.equal(recovery.main(cli(file),deps),2);
+    assert.equal(deps.state.up,0);
+    assert.equal(deps.state.seen.length,0);
+  }
+}));

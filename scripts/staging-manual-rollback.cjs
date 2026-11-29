@@ -67,6 +67,27 @@ function readReviewedJournal(file,baseline) {
   }finally{fs.closeSync(fd);}
 }
 
+function parseJournalLines(bytes) {
+  // Journals are emitted as one JSON.stringify record per line. Reject
+  // duplicate keys, encoding replacement, whitespace-only records and
+  // ambiguous serializations rather than normalizing authorization evidence.
+  let lines;
+  try {
+    lines=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes).split('\n');
+  } catch {throw Error('Invalid release journal encoding');}
+  if(lines.pop()!=='' || lines.length<2 || lines.length>60)
+    throw Error('Incomplete release journal');
+  try {
+    return lines.map(line=>{
+      const event=JSON.parse(line);
+      if(!event || typeof event!=='object' || Array.isArray(event) ||
+         typeof event.event!=='string' || JSON.stringify(event)!==line)
+        throw Error('Noncanonical release journal record');
+      return event;
+    });
+  } catch {throw Error('Invalid release journal JSON or record encoding');}
+}
+
 function loadJournal(file) {
   const real=path.resolve(file);
   const st=fs.lstatSync(real), parent=fs.lstatSync(path.dirname(real));
@@ -77,11 +98,7 @@ function loadJournal(file) {
   }
   const baseline=privateEnv.capture(real);
   const bytes=readReviewedJournal(real,baseline);
-  const lines=bytes.toString('utf8').trim().split('\n');
-  if(lines.length<2 || lines.length>60)throw Error('Incomplete release journal');
-  let events;
-  try {events=lines.map(line=>JSON.parse(line));} catch {throw Error('Invalid release journal JSON');}
-  if(events.some(x=>!x || typeof x!=='object' || typeof x.event!=='string')) throw Error('Invalid journal events');
+  const events=parseJournalLines(bytes);
   const prepared=events[0], p=prepared.plan;
   if(prepared.event!=='PREPARED' || !p || p.project!=='ev-staging' ||
      !SHA.test(p.source_sha) || !SHA.test(p.old_source_sha||'') ||
