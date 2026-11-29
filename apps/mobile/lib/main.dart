@@ -909,6 +909,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
                 key: ValueKey('arrival-$id-$renderedPage-$renderedLifecycle'),
                 api: api!,
                 reservationId: id as int,
+                customerId: account!.id,
                 disabled: busy,
                 currentReservation: reservationScope,
                 onChanged: () async { if (reservationCurrent()) await perform(() => load(page: recordPage)); },
