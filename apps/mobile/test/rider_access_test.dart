@@ -81,6 +81,45 @@ class PrivateRiderApi extends FixtureApi {
 }
 
 void main() {
+  testWidgets('retained rider controls cannot act on a replacement account', (tester) async {
+    final old=PrivateRiderApi(), next=PrivateRiderApi()..tokenLabel='Replacement card';
+    Widget screen(PrivateRiderApi api)=>MaterialApp(home:RiderAccessView(api:api,onExpired:(){}));
+    await tester.pumpWidget(screen(old));
+    await tester.pumpAndSettle();
+    final stale=tester.widget<TextButton>(find.widgetWithText(TextButton,'Revoke token')).onPressed!;
+    final refresh=tester.widget<TextButton>(find.widgetWithText(TextButton,'Refresh')).onPressed!;
+    await tester.pumpWidget(screen(next));
+    await tester.pumpAndSettle();
+    final reads=next.readCount;
+    stale();refresh();
+    await tester.pumpAndSettle();
+    expect(next.readCount,reads);
+    expect(find.text('Confirm'),findsNothing);
+    expect(find.text('Replacement card'),findsOneWidget);
+    expect(next.mutationCount,0);
+    expect(old.mutationCount,0);
+  });
+
+  testWidgets('retained refresh cannot expose rider rows while backgrounded', (tester) async {
+    final api=PrivateRiderApi();
+    addTearDown(()=>tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed));
+    await tester.pumpWidget(MaterialApp(home:RiderAccessView(api:api,onExpired:(){})));
+    await tester.pumpAndSettle();
+    final refresh=tester.widget<TextButton>(find.widgetWithText(TextButton,'Refresh')).onPressed!;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    refresh();
+    await tester.pump();
+    expect(api.readCount,1);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    refresh();
+    await tester.pumpAndSettle();
+    expect(api.readCount,1);
+    await tester.tap(find.text('Refresh'));
+    await tester.pumpAndSettle();
+    expect(api.readCount,2);
+  });
+
   test('rider expiry uses strict UTC instants and never rolls invalid dates', () {
     final now = DateTime.utc(2026, 11, 29, 8);
     expect(riderExpiryInstant('2026-11-29 08:00:00'), now);
