@@ -117,13 +117,36 @@ class _ModelsApi extends EvApi {
       final payload = Map<String, dynamic>.from(body!);
       writes.add(payload);
       if(failAdminPost)throw const ApiException(503,'PRIVATE WRITE ERROR');
-      return {...payload, 'id': 7, 'revision': 1};
+      return {...payload, 'id': 7, 'revision': 1, 'provenance':'ADMIN_CURATED_UNVERIFIED'};
     }
     throw ApiException(404, 'Unexpected test endpoint: $method $path');
   }
 }
 
 void main() {
+  test('Admin catalog receipt binds exact persisted fields and revision', () {
+    final submitted=<String,dynamic>{
+      'make':'Test maker','model':'Demo E','variant':null,'model_year':2026,
+      'connector_type':'CCS2','source_url':'https://example.com/source','published':false,
+    };
+    final receipt={...submitted,'id':7,'revision':1,'provenance':'ADMIN_CURATED_UNVERIFIED'};
+    expect(matchesCatalogWrite(receipt,submitted),isTrue);
+    for(final change in [
+      {'id':0},{'id':'7'},{'revision':2},{'revision':1.0},
+      {'published':true},{'connector_type':'Type2'},{'source_url':'https://example.com/other'},
+      {'make':'Other maker'},{'model_year':2026.0},{'provenance':'MANUFACTURER_CERTIFIED'},
+    ]){
+      expect(matchesCatalogWrite({...receipt,...change},submitted),isFalse,reason:change.toString());
+    }
+    expect(matchesCatalogWrite({...receipt}..remove('variant'),submitted),isFalse);
+    final update={...submitted,'revision':1,'published':true};
+    final saved={...receipt,'revision':2,'published':true};
+    expect(matchesCatalogWrite(saved,update,id:7),isTrue);
+    expect(matchesCatalogWrite(saved,update,id:8),isFalse);
+    expect(matchesCatalogWrite({...saved,'revision':1},update,id:7),isFalse);
+  });
+
+
   testWidgets('Admin uncertain create requires successful refresh before another write', (tester) async {
     final api=_ModelsApi(forAdmin:true)..failAdminPost=true;
     addTearDown(api.close);
