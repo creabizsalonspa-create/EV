@@ -5,14 +5,20 @@ window.EvFleetReport = (() => {
     const text=(tag,en,ar=en)=>{const n=document.createElement(tag);n.dataset.en=en;n.dataset.ar=ar;n.textContent=document.documentElement.lang==='ar'?ar:en;return n;};
     const raw=(tag,value)=>{const n=document.createElement(tag);n.textContent=String(value);return n;};
     function clear(){serial++;for(const root of roots)root.replaceChildren();roots.clear();}
+    function positiveId(value){
+        return (typeof value==='number'||typeof value==='string') &&
+            /^[1-9][0-9]{0,15}$/.test(String(value)) && Number.isSafeInteger(Number(value));
+    }
     function verified(d,id,query){
         const count=v=>Number.isSafeInteger(v)&&v>=0;
+        if(!positiveId(id)||(query.has('cost_center_id')&&!positiveId(query.get('cost_center_id'))))
+            throw Error('Invalid fleet report scope.');
         const keys=['active_members','invited_members','assigned_vehicles','cost_centers'];
         if(!d||d.basis!=='approved_claims_submitted_in_period'||d.physical_charging_verified!==false||
             !d.fleet||!count(d.fleet.id)||d.fleet.id===0||d.fleet.id!==Number(id)||typeof d.fleet.name!=='string'||
             !d.period||d.period.from!==query.get('from')||d.period.through!==query.get('through')||
             d.period.cost_center_id!==(query.has('cost_center_id')?Number(query.get('cost_center_id')):null)||
-            typeof d.period.timezone!=='string'||!Number.isFinite(Date.parse(d.as_of))||
+            typeof d.period.timezone!=='string'||typeof d.as_of!=='string'||!Number.isFinite(Date.parse(d.as_of))||
             !d.current_inventory||!keys.every(k=>count(d.current_inventory[k]))||
             !count(d.approved_claims)||d.approved_claims>2500||!Array.isArray(d.groups)||d.groups.length>2500)
             throw Error('Invalid fleet report scope.');
@@ -30,6 +36,16 @@ window.EvFleetReport = (() => {
             groups.add(key);claims+=g.claims;
         }
         if(claims!==d.approved_claims)throw Error('Invalid fleet report total.');
+        // Render and export only the same accepted immutable projection.
+        const pick=(row,fields)=>Object.freeze(Object.fromEntries(fields.map(k=>[k,row[k]])));
+        return Object.freeze({
+            as_of:d.as_of,basis:d.basis,physical_charging_verified:false,
+            fleet:pick(d.fleet,['id','name']),
+            period:pick(d.period,['from','through','timezone','cost_center_id']),
+            current_inventory:pick(d.current_inventory,keys),
+            approved_claims:d.approved_claims,
+            groups:Object.freeze(d.groups.map(g=>pick(g,['cost_center_id','code','name','currency','minor_units','claims','amount_minor']))),
+        });
     }
     function mount(root,id){
         for(const old of roots)if(!old.isConnected)roots.delete(old);
@@ -44,9 +60,11 @@ window.EvFleetReport = (() => {
         form.addEventListener('input',()=>{request++;output.replaceChildren();button.disabled=false;});
         form.onsubmit=async e=>{e.preventDefault();if(identity!==serial||document.hidden||!form.isConnected||button.disabled)return;const run=++request;output.replaceChildren();button.disabled=true;
             const query=new URLSearchParams({from:from.value,through:through.value});if(center.value)query.set('cost_center_id',center.value);
-            try{const d=await api(`fleets/${id}/report?${query}`);
+            try{
+                if(!positiveId(id)||(query.has('cost_center_id')&&!positiveId(query.get('cost_center_id'))))throw Error('Invalid fleet report scope.');
+                const rawReport=await api(`fleets/${id}/report?${query}`);
                 if(identity!==serial||run!==request||document.hidden||!form.isConnected||!output.isConnected)return;
-                verified(d,id,query);
+                const d=verified(rawReport,id,query);
                 output.append(raw('h4',d.fleet.name),raw('p',`${d.period.from} — ${d.period.through} · ${d.period.timezone} · ${d.as_of}`));
                 const labels={active_members:['Active members','الأعضاء النشطون'],invited_members:['Pending invitations','الدعوات المعلقة'],assigned_vehicles:['Assigned vehicles','المركبات المسندة'],cost_centers:['Cost centers','مراكز التكلفة']};
                 for(const [key,pair]of Object.entries(labels)){const line=text('p',...pair);line.append(raw('span',`: ${d.current_inventory[key]}`));output.append(line);}
@@ -87,7 +105,7 @@ window.EvFleetReport = (() => {
         const search=text('button','Search fleets','بحث الأساطيل');search.type='submit';form.append(search);
         const rows=document.createElement('div'), slot=document.createElement('div');slot.dataset.fleetReportSlot='';
         let turn=0;
-        const openFleet=id=>{if(identity!==serial||document.hidden||!target.isConnected)return;slot.replaceChildren();mount(slot,id);};
+        const openFleet=id=>{if(identity!==serial||document.hidden||!target.isConnected||!positiveId(id))return;slot.replaceChildren();mount(slot,id);};
         form.addEventListener('input',()=>{
             turn++;
             rows.replaceChildren();
@@ -115,7 +133,7 @@ window.EvFleetReport = (() => {
         }
         form.onsubmit=e=>{e.preventDefault();load();};
         const id=document.createElement('input');id.type='number';id.min='1';const label=document.createElement('label');label.append(text('span','Fleet ID','معرف الأسطول'),id);
-        const open=text('button','Open fleet reporting','فتح تقارير الأسطول');open.type='button';open.onclick=()=>{if(/^[1-9][0-9]{0,17}$/.test(id.value))openFleet(id.value);};
+        const open=text('button','Open fleet reporting','فتح تقارير الأسطول');open.type='button';open.onclick=()=>{if(positiveId(id.value))openFleet(id.value);};
         target.append(form,rows,label,open,slot);
     }
     document.addEventListener('visibilitychange',()=>{if(!document.hidden)return;const mounts=[...roots].filter(r=>r.isConnected&&r.dataset.fleetReportId).map(r=>[r,r.dataset.fleetReportId]);setActor(actor,api);for(const [root,id]of mounts){if(root.isConnected)mount(root,id);}});window.addEventListener('pagehide',clear);

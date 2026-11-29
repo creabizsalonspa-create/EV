@@ -4,6 +4,11 @@ import 'api.dart';
 
 Map<String, dynamic> verifyFleetReport(dynamic raw, int fleetId, Map<String, String> filters) {
   bool count(dynamic v) => v is int && v >= 0 && v <= 9007199254740991;
+  if (filters.containsKey('cost_center_id')) {
+    final value = filters['cost_center_id']!;
+    if (!RegExp(r'^[1-9][0-9]{0,15}$').hasMatch(value) ||
+        !count(int.tryParse(value))) throw const FormatException('Invalid cost center identity.');
+  }
   if (!count(fleetId) || fleetId == 0 || raw is! Map ||
       raw['basis'] != 'approved_claims_submitted_in_period' ||
       raw['physical_charging_verified'] != false || raw['fleet'] is! Map ||
@@ -171,6 +176,12 @@ class _FleetReportState extends State<FleetReportView>
       if (center.text.trim().isNotEmpty) 'cost_center_id': center.text.trim(),
     };
     try {
+      final selected = filters['cost_center_id'];
+      if (fleetId <= 0 || fleetId > 9007199254740991 ||
+          (selected != null && (!RegExp(r'^[1-9][0-9]{0,15}$').hasMatch(selected) ||
+            (int.tryParse(selected) ?? 9007199254740992) > 9007199254740991))) {
+        throw const FormatException('Invalid fleet report identity.');
+      }
       final data = await api.request(
         'fleets/$fleetId/report',
         query: filters,

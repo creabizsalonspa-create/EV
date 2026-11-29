@@ -120,6 +120,9 @@ void main() {
     expect(find.textContaining('Private company'), findsNothing);
     expect(find.textContaining('90071992547409.93'), findsNothing);
     expect(api.reads.length, 1);
+    await tester.scrollUntilVisible(find.byType(TextField).first, -200,
+      scrollable: find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first);
+    expect(find.byType(TextField), findsNWidgets(3));
     for (final field in tester.widgetList<TextField>(find.byType(TextField))) {
       expect(field.controller!.text, isEmpty);
     }
@@ -137,7 +140,9 @@ void main() {
     ]) {
       expect(() => verifyFleetReport(raw,7,filters),throwsFormatException);
     }
-    expect(() => verifyFleetReport(api.fixture(),7,{...filters,'cost_center_id':'10'}),throwsFormatException);
+    for (final invalid in ['10','09','9.0','+9','9007199254740992']) {
+      expect(() => verifyFleetReport(api.fixture(),7,{...filters,'cost_center_id':invalid}),throwsFormatException);
+    }
   });
   for (final ar in [false, true]) {
     testWidgets(

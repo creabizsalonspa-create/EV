@@ -20,11 +20,34 @@ function verifyDirectoryParser(){
  console.log('PASS fleet directory parser: 2 valid and '+bad.length+' rejected cases');
 }
 verifyDirectoryParser();
+function verifyReportProjection(){
+ const source=require('node:fs').readFileSync('services/business-api/public/fleet-report.js','utf8');
+ const start=source.indexOf('    function positiveId('),end=source.indexOf('    function mount(',start);
+ const verify=new Function(source.slice(start,end)+'\nreturn verified;')();
+ const raw={as_of:'2026-11-15T10:00:00Z',fleet:{id:7,name:'Private fleet',extra:'hidden'},basis:'approved_claims_submitted_in_period',physical_charging_verified:false,
+ period:{from:'2026-11-01',through:'2026-11-15',timezone:'Asia/Dubai',cost_center_id:9},
+ current_inventory:{active_members:2,invited_members:1,assigned_vehicles:3,cost_centers:1,extra:'hidden'},
+ approved_claims:1,groups:[{cost_center_id:9,code:'OPS',name:'Operations',currency:'AED',minor_units:2,claims:1,amount_minor:'9007199254740993',extra:'hidden'}]};
+ const query=new URLSearchParams({from:'2026-11-01',through:'2026-11-15',cost_center_id:'9'});
+ const accepted=verify(raw,7,query);
+ raw.fleet.name='Replacement';raw.groups[0].amount_minor='1';raw.current_inventory.active_members=999;
+ assert.equal(accepted.fleet.name,'Private fleet');
+ assert.equal(accepted.groups[0].amount_minor,'9007199254740993');
+ assert.equal(accepted.current_inventory.active_members,2);
+ assert(!('extra' in accepted.fleet)&&!('extra' in accepted.groups[0])&&!('extra' in accepted.current_inventory));
+ assert(Object.isFrozen(accepted)&&Object.isFrozen(accepted.groups)&&Object.isFrozen(accepted.groups[0]));
+ for(const id of ['07','7.0','+7','9007199254740992'])assert.throws(()=>verify(raw,id,query));
+ for(const center of ['09','9.0','+9','9007199254740992'])assert.throws(()=>verify(raw,7,new URLSearchParams({...Object.fromEntries(query),cost_center_id:center})));
+ assert.throws(()=>verify({...raw,as_of:0},7,query));
+ console.log('PASS fleet report immutable projection and exact identity');
+}
+verifyReportProjection();
 (async()=>{const browser=await chromium.launch({headless:true,executablePath:process.env.EV_CHROMIUM_PATH||undefined,args:['--no-sandbox']});try{for(const ar of [false,true]){
  const page=await browser.newPage();await page.setContent(`<html lang="${ar?'ar':'en'}"><body><div id="fleet-admin-report"></div><section id="report"></section></body></html>`);await page.addScriptTag({path:'services/business-api/public/fleet-report.js'});
  await page.evaluate(()=>{window.reads=[];window.result={as_of:'2026-11-15T10:00:00Z',fleet:{id:7,name:'<img src=x>'},basis:'approved_claims_submitted_in_period',physical_charging_verified:false,period:{from:'2026-11-01',through:'2026-11-15',timezone:'Asia/Dubai',cost_center_id:9},current_inventory:{active_members:2,invited_members:1,assigned_vehicles:3,cost_centers:1,private_customer_email:'unrelated@example.test'},approved_claims:1,groups:[{cost_center_id:9,code:'OPS',name:'=PRIVATE()',currency:'AED',minor_units:2,claims:1,amount_minor:'9007199254740993'}]};window.api=async(path)=>{window.reads.push(path);return window.result;};EvFleetReport.setActor({id:7,role:'customer'},window.api);EvFleetReport.mount(document.querySelector('#report'),7);});
  assert.equal(await page.evaluate(()=>reads.length),0);await page.locator('#report input[type=date]').nth(0).fill('2026-11-01');await page.locator('#report input[type=date]').nth(1).fill('2026-11-15');await page.locator('#report input[type=number]').fill('9');await page.locator('#report button[type=submit]').click();await page.getByText('OPS · =PRIVATE() · AED 90071992547409.93 · 1',{exact:true}).waitFor();assert.equal(await page.locator('img').count(),0);assert.deepEqual(await page.evaluate(()=>reads),['fleets/7/report?from=2026-11-01&through=2026-11-15&cost_center_id=9']);
- const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:ar?'تنزيل لقطة CSV خاصة':'Download private CSV snapshot',exact:true}).click();const download=await downloaded;let csv='';for await(const data of await download.createReadStream())csv+=data.toString();assert(csv.includes('"\'=PRIVATE()"'));assert(csv.includes('9007199254740993'));assert(!csv.includes('private_customer_email'));assert(!csv.includes('unrelated@example.test'));
+ await page.evaluate(()=>{window.result.groups[0].amount_minor='1';window.result.fleet.name='Replacement';});
+ const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:ar?'تنزيل لقطة CSV خاصة':'Download private CSV snapshot',exact:true}).click();const download=await downloaded;let csv='';for await(const data of await download.createReadStream())csv+=data.toString();assert(csv.includes('"\'=PRIVATE()"'));assert(csv.includes('9007199254740993'));assert(!csv.includes('private_customer_email'));assert(!csv.includes('unrelated@example.test'));assert(!csv.includes('Replacement'));
  await page.locator('#report input[type=number]').fill('10');
  assert.equal(await page.getByRole('button',{name:ar?'تنزيل لقطة CSV خاصة':'Download private CSV snapshot',exact:true}).count(),0);
  await page.locator('#report button[type=submit]').click();
