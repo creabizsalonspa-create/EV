@@ -3,7 +3,7 @@ window.EvPrechargePricing = (() => {
     function validExpiry(raw) {
         const match = typeof raw === 'string' &&
             /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})\.(\d{6})Z$/.exec(raw);
-        if (!match) return false;
+        if (!match || match[0] !== raw) return false;
         const parts = match.slice(1, 7).map(Number);
         const utc = new Date(0);
         utc.setUTCFullYear(parts[0], parts[1] - 1, parts[2]);
@@ -21,7 +21,7 @@ window.EvPrechargePricing = (() => {
         if (typeof value !== 'string') return null;
         // UTC SQL replay and ISO UTC receipts share one six-digit representation.
         const match = /^(\d{4}-\d{2}-\d{2})(?: (\d{2}:\d{2}:\d{2})(?:\.(\d{1,6}))?|T(\d{2}:\d{2}:\d{2})(?:\.(\d{1,6}))?Z)$/.exec(value);
-        if (!match) return null;
+        if (!match || match[0] !== value) return null;
         const iso = match[1] + 'T' + (match[2] ?? match[4]) + '.' +
             (match[3] ?? match[5] ?? '').padEnd(6, '0') + 'Z';
         return validExpiry(iso) ? iso : null;
@@ -35,7 +35,7 @@ window.EvPrechargePricing = (() => {
             until === estimate.expires_at && accepted < until;
     }
     function valid(e) {
-        if (!e || e.version !== 1 || e.evidence !== 'SIMULATED' || !/^[A-Z]{3}$/.test(e.currency) || !Number.isInteger(e.minor_units) || e.minor_units < 0 || e.minor_units > 3 || !Number.isInteger(e.energy_wh) || e.energy_wh < 1 || e.energy_wh > 1000000 || !Number.isInteger(e.tax_bps) || e.tax_bps < 0 || e.tax_bps > 10000 || e.external_fees_included !== false || e.automatic_stop !== false || e.final_total_depends_on_meter !== true || e.session_fee_minor !== '0' || e.idle_fee_minor !== '0') return false;
+        if (!e || e.version !== 1 || e.evidence !== 'SIMULATED' || typeof e.currency !== 'string' || e.currency.length !== 3 || !/^[A-Z]{3}$/.test(e.currency) || !Number.isInteger(e.minor_units) || e.minor_units < 0 || e.minor_units > 3 || !Number.isInteger(e.energy_wh) || e.energy_wh < 1 || e.energy_wh > 1000000 || !Number.isInteger(e.tax_bps) || e.tax_bps < 0 || e.tax_bps > 10000 || e.external_fees_included !== false || e.automatic_stop !== false || e.final_total_depends_on_meter !== true || e.session_fee_minor !== '0' || e.idle_fee_minor !== '0') return false;
         if (!Object.prototype.hasOwnProperty.call(e,'tariff_version_id') ||
             (e.tariff_version_id !== null &&
               (!Number.isSafeInteger(e.tariff_version_id) || e.tariff_version_id < 1))) return false;
@@ -70,24 +70,28 @@ window.EvPrechargePricing = (() => {
         if (amount === null || amount < 1) throw new Error(ar ? 'أدخل طاقة صحيحة بالواط ساعة' : 'Enter valid energy in Wh');
         const reply = await api(`reservations/${reservationId}/price-estimate`, 'POST', {energy_wh:amount});
         if (!current() || document.visibilityState !== 'visible') return false;
-        if (reply.start_already_recorded === true) return false;
-        if (!valid(reply.estimate) || reply.estimate.energy_wh !== amount ||
+        if (reply?.start_already_recorded === true) return false;
+        if (!reply || !valid(reply.estimate) || reply.estimate.energy_wh !== amount ||
             typeof reply.quote_token !== 'string' ||
             !reply.quote_token.length || reply.quote_token.length > 16384)
             throw new Error('Unsupported pricing estimate');
-        const expiry = Date.parse(reply.estimate.expires_at);
+        // Freeze exactly the values shown to the user, not a transport-owned
+        // response that could later be replaced or modified.
+        const reviewed = Object.freeze({...reply.estimate});
+        const reviewedToken = reply.quote_token;
+        const expiry = Date.parse(reviewed.expires_at);
         if (Date.now() >= expiry)
             throw new Error('Price confirmation expired. Review a fresh estimate.');
-        if (!window.confirm(text(reply.estimate, ar)) ||
+        if (!window.confirm(text(reviewed, ar)) ||
             !current() || document.visibilityState !== 'visible') return false;
         // The human confirmation may be delayed past the server's 5-minute
         // quote lifetime. Do not issue a stale approval automatically.
         if (Date.now() >= expiry)
             throw new Error('Price confirmation expired. Review a fresh estimate.');
         const receipt = await api(`reservations/${reservationId}/price-consent`,
-            'POST', {quote_token:reply.quote_token,accepted:true});
+            'POST', {quote_token:reviewedToken,accepted:true});
         if (!current() || document.visibilityState !== 'visible') return false;
-        if (!confirmedReceipt(receipt, reply.estimate))
+        if (!confirmedReceipt(receipt, reviewed))
             throw new Error('Price consent not confirmed. Check session history before retrying.');
         // A valid acknowledgement can arrive after the quote expires. The
         // recorded consent is not permission to start with an expired price.
