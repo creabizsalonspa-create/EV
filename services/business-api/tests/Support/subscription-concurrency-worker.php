@@ -32,6 +32,7 @@ try {
     config(['payments.provider' => 'mock']);
     match ($operation) {
         'enroll' => $service->subscribe($actor, (int) $entityId, $key),
+        'change_plan' => $service->change($actor, (int) $entityId, 'change_plan', (int) $invoiceId, $key),
         'renew' => $service->renew((int) $entityId),
         'dunning' => app(SubscriptionDunning::class)->invoice((int) $entityId),
         'credit' => app(SubscriptionCreditService::class)->refund($actor, (int) $entityId, (int) $invoiceId, 1050, 'Concurrent approved subscription refund', $key),
