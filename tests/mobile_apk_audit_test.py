@@ -155,7 +155,7 @@ class MobileApkAuditTests(unittest.TestCase):
             original = "  A: android:" + name + "(" + attribute_id + ")=(type 0x12)0x0"
             for variant in [
                 MANIFEST + original + "\n",
-                MANIFEST + original.replace("0x0", "0xffffffff", 1) + "\n",
+                MANIFEST + original.replace("=(type 0x12)0x0", "=(type 0x12)0xffffffff") + "\n",
                 MANIFEST.replace(original, original + " trailing evidence"),
                 MANIFEST.replace(original, original.replace("=(type 0x12)0x0", "=@0x7f140000")),
             ]:
