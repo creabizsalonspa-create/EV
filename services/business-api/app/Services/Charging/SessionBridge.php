@@ -180,8 +180,29 @@ class SessionBridge
 
     public function summary(SessionLink $link): array
     {
-        return ['session' => ChargingSession::findOrFail($link->charging_session_id), 'link' => ['id' => $link->id, 'protocol' => $link->protocol, 'transaction_id' => $link->transaction_id, 'last_sequence' => $link->last_sequence, 'started_at' => $link->started_at, 'ended_at' => $link->ended_at, 'closed_without_dispatch_at' => $link->closed_without_dispatch_at, 'closure_reason' => $link->closure_reason],
-            'start_command' => ChargerCommand::whereKey($link->start_command_id)->first(['id', 'status', 'failure_code']), 'stop_command' => $link->stop_command_id ? ChargerCommand::whereKey($link->stop_command_id)->first(['id', 'status', 'failure_code']) : null, 'evidence' => 'SIMULATED_CSMS', 'physical_charging_verified' => false];
+        $session = ChargingSession::findOrFail($link->charging_session_id);
+        $reservation = Reservation::findOrFail($session->reservation_id);
+
+        return ['session' => $session, 'link' => ['id' => $link->id, 'protocol' => $link->protocol, 'transaction_id' => $link->transaction_id, 'last_sequence' => $link->last_sequence, 'started_at' => $link->started_at, 'ended_at' => $link->ended_at, 'closed_without_dispatch_at' => $link->closed_without_dispatch_at, 'closure_reason' => $link->closure_reason],
+            'start_command' => $this->commandSummary($link->start_command_id, 'start', $session, $reservation), 'stop_command' => $this->commandSummary($link->stop_command_id, 'stop', $session, $reservation), 'evidence' => 'SIMULATED_CSMS', 'physical_charging_verified' => false];
+    }
+
+    /** A damaged or reassigned command pointer must not disclose another session's receipt. */
+    private function commandSummary(?int $id, string $action, ChargingSession $session, Reservation $reservation): ?array
+    {
+        if ($id === null) {
+            return null;
+        }
+        // The session ID is nonsecret metadata; do not decrypt transport tokens
+        // merely to display command status.
+        $command = DB::table('charger_commands')->where('id', $id)
+            ->where('station_id', $reservation->station_id)->where('action', $action)
+            ->first(['id', 'status', 'failure_code', 'payload']);
+        $payload = $command ? json_decode($command->payload, true) : null;
+        abort_unless(is_array($payload) && ($payload['session_id'] ?? null) === $session->id,
+            409, 'Charging command receipt requires reconciliation.');
+
+        return ['id' => $command->id, 'status' => $command->status, 'failure_code' => $command->failure_code];
     }
 
     public function ingest(array $v, ?callable $authorize = null): array
