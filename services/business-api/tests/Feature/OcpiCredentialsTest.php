@@ -235,6 +235,60 @@ class OcpiCredentialsTest extends TestCase
         $this->assertDatabaseCount('ocpi_credential_operations', 1);
     }
 
+    #[TestWith(['attempted_at'])]
+    #[TestWith(['created_at'])]
+    public function test_credential_claim_clock_changed_at_insert_cannot_dispatch(string $field): void
+    {
+        [$provider, $admin, , $url] = $this->fixture();
+        $this->source();
+        $armed = true;
+        DB::listen(function ($query) use (&$armed, $provider, $field) {
+            if ($armed && str_contains($query->sql, 'insert into "ocpi_credential_operations"')) {
+                $armed = false;
+                DB::table('ocpi_credential_operations')->where('provider_id', $provider->id)
+                    ->update([$field => now()->subMinute()]);
+            }
+        });
+        $this->actingAs($admin)->postJson($url, $this->intent())->assertOk()->assertJsonPath('state', 'outcome_unknown');
+        $this->assertFalse($armed);
+        $this->assertSame([], $this->writes);
+        $this->postJson($url, $this->intent())->assertOk()->assertJsonPath('state', 'outcome_unknown');
+        Http::assertSentCount(2);
+        $this->assertDatabaseCount('ocpi_credential_operations', 1);
+        $this->assertNull(DB::table('ocpi_credential_links')->where('provider_id', $provider->id)->value('local_token_digest'));
+    }
+
+    public function test_credential_claim_clock_changed_during_transport_cannot_activate_or_replay(): void
+    {
+        [$provider, $admin, , $url] = $this->fixture();
+        Http::fake(function ($request) use ($provider) {
+            if (str_ends_with($request->url(), '/ocpi/versions')) {
+                return Http::response($this->envelope([['version' => '2.2.1', 'url' => 'https://partner.example/ocpi/2.2.1']]));
+            }
+            if (str_ends_with($request->url(), '/ocpi/2.2.1')) {
+                return Http::response($this->envelope(['version' => '2.2.1', 'endpoints' => [['identifier' => 'credentials', 'role' => 'RECEIVER', 'url' => 'https://partner.example/ocpi/2.2.1/credentials']]]));
+            }
+            $this->assertSame('POST', $request->method());
+            // Even a plausible, internally ordered replacement clock cannot
+            // substitute for the actual pre-dispatch operation identity.
+            DB::table('ocpi_credential_operations')->where('provider_id', $provider->id)
+                ->update(['attempted_at' => now()->subMinute(), 'created_at' => now()->subMinute()]);
+
+            return Http::response($this->envelope($this->peer('REMOTE-VALID-SYNTHETIC')));
+        });
+        $this->actingAs($admin)->postJson($url, $this->intent())->assertOk()->assertJsonPath('state', 'outcome_unknown');
+        $link = DB::table('ocpi_credential_links')->where('provider_id', $provider->id)->first();
+        $this->assertSame('outcome_unknown', $link->state);
+        $this->assertNull($link->local_token_digest);
+        $this->assertNull($link->remote_token_ciphertext);
+        $this->postJson($url, $this->intent())->assertOk()->assertJsonPath('state', 'outcome_unknown');
+        $this->postJson($url, $this->intent('register', 'new-key'))->assertConflict();
+        Http::assertSentCount(3);
+        $this->assertDatabaseCount('ocpi_credential_operations', 1);
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
     public function test_valid_partner_envelope_cannot_activate_a_changed_dispatch_claim(): void
     {
         [$provider, $admin, , $url] = $this->fixture();

@@ -222,10 +222,14 @@ class CredentialExchange
     private function assertClaim(object $row, array $expected, bool $operation = false): void
     {
         foreach ($expected as $field => $value) {
-            abort_unless($value === $row->$field, 409, 'Credential claim changed; manual source reconciliation is required.');
+            $matches = $operation && in_array($field, ['attempted_at', 'created_at'], true)
+                ? StoredSourceTimestamp::matches($row->$field, $value)
+                : $value === $row->$field;
+            abort_unless($matches, 409, 'Credential claim changed; manual source reconciliation is required.');
         }
         if ($operation) {
-            abort_unless($row->attempted_at !== null && $row->completed_at === null, 409);
+            abort_unless($row->completed_at === null
+                && StoredSourceTimestamp::ordered($row->created_at, $row->attempted_at, CarbonImmutable::now('UTC')), 409);
         }
     }
 
@@ -277,7 +281,11 @@ class CredentialExchange
         $version = $v['action'] === 'unregister' && ($link->generation ?? 0) === 2147483647 ? 2147483647 : (int) ($link->generation ?? 0) + 1;
         abort_unless($version <= 2147483647, 409, 'Credential generation exhausted.');
         $capsule = json_encode(['endpoint' => $endpoint, 'method' => ['register' => 'POST', 'rotate' => 'PUT', 'unregister' => 'DELETE'][$v['action']], 'body' => $payload], JSON_THROW_ON_ERROR);
+        // Credential operation columns retain second precision. Bind the
+        // original UTC claim clock before the insert, not to a later reread.
+        $claimedAt = CarbonImmutable::now('UTC')->format('Y-m-d H:i:s');
         $expectedOperation = [
+            'attempted_at' => $claimedAt, 'created_at' => $claimedAt,
             'provider_id' => $p->id, 'actor_id' => $actor, 'generation' => $version,
             'action' => $v['action'], 'idempotency_key' => $v['idempotency_key'], 'payload_hash' => $hash,
             'reason' => Crypt::encryptString($v['reason']), 'source_payload_ciphertext' => Crypt::encryptString($capsule),
@@ -300,7 +308,7 @@ class CredentialExchange
             abort_unless($this->sameLink($link, $existing), 409, 'Credential state changed before dispatch.');
             abort_if(DB::table('ocpi_credential_operations')->where('provider_id', $p->id)->where('idempotency_key', $v['idempotency_key'])->exists(), 409);
             $id = DB::table('ocpi_credential_operations')->insertGetId($expectedOperation + [
-                'attempted_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+                'updated_at' => now(),
             ]);
             DB::table('ocpi_credential_links')->updateOrInsert(['provider_id' => $p->id], $expectedLink + [
                 'created_at' => $link->created_at ?? now(), 'updated_at' => now(),
