@@ -149,6 +149,19 @@ class MobileApkAuditTests(unittest.TestCase):
         with self.assertRaisesRegex(audit.AuditError, "device_sharedpref"):
             self.audit(extraction_rules=cloud + "  E: device-transfer" + broken_transfer)
 
+    def test_backup_and_cleartext_require_unique_exact_boolean_evidence(self):
+        for name, attribute_id in (("allowBackup", "0x01010280"),
+                                   ("usesCleartextTraffic", "0x010104ec")):
+            original = "  A: android:" + name + "(" + attribute_id + ")=(type 0x12)0x0"
+            for variant in [
+                MANIFEST + original + "\n",
+                MANIFEST + original.replace("0x0", "0xffffffff", 1) + "\n",
+                MANIFEST.replace(original, original + " trailing evidence"),
+                MANIFEST.replace(original, original.replace("=(type 0x12)0x0", "=@0x7f140000")),
+            ]:
+                with self.subTest(name=name, variant=variant), self.assertRaises(audit.AuditError):
+                    self.audit(manifest=variant)
+
     def test_cleartext_enabled_is_rejected(self):
         unsafe = MANIFEST.replace(
             "android:usesCleartextTraffic(0x010104ec)=(type 0x12)0x0",
