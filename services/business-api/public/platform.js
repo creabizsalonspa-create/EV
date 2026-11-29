@@ -1062,36 +1062,45 @@ async function bookings(page = reservationPage) {
                     time: r.checked_in_at,
                 }),
             );
+        // Bind every mutation to this rendered row, not the actor at click time.
+        const controls = [];
+        let mutating = false;
+        const rowCurrent = () => active() && a.isConnected &&
+            document.visibilityState === 'visible' && user?.role === 'customer' &&
+            Number.isSafeInteger(r.id) && r.id > 0;
+        const runMutation = async (action) => {
+            if (!rowCurrent() || mutating) return;
+            mutating = true;
+            for (const control of controls) control.disabled = true;
+            try { await action(); }
+            catch (error) { if (rowCurrent()) notice(error); }
+            finally {
+                mutating = false;
+                if (rowCurrent()) for (const control of controls) control.disabled = false;
+            }
+        };
         if (user.role === "customer" && r.can_check_in) {
             const arrival = ui("button", "Check in");
             arrival.type = "button";
-            arrival.onclick = async () => {
-                if (!confirm(EvLocale.text("Arrival confirmation"))) return;
-                arrival.disabled = true;
-                try {
-                    await api(`reservations/${r.id}/check-in`, "POST", {
-                        self_reported_arrival: true,
-                    });
-                    await bookings();
-                } catch (error) {
-                    notice(error);
-                } finally {
-                    if (arrival.isConnected) arrival.disabled = false;
-                }
-            };
+            controls.push(arrival);
+            arrival.onclick = () => runMutation(async () => {
+                if (!confirm(EvLocale.text("Arrival confirmation")) || !rowCurrent()) return;
+                await api(`reservations/${r.id}/check-in`, "POST", {
+                    self_reported_arrival: true,
+                });
+                if (rowCurrent()) await bookings();
+            });
             a.append(arrival);
         }
         if (user.role === "customer" && r.status === "confirmed") {
             let b = ui("button", "Cancel");
-            b.onclick = async () => {
-                try {
-                    await api("reservations/" + r.id, "DELETE");
-                    await bookings();
-                    await simulations();
-                } catch (e) {
-                    notice(e);
-                }
-            };
+            controls.push(b);
+            b.onclick = () => runMutation(async () => {
+                await api("reservations/" + r.id, "DELETE");
+                if (!rowCurrent()) return;
+                // Refresh both views while the initiating account still owns the row.
+                await Promise.all([bookings(), simulations()]);
+            });
             a.append(b);
             let start = ui(
                 "button",
@@ -1100,33 +1109,31 @@ async function bookings(page = reservationPage) {
                     : "Start simulator",
             );
             const reviewPrice = async () => {
-                const epoch = client.sessionEpoch, owner = user?.id;
+                if (!rowCurrent()) return false;
                 return window.EvPrechargePricing.review({api, reservationId:r.id,
-                    current:() => epoch === client.sessionEpoch && owner === user?.id,
+                    current:rowCurrent,
                     ar:document.documentElement.lang === 'ar'});
             };
             const pricing = document.createElement('button');
             pricing.dataset.en = 'Review charging price'; pricing.dataset.ar = 'مراجعة سعر الشحن';
             pricing.textContent = document.documentElement.lang === 'ar' ? pricing.dataset.ar : pricing.dataset.en;
-            pricing.onclick = async () => { pricing.disabled = true; try { await reviewPrice(); } catch (e) { notice(e); } finally { if(pricing.isConnected) pricing.disabled = false; } };
+            controls.push(pricing);
+            pricing.onclick = () => runMutation(async () => { await reviewPrice(); });
             a.append(pricing);
-            start.onclick = async () => {
-                start.disabled = true;
-                try {
-                    if (r.reservation_terms_snapshot?.price_acceptance_required === true && !await reviewPrice()) { await simulations(); return; }
-                    await api(
-                        "reservations/" +
-                            r.id +
-                            (r.csms_bound ? "/csms-start" : "/simulate-start"),
-                        "POST",
-                    );
-                    await simulations();
-                } catch (e) {
-                    notice(e);
-                } finally {
-                    if(start.isConnected) start.disabled = false;
+            controls.push(start);
+            start.onclick = () => runMutation(async () => {
+                if (r.reservation_terms_snapshot?.price_acceptance_required === true && !await reviewPrice()) {
+                    if (rowCurrent()) await simulations();
+                    return;
                 }
-            };
+                if (!rowCurrent()) return;
+                await api(
+                    "reservations/" + r.id +
+                        (r.csms_bound ? "/csms-start" : "/simulate-start"),
+                    "POST",
+                );
+                if (rowCurrent()) await simulations();
+            });
             a.append(start);
         }
             list.append(a);
