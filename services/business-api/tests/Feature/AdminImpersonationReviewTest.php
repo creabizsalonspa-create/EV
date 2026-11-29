@@ -49,6 +49,40 @@ final class AdminImpersonationReviewTest extends TestCase
         $this->assertSame(2, DB::table('audit_events')->where('action', 'like', 'admin.impersonation_review.%')->count());
     }
 
+    public function test_review_reasons_require_explicit_fresh_mfa_bound_audited_disclosure(): void
+    {
+        $requester = User::factory()->create(['role' => 'admin']);
+        $reviewer = User::factory()->create(['role' => 'admin']);
+        $target = User::factory()->create(['role' => 'customer']);
+        $url = '/api/admin/impersonation-reviews';
+        $reason = 'Synthetic private support reference for explicit disclosure.';
+        $this->verify($requester);
+        $created = $this->postJson($url, ['target_id' => $target->id,
+            'purpose' => 'support_diagnosis', 'reason' => $reason])->assertCreated()
+            ->assertJsonMissingPath('reason')->assertJsonPath('reason_available', true);
+        $id = $created->json('id');
+        $this->verify($reviewer);
+        $list = $this->getJson($url)->assertOk()->assertJsonMissingPath('data.0.reason')
+            ->assertJsonPath('data.0.reason_available', true);
+        $this->assertStringNotContainsString($reason, $list->getContent());
+        $this->getJson($url.'/'.$id.'/reason')->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private')
+            ->assertJsonPath('reason', $reason)->assertJsonPath('execution_available', false);
+        $this->assertDatabaseHas('audit_events', [
+            'actor_id' => $reviewer->id, 'action' => 'admin.impersonation_review.reason_viewed',
+            'subject' => (string) $id,
+        ]);
+        $this->assertDatabaseHas('audit_events', [
+            'actor_id' => $reviewer->id, 'action' => 'admin.impersonation_review.index_viewed',
+            'subject' => '1',
+        ]);
+        $this->travel(300)->seconds();
+        $this->getJson($url.'/'.$id.'/reason')->assertForbidden();
+        $this->actingAs($target)->getJson($url.'/'.$id.'/reason')->assertForbidden();
+        $this->assertSame(1, DB::table('audit_events')->where('action', 'admin.impersonation_review.reason_viewed')->count());
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+    }
+
     public function test_stale_target_and_expired_reviews_cannot_be_approved(): void
     {
         $requester = User::factory()->create(['role' => 'admin']);
