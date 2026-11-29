@@ -41,6 +41,108 @@ class FinanceApprovalQueueTest extends TestCase
         return '/approval-test/finance/approval-queue';
     }
 
+    public function test_approval_scope_and_export_fail_closed_on_invalid_identifiers_and_clocks(): void
+    {
+        $this->seedApprovals();
+        $this->actingAs($this->admin);
+        $query = '?kind=refund&currency=AED&vendor_id='.$this->vendor->id;
+        $before = DB::table('finance_journals')->count();
+        $this->getJson($this->base().$query)->assertOk()
+            ->assertJsonPath('scope.kind', 'refund')
+            ->assertJsonPath('scope.currency', 'AED')
+            ->assertJsonPath('scope.vendor_id', $this->vendor->id)
+            ->assertJsonPath('total', 1);
+        foreach (['9007199254740992', '0001', '%2B1', '1.0'] as $invalid) {
+            $this->getJson($this->base().'?vendor_id='.$invalid)->assertUnprocessable();
+            $this->get($this->base().'/export?vendor_id='.$invalid)->assertUnprocessable();
+        }
+        $method = new \ReflectionMethod(FinanceApprovalQueueController::class, 'reviewTimestamp');
+        foreach (['2026-11-29 00:00:00', '2026-11-29 04:00:00.123456+04', '2026-11-29T00:00:00Z'] as $valid) {
+            $this->assertSame($valid, $method->invoke(null, $valid));
+        }
+        foreach ([null, '=1+1', '2026-02-30 00:00:00', '2026-11-29T24:00:00Z', 'now', '2026-11-29T00:00:00+14:01'] as $invalid) {
+            try {
+                $method->invoke(null, $invalid);
+                $this->fail('Invalid source clock was accepted.');
+            } catch (HttpException $error) {
+                $this->assertSame(409, $error->getStatusCode());
+            }
+        }
+        $this->assertSame($before, DB::table('finance_journals')->count());
+        $this->assertDatabaseCount('finance_refunds', 0);
+    }
+
+    public function test_private_approval_views_and_exports_audit_exact_scope_without_financial_mutation(): void
+    {
+        $this->seedApprovals();
+        $query = '?kind=refund&currency=AED&vendor_id='.$this->vendor->id.'&page=1&per_page=1';
+        $subject = 'kind:refund:currency:AED:vendor:'.$this->vendor->id.':page:1:limit:1';
+        $before = DB::table('finance_journals')->count();
+        $this->actingAs($this->vendor)->getJson($this->base().$query)->assertForbidden();
+        $this->actingAs($this->admin)->getJson($this->base().$query)->assertOk()
+            ->assertJsonPath('audit_recorded', true)->assertJsonPath('mutations_performed', false);
+        $this->get($this->base().'/export'.$query)->assertOk()->streamedContent();
+        foreach (['viewed', 'exported'] as $event) {
+            $this->assertDatabaseHas('audit_events', [
+                'actor_id' => $this->admin->id,
+                'action' => 'admin.private_list.finance_approvals_'.$event,
+                'subject' => $subject,
+            ]);
+        }
+        $this->getJson($this->base().'?vendor_id=0001')->assertUnprocessable();
+        $this->get($this->base().'/export?per_page=26')->assertUnprocessable();
+        DB::table('users')->where('id', $this->admin->id)->increment('auth_epoch');
+        $this->getJson($this->base().$query)->assertConflict();
+        $this->get($this->base().'/export'.$query)->assertConflict();
+        $events = DB::table('audit_events')->whereIn('action', [
+            'admin.private_list.finance_approvals_viewed',
+            'admin.private_list.finance_approvals_exported',
+        ])->get();
+        $this->assertCount(2, $events);
+        $this->assertStringNotContainsString('Private customer complaint', $events->toJson());
+        $this->assertStringNotContainsString('approval-queue-payment', $events->toJson());
+        $this->assertSame($before, DB::table('finance_journals')->count());
+        $this->assertDatabaseCount('finance_refunds', 0);
+        $this->assertDatabaseCount('commercial_settlement_events', 0);
+        $this->assertDatabaseCount('commercial_adjustment_approvals', 1);
+    }
+
+    public function test_approval_page_and_summary_share_one_database_statement(): void
+    {
+        $this->seedApprovals();
+        $this->actingAs($this->admin);
+        $before = DB::table('finance_journals')->count();
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        try {
+            $first = $this->getJson($this->base().'?per_page=1&page=1')->assertOk()
+                ->assertJsonPath('total', 3)->assertJsonCount(3, 'summary.groups')
+                ->assertJsonCount(1, 'data');
+            $queries = collect(DB::getQueryLog())->filter(fn ($entry) =>
+                str_contains($entry['query'], 'finance_refund_requests')
+                || str_contains($entry['query'], 'commercial_adjustments')
+                || str_contains($entry['query'], 'commercial_settlements'));
+            $this->assertCount(1, $queries);
+            $this->assertStringContainsString('WITH filtered AS', $queries->first()['query']);
+        } finally {
+            DB::disableQueryLog();
+            DB::flushQueryLog();
+        }
+        $second = $this->getJson($this->base().'?per_page=1&page=2')->assertOk()
+            ->assertJsonPath('total', 3)->assertJsonCount(1, 'data');
+        $this->assertSame($first->json('summary'), $second->json('summary'));
+        $this->assertNotSame(
+            [$first->json('data.0.kind'), $first->json('data.0.record_id')],
+            [$second->json('data.0.kind'), $second->json('data.0.record_id')]
+        );
+        $this->getJson($this->base().'?per_page=1&page=4')->assertOk()
+            ->assertJsonPath('total', 3)->assertJsonCount(0, 'data');
+        $this->getJson($this->base().'?currency=USD')->assertOk()
+            ->assertJsonPath('total', 0)->assertJsonCount(0, 'summary.groups');
+        $this->assertSame($before, DB::table('finance_journals')->count());
+        $this->assertDatabaseCount('finance_refunds', 0);
+    }
+
     public function test_indexed_canonical_review_sources_on_sqlite_and_postgresql(): void
     {
         foreach ([
@@ -123,7 +225,7 @@ class FinanceApprovalQueueTest extends TestCase
         $this->assertSame(0, $exact->invoke(null, 0));
         foreach ([
             100.0, -100.0, true, false, 0.1, '1.0', '1e2',
-            '9007199254740992', '-9007199254740992', 'invalid',
+            '9007199254740992', '-9007199254740992', 'invalid', '+1', '-0', ' 1', '1 ', '01',
         ] as $unsafe) {
             try {
                 $exact->invoke(null, $unsafe);
