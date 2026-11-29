@@ -107,8 +107,8 @@ final class PartnerRewardGovernance
                     abort_unless((int) $claim->review_id === $review
                         && $claim->redemption_user_id !== null && (int) $claim->user_id === (int) $claim->redemption_user_id
                         && $claim->redemption_request_key !== null && hash_equals($claim->request_key, $claim->redemption_request_key)
-                        && $claim->approval_created_at !== null && $claim->approval_created_at <= $claim->redemption_created_at
-                        && $claim->redemption_created_at !== null && $claim->redemption_created_at <= $claim->created_at
+                        && $claim->approval_created_at !== null && $claim->redemption_created_at !== null
+                        && $claim->approval_created_at <= $claim->redemption_created_at && $claim->redemption_created_at <= $claim->created_at
                         && (int) $claim->reward_id === (int) $row->reward_id
                         && $claim->points_cost !== null && (string) $claim->points_cost === '0'
                         && (int) $claim->approval_review_id === $review && $claim->approval_decision === 'approve'
