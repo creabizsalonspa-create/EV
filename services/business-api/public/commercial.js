@@ -2385,15 +2385,27 @@ window.createCommercialWorkspace = ({ root, api: clientApi, ui }) => {
                     if (page < report.last_page && page < 10000)
                         button(pager, "Next audit page", "صفحة التدقيق التالية",
                             () => showAudit(page + 1, query));
+                    for (const [path, extension, en, ar] of [
+                        ["export", "csv", "Download integrity CSV", "تنزيل تقرير السلامة CSV"],
+                        ["pdf", "pdf", "Download integrity PDF", "تنزيل تقرير السلامة PDF"],
+                    ]) {
+                        const link = translated("a", en, ar);
+                        link.download = "simulated-finance-reconciliation-page." + extension;
+                        function updateHref() {
+                            const params = new URLSearchParams(query);
+                            if (path === "pdf")
+                                params.set("locale", document.documentElement.dir === "rtl" ? "ar" : "en");
+                            link.href = "/api/finance/reconciliation-audit/" + path + "?" + params;
+                        }
+                        updateHref();
+                        link.onclick = event => {
+                            if (current !== epoch || request !== auditGeneration ||
+                                !link.isConnected || document.hidden) event.preventDefault();
+                            else updateHref();
+                        };
+                        pager.append(link);
+                    }
                     auditPane.append(pager);
-                    const link = translated("a", "Download integrity CSV", "تنزيل تقرير السلامة CSV");
-                    link.href = "/api/finance/reconciliation-audit/export?" + query;
-                    link.download = "simulated-finance-reconciliation-page.csv";
-                    link.onclick = event => {
-                        if (current !== epoch || request !== auditGeneration ||
-                            !link.isConnected || document.hidden) event.preventDefault();
-                    };
-                    auditPane.append(link);
                 }
                 button(detail, "Inspect accessible ledger integrity", "فحص سلامة السجل المالي المتاح",
                     () => showAudit());

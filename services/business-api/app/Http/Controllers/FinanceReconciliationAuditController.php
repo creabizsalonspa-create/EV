@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Finance\Invoice;
 use App\Security\CurrentFinanceReader;
+use App\Services\Commercial\Analytics\AnalyticsPresentation;
 use App\Services\Finance\InvoiceReconciliationAudit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -86,11 +87,7 @@ final class FinanceReconciliationAuditController extends Controller
         try {
             $payload = DB::transaction(fn () => $this->page($request, $audit), 3);
         } catch (ValidationException $error) {
-            // A plain CSV GET still follows an API validation contract.
-            return response()->json([
-                'message' => 'Invalid private financial export filters.',
-                'errors' => $error->errors(),
-            ], 422)->header('Cache-Control', 'private, no-store');
+            return $this->invalidExport($error);
         }
 
         return response()->streamDownload(static function () use ($payload): void {
@@ -117,5 +114,30 @@ final class FinanceReconciliationAuditController extends Controller
             'Cache-Control' => 'private, no-store',
             'X-Content-Type-Options' => 'nosniff',
         ]);
+    }
+
+    public function pdf(Request $request, InvoiceReconciliationAudit $audit, AnalyticsPresentation $presentation)
+    {
+        try {
+            $payload = DB::transaction(fn () => $this->page($request, $audit), 3);
+            $locale = $request->validate(['locale' => 'sometimes|in:en,ar'])['locale'] ?? 'en';
+        } catch (ValidationException $error) {
+            return $this->invalidExport($error);
+        }
+
+        return response($presentation->reconciliationPdf($payload, $locale), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="simulated-finance-reconciliation-page.pdf"',
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    private function invalidExport(ValidationException $error)
+    {
+        return response()->json([
+            'message' => 'Invalid private financial export filters.',
+            'errors' => $error->errors(),
+        ], 422)->header('Cache-Control', 'private, no-store');
     }
 }

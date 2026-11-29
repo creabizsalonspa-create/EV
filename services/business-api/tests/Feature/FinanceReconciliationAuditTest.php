@@ -164,6 +164,38 @@ class FinanceReconciliationAuditTest extends TestCase
         $this->assertSame($before, DB::table('finance_journals')->count());
     }
 
+    public function test_private_reconciliation_pdf_uses_the_same_page_and_access_as_the_audit(): void
+    {
+        [$vendor, $customer, $invoice] = $this->fixture();
+        [$foreignVendor] = $this->fixture();
+        $pdf = $this->url().'/pdf';
+        $scope = '?currency=AED&vendor_id='.$vendor->id.'&per_page=1&page=1';
+        $before = DB::table('finance_journals')->count();
+
+        $this->actingAs($customer)->get($pdf.$scope)->assertForbidden();
+        $this->actingAs($vendor)->get($pdf.'?vendor_id='.$foreignVendor->id)->assertNotFound();
+        $this->get($pdf.'?page=0')->assertUnprocessable()->assertJsonValidationErrors('page');
+        $this->get($pdf.'?locale=fr')->assertUnprocessable()->assertJsonValidationErrors('locale');
+        $this->getJson($this->url().$scope)->assertOk()
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.invoice_id', $invoice->id);
+
+        foreach (['en', 'ar'] as $locale) {
+            $body = $this->get($pdf.$scope.'&locale='.$locale)
+                ->assertOk()
+                ->assertHeader('Content-Type', 'application/pdf')
+                ->assertHeader('Content-Disposition', 'attachment; filename="simulated-finance-reconciliation-page.pdf"')
+                ->assertHeader('Cache-Control', 'no-store, private')
+                ->assertHeader('X-Content-Type-Options', 'nosniff')
+                ->getContent();
+            $this->assertStringStartsWith('%PDF-', $body);
+            $this->assertStringContainsString('%%EOF', substr($body, -64));
+        }
+        $this->get($pdf.'?per_page=1&page=2')->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertSame($before, DB::table('finance_journals')->count());
+        $this->assertDatabaseCount('finance_payments', 0);
+        $this->assertDatabaseCount('finance_refunds', 0);
+    }
+
     public function test_role_tenant_filters_and_scoped_csv_export(): void
     {
         [$owner, $customer, $invoice] = $this->fixture();
