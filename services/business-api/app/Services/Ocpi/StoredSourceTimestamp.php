@@ -3,6 +3,7 @@
 namespace App\Services\Ocpi;
 
 use DateTimeImmutable;
+use DateTimeInterface;
 use DateTimeZone;
 
 /** Compare stored UTC source instants without accepting PHP's relative date syntax. */
@@ -14,6 +15,15 @@ final class StoredSourceTimestamp
         $source = self::parse($expected);
 
         return $actual !== null && $source !== null && $actual == $source;
+    }
+
+    /** A persisted attempt must follow its durable claim and precede observation. */
+    public static function ordered(mixed $earliest, mixed $attempted, DateTimeInterface $latest): bool
+    {
+        $floor = self::parse($earliest);
+        $attempt = self::parse($attempted);
+
+        return $floor !== null && $attempt !== null && $attempt >= $floor && $attempt <= $latest;
     }
 
     public static function parse(mixed $value): ?DateTimeImmutable

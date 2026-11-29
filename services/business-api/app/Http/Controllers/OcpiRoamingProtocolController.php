@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Services\Ocpi\CredentialExchange;
 use App\Services\Ocpi\OcpiMessageHeaders;
 use App\Services\Ocpi\SandboxRoaming;
+use App\Services\Ocpi\StoredSourceTimestamp;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
@@ -41,7 +42,11 @@ class OcpiRoamingProtocolController extends Controller
             return false;
         }
         $claim = $claims->first();
-        if ((int) $claim->actor_id !== (int) $order->user_id || $claim->attempted_at === null
+        $expires = StoredSourceTimestamp::parse($order->expires_at);
+        $observed = now();
+        if ((int) $claim->actor_id !== (int) $order->user_id || $expires === null
+            || ! StoredSourceTimestamp::ordered($claim->created_at, $claim->attempted_at, $observed)
+            || ! StoredSourceTimestamp::ordered($order->consented_at, $claim->attempted_at, $expires)
             || ! in_array($claim->state, ['dispatching', 'transport_accepted', 'outcome_unknown'], true)
             || ($claim->transport_result !== null && $claim->transport_result !== 'ACCEPTED')
             || ($claim->callback_result !== null && $claim->callback_result !== 'ACCEPTED')) {
@@ -128,7 +133,8 @@ class OcpiRoamingProtocolController extends Controller
                     && (int) $row->order_id === (int) $order->id
                     && (int) $row->actor_id === (int) $order->user_id
                     && $row->callback_key === $key && $row->action === $command->action
-                    && $row->attempted_at !== null && $row->attempted_at === $command->attempted_at
+                    && $row->attempted_at === $command->attempted_at
+                    && StoredSourceTimestamp::ordered($row->created_at, $row->attempted_at, now())
                     && $row->request_key === $command->request_key
                     && hash_equals($command->intent_hash, $row->intent_hash)
                     && hash_equals($command->payload_ciphertext, $row->payload_ciphertext), 409);

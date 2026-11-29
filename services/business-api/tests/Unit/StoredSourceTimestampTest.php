@@ -38,6 +38,20 @@ final class StoredSourceTimestampTest extends TestCase
         $this->assertSame('2026-03-02 10:00:00.123456', StoredSourceTimestamp::parse('2026-03-02 10:00:00.123456')?->format('Y-m-d H:i:s.u'));
     }
 
+    public function test_attempt_clock_must_be_between_claim_and_observation_inclusive(): void
+    {
+        $latest = new \DateTimeImmutable('2026-03-02T10:00:01.123456Z');
+        $floor = '2026-03-02 10:00:00.123456';
+        foreach ([$floor, '2026-03-02 10:00:01.123456'] as $valid) {
+            $this->assertTrue(StoredSourceTimestamp::ordered($floor, $valid, $latest));
+        }
+        foreach (['2026-03-02 10:00:00.123455', '2026-03-02 10:00:01.123457',
+            '2026-02-30 10:00:00.123456', 'tomorrow', null] as $invalid) {
+            $this->assertFalse(StoredSourceTimestamp::ordered($floor, $invalid, $latest));
+        }
+        $this->assertFalse(StoredSourceTimestamp::ordered('tomorrow', $floor, $latest));
+    }
+
     #[DataProvider('cases')]
     public function test_exact_source_timestamp_is_independent_of_host_timezone(mixed $stored, string $expected, bool $valid): void
     {

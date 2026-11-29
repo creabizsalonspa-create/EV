@@ -188,7 +188,8 @@ class RoamingDispatch
             OcpiProvider::whereKey($order->provider_id)->lockForUpdate()->firstOrFail();
             $row = DB::table('ocpi_roaming_orders')->where('id', $order->id)->lockForUpdate()->firstOrFail();
             $cmd = DB::table('ocpi_roaming_commands')->where('id', $command->id)->lockForUpdate()->firstOrFail();
-            abort_unless($this->sameClaim($row, $command, $cmd, $command->action) && $cmd->attempted_at !== null, 409);
+            abort_unless($this->sameClaim($row, $command, $cmd, $command->action)
+                && StoredSourceTimestamp::ordered($cmd->created_at, $cmd->attempted_at, now()), 409);
             if ($cmd->transport_result !== null) {
                 abort_unless($cmd->transport_result === $result, 409);
 
@@ -319,7 +320,9 @@ class RoamingDispatch
                 OcpiProvider::whereKey($order->provider_id)->lockForUpdate()->firstOrFail();
                 $row = DB::table('ocpi_roaming_orders')->where('id', $order->id)->lockForUpdate()->firstOrFail();
                 $claim = DB::table('ocpi_roaming_commands')->where('id', $command->id)->lockForUpdate()->firstOrFail();
-                abort_unless($this->sameClaim($row, $command, $claim, 'TOKEN_REVOKE') && $claim->attempted_at !== null
+                abort_unless($this->sameClaim($row, $command, $claim, 'TOKEN_REVOKE')
+                    && StoredSourceTimestamp::ordered($claim->created_at, $claim->attempted_at, now())
+                    && StoredSourceTimestamp::ordered($row->token_revoked_at, $claim->attempted_at, now())
                     && $claim->state === 'dispatching' && $claim->transport_result === null
                     && $claim->callback_hash === null && $claim->callback_result === null && $claim->callback_at === null
                     && $row->token_revoked_at !== null, 409);
