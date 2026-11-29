@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Services\Charging\ChargerCertificateVerifier;
 use App\Services\Charging\CsmsEndpoint;
 use App\Services\Charging\CsmsGraphqlTransport;
+use App\Services\Charging\DirectSourceAuthority;
 use App\Services\Charging\OperationsTrustPolicy;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Schema;
@@ -103,9 +104,56 @@ final class CsmsProductionConfigurationAudit extends Command
         return ['current_roots' => count($currentRoots), 'roots_expiring_within_seven_days' => count($expiring)];
     }
 
+    /** Evaluate only configured adapters; disabled features are not proven ready. */
+    private function adapterConfiguration(): array
+    {
+        $source = $this->graphqlEndpoint(config('csms.graphql_url'));
+        $registration = config('csms.upstream_registration_enabled') === true;
+        $monitoring = config('csms.registered_live_monitoring_enabled') === true;
+        $diagnostics = config('csms.production_diagnostics_enabled') === true;
+        $monitoringCurrent = false;
+        if ($monitoring && $source) {
+            try {
+                app(DirectSourceAuthority::class)->requireCurrent();
+                $monitoringCurrent = true;
+            } catch (Throwable) {
+                // Missing or stale local authority is a blocked capability,
+                // not permission to provision an epoch from the audit.
+            }
+        }
+        $origin = CsmsEndpoint::parse(config('csms.production_diagnostic_upload_origin'));
+        $diagnosticOrigin = ($origin['scheme'] ?? null) === 'https'
+            && in_array($origin['path'] ?? '', ['', '/'], true);
+        $enabled = [
+            'upstream_registration' => $registration,
+            'registered_live_monitoring' => $monitoring,
+            'registered_diagnostics' => $diagnostics,
+        ];
+        $configured = [
+            'upstream_registration' => $source,
+            'registered_live_monitoring' => $source && $monitoringCurrent,
+            'registered_diagnostics' => $source && $diagnosticOrigin
+                && config('csms.diagnostic_logs_enabled') === true
+                && config('csms.operations_auth_mode') === 'oauth2',
+        ];
+        $report = [];
+        foreach ($enabled as $name => $active) {
+            $report[$name] = ! $active ? 'disabled' : ($configured[$name]
+                ? 'configuration_only_live_validation_required' : 'configuration_blocked');
+        }
+        // The existing simulator-only command adapters must not become
+        // production-ready simply because the global configuration passes.
+        foreach (['remote_session_control', 'firmware_dispatch', 'safe_reset', 'continuous_fault_worker'] as $name) {
+            $report[$name] = 'production_adapter_not_verified';
+        }
+
+        return $report;
+    }
+
     public function handle(): int
     {
         $certificateAuthority = $this->certificateAuthority();
+        $adapters = $this->adapterConfiguration();
         $base = config('csms.operations_base_url');
         $client = config('csms.operations_oauth_client_id');
         $scope = config('csms.operations_oauth_scope');
@@ -126,6 +174,7 @@ final class CsmsProductionConfigurationAudit extends Command
             'certificate_issuer_pins_configured' => $this->pinsConfigured(),
             'certificate_issuer_bundle_usable' => $certificateAuthority['current_roots'] > 0,
             'canonical_tables_present' => $this->schemaConfigured(),
+            'enabled_adapter_configuration_consistent' => ! in_array('configuration_blocked', $adapters, true),
         ];
         $complete = ! in_array(false, $checks, true);
         $this->line(json_encode([
@@ -133,6 +182,7 @@ final class CsmsProductionConfigurationAudit extends Command
             'configuration_checks_passed' => $complete,
             'checks' => $checks,
             'certificate_authority' => $certificateAuthority,
+            'adapter_configuration' => $adapters,
             'source_connected' => false,
             'oauth_token_verified' => false,
             'certificate_chain_verified' => false,

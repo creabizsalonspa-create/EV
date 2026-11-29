@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Services\Charging\DirectSourceAuthority;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
@@ -24,6 +25,10 @@ class CsmsProductionConfigurationAuditTest extends TestCase
             'csms.session_bridge_enabled' => false,
             'csms.ingress_allow_local_http' => false,
             'csms.upstream_registration_allow_local_http' => false,
+            'csms.upstream_registration_enabled' => false,
+            'csms.registered_live_monitoring_enabled' => false,
+            'csms.production_diagnostics_enabled' => false,
+            'csms.diagnostic_logs_enabled' => false,
             'csms.graphql_url' => 'https://source.example.test/v1/graphql',
             'csms.operations_base_url' => 'https://operations.example.test',
             'csms.operations_oauth_audience' => 'https://operations.example.test',
@@ -97,6 +102,43 @@ class CsmsProductionConfigurationAuditTest extends TestCase
                 $this->assertStringNotContainsString(str_repeat('a', 64), $output);
                 config([$field => $original]);
             }
+            $this->assertSame('disabled', $report['adapter_configuration']['registered_live_monitoring']);
+            $this->assertSame('production_adapter_not_verified', $report['adapter_configuration']['firmware_dispatch']);
+            config(['csms.registered_live_monitoring_enabled' => true,
+                'csms.registered_source_authority_epoch' => 1]);
+            $this->assertSame(1, Artisan::call('csms:production-config-audit'));
+            $report = json_decode(trim(Artisan::output()), true, 32, JSON_THROW_ON_ERROR);
+            $this->assertSame('configuration_blocked', $report['adapter_configuration']['registered_live_monitoring']);
+            $this->assertDatabaseCount('direct_source_authority_epochs', 0);
+            // Only the separately authorized operator provisioning service
+            // can establish a current epoch, never the audit command.
+            app(DirectSourceAuthority::class)->provision('synthetic-audit-fixture');
+            $this->assertSame(0, Artisan::call('csms:production-config-audit'));
+            $report = json_decode(trim(Artisan::output()), true, 32, JSON_THROW_ON_ERROR);
+            $this->assertSame('configuration_only_live_validation_required', $report['adapter_configuration']['registered_live_monitoring']);
+            config(['csms.graphql_secret' => str_repeat('z', 64)]);
+            $this->assertSame(1, Artisan::call('csms:production-config-audit'));
+            $report = json_decode(trim(Artisan::output()), true, 32, JSON_THROW_ON_ERROR);
+            $this->assertSame('configuration_blocked', $report['adapter_configuration']['registered_live_monitoring']);
+            $this->assertDatabaseCount('direct_source_authority_epochs', 1);
+            config(['csms.graphql_secret' => str_repeat('a', 64),
+                'csms.registered_live_monitoring_enabled' => false,
+                'csms.production_diagnostics_enabled' => true,
+                'csms.diagnostic_logs_enabled' => true]);
+            foreach (['http://logs.example.test', 'https://logs.example.test/private', 'https://logs.example.test:0443'] as $origin) {
+                config(['csms.production_diagnostic_upload_origin' => $origin]);
+                $this->assertSame(1, Artisan::call('csms:production-config-audit'));
+                $report = json_decode(trim(Artisan::output()), true, 32, JSON_THROW_ON_ERROR);
+                $this->assertSame('configuration_blocked', $report['adapter_configuration']['registered_diagnostics']);
+            }
+            config(['csms.production_diagnostic_upload_origin' => 'https://logs.example.test',
+                'csms.upstream_registration_enabled' => true]);
+            $this->assertSame(0, Artisan::call('csms:production-config-audit'));
+            $report = json_decode(trim(Artisan::output()), true, 32, JSON_THROW_ON_ERROR);
+            $this->assertSame('configuration_only_live_validation_required', $report['adapter_configuration']['registered_diagnostics']);
+            $this->assertSame('configuration_only_live_validation_required', $report['adapter_configuration']['upstream_registration']);
+            $this->assertFalse($report['production_ready']);
+            config(['csms.production_diagnostics_enabled' => false, 'csms.upstream_registration_enabled' => false]);
             // A matching but trailing-slash audience is also incompatible:
             // operations callers remove the slash before obtaining a token.
             config([
