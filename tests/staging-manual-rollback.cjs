@@ -468,3 +468,73 @@ test('hard-linked or incomplete private journal cannot authorize recovery',()=>t
   assert.equal(recovery.main(cli(file),deps),2);
   assert.equal(deps.state.seen.length,0);
 }));
+
+test('matching Compose tag cannot authorize overwriting an unrelated immutable image',()=>temp(dir=>{
+  const file=setup(dir),deps=mock(dir),run=deps.run;
+  deps.run=(cmd,args,opts)=>{
+    const result=run(cmd,args,opts);
+    if(args[0]==='container'){
+      const rows=JSON.parse(result);rows[1].Image='sha256:'+'d'.repeat(64);
+      return JSON.stringify(rows);
+    }
+    return result;
+  };
+  assert.equal(recovery.main(cli(file),deps),2);
+  assert.equal(deps.state.up,0);
+  assert.ok(!fs.readFileSync(file,'utf8').includes('MANUAL_ROLLBACK_STARTED'));
+}));
+
+test('recovery refuses a container swapped between inspection and mutation',()=>temp(dir=>{
+  const file=setup(dir),deps=mock(dir),run=deps.run;
+  let inspected=false;
+  deps.run=(cmd,args,opts)=>{
+    const result=run(cmd,args,opts);
+    if(args[0]==='container')inspected=true;
+    if(inspected && args[0]==='compose' && args.includes('ps')){
+      const rows=JSON.parse(result);rows.find(row=>row.Service==='worker').ID='8'.repeat(64);
+      return JSON.stringify(rows);
+    }
+    return result;
+  };
+  assert.equal(recovery.main(cli(file),deps),2);
+  assert.equal(deps.state.up,0);
+  assert.ok(!fs.readFileSync(file,'utf8').includes('MANUAL_ROLLBACK_STARTED'));
+}));
+
+test('duplicate identity or malformed publisher evidence blocks recovery before mutation',()=>temp(dir=>{
+  for(const bad of ['duplicate','port']){
+    const folder=path.join(dir,bad);fs.mkdirSync(folder,{mode:0o700});
+    const file=setup(folder),deps=mock(folder),run=deps.run;
+    deps.run=(cmd,args,opts)=>{
+      const result=run(cmd,args,opts);
+      if(args[0]==='compose' && args.includes('ps')){
+        const rows=JSON.parse(result);
+        if(bad==='duplicate')rows[1].ID=rows[0].ID;
+        else rows[1].Publishers=[{PublishedPort:'unknown'}];
+        return JSON.stringify(rows);
+      }
+      return result;
+    };
+    assert.equal(recovery.main(cli(file),deps),2);
+    assert.equal(deps.state.up,0);
+  }
+}));
+
+test('interrupted mixed old and candidate images remain recoverable when identities match',()=>temp(dir=>{
+  const file=setup(dir),deps=mock(dir),run=deps.run;
+  deps.run=(cmd,args,opts)=>{
+    const result=run(cmd,args,opts);
+    if(deps.state.up===0 && args[0]==='compose' && args.includes('ps')){
+      const rows=JSON.parse(result);rows[1].Image=oldRef;rows[1].State='exited';
+      return JSON.stringify(rows);
+    }
+    if(deps.state.up===0 && args[0]==='container'){
+      const rows=JSON.parse(result);rows[1].Image=OLD;rows[1].State={Running:false,Status:'exited'};
+      return JSON.stringify(rows);
+    }
+    return result;
+  };
+  assert.equal(recovery.main(cli(file),deps),0);
+  assert.equal(deps.state.up,1);
+  assert.ok(fs.readFileSync(file,'utf8').includes('MANUAL_ROLLBACK_VERIFIED'));
+}));
