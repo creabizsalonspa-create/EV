@@ -97,6 +97,10 @@ class _FederatedNearbyPanelState extends State<FederatedNearbyPanel>{
   FederatedNearbyResult? result;
   int generation=0;
   String tr(String en,String ar)=>Localizations.localeOf(context).languageCode=='ar'?ar:en;
+  void queryChanged(){
+    if(!mounted||!widget.currentSession())return;
+    setState((){generation++;consent=false;result=null;error=null;busy=false;});
+  }
   Future<void> search() async {
     if(!mounted||busy||!widget.currentSession())return;
     final body=<String,dynamic>{'consent':true};
@@ -136,13 +140,13 @@ class _FederatedNearbyPanelState extends State<FederatedNearbyPanel>{
         Text(tr('Enter coordinates manually. Only with explicit consent is this geographic query sent to Open Charge Map. Results are separate, read-only and not complete coverage or verified live availability.',
           'أدخل الإحداثيات يدوياً. لا يرسل هذا البحث الجغرافي إلى Open Charge Map إلا بموافقتك الصريحة. النتائج منفصلة وللقراءة فقط ولا تؤكد التغطية الكاملة أو التوفر المباشر.')),
         for(final field in [('latitude','Latitude','خط العرض'),('longitude','Longitude','خط الطول'),('radius_km','Radius (1–200 km)','نطاق البحث (١–٢٠٠ كم)')])
-          TextField(key:Key('federated-${field.$1}'),controller:fields[field.$1],enabled:!busy,maxLength:24,
+          TextField(key:Key('federated-${field.$1}'),controller:fields[field.$1],enabled:!busy,maxLength:24,onChanged:(_)=>queryChanged(),
             keyboardType:const TextInputType.numberWithOptions(decimal:true,signed:true),
             decoration:InputDecoration(labelText:tr(field.$2,field.$3))),
         DropdownButton<String>(key:const Key('federated-country'),value:country,isExpanded:true,
           items:[for(final choice in [('','All available markets','كل الأسواق المتاحة'),('AE','United Arab Emirates','الإمارات العربية المتحدة'),('US','United States','الولايات المتحدة'),('CA','Canada','كندا')])
             DropdownMenuItem(value:choice.$1,child:Text(tr(choice.$2,choice.$3)))],
-          onChanged:busy?null:(value)=>setState(()=>country=value??'')),
+          onChanged:busy?null:(value){country=value??'';queryChanged();}),
         CheckboxListTile(key:const Key('federated-consent'),value:consent,
           onChanged:busy?null:(value)=>setState(()=>consent=value==true),
           title:Text(tr('I agree to share these coordinates and radius with Open Charge Map for this search.','أوافق على مشاركة هذه الإحداثيات والنطاق مع Open Charge Map لهذا البحث.'))),

@@ -132,6 +132,13 @@
   });
   federationMapButton.disabled=true;federation.append(federationMapButton);
   const labelValue=value=>typeof value==='string'?value.trim().slice(0,250):'';
+  function resetFederationConsent(){
+   federationTurn++;revokeFederationMap();federationConsent.checked=false;
+   federationPublished.replaceChildren();federationLicensed.replaceChildren();federationState.replaceChildren();
+   federationSubmit.disabled=false;
+  }
+  for(const control of Object.values(federationFields))control.oninput=resetFederationConsent;
+  federationCountry.onchange=resetFederationConsent;
   function clearFederation(){
    federationTurn++;revokeFederationMap();for(const control of Object.values(federationFields))control.value='';
    federationCountry.value='';federationConsent.checked=false;federationSubmit.disabled=false;

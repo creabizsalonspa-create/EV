@@ -627,3 +627,14 @@ test('federated map publication is explicit, bounded by source evidence, and rev
  f.control.clear();assert.equal(f.events.at(-1).type,'unified-map-clear');
  assert.equal(map.disabled,true);assert.equal(f.fields.latitude.value,'');
 });
+
+test('editing consented coordinates retires prior consent, result and pending response',async()=>{
+ let finish;
+ const f=federationFixture('en',()=>new Promise(resolve=>finish=resolve));fillFederation(f);
+ f.fields.consent.checked=true;f.fields.latitude.value='26';f.fields.latitude.oninput();
+ assert.equal(f.fields.consent.checked,false);await f.submit();assert.equal(f.calls.length,0);
+ f.fields.consent.checked=true;const pending=f.submit();assert.equal(f.calls.length,1);
+ f.fields.country.value='US';f.fields.country.onchange();finish(federatedReply());await pending;
+ assert.equal(f.published.children.length,0);assert.equal(f.licensed.children.length,0);
+ assert.equal(f.fields.consent.checked,false);await f.submit();assert.equal(f.calls.length,1);
+});

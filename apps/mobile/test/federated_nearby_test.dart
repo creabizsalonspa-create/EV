@@ -102,6 +102,12 @@ void main(){
       await fill(tester);
       final submit=find.byKey(const Key('federated-submit')),consent=find.byKey(const Key('federated-consent'));
       await tester.tap(submit);await tester.pumpAndSettle();expect(api.calls,isEmpty);
+      await tester.tap(consent);await tester.pump();
+      await tester.enterText(find.byKey(const Key('federated-radius_km')),'11');
+      await tester.pumpAndSettle();
+      expect(tester.widget<CheckboxListTile>(consent).value,isFalse);
+      await tester.tap(submit);await tester.pumpAndSettle();expect(api.calls,isEmpty);
+      await tester.enterText(find.byKey(const Key('federated-radius_km')),'10');
       await tester.tap(consent);await tester.tap(submit);await tester.pumpAndSettle();
       expect(api.calls,['POST discovery/federated-nearby']);
       expect(api.sentBody,{'consent':true,'latitude':25.2,'longitude':55.3,'radius_km':10.0});
