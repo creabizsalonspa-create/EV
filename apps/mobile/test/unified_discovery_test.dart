@@ -16,6 +16,10 @@ class UnifiedApi extends FixtureApi {
   bool invalid=false;
   bool mapFixtures=false, forgedMapAuthority=false, duplicateIdentity=false;
   int epoch=0;
+  final changes=StreamController<int>.broadcast(sync:true);
+  @override
+  Stream<int> get sessionEvents=>changes.stream;
+  void rotate(){epoch++;changes.add(epoch);}
   @override
   bool Function() sessionFence(){final capture=epoch;return()=>capture==epoch;}
   @override
@@ -133,6 +137,40 @@ class ForgedPublishedApi extends UnifiedApi {
 
 void roomy(WidgetTester tester){tester.view.physicalSize=const Size(1100,1800);tester.view.devicePixelRatio=1;addTearDown(tester.view.resetPhysicalSize);addTearDown(tester.view.resetDevicePixelRatio);}
 void main(){
+  test('partner age must match valid server UTC clocks, never ingestion time', () {
+    final row = <String,dynamic>{
+      ...partnerRow(),
+      'source_timestamp_evidence':'PARTNER_REPORTED_ONLY',
+      'source_clock_evidence':'PARTNER_REPORTED_TIME',
+      'source_updated_at':'2026-11-26T12:00:00.000001Z',
+      'catalog_checked_at':'2026-11-27T12:00:00.000000Z',
+      'received_at':'2026-11-27T11:59:59Z',
+      'reported_source_age_minutes':1439,
+    };
+    expect(verifiedPartnerSourceTime(row),row['source_updated_at']);
+    expect(partnerCatalogAgeLabel(row,false),contains('1439 min'));
+    expect(partnerCatalogAgeLabel(row,false),isNot(contains('over 24')));
+    final stale={...row,'catalog_checked_at':'2026-11-27T12:00:00.000001Z','reported_source_age_minutes':1440};
+    expect(partnerCatalogAgeLabel(stale,false),contains('over 24'));
+    expect(partnerCatalogAgeLabel(stale,true),contains('أقدم من 24'));
+    for(final patch in <Map<String,dynamic>>[
+      {'source_updated_at':null},
+      {'source_updated_at':'2026-02-30T12:00:00Z'},
+      {'source_updated_at':'2026-11-28T12:00:00Z'},
+      {'catalog_checked_at':null},
+      {'catalog_checked_at':'2026-11-27T12:00:00'},
+      {'reported_source_age_minutes':1440},
+      {'reported_source_age_minutes':1439.0},
+      {'source_clock_evidence':'PARTNER_CLOCK_AHEAD'},
+      {'source_timestamp_evidence':'LOCAL_INGESTION_TIME'},
+      {'evidence':'LIVE_PROVIDER_VERIFIED'},
+    ]){
+      final bad={...row,...patch};
+      expect(verifiedPartnerSourceTime(bad),isNull,reason:'$patch');
+      expect(partnerCatalogAgeLabel(bad,false),contains('unknown'));
+      expect(partnerCatalogAgeLabel(bad,true),contains('غير معروف'));
+    }
+  });
 
   for (final ar in [false, true]) {
     testWidgets('unverified union source cannot grant a map pin or saved-place action ($ar)', (tester) async {
@@ -697,11 +735,17 @@ void main(){
    final opener=find.byKey(const Key('unified-map-open'));
    await tester.ensureVisible(opener);await tester.tap(opener);await tester.pumpAndSettle();
    expect(tiles.requests,0);
-   api.epoch++;
-   await tester.tap(find.byKey(const Key('partner-map-enable')));
+   final enable = tester.widget<FilledButton>(
+     find.byKey(const Key('partner-map-enable')),
+   ).onPressed!;
+   api.rotate();
+   enable();
    await tester.pumpAndSettle();
-   final submit=find.byKey(const Key('unified-native-viewport-search'));
-   await tester.ensureVisible(submit);await tester.tap(submit);await tester.pumpAndSettle();
+   expect(find.byKey(const Key('unified-native-viewport-search')), findsNothing);
+   expect(find.textContaining('Private map hidden.'), findsOneWidget);
+   expect(tiles.requests, 0, reason: 'Revocation must precede tile access');
+   await tester.pageBack();
+   await tester.pumpAndSettle();
    expect(api.calls.length,1,reason:'A stale map must never query under the new account');
    expect(find.text('Synthetic catalog'),findsNothing,
       reason:'Old customer location metadata must not survive epoch change');
@@ -801,5 +845,51 @@ void main(){
    expect(find.byKey(const Key('unified-recent-0')),findsNothing);
   });
  }
+
+  testWidgets('retired favorite and catalog callbacks cannot act on successor page',(tester)async{
+    roomy(tester);
+    final old=SavedUnifiedApi(),next=SavedUnifiedApi();
+    addTearDown(old.close);addTearDown(next.close);
+    addTearDown(old.changes.close);addTearDown(next.changes.close);
+    var launches=0;
+    await tester.pumpWidget(app(old,(_)=>launches++,customer:true));
+    await tester.tap(find.byType(FilledButton));await tester.pumpAndSettle();
+    final star=tester.widget<TextButton>(find.byKey(const ValueKey('unified-favorite-catalog:7'))).onPressed!;
+    final station=tester.widget<TextButton>(find.widgetWithText(TextButton,'View station and booking options')).onPressed!;
+    await tester.pumpWidget(app(next,(_)=>launches++,customer:true));
+    await tester.tap(find.byType(FilledButton));await tester.pumpAndSettle();
+    star();station();await tester.pumpAndSettle();
+    expect(old.writes,isEmpty);expect(next.writes,isEmpty);expect(launches,0);
+    await tester.tap(find.byKey(const ValueKey('unified-favorite-catalog:7')));
+    await tester.pumpAndSettle();
+    expect(next.writes,['PUT favorites/7']);
+  });
+  for(final ar in [false,true]){
+    testWidgets('revoked unified map hides loaded pins and an open details sheet ($ar)',(tester)async{
+      roomy(tester);
+      final api=UnifiedApi()..mapFixtures=true;
+      addTearDown(api.close);addTearDown(api.changes.close);
+      final tiles=UnifiedFixtureTiles();
+      await tester.pumpWidget(app(api,(_)=>fail('Unexpected booking'),ar:ar,customer:true,tileProvider:tiles));
+      await tester.tap(find.byType(FilledButton));await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('unified-map-open')));
+      await tester.tap(find.byKey(const Key('unified-map-open')));await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('partner-map-enable')));await tester.pumpAndSettle();
+      final viewport=find.byKey(const Key('unified-native-viewport-search'));
+      final stale=tester.widget<OutlinedButton>(viewport).onPressed!;
+      final listRow=find.widgetWithText(ListTile,'Synthetic partner');
+      await tester.scrollUntilVisible(listRow,200,scrollable:find.byType(Scrollable).first);
+      await tester.tap(listRow);await tester.pumpAndSettle();
+      expect(find.byKey(const Key('partner-report-details-close')),findsOneWidget);
+      expect(find.text('25.250000, 55.350000'),findsOneWidget);
+      api.rotate();await tester.pumpAndSettle();
+      expect(find.text('25.250000, 55.350000'),findsNothing);
+      expect(find.text('Synthetic partner'),findsNothing);
+      expect(find.byType(FlutterMap),findsNothing);
+      stale();await tester.pumpAndSettle();
+      expect(api.calls.length,1);
+      expect(tester.takeException(),isNull);
+    });
+  }
 
 }

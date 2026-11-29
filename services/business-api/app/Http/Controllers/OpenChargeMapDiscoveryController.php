@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\Discovery\LicensedSourceCache;
+use App\Services\Discovery\LicensedSourceQuality;
 use App\Services\Discovery\LookupFailure;
 use App\Services\Discovery\OpenChargeMapAdapter;
 use Illuminate\Http\Request;
@@ -29,7 +30,7 @@ final class OpenChargeMapDiscoveryController extends Controller
         ]);
     }
 
-    public function search(Request $request, OpenChargeMapAdapter $adapter, LicensedSourceCache $sources)
+    public function search(Request $request, OpenChargeMapAdapter $adapter, LicensedSourceCache $sources, LicensedSourceQuality $quality)
     {
         $input = $request->validate([
             'consent' => 'required|accepted',
@@ -40,6 +41,8 @@ final class OpenChargeMapDiscoveryController extends Controller
             'min_reported_power_kw' => 'nullable|numeric|between:1,1000',
             'reported_connector' => 'nullable|string|min:1|max:80',
             'operator_contains' => 'nullable|string|min:1|max:120',
+            'address_contains' => 'nullable|string|min:1|max:150',
+            'access_contains' => 'nullable|string|min:1|max:120',
             'reported_membership_required' => 'nullable|boolean',
             'reported_operational' => 'nullable|boolean',
             'max_source_age_hours' => 'nullable|integer|between:1,168',
@@ -56,22 +59,33 @@ final class OpenChargeMapDiscoveryController extends Controller
         // A salted one-way cache key prevents storing raw lookup coordinates
         // or API credentials in cache key metadata, while avoiding duplicate
         // provider requests under its published fair-usage requirements.
-        $cacheIdentity = hash('sha256', json_encode([
-            (float) $input['latitude'], (float) $input['longitude'],
-            (float) $input['radius_km'], $input['country'] ?? null, hash('sha256', $key),
-        ], JSON_THROW_ON_ERROR));
+        $cacheIdentity = LicensedSourceCache::identity((float) $input['latitude'], (float) $input['longitude'],
+            (float) $input['radius_km'], $input['country'] ?? null, $key);
 
         try {
+            // Invalid local filter text must not initiate provider traffic
+            // or disclose the requested coordinates on a cold lookup.
+            OpenChargeMapAdapter::validateReportedFilters(
+                isset($input['min_reported_power_kw']) ? (float) $input['min_reported_power_kw'] : null,
+                $input['reported_connector'] ?? null,
+                $input['operator_contains'] ?? null,
+                isset($input['max_source_age_hours']) ? (int) $input['max_source_age_hours'] : null,
+                $input['address_contains'] ?? null,
+                $input['access_contains'] ?? null,
+            );
             // Cache only the normalized, attribution-safe provider subset
             // under the geographic/country identity. Filtering by locally
             // reported connector details must not trigger duplicate OCM calls.
-            $source = $sources->read($cacheIdentity, $key, fn () => $adapter->search(
+            $source = $sources->read($cacheIdentity, $key, fn () => $quality->observe(fn () => $adapter->search(
                 (float) $input['latitude'],
                 (float) $input['longitude'],
                 (float) $input['radius_km'],
                 $key,
                 $input['country'] ?? null,
-            ));
+            )));
+            $source = $adapter->filterReported($source);
+            $adapter->assertGeography($source, (float) $input['latitude'], (float) $input['longitude'],
+                (float) $input['radius_km'], $input['country'] ?? null);
             $result = $adapter->filterReported(
                 $source,
                 isset($input['min_reported_power_kw']) ? (float) $input['min_reported_power_kw'] : null,
@@ -80,6 +94,8 @@ final class OpenChargeMapDiscoveryController extends Controller
                 isset($input['reported_membership_required']) ? (bool) $input['reported_membership_required'] : null,
                 isset($input['reported_operational']) ? (bool) $input['reported_operational'] : null,
                 isset($input['max_source_age_hours']) ? (int) $input['max_source_age_hours'] : null,
+                $input['address_contains'] ?? null,
+                $input['access_contains'] ?? null,
             );
 
             return self::privateResponse($result);

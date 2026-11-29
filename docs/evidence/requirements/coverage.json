@@ -174,18 +174,36 @@
       "test_result": "passed",
       "merge_sha": "775b0b8e18f5f285ef613725de2dd60e9d361e36",
       "evidence": "docs/evidence/integrated-checkpoints-20261123/pr205-verified.json"
+    },
+    "pr397-discovery-closure": {
+      "source_sha": "3cf94fa29b915c844885843dc23d7815f4593ce0",
+      "test_result": "passed",
+      "merge_sha": "ae92e14eb211eed52b0bb74775e8e1363cede168",
+      "evidence": "docs/evidence/integrated-checkpoints-20261126/pr397-discovery-closure.json"
+    },
+    "pr408-coverage-quality": {
+      "source_sha": "3f77e94e750464965421615bf03d4e6ba5f6cc2d",
+      "test_result": "passed",
+      "merge_sha": "3b164f9a9a36a9c519719cba59a042e64b2cae05",
+      "evidence": "docs/evidence/integrated-checkpoints-20261128/pr408-coverage-quality.json"
+    },
+    "pr443-station-policy": {
+      "source_sha": "e0fae85967db73922269cf5db579a898c254df25",
+      "test_result": "passed",
+      "merge_sha": "a3eb37c1595bd37d05a7607fdb8a2961921a8633",
+      "evidence": "docs/evidence/integrated-checkpoints-20261128/pr443-station-policy.json"
     }
   },
   "weighted_percent": {
-    "coded": "61.46",
-    "tested": "61.46",
-    "merged": "61.46",
+    "coded": "62.89",
+    "tested": "62.89",
+    "merged": "62.89",
     "production_accepted": "0.00"
   },
   "exact_weighted_fractions": {
-    "coded": "2325683/3783780",
-    "tested": "2325683/3783780",
-    "merged": "2325683/3783780",
+    "coded": "3172649/5045040",
+    "tested": "3172649/5045040",
+    "merged": "3172649/5045040",
     "production_accepted": "0"
   },
   "categories": [
@@ -428,9 +446,9 @@
       "requirement": "Search, maps, routes, favorites, reviews",
       "atoms": 9,
       "counts": {
-        "coded": 5,
-        "tested": 5,
-        "merged": 5,
+        "coded": 7,
+        "tested": 7,
+        "merged": 7,
         "production_accepted": 0
       },
       "details": [
@@ -476,13 +494,13 @@
         {
           "id": "2.3.4",
           "software_atom": "Interactive station maps",
-          "coded": false,
-          "checkpoint": null,
-          "note": "Canonical current-page web/Flutter maps are merged in PR16; unified partner maps remain incomplete. No whole-atom credit.",
+          "coded": true,
+          "checkpoint": "pr397-discovery-closure",
+          "note": "Consent-gated interactive canonical/partner and separate licensed-report maps, clustering, pan/zoom, manual center, explicit viewport query, GPS consent and private-data revocation. PR16/197/337 plus integrated PR397 correction; no physical availability or live-provider claim.",
           "stages": {
-            "coded": false,
-            "tested": false,
-            "merged": false,
+            "coded": true,
+            "tested": true,
+            "merged": true,
             "production_accepted": false
           }
         },
@@ -528,13 +546,13 @@
         {
           "id": "2.3.8",
           "software_atom": "Favorites",
-          "coded": false,
-          "checkpoint": null,
-          "note": "Canonical and authorized partner favorites implemented and historically tested through PR337; full acceptance held for retained native callback/session revocation defects identified in PR370. No whole-atom credit pending verified correction.",
+          "coded": true,
+          "checkpoint": "pr397-discovery-closure",
+          "note": "Canonical and authorized normalized partner private favorites on web/Flutter, typed saved-only queries, revocation/removal, lost-write recovery, retained callback/account fences. PR337 historical hold resolved by integrated exact PR397; transient licensed reports remain discovery-only.",
           "stages": {
-            "coded": false,
-            "tested": false,
-            "merged": false,
+            "coded": true,
+            "tested": true,
+            "merged": true,
             "production_accepted": false
           }
         },
@@ -1689,9 +1707,9 @@
       "requirement": "Vendor calendar/blocks/tariffs",
       "atoms": 8,
       "counts": {
-        "coded": 5,
-        "tested": 5,
-        "merged": 5,
+        "coded": 6,
+        "tested": 6,
+        "merged": 6,
         "production_accepted": 0
       },
       "details": [
@@ -1763,13 +1781,13 @@
         {
           "id": "3.4.6",
           "software_atom": "Availability blocks and operational notices",
-          "coded": false,
-          "checkpoint": null,
-          "note": "Unfinished software or unverified required scope",
+          "coded": true,
+          "checkpoint": "pr443-station-policy",
+          "note": "Verified operator block lifecycle and bilingual standalone notices, including owner publication and clear, precise expiry, nonblocking booking and web/Flutter presentation.",
           "stages": {
-            "coded": false,
-            "tested": false,
-            "merged": false,
+            "coded": true,
+            "tested": true,
+            "merged": true,
             "production_accepted": false
           }
         },
@@ -3379,9 +3397,9 @@
       "requirement": "Licensed discovery providers",
       "atoms": 4,
       "counts": {
-        "coded": 3,
-        "tested": 3,
-        "merged": 3,
+        "coded": 4,
+        "tested": 4,
+        "merged": 4,
         "production_accepted": 0
       },
       "details": [
@@ -3427,13 +3445,13 @@
         {
           "id": "6.2.4",
           "software_atom": "Coverage-quality monitoring",
-          "coded": false,
-          "checkpoint": null,
-          "note": "Unfinished software or unverified required scope",
+          "coded": true,
+          "checkpoint": "pr408-coverage-quality",
+          "note": "Verified software scope: consented per-query source-quality samples on web/Flutter; operator cold-fetch aggregates, current approved public benchmark coverage and bounded hourly history with opt-in cache-only capture. Missing, observed-empty, malformed, and stale evidence remain distinct. Live provider licensing, representative geographic coverage and SLA acceptance remain external; no production credit.",
           "stages": {
-            "coded": false,
-            "tested": false,
-            "merged": false,
+            "coded": true,
+            "tested": true,
+            "merged": true,
             "production_accepted": false
           }
         }
