@@ -28,15 +28,16 @@ window.EvSessionCost = (() => {
         return subtotal===BigInt(v.subtotal_minor) && tax===BigInt(v.tax_minor) && subtotal+tax===BigInt(v.total_minor) && (v.state!=='invoiced' || Number.isSafeInteger(v.invoice_id) && v.invoice_id>0);
     }
     function amount(s,d) {const text=s.padStart(d+1,'0');return d?text.slice(0,-d)+'.'+text.slice(-d):text;}
-    function text(v,ar) {
+    function text(v,ar,formatClock) {
         if (v?.state === 'awaiting_meter') return ar ? 'بانتظار دليل العداد؛ لا يتوفر تقدير تكلفة.' : 'Waiting for meter evidence; no cost estimate.';
         if (!valid(v)) return ar ? 'تقدير التكلفة غير متاح؛ حدّث السجل وراجع دليل العداد.' : 'Cost estimate unavailable; refresh and inspect meter evidence.';
         const cost=`${v.currency} ${amount(v.total_minor,v.minor_units)}`, tax=`${v.currency} ${amount(v.tax_minor,v.minor_units)}`;
         const label=v.state==='invoiced'?(ar?'إجمالي فاتورة المحاكاة':'Simulated invoice total'):(ar?'تقدير التكلفة المسجل':'Recorded cost estimate');
-        const source=v.meter_freshness_at_read==='APPLICATION_SIMULATOR'?(ar?'عداد محاكاة يدوي':'Manual simulator meter'):(ar?'وقت رصد عداد المصدر':'Source meter recorded at')+': '+(v.source_meter_at||'—');
+        const clock = raw => raw ? (formatClock ? formatClock(raw, ar) : raw) : '—';
+        const source=v.meter_freshness_at_read==='APPLICATION_SIMULATOR'?(ar?'عداد محاكاة يدوي':'Manual simulator meter'):(ar?'وقت رصد عداد المصدر':'Source meter recorded at')+': '+clock(v.source_meter_at);
         const warning=v.meter_freshness_at_read==='STALE'?(ar?' آخر دليل مصدر قديم عند القراءة.':' Source evidence was stale at this read.'):v.meter_freshness_at_read==='UNKNOWN'?(ar?' حداثة المصدر غير معروفة.':' Source freshness is unknown.'):'';
-        return `${label}: ${cost} · ${ar?'الضريبة':'Tax'}: ${tax} · ${v.energy_wh} Wh\n${source}${warning}\n${ar?'وقت القراءة':'As of'}: ${v.as_of || '—'}\n${ar?'التقدير ليس حداً للإنفاق ولا يثبت دفعاً حقيقياً. الرسوم الخارجية غير مشمولة.':'An estimate is not a spending cap or proof of real payment. External fees are excluded.'}`;
+        return `${label}: ${cost} · ${ar?'الضريبة':'Tax'}: ${tax} · ${v.energy_wh} Wh\n${source}${warning}\n${ar?'وقت القراءة':'As of'}: ${clock(v.as_of)}\n${ar?'التقدير ليس حداً للإنفاق ولا يثبت دفعاً حقيقياً. الرسوم الخارجية غير مشمولة.':'An estimate is not a spending cap or proof of real payment. External fees are excluded.'}`;
     }
-    function attach(root,value) {const p=document.createElement('p');p.dataset.en=text(value,false);p.dataset.ar=text(value,true);p.textContent=document.documentElement.lang==='ar'?p.dataset.ar:p.dataset.en;root.append(p);}
+    function attach(root,value) {const p=document.createElement('p');const formatClock=(raw,ar)=>window.EvStationTime?.serverEventTime(raw,ar?'ar':'en') ?? raw;p.dataset.en=text(value,false,formatClock);p.dataset.ar=text(value,true,formatClock);p.textContent=document.documentElement.lang==='ar'?p.dataset.ar:p.dataset.en;root.append(p);}
     return {valid,text,attach};
 })();
