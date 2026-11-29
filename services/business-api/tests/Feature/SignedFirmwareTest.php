@@ -124,7 +124,9 @@ class SignedFirmwareTest extends TestCase
     {
         if ($this->catalogRoot) {
             File::deleteDirectory($this->catalogRoot);
-        }parent::tearDown();
+        }
+
+        parent::tearDown();
     }
 
     #[DataProvider('protocols')]
