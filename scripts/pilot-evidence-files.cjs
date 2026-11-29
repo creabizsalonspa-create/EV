@@ -4,7 +4,7 @@ const { createHash } = require("node:crypto");
 
 const MAX_FILE = 16 * 1024 * 1024;
 const MAX_TOTAL = 256 * 1024 * 1024;
-const MAX_FILES = 1428;
+const MAX_FILES = 1528; // 2 + 26 global references + 100 × (1 topology + 14 gates)
 
 // Called only after the existing strict manifest audit succeeds.
 function verifyEvidenceFiles(manifest, directory) {
