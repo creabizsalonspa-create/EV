@@ -66,6 +66,7 @@ class SandboxRoaming
     {
         $policy = $this->policy($provider);
         $this->assertNewWorkReadScope($policy[0]);
+        ContractAuthorizationGate::credentialAuthority($provider, 'new_roaming');
 
         return $policy;
     }
@@ -121,6 +122,12 @@ class SandboxRoaming
             }
         }
         $target = ['country_code' => $location->country_code, 'party_id' => $location->party_id, 'location_id' => $location->external_id, 'evse_uid' => $evseUid, 'connector_id' => $connectorId, 'location_name' => $location->normalized['name'], 'tariff_id' => $tariff->external_id, 'tariff' => $tariff->normalized, 'location_hash' => $location->content_hash, 'tariff_hash' => $tariff->content_hash];
+        $review = ContractAuthorizationGate::credentialAuthority($p, 'new_roaming');
+        if ($review !== null) {
+            // The private encrypted target and its existing offer hash bind
+            // new consent to the exact review; legacy default hashes stay stable.
+            $target['contract_review_authority'] = $review;
+        }
         $hash = hash('sha256', json_encode([$p->id, $p->authorization_revision, $link->generation, $c['test_command_contract'], $target, self::TERMS], JSON_THROW_ON_ERROR));
 
         return ['provider' => $p, 'configuration' => $c, 'local' => $local, 'link' => $link, 'tariff' => $tariff, 'target' => $target, 'hash' => $hash];
@@ -237,6 +244,9 @@ class SandboxRoaming
             abort_unless($p->authorization_revision === $order->provider_revision && $link->generation === $order->credential_generation, 409, 'Review current credentials and terms before starting.');
             if ($order->authorized_at === null) {
                 $target = json_decode(Crypt::decryptString($order->target_ciphertext), true, flags: JSON_THROW_ON_ERROR);
+                $expectedReview = $target['contract_review_authority'] ?? null;
+                abort_unless($expectedReview === null || (is_string($expectedReview) && preg_match('/^[a-f0-9]{64}$/D', $expectedReview)), 409);
+                ContractAuthorizationGate::assertCredentialAuthority($p, 'new_roaming', $expectedReview);
                 abort_if(DB::table('ocpi_catalog_retirements')->where('record_id', $order->tariff_record_id)->where('content_hash', $target['tariff_hash'] ?? '')->exists(), 409, 'The consented tariff was withdrawn; a new charging request requires fresh review.');
             }
         }

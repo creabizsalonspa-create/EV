@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\OcpiProvider;
 use App\Models\User;
+use App\Services\Ocpi\ContractAuthorizationGate;
 use App\Services\Ocpi\CpoCatalogContract;
 use App\Services\Ocpi\CredentialExchange;
 use App\Services\Ocpi\IncomingEnrollment;
@@ -45,6 +46,16 @@ class OcpiProtocolCredentialsController extends Controller
         }
         $p = OcpiProvider::findOrFail($link->provider_id);
         abort_unless($p->authorized && $p->owner_id === $link->owner_id && User::whereKey($p->owner_id)->where('role', 'vendor')->exists() && ($resource !== 'catalog' || User::whereKey($p->owner_id)->where('account_status', 'active')->exists()) && hash_equals($link->configuration_hash, $exchange->configurationHash($p)), 401);
+
+        // Enrollment discovery must not advertise capability using a
+        // bootstrap prepared for retired contractual evidence.
+        if ($enrolling && $r->isMethod('GET')) {
+            try {
+                app(IncomingEnrollment::class)->assertPreparedReview($p, $link);
+            } catch (Throwable) {
+                abort(401);
+            }
+        }
 
         return [$p, $link];
     }
@@ -109,10 +120,16 @@ class OcpiProtocolCredentialsController extends Controller
             abort_unless($resource === 'credentials' && in_array($r->method(), ['PUT', 'DELETE'], true) && strlen($r->getContent()) <= 65536, 405);
             $body = $r->isMethod('DELETE') ? null : $r->json()->all();
             $peer = $body === null ? null : $exchange->validatePeer($p, $body);
+            $reviewAuthority = $peer ? ContractAuthorizationGate::credentialAuthority($p, 'peer_rotate') : null;
             if ($peer) {
-                $exchange->endpoint($p, base64_encode($peer['token']), $link);
+                $guard = function () use ($p, $reviewAuthority) {
+                    ContractAuthorizationGate::assertCredentialAuthority(
+                        OcpiProvider::findOrFail($p->id), 'peer_rotate', $reviewAuthority
+                    );
+                };
+                $exchange->endpoint($p, base64_encode($peer['token']), $link, $guard);
             }
-            $data = DB::transaction(function () use ($p, $link, $exchange, $peer, $body) {
+            $data = DB::transaction(function () use ($p, $link, $exchange, $peer, $body, $reviewAuthority) {
                 $owner = User::whereKey($p->owner_id)->lockForUpdate()->first(['id', 'role', 'account_status']);
                 abort_unless($owner?->role === 'vendor' && ($peer === null || $owner->account_status === 'active'), 401);
                 $current = OcpiProvider::whereKey($p->id)->lockForUpdate()->firstOrFail();
@@ -123,6 +140,7 @@ class OcpiProtocolCredentialsController extends Controller
                     && hash_equals($link->configuration_hash, $active->configuration_hash)
                     && hash_equals($active->configuration_hash, $exchange->configurationHash($current)), 401);
                 if ($peer) {
+                    ContractAuthorizationGate::assertCredentialAuthority($current, 'peer_rotate', $reviewAuthority);
                     abort_unless($active->generation < 2147483647 && $current->authorization_revision < PHP_INT_MAX, 409);
                 }
                 $generation = min(2147483647, $active->generation + 1);
