@@ -538,3 +538,33 @@ test('interrupted mixed old and candidate images remain recoverable when identit
   assert.equal(deps.state.up,1);
   assert.ok(fs.readFileSync(file,'utf8').includes('MANUAL_ROLLBACK_VERIFIED'));
 }));
+
+test('manual recovery lost lock during image review cannot begin Compose rollback',()=>temp(dir=>{
+  const file=setup(dir),deps=mock(dir),run=deps.run;let swapped=false;
+  deps.run=(cmd,args,opts)=>{
+    const result=run(cmd,args,opts);
+    if(args[0]==='container'&&!swapped){
+      swapped=true;
+      fs.renameSync(deps.lockPath,path.join(dir,'retained-lock'));
+      fs.writeFileSync(deps.lockPath,'OTHER_OPERATOR\n',{mode:0o600});
+    }
+    return result;
+  };
+  assert.equal(recovery.main(cli(file),deps),3);
+  assert.equal(deps.state.up,0);
+  assert.ok(!fs.readFileSync(file,'utf8').includes('MANUAL_ROLLBACK_STARTED'));
+  assert.equal(fs.readFileSync(deps.lockPath,'utf8'),'OTHER_OPERATOR\n');
+}));
+
+test('manual recovery lost lock during HTTPS check never publishes terminal success',()=>temp(dir=>{
+  const file=setup(dir),deps=mock(dir);
+  deps.checkHttp=()=>{
+    fs.renameSync(deps.lockPath,path.join(dir,'retained-lock'));
+    fs.writeFileSync(deps.lockPath,'OTHER_OPERATOR\n',{mode:0o600});
+    return true;
+  };
+  assert.equal(recovery.main(cli(file),deps),3);
+  assert.equal(deps.state.up,1);
+  assert.deepEqual(fs.readFileSync(file,'utf8').trim().split('\n').map(JSON.parse).map(x=>x.event),['PREPARED','RELEASE_STARTED','MANUAL_ROLLBACK_STARTED']);
+  assert.equal(fs.readFileSync(deps.lockPath,'utf8'),'OTHER_OPERATOR\n');
+}));
