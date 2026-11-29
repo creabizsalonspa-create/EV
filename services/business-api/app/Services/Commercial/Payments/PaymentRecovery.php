@@ -2,6 +2,9 @@
 
 namespace App\Services\Commercial\Payments;
 
+use App\Models\Finance\Invoice;
+use App\Services\Finance\InvoiceReconciliationAudit;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use App\Services\Commercial\SubscriptionCreditService;
 use App\Services\Commercial\SubscriptionGateway;
 use Illuminate\Support\Facades\DB;
@@ -208,7 +211,11 @@ class PaymentRecovery
                     ->where('provider_reference', $operation->provider_operation_reference)->exists();
             }
 
-            return $this->chargingPostingMatches($intent, $checkout, 'finance_payments', $operation->payment_id, 'payment');
+            return is_string($checkout->provider_reference)
+                && preg_match('/^pi_[A-Za-z0-9]+$/D', $checkout->provider_reference) === 1
+                && $operation->provider_reference === $checkout->provider_reference.':capture'
+                && (string) $checkout->amount_minor === (string) $intent->amount_minor
+                && $this->chargingPostingMatches($intent, $checkout, 'finance_payments', $operation->payment_id, 'payment');
         }
         if ($intent->kind === 'refund') {
             if ($intent->scope === 'subscription') {
@@ -235,11 +242,28 @@ class PaymentRecovery
 
     private function chargingPostingMatches(object $intent, object $checkout, string $table, mixed $receiptId, string $kind): bool
     {
-        return DB::table($table.' as p')->join('finance_journals as j', 'j.id', '=', 'p.journal_id')
+        $linked = DB::table($table.' as p')->join('finance_journals as j', 'j.id', '=', 'p.journal_id')
             ->where('p.id', $receiptId)->where('p.invoice_id', $checkout->invoice_id)
             ->where('p.amount_minor', $intent->amount_minor)->where('p.evidence', 'SIMULATED')
             ->whereColumn('j.invoice_id', 'p.invoice_id')->whereColumn('j.amount_minor', 'p.amount_minor')
             ->where('j.kind', $kind)->where('j.currency', $intent->currency)->exists();
+        if (! $linked) {
+            return false;
+        }
+        $invoice = Invoice::find($checkout->invoice_id);
+        if (! $invoice || $invoice->currency !== $intent->currency || $invoice->evidence !== 'SIMULATED') {
+            return false;
+        }
+        try {
+            return app(InvoiceReconciliationAudit::class)->inspect($invoice)['status'] === 'reconciled';
+        } catch (HttpException $error) {
+            // Bad immutable source evidence must not starve unrelated intents.
+            if ($error->getStatusCode() !== 409) {
+                throw $error;
+            }
+
+            return false;
+        }
     }
 
     public function reconcileProvider(int $id): object

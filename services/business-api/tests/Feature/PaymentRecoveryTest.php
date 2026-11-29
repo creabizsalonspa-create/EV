@@ -212,6 +212,30 @@ class PaymentRecoveryTest extends TestCase
         Http::assertSentCount(1);
     }
 
+    public function test_local_capture_cannot_reuse_a_valid_posting_from_another_provider_identity(): void
+    {
+        [$user, $invoice, $checkout] = $this->fixture();
+        Http::fake(['*' => Http::failedConnection()]);
+        $this->failure(fn () => app(GatewayService::class)->operate($checkout->id, $user->id, 'capture', 'lost-capture'), 503);
+        $intent = DB::table('payment_recovery_intents')->sole();
+        $payment = app(FinanceService::class)->pay($invoice, $user->id, 100, 'synthetic-import-payment');
+        DB::table('gateway_checkouts')->where('id', $checkout->id)->update(['status' => 'captured']);
+        DB::table('gateway_operations')->insert([
+            'checkout_id' => $checkout->id, 'kind' => 'capture',
+            'request_key' => hash('sha256', 'foreign-provider-capture'),
+            'fingerprint' => hash('sha256', 'foreign-provider-capture'),
+            'amount_minor' => 100, 'provider_reference' => 'pi_foreign:capture',
+            'payment_id' => $payment->id, 'created_at' => now(),
+        ]);
+        $before = DB::table('finance_journals')->count();
+        $this->assertSame(1, app(PaymentRecovery::class)->scan());
+        $this->assertDatabaseHas('payment_recovery_intents', ['id' => $intent->id, 'status' => 'needs_review']);
+        $this->assertDatabaseMissing('payment_recovery_events', ['intent_id' => $intent->id, 'status' => 'completed']);
+        $this->assertDatabaseCount('finance_payments', 1);
+        $this->assertDatabaseCount('finance_journals', $before);
+        Http::assertSentCount(1);
+    }
+
     public function test_bounded_scheduled_recovery_reaches_newer_intents_after_a_failed_provider_read(): void
     {
         [$first, , $firstCheckout] = $this->fixture();
@@ -464,6 +488,22 @@ class PaymentRecoveryTest extends TestCase
         $this->failure(fn () => $provider->recoveryEvidence($capture, $checkout), 409);
         $this->failure(fn () => $provider->recoveryEvidence($refund, $checkout), 409);
         Http::assertSentCount(2);
+        Http::assertNotSent(fn ($request) => $request->method() !== 'GET');
+        $this->assertDatabaseCount('finance_refunds', 0);
+    }
+
+    public function test_refund_recovery_rejects_malformed_metadata_without_coercing_provider_identity(): void
+    {
+        [, , $checkout] = $this->fixture(true);
+        $intent = (object) ['id' => 1, 'kind' => 'refund', 'observation' => null,
+            'amount_minor' => 25, 'currency' => 'AED'];
+        Http::fake(['*' => Http::response(['has_more' => false, 'data' => [[
+            'id' => 're_candidate', 'livemode' => false, 'status' => 'succeeded',
+            'amount' => 25, 'currency' => 'aed', 'payment_intent' => 'pi_recovery',
+            'metadata' => ['creabiz_recovery' => true],
+        ]]])]);
+        $this->failure(fn () => (new StripeSandboxProvider)->recoveryEvidence($intent, $checkout), 409);
+        Http::assertSentCount(1);
         Http::assertNotSent(fn ($request) => $request->method() !== 'GET');
         $this->assertDatabaseCount('finance_refunds', 0);
     }
