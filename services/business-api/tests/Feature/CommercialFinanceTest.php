@@ -199,6 +199,40 @@ class CommercialFinanceTest extends TestCase
         }
     }
 
+    public function test_net_invoice_allocations_reject_over_reversals_even_when_components_are_exact(): void
+    {
+        $method = new \ReflectionMethod(CommercialFinanceController::class, 'netAllocation');
+        $max = 9_007_199_254_740_991;
+        $this->assertSame($max, $method->invoke(null, $max, 0, 0));
+        $this->assertSame(0, $method->invoke(null, $max, $max - 1, 1));
+        $this->assertSame(20, $method->invoke(null, 100, 40, 40));
+
+        foreach ([[0, 1, 0], [100, 50, 51], [$max, $max, 1], [0, $max, $max]] as $amounts) {
+            try {
+                $method->invoke(null, ...$amounts);
+                $this->fail('Over-reversed invoice allocation was accepted.');
+            } catch (HttpException $error) {
+                $this->assertSame(409, $error->getStatusCode());
+            }
+        }
+    }
+
+    public function test_full_refund_report_retains_exact_zero_net_allocations(): void
+    {
+        [$customer, $vendor, $invoice] = $this->fixture();
+        app(FinanceService::class)->refund($invoice, $vendor->id, 100, 'report-full-refund', 'Full simulated reversal');
+        $before = DB::table('finance_journals')->count();
+
+        $this->actingAs($vendor)->getJson('/api/finance/report')
+            ->assertOk()->assertJsonPath('groups.0.net_collected_minor', 0)
+            ->assertJsonPath('groups.0.net_commission_allocated_minor', 0)
+            ->assertJsonPath('groups.0.net_vendor_allocated_minor', 0);
+        $this->actingAs($customer)->getJson('/api/finance/report')
+            ->assertOk()->assertJsonPath('groups.0.net_collected_minor', 0)
+            ->assertJsonMissingPath('groups.0.net_vendor_allocated_minor');
+        $this->assertSame($before, DB::table('finance_journals')->count());
+    }
+
     public function test_rejection_releases_reserved_amount_and_validation(): void
     {
         [$u,$v,$i] = $this->fixture();
