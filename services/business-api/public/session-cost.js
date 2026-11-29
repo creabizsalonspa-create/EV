@@ -21,8 +21,8 @@ window.EvSessionCost = (() => {
     }
     function valid(v) {
         if (!v || v.evidence !== 'SIMULATED' || v.scope !== 'CANONICAL_SESSION_QUOTE' || v.physical_charging_verified !== false || v.real_payment_processed !== false || v.external_fees_included !== false || v.spending_cap !== false || v.automatic_stop !== false || !['estimated','invoiced'].includes(v.state)) return false;
-        if (typeof v.currency!=='string' || !/^[A-Z]{3}$/.test(v.currency) || !Number.isInteger(v.minor_units) || v.minor_units < 0 || v.minor_units > 3 || !Number.isInteger(v.tax_bps) || v.tax_bps < 0 || v.tax_bps > 10000) return false;
-        for (const key of ['energy_wh','rate_minor_per_kwh','subtotal_minor','tax_minor','total_minor']) if (typeof v[key] !== 'string' || !/^(0|[1-9][0-9]{0,18})$/.test(v[key])) return false;
+        if (typeof v.currency!=='string' || v.currency.length!==3 || !/^[A-Z]{3}$/.test(v.currency) || !Number.isInteger(v.minor_units) || v.minor_units < 0 || v.minor_units > 3 || !Number.isInteger(v.tax_bps) || v.tax_bps < 0 || v.tax_bps > 10000) return false;
+        for (const key of ['energy_wh','rate_minor_per_kwh','subtotal_minor','tax_minor','total_minor']) if (typeof v[key] !== 'string' || !/^(0|[1-9][0-9]{0,18})$/.test(v[key]) || /[^0-9]/.test(v[key])) return false;
         if (BigInt(v.rate_minor_per_kwh)>1000000n || BigInt(v.total_minor)>9223372036854775807n || !['APPLICATION_SIMULATOR','RECENT','STALE','UNKNOWN'].includes(v.meter_freshness_at_read) || !validMeterTime(v)) return false;
         const subtotal=(BigInt(v.energy_wh)*BigInt(v.rate_minor_per_kwh)+500n)/1000n, tax=(subtotal*BigInt(v.tax_bps)+5000n)/10000n;
         return subtotal===BigInt(v.subtotal_minor) && tax===BigInt(v.tax_minor) && subtotal+tax===BigInt(v.total_minor) && (v.state!=='invoiced' || Number.isSafeInteger(v.invoice_id) && v.invoice_id>0);
