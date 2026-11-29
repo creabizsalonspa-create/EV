@@ -109,6 +109,18 @@ class RiderSourceProvisioner
         return is_array($value) && count($value) === 2 && is_string($value['additionalIdToken'] ?? null) && ($value['type'] ?? null) === $expected['type'] && hash_equals($expected['additionalIdToken'], $value['additionalIdToken']);
     }
 
+    /** The source mutation and receipt must describe the same local credential. */
+    private function requireSameToken(RiderAccessToken $current, RiderAccessToken $expected): void
+    {
+        foreach (['id', 'user_id', 'token_type', 'token_ciphertext', 'token_digest', 'suffix',
+            'source_registration_nonce', 'source_authorization_id', 'payload_hash', 'idempotency_key'] as $field) {
+            abort_unless($current->getAttribute($field) === $expected->getAttribute($field), 409,
+                'Local rider token identity changed during source inspection.');
+        }
+        abort_unless($current->expires_at->equalTo($expected->expires_at), 409,
+            'Local rider token expiry changed during source inspection.');
+    }
+
     /** Short local authorization checkpoint; no source HTTP call holds these locks. */
     private function currentPublication(User $actor, VendorCompany $company, ?RiderAccessToken $token = null, ?string $lease = null): void
     {
@@ -121,6 +133,7 @@ class RiderSourceProvisioner
                 return;
             }
             $current = RiderAccessToken::whereKey($token->id)->lockForUpdate()->firstOrFail();
+            $this->requireSameToken($current, $token);
             abort_unless($current->provision_lease === $lease && $current->provision_lease_until?->isFuture()
                 && $current->revoked_at === null && $current->expires_at->isFuture() && $current->expires_at->equalTo($token->expires_at)
                 && $current->source_authorization_id === $token->source_authorization_id
@@ -188,7 +201,9 @@ class RiderSourceProvisioner
             if ($source !== null) {
                 $this->owned($source, $token, $raw);
                 if (($source['status'] ?? null) !== 'Blocked') {
-                    DB::transaction(fn () => $this->inactiveToken($actor, $company, $tokenId, $lease), 3);
+                    DB::transaction(function () use ($actor, $company, $tokenId, $lease, $token) {
+                        $this->requireSameToken($this->inactiveToken($actor, $company, $tokenId, $lease), $token);
+                    }, 3);
                     $marker = [['additionalIdToken' => $token->source_registration_nonce, 'type' => 'CREABIZ_RIDER'], ['additionalIdToken' => $lease, 'type' => 'CREABIZ_LEASE']];
                     $set = ['status' => 'Blocked', 'additionalInfo' => $marker, 'updatedAt' => now()->toISOString()];
                     $sourceId = $source['id'];
@@ -205,7 +220,7 @@ class RiderSourceProvisioner
             return DB::transaction(function () use ($actor, $company, $tokenId, $lease, $source, $authority, $token) {
                 $this->sourceAuthority($authority);
                 $current = $this->inactiveToken($actor, $company, $tokenId, $lease);
-                abort_unless($current->source_authorization_id === $token->source_authorization_id, 409, 'Historical rider source identity changed during retirement.');
+                $this->requireSameToken($current, $token);
                 $current->update(['provisioning_state' => 'retired', 'provisioned_at' => null, 'provision_lease' => null, 'provision_lease_until' => null]);
                 app(RiderTokenRegistry::class)->event($current->id, null, $actor->id, $source === null ? 'source.retired_absent' : 'source.retired');
 
@@ -279,6 +294,7 @@ class RiderSourceProvisioner
                 app(VendorAccess::class)->operational($company);
                 abort_unless($actor->role === 'admin' || $actor->id === $company->owner_id, 404);
                 $current = RiderAccessToken::whereKey($token->id)->lockForUpdate()->firstOrFail();
+                $this->requireSameToken($current, $token);
                 abort_unless($current->provision_lease === $lease && $current->provision_lease_until?->isFuture() && $current->revoked_at === null && $current->expires_at->isFuture() && $current->expires_at->equalTo($token->expires_at) && $current->source_authorization_id === $token->source_authorization_id && DB::table('rider_charging_grants')->where('token_id', $current->id)->where('company_id', $company->id)->where('state', 'approved')->whereNull('revoked_at')->where('expires_at', '>', now())->exists(), 409, 'Approval changed during source publication.');
                 $current->update(['source_authorization_id' => $verified['id'], 'provisioned_at' => now(), 'provisioning_state' => 'active', 'provision_lease' => null, 'provision_lease_until' => null]);
                 app(RiderTokenRegistry::class)->event($current->id, null, $actor->id, 'source.provisioned');
