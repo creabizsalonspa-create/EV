@@ -1124,6 +1124,49 @@ class SignedFirmwareTest extends TestCase
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 
+    public static function matrixLocalIdentityChanges(): array
+    {
+        return [['1.6', 'protocol'], ['2.0.1', 'protocol'], ['1.6', 'station'], ['2.0.1', 'station']];
+    }
+
+    #[DataProvider('matrixLocalIdentityChanges')]
+    public function test_matrix_rejects_local_source_lineage_changes_during_final_read(string $protocol, string $change): void
+    {
+        $f = $this->fixture($protocol, ['protocols' => [$protocol], 'from_versions' => ['sim-fw-v1']]);
+        $reads = 0;
+        Http::swap(new Factory);
+        Http::preventStrayRequests();
+        Http::fake(function ($request) use ($f, $protocol, $change, &$reads) {
+            $this->assertSame('https://source.test/graph', $request->url());
+            if (++$reads === 2) {
+                if ($change === 'protocol') {
+                    $replacement = $protocol === '1.6' ? '2.0.1' : '1.6';
+                    DB::table('vendor_chargers')->where('id', $f['charger']->id)->update(['ocpp_protocol' => $replacement]);
+                    DB::table('csms_bindings')->where('id', $f['binding'])->update(['protocol' => $replacement]);
+                } else {
+                    $replacement = $f['station']->replicate();
+                    $replacement->name = 'Reassigned firmware station';
+                    $replacement->save();
+                    DB::table('vendor_sites')->where('id', $f['charger']->site_id)->update(['station_id' => $replacement->id]);
+                    DB::table('csms_bindings')->where('id', $f['binding'])->update(['station_id' => $replacement->id]);
+                }
+            }
+
+            return Http::response(['data' => ['ChargingStations' => [[
+                'id' => 9, 'isOnline' => true, 'protocol' => $protocol,
+                'chargePointVendor' => 'Synthetic', 'chargePointModel' => 'Fixture',
+                'firmwareVersion' => 'sim-fw-v1', 'latestOcppMessageTimestamp' => now()->toISOString(),
+            ]]]]);
+        });
+        $path = str_replace('/firmware-operations', '/firmware-compatibility', $f['path']);
+        $this->actingAs($f['owner'])->getJson($path)->assertConflict()
+            ->assertJsonMissingPath('releases')->assertJsonMissingPath('source_snapshot_verified');
+        Http::assertSentCount(2);
+        $this->assertDatabaseCount('charger_firmware_operations', 0);
+        $this->assertDatabaseCount('charger_reset_operations', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
     public function test_firmware_matrix_rejects_source_firmware_version_drift_between_authenticated_reads(): void
     {
         $f = $this->fixture('2.0.1', [
