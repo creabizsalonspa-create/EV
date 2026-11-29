@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,7 +18,78 @@ class MemoryStore implements PreferenceStore {
   }
 }
 
+class DeferredStore implements PreferenceStore {
+  final reading = Completer<String?>();
+  final writing = Completer<void>();
+  int reads = 0, writes = 0;
+  String? requested;
+  @override
+  Future<String?> read() {
+    reads++;
+    return reading.future;
+  }
+  @override
+  Future<void> write(String value) {
+    writes++;
+    requested = value;
+    return writing.future;
+  }
+}
+
 void main() {
+  test('startup read cannot race preference writes or repeat initialization', () async {
+    final store = DeferredStore();
+    final prefs = AppPreferences(store);
+    addTearDown(prefs.dispose);
+    final load = prefs.load();
+    await prefs.load();
+    await prefs.update(theme: ThemeMode.dark);
+    expect(store.reads, 1);
+    expect(store.writes, 0);
+    store.reading.complete('{"theme":"light","locale":"ar"}');
+    await load;
+    expect(prefs.ready, isTrue);
+    expect(prefs.theme, ThemeMode.light);
+    expect(prefs.locale.languageCode, 'ar');
+    final update = prefs.update(theme: ThemeMode.dark, locale: const Locale('en', 'US'));
+    await prefs.load();
+    expect(store.reads, 1);
+    expect(store.writes, 1);
+    store.writing.complete();
+    await update;
+    expect(prefs.theme, ThemeMode.dark);
+    expect(prefs.locale, const Locale('en'));
+    expect(jsonDecode(store.requested!)['locale'], 'en');
+  });
+
+  test('disposed preference controller cannot publish delayed reads', () async {
+    final store = DeferredStore();
+    final prefs = AppPreferences(store);
+    final load = prefs.load();
+    prefs.dispose();
+    store.reading.complete('{"theme":"dark","locale":"ar"}');
+    await load;
+    expect(prefs.theme, ThemeMode.system);
+    expect(prefs.locale, const Locale('en'));
+    expect(prefs.ready, isFalse);
+    await prefs.update(theme: ThemeMode.dark);
+    expect(store.writes, 0);
+  });
+
+  test('disposed controller cannot publish delayed write success', () async {
+    final store = DeferredStore();
+    final prefs = AppPreferences(store);
+    final load = prefs.load();
+    store.reading.complete(null);
+    await load;
+    final update = prefs.update(theme: ThemeMode.dark);
+    expect(store.writes, 1);
+    prefs.dispose();
+    store.writing.complete();
+    await update;
+    expect(prefs.theme, ThemeMode.system);
+  });
+
   test(
     'device storage persists only validated appearance fields across controllers',
     () async {
