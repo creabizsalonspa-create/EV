@@ -146,6 +146,37 @@ class ChargerAvailabilityCommandTest extends TestCase
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 
+    #[TestWith(['1.6', 'payload'])]
+    #[TestWith(['2.0.1', 'payload'])]
+    #[TestWith(['1.6', 'intent'])]
+    #[TestWith(['2.0.1', 'intent'])]
+    public function test_confirmation_cannot_settle_a_changed_persisted_operation(string $protocol, string $change): void
+    {
+        $f = $this->fixture($protocol);
+        $payload = $protocol === '1.6' ? ['connectorId' => 0, 'type' => 'Inoperative'] : ['operationalStatus' => 'Inoperative'];
+        $id = null;
+        $this->source($f, $payload, onConfirmation: function () use ($protocol, $change, &$id) {
+            $changedPayload = $protocol === '1.6' ? ['connectorId' => 0, 'type' => 'Operative'] : ['operationalStatus' => 'Operative'];
+            DB::table('charger_availability_operations')->where('id', $id)->update($change === 'payload'
+                ? ['source_payload' => json_encode($changedPayload, JSON_THROW_ON_ERROR)]
+                : ['requested_state' => 'Operative', 'request_hash' => str_repeat('f', 64)]);
+        });
+        $id = $this->actingAs($f['owner'])->postJson($f['path'], $this->body())
+            ->assertCreated()->assertJsonPath('status', 'transport_submitted')->json('id');
+        $this->travel(1)->seconds();
+
+        $this->postJson($f['path'].'/'.$id.'/observe')->assertOk()
+            ->assertJsonPath('status', 'transport_submitted')->assertJsonPath('observed_at', null)
+            ->assertJsonPath('physical_availability_verified', false);
+        $this->assertDatabaseHas('charger_availability_operations', [
+            'id' => $id, 'status' => 'transport_submitted', 'observed_at' => null,
+            'source_request_id' => null, 'source_reply_id' => null,
+        ]);
+        $this->assertDatabaseMissing('audit_events', ['action' => 'charger.availability_source_observed', 'subject' => (string) $id]);
+        $this->assertCount(1, Http::recorded(fn ($request) => str_contains($request->url(), '/configuration/changeAvailability?')));
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
     private function body(): array
     {
         return ['requested_state' => 'Inoperative', 'reason' => 'PRIVATE data for simulator', 'idempotency_key' => 'sim-availability'];
