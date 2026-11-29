@@ -1017,6 +1017,9 @@ async function bookings(page = reservationPage) {
         epoch === client.sessionEpoch && actor === user?.id &&
         reservationRequest === controller && !controller.signal.aborted;
     const list = el("reservation-list");
+    let pendingActions = 0;
+    const pageControls = [];
+    const syncPagination = () => { for (const [button, disabled] of pageControls) button.disabled = disabled || pendingActions > 0; };
     list.setAttribute("aria-busy", "true");
     list.replaceChildren(batteryNode("p", "Loading reservations…", "جارٍ تحميل الحجوزات…"));
     try {
@@ -1064,19 +1067,36 @@ async function bookings(page = reservationPage) {
             );
         // Bind every mutation to this rendered row, not the actor at click time.
         const controls = [];
-        let mutating = false;
-        const rowCurrent = () => active() && a.isConnected &&
-            document.visibilityState === 'visible' && user?.role === 'customer' &&
-            Number.isSafeInteger(r.id) && r.id > 0;
+        let mutating = false, dispatched = false;
+        const rowOwned = () => active() && a.isConnected &&
+            user?.role === 'customer' && Number.isSafeInteger(r.id) && r.id > 0;
+        const rowCurrent = () => rowOwned() && document.visibilityState === 'visible';
+        const markDispatched = () => {
+            dispatched = true;
+            const recovery = batteryNode("p",
+                "Review refreshed reservation history before another action.",
+                "راجع سجل الحجز المحدّث قبل إجراء آخر.");
+            recovery.setAttribute("role", "status");
+            a.append(recovery);
+        };
         const runMutation = async (action) => {
-            if (!rowCurrent() || mutating) return;
+            if (!rowCurrent() || mutating || dispatched || pendingActions) return;
             mutating = true;
+            pendingActions++;
+            syncPagination();
             for (const control of controls) control.disabled = true;
             try { await action(); }
             catch (error) { if (rowCurrent()) notice(error); }
             finally {
+                // After dispatch the old row can never authorize another write.
+                // A failed refresh replaces it with read-only recovery controls.
+                if (dispatched && rowCurrent()) await bookings(page);
                 mutating = false;
-                if (rowCurrent()) for (const control of controls) control.disabled = false;
+                pendingActions--;
+                if (rowOwned()) {
+                    syncPagination();
+                    if (!dispatched) for (const control of controls) control.disabled = false;
+                }
             }
         };
         if (user.role === "customer" && r.can_check_in) {
@@ -1085,6 +1105,7 @@ async function bookings(page = reservationPage) {
             controls.push(arrival);
             arrival.onclick = () => runMutation(async () => {
                 if (!confirm(EvLocale.text("Arrival confirmation")) || !rowCurrent()) return;
+                markDispatched();
                 const receipt = await api(`reservations/${r.id}/check-in`, "POST", {
                     self_reported_arrival: true,
                 });
@@ -1102,7 +1123,6 @@ async function bookings(page = reservationPage) {
                         ? 'لم يتم تأكيد تسجيل الوصول. راجع سجل الحجز قبل المحاولة مجدداً.'
                         : 'Arrival not confirmed. Review reservation history before retrying.'));
                 }
-                if (rowCurrent()) await bookings();
             });
             a.append(arrival);
         }
@@ -1110,10 +1130,10 @@ async function bookings(page = reservationPage) {
             let b = ui("button", "Cancel");
             controls.push(b);
             b.onclick = () => runMutation(async () => {
+                markDispatched();
                 await api("reservations/" + r.id, "DELETE");
                 if (!rowCurrent()) return;
-                // Refresh both views while the initiating account still owns the row.
-                await Promise.all([bookings(), simulations()]);
+                await simulations();
             });
             a.append(b);
             let start = ui(
@@ -1141,6 +1161,7 @@ async function bookings(page = reservationPage) {
                     return;
                 }
                 if (!rowCurrent()) return;
+                markDispatched();
                 await api(
                     "reservations/" + r.id +
                         (r.csms_bound ? "/csms-start" : "/simulate-start"),
@@ -1168,8 +1189,10 @@ async function bookings(page = reservationPage) {
             button.type = "button";
             button.dataset.reservationPageAction = key;
             button.disabled = disabled;
+            pageControls.push([button, disabled]);
             button.addEventListener("click", () => {
-                if (active()) void bookings(targetPage);
+                if (active() && !pendingActions && !disabled &&
+                    document.visibilityState === 'visible') void bookings(targetPage);
             });
             pager.append(button);
         }
