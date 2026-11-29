@@ -126,6 +126,29 @@ class OcpiCatalogQualityHistoryTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_future_quality_samples_and_invalid_policy_metadata_are_not_returned(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-23T10:30:00Z'));
+        [$owner, $provider, $url] = $this->fixture();
+        app(RecordSynchronizer::class)->ingest($provider, 'locations', [$this->location('one')]);
+        $this->actingAs($owner)->getJson($url)->assertOk()->assertJsonPath('count', 1);
+        $row = DB::table('ocpi_catalog_quality_history')->where('provider_id', $provider->id);
+        $original = $row->first();
+        $row->update(['sampled_at' => '2026-11-23 10:30:00.000001']);
+        $this->getJson($url)->assertConflict()->assertJsonMissingPath('samples');
+        $row->update(['sampled_at' => $original->sampled_at]);
+        $row->update(['state' => 'policy_unavailable', 'published_count' => null,
+            'within_policy_count' => null, 'stale_count' => null, 'unknown_age_count' => null,
+            'future_clock_count' => null]);
+        $this->getJson($url)->assertConflict()->assertJsonMissingPath('samples');
+        $row->update(['max_age_seconds' => null]);
+        $this->getJson($url)->assertOk()->assertJsonPath('samples.0.state', 'policy_unavailable');
+        $this->assertDatabaseCount('ocpi_catalog_quality_history', 1);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('charger_commands', 0);
+        Http::assertNothingSent();
+    }
+
     public function test_quality_history_expires_after_seven_days_even_if_provider_never_syncs_again(): void
     {
         $this->travelTo(Carbon::parse('2026-11-10T10:30:00Z'));
