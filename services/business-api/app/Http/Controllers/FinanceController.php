@@ -57,6 +57,9 @@ class FinanceController extends Controller
                     'tariff_as_of' => $asOf->toISOString(),
                     'active_tariff' => $active,
                     'active_tariff_context_matches' => $matchesContext,
+                    'schedule_review_available' => $actor->role === 'admin'
+                        && $station->source === 'simulator' && app()->environment(['local', 'testing'])
+                        && (bool) config('charging_tariffs.scheduled_enabled'),
                     'pricing_context' => [
                         'currency' => $station->currency,
                         'minor_units' => $region ? (int) $region->minor_units : null,

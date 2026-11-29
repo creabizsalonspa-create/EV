@@ -73,6 +73,8 @@ class ScheduledTariffTest extends TestCase
             'code' => AdminTotp::codeAtStep($secret, intdiv(now()->timestamp, 30)),
         ])->assertOk()->assertJsonPath('verified', true);
         $this->getJson($f['path'])->assertOk()->assertJsonPath('pending_tariff', null);
+        $this->getJson('/api/stations/'.$f['station']->id.'/tariffs')->assertOk()
+            ->assertJsonPath('schedule_review_available', true);
         // Supply the matching CSRF token after enrollment regenerates session.
         $csrf = Str::random(40);
         $this->withSession(['_token' => $csrf]);
@@ -85,6 +87,18 @@ class ScheduledTariffTest extends TestCase
         }
         $this->assertDatabaseCount('finance_tariff_versions', 1);
         $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
+    public function test_schedule_workspace_capability_is_current_admin_and_explicit_test_flag_only(): void
+    {
+        $f = $this->fixture();
+        $path = '/api/stations/'.$f['station']->id.'/tariffs';
+        $this->actingAs($f['vendor'])->getJson($path)->assertOk()->assertJsonPath('schedule_review_available', false);
+        $this->actingAs($f['admin'])->getJson($path)->assertOk()->assertJsonPath('schedule_review_available', true);
+        config(['charging_tariffs.scheduled_enabled' => false]);
+        $this->getJson($path)->assertOk()->assertJsonPath('schedule_review_available', false);
+        $this->getJson($f['path'])->assertServiceUnavailable();
+        $this->assertDatabaseCount('finance_tariff_versions', 1);
     }
 
     public function test_schedule_requires_current_typed_pricing_context_and_bounded_absolute_utc_time(): void

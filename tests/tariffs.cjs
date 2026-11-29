@@ -79,6 +79,26 @@ const { chromium } = require("playwright"),
     await detail
       .getByText("Tax: 5.00% · Commission: 12.50%", { exact: true })
       .waitFor();
+    // Exercise the browser capability without enabling real/shared scheduling.
+    const tariffRead = `**/api/stations/${station.id}/tariffs?page=1`;
+    const schedulePath = `**/api/stations/${station.id}/tariffs/schedule`;
+    await admin.route(tariffRead, async route => {
+      const response = await route.fetch();
+      await route.fulfill({response, json: {...await response.json(), schedule_review_available: true}});
+    });
+    let schedulePosts = 0;
+    await admin.route(schedulePath, async route => {
+      if (route.request().method() === "POST") schedulePosts++;
+      await route.fulfill({status: 200, json: {evidence: "SIMULATED", physical_availability_verified: false,
+        pricing_context: {currency: "USD", minor_units: 2}, active_tariff: null, pending_tariff: null}});
+    });
+    await detail.getByRole("button", {name: "Refresh pricing history", exact: true}).click();
+    await detail.getByRole("button", {name: "Review scheduled pricing", exact: true}).click();
+    await detail.getByText("Schedule unavailable", {exact: true}).waitFor();
+    assert.equal(await detail.locator("[data-scheduled-tariff-form]").count(), 0);
+    assert.equal(schedulePosts, 0);
+    await admin.unroute(schedulePath);
+    await admin.unroute(tariffRead);
     const vendor = await login("vendor"),
       vroot = vendor.locator("#tariff-operations");
     await vroot
