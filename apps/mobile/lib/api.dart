@@ -540,6 +540,22 @@ class EvApi {
       binaryLimit: 65536) as PrivateDocument;
   }
 
+  /// Export the exact reviewed audit snapshot as a private PDF.
+  Future<PrivateDocument> downloadInvoiceAuditPdf(Map<String, String> query) async {
+    final page = int.tryParse(query['page'] ?? '');
+    if (page == null || page < 1 || page > 10000 || query['per_page'] != '20' ||
+        !RegExp(r'^[A-Z]{3}$').hasMatch(query['currency'] ?? '') ||
+        !RegExp(r'^[a-f0-9]{64}$').hasMatch(query['expected_snapshot_id'] ?? '') ||
+        !['en', 'ar'].contains(query['locale']) ||
+        query.keys.any((key) => !const ['currency', 'page', 'per_page', 'from', 'to',
+          'locale', 'expected_snapshot_id'].contains(key))) {
+      throw ArgumentError('Invalid private audit PDF scope.');
+    }
+    return await _request('finance/reconciliation-audit/pdf', query: query,
+      binary: true, binaryTypes: const ['application/pdf'],
+      binaryLimit: 5 * 1024 * 1024) as PrivateDocument;
+  }
+
   Future<PrivateDocument> downloadPartnerBilling(
     int providerId,
     Map<String, String> query,

@@ -2389,12 +2389,16 @@ window.createCommercialWorkspace = ({ root, api: clientApi, ui }) => {
                         ["export", "csv", "Download integrity CSV", "تنزيل تقرير السلامة CSV"],
                         ["pdf", "pdf", "Download integrity PDF", "تنزيل تقرير السلامة PDF"],
                     ]) {
+                        if (path === "pdf" && (typeof report.snapshot_id !== "string" ||
+                            !/^[a-f0-9]{64}$/.test(report.snapshot_id))) continue;
                         const link = translated("a", en, ar);
                         link.download = "simulated-finance-reconciliation-page." + extension;
                         function updateHref() {
                             const params = new URLSearchParams(query);
-                            if (path === "pdf")
+                            if (path === "pdf") {
                                 params.set("locale", document.documentElement.dir === "rtl" ? "ar" : "en");
+                                params.set("expected_snapshot_id", report.snapshot_id);
+                            }
                             link.href = "/api/finance/reconciliation-audit/" + path + "?" + params;
                         }
                         updateHref();

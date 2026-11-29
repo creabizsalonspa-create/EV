@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'api.dart';
 import 'money_input.dart';
 import 'vendor_earnings_csv.dart';
+import 'vendor_company.dart' show VendorDocumentPreview;
 
 const _max = 9007199254740991;
 int _exact(dynamic value, {bool signed = false, bool positive = false}) {
@@ -98,7 +99,8 @@ class InvoiceAuditRow {
 class InvoiceAuditPage {
   final List<InvoiceAuditRow> rows;
   final int page, last, total;
-  InvoiceAuditPage._(this.rows, this.page, this.last, this.total);
+  final String? snapshotId;
+  InvoiceAuditPage._(this.rows, this.page, this.last, this.total, this.snapshotId);
   factory InvoiceAuditPage.parse(dynamic raw, String currency, int requested, {
     int? vendorId, String? from, String? to,
   }) {
@@ -132,7 +134,11 @@ class InvoiceAuditPage {
       }
       rows.add(row);
     }
-    return InvoiceAuditPage._(List.unmodifiable(rows), page, last, total);
+    final snapshot = raw['snapshot_id'];
+    if (snapshot != null && (snapshot is! String || !RegExp(r'^[a-f0-9]{64}$').hasMatch(snapshot))) {
+      throw const FormatException('Invalid audit snapshot identity.');
+    }
+    return InvoiceAuditPage._(List.unmodifiable(rows), page, last, total, snapshot as String?);
   }
 }
 
@@ -343,6 +349,48 @@ class _AuditState extends State<InvoiceReconciliationView> with WidgetsBindingOb
     }
   }
 
+  Future<void> exportPdf(InvoiceAuditPage source) async {
+    final query = applied, snapshot = source.snapshotId;
+    if (!visible || busy || !identical(data, source) || query == null || snapshot == null) return;
+    final api = widget.api, epoch = ++generation;
+    final locale = ar ? 'ar' : 'en';
+    bool current() => mounted && visible && identical(api, widget.api) &&
+        generation == epoch && identical(data, source);
+    setState(() { busy = true; failed = false; csvPreview = null; });
+    try {
+      final me = await api.request('me');
+      if (!current()) return;
+      if (me is! Map || me['id'] != actor || me['role'] != role) {
+        setState(() { revoked = true; clear(); from.clear(); to.clear(); });
+        return;
+      }
+      final document = await api.downloadInvoiceAuditPdf({...query,
+        'locale': locale, 'expected_snapshot_id': snapshot});
+      if (!current()) return;
+      final bytes = document.bytes;
+      if (document.mime != 'application/pdf' || bytes.length < 12 || bytes.length > 5 * 1024 * 1024 ||
+          String.fromCharCodes(bytes.take(5)) != '%PDF-' ||
+          !String.fromCharCodes(bytes.skip(bytes.length > 64 ? bytes.length - 64 : 0)).trimRight().endsWith('%%EOF')) {
+        throw const FormatException('Invalid private audit PDF.');
+      }
+      final title = t('Internal ledger PDF', 'تقرير السجل الداخلي');
+      final notice = t('Private simulated ledger report. Not a bank or PSP statement.',
+          'تقرير خاص لدفتر حسابات محاكى. ليس كشفاً مصرفياً أو تقرير مزود الدفع.');
+      await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => current()
+          ? VendorDocumentPreview(document: document, title: title, notice: notice,
+              revokedSessionEvents: api.sessionEvents)
+          : Scaffold(appBar: AppBar(title: Text(title)))));
+    } catch (error) {
+      if (mounted && identical(api, widget.api) && error is ApiException && error.endsCurrentSession) {
+        widget.onExpired();
+        return;
+      }
+      if (current()) setState(() { clear(); failed = true; });
+    } finally {
+      if (current()) setState(() => busy = false);
+    }
+  }
+
   String label(String field) => switch(field) {
     'invoiced_minor' => t('Invoiced', 'قيمة الفاتورة'),
     'paid_minor' => t('Recorded payments', 'المدفوعات المسجلة'),
@@ -375,6 +423,9 @@ class _AuditState extends State<InvoiceReconciliationView> with WidgetsBindingOb
             Text('${t('Invoices', 'الفواتير')}: ${page.total}'),
             OutlinedButton(onPressed: busy ? null : exportPage,
               child: Text(t('View verified current-page CSV', 'عرض CSV الموثق للصفحة الحالية'))),
+            if (page.snapshotId != null)
+              OutlinedButton(key: const Key('invoice-audit-pdf'), onPressed: busy ? null : () => exportPdf(page),
+                child: Text(t('View current-page PDF', 'عرض PDF للصفحة الحالية'))),
             if (csvPreview != null) ...[
               Text(t('Private CSV preview in memory only. Not a bank statement.',
                 'معاينة CSV خاصة في الذاكرة فقط. ليست كشفاً مصرفياً.')),

@@ -176,11 +176,17 @@ class FinanceReconciliationAuditTest extends TestCase
         $this->actingAs($vendor)->get($pdf.'?vendor_id='.$foreignVendor->id)->assertNotFound();
         $this->get($pdf.'?page=0')->assertUnprocessable()->assertJsonValidationErrors('page');
         $this->get($pdf.'?locale=fr')->assertUnprocessable()->assertJsonValidationErrors('locale');
-        $this->getJson($this->url().$scope)->assertOk()
-            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.invoice_id', $invoice->id);
+        $snapshot = $this->getJson($this->url().$scope)->assertOk()
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.invoice_id', $invoice->id)
+            ->json('snapshot_id');
+        $this->assertMatchesRegularExpression('/^[a-f0-9]{64}$/D', $snapshot);
+        $this->get($pdf.$scope.'&expected_snapshot_id=bad')->assertUnprocessable();
+        $this->get($pdf.$scope.'&expected_snapshot_id='.str_repeat('0', 64))
+            ->assertConflict()->assertHeader('Cache-Control', 'no-store, private');
+        $this->get($pdf.'?per_page=1&page=2&expected_snapshot_id='.$snapshot)->assertConflict();
 
         foreach (['en', 'ar'] as $locale) {
-            $body = $this->get($pdf.$scope.'&locale='.$locale)
+            $body = $this->get($pdf.$scope.'&locale='.$locale.'&expected_snapshot_id='.$snapshot)
                 ->assertOk()
                 ->assertHeader('Content-Type', 'application/pdf')
                 ->assertHeader('Content-Disposition', 'attachment; filename="simulated-finance-reconciliation-page.pdf"')

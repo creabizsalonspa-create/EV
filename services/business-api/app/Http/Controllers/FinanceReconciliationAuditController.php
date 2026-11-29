@@ -58,7 +58,7 @@ final class FinanceReconciliationAuditController extends Controller
             (int) ($values['per_page'] ?? 20), ['*'], 'page', (int) ($values['page'] ?? 1)
         );
 
-        return [
+        $payload = [
             'data' => $page->getCollection()->map(fn (Invoice $invoice) => $audit->inspect($invoice))->values()->all(),
             'current_page' => $page->currentPage(),
             'last_page' => $page->lastPage(),
@@ -73,6 +73,10 @@ final class FinanceReconciliationAuditController extends Controller
             'evidence' => 'SIMULATED_INTERNAL_RECONCILIATION',
             'external_psp_or_bank_verified' => false,
         ];
+        // Content identity only; never a credential or a claim of bank settlement.
+        $payload['snapshot_id'] = hash('sha256', json_encode($payload, JSON_THROW_ON_ERROR));
+
+        return $payload;
     }
 
     public function index(Request $request, InvoiceReconciliationAudit $audit)
@@ -120,7 +124,15 @@ final class FinanceReconciliationAuditController extends Controller
     {
         try {
             $payload = DB::transaction(fn () => $this->page($request, $audit), 3);
-            $locale = $request->validate(['locale' => 'sometimes|in:en,ar'])['locale'] ?? 'en';
+            $options = $request->validate([
+                'locale' => 'sometimes|in:en,ar',
+                'expected_snapshot_id' => ['sometimes', 'required', 'regex:/\A[a-f0-9]{64}\z/'],
+            ]);
+            $locale = $options['locale'] ?? 'en';
+            if (isset($options['expected_snapshot_id']) && ! hash_equals($payload['snapshot_id'], $options['expected_snapshot_id'])) {
+                return response()->json(['message' => 'Audit changed. Refresh before exporting.'], 409)
+                    ->header('Cache-Control', 'private, no-store');
+            }
         } catch (ValidationException $error) {
             return $this->invalidExport($error);
         }
