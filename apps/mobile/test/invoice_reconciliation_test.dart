@@ -150,6 +150,45 @@ void main() {
     expect(find.text('Internal ledger PDF'), findsNothing);
     expect(pdf, findsNothing);
   });
+  testWidgets('retained CSV action cannot export a replacement reviewed page', (t) async {
+    final api = AuditApi();
+    addTearDown(api.close);
+    await t.pumpWidget(screen(api));
+    await t.pumpAndSettle();
+    final csv = find.widgetWithText(OutlinedButton, 'View verified current-page CSV');
+    await t.ensureVisible(csv);
+    final old = t.widget<OutlinedButton>(csv).onPressed!;
+    final refresh = find.text('Refresh audit');
+    await t.ensureVisible(refresh);
+    await t.tap(refresh);
+    await t.pumpAndSettle();
+    expect(api.auditReads, 2);
+    old();
+    await t.pumpAndSettle();
+    expect(api.exports, 0);
+    await t.ensureVisible(csv);
+    await t.tap(csv);
+    await t.pumpAndSettle();
+    expect(api.exports, 1);
+  });
+  testWidgets('PDF reply cannot cross a replacement currency scope', (t) async {
+    final api = AuditApi()..heldPdf = Completer<PrivateDocument>();
+    addTearDown(api.close);
+    await t.pumpWidget(screen(api));
+    await t.pumpAndSettle();
+    final pdf = find.byKey(const Key('invoice-audit-pdf'));
+    await t.ensureVisible(pdf);
+    await t.tap(pdf);
+    await t.pump();
+    expect(api.pdfQuery, isNotNull);
+    await t.pumpWidget(vendorApp(InvoiceReconciliationView(
+      api: api, onExpired: () {}, currency: 'AED')));
+    api.heldPdf!.complete(PrivateDocument(Uint8List.fromList(
+      utf8.encode('%PDF-1.4\n%%EOF')), 'application/pdf'));
+    await t.pumpAndSettle();
+    expect(find.text('Internal ledger PDF'), findsNothing);
+    expect(pdf, findsNothing);
+  });
   testWidgets('foreign audit scope clears rows and blocks CSV even with valid amounts', (t) async {
     final api = AuditApi();
     addTearDown(api.close);

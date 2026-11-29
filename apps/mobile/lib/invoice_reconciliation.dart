@@ -201,6 +201,7 @@ class InvoiceReconciliationView extends StatefulWidget {
 class _AuditState extends State<InvoiceReconciliationView> with WidgetsBindingObserver {
   late final bool Function() ownsSession;
   StreamSubscription<int>? session;
+  final documentRevocation = StreamController<int>.broadcast();
   final from = TextEditingController(), to = TextEditingController();
   InvoiceAuditPage? data;
   Map<String, String>? applied;
@@ -227,6 +228,7 @@ class _AuditState extends State<InvoiceReconciliationView> with WidgetsBindingOb
   }
   void clear() {
     generation++;
+    if (!documentRevocation.isClosed) documentRevocation.add(generation);
     data = null;
     applied = null;
     csvPreview = null;
@@ -255,6 +257,8 @@ class _AuditState extends State<InvoiceReconciliationView> with WidgetsBindingOb
   void dispose() {
     generation++;
     session?.cancel();
+    documentRevocation.add(generation);
+    unawaited(documentRevocation.close());
     WidgetsBinding.instance.removeObserver(this);
     from.dispose();
     to.dispose();
@@ -319,9 +323,9 @@ class _AuditState extends State<InvoiceReconciliationView> with WidgetsBindingOb
     }
   }
 
-  Future<void> exportPage() async {
-    final source = data, query = applied;
-    if (!visible || busy || source == null || query == null) return;
+  Future<void> exportPage(InvoiceAuditPage source) async {
+    final query = applied;
+    if (!visible || busy || !identical(data, source) || query == null) return;
     final api = widget.api;
     final epoch = ++generation;
     bool current() => mounted && visible && identical(api, widget.api) && generation == epoch;
@@ -379,7 +383,7 @@ class _AuditState extends State<InvoiceReconciliationView> with WidgetsBindingOb
           'تقرير خاص لدفتر حسابات محاكى. ليس كشفاً مصرفياً أو تقرير مزود الدفع.');
       await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => current()
           ? VendorDocumentPreview(document: document, title: title, notice: notice,
-              revokedSessionEvents: api.sessionEvents)
+              revokedSessionEvents: documentRevocation.stream)
           : Scaffold(appBar: AppBar(title: Text(title)))));
     } catch (error) {
       if (mounted && identical(api, widget.api) && error is ApiException && error.endsCurrentSession) {
@@ -422,7 +426,7 @@ class _AuditState extends State<InvoiceReconciliationView> with WidgetsBindingOb
           if (failed) Text(t('Private audit unavailable. Check dates and access.', 'التدقيق الخاص غير متاح. تحقق من التواريخ والصلاحية.')),
           if (page != null) ...[
             Text('${t('Invoices', 'الفواتير')}: ${page.total}'),
-            OutlinedButton(onPressed: busy ? null : exportPage,
+            OutlinedButton(onPressed: busy ? null : () => exportPage(page),
               child: Text(t('View verified current-page CSV', 'عرض CSV الموثق للصفحة الحالية'))),
             if (page.snapshotId != null)
               OutlinedButton(key: const Key('invoice-audit-pdf'), onPressed: busy ? null : () => exportPdf(page),
@@ -449,11 +453,13 @@ class _AuditState extends State<InvoiceReconciliationView> with WidgetsBindingOb
               ]),
             )),
             Wrap(spacing: 8, children: [
-              OutlinedButton(onPressed: page.page > 1 ? () => load(page: page.page - 1, previous: applied) : null,
+              OutlinedButton(onPressed: !busy && page.page > 1 ? () {
+                if (identical(data, page)) load(page: page.page - 1, previous: applied);
+              } : null,
                 child: Text(t('Previous', 'السابق'))),
               Text('${page.page} / ${page.last}'),
-              OutlinedButton(onPressed: page.page < page.last && page.page < 10000
-                ? () => load(page: page.page + 1, previous: applied) : null,
+              OutlinedButton(onPressed: !busy && page.page < page.last && page.page < 10000
+                ? () { if (identical(data, page)) load(page: page.page + 1, previous: applied); } : null,
                 child: Text(t('Next', 'التالي'))),
             ]),
           ],
