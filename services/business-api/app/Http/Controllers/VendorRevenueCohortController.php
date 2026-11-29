@@ -177,6 +177,31 @@ final class VendorRevenueCohortController extends Controller
         $payments = $posting('finance_payments', 'payment');
         $refunds = $posting('finance_refunds', 'refund');
         $credits = $posting('finance_unpaid_credits', 'unpaid_credit');
+
+        // Lifetime totals cannot prove that a refund was funded when
+        // recorded. Group equal stored timestamps (legacy second precision)
+        // before the running balance so a legitimate same-second capture
+        // and refund do not acquire an invented order.
+        $cashEvents = function (string $table, bool $refund) use ($cohortIds, $cutoff, $max) {
+            $sign = $refund ? '-' : '';
+
+            return DB::table($table)->whereIn('invoice_id', clone $cohortIds)
+                ->where('created_at', '<=', $cutoff)
+                ->select(['invoice_id', 'created_at'])
+                ->selectRaw("CASE WHEN amount_minor BETWEEN 1 AND {$max} THEN {$sign}amount_minor ELSE 0 END AS cash_delta");
+        };
+        $events = $cashEvents('finance_payments', false)->unionAll($cashEvents('finance_refunds', true));
+        $cashBuckets = DB::query()->fromSub($events, 'cash_events')
+            ->select(['invoice_id', 'created_at'])
+            ->selectRaw("{$sum}(cash_delta) AS delta")
+            ->groupBy('invoice_id', 'created_at');
+        $runningCash = DB::query()->fromSub($cashBuckets, 'cash_buckets')
+            ->select('invoice_id')
+            ->selectRaw("{$sum}(delta) OVER (PARTITION BY invoice_id ORDER BY created_at ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS cash_balance");
+        $cashChronology = DB::query()->fromSub($runningCash, 'running_cash')
+            ->select('invoice_id')->selectRaw('MIN(cash_balance) AS minimum_balance')
+            ->groupBy('invoice_id');
+
         $invoiceValid = "i.minor_units = {$minorUnits} AND i.total_minor BETWEEN 0 AND {$max} AND i.vendor_minor BETWEEN 0 AND i.total_minor AND i.commission_minor BETWEEN 0 AND i.total_minor AND i.tax_minor BETWEEN 0 AND i.total_minor AND i.subtotal_minor BETWEEN 0 AND i.total_minor AND i.vendor_minor + i.commission_minor = i.subtotal_minor AND i.subtotal_minor + i.tax_minor = i.total_minor";
         if ($sqlite) {
             $invoiceValid .= " AND typeof(i.minor_units) = 'integer' AND typeof(i.total_minor) = 'integer' AND typeof(i.subtotal_minor) = 'integer' AND typeof(i.vendor_minor) = 'integer' AND typeof(i.commission_minor) = 'integer' AND typeof(i.tax_minor) = 'integer'";
@@ -188,6 +213,7 @@ final class VendorRevenueCohortController extends Controller
         $invoiceValid .= ' AND a.payment_count = COALESCE(p.distinct_journals,0) AND a.refund_count = COALESCE(r.distinct_journals,0) AND a.credit_count = COALESCE(c.distinct_journals,0)';
         $invoiceValid .= ' AND (a.credit_count = 0 OR (a.credit_count = 1 AND a.payment_count = 0 AND a.refund_count = 0))';
         $invoiceValid .= ' AND COALESCE(r.tax_minor,0) + COALESCE(c.tax_minor,0) <= i.tax_minor AND COALESCE(r.commission_minor,0) + COALESCE(c.commission_minor,0) <= i.commission_minor';
+        $invoiceValid .= ' AND COALESCE(clock.minimum_balance,0) >= 0';
         $invoiceValid .= ' AND COALESCE(p.source_valid,1) = 1 AND COALESCE(r.source_valid,1) = 1 AND COALESCE(c.source_valid,1) = 1 AND COALESCE(p.amount_minor,0) + COALESCE(c.amount_minor,0) <= i.total_minor AND COALESCE(r.amount_minor,0) <= COALESCE(p.amount_minor,0) AND COALESCE(r.vendor_minor,0) + COALESCE(c.vendor_minor,0) <= i.vendor_minor';
 
         // All period buckets are computed from one SQL snapshot with no per-invoice
@@ -197,6 +223,7 @@ final class VendorRevenueCohortController extends Controller
             ->leftJoinSub($payments, 'p', 'p.invoice_id', '=', 'i.id')
             ->leftJoinSub($refunds, 'r', 'r.invoice_id', '=', 'i.id')
             ->leftJoinSub($credits, 'c', 'c.invoice_id', '=', 'i.id')
+            ->leftJoinSub($cashChronology, 'clock', 'clock.invoice_id', '=', 'i.id')
             ->where('i.vendor_id', $vendor)->where('i.currency', $values['currency'])
             ->where('i.created_at', '>=', $values['from'].' 00:00:00')
             ->where('i.created_at', '<', $until)

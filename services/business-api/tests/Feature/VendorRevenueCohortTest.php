@@ -166,6 +166,29 @@ class VendorRevenueCohortTest extends TestCase
         $this->assertSame($before, DB::table('finance_journals')->count());
     }
 
+    public function test_balanced_lifetime_totals_cannot_hide_a_refund_before_its_funding(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-10 08:00:00', 'UTC'));
+        $invoice = $this->invoice(100, 'backdated-refund', false);
+        $this->travelTo(Carbon::parse('2026-11-10 10:00:00', 'UTC'));
+        app(FinanceService::class)->pay($invoice, $this->customer->id, 100, 'cohort-later-funding');
+        // Construct inconsistent legacy chronology with the existing
+        // canonical accounting service, without editing immutable records.
+        $this->travelTo(Carbon::parse('2026-11-10 09:00:00', 'UTC'));
+        app(FinanceService::class)->refund($invoice, $this->admin->id, 20, 'cohort-backdated-refund', 'Backdated import fixture');
+        $this->travelTo(Carbon::parse('2026-11-10 11:00:00', 'UTC'));
+        $base = '/revenue-test/commercial/vendors/'.$this->vendor->id.'/revenue-cohorts';
+        $scope = '?currency=AED&from=2026-11-10&to=2026-11-10';
+        $before = DB::table('finance_journals')->count();
+        $this->actingAs($this->vendor)->getJson($base.$scope)->assertConflict();
+        $this->get($base.'/export'.$scope)->assertConflict();
+        $this->assertDatabaseCount('finance_payments', 1);
+        $this->assertDatabaseCount('finance_refunds', 1);
+        $this->assertSame($before, DB::table('finance_journals')->count());
+        $this->getJson($base.'?currency=AED&from=2026-11-09&to=2026-11-09')
+            ->assertOk()->assertJsonPath('totals.invoice_count', 0);
+    }
+
     public function test_wrong_journal_currency_or_overpayment_is_not_hidden_in_a_cohort_total(): void
     {
         $this->travelTo(Carbon::parse('2026-11-10 12:00:00', 'UTC'));
