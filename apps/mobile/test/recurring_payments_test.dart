@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -79,7 +80,83 @@ Widget host(
     openProvider: opener,
   ),
 );
+class DelayedMandatesApi extends MandatesApi {
+  final pending = Completer<dynamic>();
+  @override
+  Future<dynamic> request(String path, {
+    String method = 'GET', Map<String, dynamic>? body,
+    Map<String, String> query = const {},
+  }) async {
+    if (method != 'GET') {
+      mutations.add({'path': path, 'method': method, ...?body});
+      return pending.future;
+    }
+    return super.request(path, method: method, body: body, query: query);
+  }
+}
+
 void main() {
+  testWidgets('mounted replacement cannot invoke retained recurring mutation',
+      (tester) async {
+    final old = MandatesApi(), next = MandatesApi();
+    await tester.pumpWidget(host(old));
+    await tester.pumpAndSettle();
+    final stale = tester.widget<TextButton>(
+      find.widgetWithText(TextButton, 'Revoke authorization')).onPressed!;
+    await tester.pumpWidget(host(next));
+    await tester.pumpAndSettle();
+    stale();
+    await tester.pumpAndSettle();
+    expect(find.text('visa •••• 4242'), findsNothing);
+    expect(old.mutations, isEmpty);
+    expect(next.mutations, isEmpty);
+    expect(next.calls, isEmpty);
+  });
+
+  testWidgets('revocation during mutation suppresses stale hosted link and 401',
+      (tester) async {
+    final api = DelayedMandatesApi();
+    var expired = 0;
+    await tester.pumpWidget(host(api, expired: () => expired++));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Revoke authorization'));
+    await tester.tap(find.text('Revoke authorization'));
+    await tester.pump();
+    expect(api.mutations.length, 1);
+    await api.forgetSession();
+    api.pending.completeError(const ApiException(401, 'old session'));
+    await tester.pumpAndSettle();
+    expect(expired, 0);
+    expect(find.text('visa •••• 4242'), findsNothing);
+    expect(find.text('Continue securely with provider'), findsNothing);
+    expect(api.mutations.length, 1);
+  });
+
+  testWidgets('backgrounded enrollment response cannot launch provider or replay',
+      (tester) async {
+    final api = DelayedMandatesApi();
+    addTearDown(() => tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed));
+    await tester.pumpWidget(host(api));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(Checkbox));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add with hosted provider'));
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    api.pending.complete({
+      'id': 8, 'hosted_url': 'https://checkout.stripe.com/c/pay/test',
+    });
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('Continue securely with provider'), findsNothing);
+    expect(find.text(recurringEn['unknown']!), findsOneWidget);
+    expect(api.mutations.length, 1);
+    await tester.tap(find.text('Refresh status'));
+    await tester.pumpAndSettle();
+    expect(api.mutations.length, 1);
+  });
+
   test('provider URLs reject alternate hosts, credentials and non HTTPS', () {
     expect(
       trustedPaymentUrl(Uri.parse('https://checkout.stripe.com/c/pay/test')),
