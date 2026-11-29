@@ -37,6 +37,36 @@ function parseArgs(args) {
   return {file:args[2],approval:args[4]};
 }
 
+// Reopen only the reviewed regular inode, with bounded nonblocking reads.
+// A replacement FIFO, symlink or growing file cannot stall this review or
+// allocate memory beyond the original reviewed size.
+function readReviewedJournal(file,baseline) {
+  const fd=fs.openSync(file,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW|
+    fs.constants.O_NONBLOCK|(fs.constants.O_CLOEXEC||0));
+  try {
+    const before=fs.fstatSync(fd);
+    if(!before.isFile() || before.nlink!==1 || (before.mode&0o077)!==0 ||
+       before.dev!==baseline.dev || before.ino!==baseline.ino || before.size!==baseline.size ||
+       before.size<=0 || before.size>128*1024)
+      throw Error('Private staging release journal identity changed during read');
+    const bytes=Buffer.alloc(before.size);
+    let count=0;
+    while(count<bytes.length) {
+      const n=fs.readSync(fd,bytes,count,bytes.length-count,count);
+      if(n===0)break;
+      count+=n;
+    }
+    const after=fs.fstatSync(fd);
+    if(count!==bytes.length || !after.isFile() || after.nlink!==1 ||
+       (after.mode&0o077)!==0 || before.dev!==after.dev || before.ino!==after.ino ||
+       before.size!==after.size || before.mtimeMs!==after.mtimeMs || before.ctimeMs!==after.ctimeMs ||
+       createHash('sha256').update(bytes).digest('hex')!==baseline.digest || bytes.at(-1)!==10)
+      throw Error('Private staging release journal changed during review');
+    privateEnv.assertUnchanged(file,baseline);
+    return bytes;
+  }finally{fs.closeSync(fd);}
+}
+
 function loadJournal(file) {
   const real=path.resolve(file);
   const st=fs.lstatSync(real), parent=fs.lstatSync(path.dirname(real));
@@ -46,10 +76,7 @@ function loadJournal(file) {
     throw Error('Private staging release journal invalid');
   }
   const baseline=privateEnv.capture(real);
-  const bytes=fs.readFileSync(real);
-  if(bytes.length!==baseline.size || createHash('sha256').update(bytes).digest('hex')!==baseline.digest ||
-     bytes.at(-1)!==10) throw Error('Private staging release journal changed during review');
-  privateEnv.assertUnchanged(real,baseline);
+  const bytes=readReviewedJournal(real,baseline);
   const lines=bytes.toString('utf8').trim().split('\n');
   if(lines.length<2 || lines.length>60)throw Error('Incomplete release journal');
   let events;

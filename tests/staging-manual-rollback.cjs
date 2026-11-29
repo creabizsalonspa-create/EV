@@ -468,3 +468,39 @@ test('hard-linked or incomplete private journal cannot authorize recovery',()=>t
   assert.equal(recovery.main(cli(file),deps),2);
   assert.equal(deps.state.seen.length,0);
 }));
+
+test('reopened journal symlink is rejected before reading its target',()=>temp(dir=>{
+  const file=setup(dir), original=fs.openSync;
+  const replacement=path.join(dir,'replacement.jsonl');
+  fs.writeFileSync(replacement,fs.readFileSync(file),{mode:0o600});
+  let opens=0;
+  fs.openSync=(target,flags,...args)=>{
+    if(target===file&&++opens===2){
+      fs.unlinkSync(file);
+      fs.symlinkSync(replacement,file);
+      assert.ok((flags&fs.constants.O_NOFOLLOW)!==0);
+      assert.ok((flags&fs.constants.O_NONBLOCK)!==0);
+    }
+    return original(target,flags,...args);
+  };
+  try{assert.throws(()=>recovery.loadJournal(file));assert.equal(opens,2);}
+  finally{fs.openSync=original;}
+}));
+test('journal growth during bounded descriptor read is denied',()=>temp(dir=>{
+  const file=setup(dir),originalOpen=fs.openSync,originalRead=fs.readSync;
+  let opens=0,reviewFd=null,changed=false;
+  fs.openSync=(target,flags,...args)=>{
+    const fd=originalOpen(target,flags,...args);
+    if(target===file&&++opens===2)reviewFd=fd;
+    return fd;
+  };
+  fs.readSync=(fd,buffer,...args)=>{
+    if(fd===reviewFd&&!changed){
+      changed=true;
+      fs.appendFileSync(file,'{"event":"EXTERNAL_EDIT"}\n');
+    }
+    return originalRead(fd,buffer,...args);
+  };
+  try{assert.throws(()=>recovery.loadJournal(file),/changed/);assert.equal(changed,true);}
+  finally{fs.openSync=originalOpen;fs.readSync=originalRead;}
+}));
