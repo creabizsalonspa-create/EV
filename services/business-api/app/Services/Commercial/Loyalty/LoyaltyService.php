@@ -2,8 +2,10 @@
 
 namespace App\Services\Commercial\Loyalty;
 
+use App\Models\Finance\Invoice;
 use App\Models\User;
 use App\Services\Commercial\Referrals\ReferralSource;
+use App\Services\Finance\InvoiceReconciliationAudit;
 use App\Services\Retail\PartnerRewardGovernance;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -68,7 +70,13 @@ class LoyaltyService
 
     private function source(object $invoice): array
     {
-        $paid = (int) DB::table('finance_payments')->where('invoice_id', $invoice->id)->sum('amount_minor');
+        // A matching sum alone cannot establish a qualifying capture: imported
+        // opposite amounts or wrong-currency journals may cancel in that sum.
+        // Reuse the canonical source audit before awarding or reversing points.
+        $invoice = Invoice::findOrFail($invoice->id);
+        $audit = app(InvoiceReconciliationAudit::class)->inspect($invoice);
+        abort_unless($audit['status'] === 'reconciled', 409, 'Promotional invoice source requires reconciliation.');
+        $paid = $audit['paid_minor'];
         $refund = (int) DB::table('finance_refunds')->where('invoice_id', $invoice->id)->selectRaw('COALESCE(SUM(vendor_minor + commission_minor),0) AS subtotal')->value('subtotal');
         $uncertain = DB::table('payment_recovery_intents as p')->join('gateway_checkouts as c', 'c.id', '=', 'p.checkout_id')->where('p.scope', 'charging')->where('c.invoice_id', $invoice->id)->whereIn('p.status', ['executing', 'uncertain', 'needs_review'])->exists();
         $hold = $uncertain || DB::table('gateway_cases')->where('invoice_id', $invoice->id)->where('status', 'open')->exists() || DB::table('finance_refund_requests')->where('invoice_id', $invoice->id)->where('status', 'pending')->exists();
@@ -79,10 +87,9 @@ class LoyaltyService
         return ['qualified' => $paid === (int) $invoice->total_minor && $invoice->total_minor > 0 && $invoice->subtotal_minor > 0 && ! $hold, 'remaining_minor' => $lost ? 0 : max(0, (int) $invoice->subtotal_minor - $refund), 'hold' => $hold];
     }
 
-    private function target(object $award): int
+    private function target(object $award, ?array $source = null): int
     {
-        $invoice = DB::table('finance_invoices')->find($award->invoice_id);
-        $source = $this->source($invoice);
+        $source ??= $this->source(DB::table('finance_invoices')->find($award->invoice_id));
 
         return min((int) $award->points, $this->floor((int) $award->points, $source['remaining_minor'], (int) $award->qualifying_minor));
     }
@@ -143,12 +150,14 @@ class LoyaltyService
         $pending = 0;
         $held = false;
         foreach ($awards as $award) {
-            $qualified += $this->target($award);
+            $source = $this->source(DB::table('finance_invoices')->find($award->invoice_id));
+            $target = $this->target($award, $source);
+            $qualified += $target;
             $expired = $this->deducted($award->id, 'expiry');
-            $desired = min((int) $award->points - $expired, (int) $award->points - $this->target($award));
+            $desired = min((int) $award->points - $expired, (int) $award->points - $target);
             $pending += max(0, $desired - $this->deducted($award->id, 'reversal'));
             $pending += Carbon::parse($award->expires_at)->lte(now()) ? max(0, $this->remaining($award) - max(0, $desired - $this->deducted($award->id, 'reversal'))) : 0;
-            $held = $held || $this->source(DB::table('finance_invoices')->find($award->invoice_id))['hold'];
+            $held = $held || $source['hold'];
         }
         $balance = (int) DB::table('loyalty_ledger')->where('user_id', $user)->sum('points');
 
