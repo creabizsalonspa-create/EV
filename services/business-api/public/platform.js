@@ -1085,9 +1085,23 @@ async function bookings(page = reservationPage) {
             controls.push(arrival);
             arrival.onclick = () => runMutation(async () => {
                 if (!confirm(EvLocale.text("Arrival confirmation")) || !rowCurrent()) return;
-                await api(`reservations/${r.id}/check-in`, "POST", {
+                const receipt = await api(`reservations/${r.id}/check-in`, "POST", {
                     self_reported_arrival: true,
                 });
+                if (!rowCurrent()) return;
+                const recorded = receipt?.reservation;
+                const confirmed = receipt?.evidence === 'SELF_REPORTED' &&
+                    receipt.physical_presence_verified === false &&
+                    typeof receipt.replayed === 'boolean' &&
+                    recorded?.id === r.id && recorded.user_id === actor &&
+                    typeof recorded.checked_in_at === 'string' &&
+                    window.EvStationTime.displayStationTime(recorded.checked_in_at, 'UTC', 'en') !== null;
+                // Refresh the authoritative row, never automatically resend.
+                if (!confirmed) {
+                    notice(new Error(document.documentElement.lang === 'ar'
+                        ? 'لم يتم تأكيد تسجيل الوصول. راجع سجل الحجز قبل المحاولة مجدداً.'
+                        : 'Arrival not confirmed. Review reservation history before retrying.'));
+                }
                 if (rowCurrent()) await bookings();
             });
             a.append(arrival);
