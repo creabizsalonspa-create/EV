@@ -71,7 +71,10 @@ Future<void> fill(WidgetTester tester) async {
   await tester.scrollUntilVisible(button, 150, scrollable: find.byType(Scrollable).first);
   await tester.ensureVisible(button);
   await tester.tap(button);
-  await tester.pumpAndSettle();
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+  expect(find.text('Confirm internal review decision'), findsOneWidget);
+  expect(find.text('Confirm'), findsOneWidget);
   await tester.tap(find.text('Confirm'));
   await tester.pumpAndSettle();
 }

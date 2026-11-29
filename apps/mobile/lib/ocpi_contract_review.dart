@@ -197,7 +197,7 @@ class _ReviewState extends State<OcpiContractReviewView> with WidgetsBindingObse
           Text(tr('Internal document digest review only — not a signed contract, partner acceptance, live charging or payment authority.',
               'مراجعة داخلية لبصمة المستند فقط، وليست عقداً موقعاً أو قبولاً من الشريك أو صلاحية للشحن أو الدفع.')),
           TextButton(onPressed: busy ? null : load, child: Text(tr('Refresh review','تحديث المراجعة'))),
-          if (busy) const LinearProgressIndicator(),
+          if (busy && status == null) const LinearProgressIndicator(),
           if (message != null) Text(message!),
           if (v != null) ...[
             Text(switch(v['state']) {

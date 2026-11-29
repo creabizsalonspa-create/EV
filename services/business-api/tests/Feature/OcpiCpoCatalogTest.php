@@ -192,7 +192,7 @@ class OcpiCpoCatalogTest extends TestCase
             Http::assertSentCount(1);
         }
         $receipt->update(['contract_review_authority' => $reviewFingerprint]);
-        $this->assertSame($original->publication_digest, $receipt->value('publication_digest'));
+        $this->assertSame($original->publication_digest, (clone $receipt)->first(['publication_digest'])->publication_digest);
         // An unresolved delivery is never overwritten by a withdrawal.
         $this->publication($url, 'withdraw', $stamp)->assertConflict();
         $this->postJson($url.'/reconcile', ['confirmed' => true, 'published_at' => $stamp])
