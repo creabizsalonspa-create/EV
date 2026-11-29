@@ -260,6 +260,18 @@ class OcpiCpoCatalogTest extends TestCase
         $read(['date_from' => '2026-11-21T12:00:00+04:00', 'date_to' => '2026-11-21T08:00:00Z'])->assertBadRequest();
         $this->getJson(self::SENDER.'/tariffs?date_to=2026-02-30T00%3A00%3A00Z', $token)->assertBadRequest();
         $this->getJson(self::SENDER.'/tariffs?limit[]=3', $token)->assertBadRequest();
+        // Request factories may rebuild the query string after parsing. Supply
+        // the original wire value explicitly to exercise the actual handler.
+        foreach (['limit=1&limit=2', 'limit=1&l%69mit=2', 'date.from=2026-11-21T08:00:00Z',
+            'date_to=2026-11-21T08:00:02Z&date_to=2026-11-21T08:00:03Z'] as $wire) {
+            $request = \Illuminate\Http\Request::create(self::SENDER.'/tariffs?'.$wire, 'GET');
+            $request->headers->set('Authorization', $token['Authorization']);
+            $request->server->set('QUERY_STRING', $wire);
+            $response = app(\App\Http\Controllers\OcpiCpoCatalogController::class)->protocol(
+                $request, app(CredentialExchange::class), app(CpoCatalogPublisher::class), 'tariffs');
+            $this->assertSame(400, $response->getStatusCode());
+            $this->assertNull($response->getData(true)['data']);
+        }
         DB::table('ocpi_credential_links')->where('provider_id', $provider->id)->update(['generation' => 2]);
         $this->getJson(self::SENDER.'/tariffs', $token)->assertOk()->assertJsonCount(0, 'data');
         $this->getJson($operations)->assertOk()->assertJsonPath('history.data.0.authority_current', false);
