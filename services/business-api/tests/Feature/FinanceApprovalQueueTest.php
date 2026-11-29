@@ -72,6 +72,41 @@ class FinanceApprovalQueueTest extends TestCase
         $this->assertDatabaseCount('finance_refunds', 0);
     }
 
+    public function test_private_approval_views_and_exports_audit_exact_scope_without_financial_mutation(): void
+    {
+        $this->seedApprovals();
+        $query = '?kind=refund&currency=AED&vendor_id='.$this->vendor->id.'&page=1&per_page=1';
+        $subject = 'kind:refund:currency:AED:vendor:'.$this->vendor->id.':page:1:limit:1';
+        $before = DB::table('finance_journals')->count();
+        $this->actingAs($this->vendor)->getJson($this->base().$query)->assertForbidden();
+        $this->actingAs($this->admin)->getJson($this->base().$query)->assertOk()
+            ->assertJsonPath('audit_recorded', true)->assertJsonPath('mutations_performed', false);
+        $this->get($this->base().'/export'.$query)->assertOk()->streamedContent();
+        foreach (['viewed', 'exported'] as $event) {
+            $this->assertDatabaseHas('audit_events', [
+                'actor_id' => $this->admin->id,
+                'action' => 'admin.private_list.finance_approvals_'.$event,
+                'subject' => $subject,
+            ]);
+        }
+        $this->getJson($this->base().'?vendor_id=0001')->assertUnprocessable();
+        $this->get($this->base().'/export?per_page=26')->assertUnprocessable();
+        DB::table('users')->where('id', $this->admin->id)->increment('auth_epoch');
+        $this->getJson($this->base().$query)->assertConflict();
+        $this->get($this->base().'/export'.$query)->assertConflict();
+        $events = DB::table('audit_events')->whereIn('action', [
+            'admin.private_list.finance_approvals_viewed',
+            'admin.private_list.finance_approvals_exported',
+        ])->get();
+        $this->assertCount(2, $events);
+        $this->assertStringNotContainsString('Private customer complaint', $events->toJson());
+        $this->assertStringNotContainsString('approval-queue-payment', $events->toJson());
+        $this->assertSame($before, DB::table('finance_journals')->count());
+        $this->assertDatabaseCount('finance_refunds', 0);
+        $this->assertDatabaseCount('commercial_settlement_events', 0);
+        $this->assertDatabaseCount('commercial_adjustment_approvals', 1);
+    }
+
     public function test_indexed_canonical_review_sources_on_sqlite_and_postgresql(): void
     {
         foreach ([

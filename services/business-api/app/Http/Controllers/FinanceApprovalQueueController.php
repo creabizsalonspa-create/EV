@@ -47,7 +47,7 @@ final class FinanceApprovalQueueController extends Controller
         return DB::transaction(fn () => $this->currentIndex($request), 3);
     }
 
-    private function currentIndex(Request $request)
+    private function currentIndex(Request $request, bool $export = false)
     {
         $current = app(CurrentFinanceReader::class)->requireCurrent($request);
         abort_unless($current->role === 'admin', 403);
@@ -146,7 +146,7 @@ final class FinanceApprovalQueueController extends Controller
         }
         abort_unless($groupCount === $page->total(), 409, 'Financial approval source changed; refresh the review.');
 
-        return response()->json([
+        $response = response()->json([
             'data' => $page->getCollection()->map(static function ($row): array {
                 // Refuse silently rounded JSON amounts in Customer/Vendor/Admin.
                 $amount = self::exactMinor($row->amount_minor);
@@ -191,10 +191,29 @@ final class FinanceApprovalQueueController extends Controller
             'admin_only' => true,
             'read_only' => true,
             'mutations_performed' => false,
+            'audit_recorded' => true,
             'real_money_moved' => false,
             'evidence' => 'SIMULATED_FINANCIAL_APPROVAL_REVIEW',
             'not_a_payment_or_payout_authority' => true,
         ])->header('Cache-Control', 'private, no-store');
+
+        // Record only the validated review scope, not amounts, customer
+        // details, private reasons or raw request data. Materialization and
+        // audit must both succeed while current Admin authority is locked.
+        // This is an access event, not a financial journal mutation.
+        DB::table('audit_events')->insert([
+            'actor_id' => $current->id,
+            'action' => $export ? 'admin.private_list.finance_approvals_exported' : 'admin.private_list.finance_approvals_viewed',
+            'subject' => implode(':', [
+                'kind', $filters['kind'] ?? 'all',
+                'currency', $filters['currency'] ?? 'all',
+                'vendor', isset($filters['vendor_id']) ? (string) (int) $filters['vendor_id'] : 'all',
+                'page', (string) $page->currentPage(), 'limit', (string) $page->perPage(),
+            ]),
+            'created_at' => now(),
+        ]);
+
+        return $response;
     }
 
     /**
@@ -204,7 +223,7 @@ final class FinanceApprovalQueueController extends Controller
     public function export(Request $request)
     {
         try {
-            $payload = $this->index($request)->getData(true);
+            $payload = DB::transaction(fn () => $this->currentIndex($request, true), 3)->getData(true);
         } catch (ValidationException $error) {
             // CSV downloads are often plain browser GETs, not Accept: JSON.
             // Invalid paging must be an explicit API 422, never a 302
