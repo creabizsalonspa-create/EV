@@ -138,12 +138,14 @@ test('operator review rejects forged receipts and late callbacks after account c
 test('current Admin may opt into own incident inbox notices with stale control fencing',async()=>{
     for(const ar of [false,true]){
         const f=fixture(ar),d=report(),calls=[];
-        d.alert_preferences={enabled:false,consent_current:false,scope:'current_admin_local_inbox',external_delivery_confirmed:false};
+        d.alert_preferences={enabled:false,consent_current:false,revision:'0',scope:'current_admin_local_inbox',external_delivery_confirmed:false};
         f.setActor({role:'admin'},async(...args)=>{
             calls.push(args);
             if(args[1]==='PUT'){
                 assert.equal(args[0],'admin/operational-health/alert-preference');
-                assert.equal(Object.keys(args[2]).join(','),'enabled');
+                assert.equal(Object.keys(args[2]).join(','),'enabled,expected_revision');
+                assert.equal(args[2].expected_revision,d.alert_preferences.revision);
+                d.alert_preferences.revision=String(Number(d.alert_preferences.revision)+1);
                 d.alert_preferences.enabled=args[2].enabled;
                 d.alert_preferences.consent_current=args[2].enabled;
                 return d.alert_preferences;
@@ -196,4 +198,27 @@ test('retained incidents distinguish fresh positive evidence from unknown observ
         click(f);await flush();
         assert(f.root.textContent.includes(ar?'لا يوجد دليل رصد إيجابي':'no current positive condition evidence'));
     }
+});
+
+test('stale preference conflict does not retry, and stale authority can clear recorded consent',async()=>{
+    const f=fixture(),d=report(),calls=[];
+    d.alert_preferences={enabled:true,consent_current:false,revision:'4',scope:'current_admin_local_inbox',external_delivery_confirmed:false};
+    f.setActor({role:'admin'},async(...args)=>{
+        calls.push(args);
+        if(args[1]==='PUT'){
+            assert.equal(args[2].enabled,false);
+            assert.equal(args[2].expected_revision,'4');
+            throw Error('conflict');
+        }
+        return d;
+    });
+    click(f);await flush();
+    assert.equal(nodes(f.root,'button').length,3);
+    await nodes(f.root,'button')[2].onclick();await flush();
+    assert.equal(calls.length,2);
+    assert(f.root.textContent.includes('Alert preference not confirmed'));
+    assert.equal(nodes(f.root,'button').length,1);
+    d.alert_preferences.revision='04';
+    click(f);await flush();
+    assert(f.root.textContent.includes('could not load'));
 });
