@@ -35,15 +35,15 @@ class ChargerResetTest extends TestCase
         return compact('owner', 'station', 'company', 'charger', 'binding', 'path', 'protocol');
     }
 
-    private function source(array $f, bool $active = false, bool $uncertain = false, ?string $statusTime = null, ?string $faultCode = 'NoError', ?callable $duringToken = null, ?callable $duringSource = null): void
+    private function source(array $f, bool $active = false, bool $uncertain = false, ?string $statusTime = null, ?string $faultCode = 'NoError', ?callable $duringToken = null, ?callable $duringSource = null, int $stationId = 9): void
     {
         Http::swap(new Factory);
         Http::preventStrayRequests();
-        Http::fake(function ($r) use ($f, $active, $uncertain, $statusTime, $faultCode, $duringToken, $duringSource) {
+        Http::fake(function ($r) use ($f, $active, $uncertain, $statusTime, $faultCode, $duringToken, $duringSource, $stationId) {
             if ($r->url() === 'http://127.0.0.1:8095/v1/graphql') {
                 $duringSource?->__invoke($r);
                 if (str_contains($r['query'], 'ChargingStations')) {
-                    return Http::response(['data' => ['ChargingStations' => [['id' => 9, 'isOnline' => true, 'protocol' => $f['protocol']]]]]);
+                    return Http::response(['data' => ['ChargingStations' => [['id' => $stationId, 'isOnline' => true, 'protocol' => $f['protocol']]]]]);
                 }
 
                 return Http::response(['data' => ['Transactions' => $active ? [['id' => 1]] : [], 'Connectors' => [['id' => 7]], 'StatusNotifications' => [['connectorDatabaseId' => 7, 'connectorStatus' => 'Available', 'errorCode' => $faultCode, 'timestamp' => $statusTime ?? now()->toISOString()]]]]);
@@ -140,6 +140,68 @@ class ChargerResetTest extends TestCase
         $this->postJson($f['path'].'/'.$id.'/review', ['note' => 'Review original source lineage'])->assertConflict();
         $this->assertSame($before, Http::recorded()->count());
         $this->assertDatabaseHas('charger_reset_operations', ['id' => $id, 'reviewed_at' => null]);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
+    public static function resetStationPinCases(): array
+    {
+        $cases = [];
+        foreach (['1.6', '2.0.1'] as $protocol) {
+            foreach (['before_dispatch', 'review_replacement', 'legacy'] as $change) {
+                $cases[] = [$protocol, $change];
+            }
+        }
+
+        return $cases;
+    }
+
+    #[DataProvider('resetStationPinCases')]
+    public function test_reset_dispatch_and_hold_review_require_original_source_station(string $protocol, string $change): void
+    {
+        $f = $this->fixture($protocol);
+        $body = ['reason' => 'Retain original reset source station', 'idempotency_key' => 'reset-station-pin'];
+        if ($change === 'before_dispatch') {
+            $reads = 0;
+            Http::preventStrayRequests();
+            Http::fake(function ($request) use ($f, &$reads) {
+                if (str_contains($request['query'] ?? '', 'ChargingStations')) {
+                    return Http::response(['data' => ['ChargingStations' => [
+                        ['id' => ++$reads === 1 ? 9 : 10, 'isOnline' => true, 'protocol' => $f['protocol']],
+                    ]]]);
+                }
+
+                return Http::response(['data' => ['Transactions' => [], 'Connectors' => [['id' => 7]],
+                    'StatusNotifications' => [['connectorDatabaseId' => 7, 'connectorStatus' => 'Available',
+                        'errorCode' => 'NoError', 'timestamp' => now()->toISOString()]]]]);
+            });
+            $id = $this->actingAs($f['owner'])->postJson($f['path'], $body)->assertCreated()
+                ->assertJsonPath('status', 'outcome_unknown')->json('id');
+            Http::assertSentCount(4);
+            Http::assertNotSent(fn ($request) => str_contains($request->url(), '/configuration/reset?')
+                || str_ends_with($request->url(), '/dev/token'));
+        } else {
+            $this->source($f);
+            $id = $this->actingAs($f['owner'])->postJson($f['path'], $body)->assertCreated()
+                ->assertJsonPath('status', 'transport_submitted')->json('id');
+        }
+        $this->assertDatabaseHas('charger_reset_operations', ['id' => $id, 'source_station_id' => 9]);
+        $this->travel(61)->seconds();
+        if ($change === 'legacy') {
+            DB::table('charger_reset_operations')->where('id', $id)->update(['source_station_id' => null]);
+        }
+        $this->source($f, stationId: 10);
+        $review = ['note' => 'Do not release maintenance hold using a replacement station'];
+        $this->postJson($f['path'].'/'.$id.'/review', $review)->assertConflict();
+        if ($change === 'legacy') {
+            Http::assertNothingSent();
+            DB::table('charger_reset_operations')->where('id', $id)->update(['source_station_id' => 9]);
+        }
+        $this->assertDatabaseHas('charger_reset_operations', ['id' => $id, 'reviewed_at' => null]);
+        $this->source($f);
+        $this->postJson($f['path'].'/'.$id.'/review', $review)->assertOk()
+            ->assertJsonPath('physical_execution_verified', false);
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), '/configuration/reset?'));
+        $this->assertDatabaseCount('charger_commands', 0);
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 

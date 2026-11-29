@@ -104,7 +104,7 @@ class ChargerResetController extends Controller
             $requireAuthority();
             $rows = $r->json('data.ChargingStations');
             abort_unless($r->successful() && ! $r->json('errors') && is_array($rows) && array_is_list($rows) && count($rows) === 1 &&
-                is_array($rows[0]) && is_int($rows[0]['id'] ?? null) && $rows[0]['id'] > 0 &&
+                is_array($rows[0]) && is_int($rows[0]['id'] ?? null) && $rows[0]['id'] > 0 && $rows[0]['id'] <= 2147483647 &&
                 ($rows[0]['isOnline'] ?? null) === true &&
                 in_array($rows[0]['protocol'] ?? null, [$b->protocol, 'ocpp'.$b->protocol], true), 409, 'A current typed online source is required.');
             $r = Http::timeout(8)->withoutRedirecting()->withHeaders(['x-hasura-admin-secret' => $key])->post($url, ['query' => 'query($station:Int!){Transactions(where:{tenantId:{_eq:1},stationId:{_eq:$station},isActive:{_eq:true}},limit:1){id} Connectors(where:{tenantId:{_eq:1},stationId:{_eq:$station}},limit:101){id} StatusNotifications(where:{tenantId:{_eq:1},stationId:{_eq:$station}},order_by:{id:desc},limit:1000){connectorDatabaseId connectorStatus errorCode timestamp}}', 'variables' => ['station' => $rows[0]['id']]]);
@@ -206,10 +206,10 @@ class ChargerResetController extends Controller
             }
             abort_if(DB::table('charger_reset_operations')->where('binding_id', $b->id)->whereNull('reviewed_at')->exists(), 409, 'Review the previous operation before another reset.');
             abort_if(DB::table('charger_firmware_operations')->where('binding_id', $b->id)->whereNull('reviewed_at')->exists(), 409, 'Review the signed firmware operation before a reset.');
-            $this->idle($b);
+            $sourceStation = $this->idle($b);
             $this->enabled();
             $this->requireCurrentScope($r, $company, $charger, $b);
-            $id = DB::table('charger_reset_operations')->insertGetId(['binding_id' => $b->id, 'source_generation' => FaultMonitor::generation($b), 'actor_id' => $r->user()->id, 'idempotency_key' => $v['idempotency_key'], 'payload_hash' => $hash, 'reason' => Crypt::encryptString($v['reason']), 'reset_type' => $b->protocol === '1.6' ? 'Soft' : 'OnIdle', 'status' => 'requested', 'created_at' => now(), 'updated_at' => now()]);
+            $id = DB::table('charger_reset_operations')->insertGetId(['binding_id' => $b->id, 'source_generation' => FaultMonitor::generation($b), 'source_station_id' => $sourceStation, 'actor_id' => $r->user()->id, 'idempotency_key' => $v['idempotency_key'], 'payload_hash' => $hash, 'reason' => Crypt::encryptString($v['reason']), 'reset_type' => $b->protocol === '1.6' ? 'Soft' : 'OnIdle', 'status' => 'requested', 'created_at' => now(), 'updated_at' => now()]);
             DB::table('audit_events')->insert(['actor_id' => $r->user()->id, 'action' => 'charger.reset_requested', 'subject' => (string) $id, 'created_at' => now()]);
 
             return ['row' => DB::table('charger_reset_operations')->find($id), 'created' => true];
@@ -230,7 +230,12 @@ class ChargerResetController extends Controller
                     $this->enabled();
                     $sourceUrl = app(CsmsGraphqlTransport::class)->requireApproved();
                     $sourceKey = (string) config('csms.graphql_secret');
+                    abort_unless(is_int($current->source_station_id) && $current->source_station_id > 0
+                        && $current->source_station_id === $row->source_station_id, 409,
+                        'Original reset source station requires inspection.');
                     $sourceStation = $this->idle($b);
+                    abort_unless($sourceStation === $current->source_station_id, 409,
+                        'Reset source station changed after admission.');
                     $operationsBase = config('csms.operations_base_url');
                     $credential = app(OperationsCredentials::class)->tokenForDispatch($operationsBase);
                     $this->enabled();
@@ -287,7 +292,10 @@ class ChargerResetController extends Controller
                 $attempt = $row->attempted_at ?? $row->created_at;
                 $wait = in_array($row->status, ['requested', 'dispatching'], true) ? 60 : 20;
                 abort_unless(now()->gte(CarbonImmutable::parse($attempt)->addSeconds($wait)), 409, 'Wait for dispatch completion before source review.');
-                $this->idle($b, $attempt);
+                abort_unless(is_int($row->source_station_id) && $row->source_station_id > 0, 409,
+                    'Original reset source station requires manual inspection.');
+                abort_unless($this->idle($b, $attempt) === $row->source_station_id, 409,
+                    'Reset review source station differs from the original target.');
                 $this->enabled();
                 $this->requireCurrentScope($r, $company, $charger, $b);
                 DB::table('charger_reset_operations')->where('id', $row->id)->update(['reviewed_by' => $r->user()->id, 'review_note' => Crypt::encryptString($v['note']), 'reviewed_at' => now(), 'updated_at' => now()]);
