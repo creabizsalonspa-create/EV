@@ -202,6 +202,36 @@ class FinanceReconciliationAuditTest extends TestCase
         $this->assertDatabaseCount('finance_refunds', 0);
     }
 
+    public function test_reviewed_csv_and_pdf_reject_a_changed_ledger_snapshot(): void
+    {
+        [$vendor, $customer, $invoice] = $this->fixture();
+        $scope = '?currency=AED&per_page=1&page=1';
+        $this->actingAs($vendor);
+        $snapshot = $this->getJson($this->url().$scope)->assertOk()
+            ->assertJsonPath('data.0.paid_minor', 0)->json('snapshot_id');
+        $csv = $this->url().'/export';
+        $pdf = $this->url().'/pdf';
+        $this->get($csv.$scope.'&expected_snapshot_id=invalid')->assertUnprocessable();
+        $this->get($csv.$scope.'&expected_snapshot_id='.$snapshot)->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private');
+        app(FinanceService::class)->pay($invoice, $customer->id, 100, 'audit-snapshot-payment');
+        $before = DB::table('finance_journals')->count();
+        foreach ([$csv, $pdf] as $path) {
+            $this->get($path.$scope.'&expected_snapshot_id='.$snapshot)->assertConflict()
+                ->assertHeader('Cache-Control', 'no-store, private')
+                ->assertJsonMissingPath('data');
+        }
+        $fresh = $this->getJson($this->url().$scope)->assertOk()
+            ->assertJsonPath('data.0.paid_minor', 100)->json('snapshot_id');
+        $this->assertNotSame($snapshot, $fresh);
+        $this->get($csv.$scope.'&expected_snapshot_id='.$fresh)->assertOk()
+            ->assertHeader('Content-Type', 'text/csv; charset=utf-8');
+        $this->get($pdf.$scope.'&expected_snapshot_id='.$fresh)->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf');
+        $this->assertSame($before, DB::table('finance_journals')->count());
+        $this->assertDatabaseCount('finance_payments', 1);
+    }
+
     public function test_role_tenant_filters_and_scoped_csv_export(): void
     {
         [$owner, $customer, $invoice] = $this->fixture();

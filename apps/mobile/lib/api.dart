@@ -532,7 +532,9 @@ class EvApi {
     if (page == null || page < 1 || page > 10000 ||
         query['per_page'] != '20' ||
         !RegExp(r'^[A-Z]{3}$').hasMatch(query['currency'] ?? '') ||
-        query.keys.any((key) => !const ['currency', 'page', 'per_page', 'from', 'to'].contains(key))) {
+        (query.containsKey('expected_snapshot_id') &&
+            !RegExp(r'^[a-f0-9]{64}$').hasMatch(query['expected_snapshot_id']!)) ||
+        query.keys.any((key) => !const ['currency', 'page', 'per_page', 'from', 'to', 'expected_snapshot_id'].contains(key))) {
       throw ArgumentError('Invalid private audit export scope.');
     }
     return await _request('finance/reconciliation-audit/export',

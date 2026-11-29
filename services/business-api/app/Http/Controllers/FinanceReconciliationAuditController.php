@@ -90,6 +90,12 @@ final class FinanceReconciliationAuditController extends Controller
         // Same tenant-scoped, validated page as JSON; never an unbounded export.
         try {
             $payload = DB::transaction(fn () => $this->page($request, $audit), 3);
+            $options = $request->validate([
+                'expected_snapshot_id' => ['sometimes', 'required', 'regex:/\A[a-f0-9]{64}\z/'],
+            ]);
+            if (! $this->snapshotMatches($payload, $options)) {
+                return $this->staleExport();
+            }
         } catch (ValidationException $error) {
             return $this->invalidExport($error);
         }
@@ -129,9 +135,8 @@ final class FinanceReconciliationAuditController extends Controller
                 'expected_snapshot_id' => ['sometimes', 'required', 'regex:/\A[a-f0-9]{64}\z/'],
             ]);
             $locale = $options['locale'] ?? 'en';
-            if (isset($options['expected_snapshot_id']) && ! hash_equals($payload['snapshot_id'], $options['expected_snapshot_id'])) {
-                return response()->json(['message' => 'Audit changed. Refresh before exporting.'], 409)
-                    ->header('Cache-Control', 'private, no-store');
+            if (! $this->snapshotMatches($payload, $options)) {
+                return $this->staleExport();
             }
         } catch (ValidationException $error) {
             return $this->invalidExport($error);
@@ -143,6 +148,19 @@ final class FinanceReconciliationAuditController extends Controller
             'Cache-Control' => 'private, no-store',
             'X-Content-Type-Options' => 'nosniff',
         ]);
+    }
+
+    private function snapshotMatches(array $payload, array $options): bool
+    {
+        return ! isset($options['expected_snapshot_id'])
+            || hash_equals($payload['snapshot_id'], $options['expected_snapshot_id']);
+    }
+
+    private function staleExport()
+    {
+        return response()->json(['message' => 'Audit changed. Refresh before exporting.'], 409)
+            ->header('Cache-Control', 'private, no-store')
+            ->header('X-Content-Type-Options', 'nosniff');
     }
 
     private function invalidExport(ValidationException $error)

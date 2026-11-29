@@ -185,7 +185,7 @@ void main() {
     await t.tap(export);
     await t.pumpAndSettle();
     expect(api.exports, 1);
-    expect(api.exportQuery, api.queries.last);
+    expect(api.exportQuery, {...api.queries.last, 'expected_snapshot_id': 'a' * 64});
     expect(find.byKey(const Key('invoice-audit-csv-preview')), findsOneWidget);
     t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     await t.pump();

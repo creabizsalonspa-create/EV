@@ -2341,7 +2341,10 @@ window.createCommercialWorkspace = ({ root, api: clientApi, ui }) => {
                     if (current !== epoch || request !== auditGeneration ||
                         !detail.isConnected || document.hidden) return;
                     const scope = report.scope;
-                    if (report.evidence !== "SIMULATED_INTERNAL_RECONCILIATION" ||
+                    const snapshot = report.snapshot_id;
+                    const snapshotValid = typeof snapshot === "string" && /^[a-f0-9]{64}$/.test(snapshot);
+                    if ((snapshot !== undefined && !snapshotValid) ||
+                        report.evidence !== "SIMULATED_INTERNAL_RECONCILIATION" ||
                         report.external_psp_or_bank_verified !== false ||
                         !scope || scope.vendor_id !== Number(vendorId) || scope.currency !== currency ||
                         scope.from !== query.get("from") || scope.to !== query.get("to") ||
@@ -2389,15 +2392,14 @@ window.createCommercialWorkspace = ({ root, api: clientApi, ui }) => {
                         ["export", "csv", "Download integrity CSV", "تنزيل تقرير السلامة CSV"],
                         ["pdf", "pdf", "Download integrity PDF", "تنزيل تقرير السلامة PDF"],
                     ]) {
-                        if (path === "pdf" && (typeof report.snapshot_id !== "string" ||
-                            !/^[a-f0-9]{64}$/.test(report.snapshot_id))) continue;
+                        if (!snapshotValid) continue;
                         const link = translated("a", en, ar);
                         link.download = "simulated-finance-reconciliation-page." + extension;
                         function updateHref() {
                             const params = new URLSearchParams(query);
+                            params.set("expected_snapshot_id", snapshot);
                             if (path === "pdf") {
                                 params.set("locale", document.documentElement.dir === "rtl" ? "ar" : "en");
-                                params.set("expected_snapshot_id", report.snapshot_id);
                             }
                             link.href = "/api/finance/reconciliation-audit/" + path + "?" + params;
                         }

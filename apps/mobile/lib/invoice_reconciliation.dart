@@ -333,7 +333,8 @@ class _AuditState extends State<InvoiceReconciliationView> with WidgetsBindingOb
         setState(() { revoked = true; clear(); });
         return;
       }
-      final document = await api.downloadInvoiceAuditPage(query);
+      final document = await api.downloadInvoiceAuditPage({...query,
+        if (source.snapshotId != null) 'expected_snapshot_id': source.snapshotId!});
       if (!current()) return;
       final verified = InvoiceAuditCsv.verify(document, source);
       if (current()) setState(() => csvPreview = verified);
