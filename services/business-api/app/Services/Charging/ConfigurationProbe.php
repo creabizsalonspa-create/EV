@@ -92,7 +92,7 @@ class ConfigurationProbe
 
     public function station(object $binding, bool $online = true): int
     {
-        $data = $this->graph('query($name:String!){ChargingStations(where:{tenantId:{_eq:1},ocppConnectionName:{_eq:$name}},limit:2){id isOnline protocol}}', ['name' => $binding->identifier]);
+        $data = $this->graph('query($name:String!){ChargingStations(where:{tenantId:{_eq:1},ocppConnectionName:{_eq:$name}},limit:2){id isOnline protocol tenantId ocppConnectionName chargePointVendor chargePointModel}}', ['name' => $binding->identifier]);
         $rows = $data['ChargingStations'] ?? null;
         // A malformed Hasura projection must never become an online charger
         // identity. Fail closed before retrieving an operations token or
@@ -105,6 +105,18 @@ class ConfigurationProbe
             503, 'Malformed source station identity.');
         abort_unless(in_array($station['protocol'], [$binding->protocol, 'ocpp'.$binding->protocol], true)
             && (! $online || $station['isOnline'] === true), 409, 'Source station protocol or connection is not ready.');
+
+        // Direct diagnostics use the approved offline registration as the
+        // identity anchor. A filtered source response is not proof of its
+        // tenant, connection name or registered manufacturer/model.
+        if (! empty($binding->diagnostic_direct)) {
+            abort_unless(($station['tenantId'] ?? null) === 1
+                && ($station['ocppConnectionName'] ?? null) === $binding->identifier
+                && $station['id'] === $binding->diagnostic_source_station_id
+                && ($station['chargePointVendor'] ?? null) === $binding->diagnostic_manufacturer
+                && ($station['chargePointModel'] ?? null) === $binding->diagnostic_model, 409,
+                'Registered diagnostic source identity requires review.');
+        }
 
         return $station['id'];
     }

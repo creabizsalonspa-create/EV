@@ -104,6 +104,20 @@ class RegisteredDiagnosticLogsTest extends TestCase
                     if ($this->failure === 'wrong_station') {
                         $row['id'] = 32;
                     }
+                    $field = match ($this->failure) {
+                        'wrong_tenant' => ['tenantId', 2],
+                        'untyped_tenant' => ['tenantId', '1'],
+                        'wrong_connection' => ['ocppConnectionName', 'FOREIGN'],
+                        'wrong_vendor' => ['chargePointVendor', 'Foreign vendor'],
+                        'wrong_model' => ['chargePointModel', 'Foreign model'],
+                        default => null,
+                    };
+                    if ($field !== null) {
+                        $row[$field[0]] = $field[1];
+                    }
+                    if ($this->failure === 'missing_connection') {
+                        unset($row['ocppConnectionName']);
+                    }
                 }
 
                 return Http::response(['data' => ['ChargingStations' => $row ? [$row] : []]]);
@@ -234,6 +248,60 @@ class RegisteredDiagnosticLogsTest extends TestCase
         $this->assertContains($r->status(), [409, 503]);
         $this->assertDatabaseHas('charger_diagnostic_logs', ['id' => $id, 'accepted_at' => null, 'source_reply_id' => null]);
         $this->get($f['path'].'/'.$id.'/download')->assertNotFound();
+    }
+
+    public static function sourceIdentityCases(): array
+    {
+        $cases = [];
+        foreach (['1.6', '2.0.1'] as $protocol) {
+            foreach (['wrong_tenant', 'untyped_tenant', 'wrong_connection', 'missing_connection',
+                'wrong_vendor', 'wrong_model', 'wrong_station'] as $failure) {
+                $cases[] = [$protocol, $failure];
+            }
+        }
+
+        return $cases;
+    }
+
+    #[DataProvider('sourceIdentityCases')]
+    public function test_registered_diagnostic_dispatch_requires_exact_source_identity(string $protocol, string $failure): void
+    {
+        $f = $this->fixture($protocol);
+        $this->failure = $failure;
+        $intent = ['request_key' => (string) Str::uuid(), 'reason' => 'Reject foreign source station identity'];
+        $id = $this->postJson($f['path'], $intent)->assertCreated()
+            ->assertJsonPath('dispatch_state', 'not_dispatched')->json('id');
+        $this->assertFalse($this->tokenIssued);
+        $this->assertSame(0, $this->reportingAttempts);
+        $this->failure = null;
+        $this->postJson($f['path'], $intent)->assertOk()
+            ->assertJsonPath('id', $id)->assertJsonPath('dispatch_state', 'not_dispatched');
+        $this->create($f);
+        $this->assertSame(1, $this->reportingAttempts);
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_journals', 0);
+    }
+
+    #[DataProvider('sourceIdentityCases')]
+    public function test_registered_diagnostic_observation_rechecks_source_identity_after_reply(string $protocol, string $failure): void
+    {
+        $f = $this->fixture($protocol);
+        $id = $this->create($f);
+        $this->upload($id, 'private fixture bytes')->assertCreated();
+        $this->onConfirmation = function () use ($failure) {
+            $this->failure = $failure;
+        };
+        $this->postJson($f['path'].'/'.$id.'/observe')->assertConflict();
+        $this->assertDatabaseHas('charger_diagnostic_logs', [
+            'id' => $id, 'source_request_id' => null, 'source_reply_id' => null, 'accepted_at' => null,
+        ]);
+        $this->get($f['path'].'/'.$id.'/download')->assertNotFound();
+        $this->failure = null;
+        $this->onConfirmation = null;
+        $this->postJson($f['path'].'/'.$id.'/observe')->assertOk()->assertJsonPath('can_download', true);
+        $this->assertSame(1, $this->reportingAttempts);
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_journals', 0);
     }
 
     public function test_direct_diagnostics_stays_disabled_for_unsafe_transport_or_inactive_admission(): void

@@ -338,10 +338,27 @@ class ChargerDiagnosticLogController extends Controller
                 }
             }
         }
-        DB::transaction(function () use ($r, $company, $charger, $op, $updates, $source, $authority) {
+        if (! empty($b->diagnostic_direct)) {
+            // Recheck the registered identity after every source message
+            // read before allowing the operation to retain a receipt.
+            $source->requireAuthority($b, $authority);
+            abort_unless($probe->station($b, false) === $station, 409,
+                'Diagnostic source identity changed during observation.');
+            $source->requireAuthority($b, $authority);
+        }
+        DB::transaction(function () use ($r, $company, $charger, $op, $updates, $source, $authority, $b) {
             $current = $this->scope($r, $company, $charger);
             $source->requireAuthority($current, $authority);
             app(DiagnosticAuthority::class)->currentSource($current);
+            if (! empty($b->diagnostic_direct)) {
+                abort_unless(! empty($current->diagnostic_direct)
+                    && $current->diagnostic_registration_id === $b->diagnostic_registration_id
+                    && $current->diagnostic_profile_id === $b->diagnostic_profile_id
+                    && $current->diagnostic_source_station_id === $b->diagnostic_source_station_id
+                    && $current->diagnostic_manufacturer === $b->diagnostic_manufacturer
+                    && $current->diagnostic_model === $b->diagnostic_model, 409,
+                    'Registered diagnostic identity changed during observation.');
+            }
             $locked = DB::table('csms_bindings')->where('id', $current->id)->lockForUpdate()->firstOrFail();
             abort_unless(hash_equals($op->source_generation, FaultMonitor::generation($locked)), 409);
             $row = DB::table('charger_diagnostic_logs')->where('id', $op->id)->lockForUpdate()->firstOrFail();

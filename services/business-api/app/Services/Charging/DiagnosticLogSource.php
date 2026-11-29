@@ -14,8 +14,10 @@ class DiagnosticLogSource
             abort_unless(config('csms.production_diagnostics_enabled') && config('csms.diagnostic_logs_enabled') && config('csms.operations_auth_mode') === 'oauth2', 503, 'Registered-source diagnostics is disabled.');
             foreach (['operations_base_url', 'graphql_url', 'production_diagnostic_upload_origin'] as $key) {
                 $url = config('csms.'.$key);
-                $parts = is_string($url) ? parse_url($url) : false;
-                abort_unless(is_array($parts) && ($parts['scheme'] ?? null) === 'https' && isset($parts['host']) && ! isset($parts['user']) && ! isset($parts['pass']) && ! isset($parts['query']) && ! isset($parts['fragment']) && strlen($url) <= 2048 && ! preg_match('/[\x00-\x20\x7f\\\\]/', $url), 503, 'Fixed HTTPS diagnostic endpoints are required.');
+                $parts = CsmsEndpoint::parse($url);
+                abort_unless($parts !== null && $parts['scheme'] === 'https'
+                    && ($key !== 'graphql_url' || app(CsmsGraphqlTransport::class)->approved($url)), 503,
+                    'Fixed HTTPS diagnostic endpoints are required.');
                 if ($key === 'production_diagnostic_upload_origin') {
                     abort_unless(! isset($parts['path']) || $parts['path'] === '/', 503, 'Use a fixed HTTPS upload origin.');
                 }

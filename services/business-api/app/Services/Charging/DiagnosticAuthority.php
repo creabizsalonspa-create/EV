@@ -49,6 +49,8 @@ final class DiagnosticAuthority
         $binding->diagnostic_profile_id = $registration->profile_id;
         $binding->diagnostic_registration_id = $registration->id;
         $binding->diagnostic_source_station_id = $registration->source_station_id;
+        $binding->diagnostic_manufacturer = $charger->manufacturer;
+        $binding->diagnostic_model = $charger->model;
 
         return $binding;
     }
