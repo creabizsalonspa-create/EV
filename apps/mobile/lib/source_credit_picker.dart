@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'api.dart';
 import 'strings.dart';
@@ -23,7 +24,19 @@ class _SourceCreditPickerState extends State<SourceCreditPickerView>
     with WidgetsBindingObserver {
   late bool Function() current;
   ApiPage<Map<String, dynamic>>? page;
-  bool busy = true, hidden = false;
+  bool busy = false, hidden = false, foreground = true, retired = false;
+  StreamSubscription<int>? sessionEvents;
+  late final EvApi originalApi;
+  bool get visible => mounted && foreground && !retired &&
+      identical(originalApi, widget.api) && current();
+  bool active(int view) => visible && generation == view;
+  void clearPrivate() {
+    generation++;
+    page = null;
+    error = null;
+    busy = false;
+    hidden = true;
+  }
   int generation = 0;
   Object? error;
   String t(String en, String ar) =>
@@ -31,38 +44,55 @@ class _SourceCreditPickerState extends State<SourceCreditPickerView>
   @override
   void initState() {
     super.initState();
-    current = widget.api.sessionFence();
+    originalApi = widget.api;
+    current = originalApi.sessionFence();
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    foreground = lifecycle == null || lifecycle == AppLifecycleState.resumed;
+    hidden = !foreground;
     WidgetsBinding.instance.addObserver(this);
-    load();
+    sessionEvents = originalApi.sessionEvents.listen((_) {
+      if (mounted && !current()) setState(() {
+        retired = true;
+        clearPrivate();
+      });
+    });
+    if (visible) load();
+  }
+
+  @override
+  void didUpdateWidget(covariant SourceCreditPickerView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.api, widget.api) ||
+        oldWidget.invoiceId != widget.invoiceId ||
+        oldWidget.requireFullReversal != widget.requireFullReversal) {
+      retired = true;
+      clearPrivate();
+    }
   }
 
   @override
   void dispose() {
     generation++;
     page = null;
+    sessionEvents?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed && mounted) {
-      generation++;
-      setState(() {
-        page = null;
-        error = null;
-        busy = false;
-        hidden = true;
-      });
-    }
+    if (!mounted) return;
+    setState(() {
+      foreground = state == AppLifecycleState.resumed;
+      if (!foreground) clearPrivate();
+    });
   }
 
   Future<void> load({int number = 1}) async {
-    if (!current()) {
-      widget.onExpired();
-      return;
-    }
+    if (!visible || busy || number < 1 || number > 100000) return;
     final epoch = ++generation;
+    final invoice = widget.invoiceId;
+    final fullReversal = widget.requireFullReversal;
     setState(() {
       page = null;
       busy = true;
@@ -70,35 +100,50 @@ class _SourceCreditPickerState extends State<SourceCreditPickerView>
       error = null;
     });
     try {
-      final result = await widget.api.request(
-        'finance/invoices/${widget.invoiceId}/source-credits',
+      final result = await originalApi.request(
+        'finance/invoices/$invoice/source-credits',
         query: {
           'page': '$number',
-          if (widget.requireFullReversal) 'full_reversal': '1',
+          if (fullReversal) 'full_reversal': '1',
         },
       );
-      if (!mounted || epoch != generation || !current()) return;
+      if (!active(epoch)) return;
       if (result['schema_version'] != 1 ||
-          result['invoice_id'] != widget.invoiceId ||
+          result['invoice_id'] != invoice ||
           result['financial_authority'] != false ||
           result['automatic_refund'] != false) {
         throw const ApiException(502, 'Unverified credit source list.');
       }
-      setState(() => page = ApiPage.fromJson(result, (row) => row));
+      final parsed = ApiPage.fromJson(result, (row) => row);
+      final ids = <int>{};
+      if (parsed.current != number || parsed.last < number ||
+          parsed.last > 100000 || parsed.total < parsed.items.length ||
+          (parsed.total == 0 && parsed.last != 1) ||
+          parsed.items.any((row) => row['id'] is! int || row['id'] < 1 ||
+              !ids.add(row['id'] as int) || row['external_id'] is! String ||
+              row['evidence'] is! Map ||
+              row['evidence']['invoice_id'] != invoice ||
+              row['evidence']['credit_record_id'] != row['id'] ||
+              row['evidence']['financial_authority'] != false ||
+              row['evidence']['automatic_refund'] != false)) {
+        throw const FormatException('Inconsistent source credits.');
+      }
+      setState(() => page = parsed);
     } catch (e) {
-      if (mounted && epoch == generation && current()) {
+      if (active(epoch)) {
         setState(() => error = e);
         if (e is ApiException && [401, 419].contains(e.status))
           widget.onExpired();
       }
     } finally {
-      if (mounted && epoch == generation) setState(() => busy = false);
+      if (active(epoch)) setState(() => busy = false);
+      else if (mounted && epoch == generation && !current()) setState(clearPrivate);
     }
   }
 
   bool selectable(Map<String, dynamic> row) {
     final evidence = row['evidence'];
-    return current() &&
+    return visible && !hidden &&
         row['id'] is int &&
         (row['id'] as int) > 0 &&
         row['available_for_review'] == true &&
@@ -114,7 +159,9 @@ class _SourceCreditPickerState extends State<SourceCreditPickerView>
   }
 
   @override
-  Widget build(BuildContext c) => Scaffold(
+  Widget build(BuildContext c) {
+    final view = generation;
+    return Scaffold(
     appBar: AppBar(
       title: Text(
         t('Partner credit references', 'مراجع الإشعارات الدائنة للشريك'),
@@ -129,8 +176,15 @@ class _SourceCreditPickerState extends State<SourceCreditPickerView>
             'تطابق هذه المراجع سجل الشحن الأصلي للشريك في هذه الفاتورة. التكاليف المبلغة أدلة فقط. يظل الاسترداد مشروطاً بأموال محصلة ومراجعة يدوية.',
           ),
         ),
-        if (busy) const LinearProgressIndicator(),
-        if (error != null) Text(EvStrings.of(c).t(errorKey(error!))),
+        if (!visible) Semantics(liveRegion: true, child: Text(t(
+          'Private credit references unavailable. Reopen the invoice.',
+          'مراجع الإشعارات الدائنة الخاصة غير متاحة. أعد فتح الفاتورة.',
+        ))),
+        if (visible) ...[
+        if (busy) Semantics(liveRegion: true, child: LinearProgressIndicator(
+          semanticsLabel: t('Loading credit references', 'جارٍ تحميل مراجع الإشعارات الدائنة'),
+        )),
+        if (error != null) Semantics(liveRegion: true, child: Text(EvStrings.of(c).t(errorKey(error!)))),
         if (hidden)
           Text(
             t(
@@ -139,11 +193,11 @@ class _SourceCreditPickerState extends State<SourceCreditPickerView>
             ),
           ),
         TextButton(
-          onPressed: busy ? null : () => load(),
+          onPressed: busy ? null : () { if (active(view)) load(); },
           child: Text(t('Refresh', 'تحديث')),
         ),
         TextButton(
-          onPressed: busy || !current() ? null : () => Navigator.pop(c, 0),
+          onPressed: busy || hidden ? null : () { if (active(view) && !busy && !hidden) Navigator.pop(c, 0); },
           child: Text(
             t(
               'Continue without source credit',
@@ -151,7 +205,7 @@ class _SourceCreditPickerState extends State<SourceCreditPickerView>
             ),
           ),
         ),
-        if (current()) ...[
+        if (!hidden) ...[
           if (page != null && page!.items.isEmpty)
             Text(
               t(
@@ -181,7 +235,7 @@ class _SourceCreditPickerState extends State<SourceCreditPickerView>
                     OutlinedButton(
                       onPressed: busy || !selectable(row)
                           ? null
-                          : () => Navigator.pop(c, row['id'] as int),
+                          : () { if (active(view) && !busy && selectable(row)) Navigator.pop(c, row['id'] as int); },
                       child: Text(
                         t(
                           'Select credit reference',
@@ -195,16 +249,18 @@ class _SourceCreditPickerState extends State<SourceCreditPickerView>
             ),
           if ((page?.current ?? 1) > 1)
             TextButton(
-              onPressed: busy ? null : () => load(number: page!.current - 1),
+              onPressed: busy ? null : () { if (active(view) && !busy) load(number: page!.current - 1); },
               child: Text(t('Previous', 'السابق')),
             ),
           if ((page?.current ?? 1) < (page?.last ?? 1))
             TextButton(
-              onPressed: busy ? null : () => load(number: page!.current + 1),
+              onPressed: busy ? null : () { if (active(view) && !busy) load(number: page!.current + 1); },
               child: Text(t('Next', 'التالي')),
             ),
+        ],
         ],
       ],
     ),
   );
+  }
 }
