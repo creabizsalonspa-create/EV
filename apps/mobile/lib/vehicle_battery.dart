@@ -26,6 +26,7 @@ class _VehicleBatteryViewState extends State<VehicleBatteryView> with WidgetsBin
   final percent = TextEditingController(text: '15');
   Map<String, dynamic>? preferences, report, pending;
   bool loading = false, enabled = true;
+  bool preferenceWriteUnconfirmed = false;
   Object? error;
   int generation = 0;
   late bool Function() accountFence;
@@ -39,7 +40,7 @@ class _VehicleBatteryViewState extends State<VehicleBatteryView> with WidgetsBin
   }
   void redact({bool clearPending = true}) {
     preferences = report = null;
-    if (clearPending) pending = null;
+    if (clearPending) { pending = null; preferenceWriteUnconfirmed = false; }
     threshold.clear();
     percent.text = '15';
     enabled = true;
@@ -49,7 +50,7 @@ class _VehicleBatteryViewState extends State<VehicleBatteryView> with WidgetsBin
   void subscribe() {
     final api = widget.api;
     subscription = api.sessionEvents.listen((_) {
-      if (mounted && identical(api,widget.api) && !accountFence()) setState(redact);
+      if (mounted && identical(api,widget.api) && !accountFence()) setState(() { generation++; redact(); });
     });
   }
   String t(String en, String ar) => EvStrings.of(context).arabic ? ar : en;
@@ -121,6 +122,7 @@ class _VehicleBatteryViewState extends State<VehicleBatteryView> with WidgetsBin
       final data = checkedPreferences(raw);
       setState(() {
         preferences = data;
+        preferenceWriteUnconfirmed = false;
         enabled = data['alerts_enabled'] == true;
         threshold.text = '${data['threshold_percent']}';
       });
@@ -142,7 +144,7 @@ class _VehicleBatteryViewState extends State<VehicleBatteryView> with WidgetsBin
   }
 
   Future<void> save() async {
-    if (!active || loading || pending != null || preferences == null) return;
+    if (!active || loading || pending != null || preferenceWriteUnconfirmed || preferences == null) return;
     final number = int.tryParse(vendorDigits(threshold.text.trim()));
     if (number == null || number < 1 || number > 50) {
       setState(
@@ -161,6 +163,8 @@ class _VehicleBatteryViewState extends State<VehicleBatteryView> with WidgetsBin
     final request = ++generation, api = widget.api;
     setState(() {
       loading = true;
+      preferenceWriteUnconfirmed = true;
+      preferences = report = null;
       error = null;
     });
     try {
@@ -172,7 +176,12 @@ class _VehicleBatteryViewState extends State<VehicleBatteryView> with WidgetsBin
           value['threshold_percent'] != body['threshold_percent']) {
         throw const FormatException('Unconfirmed preference receipt.');
       }
-      setState(() => preferences = value);
+      setState(() {
+        preferences = value;
+        preferenceWriteUnconfirmed = false;
+        enabled = value['alerts_enabled'] == true;
+        threshold.text = '${value['threshold_percent']}';
+      });
     } catch (e) {
       fail(e, request);
     } finally {
@@ -182,7 +191,7 @@ class _VehicleBatteryViewState extends State<VehicleBatteryView> with WidgetsBin
   }
 
   Future<void> simulate() async {
-    if (!active || loading || preferences?['can_simulate'] != true) return;
+    if (!active || loading || preferenceWriteUnconfirmed || preferences?['can_simulate'] != true) return;
     final number = int.tryParse(vendorDigits(percent.text.trim()));
     if (pending == null && (number == null || number < 0 || number > 100)) {
       setState(
@@ -200,6 +209,7 @@ class _VehicleBatteryViewState extends State<VehicleBatteryView> with WidgetsBin
     final request = ++generation, api = widget.api;
     setState(() {
       loading = true;
+      report = null;
       error = null;
     });
     try {
@@ -255,6 +265,10 @@ class _VehicleBatteryViewState extends State<VehicleBatteryView> with WidgetsBin
       ),
       if (loading) const LinearProgressIndicator(),
       if (error != null) Text('$error'),
+      if (preferenceWriteUnconfirmed) Semantics(liveRegion: true, child: Text(t(
+        'Battery preference update not confirmed. Refresh current preferences before another action.',
+        'لم يتأكد تحديث تفضيلات البطارية. حدّث التفضيلات الحالية قبل اتخاذ إجراء آخر.',
+      ))),
       TextButton(
         onPressed: loading ? null : guard(() { load(); }),
         child: Text(t('Refresh preferences', 'تحديث التفضيلات')),
