@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Security\CurrentFinanceReader;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -88,33 +89,56 @@ final class FinanceApprovalQueueController extends Controller
         // Every filtered source must be representable, including records
         // outside the requested page. Opposite unsafe signed adjustments
         // must not disappear behind a small, apparently valid net total.
-        $invalid = (clone $filtered)->where(function ($q) {
+        $invalid = DB::table('filtered')->where(function ($q) {
             $q->whereNull('amount_minor')
                 ->orWhere('amount_minor', '>', self::MAX_BROWSER_MINOR)
                 ->orWhere('amount_minor', '<', -self::MAX_BROWSER_MINOR)
                 ->orWhere(fn ($q) => $q->where('kind', '!=', 'adjustment')->where('amount_minor', '<', 0))
-                ->orWhereNull('minor_units')->orWhere('minor_units', '<', 0)->orWhere('minor_units', '>', 3)
-                ->orWhere('record_id', '<', 1)->orWhere('record_id', '>', self::MAX_BROWSER_MINOR)
-                ->orWhere('vendor_id', '<', 1)->orWhere('vendor_id', '>', self::MAX_BROWSER_MINOR)
+                ->orWhereNull('currency')->orWhereNull('minor_units')->orWhere('minor_units', '<', 0)->orWhere('minor_units', '>', 3)
+                ->orWhereNull('record_id')->orWhere('record_id', '<', 1)->orWhere('record_id', '>', self::MAX_BROWSER_MINOR)
+                ->orWhereNull('vendor_id')->orWhere('vendor_id', '<', 1)->orWhere('vendor_id', '>', self::MAX_BROWSER_MINOR)
                 ->orWhere(fn ($q) => $q->whereNotNull('invoice_id')
                     ->where(fn ($q) => $q->where('invoice_id', '<', 1)->orWhere('invoice_id', '>', self::MAX_BROWSER_MINOR)));
             if (DB::getDriverName() === 'sqlite') {
                 // SQLite integer affinity does not prohibit stored REALs.
                 $q->orWhereRaw("typeof(amount_minor) != 'integer' OR typeof(minor_units) != 'integer'");
             }
-        })->exists();
-        abort_if($invalid, 409, 'Filtered financial review contains an invalid source.');
+        })->selectRaw('1 AS invalid_source')->limit(1);
 
         // The queue's pageable rows are operational triage, not a balance:
         // preserve distinct kind + currency + minor-unit buckets across
         // ALL currently filtered pending requests, never just this page.
         // Never mix a signed adjustment with a refund or settlement.
-        $sourceGroups = (clone $filtered)
+        $perPage = (int) ($filters['per_page'] ?? 20);
+        $pageNumber = (int) ($filters['page'] ?? 1);
+        $groupQuery = DB::table('filtered')->whereNotExists(fn ($q) => $q->selectRaw('1')->from('invalid'))
             ->select('kind', 'currency', 'minor_units')
             ->selectRaw('COUNT(*) AS review_count, SUM(amount_minor) AS signed_amount_minor')
             ->groupBy('kind', 'currency', 'minor_units')
-            ->orderBy('kind')->orderBy('currency')->orderBy('minor_units')
-            ->limit(201)->get();
+            ->orderBy('kind')->orderBy('currency')->orderBy('minor_units')->limit(201);
+        $pageQuery = DB::table('filtered')->whereNotExists(fn ($q) => $q->selectRaw('1')->from('invalid'))
+            ->select('*')->selectRaw('ROW_NUMBER() OVER (ORDER BY created_at DESC, record_id DESC, kind ASC) AS page_ordinal')
+            ->orderByDesc('created_at')->orderByDesc('record_id')->orderBy('kind')
+            ->offset(($pageNumber - 1) * $perPage)->limit($perPage);
+
+        // One SQL statement provides one visibility snapshot even under
+        // PostgreSQL READ COMMITTED. Separate aggregate and page queries
+        // could previously disagree after equal-count financial changes.
+        // The invalid sentinel suppresses aggregation and page disclosure.
+        $snapshot = collect(DB::select(
+            'WITH filtered AS ('.$filtered->toSql().'), invalid AS ('.$invalid->toSql().'), '
+            .'review_groups AS ('.$groupQuery->toSql().'), review_page AS ('.$pageQuery->toSql().') '
+            ."SELECT 'page' AS section, kind, currency, minor_units, NULL AS review_count, NULL AS signed_amount_minor, "
+            .'record_id, vendor_id, invoice_id, amount_minor, status, created_at, page_ordinal FROM review_page '
+            ."UNION ALL SELECT 'group', kind, currency, minor_units, review_count, signed_amount_minor, "
+            .'NULL, NULL, NULL, NULL, NULL, NULL, NULL FROM review_groups '
+            ."UNION ALL SELECT 'invalid', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL FROM invalid",
+            array_merge($filtered->getBindings(), $invalid->getBindings(), $groupQuery->getBindings(), $pageQuery->getBindings())
+        ));
+        abort_if($snapshot->contains('section', 'invalid'), 409, 'Filtered financial review contains an invalid source.');
+        $sourceGroups = $snapshot->where('section', 'group')->sortBy([
+            ['kind', 'asc'], ['currency', 'asc'], ['minor_units', 'asc'],
+        ])->values();
         abort_if($sourceGroups->count() > 200, 422,
             'Narrow the review queue filters before summarizing more than 200 financial scopes.');
         $groups = $sourceGroups->map(static function ($group): array {
@@ -136,15 +160,16 @@ final class FinanceApprovalQueueController extends Controller
             ];
         })->values()->all();
 
-        $query = $filtered->orderByDesc('created_at')
-            ->orderByDesc('record_id')->orderBy('kind');
-        $page = $query->paginate((int) ($filters['per_page'] ?? 20), ['*'], 'page', (int) ($filters['page'] ?? 1));
-
         $groupCount = 0;
         foreach ($groups as $group) {
             $groupCount = self::exactMinor($groupCount + $group['review_count']);
         }
-        abort_unless($groupCount === $page->total(), 409, 'Financial approval source changed; refresh the review.');
+        // The SQL page ordering selects the bounded records. Preserve that
+        // ordering explicitly in the final union using an ordinal below.
+        $pageRows = $snapshot->where('section', 'page')->sortBy('page_ordinal')->values();
+        abort_unless($pageRows->count() === min($perPage, max(0, $groupCount - ($pageNumber - 1) * $perPage)),
+            409, 'Financial approval snapshot is inconsistent.');
+        $page = new LengthAwarePaginator($pageRows, $groupCount, $perPage, $pageNumber);
 
         $response = response()->json([
             'data' => $page->getCollection()->map(static function ($row): array {
