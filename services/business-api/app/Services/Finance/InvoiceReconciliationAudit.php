@@ -17,7 +17,8 @@ final class InvoiceReconciliationAudit
      */
     private static function exactMinor(mixed $value): int
     {
-        abort_unless(is_int($value) || is_string($value), 409,
+        abort_unless(is_int($value) || (is_string($value)
+            && preg_match('/\A(?:0|-?[1-9][0-9]{0,15})\z/', $value) === 1), 409,
             'Financial reconciliation source is not an exact integer.');
         $number = filter_var($value, FILTER_VALIDATE_INT);
         abort_unless($number !== false
@@ -51,10 +52,15 @@ final class InvoiceReconciliationAudit
 
         $journals = DB::table('finance_journals')->where('invoice_id', $source['id'])->orderBy('id')->limit(501)->get();
         abort_if($journals->count() > 500, 409, 'Invoice exceeds the bounded reconciliation audit limit.');
-        $entries = DB::table('finance_entries')->whereIn('journal_id', $journals->pluck('id'))->get()->groupBy('journal_id');
-        $payments = DB::table('finance_payments')->where('invoice_id', $invoice->id)->get();
-        $refunds = DB::table('finance_refunds')->where('invoice_id', $invoice->id)->get();
-        $credits = DB::table('finance_unpaid_credits')->where('invoice_id', $invoice->id)->get();
+        // Bound raw inputs, not just the journal header population. Imported
+        // duplicate receipt/entry rows must not exhaust memory or overflow sums.
+        $rawEntries = DB::table('finance_entries')->whereIn('journal_id', $journals->pluck('id'))->limit(4001)->get();
+        $payments = DB::table('finance_payments')->where('invoice_id', $invoice->id)->limit(501)->get();
+        $refunds = DB::table('finance_refunds')->where('invoice_id', $invoice->id)->limit(501)->get();
+        $credits = DB::table('finance_unpaid_credits')->where('invoice_id', $invoice->id)->limit(501)->get();
+        abort_if($rawEntries->count() > 4000 || $payments->count() + $refunds->count() + $credits->count() > 500,
+            409, 'Invoice exceeds the bounded reconciliation audit limit.');
+        $entries = $rawEntries->groupBy('journal_id');
         // Casts below must never erase fractional, coerced or unsafe amounts
         // before audit classification or provider-facing JSON/CSV serialization.
         foreach ($journals as $journal) {
@@ -114,7 +120,8 @@ final class InvoiceReconciliationAudit
                 $flag('collection_out_of_bounds');
             }
             $journal = $byId->get($payment->journal_id);
-            if (! $journal || $journal->kind !== 'payment' ||
+            if (isset($linked[(string) $payment->journal_id]) || $payment->evidence !== 'SIMULATED'
+                || ! $journal || $journal->kind !== 'payment' ||
                 (int) $journal->amount_minor !== (int) $payment->amount_minor) {
                 $flag('payment_journal_mismatch');
             }
@@ -130,7 +137,8 @@ final class InvoiceReconciliationAudit
         $refundedTax = $refundedCommission = $refundedVendor = 0;
         foreach ($refunds as $refund) {
             $journal = $byId->get($refund->journal_id);
-            if (! $journal || $journal->kind !== 'refund' ||
+            if (isset($linked[(string) $refund->journal_id]) || $refund->evidence !== 'SIMULATED'
+                || ! $journal || $journal->kind !== 'refund' ||
                 (int) $journal->amount_minor !== (int) $refund->amount_minor) {
                 $flag('refund_journal_mismatch');
             }
@@ -165,7 +173,8 @@ final class InvoiceReconciliationAudit
         }
         foreach ($credits as $credit) {
             $journal = $byId->get($credit->journal_id);
-            if (! $journal || $journal->kind !== 'unpaid_credit' ||
+            if (isset($linked[(string) $credit->journal_id]) || $credit->evidence !== 'SIMULATED_NONCASH'
+                || ! $journal || $journal->kind !== 'unpaid_credit' ||
                 (int) $journal->amount_minor !== (int) $credit->amount_minor ||
                 $credit->currency !== $invoice->currency ||
                 self::exactMinor($credit->minor_units) !== $source['minor_units']) {

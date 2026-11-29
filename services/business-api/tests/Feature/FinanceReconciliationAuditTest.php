@@ -69,7 +69,7 @@ class FinanceReconciliationAuditTest extends TestCase
         foreach ([
             100.0, -100.0, true, false, 0.1, '1.0', '1e2',
             '9007199254740992', '-9007199254740992',
-            'not-a-minor-unit',
+            'not-a-minor-unit', '01', '+1', '-0', ' 1', '1 ',
         ] as $invalid) {
             try {
                 $exact->invoke(null, $invalid);
@@ -116,6 +116,32 @@ class FinanceReconciliationAuditTest extends TestCase
         $this->assertSame('reconciled', $audit->inspect($invoice)['status']);
         $this->assertSame($before, DB::table('finance_journals')->count());
         $this->assertDatabaseCount('finance_invoices', 1);
+    }
+
+    public function test_payment_without_simulated_provenance_cannot_be_reported_as_reconciled(): void
+    {
+        [$vendor, $customer, $invoice] = $this->fixture();
+        $journal = DB::table('finance_journals')->insertGetId([
+            'invoice_id' => $invoice->id, 'kind' => 'payment',
+            'idempotency_key' => 'audit-unverified-payment-'.$invoice->id,
+            'fingerprint' => hash('sha256', 'audit-unverified-payment'),
+            'currency' => $invoice->currency, 'amount_minor' => 50, 'created_at' => now(),
+        ]);
+        DB::table('finance_entries')->insert([
+            ['journal_id' => $journal, 'account' => 'cash:simulator', 'debit_minor' => 50, 'credit_minor' => 0, 'created_at' => now()],
+            ['journal_id' => $journal, 'account' => 'receivable:user:'.$customer->id, 'debit_minor' => 0, 'credit_minor' => 50, 'created_at' => now()],
+        ]);
+        DB::table('finance_payments')->insert([
+            'invoice_id' => $invoice->id, 'journal_id' => $journal, 'actor_id' => $customer->id,
+            'amount_minor' => 50, 'evidence' => 'UNVERIFIED_IMPORT', 'created_at' => now(),
+        ]);
+        $this->actingAs($vendor)->getJson($this->url())->assertOk()
+            ->assertJsonPath('data.0.status', 'attention_required')
+            ->assertJsonPath('data.0.issues', ['payment_journal_mismatch']);
+        $csv = $this->get($this->url().'/export')->assertOk()->streamedContent();
+        $this->assertStringContainsString('attention_required,payment_journal_mismatch', $csv);
+        $this->assertDatabaseCount('finance_journals', 2);
+        $this->assertDatabaseCount('finance_payments', 1);
     }
 
     public function test_zero_payment_source_is_flagged_even_when_journal_totals_balance(): void
