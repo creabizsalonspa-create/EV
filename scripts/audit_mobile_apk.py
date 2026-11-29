@@ -45,11 +45,36 @@ def _run(command):
     return process.stdout
 
 
+def _application_policy_rows(manifest, name):
+    """Bind security attributes to the single application element."""
+    stack = []
+    applications = 0
+    rows = []
+    for line in manifest.splitlines():
+        indent = len(line) - len(line.lstrip(" "))
+        element = re.fullmatch(r" *E: ([^\s]+)(?: \(line=\d+\))? *", line)
+        if element:
+            while stack and stack[-1][0] >= indent:
+                stack.pop()
+            stack.append((indent, element[1]))
+            if element[1] == "application":
+                applications += 1
+                if len(stack) > 1 and stack[-2][1] != "manifest":
+                    raise AuditError("Invalid compiled application hierarchy")
+            continue
+        if re.match(r" *A: android:" + re.escape(name) + r"\(", line):
+            if not stack or stack[-1][1] != "application" or indent <= stack[-1][0]:
+                raise AuditError("Misplaced compiled Android " + name + " attribute")
+            rows.append(line.strip())
+    if applications != 1:
+        raise AuditError("Expected one compiled application element")
+    return rows
+
+
 def _required_false(manifest, name):
-    # Require one exact boolean attribute, not a substring or decoy value.
-    rows = re.findall(r"(?m)^\s*A:\s*android:" + re.escape(name) + r"\([^\n]*", manifest)
+    rows = _application_policy_rows(manifest, name)
     if len(rows) != 1 or not re.fullmatch(
-        r"\s*A:\s*android:" + re.escape(name) + r"\([^)]*\)=\(type 0x12\)0x0\s*",
+        r"A: android:" + re.escape(name) + r"\([^)]*\)=\(type 0x12\)0x0",
         rows[0],
     ):
         raise AuditError("Compiled Android manifest must set " + name + "=false")
@@ -207,8 +232,10 @@ def audit_manifest(
     _required_false(manifest, "allowBackup")
     _required_false(manifest, "usesCleartextTraffic")
     for name in ("fullBackupContent", "dataExtractionRules"):
-        if not re.search(r"android:" + name + r"\([^)]*\)=@0x[0-9a-fA-F]+",
-                         manifest):
+        rows = _application_policy_rows(manifest, name)
+        if len(rows) != 1 or not re.fullmatch(
+            r"A: android:" + name + r"\([^)]*\)=@0x[0-9a-fA-F]{8}", rows[0]
+        ):
             raise AuditError("Compiled Android manifest is missing " + name)
     _verify_compiled_backup_rules(backup_rules, extraction_rules)
     _verify_network_security(manifest, mode, network_resources, network_rules)
@@ -233,7 +260,7 @@ def audit_manifest(
         # BuildType can accidentally be configured as debuggable/testOnly even
         # when its name is release and it has a non-debug signing certificate.
         for unsafe_attribute in ("debuggable", "testOnly"):
-            rows = re.findall(r"(?m)^\s*A:\s*android:" + unsafe_attribute + r"\([^\n]*", manifest)
+            rows = _application_policy_rows(manifest, unsafe_attribute)
             if rows and (len(rows) != 1 or not re.fullmatch(
                 r"\s*A:\s*android:" + unsafe_attribute + r"\([^)]*\)=\(type 0x12\)0x0\s*",
                 rows[0],
