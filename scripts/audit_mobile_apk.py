@@ -136,7 +136,11 @@ def _verify_network_security(manifest, mode, resources, rules):
         r"android:networkSecurityConfig\([^)]*\)=@0x([0-9a-fA-F]+)",
         manifest,
     )
+    if mode == "release" and "android:networkSecurityConfig" in manifest:
+        raise AuditError("Distribution APK contains a network security override")
     if reference is None:
+        if "android:networkSecurityConfig" in manifest:
+            raise AuditError("Unresolved compiled network security reference")
         return
     if mode == "release":
         # Android may override usesCleartextTraffic when this is present.
@@ -176,7 +180,7 @@ def audit_manifest(
     badging, manifest, *, expected_package, mode="debug",
     maps_required=False, expected_signer_sha256=None, signer_output=None,
     backup_rules=None, extraction_rules=None,
-    network_resources=None, network_rules=None,
+    network_resources=None, network_rules=None, expected_version_code=None,
 ):
     """Evaluate compiled aapt/apksigner output; safe to test with fixtures."""
     match = re.search(r"(?m)^package: name='([^']+)'", badging)
@@ -185,9 +189,15 @@ def audit_manifest(
     package = match.group(1)
     if package != expected_package:
         raise AuditError("Compiled APK package identity does not match expected ID")
+    package_rows = re.findall(r"(?m)^package: [^\n]+$", badging)
+    versions = re.findall(r"\bversionCode='([1-9][0-9]*)'", package_rows[0]) if len(package_rows) == 1 else []
+    if len(versions) != 1 or int(versions[0]) > 2100000000:
+        raise AuditError("Missing or invalid compiled APK version code")
+    if expected_version_code is not None and str(expected_version_code) != versions[0]:
+        raise AuditError("Compiled APK version code does not match approved release")
 
     sdk = re.search(r"(?m)^targetSdkVersion:'([0-9]+)'", badging)
-    if sdk is None:
+    if sdk is None or int(sdk.group(1)) < 1:
         raise AuditError("Compiled target Android SDK version is missing")
 
     _required_false(manifest, "allowBackup")
@@ -209,7 +219,9 @@ def audit_manifest(
                 maps.group(1).startswith("$("):
             raise AuditError("Compiled APK is missing its Google Maps API key")
 
-    result = {"package": package, "target_sdk": int(sdk.group(1)),
+    result = {"package": package, "version_code": versions[0],
+              "version_code_matches_approved": expected_version_code is not None,
+              "target_sdk": int(sdk.group(1)),
               "mode": mode, "backup_disabled": True,
               "compiled_backup_exclusions_verified": True,
               "remote_cleartext_disabled": True}
@@ -217,16 +229,15 @@ def audit_manifest(
         # BuildType can accidentally be configured as debuggable/testOnly even
         # when its name is release and it has a non-debug signing certificate.
         for unsafe_attribute in ("debuggable", "testOnly"):
-            if re.search(
-                r"android:" + unsafe_attribute +
-                r"[^\n]*\(type 0x12\)0x(?:ffffffff|1)\b",
-                manifest,
-                flags=re.IGNORECASE,
-            ):
+            rows = re.findall(r"(?m)^\s*A:\s*android:" + unsafe_attribute + r"\([^\n]*", manifest)
+            if rows and (len(rows) != 1 or not re.fullmatch(
+                r"\s*A:\s*android:" + unsafe_attribute + r"\([^)]*\)=\(type 0x12\)0x0\s*",
+                rows[0],
+            )):
                 raise AuditError(
                     "Distribution APK enables Android " + unsafe_attribute
                 )
-        if package.endswith((".dev", ".debug", ".test")):
+        if package.lower().endswith((".dev", ".debug", ".test")):
             raise AuditError("Distribution APK uses a nonproduction package ID")
         if not expected_signer_sha256 or \
                 not re.fullmatch(r"[0-9a-fA-F]{64}", expected_signer_sha256):
@@ -295,6 +306,7 @@ def _audit_snapshot(args, apk):
         extraction_rules=extraction,
         network_resources=resources,
         network_rules=network_rules,
+        expected_version_code=getattr(args, "expected_version_code", None),
     )
     return result
 
@@ -303,6 +315,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("apk", help="Local compiled APK to inspect")
     parser.add_argument("--expected-package", required=True)
+    parser.add_argument("--expected-version-code", help="Independently approved release versionCode")
     parser.add_argument("--mode", choices=("debug", "release"), default="debug")
     parser.add_argument("--expected-signer-sha256",
                         help="Mandatory expected certificate SHA-256 for release")
