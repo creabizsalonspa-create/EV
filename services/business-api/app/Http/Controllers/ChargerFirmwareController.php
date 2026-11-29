@@ -189,7 +189,8 @@ class ChargerFirmwareController extends Controller
             $currentCharger->model === $charger->model &&
             $currentCharger->ocpp_protocol === $charger->ocpp_protocol &&
             (int) $fresh->id === (int) $binding->id &&
-            $fresh->identifier === $binding->identifier && $fresh->protocol === $binding->protocol,
+            $fresh->identifier === $binding->identifier && $fresh->protocol === $binding->protocol &&
+            $fresh->station_id === $binding->station_id && $fresh->vendor_charger_id === $binding->vendor_charger_id,
             409, 'Charger owner, model or source binding changed during inspection.');
 
         // A source can disconnect, change firmware, or move between the
@@ -224,8 +225,13 @@ class ChargerFirmwareController extends Controller
             $finalCharger->manufacturer === $charger->manufacturer &&
             $finalCharger->model === $charger->model &&
             $finalCharger->site_id === $charger->site_id &&
+            $finalCharger->company_id === $charger->company_id &&
+            $finalCharger->ocpp_protocol === $charger->ocpp_protocol &&
             (int) $finalBinding->id === (int) $binding->id &&
-            $finalBinding->identifier === $binding->identifier, 409,
+            $finalBinding->identifier === $binding->identifier &&
+            $finalBinding->protocol === $binding->protocol &&
+            $finalBinding->station_id === $binding->station_id &&
+            $finalBinding->vendor_charger_id === $binding->vendor_charger_id, 409,
             'Owned firmware source changed after source recheck.');
 
         $matrix = [];
