@@ -188,6 +188,30 @@ class PaymentRecoveryTest extends TestCase
         Http::assertSentCount(1);
     }
 
+    public function test_local_capture_operation_without_linked_receipt_cannot_release_recovery_hold(): void
+    {
+        [$user, $invoice, $checkout] = $this->fixture();
+        Http::fake(['*' => Http::failedConnection()]);
+        $this->failure(fn () => app(GatewayService::class)->operate($checkout->id, $user->id, 'capture', 'lost-capture'), 503);
+        $intent = DB::table('payment_recovery_intents')->sole();
+        // A contradictory imported operation is not a committed financial post.
+        DB::table('gateway_checkouts')->where('id', $checkout->id)->update(['status' => 'captured']);
+        DB::table('gateway_operations')->insert([
+            'checkout_id' => $checkout->id, 'kind' => 'capture',
+            'request_key' => hash('sha256', 'orphan-recovery-operation'),
+            'fingerprint' => hash('sha256', 'orphan-recovery-operation'),
+            'amount_minor' => 100, 'provider_reference' => 'synthetic-orphan-capture',
+            'payment_id' => null, 'created_at' => now(),
+        ]);
+        $before = DB::table('finance_journals')->count();
+        $this->assertSame(1, app(PaymentRecovery::class)->scan());
+        $this->assertDatabaseHas('payment_recovery_intents', ['id' => $intent->id, 'status' => 'needs_review']);
+        $this->assertDatabaseMissing('payment_recovery_events', ['intent_id' => $intent->id, 'status' => 'completed']);
+        $this->assertDatabaseCount('finance_payments', 0);
+        $this->assertDatabaseCount('finance_journals', $before);
+        Http::assertSentCount(1);
+    }
+
     public function test_bounded_scheduled_recovery_reaches_newer_intents_after_a_failed_provider_read(): void
     {
         [$first, , $firstCheckout] = $this->fixture();
@@ -212,6 +236,25 @@ class PaymentRecoveryTest extends TestCase
         $this->actingAs($first)->getJson('/api/commercial/payment-recovery')->assertOk()
             ->assertJsonMissingPath('data.0.last_local_scan_at')
             ->assertJsonMissingPath('data.0.last_provider_scan_at');
+    }
+
+    public function test_damaged_refund_observation_does_not_starve_other_local_recovery(): void
+    {
+        [, $invoice, $refundCheckout] = $this->fixture(true);
+        [$customer, , $captureCheckout] = $this->fixture(providerReference: 'pi_recoverySecond');
+        Http::fake(['*' => Http::failedConnection()]);
+        $gateway = app(GatewayService::class);
+        $this->failure(fn () => $gateway->operate($refundCheckout->id, $invoice->vendor_id, 'refund', 'damaged-refund', 50, null, 'Original'), 503);
+        $this->failure(fn () => $gateway->operate($captureCheckout->id, $customer->id, 'capture', 'later-capture'), 503);
+        $damaged = str_repeat('[', 20).'"re_synthetic"'.str_repeat(']', 20);
+        DB::table('payment_recovery_intents')->where('checkout_id', $refundCheckout->id)->update(['observation' => $damaged]);
+
+        $this->assertSame(2, app(PaymentRecovery::class)->scan(2));
+        $this->assertDatabaseHas('payment_recovery_intents', ['checkout_id' => $refundCheckout->id, 'status' => 'needs_review']);
+        $this->assertDatabaseHas('payment_recovery_intents', ['checkout_id' => $captureCheckout->id, 'status' => 'needs_review']);
+        $this->assertDatabaseCount('finance_refunds', 0);
+        $this->assertDatabaseCount('finance_payments', 1);
+        Http::assertSentCount(2);
     }
 
     public function test_authenticated_capture_webhook_completes_uncertain_recovery_only_with_committed_ledger(): void

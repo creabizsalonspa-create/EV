@@ -149,15 +149,22 @@ class PaymentRecovery
                     ->update(['last_local_scan_at' => now('UTC')->format('Y-m-d H:i:s.u')]);
                 $operations = $hint->scope === 'charging' ? 'gateway_operations' : 'subscription_gateway_operations';
                 $op = DB::table($operations)->where('checkout_id', $intent->checkout_id)->where('kind', $intent->kind);
-                if ($intent->kind === 'refund') {
-                    $observation = $intent->observation ? json_decode($intent->observation, true, 16, JSON_THROW_ON_ERROR) : [];
-                    $op->where($hint->scope === 'charging' ? 'provider_reference' : 'provider_operation_reference', $observation['id'] ?? '');
+                $match = null;
+                if ($intent->kind === 'refund' && $hint->scope === 'charging') {
+                    // A damaged or missing observation cannot prove a particular refund.
+                    // Leave it for review rather than aborting the entire bounded scan.
+                    $observation = $intent->observation ? json_decode($intent->observation, true, 16) : null;
+                    $reference = is_array($observation) ? ($observation['id'] ?? null) : null;
+                    if (is_string($reference) && preg_match('/^re_[A-Za-z0-9]+$/D', $reference)) {
+                        $match = $op->where('provider_reference', $reference)->where('amount_minor', $intent->amount_minor)->first();
+                    }
+                } elseif ($intent->kind !== 'refund') {
+                    $match = $op->where('amount_minor', $intent->amount_minor)->first();
                 }
-                $match = $op->where('amount_minor', $intent->amount_minor)->first();
                 if ($hint->scope === 'subscription' && $intent->kind === 'refund') {
-                    $match = DB::table('subscription_credits as c')->join('subscription_credit_requests as r', 'r.id', '=', 'c.request_id')->where('r.recovery_identity', $intent->identity)->where('c.amount_minor', $intent->amount_minor)->first();
+                    $match = DB::table('subscription_credits as c')->join('subscription_credit_requests as r', 'r.id', '=', 'c.request_id')->where('r.recovery_identity', $intent->identity)->where('r.checkout_id', $intent->checkout_id)->where('c.amount_minor', $intent->amount_minor)->select('c.*')->first();
                 }
-                if ($checkout && $match) {
+                if ($checkout && $match && $this->committedEvidenceMatches($intent, $checkout, $match)) {
                     DB::table('payment_recovery_intents')->where('id', $id)->update(['status' => 'completed', 'lease' => null, 'lease_until' => null, 'updated_at' => now()]);
                     $this->event($id, 'completed');
                 } elseif ($intent->status !== 'needs_review') {
@@ -168,6 +175,50 @@ class PaymentRecovery
         }
 
         return $ids->count();
+    }
+
+    /** A local operation row alone is not proof that money was posted. */
+    private function committedEvidenceMatches(object $intent, object $checkout, object $operation): bool
+    {
+        if ($checkout->provider !== $intent->provider || $checkout->currency !== $intent->currency) {
+            return false;
+        }
+        if ($intent->kind === 'capture') {
+            if ($checkout->status !== 'captured') {
+                return false;
+            }
+            if ($intent->scope === 'subscription') {
+                return DB::table('commercial_subscription_receipts')->where('id', $operation->receipt_id)
+                    ->where('invoice_id', $checkout->invoice_id)->where('amount_minor', $intent->amount_minor)
+                    ->where('currency', $intent->currency)->where('evidence', 'STRIPE_TEST_CONTRACT')
+                    ->where('provider_reference', $operation->provider_operation_reference)->exists();
+            }
+
+            return $this->chargingPostingMatches($intent, $checkout, 'finance_payments', $operation->payment_id, 'payment');
+        }
+        if ($intent->kind === 'refund') {
+            if ($intent->scope === 'subscription') {
+                return (int) $operation->invoice_id === (int) $checkout->invoice_id
+                    && (int) $operation->subscription_id === (int) $checkout->subscription_id
+                    && $operation->currency === $intent->currency && $operation->evidence === 'STRIPE_TEST_CONTRACT'
+                    && DB::table('commercial_subscription_receipts')->where('id', $operation->receipt_id)
+                        ->where('invoice_id', $checkout->invoice_id)->where('currency', $intent->currency)
+                        ->where('evidence', 'STRIPE_TEST_CONTRACT')->exists();
+            }
+
+            return $this->chargingPostingMatches($intent, $checkout, 'finance_refunds', $operation->refund_id, 'refund');
+        }
+
+        return true;
+    }
+
+    private function chargingPostingMatches(object $intent, object $checkout, string $table, mixed $receiptId, string $kind): bool
+    {
+        return DB::table($table.' as p')->join('finance_journals as j', 'j.id', '=', 'p.journal_id')
+            ->where('p.id', $receiptId)->where('p.invoice_id', $checkout->invoice_id)
+            ->where('p.amount_minor', $intent->amount_minor)->where('p.evidence', 'SIMULATED')
+            ->whereColumn('j.invoice_id', 'p.invoice_id')->whereColumn('j.amount_minor', 'p.amount_minor')
+            ->where('j.kind', $kind)->where('j.currency', $intent->currency)->exists();
     }
 
     public function reconcileProvider(int $id): object
