@@ -57,33 +57,78 @@ BACKUP_DOMAINS = frozenset({
 })
 
 
-def _assert_compiled_exclusions(xml, label):
-    if re.search(r"\bE: include\b", xml):
-        raise AuditError("Compiled " + label + " unexpectedly allows inclusions")
-    for domain in BACKUP_DOMAINS:
-        pair = (r'A:\s+domain="' + re.escape(domain) +
-                r'"[^\n]*\n\s*A:\s+path="\.\"')
-        if not re.search(pair, xml):
-            raise AuditError(
-                "Compiled " + label + " missing full " + domain + " exclusion"
-            )
+def _backup_tree(xml):
+    """Parse only the small aapt XML tree vocabulary used by backup rules."""
+    root = None
+    stack = []
+    for line in xml.splitlines():
+        if not line.strip():
+            continue
+        element = re.fullmatch(r" *(E: ([a-z-]+)(?: \(line=\d+\))?)", line)
+        attribute = re.fullmatch(
+            r' *(A: (domain|path)="([^"]*)"(?: \(Raw: "([^"]*)"\))?)', line
+        )
+        indent = len(line) - len(line.lstrip(" "))
+        if element:
+            while stack and stack[-1][0] >= indent:
+                stack.pop()
+            node = {"name": element.group(2), "attrs": {}, "children": []}
+            if stack:
+                stack[-1][1]["children"].append(node)
+            elif root is None:
+                root = node
+            else:
+                raise AuditError("Multiple compiled backup document roots")
+            stack.append((indent, node))
+        elif attribute and stack and indent > stack[-1][0]:
+            name, value, raw = attribute.group(2, 3, 4)
+            node = stack[-1][1]
+            if name in node["attrs"] or node["children"] or (raw is not None and raw != value):
+                raise AuditError("Ambiguous compiled backup attribute")
+            node["attrs"][name] = value
+        else:
+            raise AuditError("Unexpected compiled backup document content")
+    if root is None:
+        raise AuditError("Compiled backup document is unavailable")
+    return root
+
+
+def _assert_compiled_exclusions(node, label):
+    if node["attrs"]:
+        raise AuditError("Unexpected compiled " + label + " attributes")
+    domains = set()
+    for rule in node["children"]:
+        if rule["name"] == "include":
+            raise AuditError("Compiled " + label + " unexpectedly allows inclusions")
+        if (rule["name"] != "exclude" or rule["children"]
+                or set(rule["attrs"]) != {"domain", "path"}
+                or rule["attrs"]["path"] != "."):
+            raise AuditError("Unexpected compiled " + label + " exclusion structure")
+        domain = rule["attrs"]["domain"]
+        if domain in domains:
+            raise AuditError("Duplicate compiled " + label + " exclusion")
+        domains.add(domain)
+    missing = BACKUP_DOMAINS - domains
+    if missing:
+        raise AuditError("Compiled " + label + " missing full " + sorted(missing)[0] + " exclusion")
+    if domains != BACKUP_DOMAINS:
+        raise AuditError("Unexpected compiled " + label + " exclusion domain")
 
 
 def _verify_compiled_backup_rules(legacy, extraction):
-    if not legacy or "E: full-backup-content" not in legacy:
+    if not legacy or not extraction:
+        raise AuditError("Compiled backup documents are unavailable")
+    old = _backup_tree(legacy)
+    if old["name"] != "full-backup-content":
         raise AuditError("Compiled legacy backup rule document is unavailable")
-    _assert_compiled_exclusions(legacy, "legacy backup")
-    if not extraction or "E: data-extraction-rules" not in extraction:
-        raise AuditError("Compiled Android 12+ extraction rules are unavailable")
-    if "E: cloud-backup" not in extraction or \
-            "E: device-transfer" not in extraction:
-        raise AuditError("Compiled extraction rules lack cloud/device sections")
-    cloud = extraction.split("E: cloud-backup", 1)[1].split(
-        "E: device-transfer", 1
-    )[0]
-    transfer = extraction.split("E: device-transfer", 1)[1]
-    _assert_compiled_exclusions(cloud, "cloud backup")
-    _assert_compiled_exclusions(transfer, "device transfer")
+    _assert_compiled_exclusions(old, "legacy backup")
+    new = _backup_tree(extraction)
+    sections = new["children"]
+    if (new["name"] != "data-extraction-rules" or new["attrs"]
+            or sorted(section["name"] for section in sections) != ["cloud-backup", "device-transfer"]):
+        raise AuditError("Compiled extraction rules lack exact cloud/device sections")
+    for section in sections:
+        _assert_compiled_exclusions(section, section["name"])
 
 
 def _verify_network_security(manifest, mode, resources, rules):
