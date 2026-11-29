@@ -115,9 +115,7 @@ class _RiderHistoryState extends State<RiderHistoryView>
           widget.onExpired();
       }
     } finally {
-      if (mounted && epoch == generation && fence()) {
-        setState(() => busy = false);
-      }
+      if (mounted && epoch == generation) setState(() => busy = false);
     }
   }
 
