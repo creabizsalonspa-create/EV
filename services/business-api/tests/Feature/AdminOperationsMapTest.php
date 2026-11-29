@@ -133,6 +133,28 @@ class AdminOperationsMapTest extends TestCase
         $this->getJson($path.'&q=Partner_%25')->assertOk()
             ->assertJsonPath('data.0.source_clock_evidence', 'PARTNER_CLOCK_AHEAD')
             ->assertJsonPath('data.0.reported_source_age_minutes', null);
+        config(['ocpi.contract_review_authorization_required' => true]);
+        $this->getJson($path)->assertOk()->assertJsonPath('total', 0);
+        $this->getJson('/api/admin/operations/map')->assertOk()->assertJsonPath('total', 1);
+        $review = ['decision' => 'review', 'reference_id' => 'MAP-REVIEW-001',
+            'evidence_sha256' => str_repeat('a', 64), 'valid_until' => now('UTC')->addYear()->toDateString(),
+            'expected_revision' => 0, 'idempotency_key' => 'map-review-fixture-001',
+            'reason' => 'Synthetic internal map visibility review.'];
+        $this->postJson('/api/ocpi/providers/'.$provider->id.'/contract-review', $review)->assertCreated();
+        $this->getJson($path.'&country=ARE&south=0&north=2&west=170&east=-170')
+            ->assertOk()->assertJsonPath('total', 2);
+        DB::table('ocpi_partner_contract_reviews')->where('provider_id', $provider->id)
+            ->update(['valid_until' => now('UTC')->subDay()->toDateString()]);
+        $this->getJson($path)->assertOk()->assertJsonPath('total', 0);
+        config(['ocpi.contract_review_authorization_required' => false]);
+        $this->getJson($path.'&q=Partner_%25')->assertOk()->assertJsonPath('total', 1);
+        if (DB::getDriverName() === 'sqlite') {
+            DB::table('ocpi_records')->where('id', $record->id)
+                ->update(['source_updated_at' => 'malformed-legacy-time', 'received_at' => 'tomorrow']);
+            $this->getJson($path.'&q=Partner_%25')->assertOk()
+                ->assertJsonPath('data.0.source_clock_evidence', 'SOURCE_TIMESTAMP_UNKNOWN')
+                ->assertJsonPath('data.0.reported_source_age_minutes', null);
+        }
         $vendor->forceFill(['account_status' => 'suspended'])->save();
         $this->getJson($path)->assertOk()->assertJsonPath('total', 0);
         $vendor->forceFill(['account_status' => 'active'])->save();
