@@ -54,3 +54,19 @@ test('canonical cost wire values never accept trailing data or unsafe invoice id
  }
  assert.equal(p.valid({...value,state:'invoiced',invoice_id:Number.MAX_SAFE_INTEGER}),true);
 });
+
+test('mounted cost panel presents localized UTC rather than raw source clocks',()=>{
+ for(const lang of ['en','ar']){
+  const window={},document={documentElement:{lang},createElement:()=>({dataset:{},textContent:''})},root={children:[],append(x){this.children.push(x);}};
+  for(const script of ['station-time','session-cost'])vm.runInNewContext(fs.readFileSync('services/business-api/public/'+script+'.js','utf8'),{window,document});
+  const metered={...value,meter_freshness_at_read:'RECENT',source_meter_at:value.as_of};
+  window.EvSessionCost.attach(root,metered);
+  assert.equal(root.children.length,1);
+  for(const localized of [root.children[0].dataset.en,root.children[0].dataset.ar]){
+   assert.match(localized,/KWD 0\.396/);
+   assert.equal((localized.match(/\(UTC\)/g)||[]).length,2);
+   assert.doesNotMatch(localized,/2026-11-14T06:00:00/);
+  }
+  assert.equal(root.children[0].textContent,root.children[0].dataset[lang]);
+ }
+});
