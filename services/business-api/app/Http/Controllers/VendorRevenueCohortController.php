@@ -14,6 +14,24 @@ final class VendorRevenueCohortController extends Controller
     // JSON integers must also remain exact in JavaScript/Flutter web consumers.
     private const MAX_SAFE_MINOR = 9_007_199_254_740_991;
 
+    /** Only explicitly nonnegative SQL aggregate results may use SQLite TOTAL. */
+    private static function aggregateMinor(mixed $value, bool $sqlite): int
+    {
+        if ($sqlite && is_float($value)) {
+            // TOTAL accumulates nonnegative integers exactly up to MAX_SAFE.
+            // Anything larger is rejected before converting to an integer.
+            abort_unless(is_finite($value) && $value >= 0 && $value <= self::MAX_SAFE_MINOR
+                && floor($value) === $value, 409, 'Financial aggregate exceeds exact integer bounds.');
+
+            return (int) $value;
+        }
+        $number = (is_int($value) || is_string($value)) ? filter_var($value, FILTER_VALIDATE_INT) : false;
+        abort_unless($number !== false && $number >= 0 && $number <= self::MAX_SAFE_MINOR,
+            409, 'Financial aggregate exceeds exact integer bounds.');
+
+        return $number;
+    }
+
     /**
      * Invoice-issuance cohorts, not a cash-flow statement, PSP reconciliation,
      * earned payout balance or event-time payment/reversal series.
@@ -119,7 +137,7 @@ final class VendorRevenueCohortController extends Controller
             ->selectRaw("COUNT(CASE WHEN j.kind = 'unpaid_credit' THEN 1 END) AS credit_count")
             ->selectRaw("MIN(CASE WHEN {$journalValid} THEN 1 ELSE 0 END) AS source_valid");
 
-        $posting = function (string $table, string $kind) use ($cohortIds, $cutoff, $max, $sqlite, $entries) {
+        $posting = function (string $table, string $kind) use ($cohortIds, $cutoff, $max, $sqlite, $entries, $sum) {
             $query = DB::table($table.' as p')
                 ->whereIn('p.invoice_id', clone $cohortIds)
                 ->where('p.created_at', '<=', $cutoff)
@@ -146,12 +164,12 @@ final class VendorRevenueCohortController extends Controller
             }
             $valid = "CASE WHEN {$condition} THEN 1 ELSE 0 END";
             $query->select('p.invoice_id')
-                ->selectRaw("COUNT(*) AS receipt_count, COUNT(DISTINCT p.journal_id) AS distinct_journals, SUM(CASE WHEN {$valid} = 1 THEN p.amount_minor ELSE 0 END) AS amount_minor, MIN({$valid}) AS source_valid")
+                ->selectRaw("COUNT(*) AS receipt_count, COUNT(DISTINCT p.journal_id) AS distinct_journals, {$sum}(CASE WHEN {$valid} = 1 THEN p.amount_minor ELSE 0 END) AS amount_minor, MIN({$valid}) AS source_valid")
                 ->groupBy('p.invoice_id');
             if ($kind !== 'payment') {
-                $query->selectRaw("SUM(CASE WHEN {$valid} = 1 THEN p.vendor_minor ELSE 0 END) AS vendor_minor")
-                    ->selectRaw("SUM(CASE WHEN {$valid} = 1 THEN p.tax_minor ELSE 0 END) AS tax_minor")
-                    ->selectRaw("SUM(CASE WHEN {$valid} = 1 THEN p.commission_minor ELSE 0 END) AS commission_minor");
+                $query->selectRaw("{$sum}(CASE WHEN {$valid} = 1 THEN p.vendor_minor ELSE 0 END) AS vendor_minor")
+                    ->selectRaw("{$sum}(CASE WHEN {$valid} = 1 THEN p.tax_minor ELSE 0 END) AS tax_minor")
+                    ->selectRaw("{$sum}(CASE WHEN {$valid} = 1 THEN p.commission_minor ELSE 0 END) AS commission_minor");
             }
 
             return $query;
@@ -159,9 +177,9 @@ final class VendorRevenueCohortController extends Controller
         $payments = $posting('finance_payments', 'payment');
         $refunds = $posting('finance_refunds', 'refund');
         $credits = $posting('finance_unpaid_credits', 'unpaid_credit');
-        $invoiceValid = "i.minor_units = {$minorUnits} AND i.total_minor BETWEEN 0 AND {$max} AND i.vendor_minor BETWEEN 0 AND i.total_minor AND i.commission_minor BETWEEN 0 AND i.total_minor AND i.tax_minor BETWEEN 0 AND i.total_minor AND i.vendor_minor + i.commission_minor + i.tax_minor = i.total_minor";
+        $invoiceValid = "i.minor_units = {$minorUnits} AND i.total_minor BETWEEN 0 AND {$max} AND i.vendor_minor BETWEEN 0 AND i.total_minor AND i.commission_minor BETWEEN 0 AND i.total_minor AND i.tax_minor BETWEEN 0 AND i.total_minor AND i.subtotal_minor BETWEEN 0 AND i.total_minor AND i.vendor_minor + i.commission_minor = i.subtotal_minor AND i.subtotal_minor + i.tax_minor = i.total_minor";
         if ($sqlite) {
-            $invoiceValid .= " AND typeof(i.minor_units) = 'integer' AND typeof(i.total_minor) = 'integer' AND typeof(i.vendor_minor) = 'integer' AND typeof(i.commission_minor) = 'integer' AND typeof(i.tax_minor) = 'integer'";
+            $invoiceValid .= " AND typeof(i.minor_units) = 'integer' AND typeof(i.total_minor) = 'integer' AND typeof(i.subtotal_minor) = 'integer' AND typeof(i.vendor_minor) = 'integer' AND typeof(i.commission_minor) = 'integer' AND typeof(i.tax_minor) = 'integer'";
         }
         $invoiceValid .= " AND i.evidence = 'SIMULATED' AND a.issuance_count = 1 AND a.source_valid = 1";
         // Every non-issuance journal needs its single canonical receipt as of
@@ -185,9 +203,9 @@ final class VendorRevenueCohortController extends Controller
             ->where('i.created_at', '<=', $cutoff)
             ->selectRaw('DATE(i.created_at) AS cohort_date')
             ->selectRaw("MIN(CASE WHEN {$invoiceValid} THEN 1 ELSE 0 END) AS source_valid")
-            ->selectRaw("COUNT(*) AS invoice_count, SUM(CASE WHEN {$invoiceValid} THEN i.total_minor ELSE 0 END) AS invoiced_minor, SUM(CASE WHEN {$invoiceValid} THEN i.vendor_minor ELSE 0 END) AS vendor_allocated_minor, SUM(CASE WHEN {$invoiceValid} THEN i.commission_minor ELSE 0 END) AS commission_allocated_minor")
-            ->selectRaw("SUM(CASE WHEN {$invoiceValid} THEN COALESCE(p.amount_minor,0) ELSE 0 END) AS paid_minor, SUM(CASE WHEN {$invoiceValid} THEN COALESCE(r.amount_minor,0) ELSE 0 END) AS refunded_minor, SUM(CASE WHEN {$invoiceValid} THEN COALESCE(r.vendor_minor,0) ELSE 0 END) AS vendor_refunded_minor")
-            ->selectRaw("SUM(CASE WHEN {$invoiceValid} THEN COALESCE(c.amount_minor,0) ELSE 0 END) AS unpaid_credited_minor, SUM(CASE WHEN {$invoiceValid} THEN COALESCE(c.vendor_minor,0) ELSE 0 END) AS vendor_credited_minor")
+            ->selectRaw("COUNT(*) AS invoice_count, {$sum}(CASE WHEN {$invoiceValid} THEN i.total_minor ELSE 0 END) AS invoiced_minor, {$sum}(CASE WHEN {$invoiceValid} THEN i.vendor_minor ELSE 0 END) AS vendor_allocated_minor, {$sum}(CASE WHEN {$invoiceValid} THEN i.commission_minor ELSE 0 END) AS commission_allocated_minor")
+            ->selectRaw("{$sum}(CASE WHEN {$invoiceValid} THEN COALESCE(p.amount_minor,0) ELSE 0 END) AS paid_minor, {$sum}(CASE WHEN {$invoiceValid} THEN COALESCE(r.amount_minor,0) ELSE 0 END) AS refunded_minor, {$sum}(CASE WHEN {$invoiceValid} THEN COALESCE(r.vendor_minor,0) ELSE 0 END) AS vendor_refunded_minor")
+            ->selectRaw("{$sum}(CASE WHEN {$invoiceValid} THEN COALESCE(c.amount_minor,0) ELSE 0 END) AS unpaid_credited_minor, {$sum}(CASE WHEN {$invoiceValid} THEN COALESCE(c.vendor_minor,0) ELSE 0 END) AS vendor_credited_minor")
             ->groupByRaw('DATE(i.created_at)')
             ->orderBy('cohort_date')
             ->get()->keyBy('cohort_date');
@@ -206,8 +224,7 @@ final class VendorRevenueCohortController extends Controller
             abort_if($source && (int) $source->source_valid !== 1, 409, 'Invoice cohort source does not reconcile.');
             $entry = ['date_utc' => $day];
             foreach ($amounts as $name) {
-                $value = $source ? filter_var($source->$name, FILTER_VALIDATE_INT) : 0;
-                abort_if($value === false || $value < 0, 409, 'Financial aggregate exceeds exact integer bounds.');
+                $value = $source ? self::aggregateMinor($source->$name, $sqlite) : 0;
                 abort_if($value > self::MAX_SAFE_MINOR - $totals[$name], 409, 'Financial aggregate exceeds exact browser integer bounds.');
                 $entry[$name] = $value;
                 $totals[$name] += $value;

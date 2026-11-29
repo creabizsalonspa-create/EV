@@ -65,6 +65,27 @@ class VendorRevenueCohortTest extends TestCase
         return $invoice;
     }
 
+    public function test_cohort_aggregate_numeric_bounds_reject_database_overflow_without_rounding(): void
+    {
+        $method = new \ReflectionMethod(\App\Http\Controllers\VendorRevenueCohortController::class, 'aggregateMinor');
+        $sqlite = DB::getDriverName() === 'sqlite';
+        $sum = $sqlite ? 'TOTAL' : 'SUM';
+        $maximum = 9_007_199_254_740_991;
+        $exact = DB::selectOne("SELECT {$sum}(amount) AS amount FROM (SELECT CAST(9007199254740990 AS BIGINT) AS amount UNION ALL SELECT CAST(1 AS BIGINT)) AS source")->amount;
+        $this->assertSame($maximum, $method->invoke(null, $exact, $sqlite));
+        // 1025 maximum-size receipts exceed signed 64-bit SUM. The SQL
+        // aggregate must remain inspectable and fail as 409, not a 500.
+        $oversized = DB::selectOne("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<1025) SELECT {$sum}(CAST(9007199254740991 AS BIGINT)) AS amount FROM n")->amount;
+        foreach ([$oversized, '9007199254740992', -1, true, 0.5, INF] as $invalid) {
+            try {
+                $method->invoke(null, $invalid, $sqlite);
+                $this->fail('Unsafe cohort aggregate accepted.');
+            } catch (\Symfony\Component\HttpKernel\Exception\HttpException $error) {
+                $this->assertSame(409, $error->getStatusCode());
+            }
+        }
+    }
+
     public function test_revenue_rows_are_utc_issuance_cohorts_and_refunds_are_attributed_to_original_invoice(): void
     {
         $this->travelTo(Carbon::parse('2026-11-10 12:00:00', 'UTC'));
