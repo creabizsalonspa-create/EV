@@ -385,6 +385,56 @@ class OcpiWindowedPullTest extends TestCase
         $this->assertDatabaseCount('charger_commands', 0);
     }
 
+    public function test_negotiated_date_scope_is_verified_on_every_page_without_caller_bounds(): void
+    {
+        $provider = $this->provider('https://partner.example/locations?date_from=2025-03-10T08%3A00%3A00Z&date_to=2025-03-10T08%3A30%3A00Z');
+        $last = '2025-03-10T08:29:59.999999Z';
+        Http::fake(function ($request) use (&$last) {
+            if (str_contains($request->url(), 'page=2')) {
+                return Http::response($this->envelope([['id' => 'second', 'last_updated' => $last]]));
+            }
+
+            return Http::response($this->envelope([['id' => 'first', 'last_updated' => '2025-03-10T08:00:00Z']]), 200,
+                ['Link' => '<'.$request->url().'&page=2>; rel="next"']);
+        });
+        $client = app(PartnerClient::class);
+        $this->assertSame(['first', 'second'], array_column($client->pull($provider, 'locations'), 'id'));
+        foreach (['2025-03-10T07:59:59Z', '2025-03-10T08:30:00Z', '0000-01-01T00:00:00Z', null] as $last) {
+            try {
+                $client->pull($provider, 'locations');
+                $this->fail('Negotiated date scope accepted an invalid second page.');
+            } catch (OcpiException $error) {
+                $this->assertStringContainsString('window', $error->getMessage());
+            }
+        }
+        Http::assertSentCount(10);
+        $this->assertDatabaseCount('ocpi_records', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
+    public function test_invalid_negotiated_date_bounds_do_not_dispatch(): void
+    {
+        $provider = $this->provider();
+        Http::fake();
+        foreach ([
+            'DATE_FROM=2025-03-10T08%3A00%3A00Z',
+            'date_from=0000-01-01T00%3A00%3A00Z',
+            'date_from=0001-01-01T00%3A00%3A00%2B14%3A00',
+            'date_to=9999-12-31T23%3A59%3A59-14%3A00',
+            'date_from=2025-02-30T00%3A00%3A00Z',
+            'date_from=2025-03-10T09%3A00%3A00Z&date_to=2025-03-10T08%3A00%3A00Z',
+        ] as $query) {
+            $provider->update(['endpoints' => ['locations' => 'https://partner.example/locations?'.$query]]);
+            try {
+                app(PartnerClient::class)->pull($provider->fresh(), 'locations');
+                $this->fail('Invalid negotiated date scope was dispatched.');
+            } catch (OcpiException $error) {
+                $this->assertStringContainsString('window', $error->getMessage());
+            }
+        }
+        Http::assertNothingSent();
+    }
+
     public function test_negotiated_endpoint_with_existing_date_window_cannot_be_overwritten(): void
     {
         $provider = $this->provider('https://partner.example/locations?date_from=2024-01-01T00%3A00%3A00Z');

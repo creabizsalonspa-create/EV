@@ -353,66 +353,6 @@ REGEX;
         return $endpoints;
     }
 
-    /** Explicit read-only OCPI date windows; never silently interpret server-local dates. */
-    private function pullWindow(array $requested): array
-    {
-        if (array_diff(array_keys($requested), ['date_from', 'date_to'])) {
-            throw new OcpiException('Unsupported OCPI source window parameter.');
-        }
-        $window = [];
-        $instants = [];
-        foreach (['date_from', 'date_to'] as $field) {
-            if (! array_key_exists($field, $requested)) {
-                continue;
-            }
-            $value = $requested[$field];
-            if (! is_string($value) || ! preg_match('/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,6})?(?:Z|[+-](?:0\d|1[0-3]):[0-5]\d|[+-]14:00)?$/D', $value)) {
-                throw new OcpiException('Invalid OCPI source window timestamp.');
-            }
-            // OCPI 2.2.1 §16.2: absent Z means UTC. Internal callers may
-            // provide offsets, but the peer always receives canonical UTC.
-            $hasZone = str_ends_with($value, 'Z') || preg_match('/[+-]\\d{2}:\\d{2}$/D', $value);
-            $format = '!Y-m-d\\TH:i:s'.(str_contains($value, '.') ? '.u' : '').($hasZone ? 'P' : '');
-            $instant = \DateTimeImmutable::createFromFormat($format, $value, new \DateTimeZone('UTC'));
-            if (! $instant || \DateTimeImmutable::getLastErrors() !== false) {
-                throw new OcpiException('Invalid OCPI source window timestamp.');
-            }
-            $instants[$field] = $instant;
-            $window[$field] = $instant->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\\TH:i:s.u\\Z');
-        }
-        if (isset($instants['date_from'], $instants['date_to']) && $instants['date_from'] >= $instants['date_to']) {
-            throw new OcpiException('OCPI source window must have a later exclusive end.');
-        }
-
-        return $window;
-    }
-
-    /** A requested date window must match the returned source evidence too. */
-    private function verifyWindowRecords(array $records, array $window): void
-    {
-        if ($window === []) {
-            return;
-        }
-        $from = isset($window['date_from']) ? new \DateTimeImmutable($window['date_from']) : null;
-        $to = isset($window['date_to']) ? new \DateTimeImmutable($window['date_to']) : null;
-        foreach ($records as $record) {
-            $value = is_array($record) ? ($record['last_updated'] ?? null) : null;
-            if (! is_string($value)
-                || ! preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z?$/D', $value)) {
-                throw new OcpiException('Partner source record lacks a valid OCPI window timestamp.');
-            }
-            $format = '!Y-m-d\TH:i:s'
-                .(str_contains($value, '.') ? '.u' : '')
-                .(str_ends_with($value, 'Z') ? '\Z' : '');
-            $instant = \DateTimeImmutable::createFromFormat($format, $value, new \DateTimeZone('UTC'));
-            if (! $instant || \DateTimeImmutable::getLastErrors() !== false
-                || ($from !== null && $instant < $from)
-                || ($to !== null && $instant >= $to)) {
-                throw new OcpiException('Partner source record violated the requested OCPI date window.');
-            }
-        }
-    }
-
     /** Parse scalar query parameters without PHP's duplicate/key alias coercion. */
     private function sourceQuery(string $url): array
     {
@@ -472,7 +412,7 @@ REGEX;
             throw new OcpiException('Requested module is outside the approved network read scope.');
         }
         $this->assertReadAuthority($provider, $authority, $this->requiresReviewForRead($module));
-        $window = $this->pullWindow($requestedWindow);
+        $window = PartnerSourceWindow::normalize($requestedWindow);
         $url = $this->guardedUrl($provider, $provider->endpoints[$module]);
         $path = parse_url($url, PHP_URL_PATH) ?? '/';
         $existing = $this->sourceQuery($url);
@@ -482,6 +422,9 @@ REGEX;
             }
             $url .= (str_contains($url, '?') ? '&' : '?').http_build_query($window, '', '&', PHP_QUERY_RFC3986);
         }
+        // Even a caller without explicit bounds must verify any date scope
+        // already advertised in the negotiated endpoint.
+        $window = PartnerSourceWindow::negotiated($this->sourceQuery($url));
         $scope = array_filter($this->sourceQuery($url), fn ($pair) => ! in_array($pair[0], ['offset', 'limit', 'page', 'cursor'], true));
         $records = [];
         $seen = [];
@@ -513,7 +456,7 @@ REGEX;
             if (! is_array($result['data']) || ! array_is_list($result['data'])) {
                 throw new OcpiException('Module response must contain a record list.');
             }
-            $this->verifyWindowRecords($result['data'], $window);
+            PartnerSourceWindow::verifyRecords($result['data'], $window);
             $records = array_merge($records, $result['data']);
             if (count($records) > (int) config('ocpi.max_records', 1000)) {
                 throw new OcpiException('Operator synchronization exceeded the configured record limit.');
