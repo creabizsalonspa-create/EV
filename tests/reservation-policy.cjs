@@ -31,3 +31,66 @@ test('web and native terms accept legacy snapshots but reject contradictory pric
   }
  }
 });
+
+test('rendered reservation mutation authority survives neither account replacement nor refresh',async()=>{
+ const source=fs.readFileSync('services/business-api/public/platform.js','utf8');
+ const begin=source.indexOf('async function bookings('),end=source.indexOf('async function simulations(',begin);
+ assert.ok(begin>=0 && end>begin);
+ class Row extends Element{
+  constructor(tag){super(tag);this.isConnected=true;this.disabled=false;}
+  setAttribute(){} removeAttribute(){}
+  replaceChildren(...children){for(const child of this.children)child.detach();this.children=children;}
+  detach(){this.isConnected=false;for(const child of this.children)child.detach();}
+  addEventListener(name,fn){this['on'+name]=fn;}
+ }
+ function setup(){
+  const list=new Row('section'),calls=[],errors=[];
+  let finish,confirmHook=()=>true,priceHook=async()=>true;
+  const context={reservationPage:1,reservationGeneration:0,reservationRequest:null,reservationOwner:null,
+   user:{id:1,role:'customer'},client:{sessionEpoch:1},AbortController,
+   document:{visibilityState:'visible',documentElement:{lang:'en'},createElement:tag=>new Row(tag)},
+   window:{EvStationTime:{displayStationTime:()=>null},EvReservationPolicy:{attach:()=>{}},
+    EvPrechargePricing:{review:args=>priceHook(args)}},
+   EvLocale:{text:x=>x},confirm:()=>confirmHook(),el:()=>list,
+   ui:(tag,label)=>{const n=new Row(tag);n.textContent=label;return n;},
+   batteryNode:(tag,label)=>{const n=new Row(tag);n.textContent=label;return n;},
+   node:(tag,label)=>{const n=new Row(tag);n.textContent=label;return n;},
+   notice:e=>errors.push(e),simulations:async()=>{calls.push('simulations');},
+   api:async(path,method)=>{
+    calls.push(path);
+    if(method==='GET')return {data:[{id:7,station_id:3,status:'confirmed',can_check_in:true,
+      reservation_terms_snapshot:{price_acceptance_required:true}}],current_page:1,last_page:1,total:1};
+    if(finish)return new Promise((resolve,reject)=>finish(resolve,reject));
+    return {};
+   }};
+  vm.runInNewContext(source.slice(begin,end)+'\nthis.loadBookings=bookings;',context);
+  return {context,list,calls,errors,load:()=>context.loadBookings(),
+   control:label=>list.children[0].children.find(n=>n.textContent===label),
+   setPrice:fn=>{priceHook=fn;},setConfirm:fn=>{confirmHook=fn;},setWrite:fn=>{finish=fn;}};
+ }
+ const a=setup();await a.load();
+ const old=a.control('Start simulator'),oldCancel=a.control('Cancel'),oldCheck=a.control('Check in'),oldPrice=a.control('Review charging price');
+ a.context.client.sessionEpoch++;a.context.user={id:2,role:'customer'};
+ for(const control of [old,oldCancel,oldCheck,oldPrice])await control.onclick();
+ assert.deepEqual(a.calls,['reservations?page=1']);
+ const b=setup();await b.load();const prior=b.control('Cancel');await b.load();
+ await prior.onclick();assert.deepEqual(b.calls,['reservations?page=1','reservations?page=1']);
+ const c=setup();await c.load();
+ c.setPrice(async({current})=>{assert.equal(current(),true);c.context.client.sessionEpoch++;assert.equal(current(),false);return true;});
+ await c.control('Start simulator').onclick();assert.deepEqual(c.calls,['reservations?page=1']);
+ const d=setup();await d.load();
+ d.setConfirm(()=>{d.context.document.visibilityState='hidden';return true;});
+ await d.control('Check in').onclick();assert.deepEqual(d.calls,['reservations?page=1']);
+ const e=setup();await e.load();let release;
+ e.setPrice(()=>new Promise(resolve=>release=resolve));
+ const starting=e.control('Start simulator').onclick();
+ assert.equal(e.control('Cancel').disabled,true);
+ await e.control('Cancel').onclick();
+ release(true);await starting;
+ assert.deepEqual(e.calls,['reservations?page=1','reservations/7/simulate-start','simulations']);
+ const g=setup();await g.load();let rejectWrite;
+ g.setWrite((resolve,reject)=>{rejectWrite=reject;});
+ const cancelling=g.control('Cancel').onclick();g.context.client.sessionEpoch++;
+ rejectWrite(Error('retired'));await cancelling;
+ assert.deepEqual(g.calls,['reservations?page=1','reservations/7']);assert.equal(g.errors.length,0);
+});
