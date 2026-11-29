@@ -90,7 +90,7 @@ class OperationalAnalyticsTest extends TestCase
             'source_generation' => FaultMonitor::generation($binding),
             'events' => [
                 ['id' => 1, 'evseId' => 0, 'connectorId' => 1, 'connectorStatus' => 'Unavailable', 'errorCode' => 'NoError', 'timestamp' => '2026-11-06T10:00:00Z'],
-                ['id' => 2, 'evseId' => 0, 'connectorId' => 1, 'connectorStatus' => 'Unavailable', 'errorCode' => 'GroundFailure', 'timestamp' => '2026-11-06T10:06:00Z'],
+                ['id' => 2, 'evseId' => 0, 'connectorId' => 1, 'connectorStatus' => 'Faulted', 'errorCode' => 'GroundFailure', 'timestamp' => '2026-11-06T10:06:00Z'],
                 ['id' => 3, 'evseId' => 0, 'connectorId' => 1, 'connectorStatus' => 'Available', 'errorCode' => 'NoError', 'timestamp' => '2026-11-06T10:07:00Z'],
             ],
         ]);
@@ -109,17 +109,35 @@ class OperationalAnalyticsTest extends TestCase
         $this->get($url.'/pdf'.$query.'&locale=ar')->assertOk()->assertHeader('Content-Type', 'application/pdf');
     }
 
+    /** Deliberately exercise retained pre-validation rows, not current ingestion. */
+    private function legacyStatusRows(object $binding, array $events): void
+    {
+        foreach ($events as $event) {
+            $row = [
+                'binding_id' => $binding->id,
+                'source_generation' => FaultMonitor::generation($binding),
+                'source_event_id' => $event['id'],
+                'evse_number' => $event['evseId'],
+                'connector_number' => $event['connectorId'],
+                'status' => $event['connectorStatus'],
+                'error_code' => $event['errorCode'] ?? null,
+                'occurred_at' => CarbonImmutable::parse($event['timestamp'])->utc()->format('Y-m-d H:i:s.u'),
+            ];
+            DB::table('charging_status_observations')->insert($row + [
+                'fingerprint' => hash('sha256', json_encode($row, JSON_THROW_ON_ERROR)),
+                'created_at' => now(),
+            ]);
+        }
+    }
+
     public function test_protocol_invalid_status_and_missing_ocpp_16_fault_clearance_remain_unknown(): void
     {
         [$owner, , , $binding, , , $url] = $this->setupReport();
-        app(FaultMonitor::class)->ingest($binding, [
-            'source_generation' => FaultMonitor::generation($binding),
-            'events' => [
-                ['id' => 1, 'evseId' => 0, 'connectorId' => 1, 'connectorStatus' => 'Faulted', 'errorCode' => 'GroundFailure', 'timestamp' => '2026-11-06T10:00:00Z'],
-                ['id' => 2, 'evseId' => 0, 'connectorId' => 1, 'connectorStatus' => 'Available', 'timestamp' => '2026-11-06T10:01:00Z'],
-                ['id' => 3, 'evseId' => 0, 'connectorId' => 1, 'connectorStatus' => 'Occupied', 'errorCode' => 'NoError', 'timestamp' => '2026-11-06T10:02:00Z'],
-                ['id' => 4, 'evseId' => 0, 'connectorId' => 1, 'connectorStatus' => 'Available', 'errorCode' => 'NoError', 'timestamp' => '2026-11-06T10:03:00Z'],
-            ],
+        $this->legacyStatusRows($binding, [
+            ['id' => 1, 'evseId' => 0, 'connectorId' => 1, 'connectorStatus' => 'Faulted', 'errorCode' => 'GroundFailure', 'timestamp' => '2026-11-06T10:00:00Z'],
+            ['id' => 2, 'evseId' => 0, 'connectorId' => 1, 'connectorStatus' => 'Available', 'timestamp' => '2026-11-06T10:01:00Z'],
+            ['id' => 3, 'evseId' => 0, 'connectorId' => 1, 'connectorStatus' => 'Occupied', 'errorCode' => 'NoError', 'timestamp' => '2026-11-06T10:02:00Z'],
+            ['id' => 4, 'evseId' => 0, 'connectorId' => 1, 'connectorStatus' => 'Available', 'errorCode' => 'NoError', 'timestamp' => '2026-11-06T10:03:00Z'],
         ]);
         $query = '?from=2026-11-06&to=2026-11-06';
         $this->actingAs($owner)->getJson($url.$query)->assertOk()
@@ -135,13 +153,10 @@ class OperationalAnalyticsTest extends TestCase
     public function test_ocpp_201_occupied_and_available_without_an_error_code_are_observed(): void
     {
         [$owner, , , $binding, , , $url] = $this->setupReport('2.0.1');
-        app(FaultMonitor::class)->ingest($binding, [
-            'source_generation' => FaultMonitor::generation($binding),
-            'events' => [
-                ['id' => 1, 'evseId' => 1, 'connectorId' => 1, 'connectorStatus' => 'Occupied', 'timestamp' => '2026-11-06T10:00:00Z'],
-                ['id' => 2, 'evseId' => 1, 'connectorId' => 1, 'connectorStatus' => 'Charging', 'timestamp' => '2026-11-06T10:01:00Z'],
-                ['id' => 3, 'evseId' => 1, 'connectorId' => 1, 'connectorStatus' => 'Available', 'timestamp' => '2026-11-06T10:02:00Z'],
-            ],
+        $this->legacyStatusRows($binding, [
+            ['id' => 1, 'evseId' => 1, 'connectorId' => 1, 'connectorStatus' => 'Occupied', 'timestamp' => '2026-11-06T10:00:00Z'],
+            ['id' => 2, 'evseId' => 1, 'connectorId' => 1, 'connectorStatus' => 'Charging', 'timestamp' => '2026-11-06T10:01:00Z'],
+            ['id' => 3, 'evseId' => 1, 'connectorId' => 1, 'connectorStatus' => 'Available', 'timestamp' => '2026-11-06T10:02:00Z'],
         ]);
         $this->actingAs($owner)->getJson($url.'?from=2026-11-06&to=2026-11-06')->assertOk()
             ->assertJsonPath('sites.0.status_known_seconds', 360)
@@ -155,12 +170,9 @@ class OperationalAnalyticsTest extends TestCase
     {
         [$owner, , , $binding, $map, $evse, $url] = $this->setupReport();
         $this->sourceSession($binding, $map, $evse, '2026-11-06 10:00:00', '2026-11-06 11:00:00');
-        app(FaultMonitor::class)->ingest($binding, [
-            'source_generation' => FaultMonitor::generation($binding),
-            'events' => [
-                ['id' => 1, 'evseId' => 0, 'connectorId' => 1, 'connectorStatus' => 'Available', 'errorCode' => 'NoError', 'timestamp' => '2026-11-06T10:02:00Z'],
-                ['id' => 2, 'evseId' => 0, 'connectorId' => 1, 'connectorStatus' => 'Faulted', 'errorCode' => 'GroundFailure', 'timestamp' => '2026-11-06T10:00:00Z'],
-            ],
+        $this->legacyStatusRows($binding, [
+            ['id' => 1, 'evseId' => 0, 'connectorId' => 1, 'connectorStatus' => 'Available', 'errorCode' => 'NoError', 'timestamp' => '2026-11-06T10:02:00Z'],
+            ['id' => 2, 'evseId' => 0, 'connectorId' => 2, 'connectorStatus' => 'Faulted', 'errorCode' => 'GroundFailure', 'timestamp' => '2026-11-06T10:00:00Z'],
         ]);
         $this->actingAs($owner)->getJson($url.'?from=2026-11-06&to=2026-11-06')->assertOk()
             ->assertJsonPath('sites.0.status_known_seconds', 0)
@@ -218,6 +230,45 @@ class OperationalAnalyticsTest extends TestCase
             ->assertJsonPath('sites.0.demand_observed_seconds', 5400)
             ->assertJsonPath('sites.0.demand_ambiguous_evse_seconds', 0)
             ->assertJsonPath('physical_site_demand_verified', false);
+        $this->assertSame($before, DB::table('finance_journals')->count());
+        Http::assertNothingSent();
+    }
+
+    public function test_contradictory_same_station_target_is_excluded_from_energy_and_demand(): void
+    {
+        [$owner, , $charger, $binding, $map, $evse, $url] = $this->setupReport();
+        $connector = VendorConnector::create(['charger_id' => $charger->id, 'connector_number' => 2, 'connector_type' => 'CCS2', 'max_power_kw' => 50]);
+        $secondEvse = DB::table('charging_evses')->insertGetId(['charger_id' => $charger->id, 'number' => 2, 'mode' => 'exclusive', 'binding_id' => $binding->id, 'source_evse_number' => 0, 'created_at' => now(), 'updated_at' => now()]);
+        $secondMap = DB::table('charging_connector_mappings')->insertGetId(['station_id' => $binding->station_id, 'evse_id' => $secondEvse, 'connector_id' => $connector->id, 'source_connector_number' => 2, 'source_target_key' => hash('sha256', 'contradictory-'.$binding->id), 'created_at' => now(), 'updated_at' => now()]);
+        $session = $this->sourceSession($binding, $map, $evse, '2026-11-06 10:00:00', '2026-11-06 11:00:00');
+        $before = DB::table('finance_journals')->count();
+        $query = '?from=2026-11-06&to=2026-11-06';
+        $this->actingAs($owner)->getJson($url.$query)->assertOk()
+            ->assertJsonPath('sites.0.completed_energy_wh', 1000)
+            ->assertJsonPath('sites.0.maximum_observed_site_interval_average_w', 1000);
+
+        // All IDs remain real and belong to the same station/binding.
+        // Change each copied target independently in disposable test data.
+        foreach ([
+            ['reservations', $session->reservation_id, 'connector_mapping_id', $secondMap, $map],
+            ['reservations', $session->reservation_id, 'charging_evse_id', $secondEvse, $evse],
+            ['charging_sessions', $session->id, 'charging_evse_id', $secondEvse, $evse],
+        ] as [$table, $id, $field, $wrong, $original]) {
+            DB::table($table)->where('id', $id)->update([$field => $wrong]);
+            $this->getJson($url.$query)->assertOk()
+                ->assertJsonPath('sites.0.excluded_sessions', 1)
+                ->assertJsonPath('sites.0.source_completed', 0)
+                ->assertJsonPath('sites.0.completed_energy_wh', 0)
+                ->assertJsonPath('sites.0.observed_busy_seconds', 0)
+                ->assertJsonPath('sites.0.maximum_observed_site_interval_average_w', null)
+                ->assertJsonPath('sites.0.demand_observed_seconds', 0)
+                ->assertJsonCount(0, 'invoice_facts');
+            DB::table($table)->where('id', $id)->update([$field => $original]);
+        }
+        $this->getJson($url.$query)->assertOk()
+            ->assertJsonPath('sites.0.completed_energy_wh', 1000)
+            ->assertJsonPath('sites.0.maximum_observed_site_interval_average_w', 1000)
+            ->assertJsonCount(1, 'invoice_facts');
         $this->assertSame($before, DB::table('finance_journals')->count());
         Http::assertNothingSent();
     }
