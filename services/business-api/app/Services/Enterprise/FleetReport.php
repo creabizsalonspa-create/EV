@@ -23,14 +23,24 @@ final class FleetReport
         $claims = DB::table('corporate_claims as c')
             ->join('corporate_agreements as a', 'a.id', '=', 'c.agreement_id')
             ->join('corporate_claim_decisions as d', 'd.claim_id', '=', 'c.id')
+            ->leftJoin('cost_centers as center', 'center.id', '=', 'c.cost_center_id')
             ->where('a.fleet_id', $fleet->id)->where('d.decision', 'approved')
             ->where('c.created_at', '>=', $from->utc())->where('c.created_at', '<', $until->utc())
             ->when($center !== null, fn ($q) => $q->where('c.cost_center_id', $center))
             ->orderBy('c.id')->limit(2501)
-            ->get(['c.cost_center_id', 'c.cost_center_code', 'c.cost_center_name', 'c.currency', 'c.minor_units', 'c.amount_minor']);
+            ->get(['c.cost_center_id', 'c.cost_center_code', 'c.cost_center_name', 'c.currency', 'c.minor_units', 'c.amount_minor',
+                'center.fleet_id as center_fleet_id', 'c.created_at as claim_created_at', 'd.created_at as decision_created_at']);
         abort_if($claims->count() > 2500, 422, 'Report exceeds 2500 claims. Select a shorter period or cost center.');
         $groups = [];
         foreach ($claims as $claim) {
+            // Keep historic descriptive snapshots, but reject contradictory
+            // fleet ownership or an approval predating its submitted claim.
+            // Never silently discard a malformed claim from the report total.
+            abort_unless((is_int($claim->center_fleet_id) || is_string($claim->center_fleet_id))
+                && (string) $claim->center_fleet_id === (string) $fleet->id
+                && is_string($claim->claim_created_at) && is_string($claim->decision_created_at)
+                && $claim->claim_created_at <= $claim->decision_created_at,
+                409, 'Recorded fleet claim requires source reconciliation.');
             // Reject malformed database values before string/integer conversion.
             abort_unless((is_int($claim->cost_center_id) || is_string($claim->cost_center_id))
                 && preg_match('/\A[1-9][0-9]{0,15}\z/', (string) $claim->cost_center_id) === 1

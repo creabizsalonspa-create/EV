@@ -29,3 +29,5 @@ single-flight and detached/hidden callbacks cannot initiate a report request.
 Added native parser and live-widget logout regressions. Fresh CI required.
 
 Current integration additionally normalizes validated integer grouping keys before exact decimal aggregation, bounds report cost-center identifiers to JSON-safe integers, makes directory pages explicit, clears native filter controllers at session loss, and rejects detached or duplicate browser report/directory callbacks.
+
+Fleet report source scope now rejects a missing or foreign cost-center directory identity and decisions predating their submitted claim. Historic code/name snapshots remain the grouping authority; renaming a current center does not rewrite historic reports. Both JSON and CSV fail closed on contradictory scope rather than silently omitting claims. No invoice collection or physical charging proof is inferred.
