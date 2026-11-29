@@ -88,7 +88,7 @@ class _ChargerAvailabilityState extends State<ChargerAvailabilityView>
         oldWidget.chargerId != widget.chargerId) {
       unawaited(sessionEvents?.cancel());
       clear();
-      authorized = widget.api.sessionFence();
+      if (!identical(oldWidget.api, widget.api)) authorized = widget.api.sessionFence();
       subscribe();
       if (active) load();
     }
@@ -164,13 +164,18 @@ class _ChargerAvailabilityState extends State<ChargerAvailabilityView>
       if (!current(generation)) return;
       pending = null;
       reason.clear();
+      setState(() { operations = null; canRequest = false; connectors = []; target = 0; });
       await read(1);
     });
   }
 
   Future<void> observe(int id) => run((generation) async {
     await widget.api.request('$path/$id/observe', method: 'POST', body: {});
-    if (current(generation)) await read(operations?.current ?? 1);
+    if (current(generation)) {
+      final page = operations?.current ?? 1;
+      setState(() { operations = null; canRequest = false; connectors = []; target = 0; });
+      await read(page);
+    }
   });
 
   Future<void> run(Future<void> Function(int generation) action) async {
@@ -235,6 +240,10 @@ class _ChargerAvailabilityState extends State<ChargerAvailabilityView>
                   onPressed: busy ? null : guard(() => load(page?.current ?? 1)),
                   child: Text(t('Refresh', 'تحديث')),
                 ),
+                if (pending != null) Semantics(liveRegion: true, child: Text(t(
+                  'Previous request outcome is uncertain. Retry only the saved request after refreshing.',
+                  'نتيجة الطلب السابق غير مؤكدة. أعد محاولة الطلب المحفوظ فقط بعد التحديث.',
+                ))),
                 if (canRequest) ...[
                   DropdownButton<int>(
                     value: target,
@@ -287,7 +296,7 @@ class _ChargerAvailabilityState extends State<ChargerAvailabilityView>
                         '10 أحرف على الأقل',
                       ),
                     ),
-                    onChanged: (_) => setState(() {}),
+                    onChanged: (_) { if (live() && pending == null) setState(() {}); },
                   ),
                   FilledButton(
                     onPressed:
