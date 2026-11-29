@@ -22,7 +22,8 @@ class OperationalAnalytics
     {
         // Raw query results must not silently truncate damaged source meters
         // or sequences (SQLite permits REAL values in integer-affinity columns).
-        abort_unless(is_int($value) || is_string($value), 409, 'Invalid accepted meter source.');
+        abort_unless(is_int($value) || (is_string($value)
+            && preg_match('/\A(?:0|[1-9][0-9]{0,15})\z/', $value) === 1), 409, 'Invalid accepted meter source.');
         $number = filter_var($value, FILTER_VALIDATE_INT);
         abort_unless($number !== false && $number >= 0 && $number <= self::MAX, 409, 'Invalid accepted meter source.');
 
