@@ -149,6 +149,21 @@ class MobileApkAuditTests(unittest.TestCase):
         with self.assertRaisesRegex(audit.AuditError, "device_sharedpref"):
             self.audit(extraction_rules=cloud + "  E: device-transfer" + broken_transfer)
 
+    def test_privacy_attributes_must_belong_to_application(self):
+        # Full aapt tree shape, including a namespace and manifest parent.
+        full = "N: android=http://schemas.android.com/apk/res/android\n  E: manifest (line=1)\n"
+        full += "\n".join("    " + line for line in MANIFEST.splitlines())
+        self.assertTrue(self.audit(manifest=full)["backup_disabled"])
+        for name in ("allowBackup", "usesCleartextTraffic", "fullBackupContent", "dataExtractionRules"):
+            rows = MANIFEST.splitlines()
+            attr = next(line for line in rows if "android:" + name + "(" in line)
+            # An attribute moved onto a nested child is not application policy.
+            nested = "\n".join(line for line in rows if line != attr) + "\n  E: activity\n  " + attr
+            with self.subTest(name=name), self.assertRaises(audit.AuditError):
+                self.audit(manifest=nested)
+        with self.assertRaises(audit.AuditError):
+            self.audit(manifest=MANIFEST + "\nE: application\n")
+
     def test_backup_and_cleartext_require_unique_exact_boolean_evidence(self):
         for name, attribute_id in (("allowBackup", "0x01010280"),
                                    ("usesCleartextTraffic", "0x010104ec")):
@@ -171,7 +186,7 @@ class MobileApkAuditTests(unittest.TestCase):
             self.audit(manifest=unsafe)
 
     def test_debug_policy_permits_only_exact_loopback_origins(self):
-        manifest = MANIFEST + DEBUG_CONFIG_REF
+        manifest = MANIFEST.replace('  E: meta-data', DEBUG_CONFIG_REF + '  E: meta-data')
         result = self.audit(
             manifest=manifest,
             network_resources=DEBUG_RESOURCES,
@@ -196,7 +211,7 @@ class MobileApkAuditTests(unittest.TestCase):
                     )
 
     def test_debug_policy_requires_exact_compiled_resource_reference(self):
-        manifest = MANIFEST + DEBUG_CONFIG_REF
+        manifest = MANIFEST.replace('  E: meta-data', DEBUG_CONFIG_REF + '  E: meta-data')
         with self.assertRaisesRegex(audit.AuditError, "resource"):
             self.audit(
                 manifest=manifest,
@@ -207,7 +222,7 @@ class MobileApkAuditTests(unittest.TestCase):
             )
 
     def test_distribution_cannot_load_debug_network_security_config(self):
-        manifest = MANIFEST + DEBUG_CONFIG_REF
+        manifest = MANIFEST.replace('  E: meta-data', DEBUG_CONFIG_REF + '  E: meta-data')
         prod = BADGING.replace(EXPECTED, "com.creabiz.approved.production")
         with self.assertRaisesRegex(audit.AuditError, "network security override"):
             self.audit(
@@ -280,9 +295,9 @@ class MobileApkAuditTests(unittest.TestCase):
         for unsafe_attribute in ("debuggable", "testOnly"):
             with self.subTest(attribute=unsafe_attribute):
                 manifest = (
-                    MANIFEST +
+                    MANIFEST.replace("  E: meta-data",
                     "  A: android:" + unsafe_attribute +
-                    "(0x0101000f)=(type 0x12)0xffffffff\\n"
+                    "(0x0101000f)=(type 0x12)0xffffffff\n  E: meta-data")
                 )
                 with self.assertRaisesRegex(audit.AuditError, unsafe_attribute):
                     self.audit(
@@ -343,8 +358,8 @@ class MobileApkAuditTests(unittest.TestCase):
                 with self.subTest(attribute=attribute, value=value), self.assertRaises(audit.AuditError):
                     self.audit(manifest=MANIFEST + "  A: android:" + attribute +
                                "(0x0101000f)=" + value + "\n", **args)
-        self.assertTrue(self.audit(manifest=MANIFEST +
-                                  "  A: android:debuggable(0x0101000f)=(type 0x12)0x0\n",
+        self.assertTrue(self.audit(manifest=MANIFEST.replace("  E: meta-data",
+                                  "  A: android:debuggable(0x0101000f)=(type 0x12)0x0\n  E: meta-data"),
                                   **args)["compiled_backup_exclusions_verified"])
 
     def test_missing_target_sdk_is_rejected(self):
