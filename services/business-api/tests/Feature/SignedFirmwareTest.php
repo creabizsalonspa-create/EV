@@ -1167,6 +1167,65 @@ class SignedFirmwareTest extends TestCase
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 
+    public static function matrixBearerChanges(): array
+    {
+        $cases = [];
+        foreach (['1.6', '2.0.1'] as $protocol) {
+            foreach (['revoked', 'individual_expiry', 'global_expiry'] as $change) {
+                $cases[] = [$protocol, $change];
+            }
+        }
+
+        return $cases;
+    }
+
+    #[DataProvider('matrixBearerChanges')]
+    public function test_firmware_matrix_rechecks_captured_bearer_after_source_read(string $protocol, string $change): void
+    {
+        $f = $this->fixture($protocol, ['protocols' => [$protocol], 'from_versions' => ['sim-fw-v1']]);
+        config(['sanctum.expiration' => 60]);
+        $token = $f['owner']->createToken('firmware-matrix', ['*'], now()->addHours(2))->accessToken;
+        $snapshot = $f['owner']->fresh()->withAccessToken($token);
+        $request = Request::create(str_replace('/firmware-operations', '/firmware-compatibility', $f['path']), 'GET');
+        $request->setUserResolver(fn () => $snapshot);
+        $reads = 0;
+        Http::swap(new Factory);
+        Http::preventStrayRequests();
+        Http::fake(function ($request) use ($token, $protocol, $change, &$reads) {
+            $this->assertSame('https://source.test/graph', $request->url());
+            if (++$reads === 2) {
+                match ($change) {
+                    'revoked' => $token->delete(),
+                    'individual_expiry' => $token->forceFill(['expires_at' => now()->subSecond()])->save(),
+                    'global_expiry' => $token->forceFill(['created_at' => now()->subMinutes(61)])->save(),
+                };
+            }
+
+            return Http::response(['data' => ['ChargingStations' => [[
+                'id' => 9, 'isOnline' => true, 'protocol' => $protocol,
+                'chargePointVendor' => 'Synthetic', 'chargePointModel' => 'Fixture',
+                'firmwareVersion' => 'sim-fw-v1', 'latestOcppMessageTimestamp' => now()->toISOString(),
+            ]]]]);
+        });
+        try {
+            app(ChargerFirmwareController::class)->compatibility(
+                $request, $f['company'], $f['charger'],
+                app(\App\Http\Controllers\ChargerResetController::class),
+                app(\App\Services\Charging\RemoteSessionAuthorization::class),
+                app(\App\Services\Charging\FirmwareCompatibility::class),
+            );
+            $this->fail('Expired or revoked bearer received the firmware matrix.');
+        } catch (HttpException $error) {
+            $this->assertSame(403, $error->getStatusCode());
+        }
+        Http::assertSentCount(2);
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), '/dev/token')
+            || str_contains($request->url(), '/ocpp/'));
+        $this->assertDatabaseCount('charger_firmware_operations', 0);
+        $this->assertDatabaseCount('charger_reset_operations', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
     public function test_firmware_matrix_rejects_source_firmware_version_drift_between_authenticated_reads(): void
     {
         $f = $this->fixture('2.0.1', [
