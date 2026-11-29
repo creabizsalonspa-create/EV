@@ -323,23 +323,31 @@ class _AuditState extends State<InvoiceReconciliationView> with WidgetsBindingOb
     }
   }
 
+  // Recheck the exact finance actor at both sides of a private document
+  // download. A same-session role or identity change must not display bytes.
+  Future<bool> verifyDocumentActor(EvApi api, bool Function() current) async {
+    final me = await api.request('me');
+    if (!current()) return false;
+    if (me is! Map || me['id'] is! int || me['id'] != actor || me['role'] != role) {
+      setState(() { revoked = true; clear(); from.clear(); to.clear(); });
+      return false;
+    }
+    return true;
+  }
+
   Future<void> exportPage(InvoiceAuditPage source) async {
     final query = applied;
     if (!visible || busy || !identical(data, source) || query == null) return;
     final api = widget.api;
     final epoch = ++generation;
-    bool current() => mounted && visible && identical(api, widget.api) && generation == epoch;
+    bool current() => mounted && visible && identical(api, widget.api) &&
+        generation == epoch && identical(data, source);
     setState(() { busy = true; failed = false; csvPreview = null; });
     try {
-      final me = await api.request('me');
-      if (!current()) return;
-      if (me is! Map || me['id'] != actor || me['role'] != role) {
-        setState(() { revoked = true; clear(); });
-        return;
-      }
+      if (!await verifyDocumentActor(api, current)) return;
       final document = await api.downloadInvoiceAuditPage({...query,
         if (source.snapshotId != null) 'expected_snapshot_id': source.snapshotId!});
-      if (!current()) return;
+      if (!current() || !await verifyDocumentActor(api, current)) return;
       final verified = InvoiceAuditCsv.verify(document, source);
       if (current()) setState(() => csvPreview = verified);
     } catch (error) {
@@ -363,15 +371,10 @@ class _AuditState extends State<InvoiceReconciliationView> with WidgetsBindingOb
         generation == epoch && identical(data, source);
     setState(() { busy = true; failed = false; csvPreview = null; });
     try {
-      final me = await api.request('me');
-      if (!current()) return;
-      if (me is! Map || me['id'] != actor || me['role'] != role) {
-        setState(() { revoked = true; clear(); from.clear(); to.clear(); });
-        return;
-      }
+      if (!await verifyDocumentActor(api, current)) return;
       final document = await api.downloadInvoiceAuditPdf({...query,
         'locale': locale, 'expected_snapshot_id': snapshot});
-      if (!current()) return;
+      if (!current() || !await verifyDocumentActor(api, current)) return;
       final bytes = document.bytes;
       if (document.mime != 'application/pdf' || bytes.length < 12 || bytes.length > 5 * 1024 * 1024 ||
           String.fromCharCodes(bytes.take(5)) != '%PDF-' ||

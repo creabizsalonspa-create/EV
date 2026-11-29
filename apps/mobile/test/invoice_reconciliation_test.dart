@@ -36,10 +36,12 @@ class AuditApi extends ScopedVendorApi {
   bool forgedCsv = false;
   void Function(Map<String, dynamic>)? changeScope;
   Map<String, String>? exportQuery;
+  Completer<PrivateDocument>? heldCsv;
   @override
   Future<PrivateDocument> downloadInvoiceAuditPage(Map<String, String> query) async {
     exports++;
     exportQuery = Map.of(query);
+    if (heldCsv != null) return heldCsv!.future;
     return csvFor(net: forgedCsv ? 901 : 900);
   }
   Completer<PrivateDocument>? heldPdf;
@@ -187,6 +189,41 @@ void main() {
       utf8.encode('%PDF-1.4\n%%EOF')), 'application/pdf'));
     await t.pumpAndSettle();
     expect(find.text('Internal ledger PDF'), findsNothing);
+    expect(pdf, findsNothing);
+  });
+  testWidgets('same-session role loss during CSV download revokes private audit', (t) async {
+    final api = AuditApi()..heldCsv = Completer<PrivateDocument>();
+    addTearDown(api.close);
+    await t.pumpWidget(screen(api));
+    await t.pumpAndSettle();
+    final csv = find.text('View verified current-page CSV');
+    await t.ensureVisible(csv);
+    await t.tap(csv);
+    await t.pump();
+    expect(api.exports, 1);
+    api.manager = false;
+    api.heldCsv!.complete(csvFor());
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('invoice-audit-csv-preview')), findsNothing);
+    expect(find.text('Internally reconciled'), findsNothing);
+    expect(find.text('Refresh audit'), findsNothing);
+  });
+  testWidgets('same-session owner replacement during PDF download cannot open preview', (t) async {
+    final api = AuditApi()..heldPdf = Completer<PrivateDocument>();
+    addTearDown(api.close);
+    await t.pumpWidget(screen(api));
+    await t.pumpAndSettle();
+    final pdf = find.byKey(const Key('invoice-audit-pdf'));
+    await t.ensureVisible(pdf);
+    await t.tap(pdf);
+    await t.pump();
+    expect(api.pdfQuery, isNotNull);
+    api.vendor = 4;
+    api.heldPdf!.complete(PrivateDocument(Uint8List.fromList(
+      utf8.encode('%PDF-1.4\n%%EOF')), 'application/pdf'));
+    await t.pumpAndSettle();
+    expect(find.text('Internal ledger PDF'), findsNothing);
+    expect(find.text('Internally reconciled'), findsNothing);
     expect(pdf, findsNothing);
   });
   testWidgets('foreign audit scope clears rows and blocks CSV even with valid amounts', (t) async {
