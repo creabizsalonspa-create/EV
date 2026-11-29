@@ -49,7 +49,7 @@ class _RiderAccessState extends State<RiderAccessView> with WidgetsBindingObserv
   late bool Function() sessionFence;
   bool privatePaused=false, foreground=true, expiryNotified=false;
   StreamSubscription<int>? sessionEvents;
-  bool get sessionAlive => sessionFence();
+  bool get sessionAlive => !expiryNotified && sessionFence();
   bool currentView(int view, {bool allowPaused=false}) =>
       mounted && foreground && sessionAlive && generation==view &&
       (allowPaused || !privatePaused);
@@ -224,7 +224,7 @@ class _RiderAccessState extends State<RiderAccessView> with WidgetsBindingObserv
       _RiderField('note',t('Review notes (at least 10 characters)','ملاحظات المراجعة (١٠ أحرف على الأقل)'),min:10,max:2000),
     ]);if(!mounted||body==null||privatePaused||!sessionAlive||!identityFence()||beforeDialog!=generation)return;if(body['expires_at']=='')body.remove('expires_at');await mutate('$path/${row['id']}/review','POST',body);
   }
-  Future<void> requestStation()async{final beforeDialog=generation;final identityFence=sessionFence;final station=await Navigator.of(context).push<int>(MaterialPageRoute(builder:(_)=>RiderAccessView(api:widget.api,onExpired:widget.onExpired,records:RiderRecords.stations)));if(!mounted||station==null||privatePaused||!sessionAlive||!identityFence()||beforeDialog!=generation)return;await mutate(path,'POST',{'station_id':station});}
+  Future<void> requestStation()async{final beforeDialog=generation;final identityFence=sessionFence;final station=await Navigator.of(context).push<int>(MaterialPageRoute(builder:(_)=>!currentView(beforeDialog)?const SizedBox.shrink():RiderAccessView(api:widget.api,onExpired:widget.onExpired,records:RiderRecords.stations)));if(!mounted||station==null||privatePaused||!sessionAlive||!identityFence()||beforeDialog!=generation)return;await mutate(path,'POST',{'station_id':station});}
   @override
   Widget build(BuildContext context){
     final view=generation;
