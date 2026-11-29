@@ -65,4 +65,46 @@ class AdminRegionalRolloutTest extends TestCase
         ])->assertUnprocessable()->assertJsonValidationErrors(['domain', 'decision', 'evidence_reference']);
         $this->assertDatabaseCount('regional_rollout_reviews', 0);
     }
+
+    public function test_private_history_is_bounded_and_keeps_previous_configuration_evidence(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $url = '/api/admin/regions/AE/rollout/history?configuration_revision=1&domain=legal';
+        $this->getJson($url)->assertUnauthorized();
+        $this->actingAs(User::factory()->create(['role' => 'vendor']))->getJson($url)->assertForbidden();
+
+        $ids = [];
+        foreach (range(1, 27) as $number) {
+            $ids[] = DB::table('regional_rollout_reviews')->insertGetId([
+                'country' => 'AE', 'configuration_revision' => 1, 'domain' => 'legal',
+                'decision' => 'reviewed', 'evidence_reference' => 'LEGAL-'.$number,
+                'reviewer_id' => $admin->id, 'recorded_at' => now(),
+            ]);
+        }
+        $foreign = DB::table('regional_rollout_reviews')->insertGetId([
+            'country' => 'AE', 'configuration_revision' => 1, 'domain' => 'payments',
+            'decision' => 'blocked', 'evidence_reference' => 'PRIVATE-PAYMENT-REF',
+            'reviewer_id' => $admin->id, 'recorded_at' => now(),
+        ]);
+        DB::table('regions')->where('country', 'AE')->update(['configuration_revision' => 2]);
+
+        $response = $this->actingAs($admin)->getJson($url)->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private')
+            ->assertJsonPath('configuration_revision', 1)
+            ->assertJsonPath('current_configuration_revision', 2)
+            ->assertJsonPath('entries.0.review_id', $ids[26])
+            ->assertJsonPath('next_before_id', $ids[2])
+            ->assertJsonCount(25, 'entries')
+            ->assertJsonPath('rollout_authorized', false);
+        $this->assertStringNotContainsString('PRIVATE-PAYMENT-REF', $response->getContent());
+        $this->getJson($url.'&before_id='.$ids[2])->assertOk()
+            ->assertJsonCount(2, 'entries')->assertJsonPath('entries.0.review_id', $ids[1])
+            ->assertJsonPath('next_before_id', null);
+        $this->getJson($url.'&before_id='.$foreign)->assertConflict();
+        $this->getJson($url.'&before_id=0')->assertUnprocessable();
+        $this->getJson('/api/admin/regions/AE/rollout/history?configuration_revision=3&domain=legal')->assertConflict();
+        $this->assertSame(2, DB::table('audit_events')->where('action', 'region.rollout_review_history_viewed')->count());
+        $this->assertDatabaseCount('regional_rollout_reviews', 28);
+        $this->assertDatabaseHas('regions', ['country' => 'AE', 'commerce_enabled' => false]);
+    }
 }
