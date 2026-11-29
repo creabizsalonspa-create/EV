@@ -174,6 +174,44 @@ class ScheduledTariffTest extends TestCase
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 
+    public function test_denomination_change_blocks_new_consent_until_explicit_admin_correction(): void
+    {
+        $f = $this->fixture();
+        $id = $this->actingAs($f['admin'])->postJson($f['path'], $f['body'])->assertCreated()->json('id');
+        $this->getJson($f['path'])->assertOk()->assertJsonPath('active_tariff_context_matches', true)
+            ->assertJsonPath('pending_tariff_context_matches', true)->assertJsonPath('pricing_context.minor_units', 2);
+
+        DB::table('regions')->where('country', 'AE')->update(['minor_units' => 3]);
+        $this->getJson($f['path'])->assertOk()->assertJsonPath('active_tariff_context_matches', false)
+            ->assertJsonPath('pending_tariff_context_matches', false)->assertJsonPath('pricing_context.minor_units', 3);
+        // The old receipt remains readable without converting historical amounts.
+        $this->postJson($f['path'], $f['body'])->assertCreated()->assertJsonPath('id', $id)
+            ->assertJsonPath('minor_units', 2);
+        $this->travelTo(CarbonImmutable::parse('2026-11-25T10:32:00Z'));
+        $pricing = app(\App\Services\Finance\PrechargePricing::class);
+        $active = app(FinanceService::class)->activeTariff($f['station']);
+        try {
+            $pricing->canonical($f['station'], $active);
+            $this->fail('Incompatible effective tariff was accepted for a new quote.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $error) {
+            $this->assertSame(409, $error->getStatusCode());
+        }
+
+        $path = '/api/stations/'.$f['station']->id.'/tariffs';
+        $body = ['rate_minor_per_kwh' => 2500, 'tax_bps' => 500, 'commission_bps' => 0,
+            'expected_active_tariff_id' => $id, 'expected_currency' => 'AED', 'expected_minor_units' => 3];
+        $this->actingAs($f['vendor'])->postJson($path, $body)->assertConflict();
+        $newId = $this->actingAs($f['admin'])->postJson($path, $body)->assertCreated()
+            ->assertHeader('Cache-Control', 'no-store, private')->json('id');
+        $current = app(FinanceService::class)->activeTariff($f['station']);
+        $this->assertSame($newId, $current->id);
+        $this->assertSame(3, $pricing->canonical($f['station'], $current)['minor_units']);
+        $this->assertSame(2, TariffVersion::findOrFail($id)->minor_units);
+        $this->assertDatabaseCount('finance_tariff_versions', 3);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('finance_payments', 0);
+    }
+
     public function test_activation_requires_new_customer_consent_and_preserves_the_session_snapshot(): void
     {
         $f = $this->fixture();

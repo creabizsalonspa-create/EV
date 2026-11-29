@@ -19,9 +19,13 @@ final class PrechargePricing
     public function canonical(Station $station, ?TariffVersion $tariff): array
     {
         abort_unless($station->source === 'simulator' && ! app()->environment('production'), 409, 'Only explicitly simulated pre-charge pricing is supported.');
-        $region = DB::table('regions')->where('country', $station->country)->first();
-        $precision = (int) ($tariff?->minor_units ?? $region?->minor_units ?? 2);
-        abort_unless($precision >= 0 && $precision <= 3 && ($tariff === null || $tariff->currency === $station->currency), 409, 'Pricing currency or precision requires reconciliation.');
+        $region = DB::table('regions')->where('country', $station->country)
+            ->where('currency', $station->currency)->first();
+        abort_unless($region !== null, 409, 'Pricing currency or precision requires reconciliation.');
+        $precision = (int) $region->minor_units;
+        abort_unless($precision >= 0 && $precision <= 3 && ($tariff === null
+            || ($tariff->currency === $station->currency && (int) $tariff->minor_units === $precision)),
+            409, 'Pricing currency or precision requires reconciliation.');
 
         abort_unless($tariff === null || ($tariff->station_id === $station->id && $tariff->rate_minor_per_kwh >= 0 && $tariff->rate_minor_per_kwh <= 1000000 && $tariff->tax_bps >= 0 && $tariff->tax_bps <= 10000 && $tariff->commission_bps >= 0 && $tariff->commission_bps <= 10000), 409, 'Tariff requires reconciliation.');
 

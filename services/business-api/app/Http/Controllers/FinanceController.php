@@ -42,6 +42,7 @@ class FinanceController extends Controller
                 || ($actor->role === 'vendor' && $station->vendor_id === $actor->id), 404);
             $region = DB::table('regions')->where('country', $station->country)
                 ->where('currency', $station->currency)->lockForUpdate()->first();
+            $page = $r->validate(['page' => 'sometimes|integer|between:1,100000']);
             $asOf = now();
             $active = $station->source === 'simulator'
                 ? app(FinanceService::class)->activeTariff($station, $asOf) : null;
@@ -52,7 +53,7 @@ class FinanceController extends Controller
                 && (int) $active->minor_units === (int) $region->minor_units;
 
             return response()->json(TariffVersion::where('station_id', $station->id)
-                ->orderByDesc('id')->paginate(25)->toArray() + [
+                ->orderByDesc('id')->paginate(25, ['*'], 'page', (int) ($page['page'] ?? 1))->toArray() + [
                     'tariff_as_of' => $asOf->toISOString(),
                     'active_tariff' => $active,
                     'active_tariff_context_matches' => $matchesContext,
@@ -71,12 +72,13 @@ class FinanceController extends Controller
         return DB::transaction(function () use ($r) {
             $actor = app(CurrentFinanceReader::class)->requireCurrent($r);
             abort_unless(in_array($actor->role, ['vendor', 'admin'], true), 403);
+            $page = $r->validate(['page' => 'sometimes|integer|between:1,100000']);
             $regions = DB::table('regions')->get()
                 ->keyBy(fn ($region) => $region->country.':'.$region->currency);
 
             return response()->json(Station::where('source', 'simulator')
                 ->when($actor->role !== 'admin', fn ($q) => $q->where('vendor_id', $actor->id))
-                ->orderByDesc('id')->paginate(25)->through(fn ($s) => [
+                ->orderByDesc('id')->paginate(25, ['*'], 'page', (int) ($page['page'] ?? 1))->through(fn ($s) => [
                     'id' => $s->id, 'name' => $s->name,
                     'country' => $s->country, 'currency' => $s->currency,
                     'minor_units' => isset($regions[$s->country.':'.$s->currency])
@@ -115,7 +117,7 @@ class FinanceController extends Controller
                 if ($key && ($old = TariffVersion::where('publishing_key', $key)->first())) {
                     abort_unless(hash_equals($old->publishing_fingerprint, $fingerprint), 409, 'Tariff publishing key payload mismatch.');
 
-                    return response()->json($old, 201);
+                    return response()->json($old, 201)->header('Cache-Control', 'private, no-store');
                 }
                 // Do not let an unreviewed future full-rate version undo
                 // a newly published price, tax or commission. Apply this
@@ -132,12 +134,15 @@ class FinanceController extends Controller
                 abort_if($hasExpectedActive && $active?->id !== $expectedActive, 409, 'Effective tariff changed; refresh before publishing.');
                 $values = $v;
                 if ($actor->role !== 'admin') {
+                    abort_if($active && ($active->currency !== $station->currency
+                        || (int) $active->minor_units !== (int) $region->minor_units), 409,
+                        'An administrator must reconcile the effective tariff denomination.');
                     $values['commission_bps'] = $active?->commission_bps ?? 0;
                 }
                 $t = TariffVersion::create($values + ['station_id' => $station->id, 'created_by' => $actor->id, 'currency' => $station->currency, 'minor_units' => $region->minor_units, 'effective_from' => $clock, 'publishing_key' => $key, 'publishing_fingerprint' => $key ? $fingerprint : null]);
                 DB::table('audit_events')->insert(['actor_id' => $actor->id, 'action' => 'finance.simulated_tariff_published', 'subject' => (string) $t->id, 'created_at' => now()]);
 
-                return response()->json($t, 201);
+                return response()->json($t, 201)->header('Cache-Control', 'private, no-store');
             }, 3);
         } catch (UniqueConstraintViolationException $e) {
             abort(409, 'Tariff publishing key conflict; refresh history before publishing again.');
