@@ -91,7 +91,7 @@ void main() {
   for(final arabic in [false,true]) {
     testWidgets('session screen shows the recorded cost including tax ($arabic)',(tester) async {
       final api=CostApi();addTearDown(api.close);await tester.pumpWidget(app(api,arabic:arabic));await tester.pumpAndSettle();
-      expect(find.textContaining('KWD 0.396'),findsOneWidget);expect(find.textContaining('KWD 0.019'),findsOneWidget);expect(find.textContaining('minor units'),findsNothing);expect(tester.takeException(),isNull);
+      expect(find.textContaining('KWD 0.396'),findsOneWidget);expect(find.textContaining('KWD 0.019'),findsOneWidget);expect(find.textContaining('UTC'),findsWidgets);expect(find.textContaining('2026-11-14T06:00:00.000000Z'),findsNothing);expect(find.textContaining('minor units'),findsNothing);expect(tester.takeException(),isNull);
     });
   }
   testWidgets('background drops delayed private session data until explicit foreground refresh',(tester) async {
