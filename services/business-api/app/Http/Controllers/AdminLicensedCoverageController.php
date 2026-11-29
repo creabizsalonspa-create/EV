@@ -19,7 +19,17 @@ final class AdminLicensedCoverageController extends Controller
             abort_unless((int) $actor->auth_epoch === (int) $snapshot->auth_epoch
                 && hash_equals((string) $actor->password, (string) $snapshot->password), 409, 'Account credentials changed; authenticate again.');
 
-            return [$history->report(), $actor->locale === 'ar' ? 'ar' : 'en'];
+            $report = $history->report();
+            // Record the cross-platform private read, never report contents,
+            // benchmark identities, coordinates, credentials or cache keys.
+            DB::table('audit_events')->insert([
+                'actor_id' => $actor->id,
+                'action' => 'admin.private_list.licensed_coverage_viewed',
+                'subject' => 'open_charge_map:hourly_aggregate',
+                'created_at' => now(),
+            ]);
+
+            return [$report, $actor->locale === 'ar' ? 'ar' : 'en'];
         }, 3);
 
         return response()->view('admin-licensed-coverage', ['report' => $report, 'locale' => $locale])

@@ -44,6 +44,7 @@ final class AdminLicensedCoverageTest extends TestCase
         foreach (['vendor', 'customer'] as $role) {
             $this->actingAs(User::factory()->create(['role' => $role]))->get($url)->assertForbidden();
         }
+        $this->assertSame(0, DB::table('audit_events')->where('action', 'admin.private_list.licensed_coverage_viewed')->count());
         $admin = User::factory()->create(['role' => 'admin']);
         $this->actingAs($admin)->get($url)->assertOk()
             ->assertHeader('Cache-Control', 'no-store, private')
@@ -61,6 +62,30 @@ final class AdminLicensedCoverageTest extends TestCase
         } catch (HttpException $error) {
             $this->assertSame(409, $error->getStatusCode());
         }
+        $audit = DB::table('audit_events')->where('action', 'admin.private_list.licensed_coverage_viewed')->get();
+        $this->assertCount(1, $audit);
+        $this->assertSame($admin->id, (int) $audit->first()->actor_id);
+        $this->assertSame('open_charge_map:hourly_aggregate', $audit->first()->subject);
+        Http::assertNothingSent();
+    }
+
+    public function test_admin_report_requires_current_web_authenticator_when_enforced(): void
+    {
+        config(['admin_security.enforce_in_local_tests' => true]);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $this->actingAs($admin)->getJson('/admin/licensed-coverage')->assertForbidden()
+            ->assertJsonPath('admin_second_factor_required', true);
+        $this->get('/admin/licensed-coverage')->assertRedirect('/admin/second-factor');
+        $this->assertSame(0, DB::table('audit_events')->where('action', 'admin.private_list.licensed_coverage_viewed')->count());
+        Http::assertNothingSent();
+    }
+
+    public function test_bearer_token_cannot_open_private_coverage_report(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $this->withToken($admin->createToken('synthetic-coverage-token')->plainTextToken)
+            ->getJson('/admin/licensed-coverage')->assertUnauthorized();
+        $this->assertSame(0, DB::table('audit_events')->where('action', 'admin.private_list.licensed_coverage_viewed')->count());
         Http::assertNothingSent();
     }
 
@@ -95,6 +120,11 @@ final class AdminLicensedCoverageTest extends TestCase
         $this->actingAs($admin)->get($url)->assertOk()
             ->assertSee('Monitoring is not configured or approved.')
             ->assertDontSee('2026-11-28T06:00:00');
+        $audit = DB::table('audit_events')->where('action', 'admin.private_list.licensed_coverage_viewed')->get();
+        $this->assertCount(3, $audit);
+        $this->assertSame(['open_charge_map:hourly_aggregate'], $audit->pluck('subject')->unique()->values()->all());
+        $this->assertStringNotContainsString('private-benchmark-label', $audit->toJson());
+        $this->assertStringNotContainsString('private-coverage-fixture-key', $audit->toJson());
         Http::assertSentCount(1);
     }
 }
