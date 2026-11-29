@@ -45,7 +45,7 @@ test('rendered reservation mutation authority survives neither account replaceme
  }
  function setup(){
   const list=new Row('section'),calls=[],errors=[];
-  let finish,confirmHook=()=>true,priceHook=async()=>true;
+  let finish,failRead=false,confirmHook=()=>true,priceHook=async()=>true;
   const context={reservationPage:1,reservationGeneration:0,reservationRequest:null,reservationOwner:null,
    user:{id:1,role:'customer'},client:{sessionEpoch:1},AbortController,
    document:{visibilityState:'visible',documentElement:{lang:'en'},createElement:tag=>new Row(tag)},
@@ -58,15 +58,19 @@ test('rendered reservation mutation authority survives neither account replaceme
    notice:e=>errors.push(e),simulations:async()=>{calls.push('simulations');},
    api:async(path,method)=>{
     calls.push(path);
-    if(method==='GET')return {data:[{id:7,station_id:3,status:'confirmed',can_check_in:true,
-      reservation_terms_snapshot:{price_acceptance_required:true}}],current_page:1,last_page:1,total:1};
+    if(method==='GET'){
+      if(failRead)throw Error('history unavailable');
+      return {data:[{id:7,station_id:3,status:'confirmed',can_check_in:true,
+        reservation_terms_snapshot:{price_acceptance_required:true}}],current_page:1,last_page:1,total:1};
+    }
     if(finish)return new Promise((resolve,reject)=>finish(resolve,reject));
     return {};
    }};
   vm.runInNewContext(source.slice(begin,end)+'\nthis.loadBookings=bookings;',context);
   return {context,list,calls,errors,load:()=>context.loadBookings(),
    control:label=>list.children[0].children.find(n=>n.textContent===label),
-   setPrice:fn=>{priceHook=fn;},setConfirm:fn=>{confirmHook=fn;},setWrite:fn=>{finish=fn;}};
+   setPrice:fn=>{priceHook=fn;},setConfirm:fn=>{confirmHook=fn;},setWrite:fn=>{finish=fn;},
+   failRead:()=>{failRead=true;},allowRead:()=>{failRead=false;}};
  }
  const a=setup();await a.load();
  const old=a.control('Start simulator'),oldCancel=a.control('Cancel'),oldCheck=a.control('Check in'),oldPrice=a.control('Review charging price');
@@ -87,7 +91,7 @@ test('rendered reservation mutation authority survives neither account replaceme
  assert.equal(e.control('Cancel').disabled,true);
  await e.control('Cancel').onclick();
  release(true);await starting;
- assert.deepEqual(e.calls,['reservations?page=1','reservations/7/simulate-start','simulations']);
+ assert.deepEqual(e.calls,['reservations?page=1','reservations/7/simulate-start','simulations','reservations?page=1']);
  const g=setup();await g.load();let rejectWrite;
  g.setWrite((resolve,reject)=>{rejectWrite=reject;});
  const cancelling=g.control('Cancel').onclick();g.context.client.sessionEpoch++;
@@ -107,5 +111,41 @@ test('rendered reservation mutation authority survives neither account replaceme
  await h.control('Check in').onclick();
  assert.equal(h.errors.length,0);
  assert.deepEqual(h.calls,['reservations?page=1','reservations/7/check-in','reservations?page=1']);
+ // A lost write response followed by a failed read cannot re-enable the old row.
+ const lost=setup();await lost.load();
+ const retained=lost.control('Cancel');
+ const refresh=lost.list.children.at(-1).children.find(n=>n.dataset.reservationPageAction==='refresh');
+ let rejectLost;
+ lost.setWrite((resolve,reject)=>{rejectLost=reject;});
+ const pending=retained.onclick();
+ assert.equal(refresh.disabled,true);
+ refresh.onclick();
+ assert.deepEqual(lost.calls,['reservations?page=1','reservations/7']);
+ lost.failRead();
+ rejectLost(Error('lost acknowledgement'));await pending;
+ await retained.onclick();
+ assert.equal(retained.disabled,true);
+ assert.deepEqual(lost.calls,['reservations?page=1','reservations/7','reservations?page=1']);
+ const retry=lost.list.children.find(n=>n.dataset.reservationRetry==='true');
+ assert.ok(retry);
+ lost.allowRead();await lost.load();
+ assert.equal(lost.control('Cancel').disabled,false);
+ // A write that finishes in a hidden tab leaves only explicit history recovery.
+ const hidden=setup();await hidden.load();
+ const oldStart=hidden.control('Start simulator');
+ hidden.setWrite(resolve=>{
+   hidden.context.document.visibilityState='hidden';
+   resolve({});
+ });
+ await oldStart.onclick();
+ hidden.context.document.visibilityState='visible';
+ await oldStart.onclick();
+ assert.equal(oldStart.disabled,true);
+ assert.deepEqual(hidden.calls,['reservations?page=1','reservations/7/simulate-start']);
+ const recover=hidden.list.children.at(-1).children.find(n=>n.dataset.reservationPageAction==='refresh');
+ assert.equal(recover.disabled,false);
+ await hidden.load();
+ assert.equal(hidden.control('Start simulator').disabled,false);
+
 
 });
