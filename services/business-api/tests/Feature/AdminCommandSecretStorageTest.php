@@ -59,6 +59,37 @@ class AdminCommandSecretStorageTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_opaque_root_fields_are_not_disclosed_or_classified_as_secret_free(): void
+    {
+        Http::preventStrayRequests();
+        $cases = [
+            ['payload', 'PRIVATE-OPAQUE-PAYLOAD'],
+            ['confirmation', 'PRIVATE-OPAQUE-CONFIRMATION'],
+            ['payload', ['__creabiz_command_secret' => 1, 'ciphertext' => 'PRIVATE-ROOT-ENVELOPE']],
+            ['confirmation', false],
+        ];
+        foreach ($cases as $index => [$field, $value]) {
+            $command = $this->command('opaque-root-'.$index);
+            DB::table('charger_commands')->where('id', $command->id)
+                ->update([$field => json_encode($value, JSON_THROW_ON_ERROR)]);
+            $projection = $command->fresh()->toArray();
+            $this->assertNull($projection[$field]);
+            $this->assertStringNotContainsString('PRIVATE-', json_encode($projection));
+        }
+        $this->command('known-no-confirmation');
+        $before = DB::table('charger_commands')->orderBy('id')->get()->toJson();
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $response = $this->getJson('/api/admin/command-secret-storage')->assertOk()
+            ->assertJsonPath('rows_examined', 5)
+            ->assertJsonPath('unknown_shape_rows', 4)
+            ->assertJsonPath('encrypted_rows', 1)
+            ->assertJsonPath('no_known_secret_rows', 0)
+            ->assertJsonPath('whole_table_verified', false);
+        $this->assertStringNotContainsString('PRIVATE-', $response->getContent());
+        $this->assertSame($before, DB::table('charger_commands')->orderBy('id')->get()->toJson());
+        Http::assertNothingSent();
+    }
+
     public function test_pages_are_explicit_monotonic_and_never_claim_table_wide_acceptance(): void
     {
         foreach (range(1, 5) as $i) {
