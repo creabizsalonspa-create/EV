@@ -2,10 +2,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'api.dart';
 import 'strings.dart';
+import 'reservation_times.dart';
 
 class ReservationArrivalButton extends StatefulWidget {
   final EvApi api;
   final int reservationId;
+  final int? customerId;
   final Future<void> Function() onChanged;
   final VoidCallback onExpired;
   final bool disabled;
@@ -14,6 +16,7 @@ class ReservationArrivalButton extends StatefulWidget {
     super.key,
     required this.api,
     required this.reservationId,
+    this.customerId,
     required this.onChanged,
     required this.onExpired,
     this.disabled = false,
@@ -32,6 +35,7 @@ class _ReservationArrivalButtonState extends State<ReservationArrivalButton>
   late bool Function() authorized;
   StreamSubscription<int>? sessionSubscription;
   bool confirming = false;
+  bool receiptUnconfirmed = false;
   void subscribeSession() {
     final api = widget.api;
     sessionSubscription = api.sessionEvents.listen((_) {
@@ -56,6 +60,7 @@ class _ReservationArrivalButtonState extends State<ReservationArrivalButton>
     super.didUpdateWidget(oldWidget);
     if (!identical(widget.api, oldWidget.api) ||
         widget.reservationId != oldWidget.reservationId ||
+        widget.customerId != oldWidget.customerId ||
         !authorized()) {
       generation++;
       if (!identical(oldWidget.api,widget.api)) {
@@ -65,6 +70,7 @@ class _ReservationArrivalButtonState extends State<ReservationArrivalButton>
       }
       busy = false;
       confirming = false;
+      receiptUnconfirmed = false;
       error = null;
     }
   }
@@ -110,7 +116,7 @@ class _ReservationArrivalButtonState extends State<ReservationArrivalButton>
     final onChanged = widget.onChanged;
     final onExpired = widget.onExpired;
     bool consentValid() => parentCurrent() && scoped(api, fence, reservation, confirmationEpoch);
-    if (widget.disabled || busy || confirming || !consentValid()) return;
+    if (widget.disabled || busy || confirming || receiptUnconfirmed || !consentValid()) return;
     setState(() => confirming = true);
     final yes = await showDialog<bool>(
       context: context,
@@ -156,12 +162,26 @@ class _ReservationArrivalButtonState extends State<ReservationArrivalButton>
       error = null;
     });
     try {
-      await api.request(
+      final receipt = await api.request(
         'reservations/$reservation/check-in',
         method: 'POST',
         body: {'self_reported_arrival': true},
       );
-      if (current()) await onChanged();
+      if (!current()) return;
+      final row = receipt is Map ? receipt['reservation'] : null;
+      final confirmed = receipt is Map &&
+          receipt['evidence'] == 'SELF_REPORTED' &&
+          receipt['physical_presence_verified'] == false &&
+          receipt['replayed'] is bool &&
+          row is Map && row['id'] is int && row['id'] == reservation &&
+          row['user_id'] is int && row['user_id'] > 0 &&
+          (widget.customerId == null || row['user_id'] == widget.customerId) &&
+          serverUtcTime(context, row['checked_in_at']) != '—';
+      if (!confirmed) {
+        setState(() => receiptUnconfirmed = true);
+        return;
+      }
+      await onChanged();
     } catch (e) {
       if (current()) {
         setState(() => error = e);
@@ -191,11 +211,29 @@ class _ReservationArrivalButtonState extends State<ReservationArrivalButton>
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         FilledButton.tonal(
-          onPressed: busy || confirming || widget.disabled ? null : () {
+          onPressed: busy || confirming || receiptUnconfirmed || widget.disabled ? null : () {
             if ((parentScope?.call() ?? true) && scoped(api, fence, reservation, epoch)) checkIn();
           },
           child: Text(arrivalText(context, 'title')),
         ),
+        if (receiptUnconfirmed) ...[
+          Semantics(liveRegion: true, child: Text(arrivalText(context, 'unconfirmed'))),
+          TextButton(
+            onPressed: busy || widget.disabled ? null : () async {
+              if (!(parentScope?.call() ?? true) ||
+                  !scoped(api, fence, reservation, epoch) || busy) return;
+              setState(() => busy = true);
+              try {
+                await widget.onChanged();
+              } catch (e) {
+                if (scoped(api, fence, reservation, epoch)) setState(() => error = e);
+              } finally {
+                if (scoped(api, fence, reservation, epoch)) setState(() => busy = false);
+              }
+            },
+            child: Text(EvStrings.of(context).t('refresh')),
+          ),
+        ],
         if (busy) LinearProgressIndicator(semanticsLabel: EvStrings.of(context).t('loading')),
         if (error != null) Semantics(liveRegion: true, child: Text(EvStrings.of(context).t(errorKey(error!)))),
       ],
@@ -213,6 +251,7 @@ const arrivalEn = {
   'consent':
       'Record your arrival for this reservation? This is self-reported, does not verify physical presence, extend the slot or start charging.',
   'reported': 'Self-reported arrival recorded',
+  'unconfirmed': 'Arrival not confirmed. Refresh reservation history before retrying.',
   'unused': 'Reservation window ended without a linked charging session',
 };
 const arrivalAr = {
@@ -220,5 +259,6 @@ const arrivalAr = {
   'consent':
       'هل تريد تسجيل وصولك لهذا الحجز؟ هذا إبلاغ ذاتي لا يثبت الوجود الفعلي ولا يمدد الموعد ولا يبدأ الشحن.',
   'reported': 'سُجل الوصول بإبلاغ ذاتي',
+  'unconfirmed': 'لم يتم تأكيد تسجيل الوصول. حدّث سجل الحجز قبل المحاولة مجدداً.',
   'unused': 'انتهى موعد الحجز دون جلسة شحن مرتبطة',
 };
