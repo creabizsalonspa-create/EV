@@ -212,6 +212,41 @@ class PaymentRecoveryTest extends TestCase
         Http::assertSentCount(1);
     }
 
+    public function test_local_capture_recovery_distinguishes_reconciled_posting_from_unlinked_journal(): void
+    {
+        [$user, $invoice, $checkout] = $this->fixture();
+        [$other, $damagedInvoice, $damagedCheckout] = $this->fixture(providerReference: 'pi_damagedRecovery');
+        Http::fake(['*' => Http::failedConnection()]);
+        $gateway = app(GatewayService::class);
+        foreach ([[$user, $invoice, $checkout], [$other, $damagedInvoice, $damagedCheckout]] as [$owner, $source, $paymentCheckout]) {
+            $this->failure(fn () => $gateway->operate($paymentCheckout->id, $owner->id, 'capture', 'lost-local-capture'), 503);
+            $receipt = app(FinanceService::class)->pay($source, $owner->id, 100, 'local-post-'.$source->id);
+            DB::table('gateway_checkouts')->where('id', $paymentCheckout->id)->update(['status' => 'captured']);
+            DB::table('gateway_operations')->insert([
+                'checkout_id' => $paymentCheckout->id, 'kind' => 'capture',
+                'request_key' => hash('sha256', 'local-capture-'.$source->id),
+                'fingerprint' => hash('sha256', 'local-capture-'.$source->id),
+                'amount_minor' => 100, 'provider_reference' => $paymentCheckout->provider_reference.':capture',
+                'payment_id' => $receipt->id, 'created_at' => now(),
+            ]);
+        }
+        // Append corrupt imported evidence without bypassing immutable guards.
+        DB::table('finance_journals')->insert([
+            'invoice_id' => $damagedInvoice->id, 'kind' => 'payment',
+            'idempotency_key' => 'unlinked-local-recovery-journal',
+            'fingerprint' => hash('sha256', 'unlinked-local-recovery-journal'),
+            'currency' => 'AED', 'amount_minor' => 25, 'created_at' => now(),
+        ]);
+        $before = DB::table('finance_journals')->count();
+        $this->assertSame(2, app(PaymentRecovery::class)->scan(2));
+        $this->assertDatabaseHas('payment_recovery_intents', ['checkout_id' => $checkout->id, 'status' => 'completed']);
+        $this->assertDatabaseHas('payment_recovery_intents', ['checkout_id' => $damagedCheckout->id, 'status' => 'needs_review']);
+        $this->assertSame(1, app(PaymentRecovery::class)->scan(2));
+        $this->assertDatabaseCount('finance_payments', 2);
+        $this->assertDatabaseCount('finance_journals', $before);
+        Http::assertSentCount(2);
+    }
+
     public function test_local_capture_cannot_reuse_a_valid_posting_from_another_provider_identity(): void
     {
         [$user, $invoice, $checkout] = $this->fixture();

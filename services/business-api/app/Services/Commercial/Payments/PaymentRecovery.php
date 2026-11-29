@@ -157,6 +157,13 @@ class PaymentRecovery
             DB::transaction(function () use ($id) {
                 $hint = DB::table('payment_recovery_intents')->find($id);
                 $table = $hint->scope === 'charging' ? 'gateway_checkouts' : 'subscription_gateway_checkouts';
+                $source = DB::table($table)->find($hint->checkout_id);
+                // Match the posting transaction's serialization root before
+                // locking the checkout. Otherwise the receipt and journal
+                // audit can observe different committed invoice populations.
+                if ($source && $hint->scope === 'charging') {
+                    Invoice::whereKey($source->invoice_id)->lockForUpdate()->first();
+                }
                 $checkout = DB::table($table)->where('id', $hint->checkout_id)->lockForUpdate()->first();
                 $intent = DB::table('payment_recovery_intents')->where('id', $id)->lockForUpdate()->first();
                 if (! in_array($intent->status, ['executing', 'uncertain', 'needs_review'], true) || ($intent->lease_until && $intent->lease_until > now()->toDateTimeString())) {
