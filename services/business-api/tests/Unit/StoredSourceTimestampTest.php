@@ -31,6 +31,13 @@ final class StoredSourceTimestampTest extends TestCase
         ];
     }
 
+    public function test_reusable_parser_never_rolls_over_a_stored_receipt_date(): void
+    {
+        $this->assertNull(StoredSourceTimestamp::parse('2026-02-30 10:00:00'));
+        $this->assertNull(StoredSourceTimestamp::parse('tomorrow'));
+        $this->assertSame('2026-03-02 10:00:00.123456', StoredSourceTimestamp::parse('2026-03-02 10:00:00.123456')?->format('Y-m-d H:i:s.u'));
+    }
+
     #[DataProvider('cases')]
     public function test_exact_source_timestamp_is_independent_of_host_timezone(mixed $stored, string $expected, bool $valid): void
     {

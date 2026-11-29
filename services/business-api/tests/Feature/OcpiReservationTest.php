@@ -608,6 +608,40 @@ class OcpiReservationTest extends TestCase
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 
+    public function test_malformed_stored_reservation_receipt_clocks_preserve_capacity(): void
+    {
+        if (DB::getDriverName() !== 'sqlite') {
+            $this->markTestSkipped('PostgreSQL timestamp columns reject malformed calendar values.');
+        }
+        $this->travelTo(CarbonImmutable::parse('2026-03-02T10:00:00Z'));
+        $f = $this->setupReservation();
+        [$order] = $this->reserve($f);
+        $url = '/api/roaming/sandbox-orders/'.$order->id;
+        $this->partnerCallback($order, 'RESERVE_NOW', 'CANCELED_RESERVATION');
+        $this->deleteJson($url.'/authority')->assertOk();
+        $this->freshAvailable($f);
+        $orders = DB::table('ocpi_roaming_orders')->where('id', $order->id);
+        $commands = DB::table('ocpi_roaming_commands')->where('order_id', $order->id)->where('action', 'TOKEN_REVOKE');
+        $location = DB::table('ocpi_records')->where('id', $f[4]->id);
+        $service = app(ReservationRoaming::class);
+        foreach ([[$orders, 'reservation_cancelled_at'], [$orders, 'token_revoked_at'],
+            [$commands, 'attempted_at'], [$commands, 'updated_at'], [$location, 'received_at']] as [$query, $field]) {
+            $original = $query->first()->{$field};
+            // February 30 normalizes to March 2 in permissive date parsers.
+            $malformed = '2026-02-30'.substr($original, 10);
+            $query->update([$field => $malformed]);
+            $reviewed = $service->review($orders->first());
+            $this->assertNotNull($reviewed->active_target_key);
+            $this->assertNull($reviewed->reservation_closed_at);
+            $this->assertSame($malformed, $query->first()->{$field});
+            $query->update([$field => $original]);
+        }
+        $this->postJson($url.'/reconcile')->assertOk()->assertJsonPath('reservation_closed', true);
+        $this->assertCount(2, $this->writes);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('charging_sessions', 0);
+    }
+
     public function test_contradictory_cancellation_cannot_close_before_expiry_without_independent_source_notice(): void
     {
         $f = $this->setupReservation();
