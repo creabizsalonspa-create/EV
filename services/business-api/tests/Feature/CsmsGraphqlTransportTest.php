@@ -15,6 +15,7 @@ use App\Services\Charging\RemoteSessionAuthorization;
 use App\Services\Charging\RiderSourceProvisioner;
 use App\Services\Charging\SourceConsumer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\Http;
 use ReflectionMethod;
 use RuntimeException;
@@ -158,6 +159,9 @@ class CsmsGraphqlTransportTest extends TestCase
         $trusted = 'https://source.test/graphql';
         $untrusted = 'http://metadata.evil.test/graphql';
         foreach ([null, 1, 2] as $changeAt) {
+            // Laravel appends fake callbacks; use a fresh factory per scenario.
+            Http::swap(new Factory);
+            Http::preventStrayRequests();
             config(['csms.graphql_url' => $trusted]);
             $reads = 0;
             Http::fake(function ($request) use (&$reads, $trusted, $untrusted, $changeAt) {
