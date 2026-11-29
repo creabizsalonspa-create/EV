@@ -271,6 +271,21 @@ class _VehicleModelAssociationState extends State<VehicleModelAssociationView> w
   }
 }
 
+/// The controller returns the canonical persisted catalog record for POST/PUT.
+/// A successful HTTP status alone is not evidence of the requested revision.
+bool matchesCatalogWrite(dynamic receipt, Map<String,dynamic> submitted, {int? id}) {
+  if(receipt is! Map || receipt['id'] is! int || receipt['id']<=0 ||
+      (id!=null&&receipt['id']!=id) ||
+      receipt['provenance']!='ADMIN_CURATED_UNVERIFIED' ||
+      receipt['revision'] is! int ||
+      receipt['revision']!=(id==null?1:(submitted['revision'] as int)+1))return false;
+  for(final key in ['make','model','variant','model_year','connector_type','source_url','published']){
+    if(!receipt.containsKey(key)||receipt[key]!=submitted[key])return false;
+  }
+  return receipt['published'] is bool &&
+      (receipt['model_year']==null||receipt['model_year'] is int);
+}
+
 /// Admin curation, not a statement of manufacturer-verified EV specifications.
 class AdminVehicleModelCatalogView extends StatefulWidget {
   final EvApi api;
@@ -378,13 +393,15 @@ class _AdminVehicleModelCatalogState extends State<AdminVehicleModelCatalogView>
     final ticket=++generation;
     setState(() {saving=true;error=success=null;});
     try {
-      await widget.api.request('vehicle-models/'+entry['id'].toString(),
-        method:'PUT',body:{
+      final body=<String,dynamic>{
         for(final key in ['make','model','variant','model_year','connector_type','source_url'])
           key:entry[key],
         'revision':entry['revision'],'published':entry['published']!=true,
-      });
+      };
+      final receipt=await widget.api.request('vehicle-models/'+entry['id'].toString(),
+        method:'PUT',body:body);
       if(!current(ticket))return;
+      if(!matchesCatalogWrite(receipt,body,id:entry['id'] as int))throw const FormatException('Unconfirmed catalog publication');
       setState(()=>saving=false);
       await load(page);
     }catch(e) {
@@ -414,10 +431,11 @@ class _AdminVehicleModelCatalogState extends State<AdminVehicleModelCatalogView>
     final ticket=++generation;
     setState(() {saving=true;error=success=null;});
     try {
-      await widget.api.request(editing==null?'vehicle-models':
-         'vehicle-models/'+editing!['id'].toString(),
-         method:editing==null?'POST':'PUT',body:body);
+      final id=editing?['id'] as int?;
+      final receipt=await widget.api.request(id==null?'vehicle-models':'vehicle-models/$id',
+         method:id==null?'POST':'PUT',body:body);
       if(!current(ticket))return;
+      if(!matchesCatalogWrite(receipt,body,id:id))throw const FormatException('Unconfirmed catalog write');
       edit(null);
       setState(()=>saving=false);
       // load() increments the request generation; accept only that exact
