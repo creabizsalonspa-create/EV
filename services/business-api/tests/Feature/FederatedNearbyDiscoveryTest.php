@@ -98,6 +98,8 @@ final class FederatedNearbyDiscoveryTest extends TestCase
             ->assertJsonPath('published.total', 2)->assertJsonCount(2, 'published.data');
         $this->getJson('/api/discovery/search?scope=partner')->assertOk()
             ->assertJsonPath('total', 1)->assertJsonPath('data.0.record_id', $record->id);
+        $this->getJson('/api/roaming/locations?latitude=25.2&longitude=55.3&radius_km=10')->assertOk()
+            ->assertJsonPath('total', 1)->assertJsonPath('data.0.id', $record->id);
         Http::assertSentCount(1);
         $this->assertDatabaseCount('ocpi_records', 7);
     }
