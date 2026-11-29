@@ -60,10 +60,9 @@ final class AvailabilitySource
         $url = $authority[0].'/ocpp/'.$binding->protocol.'/configuration/changeAvailability?'.$query;
         $token = $credential();
         $response = Http::connectTimeout(3)->timeout(8)->withoutRedirecting()->withToken($token)->post($url, $payload);
-        $reply = $response->json();
+        $reply = $response->successful() ? CommandTransportReceipt::decode($response->body()) : null;
 
-        return $response->successful() && is_array($reply) && array_is_list($reply) && count($reply) === 1
-            && is_array($reply[0]) && ($reply[0]['success'] ?? null) === true;
+        return ($reply[0]['success'] ?? null) === true;
     }
 
     public function confirmation(object $operation, array $authority): ?array

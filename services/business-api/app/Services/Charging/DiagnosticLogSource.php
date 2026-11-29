@@ -59,8 +59,8 @@ class DiagnosticLogSource
         $path = $binding->protocol === '1.6' ? 'reporting/getDiagnostics' : 'reporting/getLog';
         $token = $credential();
         $r = Http::connectTimeout(3)->timeout(10)->withoutRedirecting()->withToken($token)->post($authority[0].'/ocpp/'.$binding->protocol.'/'.$path.'?'.http_build_query(['identifier' => $binding->identifier, 'tenantId' => 1, 'staleAfterSeconds' => 10]), $payload);
-        $body = $r->json();
+        $body = $r->successful() ? CommandTransportReceipt::decode($r->body()) : null;
 
-        return $r->successful() && is_array($body) && array_is_list($body) && count($body) === 1 && ($body[0]['success'] ?? null) === true;
+        return ($body[0]['success'] ?? null) === true;
     }
 }

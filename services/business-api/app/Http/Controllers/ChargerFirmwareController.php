@@ -6,6 +6,7 @@ use App\Models\Station;
 use App\Models\User;
 use App\Models\VendorOps\VendorCharger;
 use App\Models\VendorOps\VendorCompany;
+use App\Services\Charging\CommandTransportReceipt;
 use App\Services\Charging\CsmsGraphqlTransport;
 use App\Services\Charging\FaultMonitor;
 use App\Services\Charging\FirmwareArtifact;
@@ -482,13 +483,14 @@ class ChargerFirmwareController extends Controller
                     $wireAttempted = true; // From here even an exception is an uncertain command outcome.
                     $reply = Http::timeout(10)->withoutRedirecting()->withToken($token)->post($operationsBase.'/ocpp/'.$b->protocol.'/configuration/'.$action.'?'.http_build_query(['identifier' => $b->identifier, 'tenantId' => 1]), $payload);
 
-                    if (! $reply->successful() || $reply->json() !== [['success' => true]]) {
+                    $confirmation = $reply->successful() ? CommandTransportReceipt::decode($reply->body()) : null;
+                    if ($confirmation !== [['success' => true]]) {
                         $message = $reply->json('message');
                         $field = is_string($message) ? explode(' ', $message, 2)[0] : '';
                         Log::warning('firmware.transport_requires_review', ['operation_id' => $row->id, 'http_status' => $reply->status(), 'schema_field' => preg_match('/\Abody(?:\/[-A-Za-z0-9_]+)*\z/D', $field) ? $field : null, 'response_keys' => is_array($reply->json()) ? array_keys($reply->json()) : []]);
                     }
 
-                    return $reply->successful() && $reply->json() === [['success' => true]] ? 'transport_submitted' : 'outcome_unknown';
+                    return $confirmation === [['success' => true]] ? 'transport_submitted' : 'outcome_unknown';
                 });
             } catch (Throwable $error) {
                 Log::warning('firmware.dispatch_requires_review', ['operation_id' => $row->id, 'exception_class' => $error::class]);

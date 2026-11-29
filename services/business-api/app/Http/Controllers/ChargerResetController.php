@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Models\VendorOps\VendorCharger;
 use App\Models\VendorOps\VendorCompany;
 use App\Models\VendorOps\VendorSite;
+use App\Services\Charging\CommandTransportReceipt;
 use App\Services\Charging\CsmsGraphqlTransport;
 use App\Services\Charging\FaultMonitor;
 use App\Services\Charging\MaintenanceActor;
@@ -263,7 +264,9 @@ class ChargerResetController extends Controller
                     $auth = $credential();
                     $reply = Http::timeout(10)->withoutRedirecting()->withToken($auth)->post($operationsBase.'/ocpp/'.$b->protocol.'/configuration/reset?'.http_build_query(['identifier' => $b->identifier, 'tenantId' => 1]), ['type' => $row->reset_type]);
 
-                    return $reply->successful() && $reply->json() === [['success' => true]] ? 'transport_submitted' : 'outcome_unknown';
+                    $confirmation = $reply->successful() ? CommandTransportReceipt::decode($reply->body()) : null;
+
+                    return $confirmation === [['success' => true]] ? 'transport_submitted' : 'outcome_unknown';
                 });
             } catch (Throwable) { /* Keep uncertain admission quarantined; never retry. */
             }
