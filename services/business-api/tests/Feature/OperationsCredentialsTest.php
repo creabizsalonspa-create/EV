@@ -403,6 +403,45 @@ class OperationsCredentialsTest extends TestCase
         $this->assertDatabaseCount('finance_journals', 0);
     }
 
+    public static function malformedCommandReceipts(): array
+    {
+        $cases = [];
+        foreach (['1.6', '2.0.1'] as $protocol) {
+            foreach (['{"0":{"success":false}}', '[{"success":true,"success":false}]',
+                '[{"success":true,"\\u0073uccess":false}]', '[{"success":"false"}]',
+                '[{"success":false,"details":{"x":1,"x":2}}]', '[]', '[null]'] as $body) {
+                $cases[] = [$protocol, $body];
+            }
+        }
+
+        return $cases;
+    }
+
+    #[DataProvider('malformedCommandReceipts')]
+    public function test_ambiguous_transport_receipt_never_certifies_rejection_or_retries(string $protocol, string $body): void
+    {
+        config(['csms.simulator_enabled' => true, 'csms.base_url' => 'https://csms.example.test']);
+        $vendor = User::factory()->create(['role' => 'vendor']);
+        $station = Station::create(['vendor_id' => $vendor->id, 'name' => 'Typed receipt fixture',
+            'country' => 'AE', 'currency' => 'AED', 'timezone' => 'Asia/Dubai', 'latitude' => 25,
+            'longitude' => 55, 'source' => 'simulator', 'connector_type' => 'CCS2', 'power_kw' => 50]);
+        DB::table('csms_bindings')->insert(['station_id' => $station->id, 'identifier' => 'ev-test-typed-receipt',
+            'protocol' => $protocol, 'created_at' => now(), 'updated_at' => now()]);
+        $command = ChargerCommand::create(['consent_auth_epoch' => 0, 'actor_id' => $vendor->id,
+            'station_id' => $station->id, 'action' => 'start', 'payload' => [],
+            'payload_hash' => str_repeat('b', 64), 'idempotency_key' => 'typed-receipt']);
+        Http::fake(['https://identity.example.test/token' => Http::response(['token_type' => 'Bearer', 'access_token' => $this->jwt()]),
+            'https://csms.example.test/ocpp/*' => Http::response($body, 200, ['Content-Type' => 'application/json'])]);
+        $result = app(CsmsDispatcher::class)->dispatch($command->id);
+        $this->assertSame('outcome_unknown', $result->status);
+        $this->assertSame('unexpected_confirmation', $result->failure_code);
+        $this->assertNull($result->confirmation);
+        app(CsmsDispatcher::class)->dispatch($command->id);
+        Http::assertSentCount(2);
+        $this->assertDatabaseCount('csms_inbox_events', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
     #[DataProvider('protocols')]
     public function test_rejected_service_authority_cannot_dispatch_or_replay_either_protocol(string $protocol): void
     {

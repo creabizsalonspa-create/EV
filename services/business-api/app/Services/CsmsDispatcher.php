@@ -15,6 +15,7 @@ use App\Models\VendorOps\VendorCompany;
 use App\Models\VendorOps\VendorSite;
 use App\Services\Charging\ChargingActorConsent;
 use App\Services\Charging\CommandReconciler;
+use App\Services\Charging\CommandTransportReceipt;
 use App\Services\Charging\OcppTransactionId;
 use App\Services\Charging\OperatingCalendar;
 use App\Services\Charging\OperationsCredentials;
@@ -335,9 +336,9 @@ class CsmsDispatcher
             abort_unless(config('csms.base_url') === $base && config('csms.simulator_enabled') && ! app()->environment('production'), 503);
             $wireAttempted = true;
             $response = Http::withToken($token)->timeout(25)->withoutRedirecting()->post($base.'/ocpp/'.$b->protocol.'/evdriver/'.$action.'?'.http_build_query(['identifier' => $b->identifier, 'tenantId' => 1]), $payload)->throw();
-            $confirmation = $response->json();
-            $submitted = is_array($confirmation) && count($confirmation) === 1 && ($confirmation[0]['success'] ?? null) === true;
-            $rejected = is_array($confirmation) && count($confirmation) === 1 && ($confirmation[0]['success'] ?? null) === false;
+            $confirmation = $response->successful() ? CommandTransportReceipt::decode($response->body()) : null;
+            $submitted = ($confirmation[0]['success'] ?? null) === true;
+            $rejected = ($confirmation[0]['success'] ?? null) === false;
             DB::transaction(function () use ($command, $submitted, $rejected, $confirmation) {
                 $current = ChargerCommand::whereKey($command->id)->lockForUpdate()->firstOrFail();
                 if (! in_array($current->status, ['dispatching', 'source_observed'], true)) {
