@@ -15,6 +15,7 @@ class CredentialsApi extends FixtureApi {
       () => active;
   bool lost = false, expired = false, incoming = false, forgedCapability = false;
   bool forgedSandboxPolicy = false;
+  bool extended = false, forgedReviewReadiness = false;
   Map<String, dynamic>? intent;
   @override
   Future<dynamic> request(
@@ -60,13 +61,23 @@ class CredentialsApi extends FixtureApi {
         'physical_availability_verified': false,
         'partner_conformance_verified': false,
         'payment_authority': false,
+        if (extended) ...{
+          'local_role': 'EMSP',
+          'contract_review_required': true,
+          'contract_review_permits_new_work': false,
+          'local_token_sender_configured': true,
+          'local_token_sender_credential_ready': !lost && !incoming,
+          'partner_token_receiver_negotiated': !lost && !incoming,
+          'partner_command_receiver_negotiated': !lost && !incoming,
+        },
         'sandbox_command_policy_ready': false,
         'sandbox_reservation_policy_ready': forgedSandboxPolicy,
         'modules': [
           for (final module in ['locations', 'tariffs', 'sessions', 'cdrs'])
             {
               'module': module,
-              'partner_sender_negotiated': module == 'locations' && !lost,
+              'partner_sender_negotiated': (extended || module == 'locations') && !lost,
+              if (extended) 'partner_read_request_ready': !lost && (forgedReviewReadiness || ['sessions', 'cdrs'].contains(module)),
               'local_receiver_configured': module != 'tariffs',
               'local_receiver_active': module != 'tariffs' && !lost,
               'local_sender_configured': false,
@@ -118,6 +129,26 @@ void main() {
       expect(api.writes, 0);
     });
   }
+
+  testWidgets('expired review separates catalog readiness from historical reads and rejects forged readiness', (tester) async {
+    final api = CredentialsApi()..extended = true;
+    await tester.pumpWidget(MaterialApp(
+      home: OcpiCredentialsView(api: api, providerId: 7, onExpired: () {}),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Contract review permits new work: no'), findsOneWidget);
+    expect(find.textContaining('locations: Partner read yes · Read request ready no'), findsOneWidget);
+    await tester.scrollUntilVisible(find.textContaining('sessions: Partner read yes · Read request ready yes'), 200);
+    expect(find.textContaining('sessions: Partner read yes · Read request ready yes'), findsOneWidget);
+    api.forgedReviewReadiness = true;
+    await tester.scrollUntilVisible(find.text('Refresh'), -200);
+    await tester.tap(find.text('Refresh'));
+    await tester.pumpAndSettle();
+    expect(find.text('Partner credentials unavailable.'), findsOneWidget);
+    expect(find.textContaining('Contract review permits new work'), findsNothing);
+    expect(find.text('Rotate partner credentials'), findsNothing);
+    expect(api.writes, 0);
+  });
 
   testWidgets('reservation policy without command policy fails closed', (
     tester,
