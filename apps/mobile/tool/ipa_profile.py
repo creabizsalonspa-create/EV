@@ -30,7 +30,9 @@ def _entitlement_equal(actual, allowed):
 def _keychain_group_allowed(group, candidate, team):
     if not isinstance(group, str) or not isinstance(candidate, str):
         return False
-    if not group.startswith(team + '.') or '*' in group:
+    prefix = team + '.'
+    if (not group.startswith(prefix) or not group[len(prefix):]
+            or '*' in group or any(ord(c) < 33 or ord(c) == 127 or c.isspace() for c in group)):
         return False
     return group == candidate or candidate == team + '.*'
 
@@ -48,6 +50,10 @@ def verify_main_entitlements(signed, allowed, team):
         require(isinstance(key, str) and key in allowed,
                 'Signed entitlement absent from pinned profile')
         permitted = allowed[key]
+        if key == 'keychain-access-groups':
+            require(isinstance(actual, list) and isinstance(permitted, list)
+                    and bool(actual) and bool(permitted),
+                    'Expected nonempty keychain entitlement group lists')
         if isinstance(actual, list):
             require(isinstance(permitted, list) and
                     all(isinstance(value, str) for value in actual) and
