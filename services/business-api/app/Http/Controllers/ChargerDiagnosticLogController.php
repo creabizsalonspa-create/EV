@@ -25,9 +25,10 @@ class ChargerDiagnosticLogController extends Controller
         return app(DiagnosticAuthority::class)->binding($r, $company, $charger, $write, $upload);
     }
 
-    private function record(object $b, int $id): object
+    private function record(object $b, int $id, bool $lock = false): object
     {
-        $row = DB::table('charger_diagnostic_logs')->where('id', $id)->where('binding_id', $b->id)->first();
+        $query = DB::table('charger_diagnostic_logs')->where('id', $id)->where('binding_id', $b->id);
+        $row = ($lock ? $query->lockForUpdate() : $query)->first();
         abort_unless($row && hash_equals($row->source_generation, FaultMonitor::generation($b)), 404);
 
         return $row;
@@ -110,17 +111,18 @@ class ChargerDiagnosticLogController extends Controller
             return ['row' => DB::table('charger_diagnostic_logs')->find($id), 'created' => true];
         }, 3);
         $row = $op['row'];
-        if ($op['created'] && DB::table('charger_diagnostic_logs')->where('id', $row->id)->where('dispatch_state', 'requested')->update(['dispatch_state' => 'dispatching', 'attempted_at' => now()->utc()->format('Y-m-d H:i:s.u'), 'updated_at' => now()])) {
+        if ($op['created'] && DB::table('charger_diagnostic_logs')->where('id', $row->id)->where('dispatch_state', 'requested')->where('expires_at', '>', now('UTC')->format('Y-m-d H:i:s.u'))->update(['dispatch_state' => 'dispatching', 'attempted_at' => now()->utc()->format('Y-m-d H:i:s.u'), 'updated_at' => now()])) {
             $sent = false;
-            $state = 'not_dispatched';
             try {
                 $source->requireAuthority($b, $authority);
                 $stationId = $probe->station($b);
                 $source->requireAuthority($b, $authority);
                 abort_unless(empty($b->diagnostic_direct) || $stationId === $b->diagnostic_source_station_id, 409, 'Registered source station identity changed.');
-                $token = app(OperationsCredentials::class)->token($authority[0]);
+                $credential = app(OperationsCredentials::class)->tokenForDispatch($authority[0]);
                 $source->requireAuthority($b, $authority);
-                $state = DB::transaction(function () use ($r, $company, $charger, $b, $row, $source, $token, $authority, &$sent) {
+                abort_unless($probe->station($b) === $stationId, 409, 'Diagnostic source station changed before dispatch.');
+                $source->requireAuthority($b, $authority);
+                DB::transaction(function () use ($r, $company, $charger, $b, $row, $source, $credential, $authority, &$sent) {
                     VendorCompany::whereKey($company->id)->lockForUpdate()->firstOrFail();
                     User::whereKey($r->user()->id)->lockForUpdate()->firstOrFail();
                     $current = $this->scope($r, $company, $charger, true);
@@ -128,18 +130,24 @@ class ChargerDiagnosticLogController extends Controller
                     $source->requireAuthority($current, $authority);
                     app(DiagnosticAuthority::class)->dispatchable($current);
                     abort_unless(hash_equals(FaultMonitor::generation($b), FaultMonitor::generation($current)), 409);
-                    $fresh = $this->record($current, $row->id);
-                    abort_unless($fresh->cancelled_at === null && now()->lt(CarbonImmutable::parse($fresh->expires_at)), 409);
+                    $fresh = $this->record($current, $row->id, lock: true);
+                    abort_unless($fresh->dispatch_state === 'dispatching' && $fresh->cancelled_at === null && now()->lt(CarbonImmutable::parse($fresh->expires_at)), 409);
                     app(DiagnosticAuthority::class)->uploadConsent($fresh, $r->user(), $current);
                     $payload = json_decode(Crypt::decryptString($fresh->payload_ciphertext), true, flags: JSON_THROW_ON_ERROR);
-                    $sent = true;
 
-                    return $source->submit($current, $token, $payload, $authority) ? 'transport_submitted' : 'outcome_unknown';
+                    $state = $source->submit($current, function () use ($credential, &$sent): string {
+                        $token = $credential();
+                        $sent = true;
+
+                        return $token;
+                    }, $payload, $authority) ? 'transport_submitted' : 'outcome_unknown';
+                    DB::table('charger_diagnostic_logs')->where('id', $fresh->id)
+                        ->update(['dispatch_state' => $state, 'updated_at' => now()]);
                 }); // One attempt only: a network write must never be transaction-retried.
             } catch (Throwable) {
-                $state = $sent ? 'outcome_unknown' : 'not_dispatched';
+                DB::table('charger_diagnostic_logs')->where('id', $row->id)->where('dispatch_state', 'dispatching')
+                    ->update(['dispatch_state' => $sent ? 'outcome_unknown' : 'not_dispatched', 'updated_at' => now()]);
             }
-            DB::table('charger_diagnostic_logs')->where('id', $row->id)->where('dispatch_state', 'dispatching')->update(['dispatch_state' => $state, 'updated_at' => now()]);
         }
         $this->scope($r, $company, $charger, true);
 
@@ -325,6 +333,12 @@ class ChargerDiagnosticLogController extends Controller
             abort_unless(hash_equals($op->source_generation, FaultMonitor::generation($locked)), 409);
             $row = DB::table('charger_diagnostic_logs')->where('id', $op->id)->lockForUpdate()->firstOrFail();
             if ($row->cancelled_at === null && $updates) {
+                // Never attach source evidence to an intent changed after the source reads.
+                abort_unless($row->binding_id === $op->binding_id && $row->source_generation === $op->source_generation
+                    && $row->protocol === $op->protocol && $row->actor_id === $op->actor_id
+                    && $row->intent_hash === $op->intent_hash && $row->attempted_at === $op->attempted_at
+                    && $row->expires_at === $op->expires_at && $row->payload_ciphertext === $op->payload_ciphertext
+                    && $row->dispatch_state !== 'not_dispatched', 409, 'Diagnostic operation changed during observation.');
                 if (isset($updates['source_reply_digest']) && $row->source_reply_id !== null) {
                     abort_unless($row->source_request_id === $updates['source_request_id'] && $row->source_reply_id === $updates['source_reply_id'] && $row->source_reply_digest && hash_equals($row->source_reply_digest, $updates['source_reply_digest']), 409);
                     foreach (['source_request_id', 'source_reply_id', 'source_reply_digest', 'accepted_at', 'dispatch_state'] as $field) {
