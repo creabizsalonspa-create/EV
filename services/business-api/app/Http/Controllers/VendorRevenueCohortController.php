@@ -64,7 +64,20 @@ final class VendorRevenueCohortController extends Controller
             ->where('created_at', '<=', $cutoff);
         $max = self::MAX_SAFE_MINOR;
         $sqlite = DB::connection()->getDriverName() === 'sqlite';
-        $entryValid = "e.debit_minor BETWEEN 0 AND {$max} AND e.credit_minor BETWEEN 0 AND {$max} AND (e.debit_minor = 0 OR e.credit_minor = 0)";
+        $entryValid = "e.debit_minor BETWEEN 0 AND {$max} AND e.credit_minor BETWEEN 0 AND {$max} AND (e.debit_minor = 0 OR e.credit_minor = 0) AND e.created_at >= j.created_at";
+        // Balanced totals alone cannot prove that the correct tenant's
+        // receivable, payable, tax and cash accounts were posted.
+        $receivable = "('receivable:user:' || CAST(i.user_id AS TEXT))";
+        $payable = "('vendor_payable:' || CAST(i.vendor_id AS TEXT))";
+        $taxAccount = "('tax_payable:' || i.country)";
+        $entryValid .= " AND ((e.debit_minor = 0 AND e.credit_minor = 0)
+            OR (j.kind = 'invoice' AND ((e.account = {$receivable} AND e.credit_minor = 0)
+                OR (e.account IN ({$payable}, 'platform_commission', {$taxAccount}) AND e.debit_minor = 0)))
+            OR (j.kind = 'payment' AND ((e.account = 'cash:simulator' AND e.credit_minor = 0)
+                OR (e.account = {$receivable} AND e.debit_minor = 0)))
+            OR (j.kind IN ('refund', 'unpaid_credit') AND
+                ((e.account IN ({$payable}, 'platform_commission', {$taxAccount}) AND e.credit_minor = 0)
+                OR (e.account = CASE WHEN j.kind = 'refund' THEN 'cash:simulator' ELSE {$receivable} END AND e.debit_minor = 0))))";
         if ($sqlite) {
             $entryValid .= " AND typeof(e.debit_minor) = 'integer' AND typeof(e.credit_minor) = 'integer'";
         }
@@ -73,6 +86,7 @@ final class VendorRevenueCohortController extends Controller
         $sum = $sqlite ? 'TOTAL' : 'SUM';
         $entries = DB::table('finance_entries as e')
             ->join('finance_journals as j', 'j.id', '=', 'e.journal_id')
+            ->join('finance_invoices as i', 'i.id', '=', 'j.invoice_id')
             ->whereIn('j.invoice_id', clone $cohortIds)
             ->where('j.created_at', '<=', $cutoff)
             ->where('e.created_at', '<=', $cutoff)
@@ -80,10 +94,15 @@ final class VendorRevenueCohortController extends Controller
             ->select('e.journal_id')
             ->selectRaw("MIN(CASE WHEN {$entryValid} THEN 1 ELSE 0 END) AS source_valid")
             ->selectRaw("{$sum}(CASE WHEN {$entryValid} THEN e.debit_minor ELSE 0 END) AS debits")
-            ->selectRaw("{$sum}(CASE WHEN {$entryValid} THEN e.credit_minor ELSE 0 END) AS credits");
+            ->selectRaw("{$sum}(CASE WHEN {$entryValid} THEN e.credit_minor ELSE 0 END) AS credits")
+            ->selectRaw("{$sum}(CASE WHEN e.account = {$payable} THEN CASE WHEN j.kind = 'invoice' THEN e.credit_minor ELSE e.debit_minor END ELSE 0 END) AS vendor_posted")
+            ->selectRaw("{$sum}(CASE WHEN e.account = 'platform_commission' THEN CASE WHEN j.kind = 'invoice' THEN e.credit_minor ELSE e.debit_minor END ELSE 0 END) AS commission_posted")
+            ->selectRaw("{$sum}(CASE WHEN e.account = {$taxAccount} THEN CASE WHEN j.kind = 'invoice' THEN e.credit_minor ELSE e.debit_minor END ELSE 0 END) AS tax_posted");
 
         $journalValid = "j.currency = i.currency AND j.amount_minor BETWEEN 0 AND {$max} AND COALESCE(e.source_valid,1) = 1 AND COALESCE(e.debits,0) = j.amount_minor AND COALESCE(e.credits,0) = j.amount_minor";
-        $journalValid .= " AND ((j.kind = 'invoice' AND j.amount_minor = i.total_minor) OR j.kind IN ('payment', 'refund', 'unpaid_credit'))";
+        $journalValid .= " AND j.created_at >= i.created_at AND ((j.kind = 'invoice' AND j.amount_minor = i.total_minor
+            AND COALESCE(e.vendor_posted,0) = i.vendor_minor AND COALESCE(e.commission_posted,0) = i.commission_minor
+            AND COALESCE(e.tax_posted,0) = i.tax_minor) OR j.kind IN ('payment', 'refund', 'unpaid_credit'))";
         if ($sqlite) {
             $journalValid .= " AND typeof(j.amount_minor) = 'integer'";
         }
@@ -100,18 +119,24 @@ final class VendorRevenueCohortController extends Controller
             ->selectRaw("COUNT(CASE WHEN j.kind = 'unpaid_credit' THEN 1 END) AS credit_count")
             ->selectRaw("MIN(CASE WHEN {$journalValid} THEN 1 ELSE 0 END) AS source_valid");
 
-        $posting = function (string $table, string $kind) use ($cohortIds, $cutoff, $max, $sqlite) {
+        $posting = function (string $table, string $kind) use ($cohortIds, $cutoff, $max, $sqlite, $entries) {
             $query = DB::table($table.' as p')
                 ->whereIn('p.invoice_id', clone $cohortIds)
                 ->where('p.created_at', '<=', $cutoff)
                 ->join('finance_invoices as i', 'i.id', '=', 'p.invoice_id')
                 ->leftJoin('finance_journals as j', 'j.id', '=', 'p.journal_id');
+            if ($kind !== 'payment') {
+                $query->leftJoinSub(clone $entries, 'e', 'e.journal_id', '=', 'j.id');
+            }
             $condition = "p.amount_minor BETWEEN 1 AND {$max} AND p.amount_minor <= i.total_minor AND j.invoice_id = i.id AND j.kind = '{$kind}' AND j.created_at <= p.created_at AND j.currency = i.currency AND j.amount_minor = p.amount_minor";
+            $evidence = $kind === 'unpaid_credit' ? 'SIMULATED_NONCASH' : 'SIMULATED';
+            $condition .= " AND p.evidence = '{$evidence}'";
             if ($sqlite) {
                 $condition .= " AND typeof(p.amount_minor) = 'integer' AND typeof(j.amount_minor) = 'integer'";
             }
             if ($kind !== 'payment') {
                 $condition .= ' AND p.tax_minor BETWEEN 0 AND i.tax_minor AND p.commission_minor BETWEEN 0 AND i.commission_minor AND p.vendor_minor BETWEEN 0 AND i.vendor_minor AND p.tax_minor + p.commission_minor + p.vendor_minor = p.amount_minor';
+                $condition .= ' AND COALESCE(e.vendor_posted,0) = p.vendor_minor AND COALESCE(e.commission_posted,0) = p.commission_minor AND COALESCE(e.tax_posted,0) = p.tax_minor';
                 if ($sqlite) {
                     $condition .= " AND typeof(p.tax_minor) = 'integer' AND typeof(p.commission_minor) = 'integer' AND typeof(p.vendor_minor) = 'integer'";
                 }
@@ -121,10 +146,12 @@ final class VendorRevenueCohortController extends Controller
             }
             $valid = "CASE WHEN {$condition} THEN 1 ELSE 0 END";
             $query->select('p.invoice_id')
-                ->selectRaw("COUNT(*) AS receipt_count, SUM(CASE WHEN {$valid} = 1 THEN p.amount_minor ELSE 0 END) AS amount_minor, MIN({$valid}) AS source_valid")
+                ->selectRaw("COUNT(*) AS receipt_count, COUNT(DISTINCT p.journal_id) AS distinct_journals, SUM(CASE WHEN {$valid} = 1 THEN p.amount_minor ELSE 0 END) AS amount_minor, MIN({$valid}) AS source_valid")
                 ->groupBy('p.invoice_id');
             if ($kind !== 'payment') {
-                $query->selectRaw("SUM(CASE WHEN {$valid} = 1 THEN p.vendor_minor ELSE 0 END) AS vendor_minor");
+                $query->selectRaw("SUM(CASE WHEN {$valid} = 1 THEN p.vendor_minor ELSE 0 END) AS vendor_minor")
+                    ->selectRaw("SUM(CASE WHEN {$valid} = 1 THEN p.tax_minor ELSE 0 END) AS tax_minor")
+                    ->selectRaw("SUM(CASE WHEN {$valid} = 1 THEN p.commission_minor ELSE 0 END) AS commission_minor");
             }
 
             return $query;
@@ -136,10 +163,13 @@ final class VendorRevenueCohortController extends Controller
         if ($sqlite) {
             $invoiceValid .= " AND typeof(i.minor_units) = 'integer' AND typeof(i.total_minor) = 'integer' AND typeof(i.vendor_minor) = 'integer' AND typeof(i.commission_minor) = 'integer' AND typeof(i.tax_minor) = 'integer'";
         }
-        $invoiceValid .= ' AND a.issuance_count = 1 AND a.source_valid = 1';
+        $invoiceValid .= " AND i.evidence = 'SIMULATED' AND a.issuance_count = 1 AND a.source_valid = 1";
         // Every non-issuance journal needs its single canonical receipt as of
         // this cutoff. A balanced orphan posting must not silently disappear.
         $invoiceValid .= ' AND a.payment_count = COALESCE(p.receipt_count,0) AND a.refund_count = COALESCE(r.receipt_count,0) AND a.credit_count = COALESCE(c.receipt_count,0)';
+        $invoiceValid .= ' AND a.payment_count = COALESCE(p.distinct_journals,0) AND a.refund_count = COALESCE(r.distinct_journals,0) AND a.credit_count = COALESCE(c.distinct_journals,0)';
+        $invoiceValid .= ' AND (a.credit_count = 0 OR (a.credit_count = 1 AND a.payment_count = 0 AND a.refund_count = 0))';
+        $invoiceValid .= ' AND COALESCE(r.tax_minor,0) + COALESCE(c.tax_minor,0) <= i.tax_minor AND COALESCE(r.commission_minor,0) + COALESCE(c.commission_minor,0) <= i.commission_minor';
         $invoiceValid .= ' AND COALESCE(p.source_valid,1) = 1 AND COALESCE(r.source_valid,1) = 1 AND COALESCE(c.source_valid,1) = 1 AND COALESCE(p.amount_minor,0) + COALESCE(c.amount_minor,0) <= i.total_minor AND COALESCE(r.amount_minor,0) <= COALESCE(p.amount_minor,0) AND COALESCE(r.vendor_minor,0) + COALESCE(c.vendor_minor,0) <= i.vendor_minor';
 
         // All period buckets are computed from one SQL snapshot with no per-invoice
