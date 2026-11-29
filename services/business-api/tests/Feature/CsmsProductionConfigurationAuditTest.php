@@ -132,7 +132,13 @@ class CsmsProductionConfigurationAuditTest extends TestCase
                 $this->assertSame('configuration_blocked', $report['adapter_configuration']['registered_diagnostics']);
             }
             config(['csms.production_diagnostic_upload_origin' => 'https://logs.example.test',
-                'csms.upstream_registration_enabled' => true]);
+                'csms.upstream_registration_enabled' => true,
+                'csms.registered_source_authority_epoch' => 2]);
+            $this->assertSame(1, Artisan::call('csms:production-config-audit'));
+            $report = json_decode(trim(Artisan::output()), true, 32, JSON_THROW_ON_ERROR);
+            $this->assertSame('configuration_blocked', $report['adapter_configuration']['registered_diagnostics']);
+            $this->assertDatabaseCount('direct_source_authority_epochs', 1);
+            config(['csms.registered_source_authority_epoch' => 1]);
             $this->assertSame(0, Artisan::call('csms:production-config-audit'));
             $report = json_decode(trim(Artisan::output()), true, 32, JSON_THROW_ON_ERROR);
             $this->assertSame('configuration_only_live_validation_required', $report['adapter_configuration']['registered_diagnostics']);

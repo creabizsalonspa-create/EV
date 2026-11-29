@@ -111,11 +111,11 @@ final class CsmsProductionConfigurationAudit extends Command
         $registration = config('csms.upstream_registration_enabled') === true;
         $monitoring = config('csms.registered_live_monitoring_enabled') === true;
         $diagnostics = config('csms.production_diagnostics_enabled') === true;
-        $monitoringCurrent = false;
-        if ($monitoring && $source) {
+        $sourceAuthorityCurrent = false;
+        if (($monitoring || $diagnostics) && $source) {
             try {
                 app(DirectSourceAuthority::class)->requireCurrent();
-                $monitoringCurrent = true;
+                $sourceAuthorityCurrent = true;
             } catch (Throwable) {
                 // Missing or stale local authority is a blocked capability,
                 // not permission to provision an epoch from the audit.
@@ -131,8 +131,8 @@ final class CsmsProductionConfigurationAudit extends Command
         ];
         $configured = [
             'upstream_registration' => $source,
-            'registered_live_monitoring' => $source && $monitoringCurrent,
-            'registered_diagnostics' => $source && $diagnosticOrigin
+            'registered_live_monitoring' => $source && $sourceAuthorityCurrent,
+            'registered_diagnostics' => $source && $sourceAuthorityCurrent && $diagnosticOrigin
                 && config('csms.diagnostic_logs_enabled') === true
                 && config('csms.operations_auth_mode') === 'oauth2',
         ];
