@@ -466,4 +466,37 @@ class AdminStaffPermissionTest extends TestCase
             ->assertStatus(409);
         $this->assertDatabaseCount('audit_events', 0);
     }
+
+    public function test_delegation_review_distinguishes_stored_scopes_from_current_account_evidence(): void
+    {
+        [$admin, , $staff, , $membership] = $this->fixture();
+        $url = '/api/admin/permission-grants';
+        $this->actingAs($admin)->getJson($url)->assertOk()
+            ->assertJsonPath('data.0.delegation_review', 'stored_scopes_present')
+            ->assertJsonPath('data.0.permissions_integrity', true)
+            ->assertJsonPath('data.0.user.email_verified', true);
+
+        $staff->forceFill(['email_verified_at' => null])->save();
+        $this->getJson($url)->assertOk()
+            ->assertJsonPath('data.0.delegation_review', 'email_unverified')
+            ->assertJsonPath('data.0.user.email_verified', false);
+        $staff->forceFill(['account_status' => 'suspended'])->save();
+        $this->getJson($url)->assertOk()
+            ->assertJsonPath('data.0.delegation_review', 'inactive_account');
+        $staff->forceFill(['account_status' => 'active', 'email_verified_at' => now()])->save();
+
+        $membership->update(['permissions' => ['company.read', 'PRIVATE-MALFORMED-SCOPE']]);
+        $response = $this->getJson($url)->assertOk()
+            ->assertJsonPath('data.0.delegation_review', 'not_evaluable')
+            ->assertJsonPath('data.0.permissions_integrity', false)
+            ->assertJsonCount(0, 'data.0.permissions');
+        $this->assertStringNotContainsString('PRIVATE-MALFORMED-SCOPE', $response->getContent());
+
+        // Invalid legacy evidence must not obstruct placing an emergency hold.
+        $this->postJson($url.'/'.$membership->id.'/revoke', $this->payload())->assertOk();
+        $this->getJson($url)->assertOk()
+            ->assertJsonPath('data.0.delegation_review', 'held')
+            ->assertJsonPath('data.0.permissions_integrity', false);
+        $this->assertDatabaseCount('admin_permission_revocations', 1);
+    }
 }
