@@ -527,13 +527,16 @@ class _VendorSessionObservationsState
                   ),
               ],
             ),
-            if (busy) const LinearProgressIndicator(),
+            if (busy) LinearProgressIndicator(
+              semanticsLabel: t('Reading recorded page', 'جارٍ قراءة الصفحة المسجلة'),
+            ),
             if (error != null)
-              Text(
-                t(
+              Semantics(
+                liveRegion: true,
+                child: Text(t(
                   'Recorded meter history unavailable. Retry this read explicitly.',
                   'سجل العدادات غير متاح. أعد هذه القراءة صراحة.',
-                ),
+                )),
               ),
             if (p != null) ...[
               Text(
@@ -707,13 +710,16 @@ class _VendorSessionObservationsState
                   ),
               ],
             ),
-            if (busy) const LinearProgressIndicator(),
+            if (busy) LinearProgressIndicator(
+              semanticsLabel: t('Reading recorded page', 'جارٍ قراءة الصفحة المسجلة'),
+            ),
             if (error != null)
-              Text(
-                t(
+              Semantics(
+                liveRegion: true,
+                child: Text(t(
                   'Session observations unavailable. Read again explicitly; no command was sent.',
                   'ملاحظات الجلسات غير متاحة. أعد القراءة صراحة؛ لم يُرسل أمر.',
-                ),
+                )),
               ),
             if (p != null) ...[
               Text(
