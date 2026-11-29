@@ -477,7 +477,9 @@ class ScheduledTariffReview {
         raw['pricing_context']['minor_units'] != precision ||
         precision < 0 || precision > 3 ||
         !RegExp(r'^[A-Z]{3}$').hasMatch(currency)) invalid();
-    final clock = utcSecond(raw['server_time']);
+    final serverTime = raw['server_time'];
+    final clock = utcSecond(serverTime is String && serverTime.endsWith('+00:00')
+        ? serverTime.substring(0, serverTime.length - 6) + 'Z' : serverTime);
     if (clock == null) invalid();
     Map<String, dynamic>? row(String kind) {
       final key = '${kind}_tariff', matches = raw['${kind}_tariff_context_matches'];

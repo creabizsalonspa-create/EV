@@ -83,7 +83,7 @@ Widget app(PricingApi api, VoidCallback expired) => MaterialApp(
 Map<String, dynamic> scheduledFixture() => {
   'evidence': 'SIMULATED', 'physical_availability_verified': false,
   'pricing_context': {'currency': 'AED', 'minor_units': 2},
-  'server_time': '2026-11-29T02:00:00Z',
+  'server_time': '2026-11-29T02:00:00+00:00',
   'active_tariff': {'id': 1, 'station_id': 8, 'currency': 'AED', 'minor_units': 2,
     'rate_minor_per_kwh': 125, 'tax_bps': 500, 'commission_bps': 1250,
     'effective_from': '2026-11-29 01:00:00'},
@@ -120,6 +120,7 @@ void main() {
     expect(() => ScheduledTariffReview.parse({...data, 'pending_tariff': data['active_tariff'],
       'pending_tariff_context_matches': true}, 8, 'AED', 2), throwsFormatException);
     expect(ScheduledTariffReview.utcSecond('2026-02-30T01:00:00Z'), isNull);
+    expect(() => ScheduledTariffReview.parse({...data, 'server_time': '2026-11-29T03:00:00+01:00'}, 8, 'AED', 2), throwsFormatException);
   });
   testWidgets('native schedule creation and correction are bound to reviewed versions', (tester) async {
     final api = ScheduleApi();

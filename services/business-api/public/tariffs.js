@@ -100,6 +100,8 @@ window.createTariffWorkspace = ({ root, api, ui, actor }) => {
         const utc = n => typeof n === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(n) &&
             Number.isFinite(Date.parse(n)) && new Date(n).toISOString() === n.replace("Z", ".000Z");
         const effectiveAt = n => typeof n === "string" && utc(n.replace(" ", "T") + "Z");
+        const serverTime = typeof result?.server_time === "string"
+            ? result.server_time.replace(/\+00:00$/, "Z") : null;
         const tariff = n => n === null || (n && id(n.id) && n.station_id === station.id &&
             currency(n.currency) && precision(n.minor_units) && effectiveAt(n.effective_from) &&
             Number.isSafeInteger(n.rate_minor_per_kwh) && n.rate_minor_per_kwh >= 0 && n.rate_minor_per_kwh <= 1000000 &&
@@ -108,7 +110,7 @@ window.createTariffWorkspace = ({ root, api, ui, actor }) => {
             !result.pricing_context || result.pricing_context.currency !== station.currency ||
             !precision(result.pricing_context.minor_units) || result.pricing_context.minor_units !== station.minor_units ||
             !tariff(result.active_tariff) || !tariff(result.pending_tariff) ||
-            !Number.isFinite(Date.parse(result.server_time))) throw new Error("Invalid schedule evidence.");
+            !utc(serverTime)) throw new Error("Invalid schedule evidence.");
         const clock = Date.parse(result.server_time);
         for (const kind of ["active", "pending"]) {
             const row = result[kind + "_tariff"];
@@ -125,8 +127,10 @@ window.createTariffWorkspace = ({ root, api, ui, actor }) => {
         node.dataset.ar = ar;
         return node;
     }
+    let scheduleGeneration = 0;
     async function scheduleEditor(station, target, epoch, version) {
-        const current = () => epoch === generation && version === detailGeneration &&
+        const scheduleEpoch = ++scheduleGeneration;
+        const current = () => scheduleEpoch === scheduleGeneration && epoch === generation && version === detailGeneration &&
             actor()?.role === "admin" && target.isConnected && !document.hidden;
         if (!current()) return;
         target.replaceChildren(bilingual("p", "Loading schedule…", "جارٍ تحميل الجدول…"));
@@ -140,6 +144,13 @@ window.createTariffWorkspace = ({ root, api, ui, actor }) => {
                 bilingual("p", "TEST only. UTC activation, no payment or charger command.", "اختبار فقط. التفعيل بالتوقيت العالمي دون دفع أو أمر شحن."),
                 raw("p", "UTC · " + result.server_time),
             );
+            const refresh = bilingual("button", "Refresh schedule", "تحديث الجدول");
+            refresh.type = "button";
+            refresh.onclick = () => {
+                if (current() && refresh.isConnected && !refresh.disabled)
+                    return scheduleEditor(station, target, epoch, version);
+            };
+            target.append(refresh);
             for (const [row, en, ar] of [[active, "Current", "الحالي"], [pending, "Pending", "المعلق"]]) {
                 target.append(bilingual("p", en + ": " + (row ? "#" + row.id + " · " +
                     EvMoney.format(row.rate_minor_per_kwh, row.minor_units) + " " + row.currency + "/kWh · " + row.effective_from : "—"),
@@ -184,6 +195,7 @@ window.createTariffWorkspace = ({ root, api, ui, actor }) => {
                     return;
                 }
                 sent = true;
+                refresh.disabled = true;
                 for (const field of form.elements) field.disabled = true;
                 try {
                     const receipt = await api(path, "POST", {
@@ -202,13 +214,21 @@ window.createTariffWorkspace = ({ root, api, ui, actor }) => {
                         throw new Error("Unverified schedule receipt.");
                     await scheduleEditor(station, target, epoch, version);
                 } catch (_) {
-                    if (current() && form.isConnected)
+                    if (current() && form.isConnected) {
+                        refresh.disabled = false;
                         state.textContent = EvLocale.language === "ar" ? "راجع الجدول قبل إعادة الإرسال؛ قد يكون الإصدار محفوظاً." :
                             "Refresh schedule before submitting again; the version may already be saved.";
+                    }
                 }
             };
         } catch (_) {
-            if (current()) target.replaceChildren(bilingual("p", "Schedule unavailable", "الجدول غير متاح"));
+            if (current()) {
+                target.replaceChildren(bilingual("p", "Schedule unavailable", "الجدول غير متاح"));
+                const retry = bilingual("button", "Refresh schedule", "تحديث الجدول");
+                retry.type = "button";
+                retry.onclick = () => { if (current() && retry.isConnected) return scheduleEditor(station, target, epoch, version); };
+                target.append(retry);
+            }
         }
     }
     async function editor(station, target, page = 1) {
@@ -390,8 +410,9 @@ window.createTariffWorkspace = ({ root, api, ui, actor }) => {
                 open.onclick = async () => {
                     if (!open.isConnected || open.disabled) return;
                     open.disabled = true;
-                    try { await scheduleEditor(station, panel, epoch, version); }
-                    finally { if (open.isConnected) open.disabled = false; }
+                    await scheduleEditor(station, panel, epoch, version);
+                    // Subsequent reads use the panel's explicit refresh, not
+                    // a second opening callback racing a publication.
                 };
                 target.append(open, panel);
             }

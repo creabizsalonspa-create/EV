@@ -136,6 +136,7 @@ class ScheduledTariffTest extends TestCase
         $f = $this->fixture();
         $this->actingAs($f['admin']);
         $this->getJson($f['path'])->assertOk()->assertJsonPath('active_tariff.id', $f['old']->id)
+            ->assertJsonPath('server_time', '2026-11-25T10:00:00+00:00')
             ->assertJsonPath('pending_tariff', null)->assertHeader('Cache-Control', 'no-store, private');
         $first = $this->postJson($f['path'], $f['body'])->assertCreated()->json('id');
         $this->getJson($f['path'])->assertOk()->assertJsonPath('pending_tariff.id', $first)
