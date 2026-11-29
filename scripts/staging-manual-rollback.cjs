@@ -118,12 +118,15 @@ function appendReviewed(record,event,details={}) {
 
 function recoverySnapshot(rows,plan) {
   if(!Array.isArray(rows) || rows.length!==5) throw Error('Unexpected staging project inventory');
-  const seen=new Set();
+  const seen=new Set(), ids=new Set();
   for(const c of rows) {
     if(!c || c.Project!=='ev-staging' || !SERVICES.includes(c.Service) || seen.has(c.Service)) {
       throw Error('Staging project has unexpected or duplicate service');
     }
     seen.add(c.Service);
+    if(typeof c.ID!=='string' || !/^[a-f0-9]{12,64}$/.test(c.ID) || ids.has(c.ID))
+      throw Error('Missing or duplicate staging container identity');
+    ids.add(c.ID);
     if(['database','gateway'].includes(c.Service) && c.ID!==plan.protected_services[c.Service]) {
       throw Error('A protected staging service was replaced after the original release');
     }
@@ -135,7 +138,11 @@ function recoverySnapshot(rows,plan) {
       throw Error('Database unavailable for safe application rollback');
     }
     if(c.Service==='gateway' && c.State!=='running')throw Error('Gateway unavailable for staging rollback');
-    const published=(c.Publishers||[]).filter(x=>x && Number(x.PublishedPort)>0);
+    const publishers=c.Publishers==null?[]:c.Publishers;
+    if(!Array.isArray(publishers) || publishers.some(x=>!x ||
+      !Number.isInteger(Number(x.PublishedPort)) || Number(x.PublishedPort)<0))
+      throw Error('Invalid staging published-port evidence');
+    const published=publishers.filter(x=>Number(x.PublishedPort)>0);
     if(c.Service==='gateway') {
       if(published.length!==1 || published[0].URL!=='127.0.0.1' ||
          Number(published[0].PublishedPort)!==8443 ||
@@ -146,6 +153,37 @@ function recoverySnapshot(rows,plan) {
       throw Error('Private staging service is unexpectedly publicly bound');
     }
   }
+  return true;
+}
+
+// An unhealthy or stopped application can be recoverable, but a matching
+// Compose tag alone cannot prove that it belongs to this release. Inspect
+// the immutable image and exact project/role labels before any replacement.
+function verifyRecoveryOwnership(rows,plan,deps={}) {
+  recoverySnapshot(rows,plan);
+  const run=deps.run||execFileSync;
+  const roles=['application','worker','scheduler'];
+  const selected=roles.map(role=>rows.find(row=>row.Service===role));
+  const inspected=JSON.parse(String(run('docker',['container','inspect',...selected.map(row=>row.ID)],{
+    encoding:'utf8',timeout:10000,maxBuffer:1024*1024,
+  })));
+  if(!Array.isArray(inspected) || inspected.length!==roles.length ||
+    inspected.some((ctr,i)=>{
+      const row=selected[i];
+      const expected=row.Image===plan.old_ref?plan.old_id:plan.candidate_id;
+      return !ctr || typeof ctr.Id!=='string' || !/^[a-f0-9]{64}$/.test(ctr.Id) ||
+        !ctr.Id.startsWith(row.ID) || ctr.Image!==expected ||
+        ctr.Config?.Labels?.['com.docker.compose.project']!=='ev-staging' ||
+        ctr.Config?.Labels?.['com.docker.compose.service']!==row.Service;
+    })) throw Error('Current application container does not belong to reviewed release');
+  if(new Set(inspected.map(ctr=>ctr.Id)).size!==roles.length)
+    throw Error('Duplicate inspected recovery container');
+  const after=parseSnapshot(localDockerSnapshot(deps.env||process.env,run));
+  recoverySnapshot(after,plan);
+  if(selected.some(row=>{
+    const current=after.find(item=>item.Service===row.Service);
+    return current.ID!==row.ID || current.Image!==row.Image;
+  })) throw Error('Current recovery containers changed during image review');
   return true;
 }
 
@@ -198,6 +236,10 @@ function rollback(config,deps={}) {
     verifyFormerTag(p,deps);
     privateEnv.assertUnchanged(envFile,baseline);
     composeIntegrity.assertUnchanged(reviewedCompose,composeBaseline);
+    // Do not replace a newer deployment that happens to reuse a known tag.
+    verifyRecoveryOwnership(parseSnapshot(localDockerSnapshot(deps.env||process.env,run)),p,deps);
+    privateEnv.assertUnchanged(envFile,baseline);
+    composeIntegrity.assertUnchanged(reviewedCompose,composeBaseline);
     // Reserve room for both the start and terminal records before mutation.
     if(record.events.length>58 || record.baseline.size>128*1024-1024)
       throw Error('Private staging release journal has insufficient recovery capacity');
@@ -242,4 +284,4 @@ function main(args=process.argv.slice(2),deps={}) {
   }
 }
 if(require.main===module)process.exitCode=main();
-module.exports={parseArgs,loadJournal,recoverySnapshot,rollback,main};
+module.exports={parseArgs,loadJournal,recoverySnapshot,verifyRecoveryOwnership,rollback,main};
