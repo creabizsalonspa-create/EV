@@ -1339,8 +1339,11 @@ async function simulations(page = simulationPage) {
                     if (!dispatch()) return;
                     const result = await api(`charging-sessions/${s.id}/reconcile`, "POST", {});
                     if (rowCurrent()) {
-                        if (typeof result?.reconciled !== 'boolean') throw new Error("Unrecognized reconciliation receipt.");
-                        notice(EvLocale.text(result.reconciled
+                        if (!Number.isSafeInteger(result?.reconciled) || result.reconciled < 0 ||
+                            result.source !== 'authenticated_applied_inbox_only' ||
+                            result.network_requests !== 0 || result.command_acceptance_verified !== false)
+                            throw new Error("Unrecognized reconciliation receipt.");
+                        notice(EvLocale.text(result.reconciled > 0
                             ? "Source evidence reconciled" : "No new applied source evidence"));
                     }
                 });
@@ -1368,17 +1371,28 @@ async function simulations(page = simulationPage) {
             controls.push(button);
             button.onclick = () => mutate(async dispatch => {
                     if (!dispatch()) return;
+                    details.replaceChildren();
                     const summary = await api(
                         "finance/sessions/" + s.id + "/invoice",
                         "POST",
                     );
                     if (!rowCurrent()) return;
-                    if (
-                        summary.payment_provider !== "SIMULATOR_ONLY" ||
-                        summary.real_payment_processed !== false
-                    )
+                    const invoice = summary?.invoice;
+                    const validMinor = amount => Number.isSafeInteger(amount) && amount >= 0;
+                    if (summary?.payment_provider !== "SIMULATOR_ONLY" ||
+                        summary.real_payment_processed !== false ||
+                        invoice?.evidence !== 'SIMULATED' ||
+                        invoice.charging_session_id !== s.id ||
+                        (renderedRole === 'customer' && invoice.user_id !== actor) ||
+                        (renderedRole === 'vendor' && invoice.vendor_id !== actor) ||
+                        typeof invoice.number !== 'string' || !/^SIM-[0-9A-HJKMNP-TV-Z]{26}$/.test(invoice.number) ||
+                        typeof invoice.currency !== 'string' || invoice.currency.length !== 3 ||
+                        !/^[A-Z]{3}$/.test(invoice.currency) ||
+                        ![invoice.subtotal_minor, invoice.tax_minor, invoice.total_minor,
+                            summary.paid_minor, summary.refunded_minor, summary.amount_due_minor].every(validMinor) ||
+                        invoice.subtotal_minor + invoice.tax_minor !== invoice.total_minor ||
+                        typeof summary.ledger_balanced !== 'boolean')
                         throw new Error("Unsupported finance evidence.");
-                    const invoice = summary.invoice;
                     details.replaceChildren(
                         ui("p", "Invoice simulation disclaimer"),
                         node("h4", invoice.number),
