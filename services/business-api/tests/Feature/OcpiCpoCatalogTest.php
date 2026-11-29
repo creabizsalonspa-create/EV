@@ -147,6 +147,8 @@ class OcpiCpoCatalogTest extends TestCase
         $url = $operations.'/tariffs/'.$tariff;
         config(['ocpi.contract_review_authorization_required' => true, 'ocpi.cpo_push_enabled' => true]);
         $this->actingAs($admin);
+        $this->getJson($operations)->assertOk()->assertJsonPath('contract_review_required', true)
+            ->assertJsonPath('contract_review_permits_new_publication', false)->assertJsonPath('sandbox_push', true);
         $this->publication($url)->assertConflict();
         $this->assertDatabaseCount('ocpi_cpo_catalog', 0);
         $review = ['decision' => 'review', 'reference_id' => 'CPO-REVIEW-01',
@@ -154,12 +156,15 @@ class OcpiCpoCatalogTest extends TestCase
             'expected_revision' => 0, 'idempotency_key' => 'cpo-review-fixture-001',
             'reason' => 'Synthetic internal approval for catalog delivery.'];
         $this->postJson('/api/ocpi/providers/'.$provider->id.'/contract-review', $review)->assertCreated();
+        $this->getJson($operations)->assertOk()->assertJsonPath('contract_review_permits_new_publication', true);
         $stamp = $this->publication($url)->assertOk()->json('published_at');
         $this->getJson(self::SENDER.'/tariffs', $token)->assertOk()->assertJsonCount(1, 'data');
         $rows = DB::table('ocpi_partner_contract_reviews')->where('provider_id', $provider->id);
         $rows->update(['valid_until' => now('UTC')->subDay()->toDateString()]);
         Http::fake();
         $push = ['confirmed' => true, 'published_at' => $stamp, 'operation_key' => (string) Str::uuid()];
+        $this->getJson($operations)->assertOk()->assertJsonPath('contract_review_permits_new_publication', false)
+            ->assertJsonPath('sandbox_push', true)->assertJsonPath('history.data.0.withdrawn', false);
         $this->postJson($url.'/push', $push)->assertConflict();
         $this->getJson(self::SENDER.'/tariffs', $token)->assertOk()->assertJsonCount(0, 'data');
         Http::assertNothingSent();
