@@ -319,9 +319,11 @@ function renderIdentity() {
     window.EvCompanySessionObservations?.clear();
     window.EvFleetReport?.setActor(user, api);
     window.EvAdminOperationsMap?.setActor(user, api);
+    window.EvAdminProvisioningReview?.setActor(user, api);
     window.EvAdminKycQueue?.setActor(user, api);
     window.EvAdminStaffPermissions?.setActor(user, api);
     window.EvAdminAuditTrail?.setActor(user, api);
+    window.EvAdminImpersonationReviews?.setActor(user, api);
     window.EvPrivacyRequests?.setSelfActor(user, api, () => {
         clearIdentity();
         signalSessionRevocation();
