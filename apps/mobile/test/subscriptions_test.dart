@@ -93,6 +93,52 @@ Future<void> confirm(WidgetTester t) async {
 }
 
 void main() {
+  testWidgets('mounted subscription action replacement cannot reuse original consent',
+      (t) async {
+    final old = SubscriptionApi(), next = SubscriptionApi();
+    final store = VendorOperationStore();
+    Widget screen(SubscriptionApi api) => host(SubscriptionActionView(
+      api: api, onExpired: () {}, action: 'enroll', plan: api.plan, store: store,
+    ));
+    await t.pumpWidget(screen(old));
+    await t.pumpAndSettle();
+    await t.tap(find.byType(CheckboxListTile));
+    await t.pumpAndSettle();
+    final stale = t.widget<FilledButton>(find.byType(FilledButton)).onPressed!;
+    await t.pumpWidget(screen(next));
+    await t.pumpAndSettle();
+    stale();
+    await t.pumpAndSettle();
+    expect(find.text('Private request closed. Reopen the operation.'), findsOneWidget);
+    expect(find.byType(CheckboxListTile), findsNothing);
+    expect(old.writes, 0);
+    expect(next.writes, 0);
+    expect(store.values, isEmpty);
+  });
+
+  testWidgets('background during persisted subscription consent never dispatches',
+      (t) async {
+    final api = SubscriptionApi(), store = PausedVendorStore();
+    addTearDown(() => t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed));
+    await t.pumpWidget(host(SubscriptionActionView(
+      api: api, onExpired: () {}, action: 'enroll', plan: api.plan, store: store,
+    )));
+    await t.pumpAndSettle();
+    await t.tap(find.byType(CheckboxListTile));
+    await t.pumpAndSettle();
+    await t.tap(find.byType(FilledButton));
+    await t.pump();
+    await store.entered.future;
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await t.pump();
+    store.release.complete();
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.pumpAndSettle();
+    expect(api.writes, 0);
+    expect(store.values.length, 1);
+    expect(find.byType(FilledButton), findsNothing);
+  });
+
   testWidgets(
     'account change during secure persistence blocks enrollment even before the route disposes',
     (t) async {

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'subscription_preview.dart';
 import 'hosted_checkout.dart';
 import 'package:flutter/material.dart';
@@ -365,19 +366,71 @@ class SubscriptionActionView extends StatefulWidget {
   State<SubscriptionActionView> createState() => _SubscriptionActionState();
 }
 
-class _SubscriptionActionState extends State<SubscriptionActionView> {
+class _SubscriptionActionState extends State<SubscriptionActionView>
+    with WidgetsBindingObserver {
   bool busy = true, consent = false, done = false, blocked = false;
   Object? error;
   int owner = 0;
   FinancialOperation? operation;
+  late final EvApi originalApi;
+  late final bool Function() originalSession;
+  StreamSubscription<int>? session;
+  bool retired = false;
+  bool get current => mounted && !retired && originalSession() &&
+      identical(widget.api, originalApi);
+
+  void retire() {
+    retired = true;
+    consent = false;
+    busy = false;
+    done = false;
+    error = null;
+    operation = null;
+    owner = 0;
+  }
   String t(String k) => subscriptionText(context, k);
   @override
   void initState() {
     super.initState();
-    initialize();
+    originalApi = widget.api;
+    originalSession = originalApi.sessionFence();
+    WidgetsBinding.instance.addObserver(this);
+    session = originalApi.sessionEvents.listen((_) {
+      if (mounted) setState(retire);
+    });
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (lifecycle != null && lifecycle != AppLifecycleState.resumed) {
+      retire();
+    } else {
+      initialize();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant SubscriptionActionView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.api, widget.api) ||
+        oldWidget.action != widget.action ||
+        oldWidget.subscriptionId != widget.subscriptionId ||
+        oldWidget.plan?['id'] != widget.plan?['id'] ||
+        !identical(oldWidget.store, widget.store)) retire();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (mounted && state != AppLifecycleState.resumed) setState(retire);
+  }
+
+  @override
+  void dispose() {
+    retire();
+    session?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
   }
 
   Future<void> initialize() async {
+    if (!current) return;
     try {
       if (![
             'enroll',
@@ -391,26 +444,29 @@ class _SubscriptionActionState extends State<SubscriptionActionView> {
           (['enroll', 'change_plan'].contains(widget.action) &&
               widget.plan?['id'] is! int))
         throw const FormatException('Invalid operation.');
-      final me = await widget.api.request('me');
+      final me = await originalApi.request('me');
+      if (!current) return;
       if (!['customer', 'vendor'].contains(me['role']) || me['id'] is! int)
         throw const ApiException(403, 'Role required.');
       owner = me['id'] as int;
       if (widget.subscriptionId != null)
         subscriptionSummary(
-          await widget.api.request(
+          await originalApi.request(
             'commercial/subscriptions/${widget.subscriptionId}',
           ),
           owner,
           id: widget.subscriptionId,
         );
-      if (!mounted) return;
-      operation = FinancialOperation(
+      if (!current) return;
+      final pendingOperation = FinancialOperation(
         widget.store ?? DeviceFinancialOperationStore(),
         '${widget.api.base.origin}|$owner|subscription|${widget.subscriptionId ?? 0}|${widget.action}',
-        isCurrent: widget.api.sessionFence(),
+        isCurrent: () => current,
       );
-      await operation!.restore();
-      final original = operation!.pending?['body'];
+      await pendingOperation.restore();
+      if (!current) return;
+      operation = pendingOperation;
+      final original = pendingOperation.pending?['body'];
       if (original is Map &&
           original['plan_id'] != null &&
           original['plan_id'] != widget.plan?['id']) {
@@ -421,9 +477,9 @@ class _SubscriptionActionState extends State<SubscriptionActionView> {
         );
       }
     } catch (e) {
-      if (mounted) fail(e);
+      if (current) fail(e);
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (current) setState(() => busy = false);
     }
   }
 
@@ -436,28 +492,30 @@ class _SubscriptionActionState extends State<SubscriptionActionView> {
   }
 
   Future<void> submit() async {
-    if (busy || !consent || operation == null || blocked) return;
+    final active = operation;
+    if (!current || busy || !consent || active == null || blocked || done) return;
     setState(() {
       busy = true;
       error = null;
     });
     try {
-      final body = operation!.pending == null
+      final body = active.pending == null
           ? <String, dynamic>{
               if (widget.action == 'enroll' || widget.action == 'change_plan')
                 'plan_id': widget.plan!['id'],
               if (widget.action != 'enroll') 'action': widget.action,
             }
-          : Map<String, dynamic>.from(operation!.pending!['body'] as Map);
-      final saved = await operation!.prepare(body);
-      if (!mounted) return;
-      final raw = await widget.api.request(
+          : Map<String, dynamic>.from(active.pending!['body'] as Map);
+      final saved = await active.prepare(body);
+      if (!current) return;
+      final raw = await originalApi.request(
         widget.action == 'enroll'
             ? 'commercial/subscriptions'
             : 'commercial/subscriptions/${widget.subscriptionId}/change',
         method: 'POST',
         body: saved,
       );
+      if (!current) return;
       final summary = subscriptionSummary(
         raw,
         owner,
@@ -466,16 +524,16 @@ class _SubscriptionActionState extends State<SubscriptionActionView> {
       if (widget.action == 'enroll' &&
           summary['subscription']['plan_id'] != saved['plan_id'])
         throw const FormatException('Wrong enrollment receipt.');
-      await operation!.confirmed();
-      if (mounted)
+      await active.confirmed();
+      if (current)
         setState(() {
           done = true;
           consent = false;
         });
     } catch (e) {
-      if (mounted) fail(e);
+      if (current) fail(e);
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (current) setState(() => busy = false);
     }
   }
 
@@ -486,6 +544,10 @@ class _SubscriptionActionState extends State<SubscriptionActionView> {
       padding: const EdgeInsets.all(16),
       children: [
         Text(t('notice')),
+        if (!current) Text(Localizations.localeOf(c).languageCode == 'ar'
+            ? 'أُغلق الطلب الخاص. افتح العملية مجدداً.'
+            : 'Private request closed. Reopen the operation.'),
+        if (current) ...[
         if (widget.plan != null && !blocked) ...[
           Text('${widget.plan!['name']}'),
           Text(
@@ -514,7 +576,7 @@ class _SubscriptionActionState extends State<SubscriptionActionView> {
             value: consent,
             onChanged: busy || operation == null || blocked
                 ? null
-                : (v) => setState(() => consent = v!),
+                : (v) { if (current) setState(() => consent = v!); },
             title: Text(t('consent')),
           ),
           FilledButton(
@@ -523,6 +585,7 @@ class _SubscriptionActionState extends State<SubscriptionActionView> {
                 : submit,
             child: Text(t('confirm')),
           ),
+        ],
         ],
       ],
     ),
