@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Security\AdminTotp;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
 final class AdminImpersonationReviewTest extends TestCase
@@ -47,6 +48,39 @@ final class AdminImpersonationReviewTest extends TestCase
         $this->assertDatabaseCount('personal_access_tokens', 0);
         $this->assertDatabaseCount('admin_impersonation_reviews', 1);
         $this->assertSame(2, DB::table('audit_events')->where('action', 'like', 'admin.impersonation_review.%')->count());
+    }
+
+    public function test_exact_expiry_and_credential_proofs_are_enforced_without_session_grants(): void
+    {
+        $requester = User::factory()->create(['role' => 'admin']);
+        $reviewer = User::factory()->create(['role' => 'admin']);
+        $target = User::factory()->create();
+        $url = '/api/admin/impersonation-reviews';
+        $this->verify($requester);
+        $body = ['target_id' => $target->id, 'purpose' => 'account_issue_review',
+            'reason' => 'Synthetic support access review reference.'];
+        $id = $this->postJson($url, $body)->assertCreated()->json('id');
+        $this->travel(900)->seconds();
+        $this->verify($reviewer);
+        $this->getJson($url)->assertOk()->assertJsonPath('data.0.state', 'expired')
+            ->assertJsonMissingPath('data.0.requester_credential_proof')
+            ->assertJsonMissingPath('data.0.target_credential_proof')
+            ->assertJsonMissingPath('data.0.requester_factor_proof');
+        $this->postJson($url.'/'.$id.'/decision', ['decision' => 'approve'])->assertConflict();
+        $this->postJson($url.'/'.$id.'/decision', ['decision' => 'deny'])->assertConflict();
+
+        // The reviewer may request a new review, but the original requester
+        // must independently decide it with a fresh TOTP verification.
+        $new = $this->postJson($url, $body)->assertCreated()->json('id');
+        DB::table('users')->where('id', $target->id)->update(['password' => Hash::make('rotated-synthetic-password')]);
+        $this->actingAs($requester)->withSession([
+            'admin_second_factor_user_id' => $requester->id,
+            'admin_second_factor_verified_at' => now()->timestamp,
+            'admin_second_factor_enrollment_proof' => hash('sha256', DB::table('admin_second_factors')->where('user_id', $requester->id)->value('encrypted_secret')),
+        ]);
+        $this->postJson($url.'/'.$new.'/decision', ['decision' => 'approve'])->assertConflict();
+        $this->assertDatabaseHas('admin_impersonation_reviews', ['id' => $new, 'state' => 'pending']);
+        $this->assertDatabaseCount('personal_access_tokens', 0);
     }
 
     public function test_stale_target_and_expired_reviews_cannot_be_approved(): void

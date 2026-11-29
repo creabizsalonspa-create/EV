@@ -26,6 +26,18 @@ final class AdminImpersonationReviewController extends Controller
         return $actor;
     }
 
+    private function credentialProof(User $account): string
+    {
+        return hash_hmac('sha256', 'support-review-v1:'.$account->id.':'.$account->password, (string) config('app.key'));
+    }
+
+    private function factorProof(int $user): ?string
+    {
+        $factor = DB::table('admin_second_factors')->where('user_id', $user)->value('encrypted_secret');
+
+        return is_string($factor) && $factor !== '' ? hash('sha256', $factor) : null;
+    }
+
     private function projection(object $row): array
     {
         $expired = CarbonImmutable::parse($row->expires_at, 'UTC')->lte(now('UTC'));
@@ -74,6 +86,8 @@ final class AdminImpersonationReviewController extends Controller
             abort_unless($target->id !== $actor->id && in_array($target->role, ['customer', 'vendor'], true)
                 && $target->account_status === 'active', 403);
 
+            $factor = $this->factorProof($actor->id);
+            abort_unless(is_string($factor), 403);
             $now = now('UTC');
             $prior = DB::table('admin_impersonation_reviews')->where('requester_id', $actor->id)
                 ->where('target_id', $target->id)->where('state', 'pending')
@@ -82,6 +96,9 @@ final class AdminImpersonationReviewController extends Controller
             $id = DB::table('admin_impersonation_reviews')->insertGetId([
                 'requester_id' => $actor->id, 'target_id' => $target->id,
                 'requester_epoch' => $actor->auth_epoch, 'target_epoch' => $target->auth_epoch,
+                'requester_credential_proof' => $this->credentialProof($actor),
+                'target_credential_proof' => $this->credentialProof($target),
+                'requester_factor_proof' => $factor,
                 'target_role' => $target->role, 'purpose' => $v['purpose'],
                 'reason_encrypted' => Crypt::encryptString(trim($v['reason'])), 'state' => 'pending',
                 'created_at' => $now->toISOString(), 'expires_at' => $now->copy()->addMinutes(15)->toISOString(),
@@ -109,10 +126,14 @@ final class AdminImpersonationReviewController extends Controller
             if ($v['decision'] === 'approve') {
                 $requester = User::whereKey($row->requester_id)->lockForUpdate()->first();
                 $target = User::whereKey($row->target_id)->lockForUpdate()->first();
+                $factor = $requester ? $this->factorProof($requester->id) : null;
                 abort_unless($requester && $requester->role === 'admin' && $requester->account_status === 'active'
                     && (int) $requester->auth_epoch === (int) $row->requester_epoch
+                    && hash_equals($row->requester_credential_proof, $this->credentialProof($requester))
+                    && is_string($factor) && hash_equals($row->requester_factor_proof, $factor)
                     && $target && $target->role === $row->target_role && $target->account_status === 'active'
-                    && (int) $target->auth_epoch === (int) $row->target_epoch, 409, 'Review account authority changed.');
+                    && (int) $target->auth_epoch === (int) $row->target_epoch
+                    && hash_equals($row->target_credential_proof, $this->credentialProof($target)), 409, 'Review account authority changed.');
             }
             $state = $v['decision'] === 'approve' ? 'approved_for_review' : 'denied';
             DB::table('admin_impersonation_reviews')->where('id', $review)->update([

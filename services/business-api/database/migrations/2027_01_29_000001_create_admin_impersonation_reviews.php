@@ -14,6 +14,9 @@ return new class extends Migration
             $table->foreignId('target_id')->constrained('users')->restrictOnDelete();
             $table->unsignedBigInteger('requester_epoch');
             $table->unsignedBigInteger('target_epoch');
+            $table->string('requester_credential_proof', 64);
+            $table->string('target_credential_proof', 64);
+            $table->string('requester_factor_proof', 64);
             $table->string('target_role', 16);
             $table->string('purpose', 32);
             $table->text('reason_encrypted');
