@@ -307,6 +307,33 @@ class MobileApkAuditTests(unittest.TestCase):
             ]), self.assertRaises(audit.AuditError):
                 audit.audit_file(args)
 
+    def test_version_identity_is_bound_when_approved(self):
+        self.assertTrue(self.audit(expected_version_code="1")["version_code_matches_approved"])
+        self.assertFalse(self.audit()["version_code_matches_approved"])
+        self.assertEqual("1", self.audit()["version_code"])
+        for text in [BADGING.replace("versionCode='1'", ""),
+                     BADGING.replace("versionCode='1'", "versionCode='0'"),
+                     BADGING.replace("versionCode='1'", "versionCode='2100000001'"),
+                     BADGING + BADGING]:
+            with self.subTest(text=text), self.assertRaises(audit.AuditError):
+                self.audit(badging=text)
+        with self.assertRaisesRegex(audit.AuditError, "approved release"):
+            self.audit(expected_version_code="2")
+
+    def test_release_rejects_unresolved_policy_attributes(self):
+        prod = BADGING.replace(EXPECTED, "com.creabiz.production.example")
+        args = dict(badging=prod, package="com.creabiz.production.example",
+                    mode="release", expected_signer_sha256="a" * 64,
+                    signer_output="Signer #1 certificate SHA-256 digest: " + "a" * 64)
+        for attribute in ["debuggable", "testOnly", "networkSecurityConfig"]:
+            for value in ["@0x7f140002", "(type 0x12)0x2"]:
+                with self.subTest(attribute=attribute, value=value), self.assertRaises(audit.AuditError):
+                    self.audit(manifest=MANIFEST + "  A: android:" + attribute +
+                               "(0x0101000f)=" + value + "\n", **args)
+        self.assertTrue(self.audit(manifest=MANIFEST +
+                                  "  A: android:debuggable(0x0101000f)=(type 0x12)0x0\n",
+                                  **args)["compiled_backup_exclusions_verified"])
+
     def test_missing_target_sdk_is_rejected(self):
         text = BADGING.replace("targetSdkVersion:'36'\n", "")
         with self.assertRaisesRegex(audit.AuditError, "target Android SDK"):
