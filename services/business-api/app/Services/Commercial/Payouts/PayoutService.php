@@ -185,7 +185,7 @@ class PayoutService
         $schedule = DB::table('commercial_settlement_schedules')->where('vendor_id', $settlement->vendor_id)->where('currency', $settlement->currency)->first();
         abort_unless($schedule && $schedule->enabled, 409, 'Settlement schedule is disabled.');
         $service = app(SettlementService::class);
-        $balance = $service->balances((int) $settlement->vendor_id, $settlement->currency, (int) $schedule->hold_days, true);
+        $balance = $service->balances((int) $settlement->vendor_id, $settlement->currency, (int) $schedule->hold_days, true, (int) $settlement->id);
         abort_unless($balance['minor_units'] === (int) $settlement->minor_units && $balance['available_minor'] >= 0, 409, 'Payable debt, precision or adjustment requires reconciliation.');
         $lines = DB::table('commercial_settlement_lines')->where('settlement_id', $settlement->id)->get();
         abort_unless($lines->isNotEmpty() && $service->reconciles($settlement, $lines)

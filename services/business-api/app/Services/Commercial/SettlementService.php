@@ -142,7 +142,7 @@ class SettlementService
         return $running;
     }
 
-    public function balances(int $vendor, string $currency, int $holdDays = 0, bool $lock = false): array
+    public function balances(int $vendor, string $currency, int $holdDays = 0, bool $lock = false, ?int $executingSettlement = null): array
     {
         $query = DB::table('finance_invoices')->where('vendor_id', $vendor)->where('currency', $currency)->orderBy('id');
         if ($lock) {
@@ -201,6 +201,17 @@ class SettlementService
             if ($this->held((int) $invoice->id)) {
                 $completed = self::exactMinor(DB::table('commercial_settlement_lines as l')->join('commercial_settlements as s', 's.id', '=', 'l.settlement_id')->where('l.invoice_id', $invoice->id)->whereIn('s.state', ['simulated_paid', 'provider_paid'])->sum('l.amount_minor'), true);
                 $earned = min($earned, $completed);
+            }
+            if ($executingSettlement !== null) {
+                // A refund may make this source deficient while unrelated
+                // invoices leave the vendor's overall balance positive.
+                // A positive reservation may not consume those other earnings
+                // without an explicit replacement settlement.
+                $positive = DB::table('commercial_settlement_lines')
+                    ->where('settlement_id', $executingSettlement)->where('invoice_id', $invoice->id)
+                    ->where('amount_minor', '>', 0)->exists();
+                abort_if($positive && ($reserved > $earned || ! $mature),
+                    409, 'Reserved invoice earnings changed; reject and rebuild.');
             }
             $available = self::addMinor($earned, -$reserved, true);
             if ($available !== 0) {
@@ -357,7 +368,7 @@ class SettlementService
                 // serialize on these exact invoice rows. Every held claim must remain covered.
                 $schedule = DB::table('commercial_settlement_schedules')->where('vendor_id', $s->vendor_id)->where('currency', $s->currency)->first();
                 abort_unless($schedule && $schedule->enabled, 409, 'Settlement schedule is disabled.');
-                $balance = $this->balances((int) $s->vendor_id, $s->currency, (int) $schedule->hold_days, true);
+                $balance = $this->balances((int) $s->vendor_id, $s->currency, (int) $schedule->hold_days, true, $id);
                 abort_unless($balance['available_minor'] >= 0, 409, 'Refund or adjustment changed the payable balance; reject and rebuild.');
                 foreach (DB::table('commercial_settlement_lines')->where('settlement_id', $id)->where('amount_minor', '>', 0)->whereNotNull('invoice_id')->pluck('invoice_id') as $invoiceId) {
                     abort_if($this->held((int) $invoiceId), 409, 'A refund request or dispute holds this settlement.');

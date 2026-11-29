@@ -386,6 +386,34 @@ class SettlementTest extends TestCase
         $this->assertSame(450, $next['amount_minor']);
     }
 
+    public function test_unrelated_earnings_cannot_cover_a_refunded_pending_or_approved_invoice_reservation(): void
+    {
+        foreach (['pending', 'approved'] as $state) {
+            $invoice = $this->invoice();
+            $this->configure();
+            $s = $this->draft('source-coverage-'.$state);
+            $base = '/settlement-test/commercial/settlements/'.$s['id'];
+            $this->actingAs($this->admin);
+            if ($state === 'approved') {
+                $this->postJson($base.'/approve')->assertOk();
+            }
+            app(FinanceService::class)->refund($invoice, $this->admin->id, 525, 'source-refund-'.$state, 'Half refund');
+            $this->invoice();
+            $before = DB::table('finance_journals')->count();
+            $this->actingAs($this->vendor)->getJson('/settlement-test/commercial/vendors/'.$this->vendor->id.'/statement?currency=AED')
+                ->assertOk()->assertJsonPath('available_minor', 450);
+            $this->actingAs($this->admin)->postJson($base.($state === 'pending' ? '/approve' : '/simulate-payout'))->assertConflict();
+            $this->assertDatabaseHas('commercial_settlements', ['id' => $s['id'], 'state' => $state]);
+            $this->postJson($base.'/reject')->assertOk();
+            $revised = $this->draft('source-rebuilt-'.$state);
+            $this->assertSame(1350, $revised['amount_minor']);
+            $replacement = '/settlement-test/commercial/settlements/'.$revised['id'];
+            $this->actingAs($this->admin)->postJson($replacement.'/approve')->assertOk();
+            $this->postJson($replacement.'/simulate-payout')->assertOk();
+            $this->assertSame($before, DB::table('finance_journals')->count());
+        }
+    }
+
     public function test_post_settlement_refund_debt_is_carried_forward_and_offset_against_next_earnings(): void
     {
         $invoice = $this->invoice();
