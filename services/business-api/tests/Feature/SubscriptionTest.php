@@ -611,6 +611,41 @@ class SubscriptionTest extends TestCase
         $this->assertDatabaseCount('subscription_credits', 0);
     }
 
+    public function test_exact_plan_amounts_reject_invalid_tax_and_unsafe_total_before_billing(): void
+    {
+        $method = new \ReflectionMethod(SubscriptionService::class, 'planAmounts');
+        $max = 9_007_199_254_740_991;
+        $this->assertSame([999, 50, 1049], $method->invoke(null, (object) ['price_minor' => 999, 'tax_bps' => 500]));
+        $this->assertSame([$max, 0, $max], $method->invoke(null, (object) ['price_minor' => $max, 'tax_bps' => 0]));
+        $this->assertSame([4_000_000_000_000_000, 2_000_000_000_000_000, 6_000_000_000_000_000],
+            $method->invoke(null, (object) ['price_minor' => 4_000_000_000_000_000, 'tax_bps' => 5000]));
+        foreach ([[$max, 1], [1, 10001], [1, 1.5], [' 1', 0], ['+1', 0], ['01', 0]] as [$price, $bps]) {
+            try {
+                $method->invoke(null, (object) ['price_minor' => $price, 'tax_bps' => $bps]);
+                $this->fail('Invalid published plan amount was accepted.');
+            } catch (HttpException $error) {
+                $this->assertSame(409, $error->getStatusCode());
+            }
+        }
+        $this->assertDatabaseCount('commercial_subscription_ledger', 0);
+        $this->assertDatabaseCount('commercial_subscription_invoices', 0);
+    }
+
+    public function test_imported_receipt_with_wrong_currency_cannot_be_displayed_as_collected(): void
+    {
+        $f = $this->subscribe($this->plan());
+        $invoice = $f[1]['invoices'][0];
+        DB::table('commercial_subscription_receipts')->insert([
+            'invoice_id' => $invoice['id'], 'provider_reference' => 'imported-mismatched-receipt',
+            'amount_minor' => $invoice['total_minor'], 'currency' => 'USD',
+            'evidence' => 'MOCK_PROVIDER', 'created_at' => now(),
+        ]);
+        $before = DB::table('commercial_subscription_ledger')->count();
+        $this->actingAs($f[0])->getJson($f[2])->assertConflict();
+        $this->assertSame($before, DB::table('commercial_subscription_ledger')->count());
+        $this->assertDatabaseCount('commercial_subscription_receipts', 1);
+    }
+
     public function test_invoice_ledger_rejects_unsafe_minor_units_before_any_partial_journal_post(): void
     {
         $ledger = new \ReflectionMethod(SubscriptionService::class, 'ledger');

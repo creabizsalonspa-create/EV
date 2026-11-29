@@ -17,7 +17,8 @@ class SubscriptionService
     /** Reject coerced, fractional or unsafe source money before financial JSON. */
     private static function exactMinor(mixed $value, bool $signed = false): int
     {
-        abort_unless(is_int($value) || is_string($value), 409,
+        abort_unless(is_int($value) || (is_string($value)
+            && preg_match('/\\A(?:0|-?[1-9][0-9]{0,15})\\z/', $value) === 1), 409,
             'Subscription source amount is not an exact minor-unit integer.');
         $minor = filter_var($value, FILTER_VALIDATE_INT);
         abort_unless($minor !== false && $minor <= self::MAX_EXACT_MINOR
@@ -41,6 +42,20 @@ class SubscriptionService
         }
 
         return $total;
+    }
+
+    /** Exact published list price shared by billing and next-cycle preview. */
+    private static function planAmounts(object $plan): array
+    {
+        $price = self::exactMinor($plan->price_minor);
+        $bps = self::exactMinor($plan->tax_bps);
+        abort_unless($bps <= 10000, 409, 'Subscription plan tax requires reconciliation.');
+        // Decompose before multiplication so a valid exact amount does not
+        // overflow the intermediate product, even near the browser limit.
+        $tax = self::checkedAdd(intdiv($price, 10000) * $bps,
+            Money::multiplyDivide($price % 10000, $bps, 10000));
+
+        return [$price, $tax, self::checkedAdd($price, $tax)];
     }
 
     /** Request-bound account authority must survive acquisition of the user lock. */
@@ -99,7 +114,7 @@ class SubscriptionService
     {
         $old = DB::table('commercial_subscription_events')->where('request_key', $key)->first();
         if ($old) {
-            abort_unless(hash_equals($old->fingerprint, $hash), 409, 'Subscription idempotency key payload mismatch.');
+            abort_unless(is_string($old->fingerprint) && hash_equals($old->fingerprint, $hash), 409, 'Subscription idempotency key payload mismatch.');
         }
 
         return $old;
@@ -121,13 +136,18 @@ class SubscriptionService
             && (int) $event->actor_id === $actor
             && $event->kind === ($action === 'enroll' ? 'subscribed' : $action),
             409, 'Subscription operation evidence requires reconciliation.');
-        $data = json_decode($event->data, true, 512, JSON_THROW_ON_ERROR);
+        try {
+            $data = json_decode($event->data, true, 32, JSON_THROW_ON_ERROR);
+        } catch (\JsonException $error) {
+            abort(409, 'Subscription operation evidence requires reconciliation.');
+        }
         abort_unless(is_array($data) && array_key_exists('plan_id', $data)
             && ($planId === null ? $data['plan_id'] === null
                 : (is_int($data['plan_id']) || is_string($data['plan_id']))
                     && (string) $data['plan_id'] === (string) $planId),
             409, 'Subscription operation plan evidence requires reconciliation.');
-        $eventId = (int) $event->id;
+        $eventId = self::exactMinor($event->id);
+        abort_unless($eventId > 0, 409, 'Subscription operation identity requires reconciliation.');
 
         return $this->summary($id) + ['operation_receipt' => [
             'event_id' => $eventId, 'actor_id' => $actor, 'subscription_id' => $id,
@@ -191,9 +211,7 @@ class SubscriptionService
 
     private function invoice(int $sub, object $p, CarbonImmutable $start, int $cycle): int
     {
-        $price = self::exactMinor($p->price_minor);
-        $tax = Money::multiplyDivide($price, (int) $p->tax_bps, 10000);
-        $total = self::checkedAdd($price, self::exactMinor($tax));
+        [$price, $tax, $total] = self::planAmounts($p);
 
         $id = DB::table('commercial_subscription_invoices')->insertGetId(['number' => 'MOCK-SUB-'.Str::ulid(), 'subscription_id' => $sub, 'plan_id' => $p->id, 'cycle_number' => $cycle, 'period_start' => $start, 'period_end' => $this->end($start, $p->interval, $sub), 'currency' => $p->currency, 'minor_units' => $p->minor_units, 'subtotal_minor' => $price, 'tax_minor' => $tax, 'total_minor' => $total, 'entitlements' => json_encode($p->entitlements, JSON_THROW_ON_ERROR), 'evidence' => 'MOCK_PROVIDER', 'created_at' => now()]);
         $this->ledger($id, 'invoice', [['subscription_receivable', $total, 0], ['subscription_revenue', 0, $price], ['subscription_tax_payable', 0, $tax]]);
@@ -249,6 +267,7 @@ class SubscriptionService
         $owner = User::whereKey($subscription->user_id)->when($lock, fn ($q) => $q->lockForUpdate())->firstOrFail();
         abort_unless($owner->account_status === 'active', 409, 'Subscription owner is not active.');
         $plan = $this->availablePlan($planId, $owner, $lock);
+        self::planAmounts($plan);
         $current = $this->plan($subscription->plan_id);
         abort_unless($plan->currency === $current->currency &&
             (int) $plan->minor_units === (int) $current->minor_units, 409, 'Currency changes require a new subscription.');
@@ -264,11 +283,9 @@ class SubscriptionService
     {
         $subscription = $this->access($actor, $subscriptionId);
         $plan = $this->eligibleChangePlan($subscription, $targetPlanId);
-        $tax = Money::multiplyDivide((int) $plan->price_minor, (int) $plan->tax_bps, 10000);
+        [$price, $tax, $nextListTotal] = self::planAmounts($plan);
         $currentPlan = $this->plan((int) $subscription->plan_id);
-        $currentTax = Money::multiplyDivide((int) $currentPlan->price_minor, (int) $currentPlan->tax_bps, 10000);
-        $currentListTotal = (int) $currentPlan->price_minor + $currentTax;
-        $nextListTotal = (int) $plan->price_minor + $tax;
+        [, , $currentListTotal] = self::planAmounts($currentPlan);
         // Monthly and annual totals are not comparable without a stated horizon.
         // This is nominal published list pricing, NOT a credit, proration,
         // outstanding balance, or a charge instruction.
@@ -283,7 +300,7 @@ class SubscriptionService
             'minor_units' => (int) $plan->minor_units,
             'interval' => $plan->interval,
             'effective_at_utc' => CarbonImmutable::parse($subscription->period_end)->utc()->toIso8601String(),
-            'next_cycle_subtotal_minor' => (int) $plan->price_minor,
+            'next_cycle_subtotal_minor' => $price,
             'next_cycle_tax_minor' => $tax,
             'next_cycle_total_minor' => $nextListTotal,
             'current_plan_list_total_minor' => $currentListTotal,
@@ -463,10 +480,20 @@ class SubscriptionService
                 409, 'Subscription invoice components no longer reconcile.');
             $receipt = DB::table('commercial_subscription_receipts')->where('invoice_id', $i->id)->first();
             $i->paid = (bool) $receipt;
-            $creditsForInvoice = DB::table('subscription_credits')
-                ->where('invoice_id', $i->id)->get(['amount_minor']);
-            $i->refunded_minor = self::checkedSum($creditsForInvoice, 'amount_minor');
             $collected = $receipt ? self::exactMinor($receipt->amount_minor) : 0;
+            abort_if($receipt && ($collected !== $i->total_minor || $receipt->currency !== $i->currency
+                || ! in_array($receipt->evidence, ['MOCK_PROVIDER', 'STRIPE_TEST_CONTRACT'], true)),
+                409, 'Subscription receipt requires reconciliation.');
+            $creditsForInvoice = DB::table('subscription_credits')
+                ->where('invoice_id', $i->id)->get();
+            foreach ($creditsForInvoice as $credit) {
+                abort_unless($receipt && self::exactMinor($credit->receipt_id) === self::exactMinor($receipt->id)
+                    && self::exactMinor($credit->subscription_id) === self::exactMinor($i->subscription_id)
+                    && $credit->currency === $i->currency && self::exactMinor($credit->minor_units) === self::exactMinor($i->minor_units)
+                    && $credit->evidence === $receipt->evidence && self::exactMinor($credit->amount_minor) > 0,
+                    409, 'Subscription credit requires reconciliation.');
+            }
+            $i->refunded_minor = self::checkedSum($creditsForInvoice, 'amount_minor');
             $i->net_collected_minor = self::checkedAdd($collected, -$i->refunded_minor, true);
             abort_unless($i->net_collected_minor >= 0, 409,
                 'Subscription credits exceed the collected source.');
@@ -496,6 +523,8 @@ class SubscriptionService
         $credits = DB::table('subscription_credits')
             ->where('subscription_id', $id)->orderBy('id')->get();
         $totalCredited = self::checkedSum($credits, 'amount_minor');
+        abort_unless($totalCredited === self::checkedSum($invoices, 'refunded_minor'),
+            409, 'Subscription credit ownership requires reconciliation.');
         $netCollected = self::checkedAdd(
             self::checkedSum($receipts, 'amount_minor'), -$totalCredited, true);
         abort_unless($netCollected >= 0, 409,
