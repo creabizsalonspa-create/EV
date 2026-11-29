@@ -2,12 +2,12 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),{test}=require('node:test');
 const estimate={version:1,evidence:'SIMULATED',tariff_version_id:17,currency:'KWD',minor_units:3,energy_wh:1500,rate_minor_per_kwh:'251',tax_bps:500,subtotal_minor:'377',tax_minor:'19',total_minor:'396',session_fee_minor:'0',idle_fee_minor:'0',external_fees_included:false,automatic_stop:false,final_total_depends_on_meter:true,expires_at:'2026-11-18T10:35:00.000000Z'};
 function fixture({allow=true,visible=true,energy='1500',expiredQuote=false,
-    badReceipt=false,wrongExpiry=false,hideAfterPrompt=false,ackAtExpiry=false}={}) {
+    badReceipt=false,wrongExpiry=false,hideAfterPrompt=false,ackAtExpiry=false,onConfirm=()=>{}}={}) {
  let current=true,confirmation;
  const expiry=new Date(Date.now()+(expiredQuote?-60_000:300_000))
    .toISOString().replace('Z','000Z');
  const currentQuote={...estimate,expires_at:expiry};
- const calls=[],document={visibilityState:visible?'visible':'hidden'},window={prompt:()=>{if(hideAfterPrompt)document.visibilityState='hidden';return energy;},confirm:text=>{confirmation=text;return allow;}};
+ const calls=[],document={visibilityState:visible?'visible':'hidden'},window={prompt:()=>{if(hideAfterPrompt)document.visibilityState='hidden';return energy;},confirm:text=>{confirmation=text;onConfirm();return allow;}};
  vm.runInNewContext(fs.readFileSync('services/business-api/public/money-input.js','utf8'),{window});
  let currentTime=Date.now();
  class TestClock extends Date { static now(){return currentTime;} }
@@ -179,4 +179,39 @@ test('quote shows exact tariff version or explicit simulator default, rejects un
  for(const id of [0,-1,1.5,'17',true,Number.MAX_SAFE_INTEGER+1]){
   assert.equal(p.valid({...estimate,tariff_version_id:id}),false);
  }
+});
+
+test('price review freezes the displayed estimate and token before explicit confirmation',async()=>{
+ let reply;
+ const f=fixture({onConfirm:()=>{
+   reply.quote_token='replacement-token';
+   reply.estimate.expires_at='2099-01-01T00:00:00.000000Z';
+ }});
+ const api=async(...args)=>{
+   const response=await f.api(...args);
+   if(args[0].endsWith('price-estimate'))return reply={...response,estimate:{...response.estimate}};
+   return response;
+ };
+ assert.equal(await f.p.review({api,reservationId:7,current:f.current}),true);
+ assert.equal(f.calls.length,2);
+ assert.equal(f.calls[1].body.quote_token,'private-synthetic-token');
+ assert.match(f.confirmation(),/Estimated total: KWD 0.396/);
+});
+test('price and receipt wire values require exact strings, never coercion',async()=>{
+ const f=fixture();
+ for(const currency of [['KWD'],{toString:()=> 'KWD'},'KWD\n',null,undefined]){
+   assert.equal(f.p.valid({...estimate,currency}),false);
+ }
+ assert.equal(f.p.valid({...estimate,expires_at:estimate.expires_at+'\n'}),false);
+ for(const field of ['accepted_at','valid_until']){
+   const h=fixture();
+   const api=async(...args)=>{
+     const response=await h.api(...args);
+     if(args[0].endsWith('price-consent'))return {...response,[field]:response[field]+'\n'};
+     return response;
+   };
+   await assert.rejects(h.p.review({api,reservationId:7,current:h.current}),/Price consent not confirmed/);
+   assert.equal(h.calls.length,2);
+ }
+ await assert.rejects(f.p.review({api:async()=>null,reservationId:7,current:f.current}),/Unsupported pricing estimate/);
 });
