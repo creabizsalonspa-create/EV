@@ -39,19 +39,20 @@ class ChargerDiagnosticLogTest extends TestCase
 
     private array $payload = [];
 
-    private function setupLog(string $protocol = '1.6'): array
+    private function setupLog(string $protocol = '1.6', ?string $transportBody = null): array
     {
         [$owner,$company,$charger,$old] = $this->fixture($protocol);
         config(['csms.diagnostic_logs_enabled' => true, 'csms.diagnostic_upload_origin' => 'http://127.0.0.1:8000', 'csms.operations_base_url' => 'http://127.0.0.1:8080', 'csms.graphql_url' => 'http://127.0.0.1:8095/v1/graphql']);
         Http::swap(new Factory);
-        Http::fake(function ($request) use ($protocol) {
+        Http::fake(function ($request) use ($protocol, $transportBody) {
             if (str_ends_with($request->url(), '/dev/token')) {
                 return Http::response(['accessToken' => 'private-service-token']);
             }
             if (str_contains($request->url(), '/reporting/')) {
                 $this->payload = $request->data();
 
-                return Http::response([['success' => true]]);
+                return $transportBody === null ? Http::response([['success' => true]])
+                    : Http::response($transportBody, 200, ['Content-Type' => 'application/json']);
             }
             $q = $request['query'];
             if (str_contains($q, 'ChargingStations')) {
@@ -112,6 +113,25 @@ class ChargerDiagnosticLogTest extends TestCase
         $this->actingAs($staff)->getJson($url)->assertOk()->assertJsonPath('data.0.can_download', false)->assertJsonPath('can_request', false);
         $this->get($url.'/'.$id.'/download')->assertNotFound();
         $this->postJson($url, $this->requestBody())->assertNotFound();
+    }
+
+    public static function malformedTransportCases(): array
+    {
+        return [['1.6'], ['2.0.1']];
+    }
+
+    #[DataProvider('malformedTransportCases')]
+    public function test_ambiguous_diagnostic_acknowledgement_is_not_device_acceptance(string $protocol): void
+    {
+        [$owner, , , $url] = $this->setupLog($protocol, '[{"success":false,"success":true}]');
+        $body = $this->requestBody();
+        $id = $this->actingAs($owner)->postJson($url, $body)->assertCreated()
+            ->assertJsonPath('dispatch_state', 'outcome_unknown')->json('id');
+        $this->postJson($url, $body)->assertOk()->assertJsonPath('id', $id)->assertJsonPath('dispatch_state', 'outcome_unknown');
+        $this->get($url.'/'.$id.'/download')->assertNotFound();
+        $this->assertDatabaseHas('charger_diagnostic_logs', ['id' => $id, 'accepted_at' => null]);
+        $this->assertCount(1, Http::recorded(fn ($r) => str_contains($r->url(), '/reporting/')));
+        $this->assertDatabaseCount('finance_invoices', 0);
     }
 
     public static function uploadConsentDriftCases(): array

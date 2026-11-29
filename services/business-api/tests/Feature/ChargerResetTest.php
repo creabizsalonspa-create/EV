@@ -35,11 +35,11 @@ class ChargerResetTest extends TestCase
         return compact('owner', 'station', 'company', 'charger', 'binding', 'path', 'protocol');
     }
 
-    private function source(array $f, bool $active = false, bool $uncertain = false, ?string $statusTime = null, ?string $faultCode = 'NoError', ?callable $duringToken = null, ?callable $duringSource = null, int $stationId = 9): void
+    private function source(array $f, bool $active = false, bool $uncertain = false, ?string $statusTime = null, ?string $faultCode = 'NoError', ?callable $duringToken = null, ?callable $duringSource = null, int $stationId = 9, ?string $transportBody = null): void
     {
         Http::swap(new Factory);
         Http::preventStrayRequests();
-        Http::fake(function ($r) use ($f, $active, $uncertain, $statusTime, $faultCode, $duringToken, $duringSource, $stationId) {
+        Http::fake(function ($r) use ($f, $active, $uncertain, $statusTime, $faultCode, $duringToken, $duringSource, $stationId, $transportBody) {
             if ($r->url() === 'http://127.0.0.1:8095/v1/graphql') {
                 $duringSource?->__invoke($r);
                 if (str_contains($r['query'], 'ChargingStations')) {
@@ -56,7 +56,8 @@ class ChargerResetTest extends TestCase
                 return Http::response(['accessToken' => 'synthetic-source-token']);
             }
 
-            return Http::response($uncertain ? ['message' => 'PRIVATE TRANSPORT FAILURE'] : [['success' => true]], $uncertain ? 503 : 200);
+            return $transportBody === null ? Http::response($uncertain ? ['message' => 'PRIVATE TRANSPORT FAILURE'] : [['success' => true]], $uncertain ? 503 : 200)
+                : Http::response($transportBody, 200, ['Content-Type' => 'application/json']);
         });
     }
 
@@ -140,6 +141,25 @@ class ChargerResetTest extends TestCase
         $this->postJson($f['path'].'/'.$id.'/review', ['note' => 'Review original source lineage'])->assertConflict();
         $this->assertSame($before, Http::recorded()->count());
         $this->assertDatabaseHas('charger_reset_operations', ['id' => $id, 'reviewed_at' => null]);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
+    public static function malformedResetReceiptCases(): array
+    {
+        return [['1.6'], ['2.0.1']];
+    }
+
+    #[DataProvider('malformedResetReceiptCases')]
+    public function test_ambiguous_reset_acknowledgement_retains_maintenance_hold(string $protocol): void
+    {
+        $f = $this->fixture($protocol);
+        $this->source($f, transportBody: '[{"success":false,"success":true}]');
+        $body = ['reason' => 'Preserve uncertain reset transport receipt', 'idempotency_key' => 'ambiguous-receipt'];
+        $id = $this->actingAs($f['owner'])->postJson($f['path'], $body)->assertCreated()
+            ->assertJsonPath('status', 'outcome_unknown')->assertJsonPath('capacity_released', false)->json('id');
+        $this->postJson($f['path'], $body)->assertOk()->assertJsonPath('id', $id)->assertJsonPath('status', 'outcome_unknown');
+        $this->assertDatabaseHas('charger_reset_operations', ['id' => $id, 'reviewed_at' => null]);
+        $this->assertCount(1, Http::recorded(fn ($r) => str_contains($r->url(), '/configuration/reset?')));
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 

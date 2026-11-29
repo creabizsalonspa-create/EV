@@ -275,14 +275,14 @@ class SignedFirmwareTest extends TestCase
         return compact('owner', 'admin', 'station', 'company', 'charger', 'binding', 'releases', 'path', 'entry', 'bytes', 'pin', 'protocol');
     }
 
-    private function source(array $f, bool $unknown = false, bool $loss = false, ?string $statusTime = null, ?string $firmwareVersion = 'sim-fw-v1', bool $drift = false, ?string $malformedSource = null, ?string $malformedReview = null, bool $faultedIdle = false, ?callable $duringToken = null, ?string $capabilityFailure = null, ?string $dispatchCapabilityFailure = null, ?string $postTokenDrift = null): void
+    private function source(array $f, bool $unknown = false, bool $loss = false, ?string $statusTime = null, ?string $firmwareVersion = 'sim-fw-v1', bool $drift = false, ?string $malformedSource = null, ?string $malformedReview = null, bool $faultedIdle = false, ?callable $duringToken = null, ?string $capabilityFailure = null, ?string $dispatchCapabilityFailure = null, ?string $postTokenDrift = null, ?string $transportBody = null): void
     {
         $compatibilityReads = 0;
         $capabilityReads = 0;
         $firstProof = null;
         $reviewStationReads = 0;
         $tokenIssued = false;
-        Http::fake(function ($r) use ($f, $unknown, $loss, $statusTime, $firmwareVersion, $drift, $malformedSource, $malformedReview, $faultedIdle, $duringToken, $capabilityFailure, $dispatchCapabilityFailure, $postTokenDrift, &$tokenIssued, &$compatibilityReads, &$capabilityReads, &$firstProof, &$reviewStationReads) {
+        Http::fake(function ($r) use ($f, $unknown, $loss, $statusTime, $firmwareVersion, $drift, $malformedSource, $malformedReview, $faultedIdle, $duringToken, $capabilityFailure, $dispatchCapabilityFailure, $postTokenDrift, $transportBody, &$tokenIssued, &$compatibilityReads, &$capabilityReads, &$firstProof, &$reviewStationReads) {
             if (str_contains($r->url(), '/capabilities')) {
                 parse_str(parse_url($r->url(), PHP_URL_QUERY), $query);
 
@@ -452,7 +452,8 @@ class SignedFirmwareTest extends TestCase
                 throw new ConnectionException('Synthetic lost delivery');
             }
 
-            return Http::response($unknown ? [] : [['success' => true]], $unknown ? 503 : 200);
+            return $transportBody === null ? Http::response($unknown ? [] : [['success' => true]], $unknown ? 503 : 200)
+                : Http::response($transportBody, 200, ['Content-Type' => 'application/json']);
         });
     }
 
@@ -778,6 +779,23 @@ class SignedFirmwareTest extends TestCase
         $this->get('/api/internal/firmware/'.$raw)->assertNotFound();
         $this->assertStringNotContainsString($raw, $this->getJson($f['path'])->assertOk()->getContent());
         $this->assertStringNotContainsString('Signed simulator deployment', DB::table('charger_firmware_operations')->find($id)->reason);
+    }
+
+    #[DataProvider('protocols')]
+    public function test_ambiguous_firmware_acknowledgement_retains_maintenance_hold(string $protocol): void
+    {
+        $f = $this->fixture($protocol);
+        $this->source($f, transportBody: '[{"success":false,"success":true}]');
+        $release = $this->actingAs($f['admin'])->postJson($f['releases'], [
+            'catalog_key' => 'synthetic-v1', 'note' => 'Approve synthetic receipt test firmware',
+        ])->assertCreated()->json('id');
+        $body = ['release_id' => $release, 'reason' => 'Preserve uncertain firmware transport receipt', 'idempotency_key' => 'ambiguous-receipt'];
+        $id = $this->actingAs($f['owner'])->postJson($f['path'], $body)->assertCreated()
+            ->assertJsonPath('status', 'outcome_unknown')->assertJsonPath('physical_execution_verified', false)->json('id');
+        $this->postJson($f['path'], $body)->assertOk()->assertJsonPath('id', $id)->assertJsonPath('status', 'outcome_unknown');
+        $this->assertDatabaseHas('charger_firmware_operations', ['id' => $id, 'reviewed_at' => null]);
+        $this->assertCount(1, Http::recorded(fn ($r) => str_contains($r->url(), '/signedUpdateFirmware?') || str_contains($r->url(), '/updateFirmware?')));
+        $this->assertDatabaseCount('finance_invoices', 0);
     }
 
     public static function historicalGenerationCases(): array

@@ -46,6 +46,21 @@ class ChargerAvailabilityCommandTest extends TestCase
         $this->postJson($f['path'].'/'.$id.'/observe')->assertNotFound();
     }
 
+    #[TestWith(['1.6'])]
+    #[TestWith(['2.0.1'])]
+    public function test_ambiguous_availability_acknowledgement_requires_source_reconciliation(string $protocol): void
+    {
+        $f = $this->fixture($protocol);
+        $payload = $protocol === '1.6' ? ['connectorId' => 0, 'type' => 'Inoperative'] : ['operationalStatus' => 'Inoperative'];
+        $this->source($f, $payload, transportBody: '[{"success":false,"success":true}]');
+        $body = $this->body();
+        $id = $this->actingAs($f['owner'])->postJson($f['path'], $body)->assertCreated()
+            ->assertJsonPath('status', 'outcome_unknown')->json('id');
+        $this->postJson($f['path'], $body)->assertOk()->assertJsonPath('id', $id)->assertJsonPath('status', 'outcome_unknown');
+        $this->assertCount(1, Http::recorded(fn ($r) => str_contains($r->url(), '/configuration/changeAvailability?')));
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
     #[TestWith(['binding'])]
     #[TestWith(['actor'])]
     public function test_changes_during_token_io_cannot_dispatch(string $which): void
@@ -221,11 +236,11 @@ class ChargerAvailabilityCommandTest extends TestCase
         return compact('owner', 'binding', 'connector', 'identifier', 'path', 'protocol');
     }
 
-    private function source(array $fixture, array $payload, string $reply = 'Accepted', ?callable $onToken = null, ?callable $onConfirmation = null, ?callable $onWatermark = null): void
+    private function source(array $fixture, array $payload, string $reply = 'Accepted', ?callable $onToken = null, ?callable $onConfirmation = null, ?callable $onWatermark = null, ?string $transportBody = null): void
     {
         Http::preventStrayRequests();
         $stationId = 9;
-        Http::fake(function ($request) use ($fixture, $payload, $reply, $onToken, $onConfirmation, $onWatermark, &$stationId) {
+        Http::fake(function ($request) use ($fixture, $payload, $reply, $onToken, $onConfirmation, $onWatermark, $transportBody, &$stationId) {
             if (str_ends_with($request->url(), '/dev/token')) {
                 $onToken?->__invoke();
 
@@ -235,6 +250,10 @@ class ChargerAvailabilityCommandTest extends TestCase
                 $this->assertStringContainsString('/ocpp/'.$fixture['protocol'].'/', $request->url());
                 $this->assertStringContainsString('identifier='.$fixture['identifier'].'&tenantId=1&staleAfterSeconds=8', $request->url());
                 $this->assertSame($payload, $request->data());
+
+                if ($transportBody !== null) {
+                    return Http::response($transportBody, 200, ['Content-Type' => 'application/json']);
+                }
 
                 return $reply === 'Uncertain' ? Http::response([], 503) : Http::response([['success' => true]]);
             }
