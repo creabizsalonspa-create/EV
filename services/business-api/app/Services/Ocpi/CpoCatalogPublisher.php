@@ -60,6 +60,12 @@ final class CpoCatalogPublisher
                 return ['configured' => false];
             }
             [$contract, $link] = $this->authority($provider);
+            $reviewPermitted = true;
+            try {
+                ContractAuthorizationGate::negotiationAuthority($provider);
+            } catch (OcpiException) {
+                $reviewPermitted = false;
+            }
             $history = DB::table(self::TABLE)->where('provider_id', $provider->id)->where('owner_id', $provider->owner_id)
                 ->orderByDesc('published_at')->paginate(25, ['id', 'module', 'source_id', 'withdrawn', 'published_at', 'generation', 'authorization_revision']);
             $history->through(function (object $row) use ($provider, $link) {
@@ -82,6 +88,8 @@ final class CpoCatalogPublisher
                 'sources' => $sources,
                 'history' => $history,
                 'sandbox_push' => $this->pushEnabled($provider),
+                'contract_review_required' => ContractAuthorizationGate::required(),
+                'contract_review_permits_new_publication' => $reviewPermitted,
             ];
         }, 3);
     }
