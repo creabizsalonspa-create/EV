@@ -12,18 +12,23 @@ import sys
 LOCKS = {'composer.lock', 'package-lock.json', 'pubspec.lock'}
 MANIFESTS = {'composer.json': 'composer.lock', 'package.json': 'package-lock.json', 'pubspec.yaml': 'pubspec.lock'}
 RELEASE_INPUTS = {
+    'composer.json': 'composer_manifest',
+    'package.json': 'npm_manifest',
+    'pubspec.yaml': 'flutter_manifest',
     'Dockerfile': 'container_build',
     'compose.yaml': 'container_deployment',
     'compose.yml': 'container_deployment',
     'docker-compose.yaml': 'container_deployment',
     'docker-compose.yml': 'container_deployment',
     'gradle-wrapper.properties': 'android_toolchain',
+    'gradle.properties': 'android_build_properties',
     'settings.gradle': 'android_dependency_settings',
     'settings.gradle.kts': 'android_dependency_settings',
     'build.gradle': 'android_build',
     'build.gradle.kts': 'android_build',
     'Podfile': 'ios_dependencies',
     'Podfile.lock': 'ios_dependency_lock',
+    'project.pbxproj': 'xcode_project',
     'THIRD_PARTY_NOTICES.md': 'third_party_notices',
 }
 EXACT_RELEASE_INPUTS = {
@@ -40,15 +45,16 @@ EXACT_RELEASE_INPUTS = {
     'apps/mobile/third_party/pdfium_flutter/darwin/pdfium_flutter.podspec': 'native_binary_artifact_pins',
     'apps/mobile/third_party/pdfium_flutter/darwin/pdfium_flutter/Package.swift': 'native_binary_artifact_pins',
 }
-SOURCE_INPUTS = LOCKS | MANIFESTS.keys() | RELEASE_INPUTS.keys()
 
 
 def release_input_kind(relative):
+    if relative.suffix == '.xcconfig':
+        return 'xcode_build_configuration'
     return EXACT_RELEASE_INPUTS.get(relative.as_posix(), RELEASE_INPUTS.get(relative.name))
 
 
 def is_source_input(relative):
-    return relative.name in SOURCE_INPUTS or relative.as_posix() in EXACT_RELEASE_INPUTS
+    return relative.name in LOCKS or release_input_kind(relative) is not None
 EXCLUDED = {'.git', 'node_modules', 'vendor', '.dart_tool', 'build', 'artifacts'}
 NAME = re.compile(r'^[A-Za-z0-9_@][A-Za-z0-9_.@/-]{0,159}$')
 VERSION = re.compile(r'^(?:v?[0-9x]+(?:\.[0-9x]+){1,3}(?:[-+][A-Za-z0-9._-]+)?|dev-[A-Za-z0-9._/-]{1,120})$')
