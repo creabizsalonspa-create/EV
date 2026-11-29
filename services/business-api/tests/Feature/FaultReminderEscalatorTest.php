@@ -737,6 +737,59 @@ class FaultReminderEscalatorTest extends TestCase
         $this->assertDatabaseCount('inbox_notifications', 0);
     }
 
+    public static function invalidHistoricalFaults(): array
+    {
+        $cases = [];
+        foreach (['1.6', '2.0.1'] as $protocol) {
+            foreach (['not_fault', 'unknown_status', 'invalid_event', 'country_drift'] as $change) {
+                $cases[] = [$protocol, $change];
+            }
+        }
+        $cases[] = ['1.6', 'contradictory_clearance'];
+
+        return $cases;
+    }
+
+    #[DataProvider('invalidHistoricalFaults')]
+    public function test_invalid_original_fault_cannot_emit_reminders_escalations_or_closure(string $protocol, string $change): void
+    {
+        $f = $this->fixture($protocol);
+        $admin = User::factory()->create(['role' => 'admin']);
+        config(['csms.fault_escalation_admin_user_id' => $admin->id]);
+        $query = DB::table('charging_status_observations')->where('id', $f['observation']);
+        $query->update(['occurred_at' => now()->subMinutes(90)]);
+        $original = (array) $query->first();
+        match ($change) {
+            'not_fault' => $query->update(['status' => 'Available', 'error_code' => 'NoError']),
+            'unknown_status' => $query->update(['status' => 'Unknown']),
+            'invalid_event' => $query->update(['source_event_id' => 0]),
+            'country_drift' => DB::table('vendor_sites')->where('id', $f['charger']->site_id)->update(['country' => 'US']),
+            'contradictory_clearance' => $query->update(['error_code' => 'NoError']),
+        };
+        $worker = app(FaultReminderEscalator::class);
+        $result = $worker->scan();
+        $this->assertSame(0, $result['reminded']);
+        $this->assertSame(0, $result['escalated']);
+        $this->assertDatabaseCount('inbox_notifications', 0);
+        $this->assertDatabaseCount('charging_fault_admin_escalations', 0);
+
+        // Restore the original source evidence for the fixture and show that
+        // the rotating scan can subsequently escalate this exact alert.
+        $query->update(array_intersect_key($original, array_flip(['status', 'error_code', 'source_event_id'])));
+        DB::table('vendor_sites')->where('id', $f['charger']->site_id)->update(['country' => 'AE']);
+        $result = $worker->scan();
+        $this->assertSame(1, $result['escalated']);
+        $query->update(['status' => 'Unknown']);
+        DB::table('charging_fault_alerts')->where('id', $f['alert'])->update(['acknowledged_at' => now()]);
+        $this->assertSame(0, $worker->scan()['closed']);
+        $this->assertDatabaseHas('charging_fault_admin_escalations', ['alert_id' => $f['alert'], 'resolved_at' => null]);
+        $query->update(['status' => $original['status']]);
+        $this->assertSame(1, $worker->scan()['closed']);
+        $this->assertSame(0, $worker->scan()['closed']);
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
     public function test_worker_is_disabled_in_production_and_rejects_unbounded_scan_arguments(): void
     {
         $this->fixture();

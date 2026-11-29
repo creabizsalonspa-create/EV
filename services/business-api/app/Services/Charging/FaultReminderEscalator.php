@@ -101,6 +101,7 @@ class FaultReminderEscalator
                 if (! $site || ! $station || $site->company_id !== $company->id
                     || $site->station_id !== $station->id
                     || $station->vendor_id !== $company->owner_id
+                    || $station->country !== $site->country || $site->country !== $company->country
                     || $station->source !== 'simulator'
                     || $charger->source !== 'simulator'
                     || $charger->ocpp_protocol !== $binding->protocol
@@ -118,11 +119,8 @@ class FaultReminderEscalator
                 }
                 $observation = DB::table('charging_status_observations')
                     ->where('id', $alert->observation_id)->first();
-                if (! $observation || $observation->binding_id !== $binding->id
-                    || ! hash_equals(
-                        FaultMonitor::generation($binding),
-                        (string) $observation->source_generation
-                    )) {
+                if (! FaultRecoveryEvidence::fault($binding->protocol, $binding->id,
+                    FaultMonitor::generation($binding), $observation, now()->toImmutable())) {
                     return false;
                 }
                 $occurredAt = self::sourceTimestamp($observation->occurred_at);

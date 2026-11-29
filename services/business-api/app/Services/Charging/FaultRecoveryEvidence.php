@@ -3,6 +3,7 @@
 namespace App\Services\Charging;
 
 use DateTimeImmutable;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 /** Historical source recovery is evidence of an occurrence, not live capacity. */
 final class FaultRecoveryEvidence
@@ -35,16 +36,37 @@ final class FaultRecoveryEvidence
         };
     }
 
+    /** Historical rows must still meet the same receipt contract as ingestion. */
+    public static function fault(string $protocol, int $bindingId, string $generation, ?object $row, DateTimeImmutable $now): bool
+    {
+        if ($row === null || ($row->binding_id ?? null) !== $bindingId
+            || ($row->source_generation ?? null) !== $generation
+            || ! is_int($row->source_event_id ?? null) || $row->source_event_id < 1
+            || $row->source_event_id > 2147483647
+            || ! is_int($row->evse_number ?? null) || $row->evse_number < 0
+            || ! is_int($row->connector_number ?? null) || $row->connector_number < 0
+            || (($row->status ?? null) !== 'Faulted' && in_array($row->error_code ?? null, [null, 'NoError'], true))) {
+            return false;
+        }
+        try {
+            FaultMonitor::requireProtocolReceipt($protocol, [
+                'connectorStatus' => $row->status ?? null, 'errorCode' => $row->error_code ?? null,
+            ]);
+        } catch (HttpExceptionInterface) {
+            return false;
+        }
+        $at = self::timestamp($row->occurred_at ?? null);
+
+        return $at !== null && $at <= $now;
+    }
+
     public static function matches(string $protocol, int $bindingId, string $generation, ?object $fault, ?object $recovery, DateTimeImmutable $now): bool
     {
-        if ($fault === null || $recovery === null
-            || ($fault->binding_id ?? null) !== $bindingId || ($recovery->binding_id ?? null) !== $bindingId
-            || ($fault->source_generation ?? null) !== $generation || ($recovery->source_generation ?? null) !== $generation
-            || (($fault->status ?? null) !== 'Faulted' && in_array($fault->error_code ?? null, [null, 'NoError'], true))
-            || ! is_int($fault->source_event_id ?? null) || $fault->source_event_id < 1
+        if (! self::fault($protocol, $bindingId, $generation, $fault, $now) || $recovery === null
+            || ($recovery->binding_id ?? null) !== $bindingId
+            || ($recovery->source_generation ?? null) !== $generation
             || ! is_int($recovery->source_event_id ?? null) || $recovery->source_event_id <= $fault->source_event_id
-            || ! is_int($fault->evse_number ?? null) || $fault->evse_number < 0
-            || ! is_int($fault->connector_number ?? null) || $fault->connector_number < 0
+            || $recovery->source_event_id > 2147483647
             || ($recovery->evse_number ?? null) !== $fault->evse_number
             || ($recovery->connector_number ?? null) !== $fault->connector_number
             || ! self::cleared($protocol, $recovery)) {
