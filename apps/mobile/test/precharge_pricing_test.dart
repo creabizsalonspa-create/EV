@@ -73,6 +73,56 @@ void main() {
   });
 
   for(final ar in [false,true]){
+    testWidgets('native quote cannot outlive its monotonic budget ($ar)',(tester) async {
+      final api=PricingApi()..pendingConsent=Completer<dynamic>();
+      addTearDown(api.close);
+      addTearDown(api.sessionChanges.close);
+      final expiry=DateTime.parse(price['expires_at'] as String);
+      final now=expiry.subtract(const Duration(seconds:30));
+      var elapsed=Duration.zero;
+      bool? result;
+      await tester.pumpWidget(MaterialApp(
+        locale:Locale(ar?'ar':'en'),
+        supportedLocales:const[Locale('en'),Locale('ar')],
+        localizationsDelegates:const[
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        home:Builder(builder:(context)=>Scaffold(body:TextButton(
+          onPressed:()async {
+            result=await showDialog<bool>(context:context,builder:(_)=>
+              PrechargePricingDialog(api:api,reservation:7,clock:()=>now,
+                monotonicClock:()=>elapsed));
+          },
+          child:const Text('Review')))),
+      ));
+      await tester.tap(find.text('Review'));await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField),'1500');
+      final get=find.text(ar?'عرض التقدير':'Get estimate');
+      final accept=find.text(ar?'قبول السعر':'Accept price');
+      await tester.tap(get);await tester.pumpAndSettle();
+      elapsed=const Duration(seconds:30);
+      await tester.tap(accept);await tester.pumpAndSettle();
+      expect(api.writes,isEmpty);
+      expect(find.textContaining('KWD 0.396'),findsNothing);
+      // A new explicit quote establishes its own budget.
+      await tester.tap(get);await tester.pumpAndSettle();
+      elapsed=const Duration(seconds:59);
+      await tester.tap(accept);await tester.pump();
+      expect(api.writes,hasLength(1));
+      elapsed=const Duration(seconds:60);
+      api.pendingConsent!.complete({'id':7,
+        'accepted_at':now.toIso8601String(),'valid_until':price['expires_at']});
+      await tester.pumpAndSettle();
+      expect(result,isNull);
+      expect(find.byType(PrechargePricingDialog),findsOneWidget);
+      expect(find.textContaining('KWD 0.396'),findsNothing);
+      expect(api.writes,hasLength(1));
+      expect(tester.takeException(),isNull);
+    });
+  }
+  for(final ar in [false,true]){
     testWidgets('consent received at quote expiry cannot authorize start ($ar)',(tester)async{
       final api=PricingApi()..pendingConsent=Completer<dynamic>();
       addTearDown(api.close);
