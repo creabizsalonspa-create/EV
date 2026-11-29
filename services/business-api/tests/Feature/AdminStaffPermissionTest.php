@@ -349,7 +349,7 @@ class AdminStaffPermissionTest extends TestCase
         $this->actingAs($admin, 'web');
         $base = '/api/admin/permission-grants/'.$membership->id.'/revocations';
 
-        foreach (['0', '-1', 'not-a-page', '1.5', '100001'] as $invalid) {
+        foreach (['0', '-1', 'not-a-page', '1.5', '100001', '2'] as $invalid) {
             $this->getJson($base.'?page='.$invalid)->assertUnprocessable();
         }
         $this->assertSame(0, DB::table('audit_events')
