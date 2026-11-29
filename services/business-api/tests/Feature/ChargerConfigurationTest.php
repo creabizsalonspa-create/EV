@@ -36,11 +36,11 @@ class ChargerConfigurationTest extends TestCase
         return compact('owner', 'station', 'company', 'charger', 'binding', 'path', 'protocol');
     }
 
-    private function source(string $protocol, bool $lost = false, ?callable $duringToken = null): void
+    private function source(string $protocol, bool $lost = false, ?callable $duringToken = null, ?string $transportBody = null): void
     {
         Http::swap(new Factory);
         Http::preventStrayRequests();
-        Http::fake(function ($r) use ($protocol, $lost, $duringToken) {
+        Http::fake(function ($r) use ($protocol, $lost, $duringToken, $transportBody) {
             if (str_ends_with($r->url(), '/graphql')) {
                 $query = $r->data()['query'];
                 $data = match (true) {
@@ -61,7 +61,8 @@ class ChargerConfigurationTest extends TestCase
                 return Http::response(['accessToken' => 'PRIVATE-SERVICE-TOKEN']);
             }
 
-            return Http::response($lost ? [] : [['success' => true, 'payload' => 'PRIVATE-ACK-DETAIL']], $lost ? 503 : 200);
+            return $transportBody === null ? Http::response($lost ? [] : [['success' => true, 'payload' => 'PRIVATE-ACK-DETAIL']], $lost ? 503 : 200)
+                : Http::response($transportBody, 200, ['Content-Type' => 'application/json']);
         });
     }
 
@@ -83,11 +84,40 @@ class ChargerConfigurationTest extends TestCase
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 
+    public static function ambiguousConfigurationReceiptCases(): array
+    {
+        $cases = [];
+        foreach (['1.6', '2.0.1'] as $protocol) {
+            foreach (['{"0":{"success":true}}', '[{"success":false,"success":true}]'] as $body) {
+                $cases[] = [$protocol, $body];
+            }
+        }
+
+        return $cases;
+    }
+
+    #[DataProvider('ambiguousConfigurationReceiptCases')]
+    public function test_ambiguous_transport_ack_does_not_publish_configuration_values(string $protocol, string $transportBody): void
+    {
+        $f = $this->fixture($protocol);
+        $this->source($protocol, transportBody: $transportBody);
+        $body = ['idempotency_key' => 'ambiguous-configuration', 'reason' => 'Inspect uncertain configuration transport'];
+        $id = $this->postJson($f['path'], $body)->assertCreated()
+            ->assertJsonPath('status', 'outcome_unknown')->json('id');
+        $this->postJson($f['path'], $body)->assertOk()->assertJsonPath('id', $id)->assertJsonPath('status', 'outcome_unknown');
+        Http::assertSentCount(4);
+        $this->assertDatabaseHas('charger_configuration_reads', [
+            'id' => $id, 'snapshot_ciphertext' => null, 'observed_at' => null,
+        ]);
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
     public static function malformedStationCases(): array
     {
         $cases = [];
         foreach (['1.6', '2.0.1'] as $protocol) {
-            foreach (['missing', 'object', 'missing_id', 'string_id', 'missing_online', 'string_online', 'missing_protocol', 'extra_stations'] as $kind) {
+            foreach (['missing', 'object', 'missing_id', 'string_id', 'overflow_id', 'missing_online', 'string_online', 'missing_protocol', 'extra_stations'] as $kind) {
                 $cases[$protocol.'_'.$kind] = [$protocol, $kind];
             }
         }
@@ -115,6 +145,9 @@ class ChargerConfigurationTest extends TestCase
                     break;
                 case 'string_id':
                     $stations[0]['id'] = '7';
+                    break;
+                case 'overflow_id':
+                    $stations[0]['id'] = 2147483648;
                     break;
                 case 'missing_online':
                     unset($stations[0]['isOnline']);

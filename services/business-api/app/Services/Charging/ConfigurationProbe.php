@@ -100,7 +100,7 @@ class ConfigurationProbe
         abort_unless(is_array($rows) && array_is_list($rows) && count($rows) <= 2, 503, 'Malformed source station projection.');
         abort_unless(count($rows) === 1, 409, 'Source station identity is absent or ambiguous.');
         $station = $rows[0];
-        abort_unless(is_array($station) && is_int($station['id'] ?? null) && $station['id'] > 0
+        abort_unless(is_array($station) && is_int($station['id'] ?? null) && $station['id'] > 0 && $station['id'] <= 2147483647
             && is_string($station['protocol'] ?? null) && is_bool($station['isOnline'] ?? null),
             503, 'Malformed source station identity.');
         abort_unless(in_array($station['protocol'], [$binding->protocol, 'ocpp'.$binding->protocol], true)
@@ -142,12 +142,12 @@ class ConfigurationProbe
         $token = $credential();
         $r = Http::connectTimeout(3)->timeout(10)->withoutRedirecting()->withToken($token)->post($operationsBase.'/ocpp/'.$binding->protocol.'/'.$path.'?'.http_build_query(['identifier' => $binding->identifier, 'tenantId' => 1, 'staleAfterSeconds' => 10]), $payload);
 
-        $reply = $r->json();
+        $reply = $r->successful() ? CommandTransportReceipt::decode($r->body()) : null;
 
         // CitrineOS permits an optional diagnostic payload in its confirmation.
         // Only the single explicit success flag acknowledges transport; values
         // still require the separately correlated device reply below.
-        return $r->successful() && is_array($reply) && array_is_list($reply) && count($reply) === 1 && ($reply[0]['success'] ?? null) === true;
+        return ($reply[0]['success'] ?? null) === true;
     }
 
     public function snapshot(string $protocol, array $reply): array
