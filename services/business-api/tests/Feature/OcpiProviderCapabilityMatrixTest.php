@@ -58,6 +58,7 @@ class OcpiProviderCapabilityMatrixTest extends TestCase
     {
         [$owner, $admin, $provider, $path] = $this->fixture();
         $this->actingAs($owner)->getJson($path)->assertOk()
+            ->assertJsonPath('capability_matrix.local_token_sender_request_ready', false)
             ->assertJsonPath('capability_matrix.sandbox_command_policy_ready', false)
             ->assertJsonPath('capability_matrix.sandbox_reservation_policy_ready', false);
         config([
@@ -78,6 +79,7 @@ class OcpiProviderCapabilityMatrixTest extends TestCase
             ->assertJsonPath('capability_matrix.sandbox_command_policy_ready', false);
         $link->update(['configuration_hash' => app(CredentialExchange::class)->configurationHash($provider)]);
         $this->getJson($path)->assertOk()
+            ->assertJsonPath('capability_matrix.local_token_sender_request_ready', true)
             ->assertJsonPath('capability_matrix.sandbox_command_policy_ready', true)
             ->assertJsonPath('capability_matrix.sandbox_reservation_policy_ready', false)
             ->assertJsonPath('charging_commands_enabled', false);
@@ -99,6 +101,7 @@ class OcpiProviderCapabilityMatrixTest extends TestCase
         $this->getJson($path)->assertOk()
             ->assertJsonPath('capability_matrix.sandbox_command_policy_ready', false)
             ->assertJsonPath('capability_matrix.sandbox_reservation_policy_ready', false)
+            ->assertJsonPath('capability_matrix.local_token_sender_request_ready', true)
             ->assertJsonPath('capability_matrix.modules.3.partner_sender_negotiated', false)
             ->assertJsonPath('capability_matrix.modules.3.local_receiver_active', true);
         config(['ocpi.connections.capability-test.read_modules' => ['cdrs', 'sessions', 'tariffs', 'locations']]);
@@ -108,6 +111,7 @@ class OcpiProviderCapabilityMatrixTest extends TestCase
         $endpoints = $provider->endpoints;
         $provider->update(['endpoints' => array_replace($endpoints, ['commands_receiver' => 'https://foreign.example/commands'])]);
         $this->getJson($path)->assertOk()
+            ->assertJsonPath('capability_matrix.local_token_sender_request_ready', false)
             ->assertJsonPath('capability_matrix.sandbox_command_policy_ready', false)
             ->assertJsonPath('capability_matrix.sandbox_reservation_policy_ready', false);
         $provider->update(['endpoints' => $endpoints]);

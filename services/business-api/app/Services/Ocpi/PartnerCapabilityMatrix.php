@@ -121,6 +121,17 @@ final class PartnerCapabilityMatrix
         // infer target, customer consent, physical availability or billing.
         $commandPolicyReady = false;
         $reservationPolicyReady = false;
+        $tokenRequestReady = false;
+        if ($sandbox && $configured && $senderCurrent && $tokenSender) {
+            try {
+                // Existing peer token/cleanup routes use policy(), whereas
+                // new work also requires the separate review and read scope.
+                app(SandboxRoaming::class)->policy($provider);
+                $tokenRequestReady = true;
+            } catch (Throwable) {
+                // Credentials alone do not prove protocol request readiness.
+            }
+        }
         if ($sandbox && $configured && $senderCurrent) {
             try {
                 app(SandboxRoaming::class)->newWorkPolicy($provider);
@@ -141,6 +152,7 @@ final class PartnerCapabilityMatrix
             'contract_review_permits_new_work' => $reviewPermitted,
             'local_token_sender_configured' => $tokenSender,
             'local_token_sender_credential_ready' => $tokenSender && $senderCurrent,
+            'local_token_sender_request_ready' => $tokenRequestReady,
             'partner_token_receiver_negotiated' => $senderCurrent && $this->approvedEndpoint($provider, 'tokens_receiver', true),
             'partner_command_receiver_negotiated' => $senderCurrent && $this->approvedEndpoint($provider, 'commands_receiver', true),
             'modules' => $modules,

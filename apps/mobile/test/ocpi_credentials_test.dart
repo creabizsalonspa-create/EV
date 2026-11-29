@@ -16,6 +16,7 @@ class CredentialsApi extends FixtureApi {
   bool lost = false, expired = false, incoming = false, forgedCapability = false;
   bool forgedSandboxPolicy = false;
   bool extended = false, forgedReviewReadiness = false;
+  bool forgedTokenReadiness = false, forgedReceiverReadiness = false;
   Map<String, dynamic>? intent;
   @override
   Future<dynamic> request(
@@ -67,8 +68,9 @@ class CredentialsApi extends FixtureApi {
           'contract_review_permits_new_work': false,
           'local_token_sender_configured': true,
           'local_token_sender_credential_ready': !lost && !incoming,
+          'local_token_sender_request_ready': forgedTokenReadiness,
           'partner_token_receiver_negotiated': !lost && !incoming,
-          'partner_command_receiver_negotiated': !lost && !incoming,
+          'partner_command_receiver_negotiated': !lost && !incoming && !forgedTokenReadiness,
         },
         'sandbox_command_policy_ready': false,
         'sandbox_reservation_policy_ready': forgedSandboxPolicy,
@@ -80,6 +82,7 @@ class CredentialsApi extends FixtureApi {
               if (extended) 'partner_read_request_ready': !lost && (forgedReviewReadiness || ['sessions', 'cdrs'].contains(module)),
               'local_receiver_configured': module != 'tariffs',
               'local_receiver_active': module != 'tariffs' && !lost,
+              if (extended) 'local_receiver_request_ready': module == 'tariffs' && forgedReceiverReadiness,
               'local_sender_configured': false,
               'local_sender_active': forgedCapability && module == 'locations',
               'sandbox_delivery_software_enabled': false,
@@ -149,6 +152,26 @@ void main() {
     expect(find.text('Rotate partner credentials'), findsNothing);
     expect(api.writes, 0);
   });
+
+  for (final token in [true, false]) {
+    testWidgets('contradictory token or receiver protocol readiness fails closed ($token)', (tester) async {
+      final api = CredentialsApi()..extended = true;
+      await tester.pumpWidget(MaterialApp(
+        home: OcpiCredentialsView(api: api, providerId: 7, onExpired: () {}),
+      ));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Sandbox token protocol readiness: no'), 150);
+      expect(find.text('Sandbox token protocol readiness: no'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Refresh'), -200);
+      api.forgedTokenReadiness = token;
+      api.forgedReceiverReadiness = !token;
+      await tester.tap(find.text('Refresh'));
+      await tester.pumpAndSettle();
+      expect(find.text('Partner credentials unavailable.'), findsOneWidget);
+      expect(find.text('Rotate partner credentials'), findsNothing);
+      expect(api.writes, 0);
+    });
+  }
 
   testWidgets('reservation policy without command policy fails closed', (
     tester,

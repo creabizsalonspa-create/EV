@@ -1648,13 +1648,16 @@ window.createRoamingWorkspace = ({
                 m && typeof m === "object" && m.module === modules[index] &&
                 booleans.every(key => typeof m[key] === "boolean") &&
                 (!m.local_receiver_active || m.local_receiver_configured) &&
+                (!Object.hasOwn(m, "local_receiver_request_ready") ||
+                    (typeof m.local_receiver_request_ready === "boolean" &&
+                        (!m.local_receiver_request_ready || m.local_receiver_active))) &&
                 (!m.local_sender_active || (m.local_sender_configured && matrix.credentials_current)) &&
                 (!m.sandbox_delivery_software_enabled || m.local_sender_active)
             )
         );
         const extendedMatrix = matrix && ["contract_review_required","contract_review_permits_new_work","local_role",
             "local_token_sender_configured","local_token_sender_credential_ready","partner_token_receiver_negotiated",
-            "partner_command_receiver_negotiated"].some(key => Object.hasOwn(matrix,key));
+            "partner_command_receiver_negotiated","local_token_sender_request_ready"].some(key => Object.hasOwn(matrix,key));
         const safeExtension = !extendedMatrix || (
             ["contract_review_required","contract_review_permits_new_work","local_token_sender_configured",
                 "local_token_sender_credential_ready","partner_token_receiver_negotiated","partner_command_receiver_negotiated"]
@@ -1663,6 +1666,10 @@ window.createRoamingWorkspace = ({
             (matrix.contract_review_required || matrix.contract_review_permits_new_work) &&
             (!matrix.local_token_sender_configured || (matrix.local_role === "EMSP" && matrix.peer_role === "CPO")) &&
             (!matrix.local_token_sender_credential_ready || (matrix.local_token_sender_configured && matrix.credentials_current)) &&
+            (!Object.hasOwn(matrix,"local_token_sender_request_ready") ||
+                (typeof matrix.local_token_sender_request_ready === "boolean" &&
+                    (!matrix.local_token_sender_request_ready || (matrix.local_token_sender_credential_ready &&
+                        matrix.partner_token_receiver_negotiated && matrix.partner_command_receiver_negotiated)))) &&
             (!(matrix.partner_token_receiver_negotiated || matrix.partner_command_receiver_negotiated) || matrix.credentials_current) &&
             (matrix.contract_review_permits_new_work || !matrix.sandbox_command_policy_ready) &&
             Array.isArray(matrix.modules) && matrix.modules.every(m =>
@@ -1697,6 +1704,8 @@ window.createRoamingWorkspace = ({
                 target.append(raw("p", (ar ? "جاهزية بيانات اعتماد مرسل الرموز: " : "Token sender credential readiness: ") + yesNo(matrix.local_token_sender_credential_ready) +
                     " · " + (ar ? "مستقبل الرموز المتفاوض عليه: " : "Peer token receiver negotiated: ") + yesNo(matrix.partner_token_receiver_negotiated) +
                     " · " + (ar ? "مستقبل الأوامر المتفاوض عليه: " : "Peer command receiver negotiated: ") + yesNo(matrix.partner_command_receiver_negotiated)));
+                if (typeof matrix.local_token_sender_request_ready === "boolean")
+                    target.append(raw("p", (ar ? "جاهزية بروتوكول الرموز التجريبي: " : "Sandbox token protocol readiness: ") + yesNo(matrix.local_token_sender_request_ready)));
             }
             for (const capability of matrix.modules) {
                 if (!["locations", "tariffs", "sessions", "cdrs"].includes(capability.module)) continue;
@@ -1704,6 +1713,7 @@ window.createRoamingWorkspace = ({
                     ["partner_sender_negotiated", ar ? "قراءة الشريك" : "Partner read"],
                     ...(extendedMatrix ? [["partner_read_request_ready", ar ? "جاهزية طلب القراءة" : "Read request ready"]] : []),
                     ["local_receiver_active", ar ? "استقبال محلي" : "Local receive"],
+                    ...(typeof capability.local_receiver_request_ready === "boolean" ? [["local_receiver_request_ready", ar ? "جاهزية طلب الاستقبال" : "Receive requests ready"]] : []),
                     ["local_sender_active", ar ? "إرسال محلي" : "Local send"],
                     ["sandbox_delivery_software_enabled", ar ? "إرسال تجريبي" : "Sandbox delivery"],
                 ];
