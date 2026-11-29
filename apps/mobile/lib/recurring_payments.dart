@@ -536,7 +536,7 @@ class _RecurringState extends State<RecurringPaymentsView>
                         ),
                         Text('${row['exp_month']}/${row['exp_year']}'),
                         Text(t('${row['status']}')),
-                        Text('${t('expiry')}: ${row['consent_expires_at']}'),
+                        Text('${t('expiry')}: ${serverEventTime(context, row['consent_expires_at'])}'),
                         if (row['id'] == result!['default_method_id'])
                           Text(t('default')),
                         if (row['status'] == 'active')
@@ -570,7 +570,7 @@ class _RecurringState extends State<RecurringPaymentsView>
                           ),
                       ] else if (kind == 'enrollments') ...[
                         Text('#${row['id']} · ${row['status']}'),
-                        Text('${row['expires_at']}'),
+                        Text(serverEventTime(context, row['expires_at'])),
                         btn(
                           'inspect',
                           () => mutate(
@@ -604,9 +604,8 @@ class _RecurringState extends State<RecurringPaymentsView>
                           Text(
                             row['latest_collection']['failure_code'] == null ? '' : t('${row['latest_collection']['failure_code']}'),
                           ),
-                          Text(
-                            '${row['latest_collection']['next_attempt_at'] ?? ''}',
-                          ),
+                          if (row['latest_collection']['next_attempt_at'] != null)
+                            Text(serverEventTime(context, row['latest_collection']['next_attempt_at'])),
                         ],
                         if (row['collection_policy']?['enabled'] == true ||
                             row['collection_policy']?['enabled'] == 1)
@@ -852,7 +851,7 @@ class _SubscriptionHistoryState extends State<SubscriptionPaymentHistory>
                         '${i['currency']} ${minorDecimal(i['total_minor'] as int, i['minor_units'] as int)}',
                       ),
                       Text(t(i['paid'] == true ? 'paid' : 'unpaid')),
-                      Text('${i['period_start']} — ${i['period_end']}'),
+                      Text('${serverEventTime(context, i['period_start'])} — ${serverEventTime(context, i['period_end'])}'),
                       for (final receipt in (data!['receipts'] as List).where(
                         (r) => r['invoice_id'] == i['id'],
                       ))

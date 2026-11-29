@@ -8,6 +8,7 @@ import 'test_support.dart';
 
 class MandatesApi extends FixtureApi {
   bool revoked = false, lost = false, denied = false;
+  String consentExpiry = '2030-01-01 00:00:00';
   final mutations = <Map<String, dynamic>>[];
   @override
   Future<dynamic> request(
@@ -43,7 +44,7 @@ class MandatesApi extends FixtureApi {
               'status': revoked ? 'revoked' : 'active',
               'version': revoked ? 2 : 1,
               'detach_status': 'pending',
-              'consent_expires_at': '2030-01-01',
+              'consent_expires_at': consentExpiry,
             },
           ],
           'current_page': 1,
@@ -122,6 +123,25 @@ class MandateHistoryApi extends MandatesApi {
 }
 
 void main() {
+  testWidgets('saved authorization expiry uses explicit source UTC and localized fallback', (tester) async {
+    final api = MandatesApi()..consentExpiry = '2030-01-01T04:00:00+04:00';
+    await tester.pumpWidget(host(api));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Consent expires:'), findsOneWidget);
+    expect(find.textContaining('UTC'), findsOneWidget);
+    expect(find.textContaining('2030-01-01T04:00:00+04:00'), findsNothing);
+    api.consentExpiry = '2030-02-30T00:00:00Z';
+    await tester.pumpWidget(host(api, arabic: true));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text(recurringAr['refresh']!));
+    await tester.tap(find.text(recurringAr['refresh']!));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.textContaining('وقت الحدث غير متاح'), -150,
+      scrollable: find.byType(Scrollable).first);
+    expect(find.textContaining('وقت الحدث غير متاح'), findsOneWidget);
+    expect(api.mutations, isEmpty);
+  });
+
   testWidgets('payment history rejects foreign owner and clears on revocation',
       (tester) async {
     final api = MandateHistoryApi()..foreign = true;
