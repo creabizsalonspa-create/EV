@@ -56,6 +56,25 @@ class NestedArchitectureTest(unittest.TestCase):
         with self.assertRaises(AuditError):
             device_architecture(self.app)
 
+    def test_nested_metadata_must_agree_with_device_platform_and_minimum(self):
+        info = self.framework / 'Info.plist'
+        for fields in [
+            {'CFBundleSupportedPlatforms': ['iPhoneSimulator']},
+            {'DTPlatformName': 'iphonesimulator'},
+            {'MinimumOSVersion': '16.0'},
+            {'MinimumOSVersion': '14.0'},
+            {'MinimumOSVersion': '15.256'},
+            {'MinimumOSVersion': '15.0.0.0'},
+            {'MinimumOSVersion': 15},
+        ]:
+            with self.subTest(fields=fields), self.assertRaises(AuditError):
+                info.write_bytes(plistlib.dumps({'CFBundleExecutable': 'App', **fields}))
+                device_architecture(self.app)
+        info.write_bytes(plistlib.dumps({'CFBundleExecutable': 'App',
+            'MinimumOSVersion': '15.0', 'CFBundleSupportedPlatforms': ['iPhoneOS'],
+            'DTPlatformName': 'iphoneos'}))
+        self.assertEqual(device_architecture(self.app)['nested_executable_count'], 1)
+
     def test_invalid_nested_metadata_rejected(self):
         (self.framework / 'Info.plist').write_bytes(plistlib.dumps(
             {'CFBundleExecutable': '../Runner'}))
