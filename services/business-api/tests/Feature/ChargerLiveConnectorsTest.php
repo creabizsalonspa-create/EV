@@ -558,7 +558,9 @@ class ChargerLiveConnectorsTest extends TestCase
         Http::swap(new Factory);
         Http::preventStrayRequests();
         $stationReads = 0;
-        Http::fake(function ($request) use ($fixture, $case, $endpoint, &$stationReads) {
+        // A source event ID identifies an immutable observation across reads.
+        $eventTime = now()->toImmutable();
+        Http::fake(function ($request) use ($fixture, $case, $endpoint, $eventTime, &$stationReads) {
             $this->assertSame($endpoint, $request->url());
             $this->assertSame(str_repeat('x', 64), $request->header('x-hasura-admin-secret')[0] ?? null);
             if (str_contains($request['query'], 'ChargingStations')) {
@@ -647,13 +649,13 @@ class ChargerLiveConnectorsTest extends TestCase
                     'id' => 12, 'connectorDatabaseId' => 8,
                     'evseId' => $fixture['protocol'] === '1.6' ? 0 : 1,
                     'connectorId' => 2, 'connectorStatus' => $fixture['protocol'] === '1.6' ? 'Charging' : 'Occupied',
-                    'errorCode' => null, 'timestamp' => now()->subSeconds(30)->toISOString(),
+                    'errorCode' => null, 'timestamp' => $eventTime->subSeconds(30)->toISOString(),
                 ],
                 [
                     'id' => 11, 'connectorDatabaseId' => 7,
                     'evseId' => $fixture['protocol'] === '1.6' ? 0 : 1,
                     'connectorId' => 1, 'connectorStatus' => 'Available',
-                    'errorCode' => 'NoError', 'timestamp' => now()->subMinute()->toISOString(),
+                    'errorCode' => 'NoError', 'timestamp' => $eventTime->subMinute()->toISOString(),
                 ],
             ];
             if ($case === 'evse_null') {
