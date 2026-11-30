@@ -256,6 +256,8 @@ module.exports = async function withRegisteredDiagnosticRuntime(run) {
       DB_DATABASE: "/app/" + relative + "/business.sqlite",
       DB_URL: "",
       CSMS_SESSION_BRIDGE_ENABLED: "false",
+      // This isolated database and source facade represent one authority generation.
+      CSMS_REGISTERED_SOURCE_AUTHORITY_EPOCH: "1",
       CSMS_UPSTREAM_REGISTRATION_ENABLED: "true",
       CSMS_UPSTREAM_REGISTRATION_ALLOW_LOCAL_HTTP: "true",
       CSMS_GRAPHQL_URL: origin + "/v1/graphql",
