@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\OcpiCpoCatalogController;
 use App\Models\ChargingSession;
 use App\Models\OcpiProvider;
 use App\Models\User;
@@ -12,6 +13,7 @@ use App\Services\Ocpi\CredentialExchange;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
+use Illuminate\Http\Request as ServerRequest;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -292,10 +294,10 @@ class OcpiCpoCatalogTest extends TestCase
         // the original wire value explicitly to exercise the actual handler.
         foreach (['limit=1&limit=2', 'limit=1&l%69mit=2', 'date.from=2026-11-21T08:00:00Z',
             'date_to=2026-11-21T08:00:02Z&date_to=2026-11-21T08:00:03Z'] as $wire) {
-            $request = \Illuminate\Http\Request::create(self::SENDER.'/tariffs?'.$wire, 'GET');
+            $request = ServerRequest::create(self::SENDER.'/tariffs?'.$wire, 'GET');
             $request->headers->set('Authorization', $token['Authorization']);
             $request->server->set('QUERY_STRING', $wire);
-            $response = app(\App\Http\Controllers\OcpiCpoCatalogController::class)->protocol(
+            $response = app(OcpiCpoCatalogController::class)->protocol(
                 $request, app(CredentialExchange::class), app(CpoCatalogPublisher::class), 'tariffs');
             $this->assertSame(400, $response->getStatusCode());
             $this->assertNull($response->getData(true)['data']);
@@ -911,7 +913,7 @@ class OcpiCpoCatalogTest extends TestCase
             $this->postJson($cdrPath.'/push', ['confirmed' => true, 'published_at' => $cdrStamp, 'operation_key' => (string) Str::uuid()])
                 ->assertOk()->assertJsonPath('delivery', $delivery);
         }
-        if (! $validReceipt) {
+        if (!$validReceipt) {
             $this->postJson($cdrPath.'/reconcile', ['confirmed' => true, 'published_at' => $cdrStamp])->assertConflict();
             $this->postJson($cdrPath.'/reconcile', ['confirmed' => true, 'published_at' => $cdrStamp, 'cdr_receipt' => 'https://unexpected.example/receipt'])
                 ->assertUnprocessable();
