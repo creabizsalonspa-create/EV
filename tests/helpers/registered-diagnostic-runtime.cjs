@@ -313,6 +313,20 @@ module.exports = async function withRegisteredDiagnosticRuntime(run) {
       ["run", "--rm", ...docker, "artisan", "migrate", "--force"],
       { stdio: "pipe", timeout: 120000 },
     );
+    // Provision only the freshly migrated isolated database, using the same
+    // audited authority path as an operator. No upstream request is made.
+    execFileSync(
+      "docker",
+      [
+        "run",
+        "--rm",
+        ...docker,
+        "artisan",
+        "csms:provision-direct-source-authority",
+        "--ticket=registered-diagnostic-fixture",
+      ],
+      { stdio: "pipe", timeout: 120000 },
+    );
     execFileSync(
       "docker",
       [
