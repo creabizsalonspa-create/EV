@@ -8,6 +8,8 @@ import 'test_support.dart';
 
 class DiagnosticsApi extends FixtureApi {
   bool fail = false;
+  String lastMessage = '2026-11-05T01:00:00Z';
+  String eventTime = '2026-11-05T01:00:00Z';
   int requestCount = 0;
   @override
   Future<dynamic> request(
@@ -25,7 +27,7 @@ class DiagnosticsApi extends FixtureApi {
       'source_registered': true,
       'source_online': true,
       'recent_message_observed': false,
-      'last_message_at': '2026-11-05T01:00:00Z',
+      'last_message_at': lastMessage,
       'firmware_version': '<untrusted-firmware>',
       'next_before': null,
       'events': [
@@ -34,7 +36,7 @@ class DiagnosticsApi extends FixtureApi {
           'errorCode': 'GroundFailure',
           'connectorId': 1,
           'evseId': 1,
-          'timestamp': '2026-11-05T01:00:00Z',
+          'timestamp': eventTime,
         },
       ],
     };
@@ -165,6 +167,41 @@ class DeferredDiagnosticsApi extends DiagnosticsApi {
 }
 
 void main() {
+  for (final language in ['en', 'ar']) {
+    testWidgets('diagnostic clocks normalize offsets and hide invalid source times ($language)',
+        (tester) async {
+      final api = DiagnosticsApi()
+        ..lastMessage = '2026-11-05T05:00:00+04:00'
+        ..eventTime = '2026-02-30T00:00:00Z';
+      addTearDown(api.close);
+      await tester.pumpWidget(MaterialApp(
+        locale: Locale(language),
+        supportedLocales: const [Locale('en'), Locale('ar')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: ChargerDiagnosticsView(
+          api: api, companyId: 1, chargerId: 2, onExpired: () {},
+        ),
+      ));
+      await tester.pumpAndSettle();
+      final context = tester.element(find.byType(ChargerDiagnosticsView));
+      final clock = MaterialLocalizations.of(context);
+      final date = clock.formatCompactDate(DateTime.utc(2026, 11, 5));
+      final time = clock.formatTimeOfDay(
+        const TimeOfDay(hour: 1, minute: 0),
+        alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+      );
+      expect(find.text('$date · $time · \u2068UTC\u2069'), findsOneWidget);
+      final unavailable = find.textContaining(
+        language == 'ar' ? 'وقت الحدث غير متاح' : 'Event time unavailable',
+      );
+      await tester.scrollUntilVisible(unavailable, 160,
+        scrollable: find.byType(Scrollable).first);
+      expect(unavailable, findsOneWidget);
+      expect(find.textContaining(api.eventTime), findsNothing);
+      expect(find.textContaining(api.lastMessage), findsNothing);
+    });
+  }
+
   testWidgets(
     'explicit native source inspection is read-only and leaves physical connector status unverified',
     (tester) async {

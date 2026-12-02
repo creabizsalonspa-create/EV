@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'api.dart';
+import 'reservation_times.dart';
 import 'strings.dart';
 
 String firmwareTitle(BuildContext c) =>
@@ -386,7 +387,7 @@ class _FirmwareState extends State<ChargerFirmwareView>
                           '${op['sha256']}',
                           textDirection: TextDirection.ltr,
                         ),
-                        Text('${op['created_at']}'),
+                        Text(serverEventTime(context, op['created_at'])),
                         if (op['reviewed_at'] == null && manager && enabled)
                           TextButton(
                             onPressed: busy
