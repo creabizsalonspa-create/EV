@@ -83,6 +83,18 @@ const assert = require("node:assert/strict");
         .innerText()
         .then((t) => t.includes("Reservation window ended")),
     );
+    const unused = page.locator("#reservation-list article").filter({ hasText: "#" + f.unused + " ·" });
+    await unused.getByText(
+      "The slot expired without a linked charging session. The no-show fee is zero, and the record does not verify physical attendance.",
+      { exact: true },
+    ).waitFor();
+    assert.equal(await unused.getByRole("button", { name: "Check in", exact: true }).count(), 0);
+    assert.equal(await unused.getByRole("button", { name: "Start simulator", exact: true }).count(), 0);
+    await page.locator("#language").click();
+    await unused.getByText(
+      "انتهت مدة الحجز دون جلسة شحن مرتبطة. رسوم عدم الحضور صفر ولا يثبت السجل الحضور الفعلي.",
+      { exact: true },
+    ).waitFor();
     assert.equal(
       await page.evaluate(
         () => document.documentElement.scrollWidth > innerWidth,

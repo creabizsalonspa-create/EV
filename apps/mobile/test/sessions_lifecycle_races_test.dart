@@ -19,6 +19,8 @@ class ScopedSessionApi extends FixtureApi {
   int sessionId = 7;
   String state = 'charging';
   Completer<dynamic>? pending;
+  Completer<dynamic>? pendingWrite;
+  bool failRead = false;
 
   @override
   bool Function() sessionFence() {
@@ -52,10 +54,12 @@ class ScopedSessionApi extends FixtureApi {
   }) async {
     if (method != 'GET') {
       posts++;
+      if (pendingWrite != null) return pendingWrite!.future;
       throw StateError('No mutation is authorized by test fixtures');
     }
     expect(path, 'simulations');
     requests++;
+    if (failRead) throw const ApiException(503,'history unavailable');
     final outstanding = pending;
     pending = null;
     return outstanding == null ? page : outstanding.future;
@@ -81,6 +85,67 @@ Widget sessionsApp(
 );
 
 void main() {
+  testWidgets('retained stop action opens one confirmation and failed dispatch retires old rows',(tester) async {
+    final api=ScopedSessionApi()..pendingWrite=Completer<dynamic>();
+    addTearDown(api.close);
+    addTearDown(api.changes.close);
+    await tester.pumpWidget(sessionsApp(api));
+    await tester.pumpAndSettle();
+    final stop=find.widgetWithText(OutlinedButton,'Stop simulation');
+    final oldStop=tester.widget<OutlinedButton>(stop).onPressed!;
+    oldStop();oldStop();
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog),findsOneWidget);
+    expect(api.posts,0);
+    await tester.tap(find.widgetWithText(FilledButton,'Confirm'));
+    await tester.pump();
+    expect(api.posts,1);
+    oldStop();
+    api.failRead=true;
+    api.pendingWrite!.completeError(const ApiException(0,'lost acknowledgement'));
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(api.posts,1);
+    expect(api.requests,2);
+    expect(stop,findsNothing);
+    oldStop();
+    await tester.pumpAndSettle();
+    expect(api.posts,1);
+    api.failRead=false;
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(api.requests,3);
+    expect(stop,findsOneWidget);
+    expect(tester.takeException(),isNull);
+  });
+
+  testWidgets('refresh and retained confirmation cannot dispatch during in-flight native stop',(tester) async {
+    final api=ScopedSessionApi()..pendingWrite=Completer<dynamic>();
+    addTearDown(api.close);
+    addTearDown(api.changes.close);
+    await tester.pumpWidget(sessionsApp(api));
+    await tester.pumpAndSettle();
+    final refresh=tester.widget<TextButton>(find.widgetWithText(TextButton,'Refresh')).onPressed!;
+    final stop=tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton,'Stop simulation')).onPressed!;
+    stop();await tester.pumpAndSettle();
+    refresh();stop();
+    await tester.pumpAndSettle();
+    expect(api.requests,1);
+    expect(find.byType(AlertDialog),findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton,'Confirm'));
+    await tester.pump();
+    refresh();stop();
+    expect(api.posts,1);
+    expect(api.requests,1);
+    api.state='stopped';
+    api.pendingWrite!.complete({});
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(api.requests,2);
+    expect(find.text('Simulated invoice'),findsOneWidget);
+    expect(tester.takeException(),isNull);
+  });
+
   testWidgets('initial inactive mount does not fetch private charging history', (
     tester,
   ) async {
