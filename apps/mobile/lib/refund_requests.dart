@@ -241,6 +241,7 @@ class _RefundListState extends State<RefundRequestsView>
 
   Future<void> load({int number = 1}) async {
     if (!visible || number < 1 || number > 100000) return;
+    final api = widget.api;
     final epoch = ++generation;
     target = number;
     setState(() {
@@ -250,7 +251,7 @@ class _RefundListState extends State<RefundRequestsView>
     });
     try {
       final result = ApiPage.fromJson(
-        await widget.api.request(
+        await api.request(
           'finance/refund-requests',
           query: {'page': '$number'},
         ),
@@ -267,6 +268,12 @@ class _RefundListState extends State<RefundRequestsView>
       }
       if (current(epoch)) setState(() => page = result);
     } catch (e) {
+      // The API revokes the old fence before it reports an expired session.
+      if (mounted && foreground && identical(widget.api, api) &&
+          e is ApiException && e.endsCurrentSession) {
+        widget.onExpired();
+        return;
+      }
       if (current(epoch)) {
         setState(() {
           error = e;

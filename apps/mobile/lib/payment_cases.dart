@@ -210,6 +210,7 @@ class _CasesState extends State<PaymentCasesView>
 
   Future<void> load({int number = 1}) async {
     if (!visible || number < 1 || number > 100000) return;
+    final api = widget.api;
     final epoch = ++generation;
     setState(() {
       busy = true;
@@ -219,7 +220,7 @@ class _CasesState extends State<PaymentCasesView>
     });
     try {
       final raw = ApiPage.fromJson(
-        await widget.api.request(
+        await api.request(
           'commercial/cases',
           query: {'page': '$number'},
         ),
@@ -247,6 +248,12 @@ class _CasesState extends State<PaymentCasesView>
         page = raw;
       }
     } catch (e) {
+      // The API revokes the old fence before it reports an expired session.
+      if (mounted && foreground && identical(widget.api, api) &&
+          e is ApiException && e.endsCurrentSession) {
+        widget.onExpired();
+        return;
+      }
       if (current(epoch)) {
         error = e;
         if (e is FormatException) target = 1;

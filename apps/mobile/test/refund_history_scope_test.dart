@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:creabiz_ev/api.dart';
 import 'package:creabiz_ev/refund_requests.dart';
 import 'test_support.dart';
 
@@ -65,6 +66,32 @@ Widget screen(RefundHistoryApi api) => MaterialApp(
 );
 
 void main() {
+  testWidgets('refund history reports only current session expiration after revocation',
+      (tester) async {
+    for (final replaced in [false, true]) {
+      final api = RefundHistoryApi();
+      final pending = Completer<dynamic>();
+      api.waiting = pending;
+      var expired = 0;
+      await tester.pumpWidget(MaterialApp(
+        key: ValueKey(replaced),
+        home: RefundRequestsView(api: api, onExpired: () => expired++, role: 'vendor'),
+      ));
+      api.revoke();
+      final expiredIdentity = api.identity;
+      if (replaced) api.revoke();
+      pending.completeError(ApiException(401, 'expired',
+        expirationIsCurrent: () => api.identity == expiredIdentity,
+      ));
+      await tester.pumpAndSettle();
+      expect(expired, replaced ? 0 : 1);
+      expect(find.text('Private refund fixture'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await api.events.close();
+      api.close();
+    }
+  });
+
   testWidgets('refund history rejects wrong page or duplicate review identities',
       (tester) async {
     final api = RefundHistoryApi();
