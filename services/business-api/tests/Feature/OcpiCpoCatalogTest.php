@@ -213,6 +213,7 @@ class OcpiCpoCatalogTest extends TestCase
             ->assertOk()->assertJsonPath('delivery', 'reconciled');
         $withdrawn = $this->publication($url, 'withdraw', $stamp)->assertOk()
             ->assertJsonPath('withdrawn', true)->json('published_at');
+        $this->getJson($operations)->assertOk()->assertJsonPath('history.data.0.withdrawn', true);
         $this->postJson($url.'/push', ['confirmed' => true, 'published_at' => $withdrawn,
             'operation_key' => (string) Str::uuid()])->assertOk()->assertJsonPath('delivery', 'acknowledged');
         Http::assertSentCount(3);
