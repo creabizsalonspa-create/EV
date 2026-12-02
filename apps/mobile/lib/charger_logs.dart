@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:crypto/crypto.dart';
@@ -56,7 +57,19 @@ class ChargerLogsView extends StatefulWidget {
 class _LogState extends State<ChargerLogsView> with WidgetsBindingObserver {
   Map<String, dynamic>? data, pending;
   Object? error;
-  bool busy = false, foreground = true;
+  bool busy = false, foreground = true, confirming = false;
+  StreamSubscription<int>? sessionEvents;
+  void subscribe() {
+    final api = widget.api;
+    sessionEvents = api.sessionEvents.listen((_) {
+      if (mounted && identical(api, widget.api) && !owner()) {
+        // The API invalidates the fence synchronously before its current 401/419
+        // reaches the request catch. Redact now without retiring that request's
+        // generation; endsCurrentSession independently excludes successor epochs.
+        setState(() { data = pending = null; error = null; busy = confirming = false; page = 1; });
+      }
+    });
+  }
   late bool Function() owner;
   bool current(int epoch) =>
       mounted && foreground && epoch == generation && owner();
@@ -79,8 +92,11 @@ class _LogState extends State<ChargerLogsView> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     owner = widget.api.sessionFence();
+    final state = WidgetsBinding.instance.lifecycleState;
+    foreground = state == null || state == AppLifecycleState.resumed;
     WidgetsBinding.instance.addObserver(this);
-    load();
+    subscribe();
+    if (foreground && owner()) load();
   }
 
   @override
@@ -90,6 +106,7 @@ class _LogState extends State<ChargerLogsView> with WidgetsBindingObserver {
     pending = null;
     error = null;
     WidgetsBinding.instance.removeObserver(this);
+    unawaited(sessionEvents?.cancel());
     super.dispose();
   }
 
@@ -101,24 +118,32 @@ class _LogState extends State<ChargerLogsView> with WidgetsBindingObserver {
         old.chargerId != widget.chargerId ||
         old.repairOrderId != widget.repairOrderId) {
       generation++;
-      owner = widget.api.sessionFence();
+      if (!identical(old.api, widget.api)) {
+        unawaited(sessionEvents?.cancel());
+        owner = widget.api.sessionFence();
+        subscribe();
+      }
       data = null;
       pending = null;
+      busy = confirming = false;
+      error = null;
       page = 1;
-      load();
+      if (foreground && owner()) load();
     }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    final resumed = state == AppLifecycleState.resumed;
+    if (!mounted || foreground == resumed) return;
     generation++;
-    if (mounted)
-      setState(() {
-        foreground = state == AppLifecycleState.resumed;
-        data = null;
-        busy = false;
-        error = null;
-      });
+    setState(() {
+      foreground = resumed;
+      data = null;
+      if (!owner()) pending = null;
+      busy = confirming = false;
+      error = null;
+    });
   }
 
   void failed(Object e) {
@@ -132,7 +157,7 @@ class _LogState extends State<ChargerLogsView> with WidgetsBindingObserver {
   }
 
   Future<void> load() async {
-    if (!foreground || !owner()) return;
+    if (!mounted || !foreground || !owner() || busy || confirming) return;
     final epoch = ++generation;
     setState(() {
       busy = true;
@@ -159,18 +184,24 @@ class _LogState extends State<ChargerLogsView> with WidgetsBindingObserver {
   }
 
   Future<void> create() async {
-    if (busy ||
+    if (busy || confirming ||
         !foreground ||
         !owner() ||
         pending != null ||
         data?['can_request'] != true)
       return;
     final epoch = generation;
-    final note = await showDialog<String>(
-      context: context,
-      builder: (_) =>
-          _LogReason(ar: Localizations.localeOf(context).languageCode == 'ar'),
-    );
+    setState(() => confirming = true);
+    String? note;
+    try {
+      note = await showDialog<String>(
+        context: context,
+        builder: (_) =>
+            _LogReason(ar: Localizations.localeOf(context).languageCode == 'ar'),
+      );
+    } finally {
+      if (current(epoch)) setState(() => confirming = false);
+    }
     if (!current(epoch) || note == null || busy || pending != null) return;
     pending = {
       'request_key': operationKey(),
@@ -189,17 +220,20 @@ class _LogState extends State<ChargerLogsView> with WidgetsBindingObserver {
       return;
     final epoch = ++generation;
     final intent = Map<String, dynamic>.from(pending!);
-    setState(() => busy = true);
+    setState(() { busy = true; error = null; });
+    var acknowledged = false;
     try {
       await widget.api.request(path, method: 'POST', body: intent);
       if (!current(epoch)) return;
       pending = null;
+      acknowledged = true;
     } catch (e) {
       if (acceptsFailure(e, epoch)) setState(() => failed(e));
     } finally {
       if (current(epoch)) {
-        setState(() => busy = false);
-        await load();
+        setState(() { busy = false; data = null; });
+        // A confirmed retry always refreshes the authoritative history.
+        if (acknowledged) await load();
       }
     }
   }
@@ -213,7 +247,10 @@ class _LogState extends State<ChargerLogsView> with WidgetsBindingObserver {
       return;
     final beforeDialog = generation;
     if (cancel) {
-      final ok = await showDialog<bool>(
+      setState(() => confirming = true);
+      bool? ok;
+      try {
+      ok = await showDialog<bool>(
         context: context,
         builder: (dialog) => AlertDialog(
           title: Text(
@@ -240,7 +277,10 @@ class _LogState extends State<ChargerLogsView> with WidgetsBindingObserver {
           ],
         ),
       );
-      if (!current(beforeDialog) || ok != true) return;
+      } finally {
+        if (current(beforeDialog)) setState(() => confirming = false);
+      }
+      if (!current(beforeDialog) || ok != true || busy || !ownsRow(row) || data?['can_manage'] != true) return;
     }
     final epoch = ++generation;
     setState(() => busy = true);
@@ -320,7 +360,13 @@ class _LogState extends State<ChargerLogsView> with WidgetsBindingObserver {
     _ => tr('Source review required', 'يلزم فحص المصدر'),
   };
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) {
+    final rendered = generation;
+    final locked = busy || confirming;
+    VoidCallback guard(VoidCallback action) => () {
+      if (current(rendered) && !busy && !confirming) action();
+    };
+    return Scaffold(
     appBar: AppBar(title: Text(tr('Diagnostic files', 'ملفات التشخيص'))),
     body: ListView(
       padding: const EdgeInsets.all(16),
@@ -339,10 +385,10 @@ class _LogState extends State<ChargerLogsView> with WidgetsBindingObserver {
             ),
           )
         else ...[
-          if (busy) const LinearProgressIndicator(),
-          if (error != null) Text(EvStrings.of(context).t(errorKey(error!))),
+          if (busy) LinearProgressIndicator(semanticsLabel: tr('Loading diagnostic history', 'جارٍ تحميل سجل التشخيص')),
+          if (error != null) Semantics(liveRegion: true, child: Text(EvStrings.of(context).t(errorKey(error!)))),
           TextButton(
-            onPressed: busy ? null : load,
+            onPressed: locked ? null : guard(() { load(); }),
             child: Text(tr('Refresh diagnostic history', 'تحديث سجل التشخيص')),
           ),
           if (pending != null) ...[
@@ -353,14 +399,14 @@ class _LogState extends State<ChargerLogsView> with WidgetsBindingObserver {
               ),
             ),
             TextButton(
-              onPressed: busy || data?['can_request'] != true ? null : send,
+              onPressed: locked || data?['can_request'] != true ? null : guard(() { send(); }),
               child: Text(
                 tr('Resolve diagnostic request', 'التحقق من طلب التشخيص'),
               ),
             ),
             if (data != null)
               TextButton(
-                onPressed: busy ? null : () => setState(() => pending = null),
+                onPressed: locked ? null : guard(() => setState(() => pending = null)),
                 child: Text(
                   tr(
                     'Clear pending form after reviewing history',
@@ -371,7 +417,7 @@ class _LogState extends State<ChargerLogsView> with WidgetsBindingObserver {
           ],
           if (data?['can_request'] == true && pending == null)
             TextButton(
-              onPressed: busy ? null : create,
+              onPressed: locked ? null : guard(() { create(); }),
               child: Text(tr('Request diagnostic file', 'طلب ملف تشخيص')),
             ),
           for (final row in data?['data'] as List? ?? [])
@@ -422,28 +468,22 @@ class _LogState extends State<ChargerLogsView> with WidgetsBindingObserver {
                         '${tr('Correlated source status', 'حالة المصدر المنسوبة')}: ${row['device_status']}',
                       ),
                     if (row['file_received_at'] != null) ...[
-                      Text(
-                        '${tr('File received', 'تم استلام الملف')}: ${serverEventTime(context, row['file_received_at'])}',
-                      ),
-                      Text(
-                        '${tr('File size', 'حجم الملف')}: ${row['file_size']} B',
-                      ),
-                      Text(
-                        '${tr('File retention expires', 'تنتهي مدة الاحتفاظ بالملف')}: ${serverEventTime(context, row['file_expires_at'])}',
-                      ),
+                      Text('${tr('File received', 'تم استلام الملف')}: ${serverEventTime(context, row['file_received_at'])}'),
+                      Text('${tr('File size', 'حجم الملف')}: ${row['file_size']} B'),
+                      Text('${tr('File retention expires', 'تنتهي مدة الاحتفاظ بالملف')}: ${serverEventTime(context, row['file_expires_at'])}'),
                     ],
                     if (data?['can_manage'] == true)
                       TextButton(
-                        onPressed: busy || row['cancelled_at'] != null
+                        onPressed: locked || row['cancelled_at'] != null
                             ? null
-                            : () => act(row, false),
+                            : guard(() => act(row, false)),
                         child: Text(
                           tr('Inspect diagnostic source', 'فحص مصدر التشخيص'),
                         ),
                       ),
                     if (row['can_download'] == true)
                       TextButton(
-                        onPressed: busy ? null : () => save(row),
+                        onPressed: locked ? null : guard(() => save(row)),
                         child: Text(
                           tr(
                             'Save private diagnostic file',
@@ -454,7 +494,7 @@ class _LogState extends State<ChargerLogsView> with WidgetsBindingObserver {
                     if (data?['can_manage'] == true &&
                         row['cancelled_at'] == null)
                       TextButton(
-                        onPressed: busy ? null : () => act(row, true),
+                        onPressed: locked ? null : guard(() => act(row, true)),
                         child: Text(
                           tr(
                             'Revoke upload and remove file',
@@ -470,22 +510,22 @@ class _LogState extends State<ChargerLogsView> with WidgetsBindingObserver {
             Row(
               children: [
                 TextButton(
-                  onPressed: busy || page <= 1
+                  onPressed: locked || page <= 1
                       ? null
-                      : () {
+                      : guard(() {
                           page--;
                           load();
-                        },
+                        }),
                   child: Text(tr('Previous', 'السابق')),
                 ),
                 Text('$page / ${data!['last_page']}'),
                 TextButton(
-                  onPressed: busy || page >= data!['last_page']
+                  onPressed: locked || page >= data!['last_page']
                       ? null
-                      : () {
+                      : guard(() {
                           page++;
                           load();
-                        },
+                        }),
                   child: Text(tr('Next', 'التالي')),
                 ),
               ],
@@ -494,6 +534,7 @@ class _LogState extends State<ChargerLogsView> with WidgetsBindingObserver {
       ],
     ),
   );
+  }
 }
 
 class _LogReason extends StatefulWidget {
