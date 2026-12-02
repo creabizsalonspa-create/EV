@@ -20,6 +20,7 @@ class VehicleManualSocView extends StatefulWidget {
 class _VehicleManualSocState extends State<VehicleManualSocView> with WidgetsBindingObserver {
   final percent=TextEditingController();
   Map<String,dynamic>? latest,pending;
+  bool pendingHistoryReviewed=false;
   List<Map<String,dynamic>> reports=[];
   int page=1,lastPage=1,generation=0;
   late bool Function() accountFence;
@@ -35,13 +36,14 @@ class _VehicleManualSocState extends State<VehicleManualSocView> with WidgetsBin
     percent.clear();
     latest=null;
     if(clearPending)pending=null;
+    pendingHistoryReviewed=false;
     reports=[];page=lastPage=1;
     loading=saving=false;error=success=null;
   }
   void subscribe(){
     final api=widget.api;
     subscription=api.sessionEvents.listen((_){
-      if(mounted&&identical(api,widget.api)&&!accountFence())setState(redact);
+      if(mounted&&identical(api,widget.api)&&!accountFence())setState((){generation++;redact();});
     });
   }
   bool loading=false,saving=false;
@@ -159,33 +161,44 @@ class _VehicleManualSocState extends State<VehicleManualSocView> with WidgetsBin
     }
     return row;
   }
-  ApiPage<Map<String,dynamic>> validatedHistory(dynamic raw,int target){
+  ApiPage<Map<String,dynamic>> validatedHistory(dynamic raw,int target,Map<String,dynamic> current){
     final result=ApiPage.fromJson(raw,(v)=>validatedReport(v,history:true));
-    if(result.current!=target||result.last<1||result.total<0||
+    if(result.current!=target||result.last<target||result.total<0||
        result.items.length>25||result.items.length>result.total||
        result.items.map((row)=>row['revision']).toSet().length!=result.items.length){
       throw const FormatException('Invalid battery report history.');
+    }
+    final revision=current['revision'] as int;
+    int previous=revision+1;
+    for(final row in result.items){
+      final observed=row['revision'] as int;
+      if(observed>revision||observed>=previous||
+          (observed==revision&&row['battery_percent']!=current['battery_percent'])){
+        throw const FormatException('Inconsistent current and historical battery reports.');
+      }
+      previous=observed;
     }
     return result;
   }
   Future<void> load([int target=1]) async {
     if(!active||loading||saving)return;
     final token=++generation,api=widget.api,requestPath=path;
-    setState((){loading=true;error=null;success=null;});
+    setState((){loading=true;error=null;success=null;latest=null;reports=[];pendingHistoryReviewed=false;});
     try{
       final response=await api.request(requestPath);
       if(!current(token,api))return;
       final currentMap=validatedReport(response);
       final raw=await api.request(requestPath+'/history',query:{'page':target.toString()});
       if(!current(token,api))return;
-      final history=validatedHistory(raw,target);
+      final history=validatedHistory(raw,target,currentMap);
       final confirmation=pending==null?null:
         confirmationKind(pending!,currentMap,history.items);
       setState((){
         latest=currentMap;reports=history.items;
         page=history.current;lastPage=history.last;
+        pendingHistoryReviewed=pending!=null&&target==1;
         if(confirmation!=null){
-          pending=null;percent.clear();
+          pending=null;pendingHistoryReviewed=false;percent.clear();
           success=confirmationMessage(confirmation);
         }
       });
@@ -213,7 +226,7 @@ class _VehicleManualSocState extends State<VehicleManualSocView> with WidgetsBin
     }
     final body=Map<String,dynamic>.unmodifiable(pending!);
     final token=++generation,api=widget.api,requestPath=path;
-    setState((){saving=true;error=success=null;});
+    setState((){saving=true;error=success=null;pendingHistoryReviewed=false;});
     try{
       await api.request(requestPath,method:'POST',body:body);
       if(!current(token,api))return;
@@ -224,7 +237,7 @@ class _VehicleManualSocState extends State<VehicleManualSocView> with WidgetsBin
       final currentMap=validatedReport(response);
       final raw=await api.request(requestPath+'/history',query:{'page':'1'});
       if(!current(token,api))return;
-      final history=validatedHistory(raw,1);
+      final history=validatedHistory(raw,1,currentMap);
       // The exact observation must be in authoritative history. A newer
       // current revision is allowed only when that older row was confirmed.
       final confirmation=confirmationKind(body,currentMap,history.items);
@@ -235,7 +248,7 @@ class _VehicleManualSocState extends State<VehicleManualSocView> with WidgetsBin
       setState((){
         latest=currentMap;reports=history.items;
         page=history.current;lastPage=history.last;
-        pending=null;percent.clear();
+        pending=null;pendingHistoryReviewed=false;percent.clear();
         success=confirmationMessage(confirmation);
       });
     }catch(e){
@@ -249,10 +262,10 @@ class _VehicleManualSocState extends State<VehicleManualSocView> with WidgetsBin
   }
 
   void clearPending(){
-    if(!active||loading||saving)return;
+    if(!active||loading||saving||pending==null||!pendingHistoryReviewed)return;
     generation++;
     setState((){
-      pending=null;
+      pending=null;pendingHistoryReviewed=false;
       percent.clear();
       error=success=null;
     });
@@ -270,7 +283,7 @@ class _VehicleManualSocState extends State<VehicleManualSocView> with WidgetsBin
         'Enter your own battery estimate. Your phone does not measure vehicle SOC. These reports do not start or stop charging, authorize reservations or calculate fees.',
         'أدخل تقديرك الشخصي للبطارية. الهاتف لا يقيس شحن المركبة. التقارير لا تبدأ أو توقف الشحن أو تسمح بالحجز أو تحسب الرسوم.',
       )),
-      if(loading)const LinearProgressIndicator(),
+      if(loading||saving)LinearProgressIndicator(semanticsLabel:t('Updating manual battery history','جارٍ تحديث سجل البطارية اليدوي')),
       if(error!=null)Semantics(liveRegion:true,
         child:Text(error!,key:const Key('manual-soc-error'))),
       if(success!=null)Semantics(liveRegion:true,
@@ -299,7 +312,7 @@ class _VehicleManualSocState extends State<VehicleManualSocView> with WidgetsBin
         ),
         if(pending!=null)Text(t('Pending estimate: ${pending!['battery_percent']}%. Retry sends the identical report.','التقدير المعلق: ${pending!['battery_percent']}٪. تعيد المحاولة إرسال التقرير نفسه.')),
         if(pending!=null)TextButton(
-          onPressed:saving||loading?null:guard(clearPending),
+          onPressed:saving||loading||!pendingHistoryReviewed?null:guard(clearPending),
           child:Text(t('Clear pending after checking history',
             'مسح المعلق بعد مراجعة السجل')),
         ),
