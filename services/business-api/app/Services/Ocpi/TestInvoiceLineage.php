@@ -39,7 +39,7 @@ class TestInvoiceLineage
     {
         abort_unless(($order->intent_kind ?? 'start') === 'start', 409, 'Reservation charging and fees require a separately approved billing contract.');
         abort_unless(app()->environment(['local', 'testing']) && config('ocpi.test_billing_enabled') && $actor->role === 'customer' && $order->user_id === $actor->id, 409, 'Approved separate TEST billing is unavailable.');
-        [$provider,$c,,$link] = app(SandboxRoaming::class)->current($order);
+        [$provider,$c,$local,$link] = app(SandboxRoaming::class)->current($order);
         $policy = $c['test_billing_contract'] ?? null;
         $keys = ['reference', 'revision', 'command_contract', 'company_id', 'country', 'currency', 'minor_units', 'rate_minor_per_kwh', 'tax_bps', 'commission_bps'];
         abort_unless(is_array($policy) && count($policy) === count($keys) && array_diff($keys, array_keys($policy)) === [] && is_string($policy['reference']) && preg_match('/^[A-Za-z0-9_-]{1,80}$/D', $policy['reference']) && $policy['command_contract'] === $c['test_command_contract'] && $policy['country'] === $c['party_country'] && is_string($policy['currency']) && preg_match('/^[A-Z]{3}$/D', $policy['currency']), 409, 'An approved commercial TEST contract is required.');
@@ -57,8 +57,16 @@ class TestInvoiceLineage
         $session = OcpiRecord::findOrFail($order->source_session_record_id);
         $cdr = OcpiRecord::findOrFail($order->source_cdr_record_id);
         abort_unless($cdr->module === 'cdrs' && $cdr->ocpi_provider_id === $provider->id && hash_equals($order->source_session_hash, $session->content_hash) && hash_equals($order->source_cdr_hash, $cdr->content_hash) && app(SandboxRoaming::class)->ownsSourceSession($order, $session) && app(CdrReconciler::class)->inspect($provider, $cdr)['status'] === 'source_consistent', 409, 'Source lineage changed; reconcile before financial consent.');
-        abort_unless(DB::table('ocpi_roaming_commands')->where('order_id', $order->id)->where('action', 'START_SESSION')->whereNotNull('attempted_at')->whereNotIn('state', ['partner_rejected', 'not_dispatched'])->exists(), 409, 'Original customer-authorized source start is required.');
         $target = json_decode(Crypt::decryptString($order->target_ciphertext), true, flags: JSON_THROW_ON_ERROR);
+        $uid = Crypt::decryptString($order->token_ciphertext);
+        $claim = app(RoamingReconciler::class)->attemptedIntent($order, $target, $local, $uid);
+        abort_unless($claim && $claim->state !== 'partner_rejected', 409,
+            'Original customer-authorized source start is required.');
+        // A cached reconciliation status and matching final price are not
+        // substitutes for the exact source meter and dispatch evidence.
+        abort_unless($this->decimal($session->normalized['energy_kwh'] ?? null, 3) === (int) $order->energy_wh
+            && $this->decimal($cdr->normalized['energy_kwh'] ?? null, 3) === (int) $order->energy_wh,
+            409, 'Source energy requires fresh reconciliation.');
         $tariff = $target['tariff'];
         $elements = $tariff['elements'] ?? [];
         abort_unless($tariff['currency'] === $policy['currency'] && $cdr->normalized['currency'] === $policy['currency'] && count($elements) === 1 && count($elements[0]['price_components'] ?? []) === 1, 409, 'Only approved single energy pricing is supported.');

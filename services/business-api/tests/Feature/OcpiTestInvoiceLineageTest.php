@@ -51,6 +51,39 @@ class OcpiTestInvoiceLineageTest extends TestCase
         $this->assertDatabaseCount('charging_sessions', 0);
     }
 
+    public function test_cached_consistency_cannot_replace_exact_meter_or_original_dispatch_evidence(): void
+    {
+        [, , , , , $id] = $this->billable();
+        $consent = $this->accept($id);
+        $path = '/api/roaming/sandbox-orders/'.$id;
+        $claim = DB::table('ocpi_roaming_commands')->where('order_id', $id)->where('action', 'START_SESSION')->first();
+        $changes = [
+            ['intent_hash' => str_repeat('0', 64)],
+            ['request_key' => (string) Str::uuid()],
+        ];
+        foreach ($changes as $change) {
+            DB::table('ocpi_roaming_commands')->where('id', $claim->id)->update($change);
+            $this->getJson($path.'/test-invoice-preview')->assertConflict();
+            $this->postJson($path.'/test-invoice', $consent)->assertConflict();
+            DB::table('ocpi_roaming_commands')->where('id', $claim->id)->update([
+                'intent_hash' => $claim->intent_hash, 'request_key' => $claim->request_key,
+            ]);
+        }
+        // 1001 Wh rounds to the same 25 minor units under this tariff.
+        // Exact meter agreement is required even if the price agrees.
+        DB::table('ocpi_roaming_orders')->where('id', $id)->update(['energy_wh' => 1001]);
+        $this->getJson($path.'/test-invoice-preview')->assertConflict();
+        $this->postJson($path.'/test-invoice', $consent)->assertConflict();
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('finance_journals', 0);
+        $this->assertDatabaseCount('charging_sessions', 0);
+        DB::table('ocpi_roaming_orders')->where('id', $id)->update(['energy_wh' => 1000]);
+        $this->postJson($path.'/test-invoice', $this->accept($id))->assertOk()
+            ->assertJsonPath('invoice.energy_wh', 1000);
+        $this->assertDatabaseCount('finance_invoices', 1);
+        $this->assertDatabaseCount('finance_payments', 0);
+    }
+
     public function test_source_completion_never_bills_without_separate_signed_consent_and_uses_one_canonical_balanced_ledger(): void
     {
         [$owner,$driver,,,,$id] = $this->billable();

@@ -38,7 +38,7 @@ class RoamingReconciler
 
     /** Reconcile actual source facts even after a contradictory transport reply,
      * but never treat an unattempted or rebound command as customer authority. */
-    private function attemptedIntent(object $row, array $target, array $local, string $uid): ?object
+    public function attemptedIntent(object $row, array $target, array $local, string $uid): ?object
     {
         $action = ($row->intent_kind ?? 'start') === 'reservation' ? 'RESERVE_NOW' : 'START_SESSION';
         $claims = DB::table('ocpi_roaming_commands')->where('order_id', $row->id)->where('action', $action)->limit(2)->lockForUpdate()->get();
