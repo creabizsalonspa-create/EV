@@ -110,49 +110,80 @@ class _SessionsViewState extends State<SessionsView> with WidgetsBindingObserver
   }
 
   Future<void> confirmedMutation({
-    required String title, required String consent, required String path,
-    String method = 'POST', Map<String,dynamic>? body,
+    required String title,
+    required String consent,
+    required String path,
+    String method = 'POST',
+    Map<String, dynamic>? body,
     bool validateReconciliation = false,
   }) async {
     final epoch = generation, fence = ownSession, api = widget.api;
     final page = data?.current ?? 1;
-    bool current() => active(epoch,fence) && identical(widget.api,api);
+    bool current() => active(epoch, fence) && identical(widget.api, api);
     if (busy || actionPending || !current()) return;
-    setState(() { actionPending = true; error = null; });
-    bool dispatched = false;
+    setState(() {
+      actionPending = true;
+      error = null;
+    });
+
+    final approved = await confirmAction(context, title, consent);
+    if (!current()) return;
+    if (!approved) {
+      setState(() => actionPending = false);
+      return;
+    }
+
+    setState(() {
+      busy = true;
+      data = null;
+    });
     Object? failure;
     try {
-      if (!await confirmAction(context,title,consent) || !current()) return;
-      dispatched = true;
-      setState(() { busy = true; data = null; });
-      final receipt = await api.request(path,method:method,body:body);
-      if (!current()) return;
+      final receipt = await api.request(path, method: method, body: body);
       if (validateReconciliation &&
-          (receipt is! Map || receipt['reconciled'] is! int ||
-           receipt['reconciled'] < 0 ||
-           receipt['source'] != 'authenticated_applied_inbox_only' ||
-           receipt['network_requests'] != 0 ||
-           receipt['command_acceptance_verified'] != false)) {
-        throw const ApiException(409,'Unrecognized reconciliation receipt');
+          (receipt is! Map ||
+              receipt['reconciled'] is! int ||
+              receipt['reconciled'] < 0 ||
+              receipt['source'] != 'authenticated_applied_inbox_only' ||
+              receipt['network_requests'] != 0 ||
+              receipt['command_acceptance_verified'] != false)) {
+        throw const ApiException(409, 'Unrecognized reconciliation receipt');
       }
-    } catch(e) {
-      if (current()) failure = e;
-      else if (mounted && foreground && epoch == generation &&
-          identical(widget.api,api) && identical(ownSession,fence) &&
-          e is ApiException && e.endsCurrentSession) widget.onExpired();
-    } finally {
-      if (current()) {
-        setState(() { actionPending = false; busy = false; });
-        if (failure is ApiException && [401,419].contains(failure.status)) {
-          failed(failure);
-        } else if (dispatched) {
-          // Never reauthorize the previously rendered row after a write.
-          await load(page:page);
-          if (mounted && foreground && identical(widget.api,api) &&
-              identical(ownSession,fence) && fence() && generation == epoch + 1 &&
-              failure != null && error == null) setState(() => error = failure);
+    } catch (e) {
+      if (!current()) {
+        if (mounted &&
+            foreground &&
+            epoch == generation &&
+            identical(widget.api, api) &&
+            identical(ownSession, fence) &&
+            e is ApiException &&
+            e.endsCurrentSession) {
+          widget.onExpired();
         }
+        return;
       }
+      failure = e;
+    }
+
+    if (!current()) return;
+    if (failure is ApiException && [401, 419].contains(failure.status)) {
+      setState(() {
+        actionPending = false;
+        busy = false;
+      });
+      failed(failure);
+      return;
+    }
+
+    // A dispatched action retires the previous page. Release the action
+    // lock and synchronously start its replacement read before yielding.
+    actionPending = false;
+    await load(page: page);
+    if (active(epoch + 1, fence) &&
+        identical(widget.api, api) &&
+        failure != null &&
+        error == null) {
+      setState(() => error = failure);
     }
   }
 
