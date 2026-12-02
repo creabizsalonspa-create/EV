@@ -154,12 +154,20 @@ class FaultMonitor
                 ->where(fn ($codes) => $clearance($codes, 'r.error_code')))
             ->orderBy('a.id')->limit(250)->select('a.id as alert_id', 'o.*')->get();
         foreach ($alerts as $alert) {
+            $now = now()->toImmutable();
+            if (! FaultRecoveryEvidence::fault($binding->protocol, $binding->id, $generation, $alert, $now)) {
+                continue;
+            }
             $recovery = DB::table('charging_status_observations')
                 ->where('binding_id', $binding->id)->where('source_generation', $generation)
                 ->where('evse_number', $alert->evse_number)->where('connector_number', $alert->connector_number)
                 ->where('source_event_id', '>', $alert->source_event_id)->where('occurred_at', '>', $alert->occurred_at)
                 ->where('status', 'Available')->where(fn ($q) => $clearance($q, 'error_code'))
-                ->orderBy('source_event_id')->first();
+                ->where('source_event_id', '<=', 2147483647)
+                ->where('occurred_at', '<=', $now->format('Y-m-d H:i:s.u'))
+                ->orderBy('source_event_id')->limit(100)->get()
+                ->first(fn ($candidate) => FaultRecoveryEvidence::matches(
+                    $binding->protocol, $binding->id, $generation, $alert, $candidate, $now));
             if ($recovery) {
                 // Compare-and-set ensures a replay or concurrent observer does
                 // not announce recovery twice. The lock belongs to the caller.

@@ -1076,6 +1076,49 @@ class ContinuousFaultObserverTest extends TestCase
     }
 
     #[DataProvider('protocols')]
+    public function test_future_retained_recovery_cannot_close_an_incident_before_valid_source_observation(string $protocol): void
+    {
+        $f = $this->fixture($protocol);
+        $this->travelTo(now()->startOfSecond());
+        $this->source($f, $this->events(1, 1), newest: 1);
+        $this->assertSame(1, app(ContinuousFaultObserver::class)->observe($f['binding'])['alerts_created']);
+        $binding = DB::table('csms_bindings')->find($f['binding']);
+        $generation = FaultMonitor::generation($binding);
+        $alert = DB::table('charging_fault_alerts')->firstOrFail();
+        $recovered = [];
+        $scan = function () use ($binding, $generation, &$recovered) {
+            DB::transaction(function () use ($binding, $generation, &$recovered) {
+                $locked = DB::table('csms_bindings')->where('id', $binding->id)->lockForUpdate()->firstOrFail();
+                app(FaultMonitor::class)->ingest($locked, ['source_generation' => $generation, 'events' => []],
+                    null, function (int $id) use (&$recovered) {
+                        $recovered[] = $id;
+                    });
+            });
+        };
+        $candidate = [
+            'binding_id' => $binding->id, 'source_generation' => $generation,
+            'source_event_id' => 2, 'fingerprint' => str_repeat('e', 64),
+            'evse_number' => 1, 'connector_number' => 1,
+            'status' => 'Available', 'error_code' => 'NoError',
+            'occurred_at' => now()->addMinute()->format('Y-m-d H:i:s.u'), 'created_at' => now(),
+        ];
+        DB::table('charging_status_observations')->insert($candidate);
+        $scan();
+        $this->assertSame([], $recovered);
+        $this->assertNull(DB::table('charging_fault_alerts')->where('id', $alert->id)->value('recovery_observation_id'));
+        $valid = DB::table('charging_status_observations')->insertGetId(array_replace($candidate, [
+            'source_event_id' => 3, 'fingerprint' => str_repeat('f', 64),
+            'occurred_at' => now()->subMinute()->format('Y-m-d H:i:s.u'),
+        ]));
+        $scan();
+        $scan();
+        $this->assertSame([(int) $alert->id], $recovered);
+        $this->assertDatabaseHas('charging_fault_alerts', ['id' => $alert->id, 'recovery_observation_id' => $valid]);
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
+    #[DataProvider('protocols')]
     public function test_manual_fault_inspection_cannot_bypass_worker_protocol_receipt_validation(string $protocol): void
     {
         $f = $this->fixture($protocol);
