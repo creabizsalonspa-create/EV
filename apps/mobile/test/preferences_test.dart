@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,17 +8,123 @@ import 'package:creabiz_ev/strings.dart';
 
 class MemoryStore implements PreferenceStore {
   String? value;
-  bool fail = false;
+  bool fail = false, failRead = false;
+  int reads = 0, writes = 0;
   @override
-  Future<String?> read() async => value;
+  Future<String?> read() async {
+    reads++;
+    if (failRead) throw StateError('Storage unavailable');
+    return value;
+  }
   @override
   Future<void> write(String value) async {
+    writes++;
     if (fail) throw StateError('Storage unavailable');
     this.value = value;
   }
 }
 
+class DeferredStore implements PreferenceStore {
+  final reading = Completer<String?>();
+  final writing = Completer<void>();
+  int reads = 0, writes = 0;
+  String? requested;
+  @override
+  Future<String?> read() {
+    reads++;
+    return reading.future;
+  }
+  @override
+  Future<void> write(String value) {
+    writes++;
+    requested = value;
+    return writing.future;
+  }
+}
+
 void main() {
+  test('pre-initialization writes cannot replace persisted appearance', () async {
+    final store = MemoryStore()..value = '{"theme":"light","locale":"ar"}';
+    final prefs = AppPreferences(store);
+    addTearDown(prefs.dispose);
+    await prefs.update(theme: ThemeMode.dark);
+    expect(store.writes, 0);
+    expect(prefs.ready, isFalse);
+    await prefs.load();
+    expect(prefs.theme, ThemeMode.light);
+    expect(prefs.locale, const Locale('ar'));
+  });
+
+  test('explicit retry recovers failed startup storage without repeated reads', () async {
+    final store = MemoryStore()..failRead = true;
+    final prefs = AppPreferences(store);
+    addTearDown(prefs.dispose);
+    await prefs.load();
+    expect(prefs.ready, isTrue);
+    expect(prefs.storageError, isTrue);
+    store.failRead = false;
+    store.value = '{"theme":"dark","locale":"ar"}';
+    await prefs.load();
+    expect(prefs.storageError, isFalse);
+    expect(prefs.theme, ThemeMode.dark);
+    expect(prefs.locale, const Locale('ar'));
+    await prefs.load();
+    expect(store.reads, 2);
+    expect(store.writes, 0);
+  });
+  test('startup read cannot race preference writes or repeat initialization', () async {
+    final store = DeferredStore();
+    final prefs = AppPreferences(store);
+    addTearDown(prefs.dispose);
+    final load = prefs.load();
+    await prefs.load();
+    await prefs.update(theme: ThemeMode.dark);
+    expect(store.reads, 1);
+    expect(store.writes, 0);
+    store.reading.complete('{"theme":"light","locale":"ar"}');
+    await load;
+    expect(prefs.ready, isTrue);
+    expect(prefs.theme, ThemeMode.light);
+    expect(prefs.locale.languageCode, 'ar');
+    final update = prefs.update(theme: ThemeMode.dark, locale: const Locale('en', 'US'));
+    await prefs.load();
+    expect(store.reads, 1);
+    expect(store.writes, 1);
+    store.writing.complete();
+    await update;
+    expect(prefs.theme, ThemeMode.dark);
+    expect(prefs.locale, const Locale('en'));
+    expect(jsonDecode(store.requested!)['locale'], 'en');
+  });
+
+  test('disposed preference controller cannot publish delayed reads', () async {
+    final store = DeferredStore();
+    final prefs = AppPreferences(store);
+    final load = prefs.load();
+    prefs.dispose();
+    store.reading.complete('{"theme":"dark","locale":"ar"}');
+    await load;
+    expect(prefs.theme, ThemeMode.system);
+    expect(prefs.locale, const Locale('en'));
+    expect(prefs.ready, isFalse);
+    await prefs.update(theme: ThemeMode.dark);
+    expect(store.writes, 0);
+  });
+
+  test('disposed controller cannot publish delayed write success', () async {
+    final store = DeferredStore();
+    final prefs = AppPreferences(store);
+    final load = prefs.load();
+    store.reading.complete(null);
+    await load;
+    final update = prefs.update(theme: ThemeMode.dark);
+    expect(store.writes, 1);
+    prefs.dispose();
+    store.writing.complete();
+    await update;
+    expect(prefs.theme, ThemeMode.system);
+  });
+
   test(
     'device storage persists only validated appearance fields across controllers',
     () async {
