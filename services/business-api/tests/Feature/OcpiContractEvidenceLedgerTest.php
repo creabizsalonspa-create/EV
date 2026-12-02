@@ -345,7 +345,7 @@ final class OcpiContractEvidenceLedgerTest extends TestCase
         // Replacing even a valid digest invalidates the prepared receipt.
         $reviews->update(['evidence_sha256' => str_repeat('b', 64)]);
         $this->getJson('/api/roaming-protocol/versions', $headers)->assertUnauthorized();
-        $this->postJson($protocol, $peer, $headers)->assertStatus(400);
+        $this->postJson($protocol, $peer, $headers)->assertUnauthorized()->assertJsonPath('status_code', 2004);
         Http::assertNothingSent();
         $this->assertDatabaseMissing('ocpi_credential_operations', ['action' => 'peer_register']);
         $reviews->update(['evidence_sha256' => str_repeat('a', 64)]);

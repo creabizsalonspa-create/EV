@@ -9,6 +9,7 @@ use App\Services\Ocpi\OcpiException;
 use App\Services\Ocpi\PartnerClient;
 use App\Services\Ocpi\RecordSynchronizer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
@@ -27,11 +28,11 @@ class OcpiIntegrationTest extends TestCase
         Http::preventStrayRequests();
     }
 
-    private function provider(bool $authorized = true): OcpiProvider
+    private function provider(bool $authorized = true, string $connectionKey = 'contract-test'): OcpiProvider
     {
-        config(['ocpi.connections.contract-test' => ['origin' => 'https://partner.example', 'versions_path' => '/ocpi/versions', 'authorization_token' => base64_encode('not-a-real-partner-token'), 'environment' => 'sandbox']]);
+        config(['ocpi.connections.'.$connectionKey => ['origin' => 'https://partner.example', 'versions_path' => '/ocpi/versions', 'authorization_token' => base64_encode('not-a-real-partner-token'), 'environment' => 'sandbox']]);
 
-        return OcpiProvider::create(['owner_id' => User::factory()->create(['role' => 'vendor'])->id, 'name' => 'Contract fixture only', 'connection_key' => 'contract-test', 'authorized' => $authorized]);
+        return OcpiProvider::create(['owner_id' => User::factory()->create(['role' => 'vendor'])->id, 'name' => 'Contract fixture only', 'connection_key' => $connectionKey, 'authorized' => $authorized]);
     }
 
     private function envelope($data): array
@@ -75,11 +76,11 @@ class OcpiIntegrationTest extends TestCase
     public function test_revoked_negotiation_actor_cannot_dispatch_next_request_or_publish_capabilities(): void
     {
         foreach ([1, 2] as $revokeAt) {
-            $provider = $this->provider();
+            $provider = $this->provider(connectionKey: 'contract-test-revoke-'.$revokeAt);
             $owner = User::findOrFail($provider->owner_id);
             $actor = User::factory()->create(['role' => 'admin']);
             $calls = 0;
-            Http::swap(new \Illuminate\Http\Client\Factory);
+            Http::swap(new Factory);
             Http::preventStrayRequests();
             Http::fake(function ($request) use ($actor, $revokeAt, &$calls) {
                 $calls++;

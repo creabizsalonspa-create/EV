@@ -2036,6 +2036,14 @@ window.EV_MESSAGES = {
         en: "Multiple CDRs claim the same session",
         ar: "تشير سجلات شحن متعددة إلى الجلسة نفسها",
     },
+    "Charging token evidence is incomplete": {
+        en: "Charging token evidence is incomplete",
+        ar: "أدلة رمز الشحن غير مكتملة",
+    },
+    "Session and CDR charging tokens differ": {
+        en: "Session and CDR charging tokens differ",
+        ar: "يختلف رمز الشحن بين الجلسة وسجل الشحن",
+    },
     "Session and CDR currencies differ": {
         en: "Session and CDR currencies differ",
         ar: "تختلف عملة الجلسة وسجل الشحن",

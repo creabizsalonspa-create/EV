@@ -26,6 +26,8 @@ foreach (['owner', 'other', 'admin', 'customer'] as $name) {
             continue;
         }
         $ids = OcpiProvider::where('owner_id', $user->id)->pluck('id');
+        DB::table('ocpi_catalog_quality_history')->whereIn('provider_id', $ids)->delete();
+        DB::table('ocpi_record_receipts')->whereIn('provider_id', $ids)->delete();
         DB::table('ocpi_records')->whereIn('ocpi_provider_id', $ids)->delete();
         OcpiProvider::whereIn('id', $ids)->delete();
         $user->delete();
@@ -49,10 +51,11 @@ foreach (['owner', 'other', 'admin', 'customer'] as $name) {
     app(RecordSynchronizer::class)->ingest($p, 'locations', $records);
     if ($name === 'owner') {
         $common = ['country_code' => 'AE', 'party_id' => 'TST', 'last_updated' => now()->subMinute()->toISOString(), 'start_date_time' => now()->subHours(2)->toISOString(), 'end_date_time' => now()->subHour()->toISOString(), 'currency' => 'AED'];
+        $sessionToken = ['country_code' => 'AE', 'party_id' => 'EMS', 'uid' => 'PRIVATE-CDR-DRIVER-TOKEN', 'type' => 'APP_USER', 'contract_id' => 'PRIVATE-CDR-CONTRACT'];
         foreach (['consistent', 'mismatch'] as $kind) {
             $sessionId = $run.'-'.$kind;
-            app(RecordSynchronizer::class)->ingest($p, 'sessions', [$common + ['id' => $sessionId, 'status' => 'COMPLETED', 'kwh' => '12.34', 'location_id' => $run.'-0', 'evse_uid' => 'evse-0', 'connector_id' => '1', 'total_cost' => ['excl_vat' => '12.34']]]);
-            app(RecordSynchronizer::class)->ingest($p, 'cdrs', [$common + ['id' => 'cdr-'.$sessionId, 'session_id' => $sessionId, 'total_energy' => $kind === 'consistent' ? '12.3400' : '13', 'total_time' => '1', 'total_cost' => ['excl_vat' => '12.340'], 'cdr_location' => ['id' => $run.'-0', 'evse_uid' => 'evse-0', 'connector_id' => '1'], 'cdr_token' => ['uid' => 'PRIVATE-CDR-DRIVER-TOKEN']]]);
+            app(RecordSynchronizer::class)->ingest($p, 'sessions', [$common + ['id' => $sessionId, 'status' => 'COMPLETED', 'kwh' => '12.34', 'location_id' => $run.'-0', 'evse_uid' => 'evse-0', 'connector_id' => '1', 'total_cost' => ['excl_vat' => '12.34'], 'cdr_token' => $sessionToken]]);
+            app(RecordSynchronizer::class)->ingest($p, 'cdrs', [$common + ['id' => 'cdr-'.$sessionId, 'session_id' => $sessionId, 'total_energy' => $kind === 'consistent' ? '12.3400' : '13', 'total_time' => '1', 'total_cost' => ['excl_vat' => '12.340'], 'cdr_location' => ['id' => $run.'-0', 'evse_uid' => 'evse-0', 'connector_id' => '1'], 'cdr_token' => $kind === 'consistent' ? $sessionToken : array_replace($sessionToken, ['party_id' => 'ALT'])]]);
         }
     }
 }

@@ -59,6 +59,42 @@ class OcpiReconciliationTest extends TestCase
         $this->assertDatabaseCount('charging_sessions', 0);
     }
 
+    #[TestWith([[], 'source_consistent', []])]
+    #[TestWith([['party_id' => 'ALT'], 'requires_review', ['charging_token_identity_mismatch']])]
+    #[TestWith([['contract_id' => 'OTHER-PRIVATE-CONTRACT'], 'requires_review', ['charging_token_identity_mismatch']])]
+    #[TestWith([['type' => 'OTHER'], 'requires_review', ['charging_token_identity_mismatch']])]
+    #[TestWith([['country_code' => null], 'requires_review', ['charging_token_evidence_incomplete']])]
+    public function test_scoped_charging_token_must_agree_without_leaking_raw_identity(array $changes, string $status, array $issues): void
+    {
+        $token = ['country_code' => 'AE', 'party_id' => 'EMS', 'uid' => 'PRIVATE-DRIVER-IDENTITY', 'type' => 'APP_USER', 'contract_id' => 'PRIVATE-CONTRACT'];
+        $cdrToken = array_replace($token, ['uid' => strtolower($token['uid'])], $changes);
+        [$provider, $cdr] = $this->source(['cdr_token' => $token], ['cdr_token' => $cdrToken]);
+        $reconciler = app(CdrReconciler::class);
+        $report = $reconciler->inspect($provider, $cdr);
+        $this->assertSame($status, $report['status']);
+        $this->assertSame($issues, $report['issues']);
+        $this->assertFalse($report['billing_eligible']);
+
+        $owner = User::findOrFail($provider->owner_id);
+        $request = Request::create('/api/ocpi/providers/'.$provider->id.'/records/cdrs', 'GET');
+        $request->setUserResolver(static fn () => $owner);
+        $reply = app(OcpiController::class)->records($request, $provider, 'cdrs', $reconciler);
+        $this->assertSame(200, $reply->getStatusCode());
+        $body = $reply->getContent();
+        $this->assertStringNotContainsString('private-driver-identity', strtolower($body));
+        $this->assertStringNotContainsString('private-contract', strtolower($body));
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
+    public function test_a_fully_scoped_cdr_token_requires_matching_session_evidence(): void
+    {
+        $token = ['country_code' => 'AE', 'party_id' => 'EMS', 'uid' => 'PRIVATE-DRIVER-IDENTITY', 'type' => 'APP_USER', 'contract_id' => 'PRIVATE-CONTRACT'];
+        [$provider, $cdr] = $this->source([], ['cdr_token' => $token]);
+        $report = app(CdrReconciler::class)->inspect($provider, $cdr);
+        $this->assertSame('requires_review', $report['status']);
+        $this->assertSame(['charging_token_evidence_incomplete'], $report['issues']);
+    }
+
     public function test_private_cdr_read_rechecks_current_actor_epoch_and_provider_tenant_before_hydration(): void
     {
         [$provider, $cdr] = $this->source();

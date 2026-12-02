@@ -62,6 +62,10 @@ class CdrReconciler
             } elseif (app(SessionMeterHistory::class)->requiresReview($session)) {
                 $issues[] = 'session_meter_history_requires_review';
             }
+            $tokenIssue = $this->compareChargingToken($raw['cdr_token'] ?? null, $session->payload['cdr_token'] ?? null);
+            if ($tokenIssue !== null) {
+                $issues[] = $tokenIssue;
+            }
             $s = $session->normalized;
             if (($s['status'] ?? null) !== 'COMPLETED') {
                 $issues[] = 'session_not_completed';
@@ -108,6 +112,45 @@ class CdrReconciler
 
         return ['status' => $issues === [] ? 'source_consistent' : 'requires_review', 'issues' => $issues, 'session_record_id' => $session?->id,
             'evidence' => 'PARTNER_REPORTED_UNVERIFIED', 'billing_eligible' => false, 'local_invoice_created' => false, 'credit_review' => in_array('cdr_source_integrity_requires_review', $issues, true) ? null : $this->creditReference($provider, $cdr)];
+    }
+
+    private function compareChargingToken(mixed $cdr, mixed $session): ?string
+    {
+        // Older imported CDRs contain an unscoped private tag or omit the
+        // token entirely. Preserve those comparisons without inferring a match.
+        $legacyTag = is_array($cdr) && array_keys($cdr) === ['uid']
+            && is_string($cdr['uid']) && trim($cdr['uid']) !== ''
+            && preg_match('/^[\x20-\x7e]{1,64}$/D', $cdr['uid']) === 1;
+        if ($session === null && ($cdr === null || $legacyTag)) {
+            return null;
+        }
+        $cdrIdentity = $this->chargingTokenIdentity($cdr);
+        $sessionIdentity = $this->chargingTokenIdentity($session);
+        if ($cdrIdentity === null || $sessionIdentity === null) {
+            return 'charging_token_evidence_incomplete';
+        }
+
+        return $cdrIdentity === $sessionIdentity ? null : 'charging_token_identity_mismatch';
+    }
+
+    private function chargingTokenIdentity(mixed $token): ?array
+    {
+        if (! is_array($token) || ! in_array($token['type'] ?? null, ['AD_HOC_USER', 'APP_USER', 'OTHER', 'RFID'], true)) {
+            return null;
+        }
+        $identity = ['type' => $token['type']];
+        foreach (['country_code' => '/^[A-Za-z]{2}$/D', 'party_id' => '/^[A-Za-z0-9]{3}$/D',
+            'uid' => '/^[\x20-\x7e]{1,36}$/D', 'contract_id' => '/^[\x20-\x7e]{1,36}$/D'] as $field => $pattern) {
+            $value = $token[$field] ?? null;
+            if (! is_string($value) || trim($value) === '' || preg_match($pattern, $value) !== 1) {
+                return null;
+            }
+            // The OCPI source uses case-insensitive identifiers. Compare only
+            // the agreed identity fields and keep those fields out of reports.
+            $identity[$field] = strtoupper($value);
+        }
+
+        return $identity;
     }
 
     private function creditReference(OcpiProvider $provider, OcpiRecord $cdr): ?array

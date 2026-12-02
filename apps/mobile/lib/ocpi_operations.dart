@@ -293,6 +293,14 @@ class _OcpiOperationsState extends State<OcpiOperationsView> {
       "Multiple CDRs claim the same session",
       "تشير سجلات شحن متعددة إلى الجلسة نفسها",
     ),
+    "charging_token_evidence_incomplete" => tr(
+      "Charging token evidence is incomplete",
+      "أدلة رمز الشحن غير مكتملة",
+    ),
+    "charging_token_identity_mismatch" => tr(
+      "Session and CDR charging tokens differ",
+      "يختلف رمز الشحن بين الجلسة وسجل الشحن",
+    ),
     "currency_mismatch" => tr(
       "Session and CDR currencies differ",
       "تختلف عملة الجلسة وسجل الشحن",

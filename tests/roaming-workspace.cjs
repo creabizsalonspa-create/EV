@@ -235,6 +235,9 @@ const assert = require("node:assert/strict");
     await detail
       .getByText("Session and CDR energy differ", { exact: true })
       .waitFor();
+    await detail
+      .getByText("Session and CDR charging tokens differ", { exact: true })
+      .waitFor();
     assert.equal(
       await detail
         .getByText("Source comparison does not authorize billing", {
@@ -248,6 +251,9 @@ const assert = require("node:assert/strict");
       false,
     );
     await page.locator("#language").click();
+    await detail
+      .getByText("يختلف رمز الشحن بين الجلسة وسجل الشحن", { exact: true })
+      .waitFor();
     await pub
       .getByRole("heading", { name: "مواقع شبكات التجوال", exact: true })
       .waitFor();
