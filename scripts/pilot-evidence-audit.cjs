@@ -1,4 +1,5 @@
 const fs = require("node:fs");
+const { verifyEvidenceFiles } = require("./pilot-evidence-files.cjs");
 
 const GATES = Object.freeze([
   "admission", "boot_clock", "evse_topology", "authorization",
@@ -154,14 +155,24 @@ function readManifest(path) {
 if (require.main === module) {
   let result;
   try {
-    if (process.argv.length !== 3) throw Error("one input required");
-    result = audit(readManifest(process.argv[2]));
+    const verifyFiles = process.argv.length === 5 && process.argv[3] === "--evidence-dir";
+    if (process.argv.length !== 3 && !verifyFiles) throw Error("invalid arguments");
+    const manifest = readManifest(process.argv[2]);
+    result = audit(manifest);
+    if (verifyFiles) {
+      const fileResult = result.structurally_complete
+        ? verifyEvidenceFiles(manifest, process.argv[4])
+        : { evidence_file_integrity_checked: false, evidence_file_integrity_verified: false,
+            evidence_file_count: 0, evidence_file_issue_codes: ["manifest_blocked"] };
+      Object.assign(result, fileResult);
+      if (!fileResult.evidence_file_integrity_verified) result.status = "blocked";
+    }
   } catch {
     result = audit(null);
     result.issue_codes = ["input_unreadable_or_invalid"];
   }
   console.log(JSON.stringify(result));
-  process.exitCode = result.structurally_complete ? 0 : 2;
+  process.exitCode = result.status === "blocked" ? 2 : 0;
 }
 
 module.exports = { audit, parseManifest, GATES, SIGNOFFS, PREFLIGHT, APPROVALS };

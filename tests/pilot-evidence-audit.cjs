@@ -103,3 +103,73 @@ test("CLI rejects malformed, duplicate or oversized input without printing file 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("optional private evidence directory verifies bytes only, never authenticity", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pilot-files-"));
+  const file = path.join(dir, "PRIVATE_MANIFEST.json");
+  const bundle = path.join(dir, "PRIVATE_BUNDLE");
+  const script = path.resolve(__dirname, "../scripts/pilot-evidence-audit.cjs");
+  const { createHash } = require("node:crypto");
+  const content = "synthetic evidence bytes";
+  const sha = createHash("sha256").update(content).digest("hex");
+  const manifest = fixture();
+  manifest.ci_evidence_sha256 = sha;
+  manifest.approval_scope_sha256 = sha;
+  for (const group of [manifest.approvals, manifest.preflight, manifest.signoffs,
+    ...manifest.models.map((model) => model.gates)]) {
+    for (const row of Object.values(group)) row.evidence_sha256 = sha;
+  }
+  const entries = manifest.models.map((model, i) => {
+    const bytes = "synthetic topology " + i;
+    model.model_firmware_topology_sha256 = createHash("sha256").update(bytes).digest("hex");
+    return [model.model_firmware_topology_sha256, bytes];
+  });
+  const run = (directory, expected) => {
+    const reply = spawnSync(process.execPath, [script, file, "--evidence-dir", directory], { encoding: "utf8" });
+    assert.equal(reply.status, expected);
+    assert.equal(reply.stderr, "");
+    assert(!reply.stdout.includes("PRIVATE_"));
+    assert(!reply.stdout.includes(sha));
+    assert(!reply.stdout.includes(content));
+    const result = JSON.parse(reply.stdout);
+    safety(result);
+    return result;
+  };
+  try {
+    fs.mkdirSync(bundle);
+    fs.writeFileSync(file, JSON.stringify(manifest));
+    for (const [name, bytes] of [[sha, content], ...entries]) {
+      fs.writeFileSync(path.join(bundle, name), bytes);
+    }
+    const good = run(bundle, 0);
+    assert.equal(good.evidence_file_integrity_checked, true);
+    assert.equal(good.evidence_file_integrity_verified, true);
+    assert.equal(good.evidence_file_count, 3);
+    assert.equal(good.status, "structurally_complete_requires_independent_review");
+    assert.deepEqual(good.evidence_file_issue_codes, []);
+    const target = path.join(bundle, sha);
+    fs.writeFileSync(target, "changed bytes");
+    assert(run(bundle, 2).evidence_file_issue_codes.includes("evidence_digest_mismatch"));
+    fs.unlinkSync(target);
+    assert(run(bundle, 2).evidence_file_issue_codes.includes("evidence_file_unreadable"));
+    fs.mkdirSync(target);
+    assert(run(bundle, 2).evidence_file_issue_codes.includes("evidence_file_type_or_size"));
+    fs.rmdirSync(target);
+    fs.writeFileSync(target, "");
+    assert(run(bundle, 2).evidence_file_issue_codes.includes("evidence_file_type_or_size"));
+    fs.truncateSync(target, 16 * 1024 * 1024 + 1);
+    assert(run(bundle, 2).evidence_file_issue_codes.includes("evidence_file_type_or_size"));
+    fs.unlinkSync(target);
+    fs.writeFileSync(path.join(dir, "PRIVATE_OUTSIDE"), content);
+    fs.symlinkSync(path.join(dir, "PRIVATE_OUTSIDE"), target);
+    assert(run(bundle, 2).evidence_file_issue_codes.includes("evidence_file_unreadable"));
+    assert(run(path.join(dir, "PRIVATE_MISSING"), 2).evidence_file_issue_codes.includes("evidence_directory_unavailable"));
+    manifest.preflight.pinned_csms.state = "FAIL";
+    fs.writeFileSync(file, JSON.stringify(manifest));
+    const blocked = run(bundle, 2);
+    assert.equal(blocked.evidence_file_integrity_checked, false);
+    assert.deepEqual(blocked.evidence_file_issue_codes, ["manifest_blocked"]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
