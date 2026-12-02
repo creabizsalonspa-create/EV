@@ -47,9 +47,10 @@ const assert = require("node:assert/strict");
       .locator("#notice")
       .getByText("Signed in.", { exact: true })
       .waitFor();
-    const button = page
-      .locator("#reservation-list")
-      .getByRole("button", { name: "Check in", exact: true });
+    const reservation = (id) => page.locator("#reservation-list article")
+      .filter({ hasText: new RegExp(`^#${id} · `) });
+    const current = reservation(f.current);
+    const button = current.getByRole("button", { name: "Check in", exact: true });
     await button.waitFor();
     page.once("dialog", async (dialog) => {
       assert.match(dialog.message(), /self-reported/);
@@ -66,24 +67,10 @@ const assert = require("node:assert/strict");
     assert.equal(reply.status(), 201);
     const data = await reply.json();
     assert.equal(data.physical_presence_verified, false);
-    await page
-      .locator("#reservation-list")
-      .getByText(/Self-reported arrival/)
-      .waitFor();
-    assert.equal(
-      await page
-        .locator("#reservation-list")
-        .getByRole("button", { name: "Check in", exact: true })
-        .count(),
-      0,
-    );
-    assert(
-      await page
-        .locator("#reservation-list")
-        .innerText()
-        .then((t) => t.includes("Reservation window ended")),
-    );
-    const unused = page.locator("#reservation-list article").filter({ hasText: "#" + f.unused + " ·" });
+    await current.getByText(/^Self-reported arrival · /).waitFor();
+    assert.equal(await button.count(), 0);
+    const unused = reservation(f.unused);
+    assert.match(await unused.innerText(), /Reservation window ended/);
     await unused.getByText(
       "The slot expired without a linked charging session. The no-show fee is zero, and the record does not verify physical attendance.",
       { exact: true },
