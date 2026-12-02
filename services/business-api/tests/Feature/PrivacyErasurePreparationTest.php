@@ -60,7 +60,20 @@ class PrivacyErasurePreparationTest extends TestCase
         $this->postJson($url, array_replace($proposal, ['reason' => 'Different private review explanation']))->assertStatus(409);
         $confirmation = ['action' => 'confirm', 'review_revision' => $revision, 'review_scope' => $scope, 'preparation_id' => $plan,
             'password' => 'password', 'reason' => 'PRIVATE independent confirmation note'];
-        $this->postJson($url, $confirmation)->assertForbidden();
+        $this->getJson($url.'/evidence')->assertForbidden();
+        $this->postJson($url, $confirmation + ['evidence_receipt' => str_repeat('a', 64)])->assertForbidden();
+        $this->actingAs($second)->postJson($url, $confirmation)->assertUnprocessable();
+        $evidence = $this->getJson($url.'/evidence')->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private')
+            ->assertJsonPath('request_id', $case)->assertJsonPath('preparation_id', $plan)
+            ->assertJsonPath('proposed_by', $first->id)
+            ->assertJsonPath('reason', 'PRIVATE proposed assisted review note')
+            ->assertJsonPath('execution_authorized', false)->json('evidence_receipt');
+        $this->postJson($url, $confirmation + ['evidence_receipt' => str_repeat('a', 64)])->assertConflict();
+        $third = User::factory()->create(['role' => 'admin']);
+        $this->actingAs($third)->postJson($url, $confirmation + ['evidence_receipt' => $evidence])->assertConflict();
+        $this->assertDatabaseCount('privacy_erasure_preparation_approvals', 0);
+        $confirmation['evidence_receipt'] = $evidence;
         $response = $this->actingAs($second)->postJson($url, $confirmation)->assertOk()
             ->assertHeader('Cache-Control', 'no-store, private')
             ->assertJsonPath('stage', 'assisted_review_prepared')

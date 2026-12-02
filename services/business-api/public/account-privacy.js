@@ -914,14 +914,47 @@ window.EvPrivacyRequests = (() => {
                                 "Propose assisted review / اقتراح مراجعة مساعدة" :
                                 "Independently confirm preparation / تأكيد الإعداد بشكل مستقل", () => {});
                             submit.type = "submit";
+                            let evidenceReceipt = null;
+                            if (action === "confirm") {
+                                submit.disabled = true;
+                                const evidenceHost = el("div");
+                                state.previews.add(evidenceHost);
+                                const inspect = button("Inspect private proposal / مراجعة الاقتراح الخاص", async () => {
+                                    if (!currentPlan() || inspect.disabled) return;
+                                    inspect.disabled = true;
+                                    evidenceReceipt = null;
+                                    submit.disabled = true;
+                                    evidenceHost.replaceChildren();
+                                    try {
+                                        const e = await state.request(endpoint + "/evidence", "GET", undefined, controller.signal);
+                                        if (!currentPlan()) return;
+                                        if (e?.request_id !== caseId || e.review_revision !== p.review_revision ||
+                                            e.review_scope !== p.review_scope || e.preparation_id !== p.preparation_id ||
+                                            e.proposed_by !== p.proposed_by || e.execution_authorized !== false ||
+                                            typeof e.reason !== "string" || e.reason.trim().length < 10 || e.reason.length > 2000 ||
+                                            typeof e.evidence_receipt !== "string" || !/^[a-f0-9]{64}$/.test(e.evidence_receipt))
+                                            throw Error("Unverified private proposal");
+                                        evidenceHost.textContent = e.reason;
+                                        evidenceReceipt = e.evidence_receipt;
+                                        submit.disabled = false;
+                                    } catch {
+                                        if (currentPlan()) evidenceHost.textContent = "Proposal evidence unavailable; confirmation blocked.";
+                                    } finally { inspect.disabled = false; }
+                                });
+                                form.append(inspect, evidenceHost);
+                            }
                             form.append(field("Administrator password / كلمة مرور المسؤول", password),
                                 field("Private reason / سبب خاص", reason), submit);
                             form.onsubmit = async event => {
                                 event.preventDefault();
-                                if (!currentPlan() || submit.disabled || !password.value || reason.value.trim().length < 10) return;
+                                if (!currentPlan() || submit.disabled || !password.value || reason.value.trim().length < 10 ||
+                                    reason.value.trim().length > 2000 || (action === "confirm" && !evidenceReceipt)) return;
                                 const payload = {action, review_revision:p.review_revision, review_scope:p.review_scope,
                                     password:password.value, reason:reason.value.trim()};
-                                if (action === "confirm") payload.preparation_id = p.preparation_id;
+                                if (action === "confirm") {
+                                    payload.preparation_id = p.preparation_id;
+                                    payload.evidence_receipt = evidenceReceipt;
+                                }
                                 password.value = ""; reason.value = ""; submit.disabled = true;
                                 try {
                                     const receipt = await state.request(endpoint, "POST", payload, controller.signal);

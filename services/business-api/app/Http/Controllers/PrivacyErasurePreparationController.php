@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AccountPrivacyRequest;
 use App\Models\User;
 use App\Security\AdminTransactionAuthority;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -68,6 +69,59 @@ final class PrivacyErasurePreparationController extends Controller
         }, 3);
     }
 
+    /** The independent reviewer must inspect the exact private proposal before confirming. */
+    private function evidence(User $actor, array $identity, object $plan): array
+    {
+        abort_if((int) $plan->reviewer_id === $actor->id, 403, 'Independent reviewer required.');
+        abort_if((int) $plan->reviewer_id === (int) DB::table('account_privacy_requests')
+            ->where('id', $identity['privacy_request_id'])->value('user_id'), 409);
+        $proposer = User::whereKey($plan->reviewer_id)->lockForUpdate()->firstOrFail();
+        abort_unless($proposer->role === 'admin' && $proposer->account_status === 'active',
+            409, 'The proposing reviewer is no longer eligible. Start a new assisted review.');
+        try {
+            $reason = Crypt::decryptString($plan->reason_encrypted);
+        } catch (DecryptException) {
+            abort(409, 'Proposal evidence requires integrity review.');
+        }
+        abort_unless(mb_strlen(trim($reason)) >= 10 && mb_strlen($reason) <= 2000,
+            409, 'Proposal evidence requires integrity review.');
+
+        $receipt = $this->scope($identity + [
+            'preparation_id' => (string) $plan->id,
+            'proposer_id' => (string) $proposer->id,
+            'proposer_epoch' => (string) $proposer->auth_epoch,
+            'reviewer_id' => (string) $actor->id,
+            'reviewer_epoch' => (string) $actor->auth_epoch,
+            'proposal_digest' => hash('sha256', $plan->reason_encrypted),
+        ]);
+
+        return [
+            'request_id' => (int) $identity['privacy_request_id'],
+            'review_revision' => (string) $identity['review_revision'],
+            'review_scope' => $this->scope($identity),
+            'preparation_id' => (string) $plan->id,
+            'proposed_by' => (int) $proposer->id,
+            'reason' => $reason,
+            'evidence_receipt' => $receipt,
+            'execution_authorized' => false,
+        ];
+    }
+
+    public function proposalEvidence(Request $request, AccountPrivacyRequest $privacyCase)
+    {
+        return DB::transaction(function () use ($request, $privacyCase) {
+            [$actor, $identity] = $this->context($request, $privacyCase);
+            $plan = DB::table('privacy_erasure_preparations')->where($identity)->lockForUpdate()->first();
+            abort_unless($plan, 409, 'No current proposal.');
+            $approval = DB::table('privacy_erasure_preparation_approvals')->where('preparation_id', $plan->id)->first();
+            abort_if($approval && (int) $approval->reviewer_id !== $actor->id, 409, 'The proposal is already independently reviewed.');
+            $result = $this->evidence($actor, $identity, $plan);
+            $this->audit($actor, $privacyCase, 'evidence_viewed');
+
+            return response()->json($result)->header('Cache-Control', 'no-store, private');
+        }, 3);
+    }
+
     public function record(Request $request, AccountPrivacyRequest $privacyCase)
     {
         if (is_string($request->input('reason'))) {
@@ -78,6 +132,7 @@ final class PrivacyErasurePreparationController extends Controller
             'review_revision' => ['required', 'string', 'regex:/^[1-9][0-9]{0,17}$/D'],
             'review_scope' => ['required', 'string', 'regex:/^[a-f0-9]{64}$/D'],
             'preparation_id' => ['nullable', 'string', 'regex:/^[1-9][0-9]{0,17}$/D'],
+            'evidence_receipt' => ['required_if:action,confirm', 'prohibited_if:action,propose', 'string', 'regex:/^[a-f0-9]{64}$/D'],
             'password' => 'required|string|max:128',
             'reason' => 'required|string|min:10|max:2000',
             'execution_authorized' => 'prohibited', 'legal_retention_verified' => 'prohibited',
@@ -106,7 +161,9 @@ final class PrivacyErasurePreparationController extends Controller
                 }
             } else {
                 abort_unless($plan && (string) $plan->id === ($input['preparation_id'] ?? null), 409);
-                abort_if((int) $plan->reviewer_id === $actor->id, 403, 'Independent reviewer required.');
+                $evidence = $this->evidence($actor, $identity, $plan);
+                abort_unless(hash_equals($evidence['evidence_receipt'], $input['evidence_receipt']),
+                    409, 'Proposal evidence changed; inspect it again.');
                 $approval = DB::table('privacy_erasure_preparation_approvals')->where('preparation_id', $plan->id)->first();
                 if ($approval) {
                     abort_unless((int) $approval->reviewer_id === $actor->id

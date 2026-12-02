@@ -270,6 +270,7 @@ Route::middleware(['auth', 'throttle:authentication'])->group(function () {
 });
 
 Route::post('/api/admin/privacy-requests/{privacyCase}/access-copy', [PrivacyAccessExportController::class, 'prepare'])->where('privacyCase', '[0-9]{1,18}')->middleware(['auth', 'throttle:authentication']);
+Route::get('/api/admin/privacy-requests/{privacyCase}/erasure-preparation/evidence', [PrivacyErasurePreparationController::class, 'proposalEvidence'])->where('privacyCase', '[0-9]{1,18}')->middleware(['auth', RejectAdminPersonalAccessToken::class, 'throttle:platform-api']);
 Route::get('/api/admin/privacy-requests/{privacyCase}/erasure-preparation', [PrivacyErasurePreparationController::class, 'show'])->where('privacyCase', '[0-9]{1,18}')->middleware(['auth', RejectAdminPersonalAccessToken::class, 'throttle:platform-api']);
 Route::post('/api/admin/privacy-requests/{privacyCase}/erasure-preparation', [PrivacyErasurePreparationController::class, 'record'])->where('privacyCase', '[0-9]{1,18}')->middleware(['auth', RejectAdminPersonalAccessToken::class, 'throttle:authentication']);
 Route::post('/api/account/privacy-requests/{privacyCase}/access-copy', [PrivacyAccessExportController::class, 'read'])->where('privacyCase', '[0-9]{1,18}')->middleware(['auth', 'throttle:authentication']);

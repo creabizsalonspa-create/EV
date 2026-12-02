@@ -1096,12 +1096,14 @@ test("erasure preparation requires explicit two-reviewer workflow and never auth
     execution_authorized:false,legal_retention_verified:false,automated_erasure_performed:false};
   const api=async(path,method="GET",body)=>{
     calls.push({path,method,body});
+    if(path.endsWith("/erasure-preparation/evidence"))return {request_id:22,review_revision:"7",review_scope:p.review_scope,
+      preparation_id:"8",proposed_by:9,reason:"Private original proposal evidence",evidence_receipt:"b".repeat(64),execution_authorized:false};
     if(path.endsWith("/erasure-preparation")){
       if(method==="POST"){
         assert.equal(body.review_scope,p.review_scope);
         assert.equal(body.review_revision,"7");
         if(body.action==="propose")p={...p,stage:"awaiting_independent_review",preparation_id:"8",proposed_by:9};
-        else{assert.equal(body.preparation_id,"8");p={...p,stage:"assisted_review_prepared",confirmed_by:10};}
+        else{assert.equal(body.preparation_id,"8");assert.equal(body.evidence_receipt,"b".repeat(64));p={...p,stage:"assisted_review_prepared",confirmed_by:10};}
       }
       return p;
     }
@@ -1121,7 +1123,12 @@ test("erasure preparation requires explicit two-reviewer workflow and never auth
   nodes(form,"input")[0].value="password";
   nodes(form,"textarea")[0].value="Independent retention review recorded";
   await form.onsubmit({preventDefault(){}});
+  assert.equal(calls.filter(c=>c.method==="POST").length,1);
+  await nodes(form,"button").find(b=>b.textContent.startsWith("Inspect private proposal")).onclick();
+  assert.match(ui.admin.textContent,/Private original proposal evidence/);
+  await form.onsubmit({preventDefault(){}});
   assert.match(ui.admin.textContent,/Assisted review prepared/);
+  assert(!ui.admin.textContent.includes("Private original proposal evidence"));
   assert.match(ui.admin.textContent,/No deletion is authorized/);
   assert.equal(calls.filter(c=>c.method==="POST").length,2);
   p.execution_authorized=true;
