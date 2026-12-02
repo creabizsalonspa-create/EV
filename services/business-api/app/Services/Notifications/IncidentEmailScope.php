@@ -23,7 +23,7 @@ final class IncidentEmailScope
             return null;
         }
         $local = DB::table('operational_incident_alert_preferences')->where('user_id', $user->id)->first();
-        if (! $local || ! $local->enabled || (int) $local->consent_epoch !== (int) $user->auth_epoch
+        if (! $local || ! $local->enabled || ! in_array($local->delivery_mode, ['all_open', 'overdue_only'], true) || (int) $local->consent_epoch !== (int) $user->auth_epoch
             || (int) $local->revision < 1 || (int) $local->revision > 2147483647) {
             return null;
         }
@@ -62,6 +62,7 @@ final class IncidentEmailScope
                             ->whereColumn('incident_receipt.notification_id', $noticeTable.'.id')
                             ->where('scope_recipient.role', 'admin')->where('scope_recipient.account_status', 'active')
                             ->where('local_scope.enabled', true)->where('email_scope.enabled', true)
+                            ->whereIn('local_scope.delivery_mode', ['all_open', 'overdue_only'])
                             ->whereColumn('local_scope.consent_epoch', 'scope_recipient.auth_epoch')
                             ->whereColumn('email_scope.consent_epoch', 'scope_recipient.auth_epoch')
                             ->whereColumn('email_scope.consent_role', 'scope_recipient.role')

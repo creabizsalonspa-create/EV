@@ -119,10 +119,14 @@ class IncidentAlertRoutingTest extends TestCase
         $this->assertSame(1, $routing->run()['notices_created']);
         $this->assertSame(1, $email->prepare());
         $old = DB::table('notification_email_outbox')->where('user_id', $admin->id)->first();
+        DB::table('operational_incident_alert_preferences')->where('user_id', $admin->id)->update(['delivery_mode' => 'invalid']);
+        $this->getJson($generic)->assertOk()->assertJsonPath('incident_consent_current', false);
+        $this->assertSame('cancelled', $email->deliver($old->id));
+        Mail::assertNothingSent();
+        DB::table('operational_incident_alert_preferences')->where('user_id', $admin->id)->update(['delivery_mode' => 'all_open']);
         $this->putJson($local, ['enabled' => false, 'expected_revision' => '1'])->assertOk();
         $this->putJson($local, ['enabled' => true, 'expected_revision' => '2'])->assertOk();
         $this->getJson($generic)->assertOk()->assertJsonPath('incident_consent_current', false);
-        $this->assertSame('cancelled', $email->deliver($old->id));
         $this->assertSame('not_attempted', $email->deliver($old->id));
         Mail::assertNothingSent();
         $this->putJson($generic, ['enabled' => true, 'confirmed' => true, 'expected_revision' => '2', 'incident_enabled' => true])
