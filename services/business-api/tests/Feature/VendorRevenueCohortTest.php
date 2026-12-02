@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\VendorRevenueCohortController;
 use App\Models\ChargingSession;
 use App\Models\Reservation;
 use App\Models\Station;
@@ -13,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 class VendorRevenueCohortTest extends TestCase
@@ -67,7 +69,7 @@ class VendorRevenueCohortTest extends TestCase
 
     public function test_cohort_aggregate_numeric_bounds_reject_database_overflow_without_rounding(): void
     {
-        $method = new \ReflectionMethod(\App\Http\Controllers\VendorRevenueCohortController::class, 'aggregateMinor');
+        $method = new \ReflectionMethod(VendorRevenueCohortController::class, 'aggregateMinor');
         $sqlite = DB::getDriverName() === 'sqlite';
         $sum = $sqlite ? 'TOTAL' : 'SUM';
         $maximum = 9_007_199_254_740_991;
@@ -80,7 +82,7 @@ class VendorRevenueCohortTest extends TestCase
             try {
                 $method->invoke(null, $invalid, $sqlite);
                 $this->fail('Unsafe cohort aggregate accepted.');
-            } catch (\Symfony\Component\HttpKernel\Exception\HttpException $error) {
+            } catch (HttpException $error) {
                 $this->assertSame(409, $error->getStatusCode());
             }
         }
