@@ -32,6 +32,8 @@ const assert = require('node:assert/strict');
                     automatic_partner_requests: 0,
                     operational_enforcement_available: false,
                     administrative_authorization_review_required: true,
+                    enforced_review_scopes: ['administrative_authorization', 'credential_establishment_rotation',
+                        'capability_negotiation', 'catalog_admission', 'cpo_publication', 'new_sandbox_roaming'],
                 };
                 const paged = data => ({
                     data, current_page: 1, last_page: 1, total: data.length,
@@ -58,6 +60,7 @@ const assert = require('node:assert/strict');
                                     current_revision: window.syntheticReview.revision,
                                     operational_enforcement_available: false,
                                     administrative_authorization_review_required: true,
+                                    enforced_review_scopes: window.syntheticReview.enforced_review_scopes,
                                     history: {
                                         total: window.syntheticReview.revision,
                                         data: window.syntheticReview.revision ? [{
@@ -112,6 +115,7 @@ const assert = require('node:assert/strict');
                 : 'This is an internal document digest review, NOT a signed contract, partner acceptance or authorization for live charging or payment.',
             { exact: true }).count(), 1);
 
+            await page.getByText(arabic ? 'التجوال التجريبي الجديد' : 'New sandbox roaming', { exact: false }).waitFor();
             await page.getByLabel(arabic ? 'مرجع القضية الداخلية' : 'Internal case reference')
                 .fill('LEGAL-SYNTHETIC-CASE-001');
             await page.getByLabel(arabic ? 'بصمة SHA-256 للمستند المراجع' : 'Reviewed document SHA-256 digest')

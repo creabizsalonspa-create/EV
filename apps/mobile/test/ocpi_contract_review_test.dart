@@ -17,6 +17,8 @@ class ReviewApi extends FixtureApi {
     'payment_authority': false,
     'operational_enforcement_available': false,
     'administrative_authorization_review_required': true,
+    'enforced_review_scopes': ['administrative_authorization', 'credential_establishment_rotation',
+      'capability_negotiation', 'catalog_admission', 'cpo_publication', 'new_sandbox_roaming'],
   };
   Map<String,dynamic> get status => {
     ...evidence, 'state': approved ? 'internally_reviewed' : 'missing',
@@ -116,6 +118,8 @@ void main() {
     final api = ReviewApi()..approved = true..revision = 1;
     await tester.pumpWidget(screen(api, admin:false));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Read review history'), 150);
+    expect(find.textContaining('New sandbox roaming'), findsOneWidget);
     await tester.tap(find.text('Read review history'));
     await tester.pumpAndSettle();
     expect(find.textContaining('PRIVATE'), findsNothing);

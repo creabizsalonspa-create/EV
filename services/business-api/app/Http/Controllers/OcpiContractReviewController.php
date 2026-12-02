@@ -14,6 +14,19 @@ final class OcpiContractReviewController extends Controller
 {
     private const TABLE = 'ocpi_partner_contract_reviews';
 
+    // The opt-in gates already protect these specific entry points. This is
+    // not blanket operational enforcement or a claim of external acceptance.
+    private const REVIEW_SCOPES = [
+        'administrative_authorization', 'credential_establishment_rotation',
+        'capability_negotiation', 'catalog_admission', 'cpo_publication',
+        'new_sandbox_roaming',
+    ];
+
+    private static function enforcedScopes(): array
+    {
+        return ContractAuthorizationGate::required() ? self::REVIEW_SCOPES : [];
+    }
+
     /**
      * The recorded Admin review is a software audit of a human-provided
      * reference and document digest. It is NOT a signature, live partner
@@ -74,6 +87,7 @@ final class OcpiContractReviewController extends Controller
             'source' => 'INTERNAL_MANUAL_DOCUMENT_DIGEST_ONLY',
             'operational_enforcement_available' => false,
             'administrative_authorization_review_required' => ContractAuthorizationGate::required(),
+            'enforced_review_scopes' => self::enforcedScopes(),
             'external_partner_acceptance_verified' => false,
             'contract_legally_executed_verified' => false,
             'live_roaming_enabled' => false,
@@ -131,6 +145,7 @@ final class OcpiContractReviewController extends Controller
                 'scope' => 'private_ocpi_contract_review_history',
                 'operational_enforcement_available' => false,
                 'administrative_authorization_review_required' => ContractAuthorizationGate::required(),
+                'enforced_review_scopes' => self::enforcedScopes(),
                 'current_revision' => (int) (self::last($current)->revision ?? 0),
                 'history' => $rows,
                 'external_partner_acceptance_verified' => false,

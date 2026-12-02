@@ -114,6 +114,27 @@ final class OcpiContractEvidenceLedgerTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_review_scope_projection_distinguishes_enabled_new_work_gates_from_external_approval(): void
+    {
+        [, $admin, , $path] = $this->fixture();
+        $this->actingAs($admin);
+        $scopes = ['administrative_authorization', 'credential_establishment_rotation',
+            'capability_negotiation', 'catalog_admission', 'cpo_publication', 'new_sandbox_roaming'];
+        foreach ([false, true, false] as $enabled) {
+            config(['ocpi.contract_review_authorization_required' => $enabled]);
+            foreach ([$path, $path.'/history'] as $url) {
+                $this->getJson($url)->assertOk()
+                    ->assertJsonPath('enforced_review_scopes', $enabled ? $scopes : [])
+                    ->assertJsonPath('administrative_authorization_review_required', $enabled)
+                    ->assertJsonPath('operational_enforcement_available', false)
+                    ->assertJsonPath('external_partner_acceptance_verified', false)
+                    ->assertJsonPath('payment_authority', false);
+            }
+        }
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('ocpi_partner_contract_reviews', 0);
+    }
+
     public function test_expired_or_corrupt_evidence_denies_new_authorization(): void
     {
         [$owner, $admin, $provider, $path] = $this->fixture();

@@ -66,12 +66,32 @@ class _ReviewState extends State<OcpiContractReviewView> with WidgetsBindingObse
     super.dispose();
   }
 
+  static const reviewScopes = [
+    ['administrative_authorization', 'Administrative authorization', 'التفويض الإداري'],
+    ['credential_establishment_rotation', 'Credential establishment and rotation', 'إنشاء وتدوير بيانات الاعتماد'],
+    ['capability_negotiation', 'Capability negotiation', 'التفاوض على القدرات'],
+    ['catalog_admission', 'New catalog admission', 'قبول بيانات الكتالوج الجديدة'],
+    ['cpo_publication', 'New CPO publication', 'نشر بيانات المشغل الجديدة'],
+    ['new_sandbox_roaming', 'New sandbox roaming', 'التجوال التجريبي الجديد'],
+  ];
+  static bool sameScopes(Object? first, Object? second) {
+    if (first == null || second == null) return first == second;
+    if (first is! List || second is! List || first.length != second.length) return false;
+    for (var i = 0; i < first.length; i++) {
+      if (first[i] != second[i]) return false;
+    }
+    return true;
+  }
   static bool evidence(Map v) =>
       v['external_partner_acceptance_verified'] == false &&
       v['contract_legally_executed_verified'] == false &&
       v['live_roaming_enabled'] == false && v['payment_authority'] == false &&
       v['operational_enforcement_available'] == false &&
-      v['administrative_authorization_review_required'] is bool;
+      v['administrative_authorization_review_required'] is bool &&
+      (!v.containsKey('enforced_review_scopes') ||
+          sameScopes(v['enforced_review_scopes'],
+              v['administrative_authorization_review_required'] == true
+                  ? reviewScopes.map((row) => row[0]).toList() : []));
   static bool date(Object? v) {
     if (v is! String || !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(v)) return false;
     final d = DateTime.tryParse(v);
@@ -119,6 +139,7 @@ class _ReviewState extends State<OcpiContractReviewView> with WidgetsBindingObse
       final v = await widget.api.request('$path/history', query: {'page': '$target'});
       if (v is! Map || !evidence(v) || v['scope'] != 'private_ocpi_contract_review_history' ||
           v['current_revision'] != snapshot['revision'] ||
+          !sameScopes(v['enforced_review_scopes'], snapshot['enforced_review_scopes']) ||
           v['administrative_authorization_review_required'] != snapshot['administrative_authorization_review_required']) {
         throw const FormatException('Invalid audit');
       }
@@ -211,6 +232,11 @@ class _ReviewState extends State<OcpiContractReviewView> with WidgetsBindingObse
             Text(v['administrative_authorization_review_required'] == true
                 ? tr('Internal review required for new administrative authorization.','المراجعة الداخلية مطلوبة للتفويض الإداري الجديد.')
                 : tr('Internal review policy is not enabled.','سياسة المراجعة الداخلية غير مفعلة.')),
+            if (v['enforced_review_scopes'] is List && (v['enforced_review_scopes'] as List).isNotEmpty) ...[
+              Text(tr('Review required for these new-work workflows: ', 'المراجعة مطلوبة لمسارات العمل الجديدة التالية: ') +
+                  reviewScopes.map((row) => tr(row[1], row[2])).join(' · ')),
+              Text(tr('Existing cleanup and historical session/CDR handling retain separate authority.', 'تظل إجراءات الإنهاء ومعالجة الجلسات والسجلات السابقة خاضعة لصلاحيات منفصلة.')),
+            ],
             TextButton(onPressed: busy ? null : () => audit(), child: Text(tr('Read review history','قراءة سجل المراجعة'))),
             if (history != null) ...[
               for (final row in history!) Card(child: Padding(padding: const EdgeInsets.all(8),

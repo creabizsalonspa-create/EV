@@ -1120,7 +1120,19 @@ window.createRoamingWorkspace = ({
         if (!current()) return;
         // Reject contradictory or upgraded capability claims, rather than
         // rendering the review record as an operator signature or live access.
-        const safe = result && ['missing', 'internally_reviewed', 'revoked'].includes(result.state) &&
+        const reviewScopes = [
+            ['administrative_authorization', 'Administrative authorization', 'التفويض الإداري'],
+            ['credential_establishment_rotation', 'Credential establishment and rotation', 'إنشاء وتدوير بيانات الاعتماد'],
+            ['capability_negotiation', 'Capability negotiation', 'التفاوض على القدرات'],
+            ['catalog_admission', 'New catalog admission', 'قبول بيانات الكتالوج الجديدة'],
+            ['cpo_publication', 'New CPO publication', 'نشر بيانات المشغل الجديدة'],
+            ['new_sandbox_roaming', 'New sandbox roaming', 'التجوال التجريبي الجديد'],
+        ];
+        const validScopes = value => !Object.hasOwn(value, 'enforced_review_scopes') ||
+            (Array.isArray(value.enforced_review_scopes) &&
+                JSON.stringify(value.enforced_review_scopes) === JSON.stringify(
+                    value.administrative_authorization_review_required ? reviewScopes.map(row => row[0]) : []));
+        const safe = result && validScopes(result) && ['missing', 'internally_reviewed', 'revoked'].includes(result.state) &&
             Number.isSafeInteger(result.revision) && result.revision >= 0 &&
             typeof result.review_valid_for_current_owner === 'boolean' &&
             result.source === 'INTERNAL_MANUAL_DOCUMENT_DIGEST_ONLY' &&
@@ -1151,6 +1163,11 @@ window.createRoamingWorkspace = ({
         host.append(raw('p', result.administrative_authorization_review_required
             ? t('Internal review is required for new administrative authorization.', 'المراجعة الداخلية مطلوبة للتفويض الإداري الجديد.')
             : t('Internal review policy is not enabled.', 'سياسة المراجعة الداخلية غير مفعلة.')));
+        if (result.enforced_review_scopes?.length) {
+            host.append(raw('p', t('Review required for these new-work workflows: ', 'المراجعة مطلوبة لمسارات العمل الجديدة التالية: ') +
+                reviewScopes.map(row => t(row[1], row[2])).join(' · ')));
+            host.append(raw('p', t('Existing cleanup and historical session/CDR handling retain separate authority.', 'تظل إجراءات الإنهاء ومعالجة الجلسات والسجلات السابقة خاضعة لصلاحيات منفصلة.')));
+        }
         if (result.valid_until && /^\d{4}-\d{2}-\d{2}$/.test(result.valid_until))
             host.append(raw('p', t('Review valid until: ', 'المراجعة سارية حتى: ') + result.valid_until));
         button(host, t('Refresh contract review', 'تحديث مراجعة العقد'), () => { if (current() && !busy) return contractReview(provider, host); });
@@ -1171,7 +1188,8 @@ window.createRoamingWorkspace = ({
                 audit.history && Array.isArray(audit.history.data) &&
                 audit.history.data.length <= 25 &&
                 Number.isSafeInteger(audit.history.total) && audit.history.total >= audit.history.data.length &&
-                audit.operational_enforcement_available === false &&
+                audit.operational_enforcement_available === false && validScopes(audit) &&
+                JSON.stringify(audit.enforced_review_scopes) === JSON.stringify(result.enforced_review_scopes) &&
                 audit.administrative_authorization_review_required === result.administrative_authorization_review_required &&
                 audit.current_revision === result.revision &&
                 audit.history.data.every(row => Number.isSafeInteger(row.revision) && row.revision >= 1 &&
