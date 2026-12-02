@@ -354,9 +354,10 @@ module.exports = async function withRegisteredDiagnosticRuntime(run) {
       if (i === 39) throw Error("Owned diagnostic API readiness failed");
       await new Promise((r) => setTimeout(r, 500));
     }
-    const fixture = (mode, run, password) =>
-      JSON.parse(
-        execFileSync(
+    const fixture = (mode, run, argument) => {
+      let stdout;
+      try {
+        stdout = execFileSync(
           "docker",
           [
             "exec",
@@ -368,14 +369,22 @@ module.exports = async function withRegisteredDiagnosticRuntime(run) {
             mode,
             run,
             ...(mode === "seed"
-              ? [password, "diagnostic"]
+              ? [argument, "diagnostic"]
               : mode === "reconcile-diagnostic"
-                ? [String(password)]
+                ? [String(argument)]
                 : []),
           ],
           { encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] },
-        ),
-      );
+        );
+      } catch {
+        throw Error("Owned TLS diagnostic fixture command failed during " + mode);
+      }
+      try {
+        return JSON.parse(stdout);
+      } catch {
+        throw Error("Owned TLS diagnostic fixture returned invalid JSON during " + mode);
+      }
+    };
     const transfer = (url, bytes, authorization) =>
       new Promise((resolve, reject) => {
         assert.equal(new URL(url).origin, origin);
