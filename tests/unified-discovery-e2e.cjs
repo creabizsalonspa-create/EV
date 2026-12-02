@@ -18,6 +18,20 @@ let stage='fixture';
   stage='search';const response=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/discovery/search');await root.getByRole('button',{name:'Search all sources',exact:true}).click();const result=await response;assert.equal(new URL(result.url()).searchParams.get('max_source_age_hours'),'24','Selected age filter must reach the API');assert.equal(new URL(result.url()).searchParams.get('country'),'AE','Authenticated search must apply location country filter on both inventories');assert.equal(result.status(),200,'Authenticated discovery status');assert.equal((await result.json()).total,2,'Exactly the two run-scoped synthetic source records must match');
   await root.locator('[data-discovery-key="partner:'+f.record_id+'"]').waitFor();assert.equal(await root.locator('article').count(),2);assert.equal(await root.locator('article b').count(),0);assert.equal(await root.locator('[data-discovery-key="partner:'+f.record_id+'"] button:not([data-favorite-kind])').count(),0);assert.equal(await root.locator('[data-discovery-key="partner:'+f.record_id+'"] button[data-favorite-kind]').count(),1);
   assert.match(await root.textContent(),/Reported catalog age at search:/);assert.match(await root.textContent(),/Catalog-age policy at search: within limit/);assert.match(await root.textContent(),/do not verify physical availability/);
+  stage='regional-connectors';
+  const connector=root.locator('label:has(> span[data-en="Connector"]) > select');
+  for(const type of ['CCS1','Type1']){
+   await connector.selectOption(type);
+   const read=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/discovery/search');
+   await root.getByRole('button',{name:'Search all sources',exact:true}).click();
+   const reply=await read;
+   assert.equal(reply.status(),200);
+   assert.equal(new URL(reply.url()).searchParams.get('connector'),type);
+   const matches=(await reply.json()).data;
+   assert.deepEqual(matches.map(match=>match.key),['partner:'+f.record_id]);
+   assert.equal(matches[0].availability,'unknown');
+  }
+  await connector.selectOption('');
   stage='advanced-filters';await root.locator('details > summary').click();
   await root.locator('input[name=operator]').fill('Synthetic unified '+run);await root.locator('input[name=address]').fill('Synthetic address');
   let advancedRead=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/discovery/search');await root.getByRole('button',{name:'Search all sources',exact:true}).click();let advancedReply=await advancedRead;assert.equal(advancedReply.status(),200);let advancedData=await advancedReply.json();assert.equal(advancedData.total,1);assert.equal(advancedData.data[0].key,'partner:'+f.record_id);
