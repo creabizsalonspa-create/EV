@@ -176,11 +176,14 @@ final class ChargerSourceRegistration
         abort_unless($row instanceof \stdClass, 409, 'Typed source registration identity is required.');
         $row = (array) $row;
         abort_unless(is_int($row['id'] ?? null) && $row['id'] > 0 && $row['id'] <= 2147483647, 409, 'Typed source registration identity is required.');
+        // The receipt digest must not depend on the upstream JSON member order.
+        $receipt = ['id' => $row['id']];
         foreach (['tenantId', 'ocppConnectionName', 'protocol', 'isOnline', 'chargePointVendor', 'chargePointModel'] as $field) {
             abort_unless(array_key_exists($field, $row) && $row[$field] === $object[$field], 409, 'Source registration differs from the owned request.');
+            $receipt[$field] = $row[$field];
         }
 
-        return array_intersect_key($row, array_flip(['id', 'tenantId', 'ocppConnectionName', 'protocol', 'isOnline', 'chargePointVendor', 'chargePointModel']));
+        return $receipt;
     }
 
     public function verified(VendorCompany $company, VendorCharger $charger, bool $currentSource = true): bool
