@@ -11,6 +11,38 @@ class AdminRegionalRolloutTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_independent_packet_review_binds_all_five_checks_and_current_configuration_without_activation(): void
+    {
+        $author = User::factory()->create(['role' => 'admin']);
+        $reviewer = User::factory()->create(['role' => 'admin']);
+        $url = '/api/admin/regions/AE/rollout';
+        $this->actingAs($author)->getJson($url.'/packet')->assertOk()
+            ->assertJsonPath('ready_for_internal_review', false)->assertJsonPath('packet_hash', null);
+        $this->putJson('/api/regions/AE', ['currency' => 'AED', 'minor_units' => 2, 'timezone' => 'Asia/Dubai',
+            'tax_bps' => 700, 'expected_revision' => 1])->assertOk()->assertJsonPath('configuration_revision', 2);
+        foreach (['legal', 'payments', 'tax', 'telecom', 'charging_partners'] as $domain) {
+            $this->postJson($url, ['configuration_revision' => 2, 'domain' => $domain,
+                'decision' => 'reviewed', 'evidence_reference' => 'EVIDENCE-'.$domain, 'expected_review_id' => null])->assertCreated();
+        }
+        $packet = $this->getJson($url.'/packet')->assertOk()->assertJsonPath('ready_for_internal_review', true)
+            ->assertJsonPath('independent_reviewer', false)->json();
+        $payload = ['configuration_revision' => 2, 'packet_hash' => $packet['packet_hash'], 'confirmed' => true];
+        $this->postJson($url.'/packet', $payload)->assertForbidden();
+        $this->actingAs($reviewer)->getJson($url.'/packet')->assertOk()->assertJsonPath('independent_reviewer', true);
+        $this->postJson($url.'/packet', $payload)->assertOk()->assertJsonPath('internal_review_recorded', true)
+            ->assertJsonPath('external_evidence_verified', false)->assertJsonPath('rollout_authorized', false);
+        $this->postJson($url.'/packet', $payload)->assertOk();
+        $this->assertDatabaseCount('regional_rollout_packet_reviews', 1);
+        $legal = $packet['checks'][0]['review_id'];
+        $this->actingAs($author)->postJson($url, ['configuration_revision' => 2, 'domain' => 'legal',
+            'decision' => 'blocked', 'evidence_reference' => 'LEGAL-NEW', 'expected_review_id' => $legal])->assertCreated();
+        $this->actingAs($reviewer)->getJson($url.'/packet')->assertOk()
+            ->assertJsonPath('ready_for_internal_review', false)->assertJsonPath('internal_review_recorded', false);
+        $this->postJson($url.'/packet', $payload)->assertConflict();
+        $this->assertDatabaseCount('regional_rollout_packet_reviews', 1);
+        $this->assertDatabaseHas('regions', ['country' => 'AE', 'commerce_enabled' => false]);
+    }
+
     public function test_configuration_history_preserves_exact_committed_revisions_and_detects_drift(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);

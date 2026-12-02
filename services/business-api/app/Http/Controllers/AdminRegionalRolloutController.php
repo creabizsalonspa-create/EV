@@ -190,6 +190,113 @@ final class AdminRegionalRolloutController extends Controller
         }, 3);
     }
 
+    /**
+     * Internal readiness only: an independent reviewer confirms the exact
+     * configuration and five referenced decisions, never external approval.
+     */
+    public function packet(Request $request, string $country): JsonResponse
+    {
+        return DB::transaction(function () use ($request, $country) {
+            $actor = AdminTransactionAuthority::requireCurrent($request->user());
+            $region = $this->region($country);
+            $packet = $this->packetState($region, $actor->id);
+            DB::table('audit_events')->insert([
+                'actor_id' => $actor->id, 'action' => 'region.rollout_packet_viewed',
+                'subject' => $country.':'.$region->configuration_revision, 'created_at' => now('UTC'),
+            ]);
+
+            return response()->json($packet)->header('Cache-Control', 'private, no-store');
+        }, 3);
+    }
+
+    public function confirmPacket(Request $request, string $country): JsonResponse
+    {
+        return DB::transaction(function () use ($request, $country) {
+            $actor = AdminTransactionAuthority::requireCurrent($request->user());
+            $values = $request->validate([
+                'configuration_revision' => 'required|integer|min:1|max:9007199254740991',
+                'packet_hash' => ['required', 'string', 'regex:/^[a-f0-9]{64}$/D'],
+                'confirmed' => 'required|accepted',
+            ]);
+            $region = $this->region($country);
+            $packet = $this->packetState($region, $actor->id);
+            abort_unless($packet['configuration_revision'] === (int) $values['configuration_revision']
+                && $packet['packet_hash'] !== null && hash_equals($packet['packet_hash'], $values['packet_hash']),
+                409, 'Rollout packet changed. Refresh before confirming.');
+            abort_unless($packet['independent_reviewer'], 403, 'A separate administrator must review this packet.');
+            abort_unless($packet['ready_for_internal_review'], 409, 'Rollout packet has unresolved checks.');
+            if (! $packet['internal_review_recorded']) {
+                DB::table('regional_rollout_packet_reviews')->insert([
+                    'country' => $country, 'configuration_revision' => $region->configuration_revision,
+                    'packet_hash' => $packet['packet_hash'], 'reviewer_id' => $actor->id,
+                    'reviewer_epoch' => $actor->auth_epoch, 'recorded_at' => now('UTC'),
+                ]);
+                DB::table('audit_events')->insert([
+                    'actor_id' => $actor->id, 'action' => 'region.rollout_packet_confirmed',
+                    'subject' => $country.':'.$region->configuration_revision, 'created_at' => now('UTC'),
+                ]);
+            }
+
+            return response()->json($this->packetState($region, $actor->id))->header('Cache-Control', 'private, no-store');
+        }, 3);
+    }
+
+    private function packetState(object $region, int $actorId): array
+    {
+        $revision = (int) $region->configuration_revision;
+        $snapshot = DB::table('regional_configuration_history')->where('country', $region->country)
+            ->where('configuration_revision', $revision)->first();
+        $configurationMatches = $snapshot !== null
+            && $snapshot->currency === $region->currency
+            && (int) $snapshot->minor_units === (int) $region->minor_units
+            && $snapshot->timezone === $region->timezone
+            && ($snapshot->tax_bps === null ? null : (int) $snapshot->tax_bps) === ($region->tax_bps === null ? null : (int) $region->tax_bps)
+            && ObservationClock::parse($snapshot->recorded_at)?->lte(now('UTC')) === true;
+        $configurationValid = $configurationMatches && ! $region->commerce_enabled
+            && preg_match('/^[A-Z]{3}$/D', $region->currency) === 1
+            && (int) $region->minor_units >= 0 && (int) $region->minor_units <= 3
+            && in_array($region->timezone, \DateTimeZone::listIdentifiers(\DateTimeZone::PER_COUNTRY, $region->country), true)
+            && ($region->tax_bps === null || ((int) $region->tax_bps >= 0 && (int) $region->tax_bps <= 10000));
+        $latestIds = DB::table('regional_rollout_reviews')->where('country', $region->country)
+            ->where('configuration_revision', $revision)->whereIn('domain', self::DOMAINS)
+            ->groupBy('domain')->selectRaw('MAX(id)');
+        $reviews = DB::table('regional_rollout_reviews')->whereIn('id', $latestIds)->get()->keyBy('domain');
+        $reviewers = $snapshot && $snapshot->reviewer_id ? [(int) $snapshot->reviewer_id] : [];
+        $checks = [];
+        $evidence = [];
+        foreach (self::DOMAINS as $domain) {
+            $row = $reviews->get($domain);
+            $valid = $row && $this->validReview($row) && $row->reviewer_id !== null;
+            $checks[] = ['domain' => $domain, 'review_id' => $valid ? (int) $row->id : null,
+                'decision' => $valid ? $row->decision : 'pending'];
+            if ($valid) {
+                $reviewers[] = (int) $row->reviewer_id;
+                $evidence[] = [$domain, (int) $row->id, $row->decision, $row->evidence_reference,
+                    (int) $row->reviewer_id, $row->recorded_at];
+            }
+        }
+        $ready = $configurationValid && $snapshot->reviewer_id !== null
+            && count($evidence) === count(self::DOMAINS)
+            && collect($checks)->every(fn ($check) => $check['decision'] === 'reviewed');
+        $hash = $ready ? hash('sha256', json_encode([
+            'regional-rollout-packet-v1', $region->country, $revision, $snapshot->currency,
+            (int) $snapshot->minor_units, $snapshot->timezone, $snapshot->tax_bps === null ? null : (int) $snapshot->tax_bps,
+            (int) $snapshot->reviewer_id, $snapshot->recorded_at, $evidence,
+        ], JSON_THROW_ON_ERROR)) : null;
+        $review = $hash === null ? null : DB::table('regional_rollout_packet_reviews')
+            ->where('country', $region->country)->where('configuration_revision', $revision)->where('packet_hash', $hash)->first();
+        $recorded = $review !== null;
+        return [
+            'country' => $region->country, 'configuration_revision' => $revision,
+            'configuration_evidence_current' => $configurationMatches,
+            'configuration_valid' => $configurationValid, 'checks' => $checks,
+            'ready_for_internal_review' => $ready, 'packet_hash' => $hash,
+            'independent_reviewer' => ! in_array($actorId, $reviewers, true),
+            'internal_review_recorded' => $recorded,
+            'external_evidence_verified' => false, 'rollout_authorized' => false,
+        ];
+    }
+
     private function region(string $country): object
     {
         $region = DB::table('regions')->where('country', $country)->lockForUpdate()->firstOrFail();
