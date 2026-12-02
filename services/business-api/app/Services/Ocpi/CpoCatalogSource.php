@@ -9,8 +9,6 @@ use Illuminate\Support\Facades\Validator;
 
 final class CpoCatalogSource
 {
-    private const STANDARDS = ['CCS1' => 'IEC_62196_T1_COMBO', 'CCS2' => 'IEC_62196_T2_COMBO', 'Type1' => 'IEC_62196_T1', 'Type2' => 'IEC_62196_T2', 'CHAdeMO' => 'CHADEMO'];
-
     public function payload(OcpiProvider $provider, array $contract, string $module, int $source): array
     {
         $role = app(CredentialExchange::class)->localConfiguration($provider)['roles'][0];
@@ -82,7 +80,7 @@ final class CpoCatalogSource
         $evses = [];
         foreach ($topology as $row) {
             $electrical = $metadata['connectors'][$row->id];
-            $standard = self::STANDARDS[$row->connector_type] ?? null;
+            $standard = ConnectorStandards::BY_PLATFORM_TYPE[$row->connector_type] ?? null;
             abort_unless($standard && $row->max_power_kw > 0, 409, 'Unsupported canonical connector.');
             $tariffs = [];
             foreach (array_unique($electrical['tariff_ids'] ?? []) as $id) {

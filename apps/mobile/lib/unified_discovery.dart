@@ -9,6 +9,8 @@ import 'package:flutter_map/flutter_map.dart' show TileProvider;
 import 'api.dart';
 import 'licensed_discovery.dart';
 
+const _connectorTypes=['CCS1','CCS2','Type1','Type2','CHAdeMO'];
+
 /// Published local records only. This view never grants remote charging rights.
 String partnerCatalogAgeLabel(Map<String,dynamic> row, bool ar) {
   if (verifiedPartnerSourceTime(row) == null) return ar ? 'عمر الكتالوج المبلغ عنه غير معروف أو ساعة الشريك متقدمة' : 'Reported catalog age unknown or partner clock ahead';
@@ -25,7 +27,7 @@ bool completePublishedStation(Map<String,dynamic> station) =>
   station['id'] is int && (station['id'] as int)>0 &&
   station['name'] is String && (station['name'] as String).trim().isNotEmpty &&
   ['SIMULATED','DISCOVERY_ONLY'].contains(station['evidence']) &&
-  ['CCS2','Type2','CHAdeMO'].contains(station['connector_type']) &&
+  _connectorTypes.contains(station['connector_type']) &&
   station['power_kw'] is int && (station['power_kw'] as int)>=1 &&
   (station['power_kw'] as int)<=1000 &&
   // A discovery-only record must never appear to authorize a reservation.
@@ -293,7 +295,7 @@ class _UnifiedDiscoveryViewState extends State<UnifiedDiscoveryView> with Widget
           ),
         ),
       ),
-      DropdownButtonFormField<String>(key:const Key('unified-connector'),initialValue:connector,decoration:InputDecoration(labelText:tr('Connector','الموصل')),items:[for(final value in ['','CCS2','Type2','CHAdeMO'])DropdownMenuItem(value:value,child:Text(value.isEmpty?tr('All connectors','كل الموصلات'):value))],onChanged:busy?null:(value)=>setState(()=>connector=value!)),
+      DropdownButtonFormField<String>(key:const Key('unified-connector'),initialValue:connector,decoration:InputDecoration(labelText:tr('Connector','الموصل')),items:[for(final value in ['',..._connectorTypes])DropdownMenuItem(value:value,child:Text(value.isEmpty?tr('All connectors','كل الموصلات'):value))],onChanged:busy?null:(value)=>setState(()=>connector=value!)),
       DropdownButtonFormField<String>(key:const Key('unified-source-status'),initialValue:sourceStatus,decoration:InputDecoration(labelText:tr('Simulated source state at search','حالة مصدر المحاكاة عند البحث')),items:[DropdownMenuItem(value:'',child:Text(tr('All states','كل الحالات'))),for(final status in reportedConnectorStatuses)DropdownMenuItem(value:status,child:Text(connectorStatusLabel(status,Localizations.localeOf(context).languageCode=='ar')))],onChanged:busy||writing?null:(value)=>setState(()=>sourceStatus=value!)),
       DropdownButtonFormField<String>(key:const Key('unified-source-age'),initialValue:sourceAge,decoration:InputDecoration(labelText:tr('Partner source updates within (platform results unchanged)','تحديثات مصدر الشريك خلال (نتائج المنصة دون تغيير)')),items:[for(final choice in [('','All report ages','كل أعمار التقارير'),('1','Last hour','آخر ساعة'),('24','Last 24 hours','آخر 24 ساعة'),('168','Last 7 days','آخر 7 أيام')])DropdownMenuItem(value:choice.$1,child:Text(tr(choice.$2,choice.$3)))],onChanged:busy||writing?null:(value)=>setState(()=>sourceAge=value!)),
       Text(tr('This filter matches canonical connector reports within five minutes at search. Partner reports cannot satisfy it. Physical availability is unverified; search again to recheck.','يطابق هذا المرشح تقارير موصلات المنصة خلال خمس دقائق عند البحث. لا تنطبق تقارير الشركاء عليه. التوفر الفعلي غير مؤكد؛ أعد البحث للتحقق.')),

@@ -215,10 +215,10 @@ class UnifiedDiscoveryTest extends TestCase
         $f = $this->fixtures();
         $record = $f['record'];
         $normalized = $record->normalized;
-        $normalized['connector_standards'] = ['IEC_62196_T2_COMBO', 'CHADEMO'];
+        $normalized['connector_standards'] = ['IEC_62196_T2_COMBO', 'CHADEMO', 'IEC_62196_T1_COMBO', 'IEC_62196_T1'];
         $normalized['evses'] = [
-            ['uid' => 'available', 'reported_status' => 'AVAILABLE', 'connectors' => [['id' => 'a', 'standard' => 'CHADEMO']]],
-            ['uid' => 'charging', 'reported_status' => 'CHARGING', 'connectors' => [['id' => 'b', 'standard' => 'IEC_62196_T2_COMBO']]],
+            ['uid' => 'available', 'reported_status' => 'AVAILABLE', 'connectors' => [['id' => 'a', 'standard' => 'CHADEMO'], ['id' => 'ccs1', 'standard' => 'IEC_62196_T1_COMBO']]],
+            ['uid' => 'charging', 'reported_status' => 'CHARGING', 'connectors' => [['id' => 'b', 'standard' => 'IEC_62196_T2_COMBO'], ['id' => 'type1', 'standard' => 'IEC_62196_T1']]],
         ];
         $record->update(['normalized' => $normalized]);
         for ($n = 0; $n < 26; $n++) {
@@ -237,6 +237,12 @@ class UnifiedDiscoveryTest extends TestCase
                 ->assertJsonPath('data.0.remote_control', false);
             $this->getJson($url.'?reported_evse_status=AVAILABLE&connector=CCS2')->assertOk()
                 ->assertJsonPath('total', 0);
+            $this->getJson($url.'?reported_evse_status=AVAILABLE&connector=CCS1')->assertOk()
+                ->assertJsonPath('total', 1)->assertJsonPath('data.0.key', 'partner:'.$record->id);
+            $this->getJson($url.'?reported_evse_status=AVAILABLE&connector=Type1')->assertOk()
+                ->assertJsonPath('total', 0);
+            $this->getJson($url.'?reported_evse_status=CHARGING&connector=Type1')->assertOk()
+                ->assertJsonPath('total', 27)->assertJsonPath('last_page', 2);
             $this->getJson($url.'?reported_evse_status=AVAILABLE&scope=catalog')->assertOk()
                 ->assertJsonPath('total', 0);
             $this->getJson($url.'?reported_evse_status=AVAILABLE&recent_source_status=Available')->assertOk()

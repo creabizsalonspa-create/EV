@@ -471,8 +471,10 @@ test('account transition resets source and connector controls in addition to cou
  const plug=f.form.children.find(node=>node.tag==='label'&&node.textContent.includes('Connector')).children.find(node=>node.tag==='select');
  const country=selects.find(node=>node.name==='country');
  const age=selects.find(node=>node.name==='max_source_age_hours');
- scope.value='partner';plug.value='CCS2';country.value='US';age.value='24';
+ assert.ok(plug.children.some(option=>option.value==='Type1'));
+ scope.value='partner';plug.value='CCS1';country.value='US';age.value='24';
  f.form.onsubmit({preventDefault(){}});await tick();
+ assert.equal(new URLSearchParams(f.calls.at(-1)[0].split('?')[1]).get('connector'),'CCS1');
  assert.equal(f.root.children[7].hidden,false);
  f.control.setContext({owner:'B',customer:true});
  assert.equal(scope.value,'all');assert.equal(plug.value,'');

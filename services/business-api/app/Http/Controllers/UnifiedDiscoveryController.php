@@ -18,8 +18,10 @@ use App\Services\Discovery\SourceReportFilter;
 use App\Services\Discovery\StationCatalog;
 use App\Services\Discovery\UnifiedCountryFilter;
 use App\Services\Discovery\UnifiedRadiusFilter;
+use App\Services\Ocpi\ConnectorStandards;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /** One database-paginated search over already-published inventory; no provider calls. */
@@ -34,7 +36,7 @@ final class UnifiedDiscoveryController extends Controller
             'south' => 'nullable|required_with:north,west,east|numeric|between:-90,90',
             'north' => 'nullable|required_with:south,west,east|numeric|between:-90,90',
             'west' => 'nullable|required_with:south,north,east|numeric|between:-180,180',
-            'east' => 'nullable|required_with:south,north,west|numeric|between:-180,180', 'connector' => 'nullable|in:CCS2,Type2,CHAdeMO', 'page' => 'nullable|integer|between:1,1000000', 'saved_only' => 'nullable|boolean', 'max_source_age_hours' => 'nullable|integer|between:1,168', 'reported_evse_status' => 'nullable|string|in:AVAILABLE,BLOCKED,CHARGING,INOPERATIVE,OUTOFORDER,PLANNED,REMOVED,RESERVED,UNKNOWN', 'recent_source_status' => 'nullable|in:Available,Occupied,Preparing,Charging,SuspendedEV,SuspendedEVSE,Finishing,Reserved,Unavailable,Faulted']);
+            'east' => 'nullable|required_with:south,north,west|numeric|between:-180,180', 'connector' => ['nullable', 'string', Rule::in(array_keys(ConnectorStandards::BY_PLATFORM_TYPE))], 'page' => 'nullable|integer|between:1,1000000', 'saved_only' => 'nullable|boolean', 'max_source_age_hours' => 'nullable|integer|between:1,168', 'reported_evse_status' => 'nullable|string|in:AVAILABLE,BLOCKED,CHARGING,INOPERATIVE,OUTOFORDER,PLANNED,REMOVED,RESERVED,UNKNOWN', 'recent_source_status' => 'nullable|in:Available,Occupied,Preparing,Charging,SuspendedEV,SuspendedEVSE,Finishing,Reserved,Unavailable,Faulted']);
         $checkedAt = now('UTC');
         $actor = $this->currentActor($request);
         $customer = $actor->role === 'customer' ? $actor->id : null;
@@ -147,8 +149,7 @@ final class UnifiedDiscoveryController extends Controller
                     ->orWhere(fn ($legacy) => $legacy->whereNotExists(fn ($sub) => $sub->selectRaw('1')->from('charging_connector_mappings as m')->whereColumn('m.station_id', 'stations.id'))->where('connector_type', $v['connector']));
             });
         }
-        $standards = ['CCS2' => 'IEC_62196_T2_COMBO', 'Type2' => 'IEC_62196_T2', 'CHAdeMO' => 'CHADEMO'];
-        $partnerStandard = $standards[$v['connector'] ?? ''] ?? null;
+        $partnerStandard = ConnectorStandards::BY_PLATFORM_TYPE[$v['connector'] ?? ''] ?? null;
         if ($partnerStandard !== null) {
             PartnerCatalogText::standard($partner, $partnerStandard);
         }

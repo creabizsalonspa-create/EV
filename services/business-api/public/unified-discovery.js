@@ -9,7 +9,8 @@
   const field=text('label','Name, address or operator','الاسم أو العنوان أو المشغل');field.append(input);form.append(field);
   for(const [value,en,ar] of [['all','All published sources','كل المصادر المنشورة'],['catalog','Platform catalog','كتالوج المنصة'],['partner','Authorized partner reports','تقارير الشركاء المصرح لهم']]){const option=text('option',en,ar);option.value=value;source.append(option);}
   const sourceLabel=text('label','Source','المصدر');sourceLabel.append(source);form.append(sourceLabel);
-  for(const value of ['', 'CCS2','Type2','CHAdeMO']){const option=text('option',value||'All connectors',value||'كل الموصلات');option.value=value;plug.append(option);}
+  const connectorTypes=['CCS1','CCS2','Type1','Type2','CHAdeMO'];
+  for(const value of ['', ...connectorTypes]){const option=text('option',value||'All connectors',value||'كل الموصلات');option.value=value;plug.append(option);}
   const market=document.createElement('select');market.name='country';
   for(const [value,en,ar] of [['','No country filter (available records)','بدون تصفية حسب الدولة (السجلات المتاحة)'],['AE','United Arab Emirates','الإمارات العربية المتحدة'],['US','United States','الولايات المتحدة'],['CA','Canada','كندا']]){const option=text('option',en,ar);option.value=value;market.append(option);}
   const marketLabel=text('label','Country (supported markets)','الدولة (الأسواق المدعومة)');marketLabel.append(market);form.append(marketLabel);
@@ -133,7 +134,7 @@
   const catalogMetadataComplete=row=>row&&row.station&&
     typeof row.station.name==='string'&&row.station.name.trim()!==''&&
     ['SIMULATED','DISCOVERY_ONLY'].includes(row.station.evidence)&&
-    ['CCS2','Type2','CHAdeMO'].includes(row.station.connector_type)&&
+    connectorTypes.includes(row.station.connector_type)&&
     Number.isSafeInteger(row.station.power_kw)&&
     row.station.power_kw>=1&&row.station.power_kw<=1000&&
     (row.station.evidence!=='DISCOVERY_ONLY'||row.station.reservable!==true)&&

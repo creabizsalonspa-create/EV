@@ -613,13 +613,13 @@ void main(){
    await tester.ensureVisible(scope);await tester.tap(scope);await tester.pumpAndSettle();
    await tester.tap(find.text('Authorized partner reports').last);await tester.pumpAndSettle();
    await tester.ensureVisible(connector);await tester.tap(connector);await tester.pumpAndSettle();
-   await tester.tap(find.text('CCS2').last);await tester.pumpAndSettle();
+   await tester.tap(find.text('CCS1').last);await tester.pumpAndSettle();
    await tester.ensureVisible(age);await tester.tap(age);await tester.pumpAndSettle();
    await tester.tap(find.text('Last 24 hours').last);await tester.pumpAndSettle();
    await tester.ensureVisible(find.byType(FilledButton));
    await tester.tap(find.byType(FilledButton));await tester.pumpAndSettle();
    expect(first.queries.last['scope'],'partner');
-   expect(first.queries.last['connector'],'CCS2');
+   expect(first.queries.last['connector'],'CCS1');
    expect(first.queries.last['max_source_age_hours'],'24');
    await tester.pumpWidget(app(second,(_){ }));await tester.pumpAndSettle();
    expect(tester.widget<DropdownButtonFormField<String>>(scope).initialValue,'all');
