@@ -11,6 +11,8 @@ final class FleetReport
     /** Only claims deliberately shared with this fleet are read; never personal session history. */
     public function read(Fleet $fleet, array $filters): array
     {
+        $asOf = CarbonImmutable::now('UTC');
+        $cutoff = $asOf->format('Y-m-d H:i:s.u');
         $timezone = DB::table('regions')->where('country', $fleet->country)->value('timezone');
         abort_unless(is_string($timezone) && in_array($timezone, timezone_identifiers_list(), true), 409, 'Fleet timezone unavailable.');
         $from = CarbonImmutable::createFromFormat('!Y-m-d', $filters['from'], $timezone);
@@ -27,6 +29,7 @@ final class FleetReport
             ->leftJoin('cost_centers as center', 'center.id', '=', 'c.cost_center_id')
             ->where('a.fleet_id', $fleet->id)->where('d.decision', 'approved')
             ->where('c.created_at', '>=', $from->utc())->where('c.created_at', '<', $until->utc())
+            ->where('c.created_at', '<=', $cutoff)->where('d.created_at', '<=', $cutoff)
             ->when($center !== null, fn ($q) => $q->where('c.cost_center_id', $center))
             ->orderBy('c.id')->limit(2501)
             ->get(['c.cost_center_id', 'c.cost_center_code', 'c.cost_center_name', 'c.currency', 'c.minor_units', 'c.amount_minor',
@@ -69,7 +72,7 @@ final class FleetReport
             $groups[$key]['amount_minor'] = $this->add($groups[$key]['amount_minor'], (string) $claim->amount_minor);
         }
 
-        return ['as_of' => now()->toIso8601String(), 'fleet' => ['id' => $fleet->id, 'name' => $fleet->name, 'country' => $fleet->country],
+        return ['as_of' => $asOf->toISOString(), 'fleet' => ['id' => $fleet->id, 'name' => $fleet->name, 'country' => $fleet->country],
             'period' => ['from' => $filters['from'], 'through' => $filters['through'], 'timezone' => $timezone, 'from_utc' => $from->utc()->toIso8601String(), 'until_utc_exclusive' => $until->utc()->toIso8601String(), 'cost_center_id' => $center === null ? null : (int) $center],
             'current_inventory' => ['active_members' => DB::table('fleet_members')->where('fleet_id', $fleet->id)->where('status', 'active')->count(), 'invited_members' => DB::table('fleet_members')->where('fleet_id', $fleet->id)->where('status', 'invited')->count(), 'assigned_vehicles' => DB::table('fleet_vehicles')->where('fleet_id', $fleet->id)->count(), 'cost_centers' => DB::table('cost_centers')->where('fleet_id', $fleet->id)->count()],
             'basis' => 'approved_claims_submitted_in_period', 'approved_claims' => $claims->count(), 'groups' => array_values($groups), 'physical_charging_verified' => false];

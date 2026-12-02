@@ -797,6 +797,36 @@ class CorporateBillingTest extends TestCase
         $this->assertDatabaseCount('corporate_statements', 0);
     }
 
+    public function test_fleet_report_excludes_approvals_after_its_utc_cutoff(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-15T10:00:00Z'));
+        $agreement = $this->agreement();
+        $this->approved($agreement, $this->invoice());
+        $this->travelTo(Carbon::parse('2026-11-15T10:15:00Z'));
+        $pending = $this->claim($agreement, $this->invoice());
+        $this->travelTo(Carbon::parse('2026-11-15T11:00:00Z'));
+        $this->actingAs($this->owner)->postJson($this->url('claims/'.$pending['id'].'/review'), [
+            'decision' => 'approved', 'reason' => 'Authorized business charging',
+        ])->assertOk();
+
+        $url = '/api/fleets/'.$this->fleet->id.'/report?from=2026-11-15&through=2026-11-15';
+        $this->travelTo(Carbon::parse('2026-11-15T10:30:00.123456Z'));
+        $this->actingAs($this->owner)->getJson($url)->assertOk()
+            ->assertJsonPath('approved_claims', 1)
+            ->assertJsonPath('groups.0.amount_minor', '1050')
+            ->assertJsonPath('as_of', '2026-11-15T10:30:00.123456Z');
+        $csv = $this->get($url.'&format=csv')->assertOk()->getContent();
+        $this->assertStringContainsString(',1050', $csv);
+        $this->assertStringNotContainsString(',2100', $csv);
+
+        $this->travelTo(Carbon::parse('2026-11-15T11:00:00Z'));
+        $this->getJson($url)->assertOk()
+            ->assertJsonPath('approved_claims', 2)
+            ->assertJsonPath('groups.0.amount_minor', '2100');
+        $this->assertDatabaseCount('corporate_claim_decisions', 2);
+        $this->assertDatabaseCount('finance_payments', 0);
+    }
+
     public function test_fleet_report_bounds_filters_and_neutralizes_csv_formulas(): void
     {
         $this->travelTo(Carbon::parse('2026-11-15T10:00:00Z'));
