@@ -9,6 +9,8 @@ window.EvAdminAuditTrail = (() => {
     let request = null;
     let prefix = null;
     let actor = null;
+    let subject = null;
+    let submittedFilters = "";
     let results = null;
     let message = null;
     let nextCursor = null;
@@ -50,15 +52,20 @@ window.EvAdminAuditTrail = (() => {
     function alive(epoch, signal) {
         return generation === epoch && request !== null && !signal.aborted;
     }
-    async function load(reset = true) {
+    async function load(reset = true, retry = false) {
         if (!request || (!reset && (!hasMore || nextCursor === null))) return;
         controller?.abort();
         const activeController = new AbortController();
         controller = activeController;
         const epoch = generation;
-        const filters = new URLSearchParams({limit: "25"});
-        if (prefix.value.trim()) filters.set("action_prefix", prefix.value.trim());
-        if (actor.value.trim()) filters.set("actor_id", actor.value.trim());
+        if (reset && !retry) {
+            const filters = new URLSearchParams({limit: "25"});
+            if (prefix.value.trim()) filters.set("action_prefix", prefix.value.trim());
+            if (actor.value.trim()) filters.set("actor_id", actor.value.trim());
+            if (subject.value.trim()) filters.set("subject", subject.value.trim());
+            submittedFilters = filters.toString();
+        }
+        const filters = new URLSearchParams(submittedFilters);
         if (!reset) filters.set("before_id", String(nextCursor));
         if (reset) {
             results.replaceChildren();
@@ -93,7 +100,9 @@ window.EvAdminAuditTrail = (() => {
                 ? response.next_before_id : null;
             hasMore = response.has_more === true && nextCursor !== null;
             if (hasMore) {
-                const more = button("Load older audit events / أحداث أقدم", () => load(false));
+                const more = button("Load older audit events / أحداث أقدم", () => {
+                    if (controller === activeController && alive(epoch, activeController.signal)) return load(false);
+                });
                 more.setAttribute("data-audit-load-more", "true");
                 results.append(more);
             }
@@ -105,9 +114,11 @@ window.EvAdminAuditTrail = (() => {
         } catch {
             if (alive(epoch, activeController.signal)) {
                 message.textContent = "Audit history unavailable. No records were changed.";
-                const retry = button("Retry / إعادة المحاولة", () => load(reset));
-                retry.setAttribute("data-audit-load-more", "true");
-                results.append(retry);
+                const retryButton = button("Retry / إعادة المحاولة", () => {
+                    if (controller === activeController && alive(epoch, activeController.signal)) return load(reset, true);
+                });
+                retryButton.setAttribute("data-audit-load-more", "true");
+                results.append(retryButton);
             }
         }
     }
@@ -244,9 +255,14 @@ window.EvAdminAuditTrail = (() => {
         actor.min = 1;
         actor.placeholder = "Actor ID";
         actor.setAttribute("aria-label", "Audit actor ID");
+        subject = node("input");
+        subject.type = "search";
+        subject.maxLength = 190;
+        subject.placeholder = "AE:2";
         const apply = button("Search history / بحث", () => {});
         apply.type = "submit";
-        filters.append(field("Action prefix", prefix), field("Actor ID (optional)", actor), apply);
+        filters.append(field("Action prefix", prefix), field("Actor ID (optional)", actor),
+            field("Exact record / السجل المطابق", subject), apply);
         filters.onsubmit = event => {
             event.preventDefault();
             load(true);
