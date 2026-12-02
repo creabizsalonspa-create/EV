@@ -303,6 +303,44 @@ void main() {
       expect(find.textContaining('Completed energy (Wh): 1250'), findsNothing);
     },
   );
+  testWidgets('retained report refresh cannot adopt a replacement account', (tester) async {
+    final api = OpsApi();
+    await tester.pumpWidget(app(api, () {}));
+    await tester.pumpAndSettle();
+    final refresh = tester.widget<TextButton>(
+      find.widgetWithText(TextButton, 'Apply and refresh'),
+    ).onPressed!;
+    final calls = api.applied.length;
+    await api.forgetSession();
+    await tester.pumpAndSettle();
+    refresh();
+    await tester.pumpAndSettle();
+    expect(api.applied.length, calls);
+    expect(tester.widget<TextButton>(
+      find.widgetWithText(TextButton, 'Apply and refresh'),
+    ).onPressed, isNull);
+    expect(find.text('View private report PDF'), findsNothing);
+  });
+
+  testWidgets('retained report refresh cannot bypass edited filter intent', (tester) async {
+    final api = OpsApi();
+    await tester.pumpWidget(app(api, () {}));
+    await tester.pumpAndSettle();
+    final refresh = tester.widget<TextButton>(
+      find.widgetWithText(TextButton, 'Apply and refresh'),
+    ).onPressed!;
+    final calls = api.applied.length;
+    await tester.enterText(find.byType(TextField).first, '2026-11-01');
+    await tester.pumpAndSettle();
+    refresh();
+    await tester.pumpAndSettle();
+    expect(api.applied.length, calls);
+    await tester.tap(find.text('Apply and refresh'));
+    await tester.pumpAndSettle();
+    expect(api.applied.length, calls + 1);
+    expect(api.applied.last['from'], '2026-11-01');
+  });
+
   testWidgets('late source response after session replacement never reappears',
     (tester) async {
       final api = OpsApi()..held = Completer<dynamic>();
