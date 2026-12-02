@@ -34,6 +34,7 @@ class PrivateRiderApi extends FixtureApi {
   int readCount=0;
   int mutationCount=0;
   String tokenLabel='Private test card';
+  String sourceState = 'test';
   String expiry = '2026-12-01T00:00:00Z';
 
   @override
@@ -50,7 +51,7 @@ class PrivateRiderApi extends FixtureApi {
         'token_type': 'Central',
         'suffix': '7777',
         'expires_at': expiry,
-        'provisioning_state': 'test',
+        'provisioning_state': sourceState,
         'revoked_at': null,
       },
     ],
@@ -83,6 +84,28 @@ class PrivateRiderApi extends FixtureApi {
 }
 
 void main() {
+  testWidgets('Arabic rider cards localize known and unknown source states',
+      (tester) async {
+    final api = PrivateRiderApi()..sourceState = 'active';
+    addTearDown(api.close);
+    await tester.pumpWidget(MaterialApp(
+      locale: const Locale('ar'),
+      supportedLocales: const [Locale('en'), Locale('ar')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      home: RiderAccessView(api: api, onExpired: () {}),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('نشط لدى مصدر الاختبار'), findsOneWidget);
+    expect(find.text('active'), findsNothing);
+
+    api.sourceState = 'future_raw_value';
+    await tester.tap(find.text('تحديث'));
+    await tester.pumpAndSettle();
+    expect(find.text('حالة المصدر غير متاحة'), findsOneWidget);
+    expect(find.text('future_raw_value'), findsNothing);
+    expect(api.mutationCount, 0);
+  });
+
   for (final language in ['en', 'ar']) {
     testWidgets('rider expiry uses localized UTC and hides malformed dates ($language)',
         (tester) async {
