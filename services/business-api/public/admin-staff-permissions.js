@@ -23,6 +23,7 @@ window.EvAdminStaffPermissions = (() => {
         return grant.permissions.length ? "stored_scopes_present" : "no_recognized_scopes";
     }
     let currentRequest = null;
+    let generation = 0;
     let request = null;
     let status = null;
     let company = null;
@@ -327,17 +328,22 @@ window.EvAdminStaffPermissions = (() => {
                 results.append(card);
             }
             if (!response.data.length) results.append(node("p", "No grants match these filters."));
-            results.append(pagination(page, response.last_page, load));
+            results.append(pagination(page, response.last_page, nextPage => {
+                if (active(controller)) return load(nextPage);
+            }));
             message.textContent = [notice, response.total + " staff permission records."].filter(Boolean).join(" ");
         } catch {
             if (active(controller)) {
-                results.replaceChildren(button("Retry / إعادة المحاولة", () => load(page, notice)));
+                results.replaceChildren(button("Retry / إعادة المحاولة", () => {
+                    if (active(controller)) return load(page, notice);
+                }));
                 message.textContent = [notice, "Staff permission records unavailable."].filter(Boolean).join(" ");
             }
         }
     }
 
     function setActor(user, api) {
+        const actorGeneration = ++generation;
         invalidate();
         request = null;
         root.replaceChildren();
@@ -363,8 +369,12 @@ window.EvAdminStaffPermissions = (() => {
         submit.type = "submit";
         filters.append(field("Status", status), field("Company ID (optional)", company),
             field("Staff account ID / معرف حساب الموظف", staff), field("Admin hold", hold), submit);
-        filters.onsubmit = event => { event.preventDefault(); load(); };
+        filters.onsubmit = event => {
+            event.preventDefault();
+            if (actorGeneration === generation) return load();
+        };
         filters.oninput = () => {
+            if (actorGeneration !== generation) return;
             invalidate();
             results.replaceChildren();
             message.textContent = "Search to apply the filters.";

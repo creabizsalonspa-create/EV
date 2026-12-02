@@ -48,6 +48,22 @@ function nodes(root, tag) {
   return found;
 }
 const tick = () => new Promise(resolve => setImmediate(resolve));
+
+test('detached permission filters and pagination cannot affect the replacement Admin view', async () => {
+  const ui = fixture();
+  ui.setActor({role:'admin',id:1}, async url => page([grant],url));
+  await tick();
+  const oldFilters = nodes(ui.root,'form')[0];
+  const oldNext = nodes(ui.root,'button').find(item => item.textContent.includes('Next'));
+  let calls = 0;
+  ui.setActor({role:'admin',id:2}, async url => { calls++; return page([grant],url); });
+  await tick();
+  oldFilters.oninput();
+  await oldFilters.onsubmit({preventDefault() {}});
+  await oldNext.onclick();
+  assert.equal(calls,1);
+  assert.match(ui.root.textContent,/Staff Member/);
+});
 const grant = {
   id:17, company_id:2, user_id:3, status:'active', invitation_version:4,
   admin_emergency_hold:false,
