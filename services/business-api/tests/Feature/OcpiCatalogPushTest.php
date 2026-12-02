@@ -44,6 +44,33 @@ class OcpiCatalogPushTest extends TestCase
         return ['country_code' => 'NL', 'party_id' => 'ABC', 'id' => 'location-1', 'last_updated' => now()->subMinutes(5)->toISOString(), 'publish' => true, 'name' => 'Pushed partner station', 'address' => 'Synthetic address', 'city' => 'Amsterdam', 'country' => 'NLD', 'coordinates' => ['latitude' => '52.37', 'longitude' => '4.89'], 'private_extension' => 'PRIVATE-PARTNER-PAYLOAD', 'evses' => [['uid' => 'evse-1', 'status' => 'AVAILABLE', 'connectors' => [['id' => '1', 'standard' => 'IEC_62196_T2_COMBO']]]]];
     }
 
+    public function test_bilateral_routing_headers_cannot_override_authenticated_receiver_scope(): void
+    {
+        [, , $headers, $path] = $this->context();
+        $route = [
+            'OCPI-from-country-code' => 'NL', 'OCPI-from-party-id' => 'ABC',
+            'OCPI-to-country-code' => 'AE', 'OCPI-to-party-id' => 'EVX',
+        ];
+        $this->putJson($path, $this->location(), $headers + $route)->assertCreated();
+        $before = DB::table('ocpi_records')->first();
+        foreach ($route as $key => $identity) {
+            foreach (['ZZ', $identity.','.$identity] as $wrong) {
+                $invalid = $headers + array_replace($route, [$key => $wrong]);
+                $this->getJson($path, $invalid)->assertForbidden()->assertJsonPath('data', null);
+                $this->patchJson($path, ['name' => 'Foreign route', 'last_updated' => now()->toISOString()], $invalid)
+                    ->assertForbidden();
+                $this->postJson('/api/roaming-protocol/2.2.1/cdrs', [], $invalid)->assertForbidden();
+                $this->deleteJson('/api/roaming-protocol/2.2.1/tariffs/NL/ABC/tariff-1', [], $invalid)->assertForbidden();
+            }
+        }
+        $this->assertEquals($before, DB::table('ocpi_records')->first());
+        $this->assertDatabaseCount('ocpi_record_receipts', 1);
+        $this->assertDatabaseCount('ocpi_catalog_retirements', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->getJson($path, $headers + $route)->assertOk();
+        Http::assertNothingSent();
+    }
+
     public function test_catalog_routes_require_the_scoped_peer_token_even_with_an_admin_browser_session(): void
     {
         [, , , $path] = $this->context();

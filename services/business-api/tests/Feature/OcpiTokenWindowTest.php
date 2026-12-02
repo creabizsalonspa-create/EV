@@ -318,6 +318,27 @@ class OcpiTokenWindowTest extends TestCase
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 
+    public function test_token_and_command_routes_reject_conflicting_bilateral_headers(): void
+    {
+        $fixture = $this->fixture();
+        [$id] = $this->start($fixture[1], $fixture[4]);
+        $token = $this->writes[0]['body'];
+        $claim = DB::table('ocpi_roaming_commands')->where('order_id', $id)->where('action', 'START_SESSION')->firstOrFail();
+        $base = '/api/roaming-protocol/2.2.1';
+        $single = $base.'/tokens/'.$token['country_code'].'/'.$token['party_id'].'/'.$token['uid'];
+        $headers = $this->peer() + ['OCPI-from-party-id' => 'BAD'];
+        $this->getJson($base.'/tokens', $headers)->assertForbidden()->assertJsonPath('data', null);
+        $this->getJson($single, $headers)->assertForbidden()->assertJsonPath('data', null);
+        $this->postJson($base.'/tokens/'.$token['uid'].'/authorize', ['location_id' => 'L1', 'evse_uids' => ['E1']], $headers)
+            ->assertForbidden();
+        $this->postJson($base.'/commands/'.$claim->callback_key, ['result' => 'ACCEPTED'], $headers)->assertForbidden();
+        $this->assertNull(DB::table('ocpi_roaming_orders')->find($id)->authorized_at);
+        $this->assertNull(DB::table('ocpi_roaming_commands')->find($claim->id)->callback_hash);
+        $this->getJson($single, $this->peer() + ['OCPI-from-party-id' => 'ABC'])->assertOk()->assertJsonPath('data.valid', true);
+        $this->assertCount(2, $this->writes);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
     public function test_token_sender_rejects_ambiguous_wire_parameters_without_disclosing_tokens(): void
     {
         $fixture = $this->fixture();

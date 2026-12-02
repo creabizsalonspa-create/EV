@@ -18,6 +18,19 @@ final class OcpiMessageHeaders
             && ! str_contains($value, ',') ? $value : (string) Str::uuid();
     }
 
+    /** Optional bilateral routing headers must agree with the authenticated link. */
+    public static function assertRoute(Request $request, array $connection, array $role): void
+    {
+        foreach ([
+            'OCPI-from-country-code' => $connection['party_country'],
+            'OCPI-from-party-id' => $connection['party_id'],
+            'OCPI-to-country-code' => $role['country_code'],
+            'OCPI-to-party-id' => $role['party_id'],
+        ] as $header => $identity) {
+            abort_if($request->headers->has($header) && $request->headers->all($header) !== [$identity], 403);
+        }
+    }
+
     public static function response(Request $request): array
     {
         return [

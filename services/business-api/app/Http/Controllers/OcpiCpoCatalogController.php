@@ -130,13 +130,7 @@ final class OcpiCpoCatalogController extends Controller
         try {
             [$provider, $link] = app(OcpiProtocolCredentialsController::class)->authenticate($request, $credentials, 'catalog');
             [$connection, $local] = $credentials->configuration($provider);
-            $role = $local['roles'][0];
-            foreach ([
-                'OCPI-from-country-code' => $connection['party_country'], 'OCPI-from-party-id' => $connection['party_id'],
-                'OCPI-to-country-code' => $role['country_code'], 'OCPI-to-party-id' => $role['party_id'],
-            ] as $header => $identity) {
-                abort_if($request->headers->has($header) && $request->headers->all($header) !== [$identity], 403);
-            }
+            OcpiMessageHeaders::assertRoute($request, $connection, $local['roles'][0]);
             $window = $this->window($request);
             [$data, $total] = $publisher->read($provider, $link, $module, $window, $external === null ? null : (int) substr($external, 1));
             if ($external === null) {

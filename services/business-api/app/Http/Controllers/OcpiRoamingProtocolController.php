@@ -29,7 +29,8 @@ class OcpiRoamingProtocolController extends Controller
     private function peer(Request $r): array
     {
         [$p,$link] = app(OcpiProtocolCredentialsController::class)->authenticate($r, app(CredentialExchange::class), 'roaming');
-        app(SandboxRoaming::class)->policy($p);
+        [$connection, $local] = app(SandboxRoaming::class)->policy($p);
+        OcpiMessageHeaders::assertRoute($r, $connection, $local['roles'][0]);
 
         return [$p, $link];
     }

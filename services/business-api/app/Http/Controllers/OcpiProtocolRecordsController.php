@@ -51,7 +51,8 @@ class OcpiProtocolRecordsController extends Controller
             $exchange = app(CredentialExchange::class);
             $resource = in_array($module, ['locations', 'tariffs'], true) ? 'catalog' : 'records';
             [$provider, $link] = app(OcpiProtocolCredentialsController::class)->authenticate($r, $exchange, $resource);
-            [$connection] = $exchange->configuration($provider);
+            [$connection, $local] = $exchange->configuration($provider);
+            OcpiMessageHeaders::assertRoute($r, $connection, $local['roles'][0]);
             abort_unless(in_array($module, $exchange->receiverModules($provider), true) && $provider->version === '2.2.1' && is_string($provider->endpoints[$module] ?? null), 403);
             $this->assertApprovedEndpoint($provider, $module);
             $country ??= $connection['party_country'];
