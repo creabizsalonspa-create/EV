@@ -705,6 +705,7 @@ class OcpiReservationTest extends TestCase
         $this->freshAvailable($f);
         $raw = $this->sourceSessionFixture($f[3], $order, $this->writes[0]['body']['token']);
         $raw['authorization_reference'] = 'unrelated-reference';
+        $raw['location_id'] = 'OTHER-LOCATION';
         app(RecordSynchronizer::class)->ingest($f[3], 'sessions', [$raw]);
         $session = OcpiRecord::where('module', 'sessions')->firstOrFail();
         DB::table('ocpi_records')->where('id', $session->id)->update([
@@ -715,6 +716,42 @@ class OcpiReservationTest extends TestCase
             ->assertJsonPath('reconciliation_state', 'requires_review');
         $this->assertNotNull(DB::table('ocpi_roaming_orders')->find($order->id)->active_target_key);
         DB::table('ocpi_records')->where('id', $session->id)->update(['normalized' => $session->getRawOriginal('normalized')]);
+        $this->postJson($url.'/reconcile')->assertOk()->assertJsonPath('reservation_closed', true);
+        $this->assertNull(DB::table('ocpi_roaming_orders')->find($order->id)->active_target_key);
+        $this->assertCount(3, $this->writes);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
+    public function test_cancellation_closure_cannot_contradict_another_session_on_the_same_evse(): void
+    {
+        $f = $this->setupReservation();
+        [$order] = $this->reserve($f);
+        $url = '/api/roaming/sandbox-orders/'.$order->id;
+        $this->postJson($url.'/cancel-reservation', ['request_key' => (string) Str::uuid(), 'consent' => true])->assertOk();
+        $this->partnerCallback($order, 'CANCEL_RESERVATION', 'ACCEPTED');
+        $this->freshAvailable($f);
+        $raw = $this->sourceSessionFixture($f[3], $order, $this->writes[0]['body']['token']);
+        $raw['authorization_reference'] = 'unrelated-reference';
+        $raw['status'] = 'PENDING';
+        app(RecordSynchronizer::class)->ingest($f[3], 'sessions', [$raw]);
+        foreach (['PENDING', 'RESERVATION', 'ACTIVE'] as $index => $status) {
+            if ($index > 0) {
+                $this->travel(1)->seconds();
+                $raw['status'] = $status;
+                $raw['last_updated'] = now()->toISOString();
+                app(RecordSynchronizer::class)->ingest($f[3], 'sessions', [$raw]);
+            }
+            $this->postJson($url.'/reconcile')->assertOk()
+                ->assertJsonPath('reservation_closed', false)
+                ->assertJsonPath('reconciliation_state', 'requires_review');
+            $this->assertNotNull(DB::table('ocpi_roaming_orders')->find($order->id)->active_target_key);
+        }
+        $this->travel(1)->seconds();
+        $raw['status'] = 'COMPLETED';
+        $raw['end_date_time'] = now()->toISOString();
+        $raw['last_updated'] = now()->toISOString();
+        app(RecordSynchronizer::class)->ingest($f[3], 'sessions', [$raw]);
+        $this->freshAvailable($f);
         $this->postJson($url.'/reconcile')->assertOk()->assertJsonPath('reservation_closed', true);
         $this->assertNull(DB::table('ocpi_roaming_orders')->find($order->id)->active_target_key);
         $this->assertCount(3, $this->writes);

@@ -511,6 +511,19 @@ final class ReservationRoaming
             if (! $location->received_at->gt($cutoff) || ! $location->source_updated_at->gt($cutoff) || $location->source_updated_at->gt(now()) || $location->source_updated_at->lt(now()->subMinutes(5)) || ($expired && ! $cancel && $location->source_updated_at->lte(CarbonImmutable::parse($row->reservation_expires_at, 'UTC'))) || hash_equals($target['location_hash'], $location->content_hash) || count($evses) !== 1 || ($evses[0]['reported_status'] ?? null) !== 'AVAILABLE' || ! $this->hasPostClosureConnectorEvidence($location, $target, $cutoff)) {
                 return $row;
             }
+            // A fresh AVAILABLE report cannot release capacity while another
+            // session still occupies the same EVSE. Use the same source gate
+            // as new offers so cancellation recovery and admission agree.
+            try {
+                $service->assertUnoccupiedSource(OcpiProvider::findOrFail($row->provider_id),
+                    $target['location_id'], $target['evse_uid']);
+            } catch (Throwable) {
+                DB::table('ocpi_roaming_orders')->where('id', $row->id)->update([
+                    'reconciliation_state' => 'requires_review', 'updated_at' => now(),
+                ]);
+
+                return DB::table('ocpi_roaming_orders')->find($row->id);
+            }
             DB::table('ocpi_roaming_orders')->where('id', $row->id)->update(['state' => 'reservation_closed', 'active_target_key' => null, 'reservation_closed_at' => $location->received_at, 'updated_at' => now()]);
             DB::table('audit_events')->insert(['actor_id' => $row->user_id, 'action' => 'ocpi.reservation_source_closure_observed', 'subject' => (string) $row->id, 'created_at' => now()]);
 
