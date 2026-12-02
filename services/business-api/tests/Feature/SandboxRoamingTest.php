@@ -4,12 +4,15 @@ namespace Tests\Feature;
 
 use App\Models\OcpiRecord;
 use App\Models\User;
+use App\Services\Ocpi\OcpiException;
+use App\Services\Ocpi\PartnerClient;
 use App\Services\Ocpi\RecordNormalizer;
 use App\Services\Ocpi\RecordSynchronizer;
 use App\Services\Ocpi\SandboxRoaming;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -23,6 +26,33 @@ class SandboxRoamingTest extends TestCase
 {
     use CreatesSandboxRoaming;
     use RefreshDatabase;
+
+    public function test_managed_command_transport_does_not_accept_response_after_credential_authority_changes(): void
+    {
+        [, , , $provider] = $this->fixture();
+        Http::swap(new Factory);
+        Http::preventStrayRequests();
+        Http::fake(function ($request) use ($provider) {
+            $this->assertSame(['EVX'], $request->header('OCPI-from-party-id'));
+            $this->assertSame(['ABC'], $request->header('OCPI-to-party-id'));
+            DB::table('ocpi_credential_links')->where('provider_id', $provider->id)->update([
+                'remote_token_ciphertext' => Crypt::encryptString('replaced-synthetic-service-token'),
+            ]);
+
+            return Http::response(['status_code' => 1000, 'timestamp' => now()->toISOString(),
+                'data' => ['result' => 'ACCEPTED', 'timeout' => 30]]);
+        });
+        try {
+            app(PartnerClient::class)->write($provider, 'commands_receiver', 'POST', ['START_SESSION'],
+                ['authorization_reference' => 'SYNTHETIC-TRANSPORT-ONLY']);
+            $this->fail('A changed credential authority accepted an in-flight result.');
+        } catch (OcpiException $error) {
+            $this->assertStringContainsString('authority changed', $error->getMessage());
+        }
+        Http::assertSentCount(1);
+        $this->assertDatabaseCount('ocpi_roaming_orders', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
 
     #[TestWith([false])]
     #[TestWith([true])]

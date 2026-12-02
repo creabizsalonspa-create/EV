@@ -34,6 +34,10 @@ trait CreatesSandboxRoaming
         Http::fake(function ($r) {
             $this->writes[] = ['method' => $r->method(), 'url' => $r->url(), 'body' => $r->data()];
             $this->assertSame('Token '.base64_encode('isolated-remote-service-token'), $r->header('Authorization')[0]);
+            $this->assertSame(['AE'], $r->header('OCPI-from-country-code'));
+            $this->assertSame(['EVX'], $r->header('OCPI-from-party-id'));
+            $this->assertSame(['NL'], $r->header('OCPI-to-country-code'));
+            $this->assertSame(['ABC'], $r->header('OCPI-to-party-id'));
 
             return Http::response(['status_code' => 1000, 'timestamp' => now()->toISOString(), 'data' => $r->method() === 'PUT' ? null : ['result' => 'ACCEPTED', 'timeout' => 30]]);
         });

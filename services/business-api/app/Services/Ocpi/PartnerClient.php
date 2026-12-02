@@ -584,8 +584,32 @@ REGEX;
             throw new OcpiException('Protocol receiver must not contain a query.');
         }
         $url = $this->guardedUrl($provider, rtrim($provider->endpoints[$module], '/').'/'.implode('/', array_map('rawurlencode', $segments)));
+        $authority = $this->readAuthority($provider);
+        $headers = [];
+        if (($c['managed_credentials'] ?? false) === true) {
+            // Managed bilateral commands and token updates must identify the
+            // same approved parties as catalog pushes. Legacy synthetic
+            // unmanaged transport fixtures retain their existing contract.
+            [$connection, $local] = app(CredentialExchange::class)->configuration($provider);
+            $role = $local['roles'][0];
+            if ($role['role'] !== 'EMSP' || $connection['party_role'] !== 'CPO') {
+                throw new OcpiException('Sandbox command adapter requires approved bilateral roles.');
+            }
+            $headers = [
+                'OCPI-from-country-code' => $role['country_code'],
+                'OCPI-from-party-id' => $role['party_id'],
+                'OCPI-to-country-code' => $connection['party_country'],
+                'OCPI-to-party-id' => $connection['party_id'],
+            ];
+        }
+        $this->assertReadAuthority($provider, $authority);
+        $result = $this->sendProtocol($provider, $method, $url, $body, $c['authorization_token'], $headers);
+        // A response under a changed generation or configuration is
+        // uncertain, not successful. The durable caller must reconcile;
+        // never replay the write automatically.
+        $this->assertReadAuthority($provider, $authority);
 
-        return $this->sendProtocol($provider, $method, $url, $body, $c['authorization_token'], []);
+        return $result;
     }
 
     public function cpoCatalogRequest(OcpiProvider $provider, string $module, string $method, array $payload, int $generation, bool $allowMissing = false, ?string $cdrReceipt = null): array
