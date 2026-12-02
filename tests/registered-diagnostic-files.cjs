@@ -147,6 +147,26 @@ async function login(base, email, password) {
             request_key: randomUUID(),
             reason: "Inspect isolated TLS source diagnostic log",
           };
+        // A provisioned authority is not a reconciled registration. Prove
+        // the negative path before explicitly recording the owned fixture.
+        await assert.rejects(
+          owner.request(endpoint, "POST", intent),
+          /failed \(409\)/,
+        );
+        const reviewed = runtime.fixture(
+          "reconcile-diagnostic",
+          run,
+          registered.registration_id,
+        );
+        assert.equal(reviewed.fixture_only, true);
+        assert.equal(reviewed.registration_id, registered.registration_id);
+        assert.equal(reviewed.authority_epoch, 1);
+        assert.equal(reviewed.recorded, true);
+        assert.equal(
+          runtime.fixture("reconcile-diagnostic", run, registered.registration_id)
+            .recorded,
+          false,
+        );
         const created = await owner.request(endpoint, "POST", intent);
         assert.equal(created.evidence, "AUTHENTICATED_SOURCE");
         assert.equal(created.dispatch_state, "transport_submitted");

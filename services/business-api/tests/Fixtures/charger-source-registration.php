@@ -3,6 +3,8 @@
 use App\Models\User;
 use App\Models\VendorOps\VendorCompany;
 use App\Security\AdminTotp;
+use App\Services\Charging\DirectSourceAuthority;
+use App\Services\Charging\DirectSourceRegistrationEpoch;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -14,7 +16,7 @@ $app->make(Kernel::class)->bootstrap();
 $mode = $argv[1] ?? '';
 $run = $argv[2] ?? '';
 $host = parse_url((string) config('csms.graphql_url'), PHP_URL_HOST);
-if (! $app->environment('local') || DB::connection()->getDriverName() !== 'sqlite' || ! config('csms.upstream_registration_enabled') || ! config('csms.upstream_registration_allow_local_http') || ! in_array($host, ['charging-graphql', '127.0.0.1', 'localhost'], true) || ! in_array($mode, ['seed', 'snapshot', 'mfa'], true) || ! preg_match('/^[a-f0-9]{8}$/D', $run)) {
+if (! $app->environment('local') || DB::connection()->getDriverName() !== 'sqlite' || ! config('csms.upstream_registration_enabled') || ! config('csms.upstream_registration_allow_local_http') || ! in_array($host, ['charging-graphql', '127.0.0.1', 'localhost'], true) || ! in_array($mode, ['seed', 'snapshot', 'mfa', 'reconcile-diagnostic'], true) || ! preg_match('/^[a-f0-9]{8}$/D', $run)) {
     throw new RuntimeException('Owned local SQLite and loopback/container CSMS metadata fixture required.');
 }
 $adminEmail = 'source-admin-'.$run.'@example.test';
@@ -31,6 +33,37 @@ if ($mode === 'snapshot') {
         hash_update($hash, $table."\0".DB::table($table)->orderBy('id')->get()->toJson());
     }
     echo json_encode(['fixture_only' => true, 'charging_and_finance_hash' => hash_final($hash)], JSON_THROW_ON_ERROR);
+
+    return;
+}
+if ($mode === 'reconcile-diagnostic') {
+    $id = $argv[3] ?? '';
+    if (! preg_match('/^[1-9][0-9]{0,15}$/D', $id)
+        || ! config('csms.production_diagnostics_enabled')
+        || parse_url((string) config('csms.graphql_url'), PHP_URL_SCHEME) !== 'https'
+        || ! in_array($host, ['127.0.0.1', 'localhost'], true)) {
+        throw new RuntimeException('Owned TLS diagnostic fixture registration required.');
+    }
+    $row = DB::table('charger_source_registrations as registration')
+        ->join('csms_bindings as binding', 'binding.id', '=', 'registration.binding_id')
+        ->join('vendor_chargers as charger', 'charger.id', '=', 'registration.charger_id')
+        ->join('vendor_companies as company', 'company.id', '=', 'charger.company_id')
+        ->join('users as owner', 'owner.id', '=', 'company.owner_id')
+        ->where('registration.id', (int) $id)
+        ->where('registration.state', 'registered')
+        ->where('owner.email', 'source-owner-'.$run.'@example.test')
+        ->where('company.trade_license_number', 'SOURCE-FIXTURE-'.$run)
+        ->whereIn('binding.identifier', ['ev-test-diag-'.$run.'-16', 'ev-test-diag-'.$run.'-201'])
+        ->first(['registration.id', 'registration.source_receipt_hash']);
+    if (! $row || ! is_string($row->source_receipt_hash)) {
+        throw new RuntimeException('Original owned fixture receipt required.');
+    }
+    $authority = app(DirectSourceAuthority::class)->requireCurrent();
+    $service = app(DirectSourceRegistrationEpoch::class);
+    $changed = $service->reconcile($row->id, $row->source_receipt_hash, 'registered-diagnostic-'.$run);
+    $service->requireCurrent(DB::table('charger_source_registrations')->find($row->id), $authority);
+    echo json_encode(['fixture_only' => true, 'registration_id' => $row->id,
+        'authority_epoch' => $authority[0], 'recorded' => $changed], JSON_THROW_ON_ERROR);
 
     return;
 }

@@ -367,7 +367,11 @@ module.exports = async function withRegisteredDiagnosticRuntime(run) {
             "tests/Fixtures/charger-source-registration.php",
             mode,
             run,
-            ...(mode === "seed" ? [password, "diagnostic"] : []),
+            ...(mode === "seed"
+              ? [password, "diagnostic"]
+              : mode === "reconcile-diagnostic"
+                ? [String(password)]
+                : []),
           ],
           { encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] },
         ),
