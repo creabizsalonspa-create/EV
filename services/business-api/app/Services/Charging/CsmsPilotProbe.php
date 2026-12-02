@@ -10,6 +10,7 @@ use App\Models\VendorOps\VendorSite;
 use App\Services\VendorOps\VendorAccess;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use stdClass;
 use Throwable;
 
 /**
@@ -68,15 +69,31 @@ final class CsmsPilotProbe
             $reply = Http::timeout(10)->withoutRedirecting()
                 ->withHeaders(['x-hasura-admin-secret' => $key])
                 ->post($url, compact('query', 'variables'));
-            $data = $reply->json('data');
+            $data = $this->decodeProjection($reply->body());
         } catch (Throwable) {
             abort(503, 'Pilot source is unavailable.');
         }
         $this->requireSource($url, $key, $inboxKey);
-        abort_unless($reply->successful() && ! $reply->json('errors') && is_array($data), 503,
+        abort_unless($reply->successful(), 503,
             'Pilot source evidence is unavailable.');
 
         return $data;
+    }
+
+    /** Validate JSON container types before converting to associative arrays. */
+    private function decodeProjection(string $body): array
+    {
+        $envelope = json_decode($body, false, 32, JSON_THROW_ON_ERROR);
+        abort_unless($envelope instanceof stdClass && ! property_exists($envelope, 'errors')
+            && ($envelope->data ?? null) instanceof stdClass, 503, 'Pilot source evidence is unavailable.');
+        foreach (get_object_vars($envelope->data) as $rows) {
+            abort_unless(is_array($rows), 503, 'Pilot source evidence is unavailable.');
+            foreach ($rows as $row) {
+                abort_unless($row instanceof stdClass, 503, 'Pilot source evidence is unavailable.');
+            }
+        }
+
+        return json_decode($body, true, 32, JSON_THROW_ON_ERROR)['data'];
     }
 
     /** OCPP 1.6 has no wire EVSE; an explicitly null source projection is zero. */
