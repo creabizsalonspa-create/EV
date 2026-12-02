@@ -151,7 +151,9 @@ class ConfigurationProbe
                 $status = $matches === [] ? (in_array($key, $unknown, true) ? 'unsupported' : 'missing') : (count($matches) === 1 && ! in_array($key, $unknown, true) ? 'observed' : 'ambiguous');
             } else {
                 [$component, $variable] = explode('.', $key);
-                $matches = array_values(array_filter($reply['getVariableResult'] ?? [], fn ($row) => is_array($row) && ($row['component']['name'] ?? null) === $component && ($row['variable']['name'] ?? null) === $variable && ($row['attributeType'] ?? 'Actual') === 'Actual' && ! isset($row['component']['instance']) && ! isset($row['component']['evse']) && ! isset($row['variable']['instance'])));
+                // Omitted attributeType defaults to Actual; explicit null does not.
+                // A present instance or EVSE selector never proves a global setting.
+                $matches = array_values(array_filter($reply['getVariableResult'] ?? [], fn ($row) => is_array($row) && ($row['component']['name'] ?? null) === $component && ($row['variable']['name'] ?? null) === $variable && (! array_key_exists('attributeType', $row) || $row['attributeType'] === 'Actual') && ! array_key_exists('instance', $row['component']) && ! array_key_exists('evse', $row['component']) && ! array_key_exists('instance', $row['variable'])));
                 $value = count($matches) === 1 && ($matches[0]['attributeStatus'] ?? null) === 'Accepted' ? ($matches[0]['attributeValue'] ?? null) : null;
                 $status = count($matches) > 1 ? 'ambiguous' : ($matches === [] ? 'missing' : ($value !== null ? 'observed' : (in_array($matches[0]['attributeStatus'] ?? null, ['UnknownComponent', 'UnknownVariable', 'NotSupportedAttributeType', 'Rejected'], true) ? 'unsupported' : 'invalid_value')));
             }
