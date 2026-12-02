@@ -90,7 +90,7 @@ class AdminOperationsMapTest extends TestCase
         $record = OcpiRecord::create([
             'ocpi_provider_id' => $provider->id, 'module' => 'locations', 'country_code' => 'NL', 'party_id' => 'ZZZ',
             'external_id' => 'partner-pin-0', 'payload' => ['private' => 'PRIVATE-PARTNER-MAP-PAYLOAD'], 'content_hash' => str_repeat('a', 64),
-            'normalized' => ['publish' => true, 'name' => 'Partner_%', 'country' => 'ARE', 'latitude' => 1, 'longitude' => 179, 'remote_control' => true],
+            'normalized' => ['publish' => true, 'name' => 'Partner_%', 'city' => 'Synthetic city', 'address' => 'Synthetic_% avenue', 'country' => 'ARE', 'latitude' => 1, 'longitude' => 179, 'remote_control' => true],
             'source_updated_at' => now()->subHours(2), 'received_at' => now(),
         ]);
         $variants = [
@@ -99,6 +99,10 @@ class AdminOperationsMapTest extends TestCase
             ['name' => 'Wrong country', 'country' => 'USA'],
             ['name' => 'Malformed coordinate', 'longitude' => ['value' => 179]],
             ['name' => 'Unpublished location', 'publish' => false],
+            ['name' => 'Numeric publication', 'publish' => 1],
+            ['name' => 'Text publication', 'publish' => 'true'],
+            ['name' => 'Object publication', 'publish' => ['value' => true]],
+            ['name' => 'Boolean coordinate', 'longitude' => false],
         ];
         foreach (array_merge($variants, array_fill(0, 26, ['name' => 'Outside market', 'country' => 'CAN'])) as $i => $variant) {
             $copy = $record->replicate();
@@ -124,6 +128,9 @@ class AdminOperationsMapTest extends TestCase
             ->assertJsonMissingPath('data.1.company')->assertJsonMissingPath('data.1.payload')
             ->assertDontSee('PRIVATE-PARTNER-MAP-PAYLOAD')->assertDontSee('secret-partner-map-connection');
         $this->getJson($path.'&q=Partner_%25')->assertOk()->assertJsonPath('total', 1);
+        $this->getJson($path.'&q=Synthetic_%25%20avenue&country=ARE&south=0&north=2&west=170&east=-170')
+            ->assertOk()->assertJsonPath('total', 2);
+        $this->getJson($path.'&q=SyntheticXX%20avenue&country=ARE')->assertOk()->assertJsonPath('total', 0);
         $this->getJson($path.'&q=Synthetic%20operator&country=ARE&west=170&east=-170&south=0&north=2')
             ->assertOk()->assertJsonPath('total', 2);
         foreach (['country=AE', 'company_id=1', 'recent_source_status=Available'] as $invalid) {

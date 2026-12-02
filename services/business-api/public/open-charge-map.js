@@ -365,7 +365,7 @@
     // happen to be visible afterward. Editing any search field invalidates
     // both the list and map immediately; no additional coordinates are sent.
     const invalidateOnEdit = event => {
-        if (event.target === consent || (!current && !lastResult && !lastFederated)) return;
+        if (event.target === consent || (!consent.checked && !current && !lastResult && !lastFederated)) return;
         generation++;
         current?.abort();
         current = null;
@@ -438,8 +438,10 @@
             else render(responseBody);
         } catch (_) {
             if (epoch !== generation) return;
+            publishedResults.replaceChildren();
             results.replaceChildren();
-            lastResult = null;
+            lastResult = lastFederated = null;
+            window.dispatchEvent(new CustomEvent('open-charge-map-data', { detail: [] }));
             if (federated) {
                 announce('Nearby search is unavailable. Sign in to search across sources, or use the published catalog.',
                     'البحث القريب غير متاح. سجّل الدخول للبحث في جميع المصادر أو استخدم الكتالوج المنشور.');
