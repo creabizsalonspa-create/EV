@@ -50,6 +50,9 @@ window.EvNotificationEmail = {
                 typeof data.consent_current !== 'boolean' ||
                 typeof data.configured !== 'boolean' ||
                 typeof data.verified_email_required !== 'boolean' ||
+                (['incident_enabled','incident_available','incident_consent_current'].some(key => data[key] !== undefined) &&
+                    (!['incident_enabled','incident_available','incident_consent_current'].every(key => typeof data[key] === 'boolean') ||
+                        (data.incident_consent_current && (!data.incident_enabled || !data.incident_available || !data.consent_current)))) ||
                 history?.delivery_confirmed !== false ||
                 history?.automatic_retry !== false ||
                 !receipts || !Array.isArray(receipts.data) || receipts.data.length > 25 ||

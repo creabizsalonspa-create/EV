@@ -64,6 +64,8 @@ final class IncidentEmailScope
                             ->where('local_scope.enabled', true)->where('email_scope.enabled', true)
                             ->whereColumn('local_scope.consent_epoch', 'scope_recipient.auth_epoch')
                             ->whereColumn('email_scope.consent_epoch', 'scope_recipient.auth_epoch')
+                            ->whereColumn('email_scope.consent_role', 'scope_recipient.role')
+                            ->where('local_scope.revision', '>', 0)
                             ->whereColumn('email_scope.incident_consent_revision', 'local_scope.revision')
                             ->whereColumn('incident_receipt.consent_epoch', 'local_scope.consent_epoch');
                     });

@@ -193,6 +193,43 @@ const assert = require('node:assert/strict');
             assert.equal(await page.evaluate(()=>window.writes),0);
             await page.close();
         }
+        for (const ar of [false,true]) {
+            const page = await browser.newPage();
+            await page.setContent(`<html lang="${ar?'ar':'en'}"><body><main id="host"></main></body></html>`);
+            await page.addScriptTag({path:'services/business-api/public/station-time.js'});
+            await page.addScriptTag({path:'services/business-api/public/notification-email.js'});
+            await page.evaluate(async()=>{
+                window.writes=[]; window.incidentEnabled=false; window.incidentCurrent=false; window.revision='1';
+                window.api=async(path,method='GET',body)=>{
+                    if(method==='PUT'){
+                        window.writes.push(body);
+                        window.incidentEnabled=body.incident_enabled;
+                        window.incidentCurrent=body.incident_enabled;
+                        window.revision=String(Number(window.revision)+1);
+                        return {};
+                    }
+                    if(path.includes('/history'))return {delivery_confirmed:false,automatic_retry:false,receipts:{data:[],current_page:1,last_page:1}};
+                    return {enabled:true,consent_current:true,configured:true,verified_email_required:false,revision:window.revision,
+                        incident_available:true,incident_enabled:window.incidentEnabled,incident_consent_current:window.incidentCurrent};
+                };
+                await window.EvNotificationEmail.open({host:document.querySelector('#host'),api:window.api,current:()=>true});
+            });
+            const enable=page.getByRole('button',{name:ar?'تفعيل نطاق بريد الحوادث':'Enable incident email scope',exact:true});
+            const disable=page.getByRole('button',{name:ar?'تعطيل نطاق بريد الحوادث':'Disable incident email scope',exact:true});
+            assert.equal(await enable.isDisabled(),true);
+            await page.getByRole('checkbox').check();
+            await enable.click(); await disable.waitFor();
+            assert.deepEqual(await page.evaluate(()=>window.writes),[{enabled:true,confirmed:true,incident_enabled:true,expected_revision:'1'}]);
+            await page.evaluate(()=>{window.incidentCurrent=false;});
+            await page.getByRole('button',{name:ar?'تحديث':'Refresh',exact:true}).click();
+            await enable.waitFor(); assert.equal(await enable.isDisabled(),true);
+            await disable.click(); await enable.waitFor();
+            assert.deepEqual(await page.evaluate(()=>window.writes),[
+                {enabled:true,confirmed:true,incident_enabled:true,expected_revision:'1'},
+                {enabled:true,confirmed:true,incident_enabled:false,expected_revision:'2'}]);
+            await page.close();
+        }
+        console.log('PASS separate incident email consent and renewal in EN/AR');
         console.log('PASS email notice refresh failure and malformed-history recovery with EN/AR retry and stale-action fence');
         console.log('PASS email notice EN/AR consent, exact revision, unknown response recovery, safe rendering and account fence');
     } finally { await browser.close(); }

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Mail\GenericInboxNotice;
 use App\Models\InboxNotification;
 use App\Models\User;
 use App\Services\Notifications\EmailNotices;
@@ -136,9 +137,25 @@ class IncidentAlertRoutingTest extends TestCase
         $fresh = DB::table('notification_email_outbox')->where('user_id', $admin->id)->where('state', 'queued')->first();
         $this->assertSame('handed_off', $email->deliver($fresh->id));
         $this->assertSame('not_attempted', $email->deliver($fresh->id));
-        Mail::assertSent(\App\Mail\GenericInboxNotice::class, 1);
+        Mail::assertSent(GenericInboxNotice::class, 1);
         $this->getJson($generic.'/history')->assertOk()->assertJsonPath('delivery_confirmed', false);
         $this->assertDatabaseHas('notification_email_preferences', ['user_id' => $admin->id, 'incident_consent_revision' => 3]);
+        $this->travel(16)->minutes();
+        $health->record('scheduler');
+        $scanner->scan($health);
+        $this->travel(180)->seconds();
+        $scanner->scan($health);
+        $this->assertSame(1, $routing->run()['notices_created']);
+        $this->assertSame(1, $email->prepare());
+        $paused = DB::table('notification_email_outbox')->where('user_id', $admin->id)->where('state', 'queued')->first();
+        config(['notification_email.incident_enabled' => false]);
+        $this->assertSame('cancelled', $email->deliver($paused->id));
+        Mail::assertSent(GenericInboxNotice::class, 1);
+        InboxNotification::create(['user_id' => $admin->id, 'kind' => 'other.account_event']);
+        $this->assertSame(1, $email->prepare());
+        $genericReceipt = DB::table('notification_email_outbox')->where('user_id', $admin->id)->where('state', 'queued')->first();
+        $this->assertSame('handed_off', $email->deliver($genericReceipt->id));
+        Mail::assertSent(GenericInboxNotice::class, 2);
         $this->assertDatabaseCount('charger_commands', 0);
         $this->assertDatabaseCount('finance_payments', 0);
     }
