@@ -2345,7 +2345,10 @@ window.createCommercialWorkspace = ({ root, api: clientApi, ui }) => {
                     if (current !== epoch || request !== auditGeneration ||
                         !detail.isConnected || document.hidden) return;
                     const scope = report.scope;
-                    if (report.evidence !== "SIMULATED_INTERNAL_RECONCILIATION" ||
+                    const snapshot = report.snapshot_id;
+                    const snapshotValid = typeof snapshot === "string" && /^[a-f0-9]{64}$/.test(snapshot);
+                    if ((snapshot !== undefined && !snapshotValid) ||
+                        report.evidence !== "SIMULATED_INTERNAL_RECONCILIATION" ||
                         report.external_psp_or_bank_verified !== false ||
                         !scope || scope.vendor_id !== Number(vendorId) || scope.currency !== currency ||
                         scope.from !== query.get("from") || scope.to !== query.get("to") ||
@@ -2389,15 +2392,30 @@ window.createCommercialWorkspace = ({ root, api: clientApi, ui }) => {
                     if (page < report.last_page && page < 10000)
                         button(pager, "Next audit page", "صفحة التدقيق التالية",
                             () => showAudit(page + 1, query));
+                    for (const [path, extension, en, ar] of [
+                        ["export", "csv", "Download integrity CSV", "تنزيل تقرير السلامة CSV"],
+                        ["pdf", "pdf", "Download integrity PDF", "تنزيل تقرير السلامة PDF"],
+                    ]) {
+                        if (!snapshotValid) continue;
+                        const link = translated("a", en, ar);
+                        link.download = "simulated-finance-reconciliation-page." + extension;
+                        function updateHref() {
+                            const params = new URLSearchParams(query);
+                            params.set("expected_snapshot_id", snapshot);
+                            if (path === "pdf") {
+                                params.set("locale", document.documentElement.dir === "rtl" ? "ar" : "en");
+                            }
+                            link.href = "/api/finance/reconciliation-audit/" + path + "?" + params;
+                        }
+                        updateHref();
+                        link.onclick = event => {
+                            if (current !== epoch || request !== auditGeneration ||
+                                !link.isConnected || document.hidden) event.preventDefault();
+                            else updateHref();
+                        };
+                        pager.append(link);
+                    }
                     auditPane.append(pager);
-                    const link = translated("a", "Download integrity CSV", "تنزيل تقرير السلامة CSV");
-                    link.href = "/api/finance/reconciliation-audit/export?" + query;
-                    link.download = "simulated-finance-reconciliation-page.csv";
-                    link.onclick = event => {
-                        if (current !== epoch || request !== auditGeneration ||
-                            !link.isConnected || document.hidden) event.preventDefault();
-                    };
-                    auditPane.append(link);
                 }
                 button(detail, "Inspect accessible ledger integrity", "فحص سلامة السجل المالي المتاح",
                     () => showAudit());
