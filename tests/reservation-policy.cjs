@@ -292,6 +292,11 @@ test('only supported unused-expiry records display the zero-fee outcome in both 
       if (status === 'expired_unused') assert.match(recordedOutcome.textContent, expected);
       else assert.equal(recordedOutcome, undefined);
     }
+    const reported = new Element('section');
+    policy.attach(reported, terms, 'expired_unused', true);
+    assert.match(reported.children[0].textContent, arabic ? /بعد الإبلاغ الذاتي عن الوصول/ : /after a self-reported arrival/);
+    assert.match(reported.children[0].textContent, arabic ? /لم تُفرض رسوم/ : /No fee was charged/);
+    assert.doesNotMatch(reported.children[0].textContent, expected);
     const unsupported = new Element('section');
     policy.attach(unsupported, {...terms, no_show_fee_minor: 500}, 'expired_unused');
     assert.equal(unsupported.children.length, 0);

@@ -1059,16 +1059,17 @@ async function bookings(page = reservationPage) {
         if (stationTimeEn)
             a.append(batteryNode("p", "Station local · " + stationTimeEn,
                 "توقيت المحطة · " + window.EvStationTime.displayStationTime(r.starts_at, r.station_timezone, "ar")));
-        window.EvReservationPolicy?.attach(a, r.reservation_terms_snapshot, r.status);
+        const arrivalUtcEn = window.EvStationTime.displayStationTime(r.checked_in_at, "UTC", "en");
+        window.EvReservationPolicy?.attach(a, r.reservation_terms_snapshot, r.status, Boolean(arrivalUtcEn));
         if (r.vehicle_connector_type) a.append(r.vehicle_label
             ? node("p", r.vehicle_label + " · " + r.vehicle_connector_type)
             : batteryNode("p", "Vehicle connector · " + r.vehicle_connector_type, "موصل المركبة · " + r.vehicle_connector_type));
-        if (r.checked_in_at)
-            a.append(
-                ui("p", "Self-reported arrival · {time}", {
-                    time: r.checked_in_at,
-                }),
-            );
+        if (arrivalUtcEn) {
+            const arrivalEn = window.EvStationTime.displayStationTime(r.checked_in_at, r.station_timezone, "en") || arrivalUtcEn;
+            const arrivalAr = window.EvStationTime.displayStationTime(r.checked_in_at, r.station_timezone, "ar") ||
+                window.EvStationTime.displayStationTime(r.checked_in_at, "UTC", "ar");
+            a.append(batteryNode("p", "Self-reported arrival · " + arrivalEn, "الوصول المبلّغ عنه ذاتياً · " + arrivalAr));
+        }
         // Bind every mutation to this rendered row, not the actor at click time.
         const controls = [];
         let mutating = false, dispatched = false;
