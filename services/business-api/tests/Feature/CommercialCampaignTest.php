@@ -103,6 +103,41 @@ class CommercialCampaignTest extends TestCase
         $this->assertDatabaseCount('commercial_subscription_ledger', $ledger);
     }
 
+    public function test_imported_paid_cycle_cannot_invent_marketing_grants(): void
+    {
+        $f = $this->fixture();
+        $source = DB::table('commercial_subscription_invoices')->find($f['invoice']->id);
+        $import = (array) $source;
+        unset($import['id']);
+        $import['number'] = 'MOCK-SUB-IMPORTED-GRANT';
+        $import['cycle_number'] = $source->cycle_number + 1;
+        $import['entitlements'] = json_encode(['campaign_slots' => 20, 'campaign_units' => 500], JSON_THROW_ON_ERROR);
+        $id = DB::table('commercial_subscription_invoices')->insertGetId($import);
+        foreach (DB::table('commercial_subscription_ledger')->where('invoice_id', $source->id)->get() as $posting) {
+            $row = (array) $posting;
+            unset($row['id']);
+            $row['invoice_id'] = $id;
+            DB::table('commercial_subscription_ledger')->insert($row);
+        }
+        $receipt = (array) DB::table('commercial_subscription_receipts')->where('invoice_id', $source->id)->first();
+        unset($receipt['id']);
+        $receipt['invoice_id'] = $id;
+        $receipt['provider_reference'] = 'synthetic-imported-grant';
+        DB::table('commercial_subscription_receipts')->insert($receipt);
+        DB::table('commercial_subscriptions')->where('id', $f['subscription']->id)
+            ->update(['cycle_number' => $import['cycle_number']]);
+        $before = DB::table('commercial_subscription_ledger')->count();
+
+        $this->actingAs($f['vendor'])->getJson('/campaign-test/commercial/campaign-packages')
+            ->assertOk()->assertJsonPath('data.0.campaign_eligible', false)->assertJsonPath('data.0.capacity', null);
+        $this->postJson('/campaign-test/commercial/campaigns', array_replace($f['values'], [
+            'invoice_id' => $id, 'budget_units' => 100,
+        ]))->assertConflict();
+        $this->assertDatabaseCount('commercial_campaigns', 0);
+        $this->assertDatabaseCount('commercial_campaign_deliveries', 0);
+        $this->assertDatabaseCount('commercial_subscription_ledger', $before);
+    }
+
     public function test_paid_package_pointer_must_match_immutable_cycle_before_delivery(): void
     {
         $f = $this->fixture();
