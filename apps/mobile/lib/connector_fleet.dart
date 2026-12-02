@@ -22,7 +22,14 @@ class _ConnectorFleetState extends State<ConnectorFleetView>
   late bool Function() authorized;
   bool foreground = true, busy = false;
   int generation = 0;
-  String selectedStation = '';
+  String selectedStation = '', selectedRegistration = '', draftRegistration = '';
+  Map<String, String> registrationLabels() => {
+    'not_prepared': t('Not prepared', 'غير مجهز'),
+    'prepared': t('Prepared', 'مجهز'),
+    'registering': t('Registration in progress', 'التسجيل قيد التنفيذ'),
+    'requires_inspection': t('Requires registration inspection', 'يتطلب فحص التسجيل'),
+    'registered': t('Registration recorded locally', 'التسجيل محفوظ محلياً'),
+  };
   String? error;
   Map<String, dynamic>? data, directData;
   Map<int, Map<String, dynamic>> directResults = {};
@@ -57,6 +64,7 @@ class _ConnectorFleetState extends State<ConnectorFleetView>
       clear();
       station.clear();
       selectedStation = '';
+      selectedRegistration = draftRegistration = '';
       authorized = widget.api.sessionFence();
     }
   }
@@ -146,6 +154,7 @@ class _ConnectorFleetState extends State<ConnectorFleetView>
         return;
       }
       selectedStation = value;
+      if (direct) selectedRegistration = draftRegistration;
     }
     final n = ++generation;
     setState(() {
@@ -163,6 +172,7 @@ class _ConnectorFleetState extends State<ConnectorFleetView>
         query: {
           'page': '$page',
           if (selectedStation.isNotEmpty) 'station_id': selectedStation,
+          if (direct && selectedRegistration.isNotEmpty) 'registration_state': selectedRegistration,
         },
       );
       if (!current(n)) return;
@@ -218,6 +228,10 @@ class _ConnectorFleetState extends State<ConnectorFleetView>
           !['1.6', '2.0.1'].contains(row['protocol']) ||
           row['station_name'] is! String || row['asset_reference'] is! String ||
           row['state'] != 'not_inspected' ||
+          (row.containsKey('local_registration_state') &&
+              !registrationLabels().containsKey(row['local_registration_state'])) ||
+          (selectedRegistration.isNotEmpty &&
+              row['local_registration_state'] != selectedRegistration) ||
           (selectedStation.isNotEmpty && '${row['station_id']}' != selectedStation)) return false;
     }
     return true;
@@ -492,6 +506,18 @@ class _ConnectorFleetState extends State<ConnectorFleetView>
                 : () => load(newFilter: true),
             child: Text(t('Read connector snapshot', 'قراءة لقطة الموصلات')),
           ),
+          DropdownButtonFormField<String>(
+            value: draftRegistration,
+            decoration: InputDecoration(labelText: t('Direct registration workflow', 'مسار التسجيل المباشر')),
+            items: [
+              DropdownMenuItem(value: '', child: Text(t('All registration states', 'كل حالات التسجيل'))),
+              for (final item in registrationLabels().entries)
+                DropdownMenuItem(value: item.key, child: Text(item.value)),
+            ],
+            onChanged: busy || !foreground || !authorized()
+                ? null
+                : (value) => setState(() => draftRegistration = value ?? ''),
+          ),
           FilledButton(
             onPressed: busy || !foreground || !authorized() ? null :
               () => load(newFilter: true, direct: true),
@@ -517,6 +543,8 @@ class _ConnectorFleetState extends State<ConnectorFleetView>
                     children: [
                       Text('${row['station_name']} · ${row['asset_reference']}'),
                       Text('OCPP ${row['protocol']}'),
+                      if (row.containsKey('local_registration_state'))
+                        Text(registrationLabels()[row['local_registration_state']]!),
                       if (!liveRequested)
                         Text(t('Source not inspected', 'لم يُفحص المصدر'))
                       else if (busy)

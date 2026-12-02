@@ -15,6 +15,14 @@ window.renderConnectorFleetAction = (root, { api, actor, openDiagnostics, filter
     let draftStation = validStation(filterState?.draftStation)
         ? filterState.draftStation : selectedStation;
     let generation = 0, request, disposed = false;
+    let selectedRegistration = '', draftRegistration = '';
+    const registrationLabels = () => ({
+        not_prepared: t('Not prepared', 'غير مجهز'),
+        prepared: t('Prepared', 'مجهز'),
+        registering: t('Registration in progress', 'التسجيل قيد التنفيذ'),
+        requires_inspection: t('Requires registration inspection', 'يتطلب فحص التسجيل'),
+        registered: t('Registration recorded locally', 'التسجيل محفوظ محلياً'),
+    });
     const t = (en, ar) => document.documentElement.lang === 'ar' ? ar : en;
     const node = (tag, text) => { const n = document.createElement(tag); n.textContent = text; return n; };
     const current = n => !disposed && panel.isConnected && !document.hidden && actor() === viewer && n === generation;
@@ -51,10 +59,21 @@ window.renderConnectorFleetAction = (root, { api, actor, openDiagnostics, filter
             const id = station.value.trim();
             if (!validStation(id)) return;
             selectedStation = draftStation = id;
+            selectedRegistration = draftRegistration = registration.value;
             if (filterState) { filterState.selectedStation = id; filterState.draftStation = id; }
             void loadDirect(1);
         };
-        form.append(field, submit, direct); panel.append(form);
+        const registrationField = node('label', t('Direct registration workflow', 'مسار التسجيل المباشر'));
+        const registration = document.createElement('select');
+        registration.name = 'fleet-registration-state';
+        const all = node('option', t('All registration states', 'كل حالات التسجيل')); all.value = ''; registration.append(all);
+        for (const [key, label] of Object.entries(registrationLabels())) {
+            const option = node('option', label); option.value = key; registration.append(option);
+        }
+        registration.value = draftRegistration;
+        registration.onchange = () => { if (form.isConnected && actor() === viewer && !document.hidden) draftRegistration = registration.value; };
+        registrationField.append(registration);
+        form.append(field, submit, registrationField, direct); panel.append(form);
         form.onsubmit = e => {
             e.preventDefault();
             if (!form.isConnected || actor() !== viewer || document.hidden) return;
@@ -73,7 +92,7 @@ window.renderConnectorFleetAction = (root, { api, actor, openDiagnostics, filter
         const n = ++generation;
         request?.abort(); request = new AbortController();
         if (!current(n)) return;
-        const query = new URLSearchParams({page: String(page), ...(selectedStation ? {station_id: selectedStation} : {})});
+        const query = new URLSearchParams({page: String(page), ...(selectedStation ? {station_id: selectedStation} : {}), ...(selectedRegistration ? {registration_state: selectedRegistration} : {})});
         panel.replaceChildren(node('p', t('Reading direct inventory…', 'جارٍ قراءة المخزون المباشر…')));
         const unknown = t('Registered source unavailable or unverified; status unknown.', 'المصدر المسجل غير متاح أو غير متحقق؛ الحالة مجهولة.');
         const timestamp = value => typeof value === 'string' && value.length <= 50 &&
@@ -90,7 +109,9 @@ window.renderConnectorFleetAction = (root, { api, actor, openDiagnostics, filter
                 if (!row || !['company_id','charger_id','station_id'].every(k => Number.isSafeInteger(row[k]) && row[k] > 0) ||
                     ids.has(row.charger_id) || !['1.6','2.0.1'].includes(row.protocol) ||
                     typeof row.station_name !== 'string' || typeof row.asset_reference !== 'string' ||
-                    row.state !== 'not_inspected' || (selectedStation && String(row.station_id) !== selectedStation)) throw Error('Invalid direct target');
+                    row.state !== 'not_inspected' ||
+                    (row.local_registration_state !== undefined && !Object.hasOwn(registrationLabels(), row.local_registration_state)) ||
+                    (selectedRegistration && row.local_registration_state !== selectedRegistration) || (selectedStation && String(row.station_id) !== selectedStation)) throw Error('Invalid direct target');
                 ids.add(row.charger_id);
             }
             reset();
@@ -101,6 +122,8 @@ window.renderConnectorFleetAction = (root, { api, actor, openDiagnostics, filter
                 const card = document.createElement('article'), cell = document.createElement('section');
                 card.append(node('h4', row.station_name + ' · ' + row.asset_reference),
                     node('p', 'OCPP ' + row.protocol), cell);
+                if (row.local_registration_state !== undefined)
+                    card.insertBefore(node('p', registrationLabels()[row.local_registration_state]), cell);
                 cell.append(node('p', t('Source not inspected', 'لم يُفحص المصدر')));
                 cells.set(row.charger_id, cell);
                 panel.append(card);

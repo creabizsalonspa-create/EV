@@ -50,6 +50,29 @@ for(const ar of [false,true]){
  assert.doesNotMatch(await page.locator('[data-fleet-live="3"]').textContent(),/2026-11-15/);
  await page.evaluate(()=>render(async()=>({...report(1),remote_control:true})));await read.click();assert.equal(await page.locator('article').count(),0);
  await page.evaluate(()=>render(()=>new Promise(resolve=>window.finish=resolve)));await read.click();await page.evaluate(()=>{viewer={id:2,role:'vendor'};finish(report(1));});assert.equal(await page.locator('article').count(),0);
+ await page.evaluate(()=>{
+  window.viewer={id:1,role:'vendor'}; window.registrationReads=[];
+  render(async(path,method)=>{
+   if(method!=='GET')throw Error('Unexpected write');
+   registrationReads.push(path);
+   const p=Number(new URL(path,'https://example.test').searchParams.get('page'));
+   return {scope:'direct_charger_fleet',evidence:'INVENTORY_ONLY',as_of:'2026-11-28T12:00:00Z',
+    physical_availability_verified:false,remote_control_authorized:false,billing_authority:false,
+    chargers:{current_page:p,last_page:2,data:[{company_id:7,charger_id:p,station_id:7,station_name:'Direct',
+      asset_reference:'Pending '+p,protocol:'1.6',state:'not_inspected',local_registration_state:'requires_inspection'}]}};
+  });
+ });
+ await page.locator('select[name="fleet-registration-state"]').selectOption('requires_inspection');
+ assert.deepEqual(await page.evaluate(()=>registrationReads),[]);
+ await page.getByRole('button',{name:ar?'قراءة مخزون الشواحن المباشرة':'Read direct charger inventory',exact:true}).click();
+ await page.locator('article').waitFor();
+ assert.match(await page.locator('article').textContent(),ar?/يتطلب فحص التسجيل/:/Requires registration inspection/);
+ await page.locator('select[name="fleet-registration-state"]').selectOption('registered');
+ await page.getByRole('button',{name:ar?'التالي':'Next',exact:true}).click();
+ await page.getByText('Direct · Pending 2',{exact:true}).waitFor();
+ assert.deepEqual(await page.evaluate(()=>registrationReads),[
+  'charging-operations/registered-chargers?page=1&registration_state=requires_inspection',
+  'charging-operations/registered-chargers?page=2&registration_state=requires_inspection']);
  await page.close();
 }
 console.log('PASS connector fleet EN/AR explicit reads, safe source text, frozen pagination, forbidden authority and late account fencing.');

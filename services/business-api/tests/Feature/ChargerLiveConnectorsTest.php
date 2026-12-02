@@ -167,6 +167,40 @@ class ChargerLiveConnectorsTest extends TestCase
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 
+    public function test_direct_fleet_filters_local_registration_workflow_before_pagination_without_source_authority(): void
+    {
+        $first = $this->registeredFixture('1.6');
+        $second = $this->registeredFixture('2.0.1', sourceStationId: 43);
+        Http::fake();
+        DB::table('charger_source_registrations')->where('id', $second['receipt'])->update(['state' => 'requires_inspection']);
+        $unprepared = VendorCharger::create(['company_id' => $first['company']->id,
+            'site_id' => $first['charger']->site_id, 'asset_reference' => 'NOT-PREPARED',
+            'manufacturer' => 'Synthetic', 'model' => 'Fixture', 'source' => 'direct_unverified',
+            'ocpp_protocol' => '2.0.1']);
+        $path = '/api/charging-operations/registered-chargers';
+        $this->actingAs($first['owner'])->getJson($path.'?registration_state=requires_inspection')
+            ->assertOk()->assertJsonPath('chargers.total', 0);
+        $this->getJson($path.'?registration_state=not_prepared')->assertOk()
+            ->assertJsonPath('chargers.total', 1)->assertJsonPath('chargers.data.0.charger_id', $unprepared->id)
+            ->assertJsonPath('chargers.data.0.local_registration_state', 'not_prepared');
+        $this->getJson($path.'?registration_state=registered')->assertOk()
+            ->assertJsonPath('chargers.total', 1)->assertJsonPath('chargers.data.0.charger_id', $first['charger']->id)
+            ->assertJsonPath('chargers.data.0.local_registration_state', 'registered')
+            ->assertJsonPath('chargers.data.0.state', 'not_inspected');
+        $this->actingAs(User::factory()->create(['role' => 'admin']))
+            ->getJson($path.'?registration_state=requires_inspection')->assertOk()
+            ->assertJsonPath('chargers.total', 1)->assertJsonPath('chargers.data.0.charger_id', $second['charger']->id)
+            ->assertJsonPath('chargers.data.0.local_registration_state', 'requires_inspection')
+            ->assertJsonMissingPath('chargers.data.0.registration_id')
+            ->assertJsonMissingPath('chargers.data.0.source_receipt_hash')
+            ->assertJsonPath('physical_availability_verified', false)
+            ->assertJsonPath('remote_control_authorized', false);
+        $this->getJson($path.'?registration_state=online')->assertUnprocessable();
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
     public function test_direct_fleet_paginates_before_projection_and_denies_stale_captured_bearer(): void
     {
         $f = $this->registeredFixture('1.6');
