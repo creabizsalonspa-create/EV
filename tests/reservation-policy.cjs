@@ -280,3 +280,20 @@ test('session controls share reservation authority and cannot dispatch or publis
  assert.deepEqual(h.calls,['simulations?page=1','simulations/9/stop','simulations?page=1']);
  assert.ok(h.list.children.find(n=>n.dataset.simulationRetry==='true'));
 });
+
+test('only supported unused-expiry records display the zero-fee outcome in both languages', () => {
+  for (const arabic of [false, true]) {
+    const policy = fixture(arabic);
+    const expected = arabic ? /رسوم عدم الحضور صفر/ : /The no-show fee is zero/;
+    for (const status of ['confirmed', 'expired_unstarted', 'expired_unused']) {
+      const root = new Element('section');
+      policy.attach(root, terms, status);
+      const recordedOutcome = root.children.find(child => child.tag === 'p');
+      if (status === 'expired_unused') assert.match(recordedOutcome.textContent, expected);
+      else assert.equal(recordedOutcome, undefined);
+    }
+    const unsupported = new Element('section');
+    policy.attach(unsupported, {...terms, no_show_fee_minor: 500}, 'expired_unused');
+    assert.equal(unsupported.children.length, 0);
+  }
+});
