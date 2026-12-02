@@ -20,7 +20,7 @@ return new class extends Migration
         $projection = match (DB::connection()->getDriverName()) {
             'sqlite' => "CASE WHEN json_valid(normalized) THEN CASE WHEN json_type(normalized, '$.session_id') = 'text' AND length(CAST(json_extract(normalized, '$.session_id') AS BLOB)) BETWEEN 1 AND 64 THEN json_extract(normalized, '$.session_id') END END COLLATE BINARY",
             'pgsql' => "CASE WHEN jsonb_typeof(normalized::jsonb->'session_id') = 'string' AND octet_length(normalized::jsonb->>'session_id') BETWEEN 1 AND 64 THEN normalized::jsonb->>'session_id' END COLLATE \"C\"",
-            default => throw new \RuntimeException('Unsupported CDR claim index database.'),
+            default => throw new RuntimeException('Unsupported CDR claim index database.'),
         };
         DB::statement("CREATE INDEX ocpi_cdr_session_projection_lookup ON ocpi_records (ocpi_provider_id, country_code, party_id, ($projection)) WHERE module = 'cdrs'");
     }

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\OcpiCpoCatalogController;
 use App\Models\ChargingSession;
 use App\Models\OcpiProvider;
 use App\Models\User;
@@ -295,7 +296,7 @@ class OcpiCpoCatalogTest extends TestCase
             $request = \Illuminate\Http\Request::create(self::SENDER.'/tariffs?'.$wire, 'GET');
             $request->headers->set('Authorization', $token['Authorization']);
             $request->server->set('QUERY_STRING', $wire);
-            $response = app(\App\Http\Controllers\OcpiCpoCatalogController::class)->protocol(
+            $response = app(OcpiCpoCatalogController::class)->protocol(
                 $request, app(CredentialExchange::class), app(CpoCatalogPublisher::class), 'tariffs');
             $this->assertSame(400, $response->getStatusCode());
             $this->assertNull($response->getData(true)['data']);
