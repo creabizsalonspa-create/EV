@@ -7,6 +7,7 @@ use App\Models\OcpiRecord;
 use App\Models\User;
 use App\Services\Ocpi\CredentialExchange;
 use App\Services\Ocpi\OcpiException;
+use App\Services\Ocpi\PartnerClient;
 use App\Services\Ocpi\RecordSynchronizer;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
@@ -42,6 +43,52 @@ class OcpiCatalogPushTest extends TestCase
     private function location(): array
     {
         return ['country_code' => 'NL', 'party_id' => 'ABC', 'id' => 'location-1', 'last_updated' => now()->subMinutes(5)->toISOString(), 'publish' => true, 'name' => 'Pushed partner station', 'address' => 'Synthetic address', 'city' => 'Amsterdam', 'country' => 'NLD', 'coordinates' => ['latitude' => '52.37', 'longitude' => '4.89'], 'private_extension' => 'PRIVATE-PARTNER-PAYLOAD', 'evses' => [['uid' => 'evse-1', 'status' => 'AVAILABLE', 'connectors' => [['id' => '1', 'standard' => 'IEC_62196_T2_COMBO']]]]];
+    }
+
+    public function test_push_only_managed_network_negotiates_and_receives_without_granting_polling(): void
+    {
+        [$provider, $owner, $headers, $path] = $this->context();
+        config([
+            'ocpi.connections.catalog.read_modules' => [],
+            'ocpi.connections.catalog.incoming_modules' => ['locations'],
+        ]);
+        $provider->update(['version' => null, 'endpoints' => null]);
+        DB::table('ocpi_credential_links')->where('provider_id', $provider->id)->update([
+            'configuration_hash' => app(CredentialExchange::class)->configurationHash($provider),
+        ]);
+        $envelope = fn ($data) => ['status_code' => 1000, 'timestamp' => now()->toISOString(), 'data' => $data];
+        Http::fake([
+            'https://partner.example/ocpi/versions' => Http::response($envelope([
+                ['version' => '2.2.1', 'url' => 'https://partner.example/ocpi/2.2.1'],
+            ])),
+            'https://partner.example/ocpi/2.2.1' => Http::response($envelope([
+                'version' => '2.2.1', 'endpoints' => [
+                    ['identifier' => 'locations', 'role' => 'SENDER', 'url' => 'https://partner.example/locations'],
+                    ['identifier' => 'tariffs', 'role' => 'SENDER', 'url' => 'https://partner.example/tariffs'],
+                ],
+            ])),
+        ]);
+        $client = app(PartnerClient::class);
+        $this->assertSame(['locations' => 'https://partner.example/locations'], $client->negotiate($provider->fresh()));
+        $this->assertSame([], $provider->fresh()->readable_modules);
+        try {
+            $client->pull($provider->fresh(), 'locations');
+            $this->fail('A push-only contract granted polling permission.');
+        } catch (OcpiException $error) {
+            $this->assertStringContainsString('approved network read scope', $error->getMessage());
+        }
+        $this->putJson($path, $this->location(), $headers)->assertCreated();
+        $this->getJson($path, $headers)->assertOk()->assertJsonPath('data.id', 'location-1');
+        $this->getJson('/api/roaming-protocol/2.2.1/tariffs/NL/ABC/tariff-1', $headers)->assertForbidden();
+        $this->actingAs($owner)->getJson('/api/ocpi/providers/'.$provider->id.'/credentials')->assertOk()
+            ->assertJsonPath('capability_matrix.modules.0.partner_sender_negotiated', false)
+            ->assertJsonPath('capability_matrix.modules.0.partner_read_request_ready', false)
+            ->assertJsonPath('capability_matrix.modules.0.local_receiver_request_ready', true)
+            ->assertJsonPath('capability_matrix.modules.1.local_receiver_request_ready', false);
+        Http::assertSentCount(2);
+        $this->assertDatabaseCount('ocpi_records', 1);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('charger_commands', 0);
     }
 
     public function test_bilateral_routing_headers_cannot_override_authenticated_receiver_scope(): void

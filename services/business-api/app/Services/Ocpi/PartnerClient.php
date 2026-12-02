@@ -292,6 +292,11 @@ REGEX;
         }
         $endpoints = [];
         $readModules = PartnerReadProfile::modules($c);
+        // Inbound push permission and outbound pull permission are independent.
+        // A managed eMSP may accept selected CPO modules without polling them.
+        $incoming = ($c['managed_credentials'] ?? false) === true
+            ? app(CredentialExchange::class)->receiverModules($provider) : [];
+        $senderModules = array_unique([...$readModules, ...$incoming]);
         $cpo = app(CpoCatalogContract::class)->modules($provider);
         foreach ($details['endpoints'] as $endpoint) {
             if (! is_array($endpoint) || ! is_string($endpoint['identifier'] ?? null) || ! is_string($endpoint['url'] ?? null) || ! in_array($endpoint['role'] ?? null, ['SENDER', 'RECEIVER'], true)) {
@@ -312,7 +317,7 @@ REGEX;
                 }
                 $endpoints[$name] = $url;
             }
-            if (in_array($endpoint['identifier'], $readModules, true) && $endpoint['role'] === 'SENDER') {
+            if (in_array($endpoint['identifier'], $senderModules, true) && $endpoint['role'] === 'SENDER') {
                 if (isset($endpoints[$endpoint['identifier']])) {
                     throw new OcpiException('Ambiguous duplicate operator module endpoint.');
                 }
@@ -323,7 +328,8 @@ REGEX;
         // restricted profiles may negotiate another approved sender instead.
         $hasReader = in_array('locations', $readModules, true)
             ? isset($endpoints['locations']) : array_intersect($readModules, array_keys($endpoints)) !== [];
-        if (! $hasReader && ! ($cpo && isset($endpoints['locations_receiver'], $endpoints['tariffs_receiver']))) {
+        $hasPushOnlyReceiver = $readModules === [] && array_intersect($incoming, array_keys($endpoints)) !== [];
+        if (! $hasReader && ! $hasPushOnlyReceiver && ! ($cpo && isset($endpoints['locations_receiver'], $endpoints['tariffs_receiver']))) {
             throw new OcpiException('Operator lacks the approved OCPI catalog modules.');
         }
         DB::transaction(function () use ($provider, $endpoints, $authority) {
