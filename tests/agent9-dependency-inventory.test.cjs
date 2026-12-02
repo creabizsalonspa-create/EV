@@ -50,6 +50,18 @@ test('repository inventory covers every current language lock and never infers a
   assert(data.release_inputs.some(input => input.path === file && input.kind === kind));
  }
 });
+test('both Android wrappers pin the declared Gradle distribution', () => {
+ const expected = '7ebdac923867a3cec0098302416d1e3c6c0c729fc4e2e05c10637a8af33a76c5';
+ for (const app of ['mobile', 'hasone-customer']) {
+  const properties = fs.readFileSync(path.join('apps', app, 'android/gradle/wrapper/gradle-wrapper.properties'), 'utf8').split(/\r?\n/);
+  assert.deepEqual(properties.filter(line => line.startsWith('distributionUrl=')), [
+   'distributionUrl=https\\://services.gradle.org/distributions/gradle-8.12-all.zip',
+  ]);
+  assert.deepEqual(properties.filter(line => line.startsWith('distributionSha256Sum=')), [
+   'distributionSha256Sum=' + expected,
+  ]);
+ }
+});
 test('Dockerfile base image evidence distinguishes pins, stages and unresolved references', t => {
  const root = fixture(t);
  inputs(root);
