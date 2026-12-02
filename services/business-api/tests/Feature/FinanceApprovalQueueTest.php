@@ -118,8 +118,7 @@ class FinanceApprovalQueueTest extends TestCase
             $first = $this->getJson($this->base().'?per_page=1&page=1')->assertOk()
                 ->assertJsonPath('total', 3)->assertJsonCount(3, 'summary.groups')
                 ->assertJsonCount(1, 'data');
-            $queries = collect(DB::getQueryLog())->filter(fn ($entry) =>
-                str_contains($entry['query'], 'finance_refund_requests')
+            $queries = collect(DB::getQueryLog())->filter(fn ($entry) => str_contains($entry['query'], 'finance_refund_requests')
                 || str_contains($entry['query'], 'commercial_adjustments')
                 || str_contains($entry['query'], 'commercial_settlements'));
             $this->assertCount(1, $queries);
