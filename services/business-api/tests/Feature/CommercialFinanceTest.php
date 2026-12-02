@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Http\Controllers\CommercialFinanceController;
 use App\Models\ChargingSession;
+use App\Models\Finance\TariffVersion;
 use App\Models\Reservation;
 use App\Models\Station;
 use App\Models\User;
@@ -17,7 +18,7 @@ class CommercialFinanceTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function fixture(): array
+    private function fixture(int $taxBps = 0): array
     {
         $v = User::factory()->create(['role' => 'vendor']);
         $u = User::factory()->create();
@@ -25,8 +26,13 @@ class CommercialFinanceTest extends TestCase
         $r = Reservation::create(['user_id' => $u->id, 'station_id' => $s->id, 'starts_at' => now(), 'idempotency_key' => 'refund-fixture']);
         $session = ChargingSession::create(['reservation_id' => $r->id, 'status' => 'stopped', 'energy_wh' => 1000, 'rate_minor_per_kwh' => 100, 'currency' => 'AED', 'total_minor' => 100, 'stopped_at' => now()]);
         $f = app(FinanceService::class);
+        if ($taxBps > 0) {
+            $admin = User::factory()->create(['role' => 'admin']);
+            $tariff = TariffVersion::create(['station_id' => $s->id, 'created_by' => $admin->id, 'rate_minor_per_kwh' => 100, 'tax_bps' => $taxBps, 'commission_bps' => 0, 'currency' => 'AED', 'minor_units' => 2, 'effective_from' => now()->subMinute()]);
+            $f->snapshotSession($session, $tariff);
+        }
         $i = $f->issue($session, $u->id);
-        $f->pay($i, $u->id, 100, 'paid');
+        $f->pay($i, $u->id, $i->total_minor, 'paid');
 
         return [$u, $v, $i];
     }
@@ -251,27 +257,26 @@ class CommercialFinanceTest extends TestCase
 
     public function test_per_invoice_tax_reversals_cannot_exceed_original_tax(): void
     {
-        $f = (require base_path('tests/Fixtures/corporate-billing.php'))(false, 10000);
-        $invoice = $f['invoices'][0];
-        app(FinanceService::class)->pay($invoice, $f['driver']->id, 1050, 'tax-ceiling-payment');
-        $this->actingAs($f['vendor'])->getJson('/api/finance/report')->assertOk()
-            ->assertJsonPath('groups.0.paid_minor', 1050);
+        [$customer, $vendor, $invoice] = $this->fixture(500);
+        $this->assertSame(5, $invoice->tax_minor);
+        $this->actingAs($vendor)->getJson('/api/finance/report')->assertOk()
+            ->assertJsonPath('groups.0.paid_minor', 105);
         foreach ([1, 2] as $index) {
             $journal = DB::table('finance_journals')->insertGetId([
                 'invoice_id' => $invoice->id, 'kind' => 'refund',
                 'idempotency_key' => 'tax-ceiling-'.$index,
                 'fingerprint' => hash('sha256', 'tax-ceiling-'.$index),
-                'currency' => 'AED', 'amount_minor' => 50, 'created_at' => now(),
+                'currency' => 'AED', 'amount_minor' => 5, 'created_at' => now(),
             ]);
             DB::table('finance_refunds')->insert([
-                'invoice_id' => $invoice->id, 'journal_id' => $journal, 'actor_id' => $f['vendor']->id,
-                'credit_note_number' => 'SIM-CN-TAX-CEILING-'.$index, 'amount_minor' => 50,
-                'tax_minor' => 50, 'commission_minor' => 0, 'vendor_minor' => 0,
+                'invoice_id' => $invoice->id, 'journal_id' => $journal, 'actor_id' => $vendor->id,
+                'credit_note_number' => 'SIM-CN-TAX-CEILING-'.$index, 'amount_minor' => 5,
+                'tax_minor' => 5, 'commission_minor' => 0, 'vendor_minor' => 0,
                 'reason' => 'Synthetic contradictory tax allocation', 'evidence' => 'SIMULATED', 'created_at' => now(),
             ]);
         }
         $before = DB::table('finance_journals')->count();
-        foreach ([$f['driver'], $f['vendor'], $f['admin']] as $reader) {
+        foreach ([$customer, $vendor, User::factory()->create(['role' => 'admin'])] as $reader) {
             $this->actingAs($reader)->getJson('/api/finance/report')
                 ->assertConflict()->assertJsonMissingPath('groups');
         }
