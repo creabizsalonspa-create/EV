@@ -216,7 +216,8 @@ class PaymentRecovery
                 return false;
             }
             if ($intent->scope === 'subscription') {
-                return $this->subscriptionCaptureMatches($intent, $checkout, $operation);
+                return (string) $checkout->amount_minor === (string) $intent->amount_minor
+                    && $this->subscriptionCaptureMatches($checkout, $operation);
             }
 
             return is_string($checkout->provider_reference)
@@ -248,20 +249,22 @@ class PaymentRecovery
         };
     }
 
-    private function subscriptionCaptureMatches(object $intent, object $checkout, object $operation): bool
+    public function subscriptionCaptureMatches(object $checkout, ?object $operation): bool
     {
-        if (! is_string($checkout->provider_reference)
+        if (! $operation || ! is_string($checkout->provider_reference)
             || preg_match('/^pi_[A-Za-z0-9]+$/D', $checkout->provider_reference) !== 1
             || $operation->provider_operation_reference !== $checkout->provider_reference.':capture'
-            || (string) $checkout->amount_minor !== (string) $intent->amount_minor) {
+            || (string) $operation->checkout_id !== (string) $checkout->id
+            || $operation->kind !== 'capture'
+            || (string) $operation->amount_minor !== (string) $checkout->amount_minor) {
             return false;
         }
         $receipt = DB::table('commercial_subscription_receipts as r')
             ->join('commercial_subscription_invoices as i', 'i.id', '=', 'r.invoice_id')
             ->where('r.id', $operation->receipt_id)->where('r.invoice_id', $checkout->invoice_id)
             ->where('i.subscription_id', $checkout->subscription_id)
-            ->where('r.amount_minor', $intent->amount_minor)->whereColumn('i.total_minor', 'r.amount_minor')
-            ->where('r.currency', $intent->currency)->whereColumn('i.currency', 'r.currency')
+            ->where('r.amount_minor', $checkout->amount_minor)->whereColumn('i.total_minor', 'r.amount_minor')
+            ->where('r.currency', $checkout->currency)->whereColumn('i.currency', 'r.currency')
             ->where('r.evidence', 'STRIPE_TEST_CONTRACT')
             ->where('r.provider_reference', $operation->provider_operation_reference)
             ->first(['r.created_at']);
@@ -275,10 +278,10 @@ class PaymentRecovery
         $receivable = $entries->get('subscription_receivable');
 
         return $entries->count() === 2 && $cash && $receivable
-            && (string) $cash->debit_minor === (string) $intent->amount_minor
+            && (string) $cash->debit_minor === (string) $checkout->amount_minor
             && (string) $cash->credit_minor === '0'
             && (string) $receivable->debit_minor === '0'
-            && (string) $receivable->credit_minor === (string) $intent->amount_minor
+            && (string) $receivable->credit_minor === (string) $checkout->amount_minor
             && $cash->created_at >= $receipt->created_at && $receivable->created_at >= $receipt->created_at;
     }
 

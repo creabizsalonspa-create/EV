@@ -360,6 +360,64 @@ class PaymentRecoveryTest extends TestCase
         Http::assertSentCount(3);
     }
 
+    public function test_subscription_capture_webhook_only_completes_reconciled_integer_evidence(): void
+    {
+        Http::fake(['*' => Http::failedConnection()]);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $subscriptions = app(SubscriptionService::class);
+        $gateway = app(SubscriptionGateway::class);
+        $plan = $subscriptions->publish($admin, [
+            'code' => 'webhook-recovery', 'name' => 'Recovery webhook plan', 'audience' => 'customer',
+            'currency' => 'AED', 'minor_units' => 2, 'price_minor' => 1000, 'tax_bps' => 0,
+            'interval' => 'month', 'entitlements' => '{}',
+        ]);
+        foreach (['Orphan', 'Valid'] as $sample) {
+            $owner = User::factory()->create();
+            $subscription = $subscriptions->subscribe($owner, $plan->id, 'enroll');
+            $i = $subscription['invoices']->first();
+            $checkout = $gateway->checkout($owner, $subscription['subscription']->id, $i->id, 'checkout');
+            $reference = 'pi_webhook'.$sample;
+            DB::table('subscription_gateway_checkouts')->where('id', $checkout->id)->update([
+                'status' => 'authorized', 'provider_reference' => $reference, 'authorization_expires_at' => now()->addHour(),
+            ]);
+            $this->failure(fn () => $gateway->operate($owner, $checkout->id, 'capture', 'capture', null), 503);
+            if ($sample === 'Orphan') {
+                DB::table('commercial_subscription_receipts')->insert([
+                    'invoice_id' => $i->id, 'provider_reference' => $reference.':capture', 'amount_minor' => 1000,
+                    'currency' => 'AED', 'evidence' => 'STRIPE_TEST_CONTRACT', 'created_at' => now(),
+                ]);
+            }
+            $webhook = function (int|float $amount, int|float $received) use ($gateway, $reference, $sample): array {
+                $raw = json_encode(['id' => 'evt_subscription'.$sample, 'type' => 'payment_intent.succeeded',
+                    'livemode' => false, 'data' => ['object' => ['id' => $reference,
+                        'status' => 'succeeded', 'livemode' => false, 'amount' => $amount,
+                        'amount_received' => $received, 'currency' => 'aed']]], JSON_THROW_ON_ERROR);
+                $timestamp = time();
+                $signature = 't='.$timestamp.',v1='.hash_hmac('sha256', $timestamp.'.'.$raw, 'whsec_'.str_repeat('r', 40));
+
+                return $gateway->stripeWebhook($raw, $signature);
+            };
+            $this->failure(fn () => $webhook(1000.5, 1000), 409);
+            $this->failure(fn () => $webhook(1000, 1000.5), 409);
+            if ($sample === 'Orphan') {
+                $this->failure(fn () => $webhook(1000, 1000), 409);
+                DB::table('subscription_gateway_checkouts')->where('id', $checkout->id)->update(['status' => 'captured']);
+                $this->failure(fn () => $gateway->operate($owner, $checkout->id, 'capture', 'retry', null), 409);
+            } else {
+                $this->assertTrue($webhook(1000, 1000)['accepted']);
+                $this->assertTrue($webhook(1000, 1000)['duplicate']);
+            }
+            $this->assertDatabaseHas('payment_recovery_intents', [
+                'scope' => 'subscription', 'checkout_id' => $checkout->id,
+                'status' => $sample === 'Orphan' ? 'uncertain' : 'completed',
+            ]);
+        }
+        $this->assertDatabaseCount('subscription_gateway_webhooks', 1);
+        $this->assertDatabaseCount('commercial_subscription_receipts', 2);
+        $this->assertSame(2, DB::table('commercial_subscription_ledger')->where('kind', 'payment')->count());
+        Http::assertSentCount(2);
+    }
+
     public function test_bounded_scheduled_recovery_reaches_newer_intents_after_a_failed_provider_read(): void
     {
         [$first, , $firstCheckout] = $this->fixture();

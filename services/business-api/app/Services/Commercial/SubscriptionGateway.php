@@ -109,6 +109,9 @@ class SubscriptionGateway
             $fingerprint = $this->hash([$c->id, $kind, $token]);
             if ($old = DB::table('subscription_gateway_operations')->where('request_key', $requestKey)->first()) {
                 abort_unless(hash_equals($old->fingerprint, $fingerprint), 409, 'Subscription operation key payload mismatch.');
+                if ($kind === 'capture' && $c->provider === 'stripe_test') {
+                    $this->requireCapturePosting($c, $old->provider_operation_reference);
+                }
 
                 return $c;
             }
@@ -130,6 +133,10 @@ class SubscriptionGateway
                 $values += $result + ['authorization_expires_at' => now()->addMinutes((int) config('payments.authorization_minutes', 30))];
             } elseif ($kind === 'capture') {
                 if ($c->status === 'captured') {
+                    if ($c->provider === 'stripe_test') {
+                        $this->requireCapturePosting($c, $c->provider_reference.':capture');
+                    }
+
                     return $c;
                 }
                 $this->payable($s, $i);
@@ -153,10 +160,19 @@ class SubscriptionGateway
                 abort(422);
             }
             DB::table('subscription_gateway_operations')->insert(['checkout_id' => $c->id, 'kind' => $kind, 'request_key' => $requestKey, 'fingerprint' => $fingerprint, 'provider_operation_reference' => $operationRef, 'amount_minor' => $c->amount_minor, 'receipt_id' => $receipt?->id, 'created_at' => now()]);
+            if ($kind === 'capture' && $c->provider === 'stripe_test') {
+                $this->requireCapturePosting($c, $operationRef);
+            }
             DB::table('subscription_gateway_checkouts')->where('id', $c->id)->update($values);
 
             return DB::table('subscription_gateway_checkouts')->find($c->id);
         }, 3));
+    }
+
+    private function requireCapturePosting(object $checkout, string $reference): void
+    {
+        $operation = DB::table('subscription_gateway_operations')->where('provider_operation_reference', $reference)->first();
+        abort_unless(app(PaymentRecovery::class)->subscriptionCaptureMatches($checkout, $operation), 409, 'Subscription capture postings do not reconcile.');
     }
 
     public function authenticate(User $actor, int $id): array
@@ -279,13 +295,18 @@ class SubscriptionGateway
                 }
                 $i = $this->invoice($s->id, $c->invoice_id);
                 if ($type === 'payment_intent.succeeded') {
-                    abort_unless(($object['status'] ?? null) === 'succeeded' && (int) ($object['amount_received'] ?? -1) === (int) $c->amount_minor, 409, 'Subscription provider capture is not final.');
+                    abort_unless(($object['status'] ?? null) === 'succeeded'
+                        && ($object['amount'] ?? null) === (int) $c->amount_minor
+                        && ($object['amount_received'] ?? null) === (int) $c->amount_minor, 409, 'Subscription provider capture is not final.');
                     $operationRef = $reference.':capture';
                     $post = fn () => $this->subscriptions->recordProviderReceipt($s->id, $i->id, $operationRef, (int) $c->amount_minor, $c->currency, 'STRIPE_TEST_CONTRACT', null);
                     $receipt = $hosted ? HostedCheckout::within($hosted, $post) : $post();
-                    if (! DB::table('subscription_gateway_operations')->where('provider_operation_reference', $operationRef)->exists()) {
+                    $operation = DB::table('subscription_gateway_operations')->where('provider_operation_reference', $operationRef);
+                    if (! $operation->exists()) {
                         DB::table('subscription_gateway_operations')->insert(['checkout_id' => $c->id, 'kind' => 'capture', 'request_key' => hash('sha256', 'subscription-stripe-capture:'.$operationRef), 'fingerprint' => hash('sha256', $operationRef), 'provider_operation_reference' => $operationRef, 'amount_minor' => $c->amount_minor, 'receipt_id' => $receipt->id, 'created_at' => now()]);
                     }
+                    $c->provider_reference = $reference;
+                    $this->requireCapturePosting($c, $operationRef);
                     DB::table('subscription_gateway_checkouts')->where('id', $c->id)->update(['provider_reference' => $reference, 'status' => 'captured', 'updated_at' => now()]);
                 } elseif ($type === 'payment_intent.amount_capturable_updated') {
                     abort_unless(($object['status'] ?? null) === 'requires_capture' && (int) ($object['amount_capturable'] ?? -1) === (int) $c->amount_minor, 409);
