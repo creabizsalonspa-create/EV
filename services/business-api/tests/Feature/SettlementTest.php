@@ -223,6 +223,70 @@ class SettlementTest extends TestCase
         $this->assertSame($before, DB::table('finance_journals')->count());
     }
 
+    public function test_foreign_invoice_reservation_cannot_disclose_or_authorize_a_settlement(): void
+    {
+        $invoice = $this->invoice();
+        $originalVendor = $this->vendor;
+        $foreignVendor = User::factory()->create(['role' => 'vendor']);
+        $this->vendor = $foreignVendor;
+        $this->configure();
+        $id = DB::table('commercial_settlements')->insertGetId([
+            'number' => 'SIM-SET-FOREIGN-SOURCE', 'vendor_id' => $foreignVendor->id,
+            'currency' => 'AED', 'minor_units' => 2, 'amount_minor' => 900,
+            'state' => 'pending', 'request_key' => hash('sha256', 'foreign-source-test'),
+            'created_by' => $foreignVendor->id, 'evidence' => 'SIMULATED',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('commercial_settlement_lines')->insert([
+            'settlement_id' => $id, 'invoice_id' => $invoice->id, 'adjustment_id' => null,
+            'amount_minor' => 900, 'created_at' => now(),
+        ]);
+        $path = '/settlement-test/commercial/settlements/'.$id;
+        $before = DB::table('finance_journals')->count();
+        $this->actingAs($foreignVendor)->getJson($path)->assertConflict()->assertJsonMissingPath('lines');
+        $this->getJson('/settlement-test/commercial/vendors/'.$foreignVendor->id.'/statement?currency=AED')
+            ->assertConflict()->assertJsonMissingPath('lines');
+        $this->actingAs($originalVendor)->getJson('/settlement-test/commercial/vendors/'.$originalVendor->id.'/statement?currency=AED')->assertConflict();
+        $this->actingAs($this->admin)->postJson($path.'/approve')->assertConflict();
+        $this->assertDatabaseHas('commercial_settlements', ['id' => $id, 'state' => 'pending']);
+        $this->assertDatabaseCount('commercial_settlement_events', 0);
+        $this->postJson($path.'/reject')->assertOk()->assertJsonPath('state', 'rejected');
+        $this->actingAs($originalVendor)->getJson('/settlement-test/commercial/vendors/'.$originalVendor->id.'/statement?currency=AED')
+            ->assertOk()->assertJsonPath('available_minor', 900);
+        $this->actingAs($foreignVendor)->getJson('/settlement-test/commercial/vendors/'.$foreignVendor->id.'/statement?currency=AED')
+            ->assertOk()->assertJsonPath('available_minor', 0);
+        $this->assertSame($before, DB::table('finance_journals')->count());
+    }
+
+    public function test_overreserved_invoice_cannot_borrow_unrelated_payable_earnings(): void
+    {
+        $first = $this->invoice();
+        $this->invoice();
+        $this->configure();
+        // Gross vendor balance is 1800; an imported line for 1000 against
+        // the first invoice's 900 must not pass an aggregate-only check.
+        $id = DB::table('commercial_settlements')->insertGetId([
+            'number' => 'SIM-SET-OVERRESERVED', 'vendor_id' => $this->vendor->id,
+            'currency' => 'AED', 'minor_units' => 2, 'amount_minor' => 1000,
+            'state' => 'pending', 'request_key' => hash('sha256', 'overreserved-source'),
+            'created_by' => $this->vendor->id, 'evidence' => 'SIMULATED',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('commercial_settlement_lines')->insert([
+            'settlement_id' => $id, 'invoice_id' => $first->id, 'adjustment_id' => null,
+            'amount_minor' => 1000, 'created_at' => now(),
+        ]);
+        $base = '/settlement-test/commercial';
+        $before = DB::table('finance_journals')->count();
+        $this->actingAs($this->vendor)->getJson($base.'/vendors/'.$this->vendor->id.'/statement?currency=AED')->assertConflict();
+        $this->actingAs($this->admin)->postJson($base.'/settlements/'.$id.'/approve')->assertConflict();
+        $this->assertDatabaseCount('commercial_settlement_events', 0);
+        $this->postJson($base.'/settlements/'.$id.'/reject')->assertOk();
+        $this->actingAs($this->vendor)->getJson($base.'/vendors/'.$this->vendor->id.'/statement?currency=AED')
+            ->assertOk()->assertJsonPath('available_minor', 1800);
+        $this->assertSame($before, DB::table('finance_journals')->count());
+    }
+
     public function test_settlement_detail_reconciliation_refuses_lossy_sums(): void
     {
         $service = app(SettlementService::class);
@@ -324,6 +388,56 @@ class SettlementTest extends TestCase
         $this->postJson($base.'/reject')->assertOk()->assertJsonPath('state', 'rejected');
         $next = $this->draft('revised');
         $this->assertSame(450, $next['amount_minor']);
+    }
+
+    public function test_unrelated_earnings_cannot_cover_a_refunded_pending_or_approved_invoice_reservation(): void
+    {
+        foreach (['pending', 'approved'] as $state) {
+            $invoice = $this->invoice();
+            $this->configure();
+            $s = $this->draft('source-coverage-'.$state);
+            $base = '/settlement-test/commercial/settlements/'.$s['id'];
+            $this->actingAs($this->admin);
+            if ($state === 'approved') {
+                $this->postJson($base.'/approve')->assertOk();
+            }
+            app(FinanceService::class)->refund($invoice, $this->admin->id, 525, 'source-refund-'.$state, 'Half refund');
+            $this->invoice();
+            $before = DB::table('finance_journals')->count();
+            $this->actingAs($this->vendor)->getJson('/settlement-test/commercial/vendors/'.$this->vendor->id.'/statement?currency=AED')
+                ->assertOk()->assertJsonPath('available_minor', 450);
+            $this->actingAs($this->admin)->postJson($base.($state === 'pending' ? '/approve' : '/simulate-payout'))->assertConflict();
+            $this->assertDatabaseHas('commercial_settlements', ['id' => $s['id'], 'state' => $state]);
+            $this->postJson($base.'/reject')->assertOk();
+            $revised = $this->draft('source-rebuilt-'.$state);
+            $this->assertSame(1350, $revised['amount_minor']);
+            $replacement = '/settlement-test/commercial/settlements/'.$revised['id'];
+            $this->actingAs($this->admin)->postJson($replacement.'/approve')->assertOk();
+            $this->postJson($replacement.'/simulate-payout')->assertOk();
+            $this->assertSame($before, DB::table('finance_journals')->count());
+        }
+    }
+
+    public function test_unexecuted_negative_offset_cannot_make_a_deficient_positive_reservation_payable(): void
+    {
+        $invoice = $this->invoice();
+        $this->configure();
+        $first = $this->draft('first-unexecuted');
+        app(FinanceService::class)->refund($invoice, $this->admin->id, 525, 'unexecuted-debt', 'Half refund');
+        $this->invoice();
+        $second = $this->draft('unexecuted-offset');
+        $this->assertSame(450, $second['amount_minor']);
+        $base = '/settlement-test/commercial/settlements/';
+        $before = DB::table('finance_journals')->count();
+        $this->actingAs($this->admin)->postJson($base.$first['id'].'/approve')->assertConflict();
+        $this->postJson($base.$second['id'].'/approve')->assertConflict();
+        $this->postJson($base.$second['id'].'/reject')->assertOk();
+        $this->postJson($base.$first['id'].'/reject')->assertOk();
+        $replacement = $this->draft('replacement-after-offset');
+        $this->assertSame(1350, $replacement['amount_minor']);
+        $this->actingAs($this->admin)->postJson($base.$replacement['id'].'/approve')->assertOk();
+        $this->postJson($base.$replacement['id'].'/simulate-payout')->assertOk();
+        $this->assertSame($before, DB::table('finance_journals')->count());
     }
 
     public function test_post_settlement_refund_debt_is_carried_forward_and_offset_against_next_earnings(): void
