@@ -9,10 +9,12 @@ use App\Models\Station;
 use App\Models\User;
 use App\Security\AdminTotp;
 use App\Services\Finance\FinanceService;
+use App\Services\Finance\PrechargePricing;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\Support\AcceptsPrechargePricing;
 use Tests\TestCase;
 
@@ -203,12 +205,12 @@ class ScheduledTariffTest extends TestCase
         $this->postJson($f['path'], $f['body'])->assertCreated()->assertJsonPath('id', $id)
             ->assertJsonPath('minor_units', 2);
         $this->travelTo(CarbonImmutable::parse('2026-11-25T10:32:00Z'));
-        $pricing = app(\App\Services\Finance\PrechargePricing::class);
+        $pricing = app(PrechargePricing::class);
         $active = app(FinanceService::class)->activeTariff($f['station']);
         try {
             $pricing->canonical($f['station'], $active);
             $this->fail('Incompatible effective tariff was accepted for a new quote.');
-        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $error) {
+        } catch (HttpException $error) {
             $this->assertSame(409, $error->getStatusCode());
         }
 
