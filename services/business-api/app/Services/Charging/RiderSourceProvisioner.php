@@ -179,6 +179,44 @@ class RiderSourceProvisioner
         return $token;
     }
 
+    /**
+     * Recover abandoned local claims without contacting the source.
+     * A late response must never finalize an expired or cleared lease.
+     */
+    public function recoverInterruptedInspections(): int
+    {
+        $cutoff = now();
+        $pending = RiderAccessToken::query()
+            ->whereIn('provisioning_state', ['inspecting', 'retiring', 'requires_inspection'])
+            ->whereNotNull('provision_lease')
+            ->whereNotNull('provision_lease_until')
+            ->where('provision_lease_until', '<=', $cutoff);
+        $claims = (clone $pending)->orderBy('provision_lease_until')->orderBy('id')
+            ->limit(100)->get(['id', 'provision_lease']);
+        $count = 0;
+        foreach ($claims as $claim) {
+            $count += DB::transaction(function () use ($claim, $cutoff) {
+                $current = RiderAccessToken::whereKey($claim->id)->lockForUpdate()->first();
+                if (! $current || $current->provision_lease !== $claim->provision_lease
+                    || $current->provision_lease_until === null || $current->provision_lease_until->gt($cutoff)
+                    || ! in_array($current->provisioning_state, ['inspecting', 'retiring', 'requires_inspection'], true)) {
+                    return 0;
+                }
+                $previous = $current->provisioning_state;
+                $current->update(['provisioning_state' => 'requires_inspection',
+                    'provisioned_at' => null, 'provision_lease' => null, 'provision_lease_until' => null]);
+                if ($previous !== 'requires_inspection') {
+                    app(RiderTokenRegistry::class)->event($current->id, null, null,
+                        $previous === 'retiring' ? 'source.retirement_interrupted' : 'source.publication_interrupted');
+                }
+
+                return 1;
+            }, 3);
+        }
+
+        return $count;
+    }
+
     public function retire(User $actor, VendorCompany $company, int $tokenId): array
     {
         abort_unless(config('csms.rider_enabled') && config('csms.session_bridge_enabled') && ! app()->environment('production'), 503, 'Local rider source adapter is not configured.');

@@ -175,6 +175,50 @@ class RiderAccessTest extends TestCase
         return [$owner, $customer, $company, $id];
     }
 
+    public function test_interrupted_source_inspections_are_quarantined_without_retry_or_erasing_identity(): void
+    {
+        [$owner, $customer, $company, $id] = $this->approvedSourceFixture();
+        $this->actingAs($customer);
+        $tokens = [$id];
+        foreach (['ABCDEF123457', 'ABCDEF123458', 'ABCDEF123459', 'ABCDEF123460'] as $i => $value) {
+            $tokens[] = $this->postJson('/api/rider-access/tokens', array_replace($this->payload(),
+                ['value' => $value, 'idempotency_key' => 'interrupted-source-'.$i]))->assertCreated()->json('token.id');
+        }
+        $states = ['inspecting', 'retiring', 'requires_inspection', 'inspecting', 'active'];
+        $leases = [];
+        foreach ($tokens as $i => $tokenId) {
+            $lease = (string) \Illuminate\Support\Str::uuid();
+            $leases[] = $lease;
+            RiderAccessToken::findOrFail($tokenId)->update([
+                'provisioning_state' => $states[$i], 'provision_lease' => $lease,
+                'provision_lease_until' => $i === 3 ? now()->addMinute() : now()->subSecond(),
+                'source_authorization_id' => 100 + $i,
+                'provisioned_at' => $i === 4 ? now()->subMinute() : null,
+            ]);
+        }
+        Http::fake();
+        $source = app(RiderSourceProvisioner::class);
+        $this->assertSame(3, $source->recoverInterruptedInspections());
+        $this->assertSame(0, $source->recoverInterruptedInspections());
+        foreach (array_slice($tokens, 0, 3) as $i => $tokenId) {
+            $this->assertDatabaseHas('rider_access_tokens', ['id' => $tokenId,
+                'provisioning_state' => 'requires_inspection', 'provision_lease' => null,
+                'provision_lease_until' => null, 'provisioned_at' => null,
+                'source_authorization_id' => 100 + $i]);
+        }
+        $this->assertDatabaseHas('rider_access_tokens', ['id' => $tokens[3],
+            'provisioning_state' => 'inspecting', 'provision_lease' => $leases[3]]);
+        $this->assertDatabaseHas('rider_access_tokens', ['id' => $tokens[4],
+            'provisioning_state' => 'active', 'provision_lease' => $leases[4]]);
+        $this->assertSame(1, DB::table('rider_authorization_events')->where('action', 'source.publication_interrupted')->count());
+        $this->assertSame(1, DB::table('rider_authorization_events')->where('action', 'source.retirement_interrupted')->count());
+        $this->assertSame(0, DB::table('rider_authorization_events')->where('token_id', $tokens[2])
+            ->whereIn('action', ['source.publication_interrupted', 'source.retirement_interrupted'])->count());
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
     public function test_operator_source_action_hints_follow_server_expiry_lease_and_retired_credentials(): void
     {
         [$owner, $customer, $company, $id] = $this->approvedSourceFixture();

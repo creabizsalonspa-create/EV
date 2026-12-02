@@ -14,6 +14,7 @@ use App\Services\Charging\DirectSourceRegistrationEpoch;
 use App\Services\Charging\FaultMonitor;
 use App\Services\Charging\FaultReminderEscalator;
 use App\Services\Charging\RiderServiceCredential;
+use App\Services\Charging\RiderSourceProvisioner;
 use App\Services\Charging\SessionBridge;
 use App\Services\Charging\SourceConsumer;
 use App\Services\CsmsDispatcher;
@@ -318,6 +319,8 @@ Artisan::command('notifications:remind-faults {--limit=50} {--after=} {--older-t
 
 Schedule::call(fn () => app(ChargerSourceRegistration::class)->recoverInterruptedAttempts())
     ->name('charger-source-registration-inspection')->everyFiveMinutes()->withoutOverlapping();
+Schedule::call(fn () => app(RiderSourceProvisioner::class)->recoverInterruptedInspections())
+    ->name('rider-source-interrupted-inspections')->everyMinute()->withoutOverlapping();
 Schedule::command('csms:expire-diagnostic-files --limit=100')->everyTenMinutes()->withoutOverlapping();
 if (app()->environment(['local', 'testing'])) {
     Schedule::command('notifications:remind-faults --limit=50 --older-than=15')
