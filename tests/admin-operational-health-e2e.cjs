@@ -23,8 +23,37 @@ const{BusinessClient}=require('./helpers/business-client.cjs');let stage='fixtur
   const current=await c.request('admin/operational-health');
   assert.equal(current.alert_preferences.enabled,false);
   assert.equal(current.alert_preferences.revision,disabled.revision);
+  stage='historical-rollout-review';
+  const regions=await c.request('regions');
+  const country=['QO','QP','QQ','QR','QS','QT','QU','QV','QW','QX','QY','QZ']
+    .find(code=>!regions.some(region=>region.country===code));
+  assert(country,'A synthetic country code is required');
+  const settings={currency:'AED',minor_units:2,timezone:'Asia/Dubai',tax_bps:0};
+  const created=await c.request('regions/'+country,'PUT',{...settings,expected_revision:0});
+  const reference='ROLLOUT-'+run;
+  const review=await c.request('admin/regions/'+country+'/rollout','POST',{
+    configuration_revision:created.configuration_revision,domain:'legal',decision:'reviewed',
+    evidence_reference:reference,expected_review_id:null,
+  });
+  assert.equal(review.rollout_authorized,false);
+  const revised=await c.request('regions/'+country,'PUT',{
+    ...settings,tax_bps:1,expected_revision:created.configuration_revision,
+  });
+  assert.equal(revised.configuration_revision,created.configuration_revision+1);
+  assert.equal(Number(revised.commerce_enabled),0);
+  await page.reload();
+  const reviewButton=page.getByRole('button',{name:'Review country rollout · '+country,exact:true});
+  await reviewButton.click();
+  const reviewPanel=reviewButton.locator('..');
+  const legalHistory=reviewPanel.getByRole('button',{name:'Review history',exact:true}).first();
+  await legalHistory.click();
+  await reviewPanel.getByText('No review history',{exact:true}).waitFor();
+  await reviewPanel.getByLabel('Configuration revision',{exact:true}).first().fill(String(created.configuration_revision));
+  await legalHistory.click();
+  await reviewPanel.getByRole('listitem').filter({hasText:reference}).waitFor();
   stage='arabic-web';await page.locator('#language').click();await root.getByRole('button',{name:'تحديث ملاحظات العمليات',exact:true}).click();await root.getByRole('heading',{name:'عملية الجدولة',exact:true}).waitFor();assert.equal(await root.locator('article').count(),2);assert.equal(await page.locator('html').getAttribute('dir'),'rtl');assert.deepEqual(errors,[]);
   stage='customer-isolation';const customer=await login(f.customer_email);await assert.rejects(customer.request('admin/operational-health'),/403/);
-  console.log('Actual Laravel/Admin EN/AR process snapshots, stale preference rejection and customer denial passed.');
+  await assert.rejects(customer.request('admin/regions/'+country+'/rollout/history?configuration_revision=1&domain=legal'),/403/);
+  console.log('Actual Laravel/Admin EN/AR snapshots, stale preference rejection, historical regional review and customer denial passed.');
  }finally{await browser.close();}
 })().catch(error=>{console.error(JSON.stringify({suite:'admin_operational_health',stage,error:error?.name==='TimeoutError'?'TimeoutError':'Error'}));process.exitCode=1;});
