@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'package:crypto/crypto.dart';
 import 'package:creabiz_ev/api.dart';
 import 'package:creabiz_ev/financial_operation_store.dart';
 import 'package:creabiz_ev/partner_rewards.dart';
@@ -31,6 +33,12 @@ class PartnerRewardApi extends FixtureApi {
   bool verified = true;
   bool loseReply = false;
   bool malformed = false;
+  bool rejectClaim = false;
+  bool malformedCancellation = false;
+  void Function(Map<String, dynamic>)? alterOffers;
+  void Function(Map<String, dynamic>)? alterClaims;
+  final cancelled = <String>{};
+  final cancellationKeys = <String>[];
   String status = 'pending';
   final claimKeys = <String>[];
   final receiptKeys = <String>[];
@@ -49,6 +57,7 @@ class PartnerRewardApi extends FixtureApi {
     'total': data.length,
     'current_page': 1,
     'last_page': 1,
+    'per_page': 25,
   };
 
   @override
@@ -69,7 +78,7 @@ class PartnerRewardApi extends FixtureApi {
       expect(method, 'GET');
       expect(query['page'], '1');
       if (!enabled) throw const ApiException(503, 'Disabled');
-      return page([
+      final response = page([
         {
           ...evidence,
           'review_id': 9,
@@ -82,13 +91,17 @@ class PartnerRewardApi extends FixtureApi {
           'ends_at': '2026-12-23 00:00:00',
         },
       ]);
+      alterOffers?.call(response);
+      return response;
     }
     if (path == '$prefix/claims') {
       expect(method, 'GET');
-      return page([
+      final response = page([
         for (final row in claims.values)
           {...row, 'status': status, ...evidence},
       ]);
+      alterClaims?.call(response);
+      return response;
     }
     expect(method, 'POST');
     final key = body!['idempotency_key'] as String;
@@ -96,9 +109,20 @@ class PartnerRewardApi extends FixtureApi {
       receiptKeys.add(key);
       return {'claim': claims[key]};
     }
+    if (path == '$prefix/claim-intents/cancel') {
+      expect(body['review_id'], 9);
+      cancellationKeys.add(key);
+      final request = sha256.convert(utf8.encode('partner-reward-claim:$owner:$key')).toString();
+      final binding = sha256.convert(utf8.encode('partner-reward-cancel-v1:9:$request')).toString();
+      if (!claims.containsKey(key)) cancelled.add(key);
+      return {'state': claims.containsKey(key) ? 'accepted' : 'cancelled',
+        'review_id': 9, 'request_binding': malformedCancellation ? 'wrong-binding' : binding,
+        'claim': claims[key]};
+    }
     expect(path, '$prefix/offers/9/claim');
     expect(enabled, true);
     claimKeys.add(key);
+    if (rejectClaim || cancelled.contains(key)) throw const ApiException(409, 'Claim blocked');
     final row = claims.putIfAbsent(
       key,
       () => {
@@ -136,6 +160,90 @@ Future<void> tap(WidgetTester tester, String label) async {
 }
 
 void main() {
+  testWidgets('malformed offer page cannot expose actionable rows', (tester) async {
+    final api = PartnerRewardApi(1);
+    addTearDown(api.close);
+    await tester.pumpWidget(app(api, PartnerRewardStore(), 1));
+    await tester.pumpAndSettle();
+    expect(find.text('Claim reward'), findsOneWidget);
+    for (final change in <void Function(Map<String, dynamic>)>[
+      (r) => r['current_page'] = 2,
+      (r) => r['per_page'] = 26,
+      (r) => r['total'] = 2,
+      (r) => r['last_page'] = 99,
+      (r) { r['data'].add(r['data'][0]); r['total'] = 2; },
+    ]) {
+      api.alterOffers = change;
+      await tap(tester, 'Refresh offers');
+      expect(find.text('Claim reward'), findsNothing);
+      expect(find.textContaining('Partner reward offers are unavailable'), findsOneWidget);
+    }
+    expect(api.claimKeys, isEmpty);
+  });
+
+  testWidgets('malformed claim history cannot display duplicate receipts', (tester) async {
+    final api = PartnerRewardApi(1);
+    addTearDown(api.close);
+    await tester.pumpWidget(app(api, PartnerRewardStore(), 1));
+    await tester.pumpAndSettle();
+    await tap(tester, 'Claim reward');
+    await tap(tester, 'Claim');
+    api.alterClaims = (r) {
+      r['data'].insert(0, {...Map<String, dynamic>.from(r['data'][0]), 'id': 15});
+      r['total'] = 2;
+    };
+    await tap(tester, 'My claim history');
+    expect(find.text('Could not load partner reward history.'), findsOneWidget);
+    expect(find.text('Claim #14'), findsNothing);
+    expect(find.text('Claim #15'), findsNothing);
+    expect(api.claimKeys, hasLength(1));
+  });
+
+  testWidgets('cancelled intent retains its exact key until verified server acknowledgement', (tester) async {
+    final api = PartnerRewardApi(1)..rejectClaim = true;
+    final store = PartnerRewardStore();
+    addTearDown(api.close);
+    await tester.pumpWidget(app(api, store, 1));
+    await tester.pumpAndSettle();
+    await tap(tester, 'Claim reward');
+    await tap(tester, 'Claim');
+    final key = api.claimKeys.single;
+    expect(store.values.values.single['key'], key);
+    api.malformedCancellation = true;
+    await tap(tester, 'Cancel saved claim');
+    await tap(tester, 'Confirm cancellation');
+    expect(store.values.values.single['key'], key);
+    expect(find.textContaining('Cancellation not confirmed'), findsOneWidget);
+    api.malformedCancellation = false;
+    await tap(tester, 'Cancel saved claim');
+    await tap(tester, 'Confirm cancellation');
+    expect(api.cancellationKeys, [key, key]);
+    expect(api.cancelled, contains(key));
+    expect(store.values, isEmpty);
+    expect(api.claims, isEmpty);
+    expect(find.text('Saved request cancelled by the server.'), findsOneWidget);
+  });
+
+  testWidgets('cancelling a lost accepted claim recovers its receipt without replacement', (tester) async {
+    final api = PartnerRewardApi(1)..loseReply = true;
+    final store = PartnerRewardStore();
+    addTearDown(api.close);
+    await tester.pumpWidget(app(api, store, 1));
+    await tester.pumpAndSettle();
+    await tap(tester, 'Claim reward');
+    await tap(tester, 'Claim');
+    final key = api.claimKeys.single;
+    api.enabled = false;
+    await tap(tester, 'Cancel saved claim');
+    await tap(tester, 'Confirm cancellation');
+    expect(api.cancellationKeys, [key]);
+    expect(api.claimKeys, [key]);
+    expect(api.claims, hasLength(1));
+    expect(api.cancelled, isEmpty);
+    expect(store.values, isEmpty);
+    expect(find.text('Claim receipt'), findsOneWidget);
+  });
+
   testWidgets(
     'Arabic discovery, confirmed claim and current fulfillment history',
     (tester) async {

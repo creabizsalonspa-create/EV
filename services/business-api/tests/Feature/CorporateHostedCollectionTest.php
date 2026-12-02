@@ -49,7 +49,9 @@ class CorporateHostedCollectionTest extends TestCase
         $this->getJson($url)->assertOk()
             ->assertHeader('Cache-Control', 'no-store, private')
             ->assertJsonPath('data.0.checkout_id', $id)
-            ->assertJsonPath('data.0.kind', 'mock_opened');
+            ->assertJsonPath('data.0.kind', 'mock_opened')
+            ->assertJsonMissingPath('data.0.provider_event_id')
+            ->assertJsonMissingPath('data.0.fingerprint');
         $this->actingAs($f['driver'])->getJson($url)->assertNotFound();
         $this->actingAs(User::factory()->create())->getJson($url)->assertNotFound();
         $this->assertDatabaseCount('finance_payments', 0);
@@ -92,6 +94,28 @@ class CorporateHostedCollectionTest extends TestCase
         $signature = 't='.$time.',v1='.hash_hmac('sha256', $time.'.'.$raw, config('payments.stripe_test_webhook_secret'));
 
         return $this->call('POST', '/api/corporate-payments/stripe-test/webhook', [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json', 'HTTP_STRIPE_SIGNATURE' => $signature], $raw);
+    }
+
+    public function test_captured_checkout_without_allocated_receipt_cannot_report_success(): void
+    {
+        $f = $this->f();
+        $h = $this->create($f);
+        // Synthetic inconsistent imported outcome. Do not change immutable
+        // checkout terms or financial postings to construct the fixture.
+        DB::table('corporate_hosted_checkouts')->where('id', $h['id'])->update(['status' => 'captured']);
+        DB::table('corporate_receipts')->insert([
+            'statement_id' => $f['statement']->id, 'actor_id' => $f['owner']->id,
+            'number' => 'SIM-HOSTED-UNALLOCATED', 'amount_minor' => $h['amount_minor'],
+            'request_key' => hash('sha256', 'corporate-hosted:'.$h['reference']),
+            'fingerprint' => $h['line_fingerprint'], 'evidence' => 'SIMULATED', 'created_at' => now(),
+        ]);
+        $before = DB::table('finance_journals')->count();
+        $this->getJson(self::URL.'/'.$h['id'])->assertConflict();
+        $this->postJson(self::URL.'/'.$h['id'].'/capture')->assertConflict();
+        $this->assertDatabaseCount('finance_payments', 0);
+        $this->assertDatabaseCount('corporate_receipt_payments', 0);
+        $this->assertDatabaseCount('finance_journals', $before);
+        Http::assertNothingSent();
     }
 
     public function test_mock_collects_all_source_invoices_atomically_without_changing_owners_or_creating_gateway_checkouts(): void
@@ -278,6 +302,43 @@ class CorporateHostedCollectionTest extends TestCase
         $this->postJson(self::URL.'/'.$row->id.'/retry-preparation')->assertOk()->assertJsonPath('checkout.status', 'open');
         $this->assertSame($sent[0], $sent[1]);
         $this->assertDatabaseCount('corporate_hosted_checkouts', 1);
+    }
+
+    public function test_capture_rechecks_original_statement_and_checkout_amount_before_provider_io(): void
+    {
+        $f = $this->f();
+        $this->stripe();
+        $statement = $f['statement'];
+        $lines = DB::table('corporate_statement_lines')
+            ->where('statement_id', $statement->id)->orderBy('invoice_id')->get();
+        $source = app(CorporateBilling::class)->statement($statement->id, $f['owner']->id);
+
+        // Exercise a malformed in-memory source without rewriting
+        // the immutable checkout record or disabling database triggers.
+        $valid = $this->stripeCreate($f);
+        $original = DB::table('corporate_hosted_checkouts')->find($valid['id']);
+        $service = app(CorporateHostedCollection::class);
+        $invoiceMap = collect($f['invoices'])->keyBy('id')->all();
+        $preflight = new \ReflectionMethod($service, 'validateCollectionSource');
+        $preflight->invoke($service, $statement, $lines, $invoiceMap, $original);
+        $bad = clone $original;
+        $bad->amount_minor = 2101;
+
+        $before = DB::table('finance_journals')->count();
+        $this->fake(fn () => Http::response($this->pi($valid, 'succeeded')));
+        try {
+            $preflight->invoke($service, $statement, $lines, $invoiceMap, $bad);
+            $this->fail('Inconsistent checkout source was accepted.');
+        } catch (HttpException $error) {
+            $this->assertSame(409, $error->getStatusCode());
+        }
+
+        Http::assertNothingSent();
+        $this->assertSame($source['line_fingerprint'], $original->line_fingerprint);
+        $this->assertDatabaseCount('corporate_hosted_operations', 0);
+        $this->assertDatabaseCount('corporate_receipts', 0);
+        $this->assertDatabaseCount('finance_payments', 0);
+        $this->assertSame($before, DB::table('finance_journals')->count());
     }
 
     public function test_stripe_contract_authorizes_captures_and_allocates_one_original_statement(): void

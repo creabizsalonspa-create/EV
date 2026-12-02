@@ -25,6 +25,7 @@ final class ChargerSourceRegistration
     public function scope(Request $request, VendorCompany $company, VendorCharger $charger, bool $write = false): array
     {
         app(MaintenanceActor::class)->check($request->user());
+        app(MaintenanceActor::class)->checkBearer($request->user());
         if ($write) {
             $actor = AdminTransactionAuthority::requireCurrent($request->user());
             abort_unless(! AdminSecondFactorGate::required() || AdminSecondFactorGate::verified($request, $actor), 403, 'Current administrator verification is required.');
@@ -45,17 +46,27 @@ final class ChargerSourceRegistration
         return [$company, $charger, $station];
     }
 
-    private function source(bool $enabled = true): string
+    private function sourceUrl(bool $enabled = true): string
     {
         abort_unless(! $enabled || config('csms.upstream_registration_enabled'), 503, 'Upstream registration is disabled.');
-        $url = config('csms.graphql_url');
+        $url = app(CsmsGraphqlTransport::class)->requireApproved();
         $parts = is_string($url) ? parse_url($url) : false;
         abort_unless(is_array($parts) && isset($parts['host']) && ! isset($parts['user']) && ! isset($parts['pass']) && ! isset($parts['query']) && ! isset($parts['fragment']) && strlen($url) <= 2048 && ! preg_match('/[\x00-\x20\x7f\\\\]/', $url), 503, 'A fixed authenticated source URL is required.');
         $tls = ($parts['scheme'] ?? null) === 'https';
-        $local = app()->environment(['local', 'testing']) && config('csms.upstream_registration_allow_local_http') && ($parts['scheme'] ?? null) === 'http' && in_array(strtolower($parts['host']), ['127.0.0.1', 'localhost', '[::1]', 'hasura', 'citrine-hasura', 'ev-hasura', 'charging-graphql', 'source.test'], true);
+        $local = app()->environment(['local', 'testing']) && config('csms.upstream_registration_allow_local_http') && ($parts['scheme'] ?? null) === 'http' && in_array(strtolower($parts['host']), ['127.0.0.1', 'localhost', '[::1]', 'hasura', 'citrine-hasura', 'ev-hasura', 'charging-graphql'], true);
         abort_unless(($tls || $local) && strlen((string) config('csms.graphql_secret')) >= 32, 503, 'A TLS authenticated source is required.');
 
+        return $url;
+    }
+
+    private function generation(string $url): string
+    {
         return hash('sha256', 'citrineos-v2.1.0-tenant-1|'.$url);
+    }
+
+    private function source(bool $enabled = true): string
+    {
+        return $this->generation($this->sourceUrl($enabled));
     }
 
     private function event(int $actor, int $registration, string $action): void
@@ -99,11 +110,11 @@ final class ChargerSourceRegistration
         }
     }
 
-    private function lineage(object $row, VendorCharger $charger, Station $station): object
+    private function lineage(object $row, VendorCharger $charger, Station $station, bool $currentSource = true): object
     {
         $binding = DB::table('csms_bindings')->where('id', $row->binding_id)->lockForUpdate()->first();
         $profile = AdmissionProfile::whereKey($row->profile_id)->lockForUpdate()->first();
-        abort_unless($binding && $profile && $row->charger_id === $charger->id && $profile->charger_id === $charger->id && $binding->vendor_charger_id === $charger->id && $binding->station_id === $station->id && $binding->identifier === $profile->identity && $binding->protocol === $charger->ocpp_protocol && $profile->protocol === $charger->ocpp_protocol && hash_equals($row->source_generation, $this->source(false)), 409, 'Canonical registration mapping or authenticated source changed.');
+        abort_unless($binding && $profile && $row->charger_id === $charger->id && $profile->charger_id === $charger->id && $binding->vendor_charger_id === $charger->id && $binding->station_id === $station->id && $binding->identifier === $profile->identity && $binding->protocol === $charger->ocpp_protocol && $profile->protocol === $charger->ocpp_protocol && (! $currentSource || hash_equals($row->source_generation, $this->source(false))), 409, 'Canonical registration mapping or authenticated source changed.');
 
         $hash = hash('sha256', json_encode([$charger->company_id, $station->vendor_id, $charger->id, $station->id, $binding->identifier, $charger->ocpp_protocol, $charger->manufacturer, $charger->model, $row->source_generation], JSON_THROW_ON_ERROR));
         abort_unless(hash_equals($row->payload_hash, $hash), 409, 'Prepared registration inventory changed; retain the original request for review.');
@@ -111,17 +122,32 @@ final class ChargerSourceRegistration
         return $binding;
     }
 
-    private function graph(string $query, array $variables): array
+    private function attemptUrl(string $generation, #[\SensitiveParameter] string $secret): string
     {
-        $response = Http::connectTimeout(3)->timeout(8)->withoutRedirecting()->withHeaders(['x-hasura-admin-secret' => config('csms.graphql_secret')])->post(config('csms.graphql_url'), compact('query', 'variables'));
+        $url = $this->sourceUrl();
+        $current = config('csms.graphql_secret');
+        abort_unless(hash_equals($generation, $this->generation($url)) && is_string($current)
+            && hash_equals($secret, $current), 409, 'Authenticated registration source changed.');
+
+        return $url;
+    }
+
+    private function graph(string $query, array $variables, string $generation, #[\SensitiveParameter] string $secret): array
+    {
+        // Every lookup, mutation and read-back must use the exact prepared
+        // source generation, with the registration adapter still enabled.
+        // Even another approved HTTPS origin cannot supply its receipt.
+        $url = $this->attemptUrl($generation, $secret);
+        $response = Http::connectTimeout(3)->timeout(8)->withoutRedirecting()->withHeaders(['x-hasura-admin-secret' => $secret])->post($url, compact('query', 'variables'));
+        $this->attemptUrl($generation, $secret);
         abort_unless($response->successful() && strlen($response->body()) <= 32768 && ! $response->json('errors') && is_array($response->json('data')), 503, 'Authenticated source registration requires inspection.');
 
         return $response->json('data');
     }
 
-    private function lookup(string $identity): array
+    private function lookup(string $identity, string $generation, #[\SensitiveParameter] string $secret): array
     {
-        $rows = $this->graph('query($name:String!){ChargingStations(where:{tenantId:{_eq:1},ocppConnectionName:{_eq:$name}},limit:2){id tenantId ocppConnectionName protocol isOnline chargePointVendor chargePointModel}}', ['name' => $identity])['ChargingStations'] ?? null;
+        $rows = $this->graph('query($name:String!){ChargingStations(where:{tenantId:{_eq:1},ocppConnectionName:{_eq:$name}},limit:2){id tenantId ocppConnectionName protocol isOnline chargePointVendor chargePointModel}}', ['name' => $identity], $generation, $secret)['ChargingStations'] ?? null;
         abort_unless(is_array($rows) && array_is_list($rows) && count($rows) <= 1, 409, 'Ambiguous source identity requires inspection.');
 
         return $rows;
@@ -137,10 +163,10 @@ final class ChargerSourceRegistration
         return array_intersect_key($row, array_flip(['id', 'tenantId', 'ocppConnectionName', 'protocol', 'isOnline', 'chargePointVendor', 'chargePointModel']));
     }
 
-    public function verified(VendorCompany $company, VendorCharger $charger): bool
+    public function verified(VendorCompany $company, VendorCharger $charger, bool $currentSource = true): bool
     {
         try {
-            return DB::transaction(function () use ($company, $charger) {
+            return DB::transaction(function () use ($company, $charger, $currentSource) {
                 $company = VendorCompany::whereKey($company->id)->lockForUpdate()->firstOrFail();
                 $charger = VendorCharger::whereKey($charger->id)->lockForUpdate()->firstOrFail();
                 if ($charger->company_id !== $company->id) {
@@ -152,7 +178,7 @@ final class ChargerSourceRegistration
                 if (! $row || ! $station || $site->company_id !== $company->id || $station->vendor_id !== $company->owner_id) {
                     return false;
                 }
-                $this->lineage($row, $charger, $station);
+                $this->lineage($row, $charger, $station, $currentSource);
 
                 return true;
             });
@@ -164,6 +190,8 @@ final class ChargerSourceRegistration
     public function register(Request $request, VendorCompany $company, VendorCharger $charger, int $registration): array
     {
         $this->source();
+        $secret = config('csms.graphql_secret');
+        abort_unless(is_string($secret) && strlen($secret) >= 32, 503, 'A TLS authenticated source is required.');
         $claimed = DB::transaction(function () use ($request, $company, $charger, $registration) {
             [, $charger, $station] = $this->scope($request, $company, $charger, true);
             $row = DB::table('charger_source_registrations')->where('id', $registration)->where('charger_id', $charger->id)->lockForUpdate()->first();
@@ -180,23 +208,24 @@ final class ChargerSourceRegistration
         if ($claimed) {
             try {
                 // Never retry this transaction: it contains the one external write.
-                DB::transaction(function () use ($request, $company, $charger, $registration) {
+                DB::transaction(function () use ($request, $company, $charger, $registration, $secret) {
                     [, $charger, $station] = $this->scope($request, $company, $charger, true);
                     $row = DB::table('charger_source_registrations')->where('id', $registration)->where('charger_id', $charger->id)->lockForUpdate()->firstOrFail();
                     abort_unless($row->state === 'registering', 409);
                     $binding = $this->lineage($row, $charger, $station);
-                    abort_unless($this->lookup($binding->identifier) === [], 409, 'An existing upstream identity cannot be adopted or overwritten.');
+                    abort_unless($this->lookup($binding->identifier, $row->source_generation, $secret) === [], 409, 'An existing upstream identity cannot be adopted or overwritten.');
                     $object = ['tenantId' => 1, 'ocppConnectionName' => $binding->identifier, 'protocol' => 'ocpp'.$binding->protocol, 'isOnline' => false, 'chargePointVendor' => $charger->manufacturer, 'chargePointModel' => $charger->model, 'createdAt' => now()->utc()->toISOString(), 'updatedAt' => now()->utc()->toISOString()];
                     [, $charger, $station] = $this->scope($request, $company, $charger, true);
                     $this->lineage($row, $charger, $station);
-                    $data = $this->graph('mutation($object:ChargingStations_insert_input!){insert_ChargingStations_one(object:$object){id tenantId ocppConnectionName protocol isOnline chargePointVendor chargePointModel}}', compact('object'));
+                    $data = $this->graph('mutation($object:ChargingStations_insert_input!){insert_ChargingStations_one(object:$object){id tenantId ocppConnectionName protocol isOnline chargePointVendor chargePointModel}}', compact('object'), $row->source_generation, $secret);
                     $created = $this->verify($data['insert_ChargingStations_one'] ?? null, $object);
-                    $rows = $this->lookup($binding->identifier);
+                    $rows = $this->lookup($binding->identifier, $row->source_generation, $secret);
                     abort_unless(count($rows) === 1, 409, 'Created source registration is not yet observable.');
                     $observed = $this->verify($rows[0], $object);
                     abort_unless($observed['id'] === $created['id'], 409, 'Created source identity changed before read-back.');
                     [, $charger, $station] = $this->scope($request, $company, $charger, true);
                     $this->lineage($row, $charger, $station);
+                    $this->attemptUrl($row->source_generation, $secret);
                     DB::table('charger_source_registrations')->where('id', $row->id)->update(['state' => 'registered', 'source_station_id' => $created['id'], 'source_receipt_hash' => hash('sha256', json_encode($observed, JSON_THROW_ON_ERROR)), 'verified_at' => now()->format('Y-m-d H:i:s.u'), 'updated_at' => now()]);
                     $this->event($request->user()->id, $row->id, 'charger.source_registration_verified');
                 });

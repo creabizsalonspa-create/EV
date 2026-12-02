@@ -22,6 +22,8 @@ withCredentialsFixture(async (f) => {
   assert.equal(state.capability_matrix.partner_conformance_verified, false);
   assert.equal(state.capability_matrix.live_roaming_verified, false);
   assert.equal(state.capability_matrix.payment_authority, false);
+  assert.equal(state.capability_matrix.sandbox_command_policy_ready, false);
+  assert.equal(state.capability_matrix.sandbox_reservation_policy_ready, false);
   assert.deepEqual(state.capability_matrix.modules.map((m) => m.module), ["locations", "tariffs", "sessions", "cdrs"]);
   assert(state.capability_matrix.modules.every((m) => Object.values(m).every((v) => typeof v === "string" || typeof v === "boolean")));
   assert(!JSON.stringify(state).includes(f.local_token));
@@ -41,7 +43,7 @@ withCredentialsFixture(async (f) => {
     f.base + "/api/roaming-protocol/versions",
   );
   assert.equal(unauthenticated.status, 401);
-  const rotated = await protocol("PUT", f.local_token, {
+  const offered = {
     token: "SYNTHETIC-PEER-ROTATED",
     url: "https://partner.example/ocpi/versions",
     roles: [
@@ -52,7 +54,21 @@ withCredentialsFixture(async (f) => {
         business_details: { name: "Synthetic peer" },
       },
     ],
+  };
+  // Deterministic fixture transport rejects unknown token proof without DNS,
+  // without replacing the previous generation or logging the offered token.
+  const rejected = await protocol("PUT", f.local_token, {
+    ...offered,
+    token: "SYNTHETIC-UNPROVEN-PEER",
   });
+  assert.equal(rejected.status, 400);
+  assert.equal(rejected.body.status_code, 2000);
+  assert.equal(rejected.body.data, null);
+  assert.equal((await protocol("GET", f.local_token)).status, 200);
+  const unchanged = await client.request(path);
+  assert.equal(unchanged.generation, state.generation);
+  assert(!unchanged.operations.data.some(row => row.action === "peer_rotate"));
+  const rotated = await protocol("PUT", f.local_token, offered);
   assert.equal(rotated.status, 200);
   const newToken = rotated.body.data.token;
   assert.notEqual(newToken, f.local_token);
@@ -146,7 +162,7 @@ withCredentialsFixture(async (f) => {
   assert.equal(revoked.capability_matrix.credentials_current, false);
   assert(revoked.capability_matrix.modules.every((m) => m.local_sender_active === false));
   console.log(
-    "PASS: actual local protocol peer rotation/revocation and old-token denial; Admin EN/AR390px credential history, no tokens in UI, no external peer request or charging/billing action. Initial authority is explicitly synthetic.",
+    "PASS: actual local protocol peer rotation/revocation and old-token denial; Admin EN/AR390px credential history, no tokens in UI, refused proof preserves generation, valid proof uses isolated HTTP fake only; no external network or charging/billing action.",
   );
 }).catch(() => {
   console.error(

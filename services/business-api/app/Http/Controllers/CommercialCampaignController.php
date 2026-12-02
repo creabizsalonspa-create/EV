@@ -12,6 +12,16 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class CommercialCampaignController extends Controller
 {
+    private const REVIEW_STATES = ['draft', 'submitted', 'approved', 'paused', 'rejected', 'cancelled', 'suspended'];
+
+    private function pageRules(): array
+    {
+        return [
+            'page' => 'sometimes|integer|between:1,100000',
+            'per_page' => 'sometimes|integer|between:1,25',
+        ];
+    }
+
     /** Call only inside a transaction that holds the current account lock. */
     private function scope(Request $r, int $revokedStatus = 409)
     {
@@ -38,33 +48,75 @@ class CommercialCampaignController extends Controller
         $data = (array) $row;
         unset($data['request_key'], $data['fingerprint']);
 
-        return $data + ['control_revision' => (string) $service->controlRevision($row->id), 'delivered_units' => $service->delivered($row->id), 'verified_server_clicks' => DB::table('commercial_campaign_deliveries')->where('campaign_id', $row->id)->where('kind', 'click')->count(), 'unit' => 'PREPAID_PACKAGE_DELIVERY_UNIT', 'additional_cash_charge' => false, 'human_impressions_verified' => false, 'sponsored' => true];
+        // One statement obtains both counters; a click committed between two
+        // separate COUNTs must not manufacture a temporary impossible ratio.
+        $counts = DB::table('commercial_campaign_deliveries')->where('campaign_id', $row->id)
+            ->selectRaw('COUNT(CASE WHEN kind = ? THEN 1 END) AS delivered, COUNT(CASE WHEN kind = ? THEN 1 END) AS clicks', ['delivery', 'click'])
+            ->first();
+        $delivered = (int) $counts->delivered;
+        $clicks = (int) $counts->clicks;
+        $revision = $service->controlRevision($row->id);
+        abort_unless($revision > 0 && $delivered <= (int) $row->budget_units
+            && $clicks <= $delivered, 409, 'Campaign source counters cannot be reconciled.');
+
+        return $data + ['control_revision' => (string) $revision, 'delivered_units' => $delivered, 'verified_server_clicks' => $clicks, 'unit' => 'PREPAID_PACKAGE_DELIVERY_UNIT', 'additional_cash_charge' => false, 'human_impressions_verified' => false, 'sponsored' => true];
     }
 
     public function index(Request $r, CampaignService $s)
     {
-        return DB::transaction(fn () => response()->json(
-            $this->scope($r)->orderByDesc('id')->paginate(25)
-                ->through(fn ($row) => $this->safe($row, $s))->toArray()
-                    + ['adapter_enabled' => (bool) config('campaigns.enabled')]
-        )->header('Cache-Control', 'private, no-store'), 3);
+        $v = $r->validate($this->pageRules() + [
+            'status' => ['sometimes', Rule::in(self::REVIEW_STATES)],
+            'country' => ['sometimes', 'regex:/\A[A-Z]{2}\z/'],
+            'vendor_id' => ['sometimes', 'regex:/\A[1-9][0-9]{0,17}\z/'],
+            'station_id' => ['sometimes', 'regex:/\A[1-9][0-9]{0,17}\z/'],
+            'invoice_id' => ['sometimes', 'regex:/\A[1-9][0-9]{0,17}\z/'],
+        ]);
+
+        return DB::transaction(function () use ($r, $s, $v) {
+            // All filters narrow the already-authorized tenant query.
+            $query = $this->scope($r);
+            foreach (['status', 'country', 'vendor_id', 'station_id', 'invoice_id'] as $field) {
+                if (isset($v[$field])) {
+                    $query->where($field, $v[$field]);
+                }
+            }
+            $page = $query->orderByDesc('id')
+                ->paginate((int) ($v['per_page'] ?? 25), ['*'], 'page', (int) ($v['page'] ?? 1))
+                ->through(fn ($row) => $this->safe($row, $s));
+
+            return response()->json($page->toArray() + [
+                'adapter_enabled' => (bool) config('campaigns.enabled'),
+                'scope' => [
+                    'status' => $v['status'] ?? null,
+                    'country' => $v['country'] ?? null,
+                    'vendor_id' => isset($v['vendor_id']) ? (int) $v['vendor_id'] : null,
+                    'station_id' => isset($v['station_id']) ? (int) $v['station_id'] : null,
+                    'invoice_id' => isset($v['invoice_id']) ? (int) $v['invoice_id'] : null,
+                ],
+            ])->header('Cache-Control', 'private, no-store');
+        }, 3);
     }
 
     public function stations(Request $r)
     {
-        return DB::transaction(function () use ($r) {
+        $v = $r->validate($this->pageRules());
+
+        return DB::transaction(function () use ($r, $v) {
             $actor = app(CurrentFinanceReader::class)->requireCurrent($r);
             abort_unless($actor->role === 'vendor', 403);
 
             return response()->json(DB::table('stations')->where('vendor_id', $actor->id)
-                ->orderBy('id')->select('id', 'name', 'country')->paginate(25))
+                ->orderBy('id')->select('id', 'name', 'country')
+                ->paginate((int) ($v['per_page'] ?? 25), ['*'], 'page', (int) ($v['page'] ?? 1)))
                 ->header('Cache-Control', 'private, no-store');
         }, 3);
     }
 
     public function packages(Request $r, CampaignService $s)
     {
-        return DB::transaction(function () use ($r, $s) {
+        $v = $r->validate($this->pageRules());
+
+        return DB::transaction(function () use ($r, $s, $v) {
             $actor = app(CurrentFinanceReader::class)->requireCurrent($r);
             abort_unless(in_array($actor->role, ['vendor', 'admin'], true), 403);
             $q = DB::table('commercial_subscription_invoices as i')
@@ -74,7 +126,8 @@ class CommercialCampaignController extends Controller
                 ->when($actor->role !== 'admin', fn ($q) => $q->where('s.user_id', $actor->id))
                 ->select('i.*', 's.user_id');
 
-            return response()->json($q->orderByDesc('i.id')->paginate(25)
+            return response()->json($q->orderByDesc('i.id')
+                ->paginate((int) ($v['per_page'] ?? 25), ['*'], 'page', (int) ($v['page'] ?? 1))
                 ->through(function ($i) use ($s) {
                     $eligible = true;
                     try {
@@ -108,7 +161,8 @@ class CommercialCampaignController extends Controller
         }
         $v['region'] = $v['region'] ?? null;
 
-        return response()->json(['campaign' => $this->safe($s->create($r->user(), $v), $s)], 201);
+        return response()->json(['campaign' => $this->safe($s->create($r->user(), $v), $s)], 201)
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function cancelIntent(Request $r, CampaignService $s)
@@ -116,21 +170,33 @@ class CommercialCampaignController extends Controller
         $v = $r->validate(['idempotency_key' => 'required|string|max:100']);
         $receipt = $s->cancelIntent($r->user(), $v['idempotency_key']);
 
-        return response()->json(['cancelled' => $receipt['cancelled'], 'campaign' => $receipt['campaign'] ? $this->safe($receipt['campaign'], $s) : null]);
+        return response()->json(['cancelled' => $receipt['cancelled'], 'campaign' => $receipt['campaign'] ? $this->safe($receipt['campaign'], $s) : null])
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function show(Request $r, int $campaign, CampaignService $s)
     {
-        return DB::transaction(function () use ($r, $campaign, $s) {
-            $row = $this->scope($r)->where('id', $campaign)->first() ?? abort(404);
+        $v = $r->validate($this->pageRules());
+
+        return DB::transaction(function () use ($r, $campaign, $s, $v) {
+            // The canonical writer locks the campaign row before appending
+            // control or publisher events. Retain that lock until all detail
+            // evidence has been serialized; no provider calls occur here.
+            $row = $this->scope($r)->where('id', $campaign)->lockForUpdate()->first() ?? abort(404);
+            $events = DB::table('commercial_campaign_events')->where('campaign_id', $campaign)
+                ->orderBy('id')->limit(1001)->get();
+            abort_if($events->count() > 1000, 409, 'Campaign history requires assisted review.');
 
             return response()->json([
                 'campaign' => $this->safe($row, $s),
                 'currently_eligible' => $s->eligible($row),
-                'events' => DB::table('commercial_campaign_events')
-                    ->where('campaign_id', $campaign)->orderBy('id')->get(),
+                'events' => $events,
+                // A private review needs canonical receipt identity and time,
+                // not the publisher's raw idempotency keys or payload hashes.
                 'deliveries' => DB::table('commercial_campaign_deliveries')
-                    ->where('campaign_id', $campaign)->orderByDesc('id')->paginate(25),
+                    ->where('campaign_id', $campaign)->orderByDesc('id')
+                    ->select('id', 'campaign_id', 'parent_delivery_id', 'kind', 'occurred_at', 'created_at')
+                    ->paginate((int) ($v['per_page'] ?? 25), ['*'], 'page', (int) ($v['page'] ?? 1)),
             ])->header('Cache-Control', 'private, no-store');
         }, 3);
     }
@@ -150,6 +216,16 @@ class CommercialCampaignController extends Controller
         }, 3);
     }
 
+    /**
+     * A sponsored placement page must contain eligible placements, not a
+     * page of candidate campaigns with ineligible entries removed after
+     * pagination. The old projection silently returned empty pages even when
+     * valid sponsored stations existed on the next database page.
+     *
+     * Source eligibility is dynamic (credits, uncertain PSP status, paid
+     * package entitlements, suspended vendors, delivery budget), so never
+     * replace CampaignService::eligible with a stale approval-only SQL count.
+     */
     public function eligible(Request $r, CampaignService $s)
     {
         $v = $r->validate([
@@ -157,25 +233,90 @@ class CommercialCampaignController extends Controller
             'placement' => ['required', Rule::in(['discovery_banner', 'station_detail'])],
             'region' => 'nullable|string|max:100',
             'station_id' => 'sometimes|integer|min:1|prohibits:station_ids',
-            'station_ids' => ['sometimes', 'array', 'min:1', 'max:25', Rule::prohibitedIf($r->input('placement') !== 'discovery_banner')],
+            'station_ids' => ['sometimes', 'array', 'min:1', 'max:25',
+                Rule::prohibitedIf($r->input('placement') !== 'discovery_banner')],
             'station_ids.*' => 'required|integer|min:1|distinct',
             'page' => 'sometimes|integer|between:1,100000',
+            'per_page' => 'sometimes|integer|between:1,25',
         ]);
-        $rows = DB::table('commercial_campaigns')
-            ->when(isset($v['station_id']), fn ($q) => $q->where('station_id', $v['station_id']))
-            ->when(isset($v['station_ids']), fn ($q) => $q->whereIn('station_id', $v['station_ids']))
-            ->when(isset($v['country']), fn ($q) => $q->where('country', $v['country']))
-            ->where('status', 'approved')->where('placement', $v['placement'])->where('starts_at', '<=', now())->where('ends_at', '>', now())->where(fn ($q) => $q->whereNull('region')->orWhere('region', $v['region'] ?? ''))->orderBy('id')->paginate(25)->through(function ($row) use ($s) {
-                if (! $s->eligible($row)) {
-                    return null;
-                }
+        $page = (int) ($v['page'] ?? 1);
+        $size = (int) ($v['per_page'] ?? 25);
+        if (! config('campaigns.enabled')) {
+            // A disabled sponsorship adapter never publishes an ad, and
+            // does not perform per-invoice finance lookups just to return
+            // a false approved-candidate page.
+            return response()->json([
+                'placements' => [], 'current_page' => $page,
+                'last_page' => 1, 'per_page' => $size, 'total' => 0,
+                'ranking_basis' => 'SPONSORED_ID_ORDER_NOT_PERFORMANCE',
+                'client_telemetry_billable' => false,
+            ])->header('Cache-Control', 'private, no-store');
+        }
 
-                return ['campaign_id' => $row->id, 'station_id' => $row->station_id, 'title' => $row->title, 'title_ar' => $row->title_ar, 'description' => $row->description, 'description_ar' => $row->description_ar, 'sponsored' => true, 'compatibility_verified' => false, 'availability_verified' => false, 'capability_override' => false];
-            });
+        // Cheap relational exclusions first. Never turn a paid package
+        // entitlement into a claim of real audience impressions, or assume
+        // an APPROVED row is still entitled to a delivery after a refund.
+        $candidates = DB::table('commercial_campaigns as c')
+            ->when(isset($v['station_id']),
+                fn ($q) => $q->where('c.station_id', (int) $v['station_id']))
+            ->when(isset($v['station_ids']),
+                fn ($q) => $q->whereIn('c.station_id', $v['station_ids']))
+            ->when(isset($v['country']),
+                fn ($q) => $q->where('c.country', $v['country']))
+            ->where('c.status', 'approved')
+            ->where('c.placement', $v['placement'])
+            ->where('c.starts_at', '<=', now())
+            ->where('c.ends_at', '>', now())
+            ->where(fn ($q) => $q->whereNull('c.region')
+                ->orWhere('c.region', $v['region'] ?? ''))
+            ->whereExists(fn ($q) => $q->selectRaw('1')
+                ->from('stations as st')
+                ->whereColumn('st.id', 'c.station_id')
+                ->whereColumn('st.vendor_id', 'c.vendor_id')
+                ->whereColumn('st.country', 'c.country'))
+            ->whereRaw('(SELECT COUNT(*) FROM commercial_campaign_deliveries AS d
+                WHERE d.campaign_id = c.id AND d.kind = ?) < c.budget_units',
+                ['delivery'])
+            ->orderBy('c.id')
+            ->limit(1001)
+            ->get(['c.*']);
 
-        // Filtered nulls never become placements; clients must not treat sponsored
-        // selection as charger discovery, compatibility, live state or routing proof.
-        return response()->json(['placements' => array_values(array_filter($rows->items())), 'current_page' => $rows->currentPage(), 'last_page' => $rows->lastPage(), 'ranking_basis' => 'SPONSORED_ID_ORDER_NOT_PERFORMANCE', 'client_telemetry_billable' => false])->header('Cache-Control', 'private, no-store');
+        // The exact eligibility contract requires checking live package
+        // state for every candidate. A bounded failure is safer than lying
+        // about last_page or silently skipping eligible later campaigns.
+        abort_if($candidates->count() > 1000, 422,
+            'Narrow the station catalog page or country before listing sponsored placements.');
+
+        $valid = [];
+        foreach ($candidates as $row) {
+            if (! $s->eligible($row)) {
+                continue;
+            }
+            $valid[] = [
+                'campaign_id' => $row->id, 'station_id' => $row->station_id,
+                'title' => $row->title, 'title_ar' => $row->title_ar,
+                'description' => $row->description,
+                'description_ar' => $row->description_ar,
+                'sponsored' => true,
+                'compatibility_verified' => false,
+                'availability_verified' => false,
+                'capability_override' => false,
+            ];
+        }
+
+        $total = count($valid);
+        $last = max(1, (int) ceil($total / $size));
+        $placements = array_slice($valid, ($page - 1) * $size, $size);
+
+        return response()->json([
+            'placements' => $placements,
+            'current_page' => $page,
+            'last_page' => $last,
+            'per_page' => $size,
+            'total' => $total,
+            'ranking_basis' => 'SPONSORED_ID_ORDER_NOT_PERFORMANCE',
+            'client_telemetry_billable' => false,
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     public function delivery(Request $r, CampaignService $s)

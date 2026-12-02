@@ -81,6 +81,7 @@ class CsmsPilotProbeTest extends TestCase
                 'station_id' => $station->id, 'evse_id' => $evse->id,
                 'connector_id' => $connector->id,
                 'source_connector_number' => $number,
+                'source_target_key' => hash('sha256', $binding.':'.($protocol === '1.6' ? 0 : 1).':'.$number),
             ]);
         }
 
@@ -103,6 +104,12 @@ class CsmsPilotProbeTest extends TestCase
             }
             if (str_contains($request['query'], 'ChargingStations')) {
                 $stationReads++;
+                if ($stationReads === 1 && $state === 'origin_changed') {
+                    config(['csms.graphql_url' => 'https://alternate.example.test/v1/graphql']);
+                }
+                if ($stationReads === 2 && $state === 'inbox_key_changed') {
+                    config(['csms.event_secret' => str_repeat('c', 64)]);
+                }
                 $row = [
                     'id' => 91, 'isOnline' => true, 'protocol' => $fixture['protocol'],
                     'chargePointVendor' => $state === 'wrong_vendor' ? 'Other' : 'Synthetic',
@@ -132,10 +139,22 @@ class CsmsPilotProbeTest extends TestCase
 
                 return Http::response(['data' => ['ChargingStations' => $projection]]);
             }
+            if ($state === 'adapter_disabled') {
+                config(['csms.session_bridge_enabled' => false]);
+            }
+            if ($state === 'source_key_changed') {
+                config(['csms.graphql_secret' => str_repeat('c', 64)]);
+            }
             if ($state === 'removed_mapping') {
                 $mappingId = DB::table('charging_connector_mappings')
                     ->where('station_id', $fixture['station']->id)->value('id');
                 DB::table('charging_connector_mappings')->where('id', $mappingId)->delete();
+            }
+            if ($state === 'target_digest_changed') {
+                $mappingId = DB::table('charging_connector_mappings')
+                    ->where('station_id', $fixture['station']->id)->orderBy('id')->value('id');
+                DB::table('charging_connector_mappings')->where('id', $mappingId)
+                    ->update(['source_target_key' => str_repeat('d', 64)]);
             }
             if ($state === 'maintenance') {
                 DB::table('vendor_connectors')->where('charger_id', $fixture['charger']->id)
@@ -157,12 +176,20 @@ class CsmsPilotProbeTest extends TestCase
                 ['id' => 25, 'connectorDatabaseId' => 8,
                     'evseId' => $fixture['protocol'] === '1.6' ? 0 : 1,
                     'connectorId' => 2, 'connectorStatus' => 'Available',
+                    'errorCode' => $fixture['protocol'] === '1.6' ? 'NoError' : null,
                     'timestamp' => now()->toISOString()],
                 ['id' => 24, 'connectorDatabaseId' => 7,
                     'evseId' => $fixture['protocol'] === '1.6' ? 0 : 1,
                     'connectorId' => 1, 'connectorStatus' => 'Available',
+                    'errorCode' => $fixture['protocol'] === '1.6' ? 'NoError' : null,
                     'timestamp' => now()->subSecond()->toISOString()],
             ];
+            if ($state === 'ocpp16_missing_error') {
+                unset($rows[0]['errorCode']);
+            }
+            if ($state === 'cross_protocol_status') {
+                $rows[0]['connectorStatus'] = $fixture['protocol'] === '1.6' ? 'Occupied' : 'Charging';
+            }
             if ($state === 'busy') {
                 $rows[0]['connectorStatus'] = 'Charging';
             }
@@ -183,6 +210,31 @@ class CsmsPilotProbeTest extends TestCase
                     'id' => 23, 'connectorId' => 2,
                     'timestamp' => now()->subSeconds(3)->toISOString(),
                 ]);
+            }
+            if (in_array($state, ['older_history_conflict', 'older_history_replay'], true)) {
+                $at = now()->subSeconds(4)->toISOString();
+                $rows[] = array_replace($rows[1], ['id' => 23, 'timestamp' => $at]);
+                $rows[] = array_replace($rows[0], ['id' => 22, 'timestamp' => $at]);
+                $rows[] = array_replace($rows[1], [
+                    'id' => 21, 'timestamp' => $at,
+                    'connectorStatus' => $state === 'older_history_conflict' ? 'Faulted' : 'Available',
+                    'errorCode' => $state === 'older_history_conflict'
+                        ? 'GroundFailure' : $rows[1]['errorCode'],
+                ]);
+            }
+            if ($state === 'source_evse_null') {
+                $rows[0]['evseId'] = null;
+            }
+            if ($state === 'source_evse_missing') {
+                unset($rows[0]['evseId']);
+            }
+            if ($state === 'source_evse_string') {
+                $rows[0]['evseId'] = (string) $rows[0]['evseId'];
+            }
+            if ($state === 'source_evse_null_history') {
+                $at = now()->subSeconds(4)->toISOString();
+                $rows[] = array_replace($rows[1], ['id' => 23, 'timestamp' => $at, 'evseId' => null]);
+                $rows[] = array_replace($rows[1], ['id' => 22, 'timestamp' => $at, 'evseId' => 0]);
             }
             if ($state === 'source_target_string') {
                 $rows[0]['connectorId'] = '2';
@@ -255,6 +307,77 @@ class CsmsPilotProbeTest extends TestCase
         $this->assertDatabaseCount('audit_events', 0);
     }
 
+    public function test_pilot_probe_requires_canonical_mapping_digest_and_unambiguous_historical_status_for_both_protocols(): void
+    {
+        foreach (['1.6', '2.0.1'] as $protocol) {
+            $f = $this->fixture($protocol);
+            $mapping = DB::table('charging_connector_mappings')
+                ->where('station_id', $f['station']->id)->orderBy('id')->first();
+            foreach ([null, str_repeat('c', 64)] as $digest) {
+                DB::table('charging_connector_mappings')->where('id', $mapping->id)
+                    ->update(['source_target_key' => $digest]);
+                $this->source($f);
+                $this->assertSame(1, Artisan::call('csms:pilot-probe', ['binding' => $f['binding']]));
+                $this->assertStringContainsString('Source pilot probe blocked', Artisan::output());
+                $this->assertStringNotContainsString(str_repeat('a', 64), Artisan::output());
+            }
+            DB::table('charging_connector_mappings')->where('id', $mapping->id)
+                ->update(['source_target_key' => $mapping->source_target_key]);
+            $this->source($f, 'target_digest_changed');
+            $this->assertSame(1, Artisan::call('csms:pilot-probe', ['binding' => $f['binding']]));
+            $this->assertStringContainsString('Source pilot probe blocked', Artisan::output());
+            DB::table('charging_connector_mappings')->where('id', $mapping->id)
+                ->update(['source_target_key' => $mapping->source_target_key]);
+            $this->source($f, 'older_history_conflict');
+            $this->assertSame(1, Artisan::call('csms:pilot-probe', ['binding' => $f['binding']]));
+            $this->assertStringContainsString('Source pilot probe blocked', Artisan::output());
+
+            // Identical older status at the same time is not contradictory.
+            $this->source($f, 'older_history_replay');
+            $this->assertSame(0, Artisan::call('csms:pilot-probe', ['binding' => $f['binding']]));
+            $report = json_decode(trim(Artisan::output()), true, 32, JSON_THROW_ON_ERROR);
+            $this->assertTrue($report['software_source_observed']);
+            $this->assertFalse($report['hardware_pilot_approved']);
+            $this->assertFalse($report['physical_hardware_accepted']);
+            $this->assertFalse($report['production_accepted']);
+            Http::assertSentCount(3);
+            Http::assertNotSent(fn ($request) => str_contains($request->url(), '/ocpp/')
+                || str_contains($request->url(), '/dev/token'));
+        }
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('charging_status_observations', 0);
+    }
+
+    public function test_pilot_probe_normalizes_only_explicit_ocpp16_null_evse_and_preserves_exact_topology(): void
+    {
+        foreach (['1.6', '2.0.1'] as $protocol) {
+            $f = $this->fixture($protocol);
+            foreach (['source_evse_null', 'source_evse_null_history', 'source_evse_missing', 'source_evse_string'] as $state) {
+                $this->source($f, $state);
+                $valid = $protocol === '1.6' && in_array($state, ['source_evse_null', 'source_evse_null_history'], true);
+                $this->assertSame($valid ? 0 : 1, Artisan::call('csms:pilot-probe', ['binding' => $f['binding']]));
+                if ($valid) {
+                    $report = json_decode(trim(Artisan::output()), true, 32, JSON_THROW_ON_ERROR);
+                    $this->assertTrue($report['software_source_observed']);
+                    $this->assertTrue($report['source_connector_targets_match_local_topology']);
+                    $this->assertFalse($report['physical_topology_verified']);
+                    $this->assertFalse($report['production_accepted']);
+                    $this->assertFalse($report['device_commands_sent']);
+                    Http::assertSentCount(3);
+                } else {
+                    $this->assertStringContainsString('Source pilot probe blocked', Artisan::output());
+                    Http::assertSentCount(2);
+                }
+                Http::assertNotSent(fn ($request) => str_contains($request->url(), '/ocpp/')
+                    || str_contains($request->url(), '/dev/token'));
+            }
+        }
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('charging_status_observations', 0);
+    }
+
     public function test_station_offline_during_inventory_never_promotes_source_read_to_success(): void
     {
         foreach (['1.6', '2.0.1'] as $protocol) {
@@ -267,6 +390,65 @@ class CsmsPilotProbeTest extends TestCase
             $this->assertFalse($report['physical_hardware_accepted']);
             Http::assertSentCount(3);
         }
+    }
+
+    public function test_ocpp16_available_without_explicit_noerror_remains_blocked_not_healthy(): void
+    {
+        $fixture = $this->fixture('1.6');
+        $this->source($fixture, 'ocpp16_missing_error');
+        $this->assertSame(1, Artisan::call('csms:pilot-probe', ['binding' => $fixture['binding']]));
+        $report = json_decode(trim(Artisan::output()), true, 32, JSON_THROW_ON_ERROR);
+        $this->assertSame('requires_source_review', $report['status']);
+        $this->assertFalse($report['software_source_observed']);
+        $this->assertFalse($report['source_idle_candidate']);
+        $this->assertSame(1, $report['idle_connectors_with_recent_safe_status']);
+        $this->assertFalse($report['hardware_pilot_approved']);
+        $this->assertFalse($report['physical_hardware_accepted']);
+        Http::assertSentCount(3);
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
+    public function test_pilot_probe_rejects_cross_protocol_status_without_a_hardware_claim(): void
+    {
+        foreach (['1.6', '2.0.1'] as $protocol) {
+            $fixture = $this->fixture($protocol);
+            $this->source($fixture, 'cross_protocol_status');
+            $this->assertSame(1, Artisan::call('csms:pilot-probe', ['binding' => $fixture['binding']]));
+            $this->assertStringContainsString('Source pilot probe blocked', Artisan::output());
+            $this->assertStringNotContainsString(str_repeat('a', 64), Artisan::output());
+            Http::assertNotSent(fn ($request) => str_contains($request->url(), '/ocpp/')
+                || str_contains($request->url(), '/dev/token'));
+        }
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
+    public function test_mid_probe_source_authority_change_never_certifies_software_readiness(): void
+    {
+        foreach (['1.6', '2.0.1'] as $protocol) {
+            foreach (['origin_changed' => 1, 'adapter_disabled' => 2, 'source_key_changed' => 2, 'inbox_key_changed' => 3] as $state => $calls) {
+                config([
+                    'csms.graphql_url' => 'http://127.0.0.1:8095/v1/graphql',
+                    'csms.graphql_secret' => str_repeat('a', 64),
+                    'csms.event_secret' => str_repeat('b', 64),
+                    'csms.session_bridge_enabled' => true,
+                ]);
+                $f = $this->fixture($protocol);
+                $this->source($f, $state);
+                $this->assertSame(1, Artisan::call('csms:pilot-probe', ['binding' => $f['binding']]));
+                $output = Artisan::output();
+                $this->assertStringContainsString('Source pilot probe blocked', $output);
+                $this->assertStringNotContainsString(str_repeat('a', 64), $output);
+                $this->assertStringNotContainsString(str_repeat('c', 64), $output);
+                Http::assertSentCount($calls);
+                Http::assertNotSent(fn ($request) => str_contains($request->url(), 'alternate.example.test')
+                    || str_contains($request->url(), '/ocpp/') || str_contains($request->url(), '/dev/token'));
+            }
+        }
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('csms_inbox_events', 0);
     }
 
     public function test_stale_source_requires_review_without_creating_hardware_authority(): void

@@ -2,9 +2,19 @@ import 'package:flutter/material.dart';
 
 bool supportedReservationTerms(Map<String,dynamic>? terms) {
   if (terms == null) return false;
-  return terms['version']==1 && terms['slot_minutes']==30 &&
-    terms['arrival_before_minutes']==15 && terms['unused_expiry_minutes']==30 && terms['no_show_fee_minor']==0 &&
-    terms['cancellation_fee_minor']==0 && terms['cancellation_rule']=='BEFORE_ADMITTED_OR_UNCERTAIN_START' &&
+  // PHP's publicTerms() supplies integers, not floating point lookalikes.
+  const numeric = {'version': 1, 'slot_minutes': 30,
+    'arrival_before_minutes': 15, 'unused_expiry_minutes': 30,
+    'no_show_fee_minor': 0, 'cancellation_fee_minor': 0};
+  if (numeric.entries.any((entry) =>
+      terms[entry.key] is! int || terms[entry.key] != entry.value)) {
+    return false;
+  }
+  // Old persisted v1 snapshots omitted this newly added flag. They remain
+  // readable; a supplied contradictory or non-boolean value is unsupported.
+  if (terms.containsKey('price_acceptance_required') &&
+      terms['price_acceptance_required'] != true) return false;
+  return terms['cancellation_rule']=='BEFORE_ADMITTED_OR_UNCERTAIN_START' &&
     terms['occupancy_basis']=='CANONICAL_LOGICAL_SESSION_ONLY' && terms['occupancy_enforcement']=='START_ADMISSION' && terms['physical_occupancy_verified']==false &&
     terms['unresolved_session_requires_reconciliation']==true && terms['automatic_stop']==false && terms['evidence']=='SIMULATED_BUSINESS_POLICY';
 }
@@ -14,11 +24,45 @@ String reservationPolicyText(bool arabic, {bool priceAcceptanceRequired = false}
     : '30-minute slot. Self-reported arrival opens 15 minutes before the slot. Unused bookings expire at slot end unless an uncertain operation requires review. Cancel before an admitted or uncertain charging start. Cancellation/no-show fees are zero. Active/uncertain sessions block starting another session on the same resource until completed or reconciled. No automatic physical stop or financial penalty. A booking does not guarantee physical space or live charger availability.') + (priceAcceptanceRequired ? (arabic ? ' راجع أسعار محاكاة الشحن الحالية واقبلها صراحة قبل البدء؛ وهذا منفصل عن تأكيد الحجز.' : ' Review and explicitly accept current simulated charging prices before starting; this is separate from booking confirmation.') : '');
 
 class ReservationPolicyPanel extends StatelessWidget {
-  final Map<String,dynamic> terms;
-  const ReservationPolicyPanel({super.key,required this.terms});
+  final Map<String, dynamic> terms;
+  final Object? status;
+
+  const ReservationPolicyPanel({super.key, required this.terms, this.status});
+
   @override
-  Widget build(BuildContext context) => supportedReservationTerms(terms) ? ExpansionTile(
-    title:Text(Localizations.localeOf(context).languageCode=='ar'?'شروط الحجز المسجلة - النسخة 1':'Recorded reservation terms - version 1'),
-    children:[Padding(padding:const EdgeInsets.all(12),child:Text(reservationPolicyText(Localizations.localeOf(context).languageCode=='ar',priceAcceptanceRequired:terms['price_acceptance_required']==true)))],
-  ):const SizedBox.shrink();
+  Widget build(BuildContext context) {
+    if (!supportedReservationTerms(terms)) return const SizedBox.shrink();
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
+    final outcome = status == 'expired_unused'
+        ? Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text(arabic
+                ? 'انتهت مدة الحجز دون جلسة شحن مرتبطة. رسوم عدم الحضور صفر ولا يثبت السجل الحضور الفعلي.'
+                : 'The slot expired without a linked charging session. The no-show fee is zero, and the record does not verify physical attendance.'),
+          )
+        : null;
+    final policy = ExpansionTile(
+      title: Text(arabic ? 'شروط الحجز المسجلة - النسخة 1' : 'Recorded reservation terms - version 1'),
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: Text(reservationPolicyText(
+            arabic,
+            priceAcceptanceRequired: terms['price_acceptance_required'] == true,
+          )),
+        ),
+      ],
+    );
+    if (outcome == null) return policy;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [outcome, policy],
+    );
+  }
+}
+
+/// UTC calendar day for the explicit UTC reservation picker, never device-local.
+DateTime reservationUtcCalendarDay(DateTime instant) {
+  final utc = instant.toUtc();
+  return DateTime.utc(utc.year, utc.month, utc.day);
 }

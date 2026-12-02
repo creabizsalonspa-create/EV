@@ -22,9 +22,24 @@ final class AvailabilitySource
         return $this->source->station($binding, $online);
     }
 
-    public function token(): string
+    public function authority(bool $dispatch = false): array
     {
-        return $this->source->serviceToken();
+        $this->enabled($dispatch);
+
+        return [rtrim((string) config('csms.operations_base_url'), '/'),
+            config('csms.graphql_url'), (string) config('csms.graphql_secret')];
+    }
+
+    public function requireAuthority(array $authority, bool $dispatch = false): void
+    {
+        abort_unless($this->authority($dispatch) === $authority, 503, 'Availability source authority changed.');
+    }
+
+    public function token(array $authority): string
+    {
+        $this->requireAuthority($authority, true);
+
+        return app(OperationsCredentials::class)->token($authority[0]);
     }
 
     public function watermark(int $station): int
@@ -38,10 +53,11 @@ final class AvailabilitySource
         return $rows[0]['id'] ?? 0;
     }
 
-    public function submit(object $binding, string $token, array $payload): bool
+    public function submit(object $binding, string $token, array $payload, array $authority): bool
     {
+        $this->requireAuthority($authority, true);
         $query = http_build_query(['identifier' => $binding->identifier, 'tenantId' => 1, 'staleAfterSeconds' => 8]);
-        $url = rtrim(config('csms.operations_base_url'), '/').'/ocpp/'.$binding->protocol.'/configuration/changeAvailability?'.$query;
+        $url = $authority[0].'/ocpp/'.$binding->protocol.'/configuration/changeAvailability?'.$query;
         $response = Http::connectTimeout(3)->timeout(8)->withoutRedirecting()->withToken($token)->post($url, $payload);
         $reply = $response->json();
 
@@ -49,14 +65,16 @@ final class AvailabilitySource
             && is_array($reply[0]) && ($reply[0]['success'] ?? null) === true;
     }
 
-    public function confirmation(object $operation): ?array
+    public function confirmation(object $operation, array $authority): ?array
     {
+        $this->requireAuthority($authority);
         $from = CarbonImmutable::parse($operation->attempted_at, 'UTC');
         $until = $from->addSeconds(16);
         $requests = $this->source->messages($this->source->graph(
             'query($station:Int!,$action:String!,$watermark:Int!,$after:timestamptz!,$until:timestamptz!){OCPPMessages(where:{tenantId:{_eq:1},stationId:{_eq:$station},origin:{_eq:"csms"},type:{_eq:2},action:{_eq:$action},id:{_gt:$watermark},createdAt:{_gte:$after,_lte:$until}},limit:2){id createdAt payload correlationId}}',
             ['station' => $operation->source_station_id, 'action' => self::ACTION, 'watermark' => $operation->source_watermark, 'after' => $from->toISOString(), 'until' => $until->toISOString()],
         ), false);
+        $this->requireAuthority($authority);
         if (count($requests) !== 1) {
             return null;
         }
@@ -72,6 +90,7 @@ final class AvailabilitySource
             'query($station:Int!,$request:Int!){OCPPMessages(where:{tenantId:{_eq:1},stationId:{_eq:$station},origin:{_eq:"cs"},requestMessageId:{_eq:$request},type:{_in:[3,4]}},limit:2){id type payload createdAt correlationId requestMessageId}}',
             ['station' => $operation->source_station_id, 'request' => $request['id']],
         ), true);
+        $this->requireAuthority($authority);
         if (count($replies) !== 1) {
             return null;
         }

@@ -8,6 +8,7 @@ use App\Models\VendorOps\VendorCharger;
 use App\Models\VendorOps\VendorCompany;
 use App\Models\VendorOps\VendorCompanyStaff;
 use App\Models\VendorOps\VendorSite;
+use App\Services\Charging\ConnectorFreshness;
 use App\Services\Charging\FaultMonitor;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Crypt;
@@ -15,6 +16,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Laravel\Sanctum\Sanctum;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 class ChargerDiagnosticsTest extends TestCase
@@ -194,6 +196,67 @@ class ChargerDiagnosticsTest extends TestCase
         $this->assertDatabaseCount('charger_commands', 0);
         $this->assertDatabaseCount('finance_invoices', 0);
         $this->assertSame(1, DB::table('audit_events')->where('action', 'vendor_ops.charging_fault.acknowledged')->count());
+    }
+
+    #[DataProvider('protocols')]
+    public function test_only_valid_protocol_receipts_recover_faults_and_advertise_available(string $protocol): void
+    {
+        [, , $charger] = $this->fixture($protocol);
+        $binding = DB::table('csms_bindings')->where('vendor_charger_id', $charger->id)->first();
+        $monitor = app(FaultMonitor::class);
+        $generation = FaultMonitor::generation($binding);
+        $this->travelTo(now()->startOfSecond());
+
+        $fault = $this->statusEvent(10, 'Faulted', 3);
+        $ambiguous = $this->statusEvent(20, 'Available', 2);
+        $ambiguous['errorCode'] = null;
+        $cleared = $this->statusEvent(30, 'Available', 1);
+        $ingest = fn (array $events) => DB::transaction(fn () => $monitor->ingest($binding, [
+            'source_generation' => $generation, 'events' => $events,
+        ]));
+        if ($protocol === '1.6') {
+            // A malformed page must not even persist its otherwise valid prefix.
+            try {
+                $ingest([$fault, $ambiguous]);
+                $this->fail('An incomplete OCPP 1.6 receipt was accepted.');
+            } catch (HttpException $error) {
+                $this->assertSame(503, $error->getStatusCode());
+            }
+            $this->assertDatabaseCount('charging_status_observations', 0);
+            $this->assertDatabaseCount('charging_fault_alerts', 0);
+            $this->assertSame(1, $ingest([$fault]));
+            $contradictory = $this->statusEvent(25, 'Available', 2);
+            $contradictory['errorCode'] = 'GroundFailure';
+            foreach ([$ambiguous, $contradictory] as $invalid) {
+                try {
+                    $ingest([$invalid]);
+                    $this->fail('An invalid OCPP 1.6 receipt was accepted.');
+                } catch (HttpException $error) {
+                    $this->assertSame(503, $error->getStatusCode());
+                }
+                $this->assertDatabaseCount('charging_status_observations', 1);
+                $this->assertDatabaseCount('charging_fault_alerts', 1);
+                $this->assertNull(DB::table('charging_fault_alerts')->value('recovery_observation_id'));
+                $view = app(ConnectorFreshness::class)->present($binding, 1, 1);
+                $this->assertNotSame('Available', $view['reported_status']);
+            }
+        } else {
+            $this->assertSame(1, $ingest([$fault, $ambiguous]));
+            $this->assertNotNull(DB::table('charging_fault_alerts')->value('recovery_observation_id'));
+            $view = app(ConnectorFreshness::class)->present($binding, 1, 1);
+            $this->assertSame('recent', $view['state']);
+            $this->assertSame('Available', $view['reported_status']);
+        }
+        $this->assertSame(0, $ingest([$cleared]));
+        $this->assertNotNull(DB::table('charging_fault_alerts')->value('recovery_observation_id'));
+        $available = app(ConnectorFreshness::class)->present($binding, 1, 1);
+        $this->assertSame('recent', $available['state']);
+        $this->assertSame('Available', $available['reported_status']);
+        $this->assertDatabaseCount('charging_status_observations', $protocol === '1.6' ? 2 : 3);
+        $this->assertDatabaseCount('charging_fault_alerts', 1);
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        Http::assertNothingSent();
     }
 
     public function test_backward_source_pages_recover_old_faults_and_changed_replay_is_rejected(): void

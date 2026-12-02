@@ -70,6 +70,8 @@ jobs:
           python3 -B -m unittest discover -s tests -p requirement_coverage_test.py
       - run: ./scripts/php artisan test --compact
       - run: npm ci
+      - name: Verify exact-source OCPP connector receipt and fault safety
+        run: node --test integrations/hasone-express/tests/ocppConnectorObservation.test.mjs
       - name: Verify Agent 9 offline security regression guards
         run: node --test tests/agent9-*.test.cjs tests/client-demo-failure.test.cjs
       - name: Install Playwright Chromium and required OS dependencies
@@ -103,12 +105,16 @@ jobs:
           ./scripts/charger-source-registration-setup
           EV_SOURCE_REGISTRATION_PACE=1 node tests/charger-source-registration.cjs
           node --test tests/charger-source-registration-ui.cjs
+      - name: Verify registered diagnostic files over verified TLS and both OCPP protocols
+        run: EV_RUN_REGISTERED_DIAGNOSTICS_TESTS=1 node tests/registered-diagnostic-files.cjs
       - run: node tests/charging-session.cjs
       - run: node tests/charging-business.cjs
       - run: node tests/charging-client.cjs
       - name: Verify continuous source ingestion and restart
         run: EV_CSMS_CONSUMER=1 EV_CSMS_DAEMON=1 node tests/charging-business.cjs
       - run: npm run test:vendor
+      - name: Verify real vendor station policy and charger operations via Laravel
+        run: node tests/charger-operations.cjs
       - run: EV_ROAMING_VERIFY_RATE_LIMIT=1 npm run test:roaming
       - run: npm run test:ocpi-provisioning
       - name: Financial browser workflows
@@ -160,6 +166,13 @@ jobs:
           if-no-files-found: warn
       - if: failure()
         run: docker logs --tail 100 ev-business-api
+
+      - name: Build Laravel web assets from the checked-in lock
+        working-directory: services/business-api
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          test -s public/build/manifest.json
 
   finance-postgres:
     runs-on: ubuntu-latest
@@ -240,8 +253,20 @@ jobs:
         env:
           EV_BACKUP_ENCRYPTION_IMAGE: creabiz-ev-business:ci-review
         run: python3 -B -m unittest discover -s tests -p agent5_backup_encryption_test.py -v
-      - name: Verify PostgreSQL17 migrations, HTTP discovery and fresh private-volume ownership
-        run: ./scripts/staging-image-smoke creabiz-ev-business:ci-review
+      - name: Verify staging migrations, private storage and concurrent HTTP performance
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/staging-performance
+          run_log=$(mktemp)
+          trap 'rm -f "$run_log"' EXIT
+          ./scripts/staging-image-smoke creabiz-ev-business:ci-review | tee "$run_log"
+          tail -n 1 "$run_log" > artifacts/staging-performance/http.json
+          python3 -m json.tool artifacts/staging-performance/http.json >/dev/null
+      - uses: actions/upload-artifact@v4
+        with:
+          name: staging-http-performance
+          path: artifacts/staging-performance/http.json
+          if-no-files-found: error
       - name: Static validation of disposable recovery runner
         run: |
           bash -n scripts/staging-recovery-smoke

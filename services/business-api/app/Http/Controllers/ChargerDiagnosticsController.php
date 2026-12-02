@@ -6,6 +6,7 @@ use App\Models\Station;
 use App\Models\VendorOps\VendorCharger;
 use App\Models\VendorOps\VendorCompany;
 use App\Models\VendorOps\VendorSite;
+use App\Services\Charging\CsmsGraphqlTransport;
 use App\Services\Charging\FaultMonitor;
 use App\Services\Charging\MaintenanceActor;
 use App\Services\Charging\SourceStatusDurations;
@@ -41,8 +42,9 @@ class ChargerDiagnosticsController extends Controller
     {
         $secret = (string) config('csms.graphql_secret');
         abort_unless(config('csms.session_bridge_enabled') && ! app()->environment('production') && strlen($secret) >= 32, 503, 'Authenticated simulator source is unavailable.');
+        $url = app(CsmsGraphqlTransport::class)->requireApproved();
         try {
-            $reply = Http::timeout(10)->withoutRedirecting()->withHeaders(['x-hasura-admin-secret' => $secret])->post(config('csms.graphql_url'), compact('query', 'variables'));
+            $reply = Http::timeout(10)->withoutRedirecting()->withHeaders(['x-hasura-admin-secret' => $secret])->post($url, compact('query', 'variables'));
             $data = $reply->json('data');
         } catch (Throwable) {
             abort(503, 'Authenticated simulator source is unavailable.');
@@ -109,14 +111,15 @@ class ChargerDiagnosticsController extends Controller
         app(VendorAccess::class)->require($r->user(), $company, 'inventory.write');
         // Source reads happen before the transaction; the source generation and
         // current authorization are fenced again while holding the binding lock.
+        $ownerId = (int) $company->owner_id;
         $snapshot = $this($r, $company, $charger)->getData(true);
 
-        return DB::transaction(function () use ($r, $company, $charger, $snapshot, $monitor) {
+        return DB::transaction(function () use ($r, $company, $charger, $snapshot, $monitor, $ownerId) {
             $company = VendorCompany::whereKey($company->id)->lockForUpdate()->firstOrFail();
             app(VendorAccess::class)->require($r->user(), $company, 'inventory.write');
             $b = $this->binding($r, $company, VendorCharger::findOrFail($charger->id));
             $b = DB::table('csms_bindings')->where('id', $b->id)->lockForUpdate()->firstOrFail();
-            $created = $monitor->ingest($b, $snapshot);
+            $created = $monitor->ingestForOwner($b, $snapshot, (int) $company->id, $ownerId);
 
             return response()->json(['alerts_created' => $created, 'next_before' => $snapshot['next_before'], 'commands_sent' => false, 'capacity_changed' => false])->header('Cache-Control', 'private, no-store');
         }, 3);

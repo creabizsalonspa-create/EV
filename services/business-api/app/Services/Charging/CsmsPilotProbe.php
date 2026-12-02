@@ -9,6 +9,8 @@ use App\Models\VendorOps\VendorCompany;
 use App\Models\VendorOps\VendorSite;
 use App\Services\VendorOps\VendorAccess;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Throwable;
 
 /**
  * Operator-only, local simulator source-contract inspection.
@@ -48,6 +50,49 @@ final class CsmsPilotProbe
         return $binding;
     }
 
+    /** Bind all reads to the configuration that passed preflight. */
+    private function requireSource(string $url, string $key, string $inboxKey): void
+    {
+        abort_unless(app()->environment(['local', 'testing'])
+            && config('csms.simulator_enabled') && config('csms.session_bridge_enabled')
+            && config('csms.graphql_url') === $url
+            && hash_equals($key, (string) config('csms.graphql_secret'))
+            && hash_equals($inboxKey, (string) config('csms.event_secret')), 503,
+            'Pilot source authority changed during inspection.');
+    }
+
+    private function graph(string $url, string $key, string $inboxKey, string $query, array $variables): array
+    {
+        $this->requireSource($url, $key, $inboxKey);
+        try {
+            $reply = Http::timeout(10)->withoutRedirecting()
+                ->withHeaders(['x-hasura-admin-secret' => $key])
+                ->post($url, compact('query', 'variables'));
+            $data = $reply->json('data');
+        } catch (Throwable) {
+            abort(503, 'Pilot source is unavailable.');
+        }
+        $this->requireSource($url, $key, $inboxKey);
+        abort_unless($reply->successful() && ! $reply->json('errors') && is_array($data), 503,
+            'Pilot source evidence is unavailable.');
+
+        return $data;
+    }
+
+    /** OCPP 1.6 has no wire EVSE; an explicitly null source projection is zero. */
+    private function sourceEvse(string $protocol, array $event): int
+    {
+        $evse = $event['evseId'] ?? null;
+        if ($protocol === '1.6' && array_key_exists('evseId', $event) && $evse === null) {
+            $evse = 0;
+        }
+        abort_unless(is_int($evse) &&
+            ($protocol === '1.6' ? $evse === 0 : ($protocol === '2.0.1' && $evse > 0)),
+            409, 'Contradictory or unknown source EVSE identity.');
+
+        return $evse;
+    }
+
     public function inspect(int $bindingId): array
     {
         // A pilot probe is read-only but must never reuse the local simulator
@@ -59,9 +104,11 @@ final class CsmsPilotProbe
         $charger = VendorCharger::findOrFail($binding->vendor_charger_id);
         $manufacturer = $charger->manufacturer;
         $model = $charger->model;
-        $source = app(RemoteSessionAuthorization::class);
+        $url = (string) config('csms.graphql_url');
+        $key = (string) config('csms.graphql_secret');
+        $inboxKey = (string) config('csms.event_secret');
         $stationQuery = 'query($name:String!){ChargingStations(where:{tenantId:{_eq:1},ocppConnectionName:{_eq:$name}},limit:2){id isOnline protocol chargePointVendor chargePointModel firmwareVersion latestOcppMessageTimestamp}}';
-        $stations = $source->graph($stationQuery, [
+        $stations = $this->graph($url, $key, $inboxKey, $stationQuery, [
             'name' => $binding->identifier,
         ])['ChargingStations'] ?? null;
         abort_unless(is_array($stations) && array_is_list($stations) &&
@@ -79,7 +126,7 @@ final class CsmsPilotProbe
         $lastSeen = $last === null ? null : SourceStatusTime::parse($last);
         $recent = $lastSeen !== null && $lastSeen->gte(now()->subMinutes(5));
 
-        $inventory = $source->graph(
+        $inventory = $this->graph($url, $key, $inboxKey,
             'query($station:Int!){Transactions(where:{tenantId:{_eq:1},stationId:{_eq:$station},isActive:{_eq:true}},limit:2){id} Connectors(where:{tenantId:{_eq:1},stationId:{_eq:$station}},limit:101){id} StatusNotifications(where:{tenantId:{_eq:1},stationId:{_eq:$station}},order_by:{id:desc},limit:1001){id connectorDatabaseId evseId connectorId connectorStatus errorCode timestamp}}',
             ['station' => $station['id']]
         );
@@ -103,6 +150,7 @@ final class CsmsPilotProbe
             $known[$connector['id']] = true;
         }
         $latest = [];
+        $previousByConnector = [];
         $priorId = PHP_INT_MAX;
         $priorTime = null;
         foreach ($events as $event) {
@@ -110,11 +158,13 @@ final class CsmsPilotProbe
                 $event['id'] > 0 && $event['id'] < $priorId &&
                 is_int($event['connectorDatabaseId'] ?? null) &&
                 isset($known[$event['connectorDatabaseId']]) &&
-                is_int($event['evseId'] ?? null) &&
-                ($binding->protocol === '1.6' ? $event['evseId'] === 0 : $event['evseId'] > 0) &&
                 is_int($event['connectorId'] ?? null) &&
                 $event['connectorId'] > 0 &&
-                in_array($event['connectorStatus'] ?? null, ConnectorFreshness::STATUSES, true) &&
+                in_array($event['connectorStatus'] ?? null,
+                    $binding->protocol === '1.6'
+                        ? ['Available', 'Preparing', 'Charging', 'SuspendedEVSE',
+                            'SuspendedEV', 'Finishing', 'Reserved', 'Unavailable', 'Faulted']
+                        : ['Available', 'Occupied', 'Reserved', 'Unavailable', 'Faulted'], true) &&
                 (! isset($event['errorCode']) || (is_string($event['errorCode']) && strlen($event['errorCode']) <= 80)), 409,
                 'Contradictory or unknown source connector event.');
             $at = SourceStatusTime::parse($event['timestamp'] ?? null);
@@ -123,25 +173,27 @@ final class CsmsPilotProbe
             $priorId = $event['id'];
             $priorTime = $at;
             $connectorId = $event['connectorDatabaseId'];
-            $sourceTarget = $event['evseId'].':'.$event['connectorId'];
-            if (! isset($latest[$connectorId])) {
-                $latest[$connectorId] = [
-                    'status' => $event['connectorStatus'],
-                    'error_code' => $event['errorCode'] ?? null,
-                    'observed_at' => $at,
-                    'target' => $sourceTarget,
-                ];
-            } else {
-                // The same durable connector ID must not change its OCPP
-                // EVSE/connector target across the bounded source history.
-                abort_unless($latest[$connectorId]['target'] === $sourceTarget, 409,
+            $sourceTarget = $this->sourceEvse($binding->protocol, $event).':'.$event['connectorId'];
+            $entry = [
+                'status' => $event['connectorStatus'],
+                'error_code' => $event['errorCode'] ?? null,
+                'observed_at' => $at,
+                'target' => $sourceTarget,
+            ];
+            // Compare consecutive observations for each connector, including
+            // older same-time conflicts that precede its newest status.
+            $previous = $previousByConnector[$connectorId] ?? null;
+            if ($previous !== null) {
+                abort_unless($previous['target'] === $sourceTarget, 409,
                     'Source connector target changed; review lineage.');
-                if ($at->equalTo($latest[$connectorId]['observed_at'])) {
-                    abort_unless($event['connectorStatus'] === $latest[$connectorId]['status'] &&
-                        ($event['errorCode'] ?? null) === $latest[$connectorId]['error_code'], 409,
+                if ($at->equalTo($previous['observed_at'])) {
+                    abort_unless($entry['status'] === $previous['status'] &&
+                        $entry['error_code'] === $previous['error_code'], 409,
                         'Conflicting same-time connector evidence requires inspection.');
                 }
             }
+            $latest[$connectorId] ??= $entry;
+            $previousByConnector[$connectorId] = $entry;
         }
         $recentConnectorCount = 0;
         $idleConnectorCount = 0;
@@ -149,7 +201,13 @@ final class CsmsPilotProbe
             $entry = $latest[$connectorId] ?? null;
             if ($entry && $entry['observed_at']->gte(now()->subMinutes(5))) {
                 $recentConnectorCount++;
-                if ($entry['status'] === 'Available' && in_array($entry['error_code'], [null, 'NoError'], true)) {
+                // OCPP 1.6 StatusNotification requires an explicit
+                // NoError receipt. Missing errorCode cannot certify idle,
+                // even if the source labels the connector Available.
+                $noFault = $binding->protocol === '1.6'
+                    ? $entry['error_code'] === 'NoError'
+                    : in_array($entry['error_code'], [null, 'NoError'], true);
+                if ($entry['status'] === 'Available' && $noFault) {
                     $idleConnectorCount++;
                 }
             }
@@ -158,7 +216,7 @@ final class CsmsPilotProbe
         // connector inventory query is in flight. Re-read the exact station,
         // then re-check current local ownership; neither read alone is a
         // durable physical proof or permission to issue device commands.
-        $afterRows = $source->graph($stationQuery, [
+        $afterRows = $this->graph($url, $key, $inboxKey, $stationQuery, [
             'name' => $binding->identifier,
         ])['ChargingStations'] ?? null;
         abort_unless(is_array($afterRows) && array_is_list($afterRows) &&
@@ -197,12 +255,14 @@ final class CsmsPilotProbe
             ->where('evse.mode', 'csms')
             ->where('evse.charger_id', $charger->id)
             ->where('connector.charger_id', $charger->id)
-            ->get([
+            ->limit(101)->get([
                 'evse.source_evse_number',
                 'mapping.source_connector_number',
+                'mapping.source_target_key',
                 'connector.maintenance_blocked',
             ]);
         $ownedCount = $maps->count();
+        abort_unless($ownedCount <= 100, 409, 'Local connector inventory exceeds the pilot inspection bound.');
         $totalLocalMappings = DB::table('charging_connector_mappings')
             ->where('station_id', $binding->station_id)->count();
         $seenTargets = [];
@@ -213,6 +273,9 @@ final class CsmsPilotProbe
                 ! (bool) $map->maintenance_blocked, 409,
                 'Owned connector mapping or maintenance state requires review.');
             $target = $map->source_evse_number.':'.$map->source_connector_number;
+            abort_unless(is_string($map->source_target_key) &&
+                hash_equals(hash('sha256', $binding->id.':'.$target), $map->source_target_key), 409,
+                'Canonical source target digest requires review.');
             abort_unless(! isset($seenTargets[$target]), 409,
                 'Duplicate OCPP connector target requires review.');
             $seenTargets[$target] = true;
@@ -241,6 +304,7 @@ final class CsmsPilotProbe
                 ->where('status', 'confirmed')
                 ->where('starts_at', '<', now()->addMinutes(5))
                 ->where('starts_at', '>', now()->subMinutes(30))->exists();
+        $this->requireSource($url, $key, $inboxKey);
         $covered = $recentConnectorCount === count($known);
         $idle = $idleConnectorCount === count($known) && count($active) === 0;
         $observed = $stationOnline && $recent && $covered && $idle &&

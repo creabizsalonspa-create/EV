@@ -8,6 +8,7 @@ use App\Services\Ocpi\PartnerBillingExport;
 use App\Services\Ocpi\RecordSynchronizer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Tests\Support\CreatesUnpaidCreditInvoice;
 use Tests\TestCase;
 
@@ -77,6 +78,91 @@ class PartnerBillingReconciliationTest extends TestCase
         $this->assertDatabaseCount('finance_payments', 0);
     }
 
+    public function test_partner_cdr_finance_json_csv_and_pdf_deny_revoked_vendor_and_admin_snapshots(): void
+    {
+        [$owner, , , $invoice, , , , $provider] = $this->scenario();
+        $path = '/api/ocpi/providers/'.$provider->id.'/billing-reconciliation';
+        $journalCount = DB::table('finance_journals')->count();
+        $receiptCount = DB::table('ocpi_test_invoice_receipts')->count();
+        $actors = [$owner, User::factory()->create(['role' => 'admin'])];
+
+        foreach ($actors as $actor) {
+            $snapshot = DB::table('users')->where('id', $actor->id)
+                ->first(['role', 'account_status', 'auth_epoch', 'password']);
+            $restore = (array) $snapshot;
+            $this->actingAs($actor);
+            $this->getJson($path)->assertOk()
+                ->assertJsonPath('data.0.billing.invoice.id', $invoice->id);
+            $this->get($path.'/csv')->assertOk();
+            $this->get($path.'/pdf')->assertOk();
+            foreach ([
+                ['role' => $actor->role === 'admin' ? 'customer' : 'admin'],
+                ['account_status' => 'suspended'],
+                ['auth_epoch' => (int) $snapshot->auth_epoch + 1],
+                ['password' => Hash::make('rotated-partner-cdr-finance-session')],
+            ] as $revocation) {
+                // DB update deliberately retains the original request's
+                // authenticated Laravel model: the live snapshot must win.
+                DB::table('users')->where('id', $actor->id)->update($revocation);
+                $this->getJson($path)->assertConflict();
+                $this->get($path.'/csv')->assertConflict();
+                $this->get($path.'/pdf')->assertConflict();
+                DB::table('users')->where('id', $actor->id)->update($restore);
+            }
+        }
+
+        $this->assertSame($journalCount, DB::table('finance_journals')->count());
+        $this->assertSame($receiptCount, DB::table('ocpi_test_invoice_receipts')->count());
+        $this->assertDatabaseCount('finance_payments', 0);
+        $this->assertDatabaseCount('finance_refunds', 0);
+    }
+
+    public function test_partner_cdr_provider_reassignment_stops_source_export_before_invoice_materialization(): void
+    {
+        [$owner, , , $invoice, , , , $provider] = $this->scenario();
+        $other = User::factory()->create(['role' => 'vendor']);
+        $path = '/api/ocpi/providers/'.$provider->id.'/billing-reconciliation';
+        $before = DB::table('finance_journals')->count();
+        $this->actingAs($owner)->getJson($path)->assertOk()
+            ->assertJsonPath('data.0.billing.invoice.id', $invoice->id);
+
+        DB::table('ocpi_providers')->where('id', $provider->id)
+            ->update(['owner_id' => $other->id]);
+        $this->getJson($path)->assertNotFound();
+        $this->get($path.'/csv')->assertNotFound();
+        $this->get($path.'/pdf')->assertNotFound();
+
+        $this->actingAs($other)->getJson($path)->assertOk()
+            ->assertJsonPath('data.0.billing.status', 'scope_requires_review')
+            ->assertJsonMissingPath('data.0.billing.invoice');
+        $this->assertSame($before, DB::table('finance_journals')->count());
+    }
+
+    public function test_plain_browser_financial_exports_reject_bad_filters_after_owner_authorization(): void
+    {
+        [$owner, , $outsider, , , , , $provider] = $this->scenario();
+        $path = '/api/ocpi/providers/'.$provider->id.'/billing-reconciliation';
+        $before = DB::table('finance_journals')->count();
+        $this->actingAs($outsider);
+        $this->getJson($path.'?kind=unsupported')->assertNotFound();
+        $this->get($path.'/csv?kind=unsupported')->assertNotFound();
+        $this->get($path.'/pdf?locale=invalid')->assertNotFound();
+
+        $this->actingAs($owner);
+        foreach ([
+            'kind=unsupported', 'currency=invalid', 'page=1',
+            'country_code=ZZZ',
+        ] as $query) {
+            $this->get($path.'/csv?'.$query)->assertUnprocessable()
+                ->assertHeader('Cache-Control', 'no-store, private');
+            $this->get($path.'/pdf?'.$query)->assertUnprocessable();
+        }
+        $this->get($path.'/csv?kind=credits')->assertOk()
+            ->assertHeader('X-Content-Type-Options', 'nosniff');
+        $this->assertSame($before, DB::table('finance_journals')->count());
+        $this->assertDatabaseCount('finance_payments', 0);
+    }
+
     public function test_provider_reassignment_and_changed_source_cannot_reveal_the_previous_vendor_invoice(): void
     {
         [$owner,,$other,$invoice,,$intent,,$provider] = $this->scenario();
@@ -92,6 +178,77 @@ class PartnerBillingReconciliationTest extends TestCase
         $this->actingAs($owner)->getJson($path)->assertOk()->assertJsonPath('data.0.billing.status', 'source_requires_review')->assertJsonMissingPath('data.0.billing.invoice');
         $this->assertDatabaseCount('finance_invoices', 1);
         $this->assertDatabaseCount('finance_payments', 0);
+    }
+
+    public function test_corrupted_source_projections_cannot_certify_invoice_lineage_in_json_or_csv(): void
+    {
+        [$owner, , , $invoice, $credit, , $original, $provider] = $this->scenario();
+        $path = '/api/ocpi/providers/'.$provider->id.'/billing-reconciliation';
+        $receipt = DB::table('ocpi_test_invoice_receipts')->where('invoice_id', $invoice->id)->first();
+        $this->actingAs($owner)->getJson($path.'?kind=credits')->assertOk()
+            ->assertJsonPath('data.0.billing.status', 'test_invoice_linked');
+        $before = DB::table('finance_journals')->count();
+
+        foreach ([$credit->id, $original->id, $receipt->source_session_record_id] as $id) {
+            $row = DB::table('ocpi_records')->where('id', $id)->first();
+            $normalized = json_decode($row->normalized, true, flags: JSON_THROW_ON_ERROR);
+            $normalized['currency'] = 'USD';
+            DB::table('ocpi_records')->where('id', $id)->update([
+                'normalized' => json_encode($normalized, JSON_THROW_ON_ERROR),
+            ]);
+            $this->getJson($path.'?kind=credits')->assertOk()
+                ->assertJsonPath('data.0.billing.status', 'source_requires_review')
+                ->assertJsonMissingPath('data.0.billing.invoice')
+                ->assertDontSee($invoice->number);
+            $this->get($path.'/csv?kind=credits')->assertOk()
+                ->assertSee('source_requires_review')->assertDontSee($invoice->number);
+            $this->get($path.'/pdf?kind=credits')->assertOk();
+            DB::table('ocpi_records')->where('id', $id)->update(['normalized' => $row->normalized]);
+            $this->getJson($path.'?kind=credits')->assertOk()
+                ->assertJsonPath('data.0.billing.invoice.id', $invoice->id);
+        }
+
+        $this->assertDatabaseCount('finance_invoices', 1);
+        $this->assertDatabaseCount('finance_journals', $before);
+        $this->assertDatabaseCount('finance_payments', 0);
+        $this->assertDatabaseCount('finance_refunds', 0);
+    }
+
+    public function test_balanced_misposted_partner_capture_is_not_certified_in_any_financial_report(): void
+    {
+        [$owner, $driver, , $invoice, , , , $provider] = $this->scenario();
+        $path = '/api/ocpi/providers/'.$provider->id.'/billing-reconciliation';
+        $this->actingAs($owner)->getJson($path.'?kind=charges')->assertOk()
+            ->assertJsonPath('data.0.billing.status', 'test_invoice_linked');
+        $amount = $invoice->total_minor;
+        $journal = DB::table('finance_journals')->insertGetId([
+            'invoice_id' => $invoice->id, 'kind' => 'payment',
+            'idempotency_key' => 'partner-misposted-capture',
+            'fingerprint' => hash('sha256', 'partner-misposted-capture'),
+            'currency' => $invoice->currency, 'amount_minor' => $amount, 'created_at' => now(),
+        ]);
+        DB::table('finance_entries')->insert([
+            ['journal_id' => $journal, 'account' => 'cash:simulator', 'debit_minor' => $amount, 'credit_minor' => 0, 'created_at' => now()],
+            ['journal_id' => $journal, 'account' => 'vendor_payable:'.$owner->id, 'debit_minor' => 0, 'credit_minor' => $amount, 'created_at' => now()],
+        ]);
+        DB::table('finance_payments')->insert([
+            'invoice_id' => $invoice->id, 'journal_id' => $journal,
+            'actor_id' => $driver->id, 'amount_minor' => $amount,
+            'evidence' => 'SIMULATED', 'created_at' => now(),
+        ]);
+        $before = DB::table('finance_journals')->count();
+        foreach (['charges', 'credits'] as $kind) {
+            $this->getJson($path.'?kind='.$kind)->assertOk()
+                ->assertJsonPath('data.0.billing.status', 'source_requires_review')
+                ->assertJsonMissingPath('data.0.billing.invoice')
+                ->assertJsonMissingPath('data.0.billing.paid_minor');
+            $this->get($path.'/csv?kind='.$kind)->assertOk()
+                ->assertSee('source_requires_review')->assertDontSee($invoice->number);
+            $this->get($path.'/pdf?kind='.$kind)->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        }
+        $this->assertDatabaseCount('finance_journals', $before);
+        $this->assertDatabaseCount('finance_payments', 1);
+        $this->assertDatabaseCount('finance_refunds', 0);
     }
 
     public function test_private_exports_preserve_exact_units_filters_and_credit_references_without_collection(): void
