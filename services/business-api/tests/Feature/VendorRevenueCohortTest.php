@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Http\Controllers\VendorRevenueCohortController;
 use App\Models\ChargingSession;
+use App\Models\Finance\SessionQuote;
 use App\Models\Reservation;
 use App\Models\Station;
 use App\Models\User;
@@ -37,7 +38,7 @@ class VendorRevenueCohortTest extends TestCase
         $this->admin = User::factory()->create(['role' => 'admin']);
     }
 
-    private function invoice(int $amountMinor, string $label, bool $capture): object
+    private function chargingSession(int $amountMinor, string $label): ChargingSession
     {
         $station = Station::create([
             'vendor_id' => $this->vendor->id,
@@ -52,12 +53,18 @@ class VendorRevenueCohortTest extends TestCase
             'starts_at' => now(), 'status' => 'confirmed',
             'idempotency_key' => (string) Str::uuid(),
         ]);
-        $session = ChargingSession::create([
+
+        return ChargingSession::create([
             'reservation_id' => $reservation->id, 'status' => 'stopped',
             'energy_wh' => $amountMinor * 10,
             'rate_minor_per_kwh' => 100, 'currency' => 'AED',
             'total_minor' => $amountMinor, 'stopped_at' => now(),
         ]);
+    }
+
+    private function invoice(int $amountMinor, string $label, bool $capture): object
+    {
+        $session = $this->chargingSession($amountMinor, $label);
         $finance = app(FinanceService::class);
         $invoice = $finance->issue($session, $this->customer->id);
         if ($capture) {
@@ -156,8 +163,9 @@ class VendorRevenueCohortTest extends TestCase
         $scope = '?currency=AED&from=2026-11-10&to=2026-11-10';
         $before = DB::table('finance_journals')->count();
 
-        $this->travelTo(Carbon::parse('2026-11-10 09:00:00', 'UTC'));
+        $this->travelTo(Carbon::parse('2026-11-10 09:00:00.123456', 'UTC'));
         $this->actingAs($this->vendor)->getJson($base.$scope)->assertOk()
+            ->assertJsonPath('as_of', '2026-11-10T09:00:00.123456Z')
             ->assertJsonPath('totals.invoice_count', 1)->assertJsonPath('totals.invoiced_minor', 100)
             ->assertJsonPath('totals.paid_minor', 0);
         $csv = $this->get($base.'/export'.$scope)->assertOk()->streamedContent();
@@ -166,6 +174,54 @@ class VendorRevenueCohortTest extends TestCase
         $this->getJson($base.$scope)->assertOk()
             ->assertJsonPath('totals.invoice_count', 2)->assertJsonPath('totals.paid_minor', 300);
         $this->assertSame($before, DB::table('finance_journals')->count());
+    }
+
+    public function test_balanced_invoice_linked_to_wrong_vendor_quote_is_not_reported(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-10 12:00:00', 'UTC'));
+        $legitimate = $this->invoice(100, 'correct-quote', false);
+        $session = $this->chargingSession(100, 'foreign-quote');
+        $otherVendor = User::factory()->create(['role' => 'vendor']);
+        // Model a legacy import with a foreign quote and otherwise balanced
+        // issuance journal. The normal finance service never rewrites a quote.
+        $quote = SessionQuote::create([
+            'charging_session_id' => $session->id,
+            'user_id' => $this->customer->id,
+            'vendor_id' => $otherVendor->id,
+            'country' => 'AE',
+            'currency' => 'AED',
+            'minor_units' => 2,
+            'rate_minor_per_kwh' => 100,
+            'tax_bps' => 0,
+            'commission_bps' => 0,
+            'evidence' => 'SIMULATED',
+        ]);
+        $record = $legitimate->getAttributes();
+        unset($record['id']);
+        $invoice = DB::table('finance_invoices')->insertGetId(array_replace($record, [
+            'number' => 'SIM-foreign-quote',
+            'charging_session_id' => $session->id,
+            'quote_id' => $quote->id,
+        ]));
+        $journal = DB::table('finance_journals')->insertGetId([
+            'invoice_id' => $invoice, 'kind' => 'invoice',
+            'idempotency_key' => 'cohort-invoice-wrong-quote',
+            'fingerprint' => hash('sha256', 'cohort-invoice-wrong-quote'),
+            'currency' => 'AED', 'amount_minor' => 100, 'created_at' => now(),
+        ]);
+        DB::table('finance_entries')->insert([
+            ['journal_id' => $journal, 'account' => 'receivable:user:'.$this->customer->id, 'debit_minor' => 100,
+                'credit_minor' => 0, 'created_at' => now()],
+            ['journal_id' => $journal, 'account' => 'vendor_payable:'.$this->vendor->id, 'debit_minor' => 0,
+                'credit_minor' => 100, 'created_at' => now()],
+        ]);
+
+        $base = '/revenue-test/commercial/vendors/'.$this->vendor->id.'/revenue-cohorts';
+        $scope = '?currency=AED&from=2026-11-10&to=2026-11-10';
+        $this->actingAs($this->vendor)->getJson($base.$scope)->assertConflict();
+        $this->get($base.'/export'.$scope)->assertConflict();
+        $this->assertDatabaseCount('finance_invoices', 2);
+        $this->assertDatabaseCount('finance_entries', 4);
     }
 
     public function test_balanced_lifetime_totals_cannot_hide_a_refund_before_its_funding(): void

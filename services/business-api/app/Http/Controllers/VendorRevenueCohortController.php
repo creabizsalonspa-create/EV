@@ -208,7 +208,13 @@ final class VendorRevenueCohortController extends Controller
         if ($sqlite) {
             $invoiceValid .= " AND typeof(i.minor_units) = 'integer' AND typeof(i.total_minor) = 'integer' AND typeof(i.subtotal_minor) = 'integer' AND typeof(i.vendor_minor) = 'integer' AND typeof(i.commission_minor) = 'integer' AND typeof(i.tax_minor) = 'integer'";
         }
-        $invoiceValid .= " AND i.evidence = 'SIMULATED' AND a.issuance_count = 1 AND a.source_valid = 1";
+        // Ledger entries can balance even when an imported invoice points at
+        // a different customer's or vendor's immutable quote.
+        $invoiceValid .= " AND i.evidence = 'SIMULATED' AND q.evidence = i.evidence
+            AND q.charging_session_id = i.charging_session_id AND q.user_id = i.user_id
+            AND q.vendor_id = i.vendor_id AND q.country = i.country AND q.currency = i.currency
+            AND q.minor_units = i.minor_units AND q.created_at <= i.created_at
+            AND a.issuance_count = 1 AND a.source_valid = 1";
         // Every non-issuance journal needs its single canonical receipt as of
         // this cutoff. A balanced orphan posting must not silently disappear.
         $invoiceValid .= ' AND a.payment_count = COALESCE(p.receipt_count,0) AND a.refund_count = COALESCE(r.receipt_count,0) AND a.credit_count = COALESCE(c.receipt_count,0)';
@@ -221,6 +227,7 @@ final class VendorRevenueCohortController extends Controller
         // All period buckets are computed from one SQL snapshot with no per-invoice
         // loop and with SQL expressions valid on both SQLite and PostgreSQL.
         $rows = DB::table('finance_invoices as i')
+            ->leftJoin('finance_session_quotes as q', 'q.id', '=', 'i.quote_id')
             ->leftJoinSub($journals, 'a', 'a.invoice_id', '=', 'i.id')
             ->leftJoinSub($payments, 'p', 'p.invoice_id', '=', 'i.id')
             ->leftJoinSub($refunds, 'r', 'r.invoice_id', '=', 'i.id')
@@ -268,7 +275,7 @@ final class VendorRevenueCohortController extends Controller
             $totals['vendor_refunded_minor'] - $totals['vendor_credited_minor'];
 
         return [
-            'as_of' => $asOf->toIso8601String(),
+            'as_of' => $asOf->toISOString(),
             'vendor_id' => $vendor,
             'currency' => $values['currency'],
             'minor_units' => $minorUnits,
