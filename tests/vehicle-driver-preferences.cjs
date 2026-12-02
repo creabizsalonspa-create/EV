@@ -34,7 +34,7 @@ vm.runInNewContext(fs.readFileSync(path,"utf8"),{document,window,Number,Set,Obje
 assert.equal(typeof window.VehicleDriverPreferences.create,"function");
 let actor = {id:7,role:"customer"}, generation = 1;
 const calls = [];
-let mismatchNextGet=false,invalidNextSave=false;
+let mismatchNextGet=false,invalidNextSave=false,wrongValueNextSave=false,badPowerNextGet=false,failNextSave=false;
 const api = async (path,method,body) => {
   calls.push({path,method,body});
   const match=/^vehicles\/(\d+)\/driver-preferences$/.exec(path);
@@ -42,13 +42,16 @@ const api = async (path,method,body) => {
   const vehicle=Number(match[1]);
   if (method === "PUT"){
     const invalid=invalidNextSave;invalidNextSave=false;
-    return {...body,revision:body.revision+1,vehicle_id:vehicle,
+    if(failNextSave){failNextSave=false;throw Error('PRIVATE TRANSPORT DETAIL');}
+    const wrong=wrongValueNextSave;wrongValueNextSave=false;
+    return {...body,preferred_power_kw:wrong?999:body.preferred_power_kw,revision:body.revision+1,vehicle_id:vehicle,
       scope:"DRIVER_PREFERENCE_ONLY",applied_to_charging:invalid?true:false};
   }
   const invalid=mismatchNextGet;mismatchNextGet=false;
+  const badPower=badPowerNextGet;badPowerNextGet=false;
   return {
     vehicle_id:invalid?vehicle+100:vehicle,
-    revision:0,preferred_power_kw:null,charging_goal:"balanced",
+    revision:0,preferred_power_kw:badPower?1001:null,charging_goal:"balanced",
     accessible_site_required:false,avoid_paid_parking:false,
     scope:"DRIVER_PREFERENCE_ONLY",applied_to_charging:false,
   };
@@ -138,6 +141,27 @@ function visible(node) {
   assert.match(visible(root),/Unexpected driver preference response/);
   assert.doesNotMatch(visible(root),/Preferences saved/,
     "Invalid save acknowledgment must never claim success");
+  assert.equal(locate(root,n=>n.tag==="form"),null);
+  const failedCount=calls.filter(c=>c.method==="PUT").length;
+  await invalidForm.onsubmit({preventDefault(){}});
+  assert.equal(calls.filter(c=>c.method==="PUT").length,failedCount);
+  const retry=locate(root,n=>n.tag==="button"&&visible(n).includes("Retry"));
+  await retry.onclick();
+  wrongValueNextSave=true;
+  const wrongForm=locate(root,n=>n.tag==="form");
+  await wrongForm.onsubmit({preventDefault(){}});
+  assert.match(visible(root),/Unexpected driver preference response/);
+  assert.equal(locate(root,n=>n.tag==="form"),null);
+  badPowerNextGet=true;
+  await editor.open({id:10,name:"Bad power"});
+  assert.equal(locate(root,n=>n.tag==="form"),null);
+  await editor.open({id:10,name:"Recovered"});
+  failNextSave=true;
+  await locate(root,n=>n.tag==="form").onsubmit({preventDefault(){}});
+  assert.match(visible(root),/Preference update not confirmed/);
+  assert.doesNotMatch(visible(root),/PRIVATE TRANSPORT DETAIL/);
+  assert.equal(locate(root,n=>n.tag==="form"),null);
+  assert.equal(root.attributes["aria-busy"],undefined);
   actor = {id:8,role:"customer"}; generation++;
   editor.clear();
   assert.equal(root.children.length,0);
