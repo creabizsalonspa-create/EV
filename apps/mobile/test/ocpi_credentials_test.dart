@@ -87,6 +87,7 @@ class CredentialsApi extends FixtureApi {
                   (module == 'tariffs' && forgedReceiverReadiness) ||
                   (module == 'locations' && forgedCatalogReviewReceiver),
               'local_sender_configured': false,
+              'partner_receiver_negotiated': false,
               'local_sender_active': forgedCapability && module == 'locations',
               'sandbox_delivery_software_enabled': false,
             },
@@ -132,6 +133,7 @@ void main() {
       expect(find.textContaining(ar ? 'وحدات المصدر المهيأة' : 'Configured/negotiated source modules only'), findsOneWidget);
       await tester.scrollUntilVisible(find.textContaining(ar ? 'قراءة الشريك نعم' : 'Partner read yes'), 150);
       expect(find.textContaining(ar ? 'قراءة الشريك نعم' : 'Partner read yes'), findsOneWidget);
+      expect(find.textContaining(ar ? 'مستقبل الشريك المتفاوض عليه لا' : 'Peer receiver negotiated no'), findsWidgets);
       expect(find.textContaining(ar ? 'سياسة أوامر الاختبار: لا' : 'Sandbox command policy: no'), findsOneWidget);
       expect(find.textContaining('SYNTHETIC-PEER-BOOTSTRAP'), findsNothing);
       expect(api.writes, 0);

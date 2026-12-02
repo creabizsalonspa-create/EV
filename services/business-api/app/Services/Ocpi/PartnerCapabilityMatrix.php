@@ -96,8 +96,11 @@ final class PartnerCapabilityMatrix
             $catalog = in_array($module, ['locations', 'tariffs'], true);
             $readNegotiated = $outbound && PartnerReadProfile::allows($connection, $module)
                 && $this->approvedEndpoint($provider, $module);
+            $receiverNegotiated = $senderCurrent && in_array($module, $cpoModules, true)
+                && $this->approvedEndpoint($provider, $module.'_receiver', true);
             $modules[] = [
                 'module' => $module,
+                'partner_receiver_negotiated' => $receiverNegotiated,
                 'partner_sender_negotiated' => $readNegotiated,
                 'partner_read_request_ready' => $readNegotiated && (! $catalog || $reviewPermitted),
                 'local_receiver_configured' => in_array($module, $configuredReceivers, true),
@@ -112,8 +115,7 @@ final class PartnerCapabilityMatrix
                 'local_sender_active' => $senderCurrent && (! $catalog || $reviewPermitted) && in_array($module, $cpoModules, true),
                 'sandbox_delivery_software_enabled' => $reviewPermitted && $sandbox && $senderCurrent
                     && config('ocpi.cpo_push_enabled') === true
-                    && in_array($module, $cpoModules, true)
-                    && $this->approvedEndpoint($provider, $module.'_receiver', true),
+                    && $receiverNegotiated,
             ];
         }
 

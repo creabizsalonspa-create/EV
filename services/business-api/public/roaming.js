@@ -1652,7 +1652,11 @@ window.createRoamingWorkspace = ({
                     (typeof m.local_receiver_request_ready === "boolean" &&
                         (!m.local_receiver_request_ready || m.local_receiver_active))) &&
                 (!m.local_sender_active || (m.local_sender_configured && matrix.credentials_current)) &&
-                (!m.sandbox_delivery_software_enabled || m.local_sender_active)
+                (!m.sandbox_delivery_software_enabled || m.local_sender_active) &&
+                (!Object.hasOwn(m, "partner_receiver_negotiated") ||
+                    (typeof m.partner_receiver_negotiated === "boolean" &&
+                        (!m.partner_receiver_negotiated || (m.local_sender_configured && matrix.credentials_current)) &&
+                        (!m.sandbox_delivery_software_enabled || m.partner_receiver_negotiated)))
             )
         );
         const extendedMatrix = matrix && ["contract_review_required","contract_review_permits_new_work","local_role",
@@ -1717,7 +1721,9 @@ window.createRoamingWorkspace = ({
                     ...(extendedMatrix ? [["partner_read_request_ready", ar ? "جاهزية طلب القراءة" : "Read request ready"]] : []),
                     ["local_receiver_active", ar ? "استقبال محلي" : "Local receive"],
                     ...(typeof capability.local_receiver_request_ready === "boolean" ? [["local_receiver_request_ready", ar ? "جاهزية طلب الاستقبال" : "Receive requests ready"]] : []),
+                    ["local_sender_configured", ar ? "مرسل محلي مهيأ" : "Local sender configured"],
                     ["local_sender_active", ar ? "إرسال محلي" : "Local send"],
+                    ...(typeof capability.partner_receiver_negotiated === "boolean" ? [["partner_receiver_negotiated", ar ? "مستقبل الشريك المتفاوض عليه" : "Peer receiver negotiated"]] : []),
                     ["sandbox_delivery_software_enabled", ar ? "إرسال تجريبي" : "Sandbox delivery"],
                 ];
                 target.append(raw("p", `${capability.module}: ${labels.map(([key, label]) =>

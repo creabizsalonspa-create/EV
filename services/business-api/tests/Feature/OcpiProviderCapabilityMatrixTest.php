@@ -457,9 +457,17 @@ class OcpiProviderCapabilityMatrixTest extends TestCase
             ->assertJsonPath('capability_matrix.modules.0.local_sender_configured', true)
             ->assertJsonPath('capability_matrix.modules.0.local_sender_active', true)
             ->assertJsonPath('capability_matrix.modules.0.sandbox_delivery_software_enabled', true)
+            ->assertJsonPath('capability_matrix.modules.0.partner_receiver_negotiated', true)
+            ->assertJsonPath('capability_matrix.modules.1.partner_receiver_negotiated', true)
+            ->assertJsonPath('capability_matrix.modules.2.partner_receiver_negotiated', false)
             ->assertJsonPath('capability_matrix.modules.1.local_sender_active', true)
             ->assertJsonPath('capability_matrix.modules.2.local_sender_configured', false)
             ->assertJsonPath('capability_matrix.live_roaming_verified', false);
+        config(['ocpi.cpo_push_enabled' => false]);
+        $this->getJson($path)->assertOk()
+            ->assertJsonPath('capability_matrix.modules.0.partner_receiver_negotiated', true)
+            ->assertJsonPath('capability_matrix.modules.0.sandbox_delivery_software_enabled', false);
+        config(['ocpi.cpo_push_enabled' => true]);
         foreach (['https://foreign.example/locations', 'https://peer.example/locations?secret=private'] as $invalidReceiver) {
             $provider->update(['endpoints' => [
                 'locations_receiver' => $invalidReceiver,
@@ -467,6 +475,8 @@ class OcpiProviderCapabilityMatrixTest extends TestCase
             ]]);
             $this->getJson($path)->assertOk()
                 ->assertJsonPath('capability_matrix.modules.0.local_sender_active', true)
+                ->assertJsonPath('capability_matrix.modules.0.partner_receiver_negotiated', false)
+                ->assertJsonPath('capability_matrix.modules.1.partner_receiver_negotiated', true)
                 ->assertJsonPath('capability_matrix.modules.0.sandbox_delivery_software_enabled', false)
                 ->assertJsonPath('capability_matrix.modules.1.sandbox_delivery_software_enabled', true)
                 ->assertDontSee('secret=private');

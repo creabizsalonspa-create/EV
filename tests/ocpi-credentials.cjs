@@ -28,6 +28,7 @@ withCredentialsFixture(async (f) => {
   assert.equal(state.capability_matrix.local_token_sender_request_ready, false);
   assert.deepEqual(state.capability_matrix.modules.map((m) => m.module), ["locations", "tariffs", "sessions", "cdrs"]);
   assert(state.capability_matrix.modules.every((m) => Object.values(m).every((v) => typeof v === "string" || typeof v === "boolean")));
+  assert(state.capability_matrix.modules.every((m) => m.partner_receiver_negotiated === false));
   assert(!JSON.stringify(state).includes(f.local_token));
   const protocol = async (method, token, body) => {
     const r = await fetch(f.base + "/api/roaming-protocol/2.2.1/credentials", {
@@ -111,6 +112,7 @@ withCredentialsFixture(async (f) => {
     await detail.getByText("Sandbox token sender configured: no", { exact: false }).waitFor();
     await detail.getByText("Sandbox token protocol readiness: no", { exact: false }).waitFor();
     await detail.getByText("Receive requests ready no", { exact: false }).first().waitFor();
+    await detail.getByText("Peer receiver negotiated no", { exact: false }).first().waitFor();
     assert(!(await detail.textContent()).includes(newToken));
     assert(
       !(await page.locator("body").textContent()).includes(
@@ -121,6 +123,9 @@ withCredentialsFixture(async (f) => {
     // or a forged charging-authority badge on screen.
     const credentialPattern = `**/api/ocpi/providers/${f.provider_id}/credentials*`;
     for (const mutate of [
+      matrix => {
+        matrix.modules[0].partner_receiver_negotiated = true;
+      },
       matrix => {
         matrix.modules[0].local_sender_active = true;
         matrix.physical_availability_verified = true;

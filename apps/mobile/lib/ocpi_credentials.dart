@@ -177,7 +177,15 @@ class _OcpiCredentialsState extends State<OcpiCredentialsView>
                       (item['local_receiver_request_ready'] == true &&
                           item['local_receiver_active'] != true))) ||
               (item['local_sender_active'] == true &&
-                  item['local_sender_configured'] != true) ||
+                  (item['local_sender_configured'] != true ||
+                      matrix['credentials_current'] != true)) ||
+              (item.containsKey('partner_receiver_negotiated') &&
+                  (item['partner_receiver_negotiated'] is! bool ||
+                      (item['partner_receiver_negotiated'] == true &&
+                          (item['local_sender_configured'] != true ||
+                              matrix['credentials_current'] != true)) ||
+                      (item['sandbox_delivery_software_enabled'] == true &&
+                          item['partner_receiver_negotiated'] != true))) ||
               (item['sandbox_delivery_software_enabled'] == true &&
                   item['local_sender_active'] != true) ||
               (extended && matrix['contract_review_permits_new_work'] == false &&
@@ -425,7 +433,9 @@ class _OcpiCredentialsState extends State<OcpiCredentialsView>
                   '${row['partner_read_request_ready'] is bool ? tr('Read request ready', 'جاهزية طلب القراءة') + ' ' + (row['partner_read_request_ready'] == true ? tr('yes', 'نعم') : tr('no', 'لا')) + ' · ' : ''}'
                   '${tr('Local receive', 'استقبال محلي')} ${row['local_receiver_active'] == true ? tr('yes', 'نعم') : tr('no', 'لا')} · '
                   '${row['local_receiver_request_ready'] is bool ? tr('Receive requests ready', 'جاهزية طلب الاستقبال') + ' ' + (row['local_receiver_request_ready'] == true ? tr('yes', 'نعم') : tr('no', 'لا')) + ' · ' : ''}'
+                  '${tr('Local sender configured', 'مرسل محلي مهيأ')} ${row['local_sender_configured'] == true ? tr('yes', 'نعم') : tr('no', 'لا')} · '
                   '${tr('Local send', 'إرسال محلي')} ${row['local_sender_active'] == true ? tr('yes', 'نعم') : tr('no', 'لا')} · '
+                  '${row['partner_receiver_negotiated'] is bool ? tr('Peer receiver negotiated', 'مستقبل الشريك المتفاوض عليه') + ' ' + (row['partner_receiver_negotiated'] == true ? tr('yes', 'نعم') : tr('no', 'لا')) + ' · ' : ''}'
                   '${tr('Sandbox delivery', 'إرسال تجريبي')} ${row['sandbox_delivery_software_enabled'] == true ? tr('yes', 'نعم') : tr('no', 'لا')}',
                 ),
             ],
