@@ -62,6 +62,7 @@ async function pageWith(queue, role = "admin") {
       window.queue = queue;
       window.pending = [];
       window.expiries = 0;
+      window.admissionRefreshes = 0;
       window.controller = new AbortController();
       window.api = async (path, method = "GET", payload) => {
         calls.push({ path, method, payload });
@@ -81,6 +82,7 @@ async function pageWith(queue, role = "admin") {
         valid: () => true,
         signal: controller.signal,
         expired: () => expiries++,
+        refreshAdmission: () => admissionRefreshes++,
       });
     },
     { queue, role },
@@ -190,6 +192,38 @@ for (const [role, allowed] of [["vendor", true], ["admin", false]])
       await page.close();
     }
   });
+for (const [operation, initial, action, post, receipt, refresh] of [
+  ["register", "prepared", "Register source metadata once", { error: 503 }, snapshot("registered"), 1],
+  ["recover-readback", "requires_inspection", "Verify acknowledged source record (read only)", { error: 503 }, snapshot("registered"), 1],
+  ["recover-readback", "requires_inspection", "Verify acknowledged source record (read only)", { data: {} }, snapshot("requires_inspection"), 0],
+  ["recover-readback", "requires_inspection", "Verify acknowledged source record (read only)", { data: {} }, snapshot("registered", { current_inventory_matches_registration: false }), 0],
+]) {
+  test("admission refresh follows authoritative receipt after " + operation + " (" + receipt.state + ", " + refresh + ")", async () => {
+    const page = await pageWith([
+      { data: snapshot(initial, { can_recover_readback: true }) },
+      post,
+      { data: receipt },
+    ]);
+    try {
+      if (initial === "prepared")
+        await page.locator("input[type=checkbox]").check();
+      await page.getByRole("button", { name: action, exact: true }).click();
+      await page.getByText(
+        receipt.state === "registered" ? "Source record observed" : "Operator inspection required; do not resend",
+        { exact: true },
+      ).waitFor();
+      await page.waitForFunction(() => calls.length === 3);
+      assert.deepEqual(await page.evaluate(() => calls.map(({ method, path }) => [method, path])), [
+        ["GET", "owned/source-registration"],
+        ["POST", "owned/source-registration/1/" + operation],
+        ["GET", "owned/source-registration"],
+      ]);
+      assert.equal(await page.evaluate(() => admissionRefreshes), refresh);
+    } finally {
+      await page.close();
+    }
+  });
+}
 test("preparation payload freezes before asynchronous work and duplicate submit is blocked", async () => {
   const page = await pageWith([
     { data: snapshot("not_prepared") },

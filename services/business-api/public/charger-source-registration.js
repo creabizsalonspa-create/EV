@@ -128,6 +128,22 @@ window.mountChargerSourceRegistration = ({
             throw Error("Invalid source timestamp");
         return data;
     }
+    // A POST response can be lost after the source receipt commits. Only
+    // the current authoritative GET, not a transport acknowledgement,
+    // determines whether the admission panel should refresh.
+    async function refreshAfterRegistration() {
+        if (!live()) return;
+        const expected = generation + 1;
+        const latest = await load();
+        if (
+            live() &&
+            generation === expected &&
+            latest?.state === "registered" &&
+            latest.current_inventory_matches_registration === true &&
+            refreshAdmission
+        )
+            await refreshAdmission();
+    }
     async function load() {
         if (!live()) return;
         const own = ++generation;
@@ -177,7 +193,7 @@ window.mountChargerSourceRegistration = ({
                 ),
             );
         button(root, "Refresh registration", "تحديث التسجيل", load);
-        if (role !== "admin") return;
+        if (role !== "admin") return data;
         if (data.state === "not_prepared" && data.can_prepare === true) {
             const form = document.createElement("form"),
                 label = node(
@@ -234,7 +250,6 @@ window.mountChargerSourceRegistration = ({
                 "Verify acknowledged source record (read only)",
                 "التحقق من سجل المصدر المؤكد (قراءة فقط)",
                 async () => {
-                    let confirmed = false;
                     try {
                         await api(
                             endpoint + "/" + data.registration_id + "/recover-readback",
@@ -242,13 +257,10 @@ window.mountChargerSourceRegistration = ({
                             undefined,
                             signal,
                         );
-                        confirmed = true;
                     } catch (error) {
                         if (ownedExpiry(error)) return;
                     }
-                    if (live()) await load();
-                    if (confirmed && live() && refreshAdmission)
-                        await refreshAdmission();
+                    await refreshAfterRegistration();
                 },
             );
         }
@@ -269,7 +281,6 @@ window.mountChargerSourceRegistration = ({
                 async () => {
                     if (!consent.checked) return;
                     const id = data.registration_id;
-                    let confirmed = false;
                     try {
                         await api(
                             endpoint + "/" + id + "/register",
@@ -277,16 +288,14 @@ window.mountChargerSourceRegistration = ({
                             undefined,
                             signal,
                         );
-                        confirmed = true;
                     } catch (error) {
                         if (ownedExpiry(error)) return;
                     }
-                    if (live()) await load();
-                    if (confirmed && live() && refreshAdmission)
-                        await refreshAdmission();
+                    await refreshAfterRegistration();
                 },
             );
         }
+        return data;
     }
     const dispose = () => {
         if (lifetime.signal.aborted) return;
