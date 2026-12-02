@@ -6,6 +6,8 @@ use App\Http\Controllers\OcpiCredentialsController;
 use App\Models\OcpiProvider;
 use App\Models\User;
 use App\Services\Ocpi\CredentialExchange;
+use App\Services\Ocpi\OcpiException;
+use App\Services\Ocpi\PartnerClient;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
@@ -165,6 +167,38 @@ class OcpiProviderCapabilityMatrixTest extends TestCase
         $link->update(['configuration_hash' => app(CredentialExchange::class)->configurationHash($provider)]);
         $this->getJson($url, $headers)->assertOk()->assertJsonMissing($tokenEndpoint);
         Http::assertNothingSent();
+    }
+
+    public function test_corrupt_outbound_token_never_dispatches_catalog_or_negotiation_requests(): void
+    {
+        [$owner, , $provider, $path] = $this->fixture();
+        Http::fake();
+        $link = DB::table('ocpi_credential_links')->where('provider_id', $provider->id);
+        $original = $link->value('remote_token_ciphertext');
+        foreach (['unreadable-ciphertext', Crypt::encryptString(''), Crypt::encryptString("bad\nheader"),
+            Crypt::encryptString(str_repeat('x', 65)), Crypt::encryptString('contains space')] as $invalid) {
+            $link->update(['remote_token_ciphertext' => $invalid]);
+            $this->actingAs($owner)->getJson($path)->assertOk()
+                ->assertJsonPath('capability_matrix.credentials_current', false)
+                ->assertJsonPath('capability_matrix.modules.0.partner_read_request_ready', false);
+            foreach (['negotiate', 'pull'] as $operation) {
+                try {
+                    $client = app(PartnerClient::class);
+                    $operation === 'negotiate' ? $client->negotiate($provider->fresh())
+                        : $client->pull($provider->fresh(), 'locations');
+                    $this->fail('Corrupt credentials granted outbound transport.');
+                } catch (OcpiException $error) {
+                    $this->assertStringContainsString('require reconciliation', $error->getMessage());
+                }
+            }
+        }
+        $link->update(['remote_token_ciphertext' => $original]);
+        $this->getJson($path)->assertOk()
+            ->assertJsonPath('capability_matrix.credentials_current', true)
+            ->assertJsonPath('capability_matrix.modules.0.partner_read_request_ready', true);
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('ocpi_records', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
     }
 
     public function test_network_read_scope_restricts_sender_evidence_without_granting_receiver_authority(): void

@@ -54,7 +54,18 @@ class PartnerClient
                 if ($link->state !== 'active' || $link->owner_id !== $provider->owner_id || ! hash_equals($link->configuration_hash, app(CredentialExchange::class)->configurationHash($provider)) || ! $link->remote_token_ciphertext) {
                     throw new OcpiException('Managed partner credentials require reconciliation.');
                 }
-                $c['authorization_token'] = base64_encode(Crypt::decryptString($link->remote_token_ciphertext));
+                // Use the same opaque-token contract as the credentials
+                // exchange. A corrupt but decryptable remote value must not
+                // produce an outbound Authorization header or readiness claim.
+                try {
+                    $remote = Crypt::decryptString($link->remote_token_ciphertext);
+                } catch (\Throwable) {
+                    throw new OcpiException('Managed partner credentials require reconciliation.');
+                }
+                if (! preg_match('/^[\x21-\x7e]{1,64}$/D', $remote)) {
+                    throw new OcpiException('Managed partner credentials require reconciliation.');
+                }
+                $c['authorization_token'] = base64_encode($remote);
             }
         }
 
