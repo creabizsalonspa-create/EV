@@ -349,8 +349,12 @@ REGEX;
         // restricted profiles may negotiate another approved sender instead.
         $hasReader = in_array('locations', $readModules, true)
             ? isset($endpoints['locations']) : array_intersect($readModules, array_keys($endpoints)) !== [];
-        $hasPushOnlyReceiver = $readModules === [] && array_intersect($incoming, array_keys($endpoints)) !== [];
-        if (! $hasReader && ! $hasPushOnlyReceiver && ! ($cpo && isset($endpoints['locations_receiver'], $endpoints['tariffs_receiver']))) {
+        // An explicitly restricted network can offer an approved inbound
+        // module even when none of its independently permitted pull modules
+        // are currently advertised. Do not invent a reader or block push.
+        $hasApprovedIncoming = array_key_exists('read_modules', $c)
+            && array_intersect($incoming, array_keys($endpoints)) !== [];
+        if (! $hasReader && ! $hasApprovedIncoming && ! ($cpo && isset($endpoints['locations_receiver'], $endpoints['tariffs_receiver']))) {
             throw new OcpiException('Operator lacks the approved OCPI catalog modules.');
         }
         DB::transaction(function () use ($provider, $endpoints, $authority, $checkConsent) {

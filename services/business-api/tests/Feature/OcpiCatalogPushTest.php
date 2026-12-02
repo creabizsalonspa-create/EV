@@ -15,6 +15,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 class OcpiCatalogPushTest extends TestCase
@@ -45,11 +46,13 @@ class OcpiCatalogPushTest extends TestCase
         return ['country_code' => 'NL', 'party_id' => 'ABC', 'id' => 'location-1', 'last_updated' => now()->subMinutes(5)->toISOString(), 'publish' => true, 'name' => 'Pushed partner station', 'address' => 'Synthetic address', 'city' => 'Amsterdam', 'country' => 'NLD', 'coordinates' => ['latitude' => '52.37', 'longitude' => '4.89'], 'private_extension' => 'PRIVATE-PARTNER-PAYLOAD', 'evses' => [['uid' => 'evse-1', 'status' => 'AVAILABLE', 'connectors' => [['id' => '1', 'standard' => 'IEC_62196_T2_COMBO']]]]];
     }
 
-    public function test_push_only_managed_network_negotiates_and_receives_without_granting_polling(): void
+    #[TestWith([[]])]
+    #[TestWith([['sessions']])]
+    public function test_push_only_managed_network_negotiates_and_receives_without_granting_polling(array $approvedPull): void
     {
         [$provider, $owner, $headers, $path] = $this->context();
         config([
-            'ocpi.connections.catalog.read_modules' => [],
+            'ocpi.connections.catalog.read_modules' => $approvedPull,
             'ocpi.connections.catalog.incoming_modules' => ['locations'],
         ]);
         $provider->update(['version' => null, 'endpoints' => null]);
