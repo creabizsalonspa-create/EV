@@ -26,9 +26,15 @@ test('repository inventory covers every current language lock and never infers a
   ['infra/staging/Dockerfile', 'container_build'],
   ['infra/staging/compose.yaml', 'container_deployment'],
   ['apps/mobile/android/gradle/wrapper/gradle-wrapper.properties', 'android_toolchain'],
+  ['apps/mobile/android/gradle.properties', 'android_build_properties'],
   ['apps/mobile/ios/Podfile', 'ios_dependencies'],
+  ['apps/mobile/ios/Runner.xcodeproj/project.pbxproj', 'xcode_project'],
+  ['apps/mobile/ios/Flutter/Release.xcconfig', 'xcode_build_configuration'],
+  ['apps/mobile/pubspec.yaml', 'flutter_manifest'],
+  ['apps/hasone-customer/pubspec.yaml', 'flutter_manifest'],
   ['THIRD_PARTY_NOTICES.md', 'third_party_notices'],
   ['docs/evidence/composer-licenses.json', 'composer_license_declarations'],
+  ['services/business-api/composer.json', 'composer_manifest'],
   ['services/business-api/package.json', 'web_build_manifest'],
   ['services/business-api/vite.config.js', 'web_build_configuration'],
   ['apps/mobile/third_party/pdfium_flutter/CREABIZ_PATCH.md', 'native_dependency_provenance'],
@@ -125,6 +131,30 @@ test('release input hashes detect changes independently of language locks withou
  assert.equal(symlink.status, 2);
  assert.equal(symlink.stdout, '');
  assert.doesNotMatch(symlink.stderr, /DO-NOT-EMIT/);
+});
+
+test('dependency manifests remain source-bound when their adjacent lock stays unchanged', t => {
+ const root = fixture(t);
+ inputs(root);
+ const manifest = 'service/composer.json';
+ write(root, manifest, {require:{'vendor/runtime':'v1.2.3'}});
+ const git = (...args) => {
+  const result = spawnSync('git', args, {cwd: root, encoding: 'utf8', timeout: 10000});
+  assert.equal(result.status, 0, result.stderr);
+ };
+ git('init', '-q');
+ git('add', '.');
+ git('-c', 'user.name=Inventory fixture', '-c', 'user.email=fixture@example.test',
+  '-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Fixture inputs');
+ const clean = run(root, '--require-source-match');
+ assert.equal(clean.status, 0, clean.stderr);
+ assert.equal(JSON.parse(clean.stdout).release_inputs.find(row => row.path === manifest).matches_source_commit, true);
+ write(root, manifest, {require:{'vendor/runtime':'v2.0.0'}});
+ const changed = JSON.parse(run(root).stdout);
+ assert.equal(changed.lockfiles_match_source_commit, true);
+ assert.equal(changed.release_inputs_match_source_commit, false);
+ assert.equal(changed.release_inputs.find(row => row.path === manifest).matches_source_commit, false);
+ assert.equal(run(root, '--require-source-match').status, 2);
 });
 
 test('npm lock inventory rejects invented package paths, versioned links and malformed scope flags',t=>{
