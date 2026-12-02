@@ -72,6 +72,28 @@ class PartnerClient
         return $c + ['origin' => $origin];
     }
 
+    /** Shared structural onboarding gate. No peer requests or token disclosure. */
+    public function assertProvisionable(OcpiProvider $provider): void
+    {
+        $connection = $this->connection($provider, true);
+        if (($connection['managed_credentials'] ?? false) !== true) {
+            return;
+        }
+        try {
+            // Validate the complete managed identity and configured module
+            // contract, not merely the existence of an origin and secret.
+            app(CredentialExchange::class)->configurationHash($provider);
+            $path = $connection['versions_path'] ?? '/ocpi/versions';
+            if (! is_string($path) || ! str_starts_with($path, '/') || str_starts_with($path, '//')
+                || parse_url($path, PHP_URL_QUERY) !== null || parse_url($path, PHP_URL_FRAGMENT) !== null) {
+                throw new OcpiException('Invalid managed versions path.');
+            }
+            $this->guardedUrl($provider, $path);
+        } catch (\Throwable) {
+            throw new OcpiException('Approved managed operator configuration requires review.');
+        }
+    }
+
     public function guardedUrl(OcpiProvider $provider, string $url): string
     {
         $c = $this->connection($provider, true);

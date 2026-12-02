@@ -90,7 +90,7 @@ class OcpiController extends Controller
             $provider = OcpiProvider::create($v);
             if ($provider->authorized) {
                 try {
-                    $client->connection($provider, true);
+                    $client->assertProvisionable($provider);
                 } catch (OcpiException $e) {
                     abort(422, $e->getMessage());
                 }
@@ -126,7 +126,7 @@ class OcpiController extends Controller
             $provider->authorized = $v['authorized'];
             if ($provider->authorized) {
                 try {
-                    $client->connection($provider, true);
+                    $client->assertProvisionable($provider);
                 } catch (OcpiException $e) {
                     abort(422, $e->getMessage());
                 }

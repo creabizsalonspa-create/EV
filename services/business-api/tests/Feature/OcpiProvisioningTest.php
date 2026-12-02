@@ -54,6 +54,44 @@ class OcpiProvisioningTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_managed_provisioning_requires_complete_network_identity_and_module_contract(): void
+    {
+        $managed = ['origin' => 'https://partner.example', 'authorization_token' => 'PRIVATE-SYNTHETIC-TOKEN',
+            'managed_credentials' => true, 'party_country' => 'NL', 'party_id' => 'ABC',
+            'party_role' => 'CPO', 'incoming_modules' => ['locations']];
+        config(['ocpi.local_credentials' => ['url' => 'https://platform.example/api/roaming-protocol/versions',
+            'roles' => [['role' => 'EMSP', 'country_code' => 'AE', 'party_id' => 'EVX',
+                'business_details' => ['name' => 'Synthetic platform']]]],
+            'ocpi.connections' => [
+                'valid-managed' => $managed,
+                'missing-identity' => array_replace($managed, ['party_id' => null]),
+                'wrong-direction' => array_replace($managed, ['party_role' => 'EMSP']),
+                'missing-profile' => array_replace($managed, ['local_credential_profile' => 'absent']),
+                'invalid-path' => array_replace($managed, ['versions_path' => '//foreign.example/versions']),
+                'invalid-module' => array_replace($managed, ['incoming_modules' => ['commands']]),
+            ]]);
+        $vendor = User::factory()->create(['role' => 'vendor']);
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $options = $this->getJson('/api/ocpi/connection-options')->assertOk()
+            ->assertDontSee('PRIVATE-SYNTHETIC-TOKEN')->assertDontSee('partner.example')
+            ->assertJsonPath('external_requests_made', false)->json('data');
+        $this->assertSame([true, false, false, false, false, false], array_column($options, 'configuration_valid'));
+        $body = ['owner_id' => $vendor->id, 'name' => 'Synthetic managed partner', 'authorized' => true];
+        foreach (array_slice($options, 1) as $option) {
+            $this->postJson('/api/ocpi/providers', $body + ['connection_key' => $option['key']])->assertUnprocessable();
+        }
+        $this->assertDatabaseCount('ocpi_providers', 0);
+        $pending = $this->postJson('/api/ocpi/providers', array_replace($body, [
+            'connection_key' => 'missing-profile', 'authorized' => false,
+        ]))->assertCreated()->json('id');
+        $this->patchJson('/api/ocpi/providers/'.$pending.'/authorization', ['authorized' => true])->assertUnprocessable();
+        $this->assertDatabaseHas('ocpi_providers', ['id' => $pending, 'authorized' => false]);
+        $this->postJson('/api/ocpi/providers', $body + ['connection_key' => 'valid-managed'])
+            ->assertCreated()->assertJsonPath('authorized', true);
+        $this->assertDatabaseCount('ocpi_credential_links', 0);
+        Http::assertNothingSent();
+    }
+
     public function test_vendor_selector_is_paginated_searchable_and_excludes_other_roles_and_private_fields(): void
     {
         User::factory()->count(26)->create(['role' => 'vendor', 'name' => 'Scoped vendor']);

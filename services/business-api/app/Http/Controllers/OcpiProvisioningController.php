@@ -42,7 +42,7 @@ class OcpiProvisioningController extends Controller
             foreach (array_keys(config('ocpi.connections', [])) as $key) {
                 $valid = true;
                 try {
-                    $client->connection(new OcpiProvider(['connection_key' => $key, 'authorized' => true]));
+                    $client->assertProvisionable(new OcpiProvider(['connection_key' => $key, 'authorized' => true]));
                 } catch (OcpiException) {
                     $valid = false;
                 }
