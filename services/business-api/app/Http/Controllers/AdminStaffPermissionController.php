@@ -99,14 +99,11 @@ class AdminStaffPermissionController extends Controller
             $view = $page->through(function (VendorCompanyStaff $staff) use ($companies, $users) {
                 $company = $companies->get($staff->company_id);
                 $user = $users->get($staff->user_id);
-                $permissions = $staff->permissions;
-                // A malformed legacy row remains reviewable and revocable,
-                // but never displays arbitrary values as permission scopes.
-                $integrity = is_array($permissions) && array_is_list($permissions)
-                    && count($permissions) <= count(VendorAccess::PERMISSIONS)
-                    && collect($permissions)->every(fn ($scope) => in_array($scope, VendorAccess::PERMISSIONS, true))
-                    && count(array_unique($permissions)) === count($permissions);
-                $permissions = $integrity ? $permissions : [];
+                // Share the actual delegated authorization parser. A malformed
+                // legacy row remains reviewable and revocable, never usable.
+                $permissions = VendorAccess::storedPermissions($staff);
+                $integrity = $permissions !== null;
+                $permissions ??= [];
 
                 return [
                     'id' => $staff->id,

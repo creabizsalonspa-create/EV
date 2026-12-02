@@ -6,11 +6,66 @@ use App\Models\User;
 use App\Models\VendorOps\VendorCompany;
 use App\Models\VendorOps\VendorCompanyStaff;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 class VendorAccess
 {
     public const PERMISSIONS = ['company.read', 'inventory.read', 'inventory.write', 'charging.read'];
+
+    /**
+     * Decode the original JSON rather than Eloquent's associative cast:
+     * numeric-key JSON objects, scalars and unknown/duplicate scopes must
+     * not become an apparently valid delegated permission set.
+     */
+    public static function storedPermissions(VendorCompanyStaff $membership): ?array
+    {
+        $raw = $membership->getRawOriginal('permissions');
+        if (! is_string($raw) || strlen($raw) > 4096) {
+            return null;
+        }
+        try {
+            $scopes = json_decode($raw, false, 8, JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            return null;
+        }
+        if (! is_array($scopes) || count($scopes) > count(self::PERMISSIONS)) {
+            return null;
+        }
+        $seen = [];
+        foreach ($scopes as $scope) {
+            if (! is_string($scope) || ! in_array($scope, self::PERMISSIONS, true) || isset($seen[$scope])) {
+                return null;
+            }
+            $seen[$scope] = true;
+        }
+
+        return $scopes;
+    }
+
+    /** Restrict the staff company picker before pagination, on both supported databases. */
+    public static function whereValidNonemptyPermissions(Builder $query): Builder
+    {
+        $column = 'vendor_company_staff.permissions';
+        $driver = $query->getConnection()->getDriverName();
+        $slots = implode(', ', array_fill(0, count(self::PERMISSIONS), '?'));
+        $sql = match ($driver) {
+            'pgsql' => "jsonb_typeof({$column}::jsonb) = 'array' "
+                ."AND octet_length({$column}::text) <= 4096 "
+                .'AND (SELECT COUNT(*) BETWEEN 1 AND 4 AND COUNT(*) = COUNT(DISTINCT p.value) '
+                ."AND COUNT(*) = COUNT(CASE WHEN jsonb_typeof(p.value) = 'string' AND p.value #>> '{}' IN ({$slots}) THEN 1 END) "
+                ."FROM jsonb_array_elements(CASE WHEN jsonb_typeof({$column}::jsonb) = 'array' "
+                ."THEN {$column}::jsonb ELSE '[]'::jsonb END) AS p(value))",
+            'sqlite' => "CASE WHEN json_valid({$column}) THEN "
+                ."json_type({$column}) = 'array' AND length(CAST({$column} AS BLOB)) <= 4096 "
+                .'AND (SELECT COUNT(*) BETWEEN 1 AND 4 AND COUNT(*) = COUNT(DISTINCT p.value) '
+                ."AND COUNT(*) = COUNT(CASE WHEN p.type = 'text' AND p.value IN ({$slots}) THEN 1 END) "
+                ."FROM json_each({$column}) AS p) ELSE 0 END",
+            default => throw new \LogicException('Unsupported delegated permission database.'),
+        };
+
+        return $query->whereRaw('('.$sql.')', self::PERMISSIONS);
+    }
 
     /** UI hints only; mutation handlers still enforce current permissions. */
     public function capabilities(User $actor, VendorCompany $company): array
@@ -25,8 +80,13 @@ class VendorAccess
             : ($actor->hasVerifiedEmail()
                 ? (VendorCompanyStaff::where('company_id', $company->id)
                     ->where('user_id', $actor->id)->where('status', 'active')
-                    ->whereNull('admin_revoked_at')->first()?->permissions ?? [])
+                    ->whereNull('admin_revoked_at')->first())
                 : []);
+
+        if ($permissions instanceof VendorCompanyStaff) {
+            $permissions = self::storedPermissions($permissions) ?? [];
+        }
+        $permissions ??= [];
 
         return ['owner' => $owner, 'reviewer' => $reviewer, 'company_read' => in_array('company.read', $permissions, true),
             'inventory_read' => in_array('inventory.read', $permissions, true), 'inventory_write' => in_array('inventory.write', $permissions, true),
@@ -41,7 +101,7 @@ class VendorAccess
         }
         abort_unless($actor->hasVerifiedEmail(), 404);
         $membership = VendorCompanyStaff::where('company_id', $company->id)->where('user_id', $actor->id)->where('status', 'active')->whereNull('admin_revoked_at')->lockForUpdate()->first();
-        abort_unless($membership && in_array($permission, $membership->permissions, true), 404);
+        abort_unless($membership && in_array($permission, self::storedPermissions($membership) ?? [], true), 404);
     }
 
     public function owner(User $actor, VendorCompany $company): void

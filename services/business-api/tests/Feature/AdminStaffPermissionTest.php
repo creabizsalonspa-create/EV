@@ -467,6 +467,48 @@ class AdminStaffPermissionTest extends TestCase
         $this->assertDatabaseCount('audit_events', 0);
     }
 
+    public function test_malformed_grants_cannot_authorize_company_reads_or_appear_in_staff_picker(): void
+    {
+        [$admin, $owner, $staff, $company, $membership] = $this->fixture();
+        $url = '/api/vendor-ops/companies/'.$company->id;
+        foreach ([
+            '{"0":"company.read"}',
+            '["company.read","company.read"]',
+            '["company.read","PRIVATE-UNRECOGNIZED"]',
+            '["company.read",1]',
+            '["company.read",null]',
+            '"company.read"',
+            '[]',
+        ] as $malformed) {
+            DB::table('vendor_company_staff')->where('id', $membership->id)->update(['permissions' => $malformed]);
+            $this->actingAs($staff)->getJson($url)->assertNotFound();
+            $this->getJson('/api/vendor-ops/companies')->assertOk()->assertJsonPath('total', 0);
+            $this->actingAs($owner)->getJson($url)->assertOk();
+            $this->actingAs($admin)->getJson('/api/admin/permission-grants')->assertOk()
+                ->assertJsonPath('data.0.permissions_integrity', $malformed === '[]')
+                ->assertJsonCount(0, 'data.0.permissions')->assertDontSee('PRIVATE-UNRECOGNIZED');
+        }
+
+        DB::table('vendor_company_staff')->where('id', $membership->id)->update([
+            'permissions' => '{"0":"company.read"}', 'status' => 'invited',
+        ]);
+        $this->actingAs($staff)->getJson('/api/vendor-ops/staff-invitations')->assertOk()->assertJsonPath('total', 0);
+        $this->postJson('/api/vendor-ops/staff-invitations/'.$membership->id.'/accept', ['expected_version' => 1])
+            ->assertConflict();
+        $this->assertDatabaseHas('vendor_company_staff', ['id' => $membership->id, 'status' => 'invited', 'invitation_version' => 1]);
+
+        // Repair the corrupt invitation using the existing owner workflow;
+        // even identical-looking object contents require fresh staff consent.
+        $this->actingAs($owner)->patchJson($url.'/staff/'.$membership->id.'/permissions', [
+            'expected_version' => 1, 'permissions' => ['company.read'],
+        ])->assertOk()->assertJsonPath('invitation_version', 2)->assertJsonPath('requires_acceptance', true);
+        $this->actingAs($staff)->getJson($url)->assertNotFound();
+        $this->getJson('/api/vendor-ops/staff-invitations')->assertOk()->assertJsonPath('total', 1);
+        $this->postJson('/api/vendor-ops/staff-invitations/'.$membership->id.'/accept', ['expected_version' => 2])->assertOk();
+        $this->getJson($url)->assertOk();
+        $this->getJson('/api/vendor-ops/companies')->assertOk()->assertJsonPath('total', 1);
+    }
+
     public function test_delegation_review_distinguishes_stored_scopes_from_current_account_evidence(): void
     {
         [$admin, , $staff, , $membership] = $this->fixture();

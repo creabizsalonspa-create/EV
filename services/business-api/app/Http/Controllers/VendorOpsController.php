@@ -42,9 +42,10 @@ class VendorOpsController extends Controller
                 $query->where(function ($q) use ($actor) {
                     $q->where('owner_id', $actor->id);
                     if ($actor->hasVerifiedEmail()) {
-                        $q->orWhereIn('id', VendorCompanyStaff::where('user_id', $actor->id)
-                            ->where('status', 'active')->whereNull('admin_revoked_at')
-                            ->select('company_id'));
+                        $q->orWhereIn('id', VendorAccess::whereValidNonemptyPermissions(
+                            VendorCompanyStaff::where('user_id', $actor->id)
+                                ->where('status', 'active')->whereNull('admin_revoked_at')
+                        )->select('company_id'));
                     }
                 });
             }
@@ -528,8 +529,10 @@ class VendorOpsController extends Controller
             abort_unless($grant->invitation_version === (int) $v['expected_version'], 409,
                 'Staff permissions changed. Refresh before editing.');
 
-            $oldScopes = array_values($grant->permissions ?? []);
-            sort($oldScopes);
+            $oldScopes = VendorAccess::storedPermissions($grant);
+            if ($oldScopes !== null) {
+                sort($oldScopes);
+            }
             $newScopes = $desired;
             sort($newScopes);
             abort_if($oldScopes === $newScopes, 422,
@@ -560,7 +563,9 @@ class VendorOpsController extends Controller
         // Invitations disclose company names; prove mailbox ownership first.
         abort_unless($r->user()->hasVerifiedEmail(), 403,
             'Verify your email before viewing company staff invitations.');
-        $page = VendorCompanyStaff::where('user_id', $r->user()->id)->where('status', 'invited')->whereNull('admin_revoked_at')->paginate(25);
+        $page = VendorAccess::whereValidNonemptyPermissions(
+            VendorCompanyStaff::where('user_id', $r->user()->id)->where('status', 'invited')->whereNull('admin_revoked_at')
+        )->orderByDesc('id')->paginate(25);
         $companies = VendorCompany::whereIn('id', $page->getCollection()->pluck('company_id'))->get(['id', 'legal_name', 'country'])->keyBy('id');
 
         return $page->through(fn ($membership) => $membership->toArray() + ['company' => $companies->get($membership->company_id)]);
@@ -585,6 +590,7 @@ class VendorOpsController extends Controller
             abort_unless(in_array($m->status, ['invited', 'active']), 409);
             abort_if($m->admin_revoked_at !== null, 409, 'Staff access is under an administrator security hold.');
             abort_unless($m->invitation_version === (int) $v['expected_version'], 409, 'Invitation scopes changed; refresh and consent again.');
+            abort_unless(VendorAccess::storedPermissions($m), 409, 'Invitation permission evidence is invalid; request a new invitation.');
             if ($m->status === 'active') {
                 return $m;
             }
