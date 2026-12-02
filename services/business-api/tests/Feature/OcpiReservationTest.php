@@ -12,6 +12,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -190,6 +191,25 @@ class OcpiReservationTest extends TestCase
             DB::table('ocpi_roaming_orders')->where('id', $order->id)->update([
                 'reservation_cancel_hash' => $original->reservation_cancel_hash,
                 'reservation_cancelled_at' => $original->reservation_cancelled_at,
+            ]);
+        }
+        $reserveClaim = DB::table('ocpi_roaming_commands')->where('id', $attempt->id);
+        $lateToken = json_decode(Crypt::decryptString($attempt->payload_ciphertext), true, flags: JSON_THROW_ON_ERROR);
+        $lateToken['token']['last_updated'] = now()->addMinute()->toISOString();
+        foreach ([
+            ['intent_hash' => str_repeat('0', 64)],
+            ['payload_ciphertext' => Crypt::encryptString('{}')],
+            [
+                'intent_hash' => hash('sha256', json_encode([$order->id, 'RESERVE_NOW', $lateToken], JSON_THROW_ON_ERROR)),
+                'payload_ciphertext' => Crypt::encryptString(json_encode($lateToken, JSON_THROW_ON_ERROR)),
+            ],
+        ] as $corruption) {
+            $reserveClaim->update($corruption);
+            $this->postJson($url.'/reconcile')->assertOk()->assertJsonPath('reservation_closed', false);
+            $this->assertNotNull(DB::table('ocpi_roaming_orders')->find($order->id)->active_target_key);
+            $reserveClaim->update([
+                'intent_hash' => $attempt->intent_hash,
+                'payload_ciphertext' => $attempt->payload_ciphertext,
             ]);
         }
         $this->postJson($url.'/reconcile')->assertOk()->assertJsonPath('reservation_closed', true);

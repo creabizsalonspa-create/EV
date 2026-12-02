@@ -50,7 +50,7 @@ final class ReservationRoaming
     {
         // Strict OCPI 2.2.1 UTC DateTime (Z optional) without PHP calendar
         // rollover, local-server timezone interpretation or offset coercion.
-        if (! is_string($value) || preg_match('/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,6})?Z?$/D', $value) !== 1) {
+        if (! is_string($value) || str_starts_with($value, '0000-') || preg_match('/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,6})?Z?$/D', $value) !== 1) {
             return null;
         }
         $format = '!Y-m-d\\TH:i:s'.(str_contains($value, '.') ? '.u' : '').(str_ends_with($value, 'Z') ? '\\Z' : '');
@@ -228,7 +228,17 @@ final class ReservationRoaming
     {
         try {
             $payload = json_decode(Crypt::decryptString($claim->payload_ciphertext), true, flags: JSON_THROW_ON_ERROR);
-            if ($action === 'TOKEN_REVOKE') {
+            if ($action === 'RESERVE_NOW') {
+                // The wire token was authorized at dispatch. Its receipt must
+                // retain that state and the original update clock after revocation.
+                $tokenTime = $this->sourceUtcInstant($payload['token']['last_updated'] ?? null);
+                if ($tokenTime === null || $tokenTime->gt(CarbonImmutable::parse($claim->attempted_at, 'UTC'))
+                    || ! hash_equals($row->token_digest, hash('sha256', $expected['token']['uid']))) {
+                    return false;
+                }
+                $expected['token']['valid'] = true;
+                $expected['token']['last_updated'] = $payload['token']['last_updated'];
+            } elseif ($action === 'TOKEN_REVOKE') {
                 // The deactivation retains its original immutable wire clock.
                 $expected['last_updated'] = $payload['last_updated'] ?? null;
                 if (! is_string($expected['last_updated'])
@@ -379,7 +389,7 @@ final class ReservationRoaming
     }
 
     /** A partial or impossible source cancellation receipt cannot release capacity. */
-    private function validSourceCancellation(object $row): bool
+    private function validSourceCancellation(object $row, array $local, SandboxRoaming $service): bool
     {
         if ($row->reservation_cancelled_at === null && $row->reservation_cancel_hash === null) {
             return true;
@@ -400,7 +410,9 @@ final class ReservationRoaming
             $cancelled = CarbonImmutable::parse($row->reservation_cancelled_at, 'UTC');
 
             return $cancelled->gte(CarbonImmutable::parse($attempt->attempted_at, 'UTC'))
-                && $cancelled->lte(now());
+                && $cancelled->lte(now())
+                && $this->receiptPayload($row, $attempt, 'RESERVE_NOW',
+                    $this->payload($row, 'RESERVE_NOW', $attempt->callback_key, $local, $service));
         } catch (Throwable) {
             return false;
         }
@@ -417,7 +429,7 @@ final class ReservationRoaming
             $row = DB::table('ocpi_roaming_orders')->where('id', $order->id)->lockForUpdate()->firstOrFail();
             $service = app(SandboxRoaming::class);
             [, , $local] = $service->current($row);
-            if ($row->active_target_key === null || $row->token_revoked_at === null || ! $this->validSourceCancellation($row)) {
+            if ($row->active_target_key === null || $row->token_revoked_at === null || ! $this->validSourceCancellation($row, $local, $service)) {
                 return $row;
             }
             $cancel = DB::table('ocpi_roaming_commands')->where('order_id', $row->id)
