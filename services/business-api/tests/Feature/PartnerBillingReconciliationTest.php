@@ -242,6 +242,14 @@ class PartnerBillingReconciliationTest extends TestCase
                 $this->assertArrayNotHasKey('invoice', $row['billing']);
             }
         }
+        $options = collect($this->getJson('/api/finance/invoices/'.$invoice->id.'/source-credits?full_reversal=1')
+            ->assertOk()->assertJsonCount(6, 'data')->json('data'))->keyBy('id');
+        foreach ($rows as $row) {
+            $matches = $row['id'] === $credit->id;
+            $this->assertSame($matches, $options[$row['id']]['available_for_review']);
+            $this->assertSame($matches, $options[$row['id']]['full_reversal_source_match']);
+            $this->assertSame($matches ? 'matched' : 'identity_mismatch', $row['source']['credit_review']['reference_state']);
+        }
         $this->get($path.'/csv?kind=credits')->assertOk()->assertSee('source_requires_review');
         $this->get($path.'/pdf?kind=credits')->assertOk();
         $this->assertDatabaseCount('finance_journals', $before);

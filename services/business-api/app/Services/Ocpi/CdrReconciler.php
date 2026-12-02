@@ -188,24 +188,7 @@ class CdrReconciler
                 // to agree before marking the reference as structurally matched.
                 // A partial credit may change amounts, so do not compare price
                 // or use this result to authorize any financial adjustment.
-                $credit = $cdr->normalized;
-                $source = $original->normalized;
-                $identity = ['session_id', 'currency', 'location_id', 'evse_uid', 'connector_id'];
-                $sameTarget = collect($identity)->every(fn ($field) => is_string($credit[$field] ?? null)
-                    && $credit[$field] !== '' && $credit[$field] === ($source[$field] ?? null));
-                // Match the conservative immutable identity rule used by
-                // credit review and billing reconciliation. Preserve legacy
-                // records with absent token evidence on both sides.
-                $normalizer = app(RecordNormalizer::class);
-                $originalRaw = $original->payload;
-                $samePrivateIdentity = true;
-                foreach (['cdr_token', 'authorization_reference'] as $field) {
-                    if ($normalizer->hash([$field => $raw[$field] ?? null])
-                        !== $normalizer->hash([$field => $originalRaw[$field] ?? null])) {
-                        $samePrivateIdentity = false;
-                    }
-                }
-                $state = $sameTarget && $samePrivateIdentity ? 'matched' : 'identity_mismatch';
+                $state = app(CreditSourceIdentity::class)->matches($cdr, $original) ? 'matched' : 'identity_mismatch';
             }
         }
 

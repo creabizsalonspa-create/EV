@@ -61,26 +61,8 @@ class PartnerBillingReconciliation
                 return ['status' => 'original_requires_review'];
             }
         }
-        if ($credit) {
-            // A same-party reference and currency do not establish charging
-            // lineage. A credit can change amounts, but cannot point an
-            // unrelated charging identity at the original invoice.
-            if (! $integrity->consistent($original)) {
-                return ['status' => 'source_requires_review'];
-            }
-            foreach (['session_id', 'currency', 'location_id', 'evse_uid', 'connector_id'] as $field) {
-                $value = $cdr->normalized[$field] ?? null;
-                if (! is_string($value) || $value === '' || $value !== ($original->normalized[$field] ?? null)) {
-                    return ['status' => 'source_requires_review'];
-                }
-            }
-            $normalizer = app(RecordNormalizer::class);
-            foreach (['cdr_token', 'authorization_reference'] as $field) {
-                if ($normalizer->hash([$field => $cdr->payload[$field] ?? null])
-                    !== $normalizer->hash([$field => $original->payload[$field] ?? null])) {
-                    return ['status' => 'source_requires_review'];
-                }
-            }
+        if ($credit && ! app(CreditSourceIdentity::class)->matches($cdr, $original)) {
+            return ['status' => 'source_requires_review'];
         }
         $receipt = DB::table('ocpi_test_invoice_receipts')->where('source_cdr_record_id', $original->id)->first();
         if (! $receipt) {

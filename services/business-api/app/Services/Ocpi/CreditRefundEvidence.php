@@ -114,17 +114,8 @@ class CreditRefundEvidence
         abort_unless($original->module === 'cdrs' && ($original->normalized['credit'] ?? false) === false
             && $integrity->consistent($original) && $integrity->consistent($credit)
             && hash_equals($receipt->source_cdr_hash, $original->content_hash), 409, 'Source fingerprints require review.');
-        foreach (['session_id', 'currency', 'location_id', 'evse_uid', 'connector_id'] as $field) {
-            $value = $credit->normalized[$field] ?? null;
-            abort_unless(is_string($value) && $value !== '' && $value === ($original->normalized[$field] ?? null), 409,
-                'Credit source charging identity requires review.');
-        }
-        $normalizer = app(RecordNormalizer::class);
-        foreach (['cdr_token', 'authorization_reference'] as $field) {
-            abort_unless($normalizer->hash([$field => $credit->payload[$field] ?? null])
-                === $normalizer->hash([$field => $original->payload[$field] ?? null]), 409,
-                'Credit source charging identity requires review.');
-        }
+        abort_unless(app(CreditSourceIdentity::class)->matches($credit, $original), 409,
+            'Credit source charging identity requires review.');
 
         return $credit;
     }
