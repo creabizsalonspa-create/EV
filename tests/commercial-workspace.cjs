@@ -691,6 +691,18 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     assert(exportedSettlementRows.includes(settlement.number));
     assert(!exportedSettlementRows.includes("request_key"));
 
+    // A previously rendered export must not initiate a download after a
+    // new filter replaces the report, even if a stale event reaches its link.
+    const staleSettlementExport = await settlementExport.elementHandle();
+    await settlementHistory.locator("[name=state]").selectOption("pending");
+    await settlementHistory.getByRole("button", { name: "Filter settlements", exact: true }).click();
+    await settlementHistory.locator('a[href="/api/commercial/settlements/export?currency=AED&state=pending"]').waitFor();
+    assert.equal(await staleSettlementExport.evaluate(link => ({
+      detached: !link.isConnected,
+      blocked: !link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })),
+    })).then(result => result.detached && result.blocked), true);
+    await staleSettlementExport.dispose();
+
     await customer.locator("#logout").click();
     await customer.waitForFunction(
       () => document.querySelector("#commercial-finance").hidden,
