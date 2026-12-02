@@ -88,6 +88,61 @@ class IncidentAlertRoutingTest extends TestCase
         $this->assertSame(1, $email->prepare());
     }
 
+    public function test_separate_incident_email_scope_requires_explicit_current_consent_and_never_replays_old_alerts(): void
+    {
+        config(['operational_health.enabled' => true, 'notification_email.enabled' => true,
+            'notification_email.incident_enabled' => true, 'app.url' => 'https://platform.example',
+            'mail.default' => 'array', 'mail.from.address' => 'notices@example.test']);
+        Mail::fake();
+        $admin = User::factory()->create(['role' => 'admin']);
+        $generic = '/api/notifications/email';
+        $local = '/api/admin/operational-health/alert-preference';
+        $this->actingAs(User::factory()->create())->putJson($generic, [
+            'enabled' => true, 'confirmed' => true, 'expected_revision' => '0', 'incident_enabled' => true,
+        ])->assertConflict();
+        $this->actingAs($admin)->putJson($generic, [
+            'enabled' => true, 'confirmed' => true, 'expected_revision' => '0', 'incident_enabled' => true,
+        ])->assertConflict();
+        $this->putJson($generic, ['enabled' => true, 'confirmed' => true, 'expected_revision' => '0'])
+            ->assertOk()->assertJsonPath('incident_consent_current', false);
+        $this->putJson($local, ['enabled' => true, 'expected_revision' => '0'])->assertOk();
+        $this->putJson($generic, ['enabled' => true, 'confirmed' => true, 'expected_revision' => '1', 'incident_enabled' => true])
+            ->assertOk()->assertJsonPath('revision', '2')->assertJsonPath('incident_consent_current', true);
+        $health = app(OperationalHealth::class);
+        $scanner = app(OperationalIncidents::class);
+        $routing = app(IncidentAlertRouting::class);
+        $email = app(EmailNotices::class);
+        $health->record('scheduler');
+        $this->travel(180)->seconds();
+        $scanner->scan($health);
+        $this->assertSame(1, $routing->run()['notices_created']);
+        $this->assertSame(1, $email->prepare());
+        $old = DB::table('notification_email_outbox')->where('user_id', $admin->id)->first();
+        $this->putJson($local, ['enabled' => false, 'expected_revision' => '1'])->assertOk();
+        $this->putJson($local, ['enabled' => true, 'expected_revision' => '2'])->assertOk();
+        $this->getJson($generic)->assertOk()->assertJsonPath('incident_consent_current', false);
+        $this->assertSame('cancelled', $email->deliver($old->id));
+        $this->assertSame('not_attempted', $email->deliver($old->id));
+        Mail::assertNothingSent();
+        $this->putJson($generic, ['enabled' => true, 'confirmed' => true, 'expected_revision' => '2', 'incident_enabled' => true])
+            ->assertOk()->assertJsonPath('revision', '3')->assertJsonPath('incident_consent_current', true);
+        $this->assertSame(0, $email->prepare());
+        $health->record('scheduler');
+        $scanner->scan($health);
+        $this->travel(180)->seconds();
+        $scanner->scan($health);
+        $this->assertSame(1, $routing->run()['notices_created']);
+        $this->assertSame(1, $email->prepare());
+        $fresh = DB::table('notification_email_outbox')->where('user_id', $admin->id)->where('state', 'queued')->first();
+        $this->assertSame('handed_off', $email->deliver($fresh->id));
+        $this->assertSame('not_attempted', $email->deliver($fresh->id));
+        Mail::assertSent(\App\Mail\GenericInboxNotice::class, 1);
+        $this->getJson($generic.'/history')->assertOk()->assertJsonPath('delivery_confirmed', false);
+        $this->assertDatabaseHas('notification_email_preferences', ['user_id' => $admin->id, 'incident_consent_revision' => 3]);
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_payments', 0);
+    }
+
     public function test_acknowledged_incident_and_disabled_monitoring_do_not_route(): void
     {
         config(['operational_health.enabled' => true]);

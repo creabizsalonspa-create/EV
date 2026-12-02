@@ -79,6 +79,25 @@ window.EvNotificationEmail = {
                     await api(base, 'PUT', {enabled: true, confirmed: true, expected_revision: data.revision}); if (valid(n)) await load();
                 }); enable.disabled = true; consent.onchange = () => enable.disabled = !consent.checked || busy;
             }
+            if (data.consent_current && (data.incident_available === true || data.incident_enabled === true)) {
+                root.append(node('h4', t('Operational incident activity', 'نشاط الحوادث التشغيلية')));
+                root.append(node('p', t('Optional separate permission for generic email activity notices about local incident inbox entries. No incident details are emailed. Renew this consent after a local alert preference change. A scope change applies to new activity only.', 'موافقة اختيارية مستقلة لإشعارات عامة عن تنبيهات الحوادث المحلية في صندوق الوارد. لا تُرسل تفاصيل الحوادث. جدّد الموافقة بعد تغيير إعداد التنبيهات المحلية. ينطبق تغيير النطاق على النشاط الجديد فقط.')));
+                root.append(node('p', data.incident_consent_current === true ? t('Incident email scope is current.', 'موافقة بريد الحوادث سارية.') : t('No current incident email consent.', 'لا توجد موافقة سارية لبريد الحوادث.')));
+                if (data.incident_enabled === true) button(t('Disable incident email scope', 'تعطيل نطاق بريد الحوادث'), async () => {
+                    await api(base, 'PUT', {enabled:true, confirmed:true, incident_enabled:false, expected_revision:data.revision});
+                    if (valid(n)) await load();
+                });
+                if (data.incident_available === true && data.incident_consent_current !== true) {
+                    const label = node('label'), consent = node('input'); consent.type = 'checkbox';
+                    label.append(consent, document.createTextNode(t('I separately consent to generic incident activity emails.', 'أوافق بشكل مستقل على رسائل نشاط الحوادث العامة.'))); root.append(label);
+                    const enable = button(t('Enable incident email scope', 'تفعيل نطاق بريد الحوادث'), async () => {
+                        if (!consent.checked || !valid(n)) return;
+                        await api(base, 'PUT', {enabled:true, confirmed:true, incident_enabled:true, expected_revision:data.revision});
+                        if (valid(n)) await load();
+                    });
+                    enable.disabled = true; consent.onchange = () => enable.disabled = !consent.checked || busy;
+                }
+            }
             root.append(node('h4', t('Handoff history — delivery unconfirmed', 'سجل النقل — التسليم غير مؤكد')));
             if (history.receipts.data.length === 0) root.append(node('p', t('No email notice handoffs on this page.', 'لا توجد عمليات نقل إشعارات بالبريد في هذه الصفحة.')));
             const labels = {queued: ['Queued', 'في الانتظار'], claimed: ['Claimed; review if interrupted', 'تم الحجز؛ راجع عند الانقطاع'], handed_off: ['Transport accepted; delivery unconfirmed', 'قبله النقل؛ التسليم غير مؤكد'], outcome_unknown: ['Outcome unknown; no automatic retry', 'نتيجة غير معروفة؛ لا إعادة تلقائية'], cancelled: ['Cancelled', 'ملغى']};

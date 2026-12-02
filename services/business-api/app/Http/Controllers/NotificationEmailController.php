@@ -17,11 +17,13 @@ class NotificationEmailController extends Controller
     public function update(Request $r, EmailNotices $service)
     {
         $v = $r->validate(['enabled' => 'required|boolean', 'confirmed' => 'sometimes|boolean', 'expected_revision' => ['required', 'string', 'regex:/^(0|[1-9][0-9]{0,18})$/D'],
-            'email' => 'prohibited', 'to' => 'prohibited', 'user_id' => 'prohibited']);
+            'incident_enabled' => 'sometimes|required|boolean', 'email' => 'prohibited', 'to' => 'prohibited', 'user_id' => 'prohibited']);
         abort_if($r->boolean('enabled') && ! $r->boolean('confirmed'), 422, 'Explicit email notice consent is required.');
         abort_unless((string) (int) $v['expected_revision'] === $v['expected_revision'], 422);
+        abort_if(! $r->boolean('enabled') && $r->boolean('incident_enabled'), 422);
 
-        return response()->json($service->preference($r->user(), $r->boolean('enabled'), (int) $v['expected_revision']))->header('Cache-Control', 'private, no-store');
+        return response()->json($service->preference($r->user(), $r->boolean('enabled'), (int) $v['expected_revision'],
+            array_key_exists('incident_enabled', $v) ? $r->boolean('incident_enabled') : null))->header('Cache-Control', 'private, no-store');
     }
 
     public function history(Request $r, EmailNotices $service)

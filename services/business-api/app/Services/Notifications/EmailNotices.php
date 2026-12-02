@@ -103,20 +103,33 @@ final class EmailNotices
 
         return ['enabled' => (bool) ($row->enabled ?? false), 'revision' => (string) ($row->revision ?? 0),
             'configured' => $configuration !== null, 'consent_current' => $this->eligible($user, $row, $configuration),
+            'incident_enabled' => $row !== null && $row->incident_consent_revision !== null,
+            'incident_available' => $configuration !== null && IncidentEmailScope::localRevision($user) !== null,
+            'incident_consent_current' => $this->eligible($user, $row, $configuration) && IncidentEmailScope::current($user, $row),
             'verified_email_required' => ! $user->hasVerifiedEmail(), 'new_notifications_only' => true, 'generic_content_only' => true, 'delivery_confirmed' => false, 'digest_interval_minutes' => 15, 'maximum_age_hours' => 24];
     }
 
-    public function preference(User $snapshot, bool $enabled, int $expected): array
+    public function preference(User $snapshot, bool $enabled, int $expected, ?bool $incidentEnabled = null): array
     {
-        return DB::transaction(function () use ($snapshot, $enabled, $expected) {
+        return DB::transaction(function () use ($snapshot, $enabled, $expected, $incidentEnabled) {
             $user = $this->actor($snapshot);
             DB::table('notification_email_preferences')->insertOrIgnore(['user_id' => $user->id, 'enabled' => false, 'revision' => 0, 'created_at' => now(), 'updated_at' => now()]);
             $row = DB::table('notification_email_preferences')->where('user_id', $user->id)->lockForUpdate()->first();
             $configuration = $this->configuration();
+            $incidentRevision = null;
             if ($enabled) {
                 abort_unless($configuration !== null, 409, 'Email handoff is not configured.');
                 abort_unless($user->hasVerifiedEmail() && filter_var($user->email, FILTER_VALIDATE_EMAIL), 422, 'Verify your account email before enabling notices.');
-                if ($this->eligible($user, $row, $configuration)) {
+                $currentConsent = $this->eligible($user, $row, $configuration);
+                if ($incidentEnabled === true) {
+                    $incidentRevision = IncidentEmailScope::localRevision($user);
+                    abort_unless($incidentRevision !== null, 409, 'Current local Admin alert consent and deployment approval are required.');
+                }
+                // Legacy clients cannot silently add or change the incident scope.
+                // Renewal of invalid generic consent starts with generic activity only.
+                if ($currentConsent && ($incidentEnabled === null
+                    || ($incidentRevision === null && $row->incident_consent_revision === null)
+                    || ($incidentRevision !== null && (int) $row->incident_consent_revision === $incidentRevision))) {
                     return $this->status($user);
                 }
                 abort_unless((int) $row->revision === $expected, 409, 'Email preferences changed. Refresh and review them.');
@@ -124,16 +137,23 @@ final class EmailNotices
                 return $this->status($user);
             }
             abort_if((int) $row->revision >= PHP_INT_MAX, 409);
-            $values = ['enabled' => $enabled, 'revision' => (int) $row->revision + 1, 'updated_at' => now()];
+            $values = ['enabled' => $enabled, 'revision' => (int) $row->revision + 1,
+                'incident_consent_revision' => $incidentRevision, 'updated_at' => now()];
             if ($enabled) {
                 $values += ['consent_epoch' => $user->auth_epoch, 'consent_role' => $user->role, 'recipient_hash' => hash('sha256', $user->email), 'configuration_hash' => $configuration['hash'], 'disabled_reason' => null,
                     'after_notification_id' => DB::table('inbox_notifications')->max('id') ?? 0, 'consented_at' => now()];
             }
             DB::table('notification_email_preferences')->where('user_id', $user->id)->update($values);
-            if (! $enabled) {
-                DB::table('notification_email_outbox')->where('user_id', $user->id)->where('state', 'queued')->update(['state' => 'cancelled', 'failure_code' => 'user_opted_out', 'completed_at' => now(), 'updated_at' => now()]);
-            }
+            // Every changed consent invalidates any queued digest before handoff.
+            DB::table('notification_email_outbox')->where('user_id', $user->id)->where('state', 'queued')
+                ->update(['state' => 'cancelled', 'failure_code' => $enabled ? 'consent_or_visibility_changed' : 'user_opted_out',
+                    'completed_at' => now(), 'updated_at' => now()]);
             DB::table('audit_events')->insert(['actor_id' => $user->id, 'action' => $enabled ? 'notifications.email_opt_in' : 'notifications.email_opt_out', 'subject' => (string) $user->id, 'created_at' => now()]);
+            if ($incidentEnabled !== null || $row->incident_consent_revision !== null) {
+                DB::table('audit_events')->insert(['actor_id' => $user->id,
+                    'action' => $incidentRevision === null ? 'notifications.incident_email_opt_out' : 'notifications.incident_email_opt_in',
+                    'subject' => (string) $user->id, 'created_at' => now()]);
+            }
 
             return $this->status($user);
         }, 3);
@@ -145,8 +165,9 @@ final class EmailNotices
         if (! $configuration) {
             return 0;
         }
-        $candidates = DB::table('inbox_notifications as n')->join('notification_email_preferences as p', 'p.user_id', '=', 'n.user_id')
-            ->where('n.kind', '!=', 'operations.incident.review')
+        $candidates = IncidentEmailScope::restrict(
+            DB::table('inbox_notifications as n')->join('notification_email_preferences as p', 'p.user_id', '=', 'n.user_id'), 'n'
+        )
             ->where('p.enabled', true)->whereColumn('n.id', '>', 'p.after_notification_id')->whereNull('n.read_at')->where('n.created_at', '>=', now()->subDay())->where('n.created_at', '<=', now())
             ->where(fn ($q) => $q->whereNull('p.last_attempted_at')->orWhere('p.last_attempted_at', '<=', now()->subMinutes(15)))
             ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('notification_email_outbox as o')->whereColumn('o.user_id', 'p.user_id')->where('o.state', 'queued'))
@@ -189,14 +210,14 @@ final class EmailNotices
                     ->whereColumn('recorded.user_id', 'inbox_notifications.user_id')
                     ->whereColumn('recorded.through_notification_id', 'inbox_notifications.id')
                     ->where('recorded.consent_revision', $preference->revision);
-                $notice = InboxNotification::visibleTo($user)->where('kind', '!=', 'operations.incident.review')->where('id', '>', $preference->after_notification_id)->where('created_at', '>=', now()->subDay())->where('created_at', '<=', now())->whereNull('read_at')
+                $notice = IncidentEmailScope::restrict(InboxNotification::visibleTo($user), 'inbox_notifications')
+                    ->where('id', '>', $preference->after_notification_id)->where('created_at', '>=', now()->subDay())->where('created_at', '<=', now())->whereNull('read_at')
                     ->whereNotExists($unrecorded)->orderByDesc('id')->first();
                 if (! $notice) {
                     // Only skip a currently unrecorded, unread, in-window
                     // candidate that was not visible. A receipt recorded
                     // since the scan cannot consume a cursor via this path.
-                    $through = DB::table('inbox_notifications')->where('user_id', $user->id)
-                        ->where('kind', '!=', 'operations.incident.review')
+                    $through = IncidentEmailScope::restrict(DB::table('inbox_notifications')->where('user_id', $user->id), 'inbox_notifications')
                         ->where('id', '>', $preference->after_notification_id)->where('id', '<=', $candidate->through_id)
                         ->where('created_at', '>=', now()->subDay())->where('created_at', '<=', now())
                         ->whereNull('read_at')->whereNotExists($unrecorded)->max('id');
@@ -219,12 +240,12 @@ final class EmailNotices
     {
         // A forged upper bound could otherwise skip a different user's
         // or not-yet-created notifications while one earlier notice is valid.
-        if (! InboxNotification::where('user_id', $user->id)->where('kind', '!=', 'operations.incident.review')->whereKey($receipt->through_notification_id)->exists()) {
+        if (! IncidentEmailScope::restrict(InboxNotification::where('user_id', $user->id), 'inbox_notifications')
+            ->whereKey($receipt->through_notification_id)->exists()) {
             return false;
         }
 
-        return InboxNotification::visibleTo($user)
-            ->where('kind', '!=', 'operations.incident.review')
+        return IncidentEmailScope::restrict(InboxNotification::visibleTo($user), 'inbox_notifications')
             ->where('id', '>', $receipt->after_notification_id)->where('id', '<=', $receipt->through_notification_id)
             ->where('created_at', '>=', now()->subDay())->where('created_at', '<=', now())
             ->whereNull('read_at')->exists();
