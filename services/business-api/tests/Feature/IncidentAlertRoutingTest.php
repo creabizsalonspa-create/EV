@@ -223,6 +223,43 @@ class IncidentAlertRoutingTest extends TestCase
         Mail::assertNothingSent();
     }
 
+    public function test_overdue_only_delivery_waits_for_exact_current_review_target_without_starving_other_admins(): void
+    {
+        config(['operational_health.enabled' => true, 'operational_health.review_due_minutes' => '5']);
+        $overdue = User::factory()->create(['role' => 'admin']);
+        $immediate = User::factory()->create(['role' => 'admin']);
+        $url = '/api/admin/operational-health/alert-preference';
+        $this->actingAs($overdue)->putJson($url, ['enabled' => true, 'expected_revision' => '0', 'delivery_mode' => 'unknown'])->assertUnprocessable();
+        $this->putJson($url, ['enabled' => true, 'expected_revision' => '0', 'delivery_mode' => 'overdue_only'])
+            ->assertOk()->assertJsonPath('revision', '1')->assertJsonPath('delivery_mode', 'overdue_only');
+        $this->actingAs($immediate)->putJson($url, ['enabled' => true, 'expected_revision' => '0'])
+            ->assertOk()->assertJsonPath('delivery_mode', 'all_open');
+        $health = app(OperationalHealth::class);
+        $scanner = app(OperationalIncidents::class);
+        $routing = app(IncidentAlertRouting::class);
+        $health->record('scheduler');
+        $this->travel(180)->seconds();
+        $scanner->scan($health);
+        $this->assertSame(1, $routing->run(1)['notices_created']);
+        $this->assertSame(0, InboxNotification::visibleTo($overdue)->count());
+        $this->assertSame(1, InboxNotification::visibleTo($immediate)->count());
+        $this->travel(299)->seconds();
+        $scanner->scan($health);
+        $this->assertSame(0, $routing->run(1)['notices_created']);
+        $this->travel(1)->seconds();
+        $scanner->scan($health);
+        config(['operational_health.review_due_minutes' => 'invalid']);
+        $this->assertSame(0, $routing->run(1)['notices_created']);
+        config(['operational_health.review_due_minutes' => '5']);
+        $this->assertSame(1, $routing->run(1)['notices_created']);
+        $this->assertSame(1, InboxNotification::visibleTo($overdue)->count());
+        $this->assertSame(0, $routing->run(1)['notices_created']);
+        $this->actingAs($overdue)->putJson($url, ['enabled' => true, 'expected_revision' => '1', 'delivery_mode' => 'all_open'])
+            ->assertOk()->assertJsonPath('revision', '2')->assertJsonPath('delivery_mode', 'all_open');
+        $this->putJson($url, ['enabled' => true, 'expected_revision' => '1', 'delivery_mode' => 'overdue_only'])->assertConflict();
+        $this->assertSame(0, $routing->run()['notices_created']);
+    }
+
     public function test_stale_alert_preference_cannot_restore_revoked_consent(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);

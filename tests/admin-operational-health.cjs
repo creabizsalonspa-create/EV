@@ -222,3 +222,28 @@ test('stale preference conflict does not retry, and stale authority can clear re
     click(f);await flush();
     assert(f.root.textContent.includes('could not load'));
 });
+
+test('incident delivery mode is explicit, revision bound and stale callbacks cannot change it',async()=>{
+    for(const ar of [false,true]){
+        const f=fixture(ar),d=report(),calls=[];
+        d.alert_preferences={enabled:true,consent_current:true,revision:'1',delivery_mode:'all_open',scope:'current_admin_local_inbox',external_delivery_confirmed:false};
+        f.setActor({role:'admin'},async(...args)=>{
+            calls.push(args);
+            if(args[1]==='PUT'){
+                assert.equal(args[2].delivery_mode,'overdue_only');
+                assert.equal(args[2].expected_revision,'1');
+                d.alert_preferences={...d.alert_preferences,revision:'2',delivery_mode:'overdue_only'};
+                return d.alert_preferences;
+            }
+            return d;
+        });
+        click(f);await flush();
+        const action=nodes(f.root,'button').find(b=>b.textContent.includes(ar?'تفعيل تنبيهات المراجعات المتأخرة فقط':'Enable overdue review alerts only'));
+        assert(action);await action.onclick();await flush();
+        assert.equal(calls.length,3);
+        assert(f.root.textContent.includes(ar?'نطاق التنبيه: المراجعات المتأخرة فقط':'Alert mode: overdue reviews only'));
+        await action.onclick();assert.equal(calls.length,3);
+        d.alert_preferences.delivery_mode='unexpected';
+        click(f);await flush();assert(f.root.textContent.includes(ar?'تعذر تحميل':'could not load'));
+    }
+});

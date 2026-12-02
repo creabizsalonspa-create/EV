@@ -43,13 +43,14 @@ final class AdminOperationalHealthController extends Controller
             $actor = $this->currentAdmin($request);
             $request->validate([
                 'enabled' => 'required|boolean',
+                'delivery_mode' => 'sometimes|required|in:all_open,overdue_only',
                 'expected_revision' => ['required', 'string', 'regex:/\A(?:0|[1-9][0-9]{0,9})\z/'],
                 'user_id' => 'prohibited',
                 'recipient' => 'prohibited',
                 'email' => 'prohibited',
             ]);
 
-            return response()->json($routing->setPreference($actor, $request->boolean('enabled'), $request->input('expected_revision')))
+            return response()->json($routing->setPreference($actor, $request->boolean('enabled'), $request->input('expected_revision'), $request->input('delivery_mode')))
                 ->header('Cache-Control', 'private, no-store');
         }, 3);
     }

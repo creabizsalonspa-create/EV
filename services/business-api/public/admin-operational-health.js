@@ -21,7 +21,7 @@ window.EvAdminOperationalHealth = (() => {
         const validQueue=q.state==='available' ? keys.every(k=>q[k]===null||exact(q[k]))&&['ready','reserved','delayed'].every(k=>exact(q[k])) : keys.every(k=>q[k]===null);
         const pref=d.alert_preferences;
         if(pref!==undefined&&(!pref||typeof pref.enabled!=='boolean'||typeof pref.consent_current!=='boolean'||
-            (pref.consent_current&&!pref.enabled)||!consentRevision(pref.revision)||pref.scope!=='current_admin_local_inbox'||pref.external_delivery_confirmed!==false))return false;
+            (pref.consent_current&&!pref.enabled)||!consentRevision(pref.revision)||pref.scope!=='current_admin_local_inbox'||pref.external_delivery_confirmed!==false||(pref.delivery_mode!==undefined&&pref.delivery_mode!==null&&!['all_open','overdue_only'].includes(pref.delivery_mode))||(pref.consent_current&&pref.delivery_mode===null)))return false;
         const i=d.incidents;
         if(i!==undefined) {
             if(!i || typeof i.store_readable!=='boolean' || typeof i.monitoring_enabled!=='boolean' || i.automatic_retry!==false || i.external_alert_delivery!==false || i.production_recovery_verified!==false || !Array.isArray(i.open) || !Array.isArray(i.recent_events) || i.open.length>6 || i.recent_events.length>20) return false;
@@ -66,15 +66,15 @@ window.EvAdminOperationalHealth = (() => {
         if(e!==undefined && e.overdue_queued!==undefined && (e.state==='available'?!exact(e.overdue_queued):e.overdue_queued!==null))return false;
         return validQueue;
     }
-    async function setAlertPreference(enabled, expectedRevision, own, run) {
+    async function setAlertPreference(enabled, expectedRevision, own, run, mode) {
         if(!api||document.hidden||own!==revision||run!==sequence)return;
         erase();const attempt=sequence,controller=new AbortController();request=controller;refresh.disabled=true;
         status.replaceChildren(n('span','Saving incident alert preference…','جارٍ حفظ تفضيل تنبيهات الحوادث…'));
         try{
-            const d=await api('admin/operational-health/alert-preference','PUT',{enabled,expected_revision:expectedRevision},controller.signal);
+            const d=await api('admin/operational-health/alert-preference','PUT',{enabled,expected_revision:expectedRevision,...(mode===undefined?{}:{delivery_mode:mode})},controller.signal);
             if(own!==revision||attempt!==sequence||controller.signal.aborted||document.hidden)return;
             if(d?.enabled!==enabled||d.consent_current!==enabled||d.scope!=='current_admin_local_inbox'||
-                d.external_delivery_confirmed!==false||!consentRevision(d.revision)||Number(d.revision)!==Number(expectedRevision)+1)throw Error('Unexpected preference receipt');
+                d.external_delivery_confirmed!==false||!consentRevision(d.revision)||Number(d.revision)!==Number(expectedRevision)+1||(mode!==undefined&&d.delivery_mode!==mode))throw Error('Unexpected preference receipt');
             await load();
         }catch(error){
             if(own===revision&&attempt===sequence&&!controller.signal.aborted){
@@ -126,13 +126,25 @@ window.EvAdminOperationalHealth = (() => {
             if(d.alert_preferences){
                 const pref=d.alert_preferences;
                 output.append(n('h4','My incident inbox alerts','تنبيهات الحوادث في صندوق الوارد الخاص بي'),
-                    n('p','Opt in to local notices for currently open, unreviewed incidents. These incident notices stay in the local inbox; no email, SMS or push delivery is attempted.',
-                        'اشترك في التنبيهات المحلية للحوادث المفتوحة التي لم تُراجع. تبقى تنبيهات الحوادث في صندوق الوارد المحلي؛ لا تتم محاولة إرسالها بالبريد أو الرسائل النصية أو الإشعارات الفورية.'));
+                    n('p','Opt in to local notices for currently open, unreviewed incidents. These incident notices stay in the local inbox unless you separately consent to generic incident email activity notices. SMS and push are not attempted.',
+                        'اشترك في التنبيهات المحلية للحوادث المفتوحة التي لم تُراجع. تبقى تنبيهات الحوادث في صندوق الوارد المحلي ما لم توافق بشكل مستقل على بريد نشاط الحوادث العام. لا تتم محاولة إرسال رسائل نصية أو إشعارات فورية.'));
                 output.append(pref.consent_current?n('p','Incident alerts enabled for this account','تنبيهات الحوادث مفعلة لهذا الحساب'):
                     n('p','Incident alerts not enabled for current account authority','تنبيهات الحوادث غير مفعلة لصلاحية الحساب الحالية'));
                 const button=pref.consent_current?n('button','Disable incident alerts','إيقاف تنبيهات الحوادث'):
                     n('button','Enable incident alerts','تفعيل تنبيهات الحوادث');
                 button.type='button';button.onclick=()=>setAlertPreference(!pref.consent_current,pref.revision,own,run);output.append(button);
+                if(pref.delivery_mode!==undefined){
+                    output.append(pref.delivery_mode===null?n('p','Recorded delivery mode requires review. Clear the previous preference.','يتطلب نطاق التنبيه المسجل مراجعة. ألغ التفضيل السابق.'):
+                        n('p',pref.delivery_mode==='overdue_only'?'Alert mode: overdue reviews only':'Alert mode: all open unreviewed incidents',
+                            pref.delivery_mode==='overdue_only'?'نطاق التنبيه: المراجعات المتأخرة فقط':'نطاق التنبيه: جميع الحوادث المفتوحة غير المراجعة'));
+                    if(pref.delivery_mode!==null){
+                        for(const [mode,en,ar] of [['all_open','Enable all open incident alerts','تفعيل تنبيهات جميع الحوادث المفتوحة'],['overdue_only','Enable overdue review alerts only','تفعيل تنبيهات المراجعات المتأخرة فقط']]){
+                            if(pref.consent_current&&pref.delivery_mode===mode)continue;
+                            const option=n('button',en,ar);option.type='button';
+                            option.onclick=()=>setAlertPreference(true,pref.revision,own,run,mode);output.append(option);
+                        }
+                    }
+                }
                 if(pref.enabled&&!pref.consent_current){
                     const revoke=n('button','Clear previous alert preference','إلغاء تفضيل التنبيهات السابق');
                     revoke.type='button';revoke.onclick=()=>setAlertPreference(false,pref.revision,own,run);output.append(revoke);
@@ -140,7 +152,7 @@ window.EvAdminOperationalHealth = (() => {
             }
             if(d.incidents) {
                 const i=d.incidents;output.append(n('h4','Operational incident timeline (read-only)','السجل الزمني للحوادث التشغيلية (للقراءة فقط)'));
-                output.append(n('p','Conditions are derived from local observations only. No external alert was delivered or command retried.','الحالات مستمدة من الملاحظات المحلية فقط. لم يُرسل تنبيه خارجي ولم تُعَد أي أوامر.'));
+                output.append(n('p','Conditions are derived from local observations only. This snapshot does not verify external delivery or command retries.','الحالات مستمدة من الملاحظات المحلية فقط. لا تؤكد هذه اللقطة التسليم الخارجي أو إعادة الأوامر.'));
                 if(i.scanner){output.append(n('h5','Incident scanner completion','اكتمال فحص الحوادث'),n('p',...states[i.scanner.state]));
                     if(i.scanner.last_completed_at!==null)output.append(plain('p',i.scanner.last_completed_at));
                     if(i.scanner.state!=='recent')output.append(n('p','No fresh committed scan; scheduler heartbeat alone is insufficient.','لا يوجد فحص مكتمل حديث؛ نبضة المجدول وحدها غير كافية.'));

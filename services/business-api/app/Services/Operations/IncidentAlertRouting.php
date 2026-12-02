@@ -9,9 +9,27 @@ use Illuminate\Support\Facades\DB;
 /** Emits local notices only; any generic email handoff requires separate explicit incident scope consent. */
 final class IncidentAlertRouting
 {
+    private const MODES = ['all_open', 'overdue_only'];
+
+    /** Only fresh observed occurrences with a verified overdue review projection qualify. */
+    private function overdue(array $summary, array $observed): array
+    {
+        $due = [];
+        foreach ($summary['open'] ?? [] as $item) {
+            if (($item->condition_observation ?? null) === 'observed_open'
+                && ($item->review_escalation['state'] ?? null) === 'overdue'
+                && isset($observed[$item->condition_key])
+                && $observed[$item->condition_key] === (int) $item->transition_revision) {
+                $due[$item->condition_key] = (int) $item->transition_revision;
+            }
+        }
+
+        return $due;
+    }
+
     private function eligible(User $user, ?object $preference): bool
     {
-        return $preference && $preference->enabled && $user->role === 'admin'
+        return $preference && $preference->enabled && in_array($preference->delivery_mode, self::MODES, true) && $user->role === 'admin'
             && $user->account_status === 'active' && (int) $preference->consent_epoch === (int) $user->auth_epoch;
     }
 
@@ -21,22 +39,28 @@ final class IncidentAlertRouting
 
         return ['enabled' => (bool) ($row->enabled ?? false), 'consent_current' => $this->eligible($user, $row),
             'revision' => (string) ($row->revision ?? 0),
+            'delivery_mode' => in_array($row->delivery_mode ?? 'all_open', self::MODES, true) ? ($row->delivery_mode ?? 'all_open') : null,
             'scope' => 'current_admin_local_inbox', 'external_delivery_confirmed' => false];
     }
 
     /** Caller holds the current Admin account lock. */
-    public function setPreference(User $user, bool $enabled, string $expectedRevision): array
+    public function setPreference(User $user, bool $enabled, string $expectedRevision, ?string $mode = null): array
     {
         abort_unless(DB::transactionLevel() > 0 && $user->role === 'admin' && $user->account_status === 'active', 403);
         $row = DB::table('operational_incident_alert_preferences')->where('user_id', $user->id)->lockForUpdate()->first();
         $revision = (int) ($row->revision ?? 0);
         abort_unless($expectedRevision === (string) $revision, 409, 'Alert preference changed. Refresh before another action.');
-        if (($enabled && $this->eligible($user, $row)) || (! $enabled && ! ($row->enabled ?? false))) {
+        $mode ??= $row->delivery_mode ?? 'all_open';
+        abort_unless(in_array($mode, self::MODES, true) || ! $enabled, 422);
+        if (! in_array($mode, self::MODES, true)) {
+            $mode = 'all_open';
+        }
+        if (($enabled && $this->eligible($user, $row) && $row->delivery_mode === $mode) || (! $enabled && ! ($row->enabled ?? false))) {
             return $this->preference($user);
         }
         abort_unless($revision < 2147483647, 409, 'Alert preference revision exhausted.');
         DB::table('operational_incident_alert_preferences')->updateOrInsert(['user_id' => $user->id], [
-            'enabled' => $enabled, 'consent_epoch' => $user->auth_epoch, 'revision' => $revision + 1, 'updated_at' => now('UTC'),
+            'enabled' => $enabled, 'consent_epoch' => $user->auth_epoch, 'revision' => $revision + 1, 'delivery_mode' => $mode, 'updated_at' => now('UTC'),
         ]);
         DB::table('audit_events')->insert([
             'actor_id' => $user->id, 'action' => $enabled ? 'operations.alerts_opt_in' : 'operations.alerts_opt_out',
@@ -58,17 +82,35 @@ final class IncidentAlertRouting
         if ($observed === []) {
             return $result;
         }
+        $summary = $incidents->summary();
+        if (($summary['scanner']['state'] ?? null) !== 'recent') {
+            return $result;
+        }
+        $overdue = $this->overdue($summary, $observed);
         // Only eligible recipients with unreviewed, unrecorded work consume
         // bounded candidate slots. Recheck all authority under locks below.
         $ids = DB::table('operational_incident_alert_preferences as pref')->join('users as recipient', 'recipient.id', '=', 'pref.user_id')
             ->where('pref.enabled', true)->where('recipient.role', 'admin')->where('recipient.account_status', 'active')
             ->whereColumn('pref.consent_epoch', 'recipient.auth_epoch')
-            ->whereExists(function ($query) use ($observed) {
+            ->whereExists(function ($query) use ($observed, $overdue) {
                 $query->selectRaw('1')->from('operational_incident_states as incident')->where('incident.state', 'open')
                     ->where(function ($occurrences) use ($observed) {
                         foreach ($observed as $key => $revision) {
                             $occurrences->orWhere(fn ($occurrence) => $occurrence
                                 ->where('incident.condition_key', $key)->where('incident.transitions', $revision));
+                        }
+                    })
+                    ->where(function ($mode) use ($overdue) {
+                        $mode->where('pref.delivery_mode', 'all_open');
+                        if ($overdue !== []) {
+                            $mode->orWhere(function ($due) use ($overdue) {
+                                $due->where('pref.delivery_mode', 'overdue_only')->where(function ($occurrences) use ($overdue) {
+                                    foreach ($overdue as $key => $revision) {
+                                        $occurrences->orWhere(fn ($occurrence) => $occurrence
+                                            ->where('incident.condition_key', $key)->where('incident.transitions', $revision));
+                                    }
+                                });
+                            });
                         }
                     })
                     ->whereNotExists(fn ($review) => $review->selectRaw('1')->from('operational_incident_acknowledgements as ack')
@@ -96,11 +138,15 @@ final class IncidentAlertRouting
                 if (($summary['scanner']['state'] ?? null) !== 'recent' || $observed === []) {
                     return 0;
                 }
+                $overdue = $this->overdue($summary, $observed);
                 $count = 0;
                 $states = DB::table('operational_incident_states')->where('state', 'open')
                     ->whereIn('condition_key', array_keys($observed))->orderBy('condition_key')->limit(6)->lockForUpdate()->get();
                 foreach ($states as $state) {
                     if ($observed[$state->condition_key] !== (int) $state->transitions) {
+                        continue;
+                    }
+                    if ($preference->delivery_mode === 'overdue_only' && ! isset($overdue[$state->condition_key])) {
                         continue;
                     }
                     $identity = ['condition_key' => $state->condition_key, 'transition_revision' => $state->transitions];
