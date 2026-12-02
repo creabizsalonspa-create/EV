@@ -43,18 +43,20 @@ async function listen(t, server) {
   return server.address().port;
 }
 
-async function ingress(t, auth, upstream) {
+async function ingress(t, auth, upstream, onServer = () => {}) {
   const [authPort, upstreamPort] = await Promise.all([
     listen(t, auth), listen(t, upstream),
   ]);
-  return listen(t, createIngress({
+  const server = createIngress({
     key,
     cert,
     secret: randomBytes(32).toString("hex"),
     authUrl: "http://127.0.0.1:" + authPort + "/admit",
     upstreamUrl: "http://127.0.0.1:" + upstreamPort,
     localTest: true,
-  }));
+  });
+  onServer(server);
+  return listen(t, server);
 }
 
 async function connect(port, protocol, identity = "SyntheticCharger", password = "fixture") {
@@ -90,6 +92,35 @@ function acceptUpgrade(request, source, frame = Buffer.alloc(0)) {
   source.resume();
   source.write(Buffer.concat([reply, frame]));
 }
+
+test("ingress shutdown closes a live tunnel and cancels a pending admission", { timeout: 3500 }, async (t) => {
+  const auth = http.createServer((request, response) => {
+    if (request.headers.authorization === "Basic " + Buffer.from("Live:fixture").toString("base64")) {
+      response.writeHead(204).end();
+      return;
+    }
+    request.resume();
+  });
+  const upstream = http.createServer();
+  let server;
+  const port = await ingress(t, auth, upstream, (instance) => { server = instance; });
+  const upgraded = once(upstream, "upgrade");
+  const live = await connect(port, "1.6", "Live");
+  const [request, source] = await upgraded;
+  acceptUpgrade(request, source);
+  assert.equal(await status(live), 101);
+
+  const admission = once(auth, "request");
+  const pending = await connect(port, "2.0.1", "Pending");
+  const [, response] = await admission;
+  const drained = Promise.all([once(live, "close"), once(source, "close"),
+    once(pending, "close"), once(response, "close")]);
+  live.resume();
+  pending.resume();
+  const stopped = new Promise((resolve) => server.closeIngress(resolve));
+  await Promise.all([drained, stopped]);
+  assert.equal(response.writableEnded, false);
+});
 
 async function status(socket) {
   let reply = "";

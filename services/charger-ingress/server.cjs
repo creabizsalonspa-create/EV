@@ -49,6 +49,12 @@ function createIngress(config) {
   server.headersTimeout = 10000;
   server.requestTimeout = 15000;
   const activeIdentities = new Map();
+  const upgradedConnections = new Set();
+  // Node's HTTPS server does not close upgraded connections when it stops.
+  server.closeIngress = (callback) => {
+    server.close(callback);
+    for (const close of upgradedConnections) close();
+  };
   server.on("upgrade", async (request, socket, head) => {
     let proxy,
       remote,
@@ -72,7 +78,11 @@ function createIngress(config) {
       socket.destroy();
     };
     socket.on("error", close);
-    socket.on("close", release);
+    upgradedConnections.add(close);
+    socket.on("close", () => {
+      upgradedConnections.delete(close);
+      release();
+    });
     const deny = (code = 401) => {
       if (!socket.destroyed)
         socket.end(
@@ -245,4 +255,7 @@ if (require.main === module) {
         "TLS charger admission ready; credentials are never logged.\n",
       ),
   );
+  const shutdown = () => server.closeIngress();
+  process.once("SIGTERM", shutdown);
+  process.once("SIGINT", shutdown);
 }
