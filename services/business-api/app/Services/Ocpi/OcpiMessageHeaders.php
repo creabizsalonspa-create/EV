@@ -31,6 +31,17 @@ final class OcpiMessageHeaders
         }
     }
 
+    /** Route every managed module request through its approved bilateral identity. */
+    public static function outbound(array $connection, array $role): array
+    {
+        return [
+            'OCPI-from-country-code' => $role['country_code'],
+            'OCPI-from-party-id' => $role['party_id'],
+            'OCPI-to-country-code' => $connection['party_country'],
+            'OCPI-to-party-id' => $connection['party_id'],
+        ];
+    }
+
     public static function response(Request $request): array
     {
         return [

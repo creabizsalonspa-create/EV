@@ -179,10 +179,15 @@ class PartnerClient
         if ($module !== null && ! PartnerReadProfile::allows($c, $module)) {
             throw new OcpiException('Requested module is outside the approved network read scope.');
         }
+        $routing = [];
+        if ($module !== null && ($c['managed_credentials'] ?? false) === true) {
+            [$connection, $local] = app(CredentialExchange::class)->configuration($provider);
+            $routing = OcpiMessageHeaders::outbound($connection, $local['roles'][0]);
+        }
         $this->assertReadAuthority($provider, $authority, $this->requiresReviewForRead($module));
         try {
             $trace = ['X-Request-ID' => (string) Str::uuid(), 'X-Correlation-ID' => (string) Str::uuid()];
-            $response = Http::connectTimeout(5)->timeout(20)->withoutRedirecting()->withOptions(['stream' => true])->withHeaders(['Accept' => 'application/json', 'Authorization' => 'Token '.$c['authorization_token']] + $trace)->get($url);
+            $response = Http::connectTimeout(5)->timeout(20)->withoutRedirecting()->withOptions(['stream' => true])->withHeaders(['Accept' => 'application/json', 'Authorization' => 'Token '.$c['authorization_token']] + $trace + $routing)->get($url);
             $stream = $response->toPsrResponse()->getBody();
             if (! $response->successful()) {
                 $stream->close();
@@ -624,12 +629,7 @@ REGEX;
             if ($role['role'] !== 'EMSP' || $connection['party_role'] !== 'CPO') {
                 throw new OcpiException('Sandbox command adapter requires approved bilateral roles.');
             }
-            $headers = [
-                'OCPI-from-country-code' => $role['country_code'],
-                'OCPI-from-party-id' => $role['party_id'],
-                'OCPI-to-country-code' => $connection['party_country'],
-                'OCPI-to-party-id' => $connection['party_id'],
-            ];
+            $headers = OcpiMessageHeaders::outbound($connection, $role);
         }
         $this->assertReadAuthority($provider, $authority);
         $result = $this->sendProtocol($provider, $method, $url, $body, $c['authorization_token'], $headers);
@@ -678,12 +678,7 @@ REGEX;
             $url,
             in_array($method, ['PUT', 'POST'], true) ? $payload : null,
             $connection['authorization_token'],
-            [
-                'OCPI-from-country-code' => $local['country_code'],
-                'OCPI-from-party-id' => $local['party_id'],
-                'OCPI-to-country-code' => $connection['party_country'],
-                'OCPI-to-party-id' => $connection['party_id'],
-            ],
+            OcpiMessageHeaders::outbound($connection, $local),
             allowMissing: $method === 'GET' && $module === 'tariffs' && $allowMissing,
             strictTrace: true,
             maxResponseBytes: $method === 'GET' ? self::CATALOG_READ_RESPONSE_BYTES : self::PROTOCOL_RESPONSE_BYTES,

@@ -97,6 +97,28 @@ class OcpiCatalogPushTest extends TestCase
         $this->assertDatabaseCount('charger_commands', 0);
     }
 
+    public function test_all_managed_pull_modules_use_the_approved_bilateral_route(): void
+    {
+        [$provider] = $this->context();
+        Http::fake(function ($request) {
+            $this->assertSame('GET', $request->method());
+            $this->assertTrue($request->hasHeader('OCPI-from-country-code', 'AE'));
+            $this->assertTrue($request->hasHeader('OCPI-from-party-id', 'EVX'));
+            $this->assertTrue($request->hasHeader('OCPI-to-country-code', 'NL'));
+            $this->assertTrue($request->hasHeader('OCPI-to-party-id', 'ABC'));
+            $this->assertTrue($request->hasHeader('Authorization', 'Token '.base64_encode('SYNTHETIC-PEER')));
+
+            return Http::response(['status_code' => 1000, 'timestamp' => now()->toISOString(), 'data' => []]);
+        });
+        foreach (PartnerClient::MODULES as $module) {
+            $this->assertSame([], app(PartnerClient::class)->pull($provider->fresh(), $module));
+        }
+        Http::assertSentCount(4);
+        $this->assertDatabaseCount('ocpi_records', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('charger_commands', 0);
+    }
+
     public function test_bilateral_routing_headers_cannot_override_authenticated_receiver_scope(): void
     {
         [, , $headers, $path] = $this->context();
