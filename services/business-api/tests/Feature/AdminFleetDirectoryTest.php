@@ -9,6 +9,7 @@ use App\Models\FleetVehicle;
 use App\Models\User;
 use App\Models\Vehicle;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
@@ -159,7 +160,7 @@ class AdminFleetDirectoryTest extends TestCase
 
     public function test_fleet_report_rejects_foreign_center_scope_without_relabeling_historical_claims(): void
     {
-        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-01-15 12:00:00'));
+        $this->travelTo(Carbon::parse('2026-01-15 12:00:00'));
         $f = (require base_path('tests/Fixtures/corporate-billing.php'))(true, 10000);
         $url = '/api/fleets/'.$f['fleet']->id.'/report?from=2026-01-01&through=2026-01-31';
         $this->actingAs($f['owner'])->getJson($url)->assertOk()
