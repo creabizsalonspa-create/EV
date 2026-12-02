@@ -52,6 +52,14 @@ window.EvAdminAccounts = (() => {
             BigInt(value) <= 9223372036854775807n;
     }
 
+    function validCompanies(rows, limit) {
+        return Array.isArray(rows) && rows.length <= limit &&
+            rows.every((company, i) => Number.isSafeInteger(company?.id) && company.id > 0 &&
+                typeof company.legal_name === "string" && /^[A-Z]{2}$/.test(company.country) &&
+                ["draft", "submitted", "approved", "rejected", "changes_requested", "suspended"].includes(company.status) &&
+                (i === 0 || rows[i - 1].id > company.id));
+    }
+
     function active(expected, signal) {
         return revision === expected && !signal.aborted && request !== null;
     }
@@ -81,7 +89,8 @@ window.EvAdminAccounts = (() => {
                 new Set(response.data.map(account => account?.id)).size !== response.data.length ||
                 !response.data.every(account => Number.isSafeInteger(account?.id) && account.id > 0 &&
                     ['customer','vendor','admin'].includes(account.role) && ['active','suspended'].includes(account.account_status) &&
-                    typeof account.email_verified === 'boolean' && Array.isArray(account.companies) &&
+                    typeof account.email_verified === 'boolean' && Number.isSafeInteger(account.company_total) && account.company_total >= 0 &&
+                    validCompanies(account.companies, 5) && account.companies.length === Math.min(5, account.company_total) &&
                     (account.role === 'admin' ? account.moderation_revision === null : validGeneration(account.moderation_revision)))) throw Error('Invalid account directory');
             currentPage = response.current_page;
             const table = element("table");
@@ -110,6 +119,54 @@ window.EvAdminAccounts = (() => {
                     for (const company of account.companies) {
                         businesses.append(element("p", company.legal_name + " · " + company.country + " · " + company.status));
                     }
+                }
+                if (account.company_total > account.companies.length) {
+                    const details = element("div");
+                    let companyRevision = 0;
+                    const open = button("View all " + account.company_total + " companies / عرض جميع الشركات", () => loadCompanies(1));
+                    async function loadCompanies(companyPage) {
+                        if (!active(expected, controller.signal) || currentRequest !== controller ||
+                            !Number.isSafeInteger(companyPage) || companyPage < 1 || companyPage > 100000) return;
+                        const own = ++companyRevision;
+                        details.replaceChildren(element("p", "Loading owned companies / جاري التحميل…"));
+                        try {
+                            const reply = await request("admin/accounts/" + account.id + "/companies?page=" + companyPage,
+                                "GET", undefined, controller.signal);
+                            if (!active(expected, controller.signal) || currentRequest !== controller || own !== companyRevision) return;
+                            if (reply?.target_user_id !== account.id || reply.current_page !== companyPage ||
+                                !Number.isSafeInteger(reply.total) || reply.total < 0 ||
+                                reply.last_page !== Math.max(1, Math.ceil(reply.total / 25)) || companyPage > reply.last_page ||
+                                !validCompanies(reply.data, 25) ||
+                                reply.data.length !== Math.min(25, Math.max(0, reply.total - (companyPage - 1) * 25))) {
+                                throw Error("Invalid owned company directory");
+                            }
+                            const list = element("ul");
+                            for (const company of reply.data) {
+                                list.append(element("li", company.legal_name + " · " + company.country + " · " + company.status));
+                            }
+                            if (!reply.data.length) list.append(element("li", "No owned companies / لا توجد شركات"));
+                            const prev = button("Previous companies / الشركات السابقة", () => {
+                                if (own === companyRevision && companyPage > 1) loadCompanies(companyPage - 1);
+                            });
+                            const next = button("Next companies / الشركات التالية", () => {
+                                if (own === companyRevision && companyPage < reply.last_page) loadCompanies(companyPage + 1);
+                            });
+                            prev.disabled = companyPage <= 1;
+                            next.disabled = companyPage >= Math.min(reply.last_page, 100000);
+                            const close = button("Close companies / إغلاق", () => {
+                                if (!active(expected, controller.signal) || currentRequest !== controller || own !== companyRevision) return;
+                                companyRevision++;
+                                details.replaceChildren(open);
+                            });
+                            details.replaceChildren(list, prev, element("span", "Page " + companyPage + " / " + reply.last_page), next, close);
+                        } catch {
+                            if (active(expected, controller.signal) && currentRequest === controller && own === companyRevision) {
+                                details.replaceChildren(element("p", "Owned companies unavailable / تعذر تحميل الشركات"), open);
+                            }
+                        }
+                    }
+                    details.append(open);
+                    businesses.append(details);
                 }
                 tr.append(businesses);
 

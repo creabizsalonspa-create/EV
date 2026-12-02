@@ -51,7 +51,7 @@ function nodes(parent, tag) {
 const data = {
   current_page: 1, last_page: 2, total: 30,
   data: [{ id: 42, name: '<script>alert(1)</script>', email: 'private@example.test', role: 'vendor', email_verified: false, account_status:'active', moderation_revision:'0',
-    companies: [{ legal_name: '<b>Not markup</b>', country: 'AE', status: 'submitted' }] }],
+    company_total: 1, companies: [{ id: 91, legal_name: '<b>Not markup</b>', country: 'AE', status: 'submitted' }] }],
 };
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
@@ -320,4 +320,44 @@ test('missing or noncanonical account revision blocks private action rendering',
     assert.match(ui.root.textContent,/directory unavailable/);
     assert(!nodes(ui.root,'button').some(b=>b.textContent.includes('Suspend')));
   }
+});
+
+test('bounded company preview opens owner-scoped pages and denies stale replies', async()=>{
+  const ui=fixture(), calls=[];
+  const company=(id,name='Operator '+id)=>({id,legal_name:name,country:'AE',status:'submitted'});
+  const preview={...data,last_page:1,total:1,data:[{...data.data[0],company_total:27,companies:[27,26,25,24,23].map(id=>company(id))}]};
+  let release;
+  ui.setActor({role:'admin'},async path=>{
+    calls.push(path);
+    if(path.endsWith('/companies?page=1'))return {target_user_id:42,current_page:1,last_page:2,total:27,data:Array.from({length:25},(_,i)=>company(27-i))};
+    if(path.endsWith('/companies?page=2'))return new Promise(resolve=>{release=resolve;});
+    return preview;
+  });
+  await tick();
+  await nodes(ui.root,'button').find(b=>b.textContent.includes('View all 27')).onclick();
+  await tick();
+  assert.match(ui.root.textContent,/Operator 3/);
+  nodes(ui.root,'button').find(b=>b.textContent.includes('Next companies')).onclick();
+  await tick();
+  ui.setActor({role:'customer'},()=>{throw Error('must not read');});
+  release({target_user_id:42,current_page:2,last_page:2,total:27,data:[company(2,'STALE PRIVATE'),company(1)]});
+  await tick();
+  assert.equal(ui.root.textContent,'');
+  assert.equal(calls.filter(p=>p.includes('/companies?')).length,2);
+});
+
+test('foreign company response and inconsistent preview fail closed',async()=>{
+  const ui=fixture();
+  const company=id=>({id,legal_name:'PRIVATE COMPANY',country:'AE',status:'submitted'});
+  const preview={...data,data:[{...data.data[0],company_total:6,companies:[6,5,4,3,2].map(company)}]};
+  ui.setActor({role:'admin'},async path=>path.includes('/companies?')?
+    {target_user_id:99,current_page:1,last_page:1,total:1,data:[{...company(1),legal_name:'FOREIGN PRIVATE'}]}:preview);
+  await tick();
+  await nodes(ui.root,'button').find(b=>b.textContent.includes('View all 6')).onclick();
+  await tick();
+  assert.match(ui.root.textContent,/Owned companies unavailable/);
+  assert(!ui.root.textContent.includes('FOREIGN PRIVATE'));
+  ui.setActor({role:'admin'},async()=>({...preview,data:[{...preview.data[0],company_total:99,companies:[]}]}));
+  await tick();
+  assert.match(ui.root.textContent,/directory unavailable/);
 });
