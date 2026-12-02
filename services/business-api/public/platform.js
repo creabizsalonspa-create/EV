@@ -1485,6 +1485,14 @@ function regionalRolloutReview(region, epoch) {
     function historyControl(domain, generation) {
         const holder = document.createElement("div");
         const output = document.createElement("div");
+        const revisionInput = document.createElement("input");
+        revisionInput.type = "number";
+        revisionInput.min = "1";
+        revisionInput.max = String(region.configuration_revision);
+        revisionInput.step = "1";
+        revisionInput.value = String(region.configuration_revision);
+        const revisionLabel = document.createElement("label");
+        revisionLabel.append(node("span", ["Configuration revision", "إصدار الإعدادات"]), revisionInput);
         const toggle = node("button", ["Review history", "سجل المراجعات"]);
         toggle.type = "button";
         let pending = false;
@@ -1492,17 +1500,23 @@ function regionalRolloutReview(region, epoch) {
         const active = () => current() && holder.isConnected && generation === renderGeneration;
         async function load(before = null) {
             if (!active() || pending) return;
+            const revision = Number(revisionInput.value);
+            if (!/^[1-9][0-9]*$/.test(revisionInput.value) || !Number.isSafeInteger(revision) ||
+                revision > region.configuration_revision) {
+                output.replaceChildren(node("p", ["Enter a valid configuration revision.", "أدخل إصدار إعدادات صالحًا."]));
+                return;
+            }
             pending = true;
             const own = ++sequence;
             toggle.disabled = true;
             output.replaceChildren(node("p", ["Reading private history…", "جارٍ قراءة السجل الخاص…"]));
             const valid = () => active() && sequence === own;
-            const query = new URLSearchParams({configuration_revision: String(region.configuration_revision), domain});
+            const query = new URLSearchParams({configuration_revision: String(revision), domain});
             if (before !== null) query.set("before_id", String(before));
             try {
                 const data = await api(path + "/history?" + query.toString(), "GET");
                 if (!valid()) return;
-                if (data?.country !== region.country || data.configuration_revision !== region.configuration_revision ||
+                if (data?.country !== region.country || data.configuration_revision !== revision ||
                     data.current_configuration_revision !== region.configuration_revision || data.domain !== domain ||
                     data.before_id !== before || data.external_evidence_verified !== false || data.rollout_authorized !== false ||
                     !Array.isArray(data.entries) || data.entries.length > 25) throw Error("Invalid review history");
@@ -1534,12 +1548,20 @@ function regionalRolloutReview(region, epoch) {
             } catch {
                 if (valid()) output.replaceChildren(node("p", ["History unavailable. Refresh regional settings.", "السجل غير متاح. حدّث إعدادات المنطقة."]));
             } finally {
-                pending = false;
-                toggle.disabled = false;
+                if (sequence === own) {
+                    pending = false;
+                    toggle.disabled = false;
+                }
             }
         }
         toggle.onclick = () => load();
-        holder.append(toggle, output);
+        revisionInput.oninput = () => {
+            sequence++;
+            pending = false;
+            toggle.disabled = false;
+            output.replaceChildren();
+        };
+        holder.append(revisionLabel, toggle, output);
         return holder;
     }
 

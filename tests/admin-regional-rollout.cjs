@@ -28,13 +28,13 @@ const flush = () => new Promise(resolve => setImmediate(resolve));
 const source = fs.readFileSync('services/business-api/public/platform.js', 'utf8');
 const helper = source.slice(source.indexOf('function regionalRolloutReview('), source.indexOf('async function regions()'));
 
-function fixture(api) {
+function fixture(api, revision = 1) {
     const sandbox = {
         document: {createElement: tag => new Element(tag)},
         batteryNode: (tag, en) => new Element(tag, en), api,
-        client: {sessionEpoch: 1}, user: {role: 'admin'}, URLSearchParams,
+        client: {sessionEpoch: 1}, user: {role: 'admin'}, URLSearchParams, revision,
     };
-    const panel = vm.runInNewContext(helper + '\nregionalRolloutReview({country: "AE", configuration_revision: 1}, 1)', sandbox);
+    const panel = vm.runInNewContext(helper + '\nregionalRolloutReview({country: "AE", configuration_revision: revision}, 1)', sandbox);
     return {panel, sandbox};
 }
 
@@ -123,6 +123,36 @@ test('private review history is scoped to the exact country, revision and domain
     await find(panel, 'button').find(button => button.textContent === 'Review history').onclick();
     assert.match(calls[1], /rollout\/history\?configuration_revision=1&domain=legal$/);
     assert.match(find(panel, 'li')[0].textContent, /LEGAL-AE-007/);
+});
+
+test('regional reviewers can open prior revisions without reviving stale history', async () => {
+    const calls = [];
+    let finishCurrent;
+    const {panel} = fixture(async url => {
+        calls.push(url);
+        if (!url.includes('/history?')) return report({configuration_revision: 2});
+        if (url.includes('configuration_revision=2')) return new Promise(resolve => { finishCurrent = resolve; });
+        return history({current_configuration_revision: 2});
+    }, 2);
+    await find(panel, 'button')[0].onclick();
+    const control = find(panel, 'button').find(button => button.textContent === 'Review history');
+    const revision = find(panel, 'input').find(input => input.type === 'number');
+    const stale = control.onclick();
+    revision.value = '1';
+    revision.oninput();
+    await control.onclick();
+    assert.match(calls.at(-1), /configuration_revision=1&domain=legal$/);
+    assert.match(find(panel, 'li')[0].textContent, /LEGAL-AE-007/);
+    finishCurrent(history({configuration_revision: 2, current_configuration_revision: 2, entries: []}));
+    await stale;
+    assert.match(find(panel, 'li')[0].textContent, /LEGAL-AE-007/);
+
+    revision.value = '3';
+    revision.oninput();
+    await control.onclick();
+    assert.equal(calls.length, 3);
+    assert.equal(find(panel, 'li').length, 0);
+    assert(find(panel, 'p').some(node => /valid configuration revision/.test(node.textContent)));
 });
 
 test('stale configuration and cross-domain history are not displayed', async () => {
