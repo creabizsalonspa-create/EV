@@ -346,6 +346,34 @@ class OcpiCredentialsTest extends TestCase
         $this->assertCount(1, $this->writes);
     }
 
+    public function test_ambiguous_authorization_headers_never_grant_read_or_revoke_authority(): void
+    {
+        [$provider, $admin, , $url] = $this->fixture();
+        $this->source();
+        $this->actingAs($admin)->postJson($url, $this->intent())->assertOk();
+        $token = $this->writes[0]['body']['token'];
+        $valid = $this->protocol($token)['Authorization'];
+        $foreign = $this->protocol('FOREIGN-SYNTHETIC')['Authorization'];
+        $controller = app(OcpiProtocolCredentialsController::class);
+        $exchange = app(CredentialExchange::class);
+        $path = '/api/roaming-protocol/2.2.1/credentials';
+        foreach ([[$valid, $foreign], [$foreign, $valid], [$valid, $valid], [$valid.', '.$foreign]] as $ambiguous) {
+            foreach (['GET', 'DELETE'] as $method) {
+                $request = Request::create($path, $method);
+                $request->headers->set('Authorization', $ambiguous);
+                $response = $controller->handle($request, $exchange, 'credentials');
+                $this->assertSame(401, $response->getStatusCode());
+                $this->assertNull($response->getData(true)['data']);
+                $this->assertStringNotContainsString($token, $response->getContent());
+            }
+        }
+        $this->assertTrue($provider->fresh()->authorized);
+        $this->assertDatabaseHas('ocpi_credential_links', ['provider_id' => $provider->id, 'state' => 'active']);
+        $this->assertDatabaseCount('ocpi_credential_operations', 1);
+        $this->getJson($path, $this->protocol($token))->assertOk()->assertJsonPath('data.token', $token);
+        Http::assertSentCount(3);
+    }
+
     public function test_credential_read_revalidates_current_generation_and_authority_under_lock(): void
     {
         [$provider, $admin, , $url] = $this->fixture();

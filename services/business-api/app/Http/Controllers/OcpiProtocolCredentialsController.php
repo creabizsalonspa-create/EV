@@ -24,7 +24,11 @@ class OcpiProtocolCredentialsController extends Controller
     public function authenticate(Request $r, CredentialExchange $exchange, string $resource): array
     {
         abort_unless($r->isSecure() || app()->environment(['local', 'testing']), 401);
-        $header = $r->header('Authorization', '');
+        // Symfony's scalar header accessor returns the first value. Never
+        // choose one of several credential claims, even when they agree.
+        $headers = $r->headers->all('Authorization');
+        abort_unless(count($headers) === 1, 401);
+        $header = $headers[0];
         abort_unless(is_string($header) && strlen($header) <= 100 && preg_match('/^Token ([A-Za-z0-9+\/=]+)$/Di', $header, $m), 401);
         $raw = base64_decode($m[1], true);
         abort_unless(is_string($raw) && preg_match('/^[\x21-\x7e]{1,64}$/D', $raw) && base64_encode($raw) === $m[1], 401);
