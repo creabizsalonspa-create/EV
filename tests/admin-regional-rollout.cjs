@@ -241,3 +241,28 @@ test('regional reviewers can open prior revisions without reviving stale history
     assert(find(panel, 'p').some(node => /valid configuration revision/.test(node.textContent)));
 });
 
+
+test('independent packet confirmation requires explicit consent and exact current receipt', async()=>{
+    const calls=[];
+    const packet={country:'AE',configuration_revision:1,configuration:{currency:'AED',minor_units:2,timezone:'Asia/Dubai',tax_bps:500},
+        configuration_evidence_current:true,configuration_valid:true,ready_for_internal_review:true,
+        independent_reviewer:true,internal_review_recorded:false,packet_hash:'a'.repeat(64),
+        checks:report().checks.map((c,i)=>({...c,decision:'reviewed',review_id:i+1,evidence_reference:'EVIDENCE-'+i})),
+        external_evidence_verified:false,rollout_authorized:false};
+    const {panel}=fixture(async(...args)=>{
+        calls.push(args);
+        return args[1]==='POST'?{...packet,internal_review_recorded:true}:packet;
+    });
+    await find(panel,'button').find(x=>x.textContent==='Inspect rollout readiness').onclick();
+    const confirm=find(panel,'button').find(x=>x.textContent==='Record independent review');
+    assert.match(find(panel,'li')[0].textContent,/EVIDENCE-0/);
+    await confirm.onclick();
+    assert.equal(calls.length,1);
+    find(panel,'input').find(x=>x.type==='checkbox').checked=true;
+    await confirm.onclick();
+    assert.equal(calls.length,2);
+    assert.equal(calls[1][2].packet_hash,'a'.repeat(64));
+    assert.ok(find(panel,'p').some(x=>x.textContent==='Independent internal review recorded.'));
+    await confirm.onclick();
+    assert.equal(calls.length,2);
+});

@@ -268,7 +268,8 @@ final class AdminRegionalRolloutController extends Controller
             $row = $reviews->get($domain);
             $valid = $row && $this->validReview($row) && $row->reviewer_id !== null;
             $checks[] = ['domain' => $domain, 'review_id' => $valid ? (int) $row->id : null,
-                'decision' => $valid ? $row->decision : 'pending'];
+                'decision' => $valid ? $row->decision : 'pending',
+                'evidence_reference' => $valid ? $row->evidence_reference : null];
             if ($valid) {
                 $reviewers[] = (int) $row->reviewer_id;
                 $evidence[] = [$domain, (int) $row->id, $row->decision, $row->evidence_reference,
@@ -288,6 +289,8 @@ final class AdminRegionalRolloutController extends Controller
         $recorded = $review !== null;
         return [
             'country' => $region->country, 'configuration_revision' => $revision,
+            'configuration' => ['currency' => $region->currency, 'minor_units' => (int) $region->minor_units,
+                'timezone' => $region->timezone, 'tax_bps' => $region->tax_bps === null ? null : (int) $region->tax_bps],
             'configuration_evidence_current' => $configurationMatches,
             'configuration_valid' => $configurationValid, 'checks' => $checks,
             'ready_for_internal_review' => $ready, 'packet_hash' => $hash,

@@ -1688,6 +1688,86 @@ function regionalRolloutReview(region, epoch) {
     }
     configHistory.onclick = () => loadConfigurationHistory();
     panel.append(configHistory, configOutput);
+    const packetButton = node("button", ["Inspect rollout readiness", "فحص جاهزية الإطلاق"]);
+    packetButton.type = "button";
+    const packetOutput = document.createElement("div");
+    let packetSequence = 0, packetBusy = false;
+    function validPacket(packet) {
+        const cfg = packet?.configuration;
+        if (packet?.country !== region.country || packet.configuration_revision !== region.configuration_revision ||
+            packet.external_evidence_verified !== false || packet.rollout_authorized !== false ||
+            !["configuration_evidence_current", "configuration_valid", "ready_for_internal_review", "independent_reviewer", "internal_review_recorded"].every(k => typeof packet[k] === "boolean") ||
+            !cfg || typeof cfg.currency !== "string" || !/^[A-Z]{3}$/.test(cfg.currency) ||
+            !Number.isInteger(cfg.minor_units) || cfg.minor_units < 0 || cfg.minor_units > 3 ||
+            typeof cfg.timezone !== "string" || cfg.timezone.length > 100 ||
+            (cfg.tax_bps !== null && (!Number.isInteger(cfg.tax_bps) || cfg.tax_bps < 0 || cfg.tax_bps > 10000)) ||
+            !Array.isArray(packet.checks) || packet.checks.length !== 5 ||
+            new Set(packet.checks.map(c => c?.domain)).size !== 5) return false;
+        for (const c of packet.checks) {
+            if (!Object.hasOwn(domains, c?.domain) || !Object.hasOwn(decisions, c?.decision)) return false;
+            if (c.decision === "pending") {
+                if (c.review_id !== null || c.evidence_reference !== null) return false;
+            } else if (!Number.isSafeInteger(c.review_id) || c.review_id < 1 ||
+                typeof c.evidence_reference !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(c.evidence_reference)) return false;
+        }
+        return packet.ready_for_internal_review
+            ? packet.configuration_valid && packet.configuration_evidence_current &&
+                packet.checks.every(c => c.decision === "reviewed") &&
+                typeof packet.packet_hash === "string" && /^[a-f0-9]{64}$/.test(packet.packet_hash)
+            : packet.packet_hash === null && !packet.internal_review_recorded;
+    }
+    async function inspectPacket(expected = null) {
+        if (!current() || packetBusy) return;
+        packetBusy = true;
+        const sequence = ++packetSequence;
+        const active = () => current() && sequence === packetSequence;
+        packetButton.disabled = true;
+        packetOutput.replaceChildren();
+        try {
+            const packet = await api(path + "/packet", expected ? "POST" : "GET", expected ?? undefined);
+            if (!active()) return;
+            if (!validPacket(packet) || (expected && (packet.packet_hash !== expected.packet_hash || !packet.internal_review_recorded)))
+                throw Error("Invalid rollout packet receipt");
+            packetOutput.append(node("p", ["Internal review only. External approval and live rollout remain unverified.", "مراجعة داخلية فقط. لم يتم التحقق من الموافقة الخارجية أو الإطلاق الفعلي."]));
+            const cfg = packet.configuration;
+            const summary = document.createElement("p");
+            summary.textContent = cfg.currency + " · " + cfg.minor_units + " · " + cfg.timezone + " · " +
+                (cfg.tax_bps === null ? "—" : String(cfg.tax_bps / 100) + "%");
+            packetOutput.append(summary);
+            const rows = document.createElement("ul");
+            for (const check of packet.checks) {
+                const row = document.createElement("li");
+                row.textContent = node("span", domains[check.domain]).textContent + " · " +
+                    node("span", decisions[check.decision]).textContent + " · " + (check.evidence_reference ?? "—");
+                rows.append(row);
+            }
+            packetOutput.append(rows);
+            if (!packet.ready_for_internal_review) packetOutput.append(node("p", ["Readiness checks incomplete.", "فحوصات الجاهزية غير مكتملة."]));
+            else if (packet.internal_review_recorded) packetOutput.append(node("p", ["Independent internal review recorded.", "تم تسجيل المراجعة الداخلية المستقلة."]));
+            else if (!packet.independent_reviewer) packetOutput.append(node("p", ["A separate administrator must confirm this packet.", "يجب على مسؤول آخر تأكيد هذه الحزمة."]));
+            else {
+                const consent = document.createElement("input");
+                consent.type = "checkbox";
+                const label = document.createElement("label");
+                label.append(consent, node("span", ["I reviewed this exact configuration and all five evidence references.", "راجعت هذه الإعدادات ومراجع الأدلة الخمسة بدقة."]));
+                const confirm = node("button", ["Record independent review", "تسجيل المراجعة المستقلة"]);
+                confirm.type = "button";
+                confirm.onclick = () => {
+                    if (!active() || !confirm.isConnected || !consent.checked || packetBusy) return;
+                    consent.checked = false;
+                    return inspectPacket({configuration_revision: packet.configuration_revision, packet_hash: packet.packet_hash, confirmed: true});
+                };
+                packetOutput.append(label, confirm);
+            }
+        } catch {
+            if (active()) packetOutput.replaceChildren(node("p", ["Rollout packet unconfirmed. Refresh before another decision.", "لم تتأكد حزمة الإطلاق. حدّث قبل اتخاذ قرار آخر."]));
+        } finally {
+            packetBusy = false;
+            packetButton.disabled = false;
+        }
+    }
+    packetButton.onclick = () => inspectPacket();
+    panel.append(packetButton, packetOutput);
     open.onclick = () => request("GET");
     return panel;
 }
