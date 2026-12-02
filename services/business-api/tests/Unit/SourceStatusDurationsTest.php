@@ -4,8 +4,8 @@ namespace Tests\Unit;
 
 use App\Services\Charging\OperationalAnalytics;
 use App\Services\Charging\SourceStatusDurations;
-use Tests\TestCase;
 use Symfony\Component\HttpKernel\Exception\HttpException;
+use Tests\TestCase;
 
 final class SourceStatusDurationsTest extends TestCase
 {
