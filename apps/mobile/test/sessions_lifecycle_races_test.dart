@@ -103,6 +103,7 @@ void main() {
     oldStop();
     api.failRead=true;
     api.pendingWrite!.completeError(const ApiException(0,'lost acknowledgement'));
+    await tester.pump();
     await tester.pumpAndSettle();
     expect(api.posts,1);
     expect(api.requests,2);
@@ -138,6 +139,7 @@ void main() {
     expect(api.requests,1);
     api.state='stopped';
     api.pendingWrite!.complete({});
+    await tester.pump();
     await tester.pumpAndSettle();
     expect(api.requests,2);
     expect(find.text('Simulated invoice'),findsOneWidget);
