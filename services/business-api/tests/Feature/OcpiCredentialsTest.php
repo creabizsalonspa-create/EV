@@ -695,6 +695,35 @@ class OcpiCredentialsTest extends TestCase
         return $f;
     }
 
+    public function test_prepared_enrollment_cannot_use_a_replaced_digest_or_bootstrap_receipt(): void
+    {
+        [$p, $admin, , $url] = $this->incomingFixture();
+        $this->actingAs($admin)->postJson($url, $this->intent('prepare_incoming'))->assertOk();
+        $link = DB::table('ocpi_credential_links')->where('provider_id', $p->id);
+        $original = $link->first();
+        $versions = '/api/roaming-protocol/versions';
+        $credentials = '/api/roaming-protocol/2.2.1/credentials';
+        $real = 'INCOMING-A-SYNTHETIC';
+        $forged = 'REPLACED-INCOMING-DIGEST';
+        foreach ([
+            [['local_token_digest' => hash('sha256', $forged)], $forged],
+            [['bootstrap_hash' => hash('sha256', 'damaged-receipt')], $real],
+        ] as [$change, $token]) {
+            $link->update($change);
+            $this->getJson($versions, $this->protocol($token))->assertUnauthorized()->assertJsonPath('data', null);
+            $this->postJson($credentials, $this->peer('UNAPPROVED-PEER-B'), $this->protocol($token))
+                ->assertUnauthorized()->assertJsonPath('data', null);
+            $link->update(['local_token_digest' => $original->local_token_digest, 'bootstrap_hash' => $original->bootstrap_hash]);
+        }
+        Http::assertNothingSent();
+        $this->assertDatabaseMissing('ocpi_credential_operations', ['action' => 'peer_register']);
+        $this->getJson($versions, $this->protocol($real))->assertOk();
+        $this->source();
+        $this->postJson($credentials, $this->peer('VALID-PEER-B'), $this->protocol($real))->assertCreated();
+        Http::assertSentCount(2);
+        $this->assertDatabaseHas('ocpi_credential_links', ['provider_id' => $p->id, 'state' => 'active']);
+    }
+
     public function test_preapproved_incoming_enrollment_consumes_bootstrap_and_retains_its_history_through_reciprocal_rotation(): void
     {
         [$p, $admin, $owner, $url] = $this->incomingFixture();

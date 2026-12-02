@@ -45,16 +45,23 @@ class OcpiProtocolCredentialsController extends Controller
         // without matching encrypted token material cannot grant data access.
         // An authenticated DELETE is the sole reduction-only exception: it
         // discloses no token and clears the corrupt generation under lock.
-        if ($link->state === 'active' && ! $this->revoking($r, $resource)) {
+        if ($provisional || ($link->state === 'active' && ! $this->revoking($r, $resource))) {
             abort_unless(hash_equals($raw, $this->activeToken($link)), 401);
         }
         $p = OcpiProvider::findOrFail($link->provider_id);
         abort_unless($p->authorized && $p->owner_id === $link->owner_id && User::whereKey($p->owner_id)->where('role', 'vendor')->exists() && ($resource !== 'catalog' || User::whereKey($p->owner_id)->where('account_status', 'active')->exists()) && hash_equals($link->configuration_hash, $exchange->configurationHash($p)), 401);
 
-        // Enrollment discovery must not advertise capability using a
-        // bootstrap prepared for retired contractual evidence.
-        if ($enrolling && $r->isMethod('GET')) {
+        // Enrollment bootstrap is intentionally not stored as ciphertext.
+        // Bind the presented credential to the actual provisioned value and
+        // the durable preparation, for discovery AND reciprocal registration.
+        if ($enrolling) {
             try {
+                [$connection] = $exchange->configuration($p);
+                $configured = $connection['inbound_authorization_token'] ?? null;
+                abort_unless(($connection['registration_direction'] ?? null) === 'incoming'
+                    && is_string($configured)
+                    && hash_equals($configured, base64_encode($raw))
+                    && hash_equals($link->bootstrap_hash, hash('sha256', $configured)), 401);
                 app(IncomingEnrollment::class)->assertPreparedReview($p, $link);
             } catch (Throwable) {
                 abort(401);
