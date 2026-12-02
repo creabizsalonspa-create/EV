@@ -217,6 +217,53 @@ class CommercialFinanceTest extends TestCase
         }
     }
 
+    public function test_matching_group_total_cannot_hide_wrong_denomination_or_offsetting_postings(): void
+    {
+        [$customer, $vendor, $invoice] = $this->fixture();
+        $this->actingAs($customer)->getJson('/api/finance/report')->assertOk()
+            ->assertJsonPath('groups.0.paid_minor', 100);
+
+        foreach ([50, -50] as $index => $amount) {
+            $journal = DB::table('finance_journals')->insertGetId([
+                'invoice_id' => $invoice->id, 'kind' => 'payment',
+                'idempotency_key' => 'report-bad-import-'.$index,
+                'fingerprint' => hash('sha256', 'report-bad-import-'.$index),
+                'currency' => $index === 0 ? 'USD' : 'AED',
+                'amount_minor' => $amount, 'created_at' => now(),
+            ]);
+            DB::table('finance_payments')->insert([
+                'invoice_id' => $invoice->id, 'journal_id' => $journal,
+                'actor_id' => $customer->id, 'amount_minor' => $amount,
+                'evidence' => 'SIMULATED', 'created_at' => now(),
+            ]);
+        }
+
+        $before = DB::table('finance_journals')->count();
+        foreach ([$customer, $vendor, User::factory()->create(['role' => 'admin'])] as $reader) {
+            $this->actingAs($reader)->getJson('/api/finance/report?currency=AED')
+                ->assertConflict()->assertJsonMissingPath('groups');
+            $this->getJson('/api/finance/report?currency=USD')->assertOk()->assertJsonCount(0, 'groups');
+        }
+        $this->actingAs(User::factory()->create())->getJson('/api/finance/report')
+            ->assertOk()->assertJsonCount(0, 'groups');
+        $this->assertSame($before, DB::table('finance_journals')->count());
+    }
+
+    public function test_sqlite_total_accepts_exact_integer_boundary_only(): void
+    {
+        $method = new \ReflectionMethod(CommercialFinanceController::class, 'exactAggregate');
+        $this->assertSame(9_007_199_254_740_991, $method->invoke(null, 9_007_199_254_740_991.0, true));
+        $this->assertSame(0, $method->invoke(null, 0.0, true));
+        foreach ([9_007_199_254_740_992.0, 0.5, INF, NAN, true] as $invalid) {
+            try {
+                $method->invoke(null, $invalid, true);
+                $this->fail('Inexact aggregate was accepted.');
+            } catch (HttpException $error) {
+                $this->assertSame(409, $error->getStatusCode());
+            }
+        }
+    }
+
     public function test_full_refund_report_retains_exact_zero_net_allocations(): void
     {
         [$customer, $vendor, $invoice] = $this->fixture();
