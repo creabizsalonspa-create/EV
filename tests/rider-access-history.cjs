@@ -93,6 +93,7 @@ async function verifyRiderAccessHistory() {
       await window.workspace.setActor({ id: 1, role: "customer" });
     });
     assert.equal(await page.locator("[data-rider-token] img").count(), 0);
+    await page.getByText("Not registered with source", { exact: true }).waitFor();
     await page
       .getByRole("button", { name: "Charging access activity", exact: true })
       .click();

@@ -3444,9 +3444,10 @@ window.createVendorWorkspace = ({
                 raw("h4", grant.label),
                 raw(
                     "p",
-                    `${grant.token_type} · ••••${grant.suffix} · ${grant.state}`,
+                    `${grant.token_type} · ••••${grant.suffix}`,
                 ),
-                raw("p", grant.provisioning_state),
+                ui("p", window.riderStateLabel("approval", grant.state)),
+                ui("p", window.riderStateLabel("source", grant.provisioning_state)),
                 ...(grant.provisioning_state === "requires_inspection" ? [ui("p", "Rider publication requires inspection")] : []),
             );
             if (!grant.revoked_at && !grant.token_revoked_at)
