@@ -10,6 +10,8 @@ import 'subscriptions_test.dart' show SubscriptionApi;
 class RecoveryApi extends FixtureApi {
   bool lost = false, deny = false, invalidPrecision = false;
   int posts = 0;
+  int eventIntent = 9;
+  int? reportedPage;
   final pages = <int>[];
   Completer<dynamic>? pending;
   final epochs = StreamController<int>.broadcast(sync: true);
@@ -47,6 +49,7 @@ class RecoveryApi extends FixtureApi {
         path.endsWith('events')
             ? {
                 'id': 5,
+                'intent_id': eventIntent,
                 'status': 'uncertain',
                 'created_at': '2026-11-14T08:00:00+04:00',
               }
@@ -63,7 +66,7 @@ class RecoveryApi extends FixtureApi {
                 'identity': 'private secret diagnostic',
               },
       ],
-      'current_page': page,
+      'current_page': reportedPage ?? page,
       'last_page': 2,
       'total': 26,
     };
@@ -146,6 +149,27 @@ Widget app(RecoveryApi api, {VoidCallback? expired, bool ar = false}) =>
     );
 
 void main() {
+  testWidgets('recovery history rejects foreign events and mismatched pages',
+      (tester) async {
+    final api = RecoveryApi()..eventIntent = 10;
+    addTearDown(api.close);
+    await tester.pumpWidget(MaterialApp(home: PaymentRecoveryView(
+      api: api, intent: 9, onExpired: () {},
+    )));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('· \u2068UTC\u2069'), findsNothing);
+    api.eventIntent = 9;
+    api.reportedPage = 2;
+    await tester.tap(find.text('Refresh status'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('· \u2068UTC\u2069'), findsNothing);
+    api.reportedPage = null;
+    await tester.tap(find.text('Refresh status'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('· \u2068UTC\u2069'), findsOneWidget);
+    expect(api.posts, 0);
+  });
+
   for (final arabic in [false, true]) {
     testWidgets('recovery renders the correct localized UTC instant ($arabic)',
         (tester) async {

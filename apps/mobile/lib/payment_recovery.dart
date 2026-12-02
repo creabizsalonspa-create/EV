@@ -235,7 +235,24 @@ class _RecoveryState extends State<PaymentRecoveryView>
         (v) => v,
       );
       if (!current(epoch)) return;
-      if (widget.intent == null) {
+      final identities = <int>{};
+      if (result.current != page ||
+          result.last < page ||
+          result.total < result.items.length ||
+          result.items.any((row) {
+            final id = row['id'];
+            return id is! int || id < 1 || !identities.add(id);
+          })) {
+        throw const ApiException(502, 'Invalid recovery page.');
+      }
+      if (widget.intent != null) {
+        if (result.items.any((row) =>
+            row['intent_id'] is! int ||
+            row['intent_id'] != widget.intent ||
+            row['status'] is! String)) {
+          throw const ApiException(502, 'Invalid recovery event.');
+        }
+      } else {
         for (final row in result.items) {
           final amount =
               row[widget.subscriptionNotices ? 'total_minor' : 'amount_minor'];
