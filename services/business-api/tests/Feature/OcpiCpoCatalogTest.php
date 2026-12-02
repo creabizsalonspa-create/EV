@@ -6,9 +6,11 @@ use App\Models\ChargingSession;
 use App\Models\OcpiProvider;
 use App\Models\User;
 use App\Services\Finance\FinanceService;
+use App\Services\Ocpi\ContractAuthorizationGate;
 use App\Services\Ocpi\CpoCatalogPublisher;
 use App\Services\Ocpi\CredentialExchange;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -135,6 +137,119 @@ class OcpiCpoCatalogTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_expired_contract_blocks_new_cpo_catalog_delivery_but_preserves_withdrawal(): void
+    {
+        $owner = User::factory()->create(['role' => 'vendor']);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $sources = $this->source($owner);
+        [, $tariff] = $sources;
+        [$provider, $token, $operations] = $this->peer($owner, 'review-cpo', $sources);
+        $url = $operations.'/tariffs/'.$tariff;
+        config(['ocpi.contract_review_authorization_required' => true, 'ocpi.cpo_push_enabled' => true]);
+        $this->actingAs($admin);
+        $this->getJson($operations)->assertOk()->assertJsonPath('contract_review_required', true)
+            ->assertJsonPath('contract_review_permits_new_publication', false)->assertJsonPath('sandbox_push', true);
+        $this->publication($url)->assertConflict();
+        $this->assertDatabaseCount('ocpi_cpo_catalog', 0);
+        $review = ['decision' => 'review', 'reference_id' => 'CPO-REVIEW-01',
+            'evidence_sha256' => str_repeat('a', 64), 'valid_until' => now('UTC')->addYear()->toDateString(),
+            'expected_revision' => 0, 'idempotency_key' => 'cpo-review-fixture-001',
+            'reason' => 'Synthetic internal approval for catalog delivery.'];
+        $this->postJson('/api/ocpi/providers/'.$provider->id.'/contract-review', $review)->assertCreated();
+        $this->getJson($operations)->assertOk()->assertJsonPath('contract_review_permits_new_publication', true);
+        $stamp = $this->publication($url)->assertOk()->json('published_at');
+        $this->getJson(self::SENDER.'/tariffs', $token)->assertOk()->assertJsonCount(1, 'data');
+        $rows = DB::table('ocpi_partner_contract_reviews')->where('provider_id', $provider->id);
+        $rows->update(['valid_until' => now('UTC')->subDay()->toDateString()]);
+        Http::fake();
+        $push = ['confirmed' => true, 'published_at' => $stamp, 'operation_key' => (string) Str::uuid()];
+        $this->getJson($operations)->assertOk()->assertJsonPath('contract_review_permits_new_publication', false)
+            ->assertJsonPath('sandbox_push', true)->assertJsonPath('history.data.0.withdrawn', false);
+        $this->postJson($url.'/push', $push)->assertConflict();
+        $this->getJson(self::SENDER.'/tariffs', $token)->assertOk()->assertJsonCount(0, 'data');
+        Http::assertNothingSent();
+        $rows->update(['valid_until' => $review['valid_until']]);
+        Http::swap(new Factory);
+        $reviewFingerprint = ContractAuthorizationGate::credentialAuthority($provider->fresh(), 'cpo_publish');
+        $this->assertMatchesRegularExpression('/^[a-f0-9]{64}$/D', $reviewFingerprint);
+        $received = null;
+        Http::fake(function (Request $request) use ($rows, &$received) {
+            $trace = ['X-Request-ID' => $request->header('X-Request-ID')[0],
+                'X-Correlation-ID' => $request->header('X-Correlation-ID')[0]];
+            if ($request->method() === 'PUT') {
+                $received = $request->data();
+                $rows->update(['valid_until' => now('UTC')->subDay()->toDateString()]);
+            }
+
+            return Http::response(['status_code' => 1000, 'timestamp' => now()->toISOString(),
+                'data' => $request->method() === 'GET' ? $received : null], 200, $trace);
+        });
+        $this->postJson($url.'/push', $push)->assertOk()->assertJsonPath('delivery', 'unknown');
+        $this->postJson($url.'/push', $push)->assertOk()->assertJsonPath('delivery', 'unknown');
+        Http::assertSentCount(1);
+        $receipt = DB::table('ocpi_cpo_publication_operations')->where('operation_key', $push['operation_key']);
+        $original = DB::table('ocpi_cpo_publication_operations')->where('operation_key', $push['operation_key'])
+            ->select(['id', 'contract_review_authority', 'publication_digest'])->first();
+        $this->assertNotNull($original);
+        $this->assertSame($reviewFingerprint, $original->contract_review_authority);
+        $originalDigest = $original->publication_digest;
+        $this->assertMatchesRegularExpression('/^[a-f0-9]{64}$/D', $originalDigest);
+        foreach ([null, str_repeat('b', 64), str_repeat('z', 64)] as $altered) {
+            $receipt->update(['contract_review_authority' => $altered]);
+            $this->postJson($url.'/push', $push)->assertConflict();
+            $this->postJson($url.'/reconcile', ['confirmed' => true, 'published_at' => $stamp])->assertConflict();
+            Http::assertSentCount(1);
+        }
+        $receipt->update(['contract_review_authority' => $reviewFingerprint]);
+        $restored = DB::table('ocpi_cpo_publication_operations')->where('id', $original->id)
+            ->select(['publication_digest', 'contract_review_authority'])->first();
+        $this->assertNotNull($restored);
+        $this->assertSame($reviewFingerprint, $restored->contract_review_authority);
+        $this->assertSame($originalDigest, $restored->publication_digest);
+        // An unresolved delivery is never overwritten by a withdrawal.
+        $this->publication($url, 'withdraw', $stamp)->assertConflict();
+        $this->postJson($url.'/reconcile', ['confirmed' => true, 'published_at' => $stamp])
+            ->assertOk()->assertJsonPath('delivery', 'reconciled');
+        $withdrawn = $this->publication($url, 'withdraw', $stamp)->assertOk()
+            ->assertJsonPath('withdrawn', true)->json('published_at');
+        $this->postJson($url.'/push', ['confirmed' => true, 'published_at' => $withdrawn,
+            'operation_key' => (string) Str::uuid()])->assertOk()->assertJsonPath('delivery', 'acknowledged');
+        Http::assertSentCount(3);
+        $this->assertDatabaseHas('ocpi_cpo_publication_operations', [
+            'published_at' => $withdrawn, 'contract_review_authority' => null, 'state' => 'acknowledged',
+        ]);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('charger_commands', 0);
+    }
+
+    public function test_invalid_canonical_site_coordinates_cannot_publish_or_replace_a_cpo_location(): void
+    {
+        Http::fake();
+        $owner = User::factory()->create(['role' => 'vendor']);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $sources = $this->source($owner);
+        [$site, $tariff] = $sources;
+        [, $token, $operations] = $this->peer($owner, 'coordinate-integrity', $sources);
+        $this->actingAs($admin);
+        $this->publication($operations.'/tariffs/'.$tariff)->assertOk();
+        $siteRow = DB::table('vendor_sites')->where('id', $site);
+        $original = $siteRow->first();
+        $siteRow->update(['latitude' => 90.0000001]);
+        $this->publication($operations.'/locations/'.$site)->assertConflict();
+        $this->getJson(self::SENDER.'/locations', $token)->assertOk()->assertJsonCount(0, 'data');
+        $this->assertDatabaseCount('ocpi_cpo_catalog', 1);
+
+        $siteRow->update(['latitude' => $original->latitude]);
+        $published = $this->publication($operations.'/locations/'.$site)->assertOk()->json('published_at');
+        $before = DB::table('ocpi_cpo_catalog')->where('module', 'locations')->first();
+        $siteRow->update(['longitude' => -180.0000001]);
+        $this->publication($operations.'/locations/'.$site, 'publish', $published)->assertConflict();
+        $this->assertEquals($before, DB::table('ocpi_cpo_catalog')->where('module', 'locations')->first());
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('charger_commands', 0);
+        Http::assertNothingSent();
+    }
+
     public function test_publish_is_fenced_by_binding_generation_and_sender_pagination_uses_utc_and_configured_origin(): void
     {
         $owner = User::factory()->create(['role' => 'vendor']);
@@ -173,6 +288,18 @@ class OcpiCpoCatalogTest extends TestCase
         $read(['date_from' => '2026-11-21T12:00:00+04:00', 'date_to' => '2026-11-21T08:00:00Z'])->assertBadRequest();
         $this->getJson(self::SENDER.'/tariffs?date_to=2026-02-30T00%3A00%3A00Z', $token)->assertBadRequest();
         $this->getJson(self::SENDER.'/tariffs?limit[]=3', $token)->assertBadRequest();
+        // Request factories may rebuild the query string after parsing. Supply
+        // the original wire value explicitly to exercise the actual handler.
+        foreach (['limit=1&limit=2', 'limit=1&l%69mit=2', 'date.from=2026-11-21T08:00:00Z',
+            'date_to=2026-11-21T08:00:02Z&date_to=2026-11-21T08:00:03Z'] as $wire) {
+            $request = \Illuminate\Http\Request::create(self::SENDER.'/tariffs?'.$wire, 'GET');
+            $request->headers->set('Authorization', $token['Authorization']);
+            $request->server->set('QUERY_STRING', $wire);
+            $response = app(\App\Http\Controllers\OcpiCpoCatalogController::class)->protocol(
+                $request, app(CredentialExchange::class), app(CpoCatalogPublisher::class), 'tariffs');
+            $this->assertSame(400, $response->getStatusCode());
+            $this->assertNull($response->getData(true)['data']);
+        }
         DB::table('ocpi_credential_links')->where('provider_id', $provider->id)->update(['generation' => 2]);
         $this->getJson(self::SENDER.'/tariffs', $token)->assertOk()->assertJsonCount(0, 'data');
         $this->getJson($operations)->assertOk()->assertJsonPath('history.data.0.authority_current', false);
@@ -502,6 +629,105 @@ class OcpiCpoCatalogTest extends TestCase
         $this->assertSame('unknown', DB::table('ocpi_cpo_publication_operations')->value('state'));
         Http::assertSentCount(1);
         $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
+    #[TestWith(['endpoint'])]
+    #[TestWith(['credential'])]
+    public function test_cpo_delivery_requires_unchanged_receiver_and_exact_credential_bytes_during_transport(string $change): void
+    {
+        $owner = User::factory()->create(['role' => 'vendor']);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $sources = $this->source($owner);
+        [, $tariff] = $sources;
+        [$provider, , $operations] = $this->peer($owner, 'owner', $sources);
+        config(['ocpi.cpo_push_enabled' => true]);
+        $url = $operations.'/tariffs/'.$tariff;
+        $stamp = $this->actingAs($admin)->publication($url)->assertOk()->json('published_at');
+        $originalEndpoints = $provider->endpoints;
+        $credential = DB::table('ocpi_credential_links')->where('provider_id', $provider->id);
+        $originalToken = (clone $credential)->value('remote_token_ciphertext');
+        $alter = function () use ($provider, $change, $originalEndpoints, $credential) {
+            if ($change === 'endpoint') {
+                $provider->fresh()->update(['endpoints' => array_replace($originalEndpoints, ['tariffs_receiver' => 'https://emsp.example/replacement-tariffs'])]);
+            } else {
+                (clone $credential)->update(['remote_token_ciphertext' => Crypt::encryptString('replacement-peer-token')]);
+            }
+        };
+        $restore = function () use ($provider, $originalEndpoints, $credential, $originalToken) {
+            $provider->fresh()->update(['endpoints' => $originalEndpoints]);
+            (clone $credential)->update(['remote_token_ciphertext' => $originalToken]);
+        };
+        $sent = null;
+        $mutate = true;
+        Http::preventStrayRequests();
+        Http::fake(function (Request $request) use ($alter, &$mutate, &$sent, $tariff) {
+            $this->assertSame('https://emsp.example/tariffs/AE/EVX/T'.$tariff, $request->url());
+            if ($request->method() === 'PUT') {
+                $this->assertNull($sent);
+                $sent = $request->data();
+            } else {
+                $this->assertSame('GET', $request->method());
+                $this->assertNotNull($sent);
+            }
+            if ($mutate) {
+                $alter();
+            }
+            $trace = ['X-Request-ID' => $request->header('X-Request-ID')[0], 'X-Correlation-ID' => $request->header('X-Correlation-ID')[0]];
+
+            return Http::response(['status_code' => 1000, 'timestamp' => now()->toISOString(), 'data' => $request->method() === 'GET' ? $sent : null], 200, $trace);
+        });
+
+        $this->postJson($url.'/push', ['confirmed' => true, 'published_at' => $stamp, 'operation_key' => (string) Str::uuid()])
+            ->assertOk()->assertJsonPath('delivery', 'unknown');
+        $this->assertSame('unknown', DB::table('ocpi_cpo_publication_operations')->value('state'));
+        // A new request must not adopt the substituted authority, even when
+        // its generation and publication bytes have not changed.
+        $this->postJson($url.'/reconcile', ['confirmed' => true, 'published_at' => $stamp])->assertConflict();
+        $this->postJson($url.'/push', ['confirmed' => true, 'published_at' => $stamp, 'operation_key' => (string) Str::uuid()])->assertConflict();
+        Http::assertSentCount(1);
+        $restore();
+        $this->postJson($url.'/reconcile', ['confirmed' => true, 'published_at' => $stamp])->assertConflict();
+        $this->assertSame('unknown', DB::table('ocpi_cpo_publication_operations')->value('state'));
+        $restore();
+        $mutate = false;
+        $this->postJson($url.'/reconcile', ['confirmed' => true, 'published_at' => $stamp])
+            ->assertOk()->assertJsonPath('delivery', 'reconciled');
+        $this->assertDatabaseCount('ocpi_cpo_publication_operations', 1);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        Http::assertSentCount(3);
+    }
+
+    public function test_payload_only_legacy_delivery_digest_cannot_certify_an_original_receiver(): void
+    {
+        $owner = User::factory()->create(['role' => 'vendor']);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $sources = $this->source($owner);
+        [, $tariff] = $sources;
+        [, , $operations] = $this->peer($owner, 'owner', $sources);
+        config(['ocpi.cpo_push_enabled' => true]);
+        $url = $operations.'/tariffs/'.$tariff;
+        $stamp = $this->actingAs($admin)->publication($url)->assertOk()->json('published_at');
+        Http::preventStrayRequests();
+        Http::fake(['https://emsp.example/*' => Http::response('', 504)]);
+        $key = (string) Str::uuid();
+        $this->postJson($url.'/push', ['confirmed' => true, 'published_at' => $stamp, 'operation_key' => $key])
+            ->assertOk()->assertJsonPath('delivery', 'unknown');
+        $row = DB::table('ocpi_cpo_catalog')->first();
+        $operation = DB::table('ocpi_cpo_publication_operations')->first();
+        $legacy = hash('sha256', json_encode([
+            (string) $row->id, (string) $row->provider_id, (string) $row->owner_id,
+            (string) $row->generation, (string) $row->authorization_revision, $row->configuration_hash,
+            $row->module, (string) $row->source_id, $row->published_at, (bool) $row->withdrawn,
+            $row->source_hash, hash('sha256', $row->payload),
+        ], JSON_THROW_ON_ERROR));
+        $this->assertNotSame($legacy, $operation->publication_digest);
+        DB::table('ocpi_cpo_publication_operations')->where('id', $operation->id)->update(['publication_digest' => $legacy]);
+        $this->postJson($url.'/reconcile', ['confirmed' => true, 'published_at' => $stamp])->assertConflict();
+        $this->postJson($url.'/push', ['confirmed' => true, 'published_at' => $stamp, 'operation_key' => $key])->assertConflict();
+        $this->postJson($url.'/push', ['confirmed' => true, 'published_at' => $stamp, 'operation_key' => (string) Str::uuid()])->assertConflict();
+        $this->assertDatabaseCount('ocpi_cpo_publication_operations', 1);
+        $this->assertSame('unknown', DB::table('ocpi_cpo_publication_operations')->value('state'));
+        Http::assertSentCount(1);
     }
 
     public function test_cpo_reconciliation_can_read_the_full_size_of_a_published_location(): void

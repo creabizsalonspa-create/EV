@@ -24,6 +24,7 @@ withCredentialsFixture(async (f) => {
   assert.equal(state.capability_matrix.payment_authority, false);
   assert.equal(state.capability_matrix.sandbox_command_policy_ready, false);
   assert.equal(state.capability_matrix.sandbox_reservation_policy_ready, false);
+  assert.equal(state.capability_matrix.local_token_sender_request_ready, false);
   assert.deepEqual(state.capability_matrix.modules.map((m) => m.module), ["locations", "tariffs", "sessions", "cdrs"]);
   assert(state.capability_matrix.modules.every((m) => Object.values(m).every((v) => typeof v === "string" || typeof v === "boolean")));
   assert(!JSON.stringify(state).includes(f.local_token));
@@ -106,6 +107,8 @@ withCredentialsFixture(async (f) => {
       .waitFor();
     await detail.getByText("Configured or negotiated modules only", { exact: false }).waitFor();
     await detail.getByText("locations: Partner read", { exact: false }).waitFor();
+    await detail.getByText("Sandbox token protocol readiness: no", { exact: false }).waitFor();
+    await detail.getByText("Receive requests ready no", { exact: false }).first().waitFor();
     assert(!(await detail.textContent()).includes(newToken));
     assert(
       !(await page.locator("body").textContent()).includes(
@@ -115,25 +118,39 @@ withCredentialsFixture(async (f) => {
     // A malformed API capability cannot leave the old Admin lifecycle forms
     // or a forged charging-authority badge on screen.
     const credentialPattern = `**/api/ocpi/providers/${f.provider_id}/credentials*`;
-    const forgeCapability = async (route) => {
-      const response = await route.fetch();
-      const body = await response.json();
-      body.capability_matrix.modules[0].local_sender_active = true;
-      body.capability_matrix.physical_availability_verified = true;
-      await route.fulfill({ response, json: body });
-    };
-    await page.route(credentialPattern, forgeCapability);
-    await detail.getByRole("button", { name: "Refresh", exact: true }).click();
-    await detail
-      .getByText("Partner capability evidence is inconsistent", { exact: false })
-      .waitFor();
-    assert.equal(await detail.locator("form").count(), 0);
-    assert(!(await detail.textContent()).includes(newToken));
-    await page.unroute(credentialPattern, forgeCapability);
-    await detail.getByRole("button", { name: "Refresh", exact: true }).click();
-    await detail
-      .getByText("Peer rotated credentials", { exact: false })
-      .waitFor();
+    for (const mutate of [
+      matrix => {
+        matrix.modules[0].local_sender_active = true;
+        matrix.physical_availability_verified = true;
+      },
+      matrix => {
+        matrix.local_token_sender_request_ready = true;
+        matrix.local_token_sender_credential_ready = false;
+      },
+      matrix => {
+        matrix.modules[0].local_receiver_request_ready = true;
+        matrix.modules[0].local_receiver_active = false;
+      },
+    ]) {
+      const forgeCapability = async (route) => {
+        const response = await route.fetch();
+        const body = await response.json();
+        mutate(body.capability_matrix);
+        await route.fulfill({ response, json: body });
+      };
+      await page.route(credentialPattern, forgeCapability);
+      await detail.getByRole("button", { name: "Refresh", exact: true }).click();
+      await detail
+        .getByText("Partner capability evidence is inconsistent", { exact: false })
+        .waitFor();
+      assert.equal(await detail.locator("form").count(), 0);
+      assert(!(await detail.textContent()).includes(newToken));
+      await page.unroute(credentialPattern, forgeCapability);
+      await detail.getByRole("button", { name: "Refresh", exact: true }).click();
+      await detail
+        .getByText("Peer rotated credentials", { exact: false })
+        .waitFor();
+    }
     await page.locator("#language").click();
     await page.waitForFunction(() => document.documentElement.dir === "rtl");
     await page
