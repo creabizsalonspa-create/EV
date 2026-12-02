@@ -84,7 +84,7 @@ test('filters and cursor paging do not duplicate records or mutate the ledger', 
     ui.setActor({role:'admin'}, async (p, method) => {
         requests.push({p, method});
         if (p.includes('before_id=31')) {
-            return page([{...event,id:26,subject:'account:20'}], false);
+            return page([{...event,id:26,subject:'account:25'}], false);
         }
         return page([event], true, 31);
     });
@@ -93,16 +93,26 @@ test('filters and cursor paging do not duplicate records or mutate the ledger', 
     const fields = nodes(form, 'input');
     fields[0].value = 'admin.account.';
     fields[1].value = '7';
+    fields[2].value = 'account:25';
     form.onsubmit({preventDefault() {}});
     await tick();
     assert.match(requests[1].p, /action_prefix=admin.account./);
     assert.match(requests[1].p, /actor_id=7/);
+    assert.match(requests[1].p, /subject=account%3A25/);
+    fields[0].value = 'region.';
+    fields[1].value = '99';
+    fields[2].value = 'AE:2';
     const loadOlder = nodes(ui.root, 'button')
         .find(x => x.textContent.includes('Load older audit events'));
     assert.ok(loadOlder);
     await loadOlder.onclick();
     await tick();
     assert.match(requests[2].p, /before_id=31/);
+    assert.match(requests[2].p, /action_prefix=admin.account./);
+    assert.match(requests[2].p, /actor_id=7/);
+    assert.match(requests[2].p, /subject=account%3A25/);
+    await loadOlder.onclick();
+    assert.equal(requests.length, 3);
     assert.equal(requests.every(x=>x.method === 'GET'), true);
     assert.equal(nodes(ui.root, 'article').length, 2);
     assert.equal(nodes(ui.root, 'button').filter(x=>x.textContent.includes('Load older audit events')).length, 0);
