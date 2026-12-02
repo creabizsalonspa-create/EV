@@ -128,6 +128,36 @@ class UnpaidCreditTest extends TestCase
         $this->assertDatabaseCount('finance_journals', 1);
     }
 
+    public function test_credit_review_options_reject_unrelated_charging_identity_without_hiding_partial_credit(): void
+    {
+        [$owner, , , $invoice, $credit, , $original, $provider] = $this->scenario();
+        $raw = $credit->payload;
+        $partial = array_replace($raw, ['id' => 'partial-credit-review', 'total_cost' => ['excl_vat' => '0.10']]);
+        $unrelated = array_replace($raw, ['id' => 'unrelated-credit-review', 'session_id' => 'unrelated-session']);
+        app(RecordSynchronizer::class)->ingest($provider, 'cdrs', [$partial, $unrelated]);
+        $path = '/api/finance/invoices/'.$invoice->id.'/source-credits?full_reversal=1';
+        $rows = collect($this->actingAs($owner)->getJson($path)->assertOk()->assertJsonCount(3, 'data')->json('data'))->keyBy('external_id');
+        $this->assertFalse($rows['unrelated-credit-review']['available_for_review']);
+        $this->assertSame('requires_review', $rows['unrelated-credit-review']['evidence']['status']);
+        $this->assertFalse($rows['unrelated-credit-review']['full_reversal_source_match']);
+        $this->assertTrue($rows['partial-credit-review']['available_for_review']);
+        $this->assertFalse($rows['partial-credit-review']['full_reversal_source_match']);
+        $this->assertTrue($rows[$credit->external_id]['full_reversal_source_match']);
+
+        DB::table('ocpi_records')->where('id', $original->id)->update([
+            'normalized' => json_encode(array_replace($original->normalized, ['currency' => 'USD']), JSON_THROW_ON_ERROR),
+        ]);
+        $rows = $this->getJson($path)->assertOk()->json('data');
+        foreach ($rows as $row) {
+            $this->assertFalse($row['available_for_review']);
+            $this->assertFalse($row['full_reversal_source_match']);
+            $this->assertSame('requires_review', $row['evidence']['status']);
+        }
+        $this->assertDatabaseCount('finance_journals', 1);
+        $this->assertDatabaseCount('finance_unpaid_credits', 0);
+        $this->assertDatabaseCount('finance_refunds', 0);
+    }
+
     public function test_private_non_cash_credit_document_retains_original_invoice_and_tax_lineage(): void
     {
         [$owner,$driver,,$invoice,,$intent] = $this->scenario();

@@ -85,8 +85,11 @@ class CreditRefundEvidence
                     }
                 }
 
+                $evidence = $this->present($invoice, $credit->id);
+
                 return ['id' => $credit->id, 'external_id' => $credit->external_id,
-                    'evidence' => $this->present($invoice, $credit->id), 'available_for_review' => $review === null && $note === null,
+                    'evidence' => $evidence, 'available_for_review' => $review === null && $note === null
+                        && $evidence['status'] === 'source_reference_matched',
                     'existing_unpaid_credit_id' => $note && $note->invoice_id === $invoice->id ? $note->id : null,
                     'existing_refund_request_id' => $own ? $review->id : null,
                     'existing_refund_state' => $review ? ($own ? $review->status : 'requires_review') : null] + ($fullReversal ? ['full_reversal_source_match' => $matches] : []);
@@ -103,6 +106,25 @@ class CreditRefundEvidence
         $original = OcpiRecord::findOrFail($receipt->source_cdr_record_id);
         $credit = OcpiRecord::where('ocpi_provider_id', $original->ocpi_provider_id)->where('country_code', $original->country_code)->where('party_id', $original->party_id)->findOrFail($creditId);
         abort_unless($credit->module === 'cdrs' && $credit->id !== $original->id && $credit->ocpi_provider_id === $original->ocpi_provider_id && $credit->country_code === $original->country_code && $credit->party_id === $original->party_id && ($credit->normalized['credit'] ?? false) === true && ($credit->normalized['credit_reference_id'] ?? null) === $original->external_id && ($credit->normalized['currency'] ?? null) === $invoice->currency, 409, 'Credit source does not match this invoice.');
+
+        // Review eligibility is not refund approval. Both source records
+        // must nevertheless retain the immutable charging identity before
+        // they can be associated with this invoice.
+        $integrity = app(StoredSourceIntegrity::class);
+        abort_unless($original->module === 'cdrs' && ($original->normalized['credit'] ?? false) === false
+            && $integrity->consistent($original) && $integrity->consistent($credit)
+            && hash_equals($receipt->source_cdr_hash, $original->content_hash), 409, 'Source fingerprints require review.');
+        foreach (['session_id', 'currency', 'location_id', 'evse_uid', 'connector_id'] as $field) {
+            $value = $credit->normalized[$field] ?? null;
+            abort_unless(is_string($value) && $value !== '' && $value === ($original->normalized[$field] ?? null), 409,
+                'Credit source charging identity requires review.');
+        }
+        $normalizer = app(RecordNormalizer::class);
+        foreach (['cdr_token', 'authorization_reference'] as $field) {
+            abort_unless($normalizer->hash([$field => $credit->payload[$field] ?? null])
+                === $normalizer->hash([$field => $original->payload[$field] ?? null]), 409,
+                'Credit source charging identity requires review.');
+        }
 
         return $credit;
     }
