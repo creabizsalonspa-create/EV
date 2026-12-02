@@ -145,7 +145,9 @@ class AccountPrivacyController extends Controller
             $query = AccountPrivacyRequest::query()->select([
                 'id', 'user_id', 'kind', 'status', 'request_details_encrypted',
                 'reviewed_by', 'reviewed_at', 'created_at',
-            ]);
+            ])->selectSub(DB::table('account_privacy_request_reviews')
+                ->whereColumn('privacy_request_id', 'account_privacy_requests.id')
+                ->selectRaw('MAX(id)'), 'review_revision');
             foreach (['status', 'kind', 'user_id'] as $filter) {
                 if (isset($filters[$filter])) {
                     $query->where($filter, $filters[$filter]);
@@ -170,6 +172,7 @@ class AccountPrivacyController extends Controller
                         'account_status' => $owner->account_status,
                     ] : null,
                     'copy' => app(AccountDataExport::class)->metadata($case->id),
+                    'review_revision' => (string) ($case->review_revision ?? 0),
                     'reviewed_by' => $case->reviewed_by,
                     'reviewed_at' => $case->reviewed_at,
                     'created_at' => $case->created_at,
@@ -258,6 +261,7 @@ class AccountPrivacyController extends Controller
         }
         $input = $request->validate([
             'expected_status' => 'required|in:pending,reviewing,blocked_external,closed_review,withdrawn',
+            'expected_revision' => ['sometimes', 'required', 'string', 'regex:/^(0|[1-9][0-9]{0,18})$/D'],
             'status' => 'required|in:reviewing,blocked_external,closed_review',
             'review_note' => 'required|string|min:10|max:2000',
         ]);
@@ -274,6 +278,19 @@ class AccountPrivacyController extends Controller
             abort_unless($case->status === $input['expected_status'], 409,
                 'Request status changed. Refresh before reviewing.');
 
+            $history = DB::table('account_privacy_request_reviews')->where('privacy_request_id', $case->id);
+            $latest = (clone $history)->orderByDesc('id')->first(['id', 'to_status']);
+            $revision = (string) ($latest->id ?? 0);
+            abort_if($latest && $latest->to_status !== $case->status, 409, 'Review timeline requires integrity inspection.');
+            if (isset($input['expected_revision'])) {
+                abort_unless($input['expected_revision'] === $revision, 409, 'Review revision changed. Refresh before reviewing.');
+            } else {
+                // Older clients may act on a status only the first time it occurs.
+                // A repeated status is ambiguous without the exact revision.
+                abort_if((clone $history)->where('to_status', $case->status)->count() > 1,
+                    409, 'Review revision required. Refresh using a current client.');
+            }
+
             $allowed = [
                 'pending' => ['reviewing', 'blocked_external'],
                 'reviewing' => ['blocked_external', 'closed_review'],
@@ -287,7 +304,7 @@ class AccountPrivacyController extends Controller
             $note = $input['review_note'];
             // Preserve an immutable, encrypted decision timeline before the
             // latest-status summary is advanced. Both writes are atomic.
-            DB::table('account_privacy_request_reviews')->insert([
+            $decisionId = DB::table('account_privacy_request_reviews')->insertGetId([
                 'privacy_request_id' => $case->id,
                 'reviewer_id' => $actor->id,
                 'from_status' => $oldStatus,
@@ -311,6 +328,7 @@ class AccountPrivacyController extends Controller
             return response()->json([
                 'id' => $case->id,
                 'status' => $case->status,
+                'review_revision' => (string) $decisionId,
                 'manual_processing_required' => true,
                 'automated_erasure_performed' => false,
             ])->header('Cache-Control', 'no-store, private');

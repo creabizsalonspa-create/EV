@@ -12,6 +12,31 @@ class PrivacyErasurePreparationTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_review_revision_prevents_repeated_status_aba_and_preserves_legacy_first_occurrence(): void
+    {
+        $owner = User::factory()->create();
+        $admin = User::factory()->create(['role' => 'admin']);
+        $case = $this->actingAs($owner)->postJson('/api/account/privacy-requests', [
+            'kind' => 'erasure', 'details' => 'Review my retained personal records.',
+        ])->assertCreated()->json('id');
+        $url = '/api/admin/privacy-requests/'.$case.'/review';
+        $this->actingAs($admin);
+        $note = ['review_note' => 'Independent review lifecycle evidence.'];
+        $r1 = $this->patchJson($url, $note + ['expected_status' => 'pending', 'expected_revision' => '0', 'status' => 'reviewing'])->assertOk()->json('review_revision');
+        $r2 = $this->patchJson($url, $note + ['expected_status' => 'reviewing', 'status' => 'blocked_external'])->assertOk()->json('review_revision');
+        $r3 = $this->patchJson($url, $note + ['expected_status' => 'blocked_external', 'expected_revision' => $r2, 'status' => 'reviewing'])->assertOk()->json('review_revision');
+        $this->assertNotSame($r1, $r3);
+        $this->getJson('/api/admin/privacy-requests?status=reviewing')->assertOk()
+            ->assertJsonPath('data.0.id', $case)->assertJsonPath('data.0.review_revision', $r3);
+        $stale = $note + ['expected_status' => 'reviewing', 'status' => 'closed_review'];
+        $this->patchJson($url, $stale)->assertConflict();
+        $this->patchJson($url, $stale + ['expected_revision' => $r1])->assertConflict();
+        $this->assertDatabaseCount('account_privacy_request_reviews', 3);
+        $this->patchJson($url, $stale + ['expected_revision' => $r3])->assertOk()->assertJsonPath('status', 'closed_review');
+        $this->assertDatabaseCount('account_privacy_request_reviews', 4);
+        $this->assertDatabaseHas('users', ['id' => $owner->id, 'account_status' => 'active']);
+    }
+
     public function test_private_review_history_is_case_bound_and_rejects_empty_out_of_range_pages_before_audit(): void
     {
         $owner = User::factory()->create();

@@ -91,6 +91,7 @@ function nodes(root, tag) {
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 const record = {
   id: 22,
+  review_revision: "0",
   kind: "erasure",
   status: "pending",
   created_at: "2026-11-07T10:00:00Z",
@@ -441,7 +442,7 @@ test("Admin can filter and record a stage transition with expected prior state",
       calls.push({ p, method, body });
       if (method === "PATCH") {
         current = "reviewing";
-        return { id: 22, status: "reviewing" };
+        return { id: 22, status: "reviewing", review_revision: "9007199254740993" };
       }
       return page(current === "pending" ? [privateRecord] : []);
     },
@@ -458,6 +459,7 @@ test("Admin can filter and record a stage transition with expected prior state",
   assert.ok(decision);
   assert.equal(decision.p, "admin/privacy-requests/22/review");
   assert.equal(decision.body.expected_status, "pending");
+  assert.equal(decision.body.expected_revision, "0");
   assert.equal(decision.body.status, "reviewing");
   assert.match(decision.body.review_note, /Reviewed customer identity/);
   assert.match(ui.admin.textContent, /No requests match these filters/);
@@ -1201,4 +1203,24 @@ test("private review history pages are request bound and reject detached control
   nodes(ui.admin,"button").find(b=>b.textContent.startsWith("Next review history")).onclick(); await tick();
   assert.match(ui.admin.textContent,/Review history unavailable/);
   assert(!ui.admin.textContent.includes("PRIVATE-PAGE-1"));
+});
+
+test("privacy review decision requires exact revision and retires the card on an unverified receipt",async()=>{
+  const ui=fixture();let writes=0;
+  ui.setAdminActor({role:"admin",id:4},async(path,method="GET",body)=>{
+    if(method==="PATCH"){
+      writes++;
+      assert.equal(body.expected_revision,"9007199254740993");
+      return {id:22,status:"closed_review",review_revision:"9007199254740993"};
+    }
+    return page([{...record,status:"reviewing",review_revision:"9007199254740993",
+      owner:{id:3,name:"Owner"},details:"Private review request"}]);
+  });
+  await tick();
+  const form=nodes(ui.admin,"form").find(x=>nodes(x,"textarea").length);
+  nodes(form,"textarea")[0].value="Review verified private record";
+  await form.onsubmit({preventDefault(){}});
+  assert.match(ui.admin.textContent,/Decision outcome unconfirmed/);
+  assert(!ui.admin.textContent.includes("Private review request"));
+  assert.equal(writes,1);
 });

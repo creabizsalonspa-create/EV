@@ -661,6 +661,8 @@ window.EvPrivacyRequests = (() => {
                         !["access", "correction", "erasure"].includes(record.kind) ||
                         !["pending", "reviewing", "blocked_external",
                           "closed_review", "withdrawn"].includes(record.status) ||
+                        typeof record.review_revision !== "string" ||
+                        !/^(0|[1-9][0-9]{0,18})$/.test(record.review_revision) ||
                         typeof record.details !== "string" ||
                         record.details.length > 2000 ||
                         (record.owner != null &&
@@ -1010,27 +1012,33 @@ window.EvPrivacyRequests = (() => {
                         );
                         form.onsubmit = async (event) => {
                             event.preventDefault();
-                            if (!active(state, generation, controller)) return;
-                            if (note.value.trim().length < 10) {
+                            if (!active(state, generation, controller) || submit.disabled) return;
+                            if (note.value.trim().length < 10 || note.value.trim().length > 2000) {
                                 message.textContent =
                                     "A review note of at least 10 characters is required.";
                                 return;
                             }
                             submit.disabled = true;
                             try {
-                                await state.request(
+                                const receipt = await state.request(
                                     "admin/privacy-requests/" +
                                         caseId +
                                         "/review",
                                     "PATCH",
                                     {
                                         expected_status: record.status,
+                                        expected_revision: record.review_revision,
                                         status: decision.value,
                                         review_note: note.value.trim(),
                                     },
                                     controller.signal,
                                 );
                                 if (active(state, generation, controller)) {
+                                    if (receipt?.id !== caseId || receipt.status !== decision.value ||
+                                        typeof receipt.review_revision !== "string" ||
+                                        !/^[1-9][0-9]{0,18}$/.test(receipt.review_revision) ||
+                                        BigInt(receipt.review_revision) <= BigInt(record.review_revision))
+                                        throw Error("Unverified decision receipt");
                                     message.textContent =
                                         "Decision recorded; refreshing review queue.";
                                     await load(page);
@@ -1038,7 +1046,9 @@ window.EvPrivacyRequests = (() => {
                             } catch {
                                 if (active(state, generation, controller)) {
                                     message.textContent =
-                                        "Decision not saved; refresh the current request state.";
+                                        "Decision outcome unconfirmed; refresh the current request state.";
+                                    wipeSensitive(state, true);
+                                    results.replaceChildren();
                                 }
                             } finally {
                                 submit.disabled = false;
