@@ -19,6 +19,8 @@ return new class extends Migration
             $table->dateTime('revoked_at', 6);
         });
         if ($driver === 'sqlite') {
+            // SQLite REPLACE can bypass DELETE triggers when recursive_triggers is off.
+            DB::unprepared("CREATE TRIGGER charger_ca_revocations_retain_original BEFORE INSERT ON charger_ca_revocations WHEN EXISTS (SELECT 1 FROM charger_ca_revocations WHERE fingerprint = NEW.fingerprint) BEGIN SELECT RAISE(IGNORE); END");
             DB::unprepared("CREATE TRIGGER charger_ca_revocations_no_update BEFORE UPDATE ON charger_ca_revocations BEGIN SELECT RAISE(ABORT, 'Immutable CA revocation'); END");
             DB::unprepared("CREATE TRIGGER charger_ca_revocations_no_delete BEFORE DELETE ON charger_ca_revocations BEGIN SELECT RAISE(ABORT, 'Immutable CA revocation'); END");
         } else {

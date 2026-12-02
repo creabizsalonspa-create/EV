@@ -217,6 +217,13 @@ class ChargerCertificateTest extends TestCase
         $this->assertSame(0, Artisan::call('csms:revoke-certificate-authority', array_replace($args, ['--ticket' => 'duplicate', '--confirm' => true])));
         $this->assertDatabaseHas('charger_ca_revocations', ['fingerprint' => $fp, 'ticket_reference' => 'synthetic-ca-revocation']);
         $this->assertDatabaseCount('charger_ca_revocations', 1);
+        if (DB::connection()->getDriverName() === 'sqlite') {
+            DB::statement('PRAGMA recursive_triggers = OFF');
+            DB::statement('INSERT OR REPLACE INTO charger_ca_revocations (fingerprint, ticket_reference, revoked_at) VALUES (?, ?, ?)',
+                [$fp, 'replacement-attempt', now()->addDay()]);
+            $this->assertDatabaseHas('charger_ca_revocations', ['fingerprint' => $fp, 'ticket_reference' => 'synthetic-ca-revocation']);
+            $this->assertDatabaseCount('charger_ca_revocations', 1);
+        }
         config(['csms.certificate_denied_issuers' => [], 'csms.certificate_issuer_pins' => [$fp]]);
         $this->ingress($protocol, $credential, $first['fingerprint'])->assertUnauthorized();
         $this->postJson($base.'/credential', ['expected_version' => 2, 'days' => 1])->assertStatus(503);

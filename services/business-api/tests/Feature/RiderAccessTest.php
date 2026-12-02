@@ -128,6 +128,14 @@ class RiderAccessTest extends TestCase
         $this->assertSame(0, Artisan::call('csms:retire-rider-service-credential', ['--ticket' => 'duplicate', '--confirm' => true]));
         $this->assertDatabaseCount('rider_service_credential_retirements', 1);
         $this->assertDatabaseHas('rider_service_credential_retirements', ['ticket_reference' => 'synthetic-rider-retirement']);
+        if (DB::connection()->getDriverName() === 'sqlite') {
+            $fingerprint = DB::table('rider_service_credential_retirements')->value('fingerprint');
+            DB::statement('PRAGMA recursive_triggers = OFF');
+            DB::statement('INSERT OR REPLACE INTO rider_service_credential_retirements (fingerprint, ticket_reference, retired_at) VALUES (?, ?, ?)',
+                [$fingerprint, 'replacement-attempt', now()->addDay()]);
+            $this->assertDatabaseHas('rider_service_credential_retirements', ['fingerprint' => $fingerprint, 'ticket_reference' => 'synthetic-rider-retirement']);
+            $this->assertDatabaseCount('rider_service_credential_retirements', 1);
+        }
         $this->withToken($old)->postJson($authorize, $intent)->assertUnauthorized();
         $this->postJson($issue, $credentials)->assertUnauthorized();
         config(['csms.rider_client_secret' => str_repeat('r', 64)]);
