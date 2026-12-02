@@ -9,7 +9,7 @@ import 'test_support.dart';
 
 class LogsApi extends FixtureApi {
   bool lose = false, unsafe = false, wrongBytes = false, deny = false;
-  int attempts = 0;
+  int attempts = 0, reads = 0;
   Map<String, dynamic>? first;
   final bytes = Uint8List.fromList(
     'Private synthetic device diagnostic log'.codeUnits,
@@ -38,6 +38,7 @@ class LogsApi extends FixtureApi {
       }
       return {'id': 1};
     }
+    reads++;
     return {
       'can_request': true,
       'can_manage': true,
@@ -101,6 +102,65 @@ Widget app(LogsApi api, VoidCallback expired) => MaterialApp(
   ),
 );
 void main() {
+  testWidgets('retained diagnostic actions cannot survive a refreshed or revoked scope', (tester) async {
+    final api = LogsApi();
+    await tester.pumpWidget(app(api, () {}));
+    await tester.pumpAndSettle();
+    final refresh = tester.widget<TextButton>(
+      find.widgetWithText(TextButton, 'Refresh diagnostic history'),
+    ).onPressed!;
+    final create = tester.widget<TextButton>(
+      find.widgetWithText(TextButton, 'Request diagnostic file'),
+    ).onPressed!;
+    await tester.tap(find.text('Refresh diagnostic history'));
+    await tester.pumpAndSettle();
+    final reads = api.reads;
+    refresh();
+    create();
+    await tester.pumpAndSettle();
+    expect(api.reads, reads);
+    expect(find.text('Diagnostic reason'), findsNothing);
+    final next = tester.widget<TextButton>(
+      find.widgetWithText(TextButton, 'Refresh diagnostic history'),
+    ).onPressed!;
+    await api.forgetSession();
+    await tester.pumpAndSettle();
+    next();
+    await tester.pumpAndSettle();
+    expect(api.reads, reads);
+    expect(find.text('Request diagnostic file'), findsNothing);
+    expect(find.text('Refresh diagnostic history'), findsNothing);
+  });
+
+  testWidgets('request dialog retires duplicate callbacks and failed send needs explicit refresh', (tester) async {
+    final api = LogsApi()..lose = true;
+    await tester.pumpWidget(app(api, () {}));
+    await tester.pumpAndSettle();
+    final create = tester.widget<TextButton>(
+      find.widgetWithText(TextButton, 'Request diagnostic file'),
+    ).onPressed!;
+    create();
+    create();
+    await tester.pumpAndSettle();
+    expect(find.text('Diagnostic reason'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'Inspect synthetic diagnostic source');
+    await tester.pump();
+    await tester.tap(find.text('Request'));
+    await tester.pumpAndSettle();
+    expect(api.attempts, 1);
+    expect(api.reads, 1);
+    expect(tester.widget<TextButton>(
+      find.widgetWithText(TextButton, 'Resolve diagnostic request'),
+    ).onPressed, isNull);
+    await tester.tap(find.text('Refresh diagnostic history'));
+    await tester.pumpAndSettle();
+    expect(api.reads, 2);
+    await tester.tap(find.text('Resolve diagnostic request'));
+    await tester.pumpAndSettle();
+    expect(api.attempts, 2);
+    expect(api.reads, 3);
+  });
+
   testWidgets(
     'lost diagnostic request keeps its original identity and refresh never redispatches',
     (tester) async {
