@@ -703,10 +703,16 @@ window.mountCommercialCampaigns = ({ container, api, ui, actor }) => {
         button(formNode, "Clear campaign filters", "مسح مرشحات الحملات", () => list(1, {
             status: null, country: null, vendor_id: null, station_id: null, invoice_id: null,
         }));
-        formNode.oninput = () => {
-            if (!alive() || busy) return;
+        const invalidateResults = () => {
+            if (!alive() || !formNode.isConnected) return;
+            // An edit can arrive while the initial request is in flight.
+            // Discard that response as well as any already displayed rows.
+            // The next explicit submission captures the new reviewed scope.
+            generation++;
             results.replaceChildren();
         };
+        formNode.oninput = invalidateResults;
+        formNode.onchange = invalidateResults;
         formNode.onsubmit = event => {
             event.preventDefault();
             if (!alive() || !formNode.isConnected || busy) return;
