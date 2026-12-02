@@ -57,7 +57,11 @@ class ScopedSessionApi extends FixtureApi {
       if (pendingWrite != null) return pendingWrite!.future;
       throw StateError('No mutation is authorized by test fixtures');
     }
-    expect(path, 'simulations');
+    // Retained callbacks can complete while the widget tester is pumping in
+    // another zone. Validate the request without Flutter's guarded expect.
+    if (path != 'simulations') {
+      throw StateError('Unexpected charging history path: $path');
+    }
     requests++;
     if (failRead) throw const ApiException(503,'history unavailable');
     final outstanding = pending;
