@@ -214,6 +214,42 @@ class PartnerBillingReconciliationTest extends TestCase
         $this->assertDatabaseCount('finance_refunds', 0);
     }
 
+    public function test_valid_but_unrelated_credit_sources_do_not_inherit_invoice_lineage(): void
+    {
+        [$owner, , , $invoice, $credit, , , $provider] = $this->scenario();
+        $path = '/api/ocpi/providers/'.$provider->id.'/billing-reconciliation';
+        $raw = $credit->payload;
+        $batch = [];
+        foreach ([
+            ['session_id' => 'unrelated-session'],
+            ['cdr_location' => array_replace($raw['cdr_location'], ['id' => 'unrelated-location'])],
+            ['cdr_location' => array_replace($raw['cdr_location'], ['evse_uid' => 'unrelated-evse'])],
+            ['cdr_location' => array_replace($raw['cdr_location'], ['connector_id' => 'unrelated-connector'])],
+            ['authorization_reference' => 'unrelated-authorization'],
+        ] as $i => $change) {
+            $batch[] = array_replace($raw, $change, ['id' => 'unrelated-credit-'.$i]);
+        }
+        app(RecordSynchronizer::class)->ingest($provider, 'cdrs', $batch);
+        $before = DB::table('finance_journals')->count();
+        $rows = $this->actingAs($owner)->getJson($path.'?kind=credits')->assertOk()
+            ->assertJsonCount(6, 'data')->json('data');
+        foreach ($rows as $row) {
+            if ($row['id'] === $credit->id) {
+                $this->assertSame('test_invoice_linked', $row['billing']['status']);
+                $this->assertSame($invoice->id, $row['billing']['invoice']['id']);
+            } else {
+                $this->assertSame('source_requires_review', $row['billing']['status']);
+                $this->assertArrayNotHasKey('invoice', $row['billing']);
+            }
+        }
+        $this->get($path.'/csv?kind=credits')->assertOk()->assertSee('source_requires_review');
+        $this->get($path.'/pdf?kind=credits')->assertOk();
+        $this->assertDatabaseCount('finance_journals', $before);
+        $this->assertDatabaseCount('finance_invoices', 1);
+        $this->assertDatabaseCount('finance_payments', 0);
+        $this->assertDatabaseCount('finance_refunds', 0);
+    }
+
     public function test_private_exports_preserve_exact_units_filters_and_credit_references_without_collection(): void
     {
         [$owner, $driver, $other, $invoice, $credit, $intent, , $provider] = $this->scenario('KWD', 3, '0.251', 251, 500);
