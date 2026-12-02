@@ -192,6 +192,7 @@ class OperationalAnalytics
             // of its connector observations that are currently mapped.
             if (! SourceStatusDurations::followsSourceEvent($o->source_event_id, $lastSourceId[$generation] ?? 0)) {
                 $conflictingGenerations[$generation] = true;
+
                 continue;
             }
             $lastSourceId[$generation] = (int) $o->source_event_id;
