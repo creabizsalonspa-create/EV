@@ -2044,6 +2044,10 @@ window.EV_MESSAGES = {
         en: "Session and CDR charging tokens differ",
         ar: "يختلف رمز الشحن بين الجلسة وسجل الشحن",
     },
+    "Session and CDR authorization references differ": {
+        en: "Session and CDR authorization references differ",
+        ar: "يختلف مرجع التفويض بين الجلسة وسجل الشحن",
+    },
     "Session and CDR currencies differ": {
         en: "Session and CDR currencies differ",
         ar: "تختلف عملة الجلسة وسجل الشحن",

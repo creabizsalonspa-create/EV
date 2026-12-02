@@ -81,6 +81,19 @@ class CdrReconciler
             if ($tokenIssue !== null) {
                 $issues[] = $tokenIssue;
             }
+            $cdrAuthorization = $raw['authorization_reference'] ?? null;
+            $sessionAuthorization = $sessionRaw['authorization_reference'] ?? null;
+            // A reference is optional for legacy imports. Once either side
+            // supplies it, both must identify the same authorization.
+            if ($cdrAuthorization !== null || $sessionAuthorization !== null) {
+                if (! is_string($cdrAuthorization) || ! is_string($sessionAuthorization)
+                    || ! preg_match('/^[\x20-\x7e]{1,36}$/D', $cdrAuthorization)
+                    || ! preg_match('/^[\x20-\x7e]{1,36}$/D', $sessionAuthorization)
+                    || trim($cdrAuthorization) === '' || trim($sessionAuthorization) === ''
+                    || strcasecmp($cdrAuthorization, $sessionAuthorization) !== 0) {
+                    $issues[] = 'authorization_reference_mismatch';
+                }
+            }
             if (($s['status'] ?? null) !== 'COMPLETED') {
                 $issues[] = 'session_not_completed';
             }

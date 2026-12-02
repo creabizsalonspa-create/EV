@@ -301,6 +301,10 @@ class _OcpiOperationsState extends State<OcpiOperationsView> {
       "Session and CDR charging tokens differ",
       "يختلف رمز الشحن بين الجلسة وسجل الشحن",
     ),
+    "authorization_reference_mismatch" => tr(
+      "Session and CDR authorization references differ",
+      "يختلف مرجع التفويض بين الجلسة وسجل الشحن",
+    ),
     "currency_mismatch" => tr(
       "Session and CDR currencies differ",
       "تختلف عملة الجلسة وسجل الشحن",

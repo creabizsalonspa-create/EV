@@ -86,6 +86,27 @@ class OcpiReconciliationTest extends TestCase
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 
+    #[TestWith(['PRIVATE-AUTHORIZATION', 'private-authorization', false])]
+    #[TestWith(['PRIVATE-AUTHORIZATION', 'OTHER-PRIVATE-REFERENCE', true])]
+    #[TestWith(['PRIVATE-AUTHORIZATION', null, true])]
+    #[TestWith([null, 'PRIVATE-AUTHORIZATION', true])]
+    #[TestWith([' ', ' ', true])]
+    #[TestWith([42, 42, true])]
+    public function test_source_authorization_reference_agreement_is_private_and_nonbillable(mixed $sessionReference, mixed $cdrReference, bool $review): void
+    {
+        [$provider, $cdr] = $this->source(['authorization_reference' => $sessionReference],
+            ['authorization_reference' => $cdrReference]);
+        $report = app(CdrReconciler::class)->inspect($provider, $cdr);
+        $this->assertSame($review ? 'requires_review' : 'source_consistent', $report['status']);
+        $this->assertSame($review ? ['authorization_reference_mismatch'] : [], $report['issues']);
+        $this->assertFalse($report['billing_eligible']);
+        $this->actingAs(User::findOrFail($provider->owner_id))
+            ->getJson('/api/ocpi/providers/'.$provider->id.'/records/cdrs')->assertOk()
+            ->assertJsonPath('data.0.reconciliation.status', $report['status'])
+            ->assertDontSee('PRIVATE-AUTHORIZATION')->assertDontSee('OTHER-PRIVATE-REFERENCE');
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
     public function test_a_fully_scoped_cdr_token_requires_matching_session_evidence(): void
     {
         $token = ['country_code' => 'AE', 'party_id' => 'EMS', 'uid' => 'PRIVATE-DRIVER-IDENTITY', 'type' => 'APP_USER', 'contract_id' => 'PRIVATE-CONTRACT'];

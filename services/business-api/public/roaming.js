@@ -49,6 +49,7 @@ window.createRoamingWorkspace = ({
         multiple_cdrs_for_session: "Multiple CDRs claim the same session",
         charging_token_evidence_incomplete: "Charging token evidence is incomplete",
         charging_token_identity_mismatch: "Session and CDR charging tokens differ",
+        authorization_reference_mismatch: "Session and CDR authorization references differ",
         currency_mismatch: "Session and CDR currencies differ",
         location_id_mismatch: "Session and CDR locations differ",
         evse_uid_mismatch: "Session and CDR EVSEs differ",
