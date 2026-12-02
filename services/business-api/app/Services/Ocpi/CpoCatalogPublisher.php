@@ -72,6 +72,7 @@ final class CpoCatalogPublisher
                 $row->authority_current = $row->generation === $link->generation && $row->authorization_revision === $provider->authorization_revision;
                 $row->delivery = DB::table(self::OPERATIONS)->where(['publication_id' => $row->id, 'published_at' => $row->published_at])->value('state');
                 $row->source_id = (string) $row->source_id;
+                $row->withdrawn = (bool) $row->withdrawn;
                 unset($row->generation, $row->authorization_revision);
 
                 return $row;
