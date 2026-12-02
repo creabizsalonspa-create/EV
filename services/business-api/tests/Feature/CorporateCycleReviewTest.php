@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Finance\Invoice;
 use App\Models\Fleet;
 use App\Models\User;
 use App\Services\Commercial\CorporateBilling;
@@ -84,6 +85,30 @@ class CorporateCycleReviewTest extends TestCase
         $this->assertStringContainsString('source_held', $holdQueries[0]);
         $this->assertDatabaseCount('corporate_statements', 0);
         $this->assertDatabaseCount('finance_payments', 1);
+    }
+
+    public function test_corporate_invoice_source_rejects_invalid_allocations_and_evidence(): void
+    {
+        $f = $this->fixture();
+        $raw = $f['invoices'][0]->getRawOriginal();
+        $this->assertSame(1050, CorporateBilling::invoiceComponents((new Invoice)->newFromBuilder($raw))['total_minor']);
+        $before = DB::table('finance_journals')->count();
+        foreach ([
+            ['vendor_minor' => $raw['vendor_minor'] + 1],
+            ['commission_minor' => -1],
+            ['vendor_minor' => 900.0],
+            ['evidence' => 'UNVERIFIED_IMPORT'],
+        ] as $changes) {
+            try {
+                CorporateBilling::invoiceComponents((new Invoice)->newFromBuilder(array_replace($raw, $changes)));
+                $this->fail('Inconsistent original corporate invoice was accepted.');
+            } catch (HttpException $error) {
+                $this->assertSame(409, $error->getStatusCode());
+            }
+        }
+        $this->assertDatabaseCount('corporate_statements', 0);
+        $this->assertDatabaseCount('finance_payments', 0);
+        $this->assertSame($before, DB::table('finance_journals')->count());
     }
 
     public function test_reviewed_batch_requires_exact_current_owner_consent_and_replays_without_collection(): void
