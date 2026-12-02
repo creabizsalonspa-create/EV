@@ -243,6 +243,37 @@ class VendorRevenueCohortTest extends TestCase
         $this->assertSame($count, DB::table('finance_entries')->count());
     }
 
+    public function test_late_journal_entries_cannot_retroactively_validate_a_payment_receipt(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-10 12:00:00', 'UTC'));
+        $invoice = $this->invoice(100, 'late-ledger-entries', false);
+        $this->travel(2)->seconds();
+        $journal = DB::table('finance_journals')->insertGetId([
+            'invoice_id' => $invoice->id, 'kind' => 'payment',
+            'idempotency_key' => 'cohort-late-entries-payment',
+            'fingerprint' => hash('sha256', 'cohort-late-entries-payment'),
+            'currency' => 'AED', 'amount_minor' => 100, 'created_at' => now(),
+        ]);
+        DB::table('finance_payments')->insert([
+            'invoice_id' => $invoice->id, 'journal_id' => $journal, 'actor_id' => $this->customer->id,
+            'amount_minor' => 100, 'evidence' => 'SIMULATED', 'created_at' => now(),
+        ]);
+        $this->travel(2)->seconds();
+        DB::table('finance_entries')->insert([
+            ['journal_id' => $journal, 'account' => 'cash:simulator', 'debit_minor' => 100,
+                'credit_minor' => 0, 'created_at' => now()],
+            ['journal_id' => $journal, 'account' => 'receivable:user:'.$this->customer->id, 'debit_minor' => 0,
+                'credit_minor' => 100, 'created_at' => now()],
+        ]);
+
+        $base = '/revenue-test/commercial/vendors/'.$this->vendor->id.'/revenue-cohorts';
+        $scope = '?currency=AED&from=2026-11-10&to=2026-11-10';
+        $this->actingAs($this->vendor)->getJson($base.$scope)->assertConflict();
+        $this->get($base.'/export'.$scope)->assertConflict();
+        $this->assertDatabaseCount('finance_payments', 1);
+        $this->assertDatabaseCount('finance_journals', 2);
+    }
+
     public function test_balanced_payment_posting_without_receipt_cannot_appear_as_zero_collection(): void
     {
         $this->travelTo(Carbon::parse('2026-11-10 12:00:00', 'UTC'));

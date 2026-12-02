@@ -110,6 +110,7 @@ final class VendorRevenueCohortController extends Controller
             ->where('e.created_at', '<=', $cutoff)
             ->groupBy('e.journal_id')
             ->select('e.journal_id')
+            ->selectRaw('MAX(e.created_at) AS last_entry_at')
             ->selectRaw("MIN(CASE WHEN {$entryValid} THEN 1 ELSE 0 END) AS source_valid")
             ->selectRaw("{$sum}(CASE WHEN {$entryValid} THEN e.debit_minor ELSE 0 END) AS debits")
             ->selectRaw("{$sum}(CASE WHEN {$entryValid} THEN e.credit_minor ELSE 0 END) AS credits")
@@ -142,11 +143,12 @@ final class VendorRevenueCohortController extends Controller
                 ->whereIn('p.invoice_id', clone $cohortIds)
                 ->where('p.created_at', '<=', $cutoff)
                 ->join('finance_invoices as i', 'i.id', '=', 'p.invoice_id')
-                ->leftJoin('finance_journals as j', 'j.id', '=', 'p.journal_id');
-            if ($kind !== 'payment') {
-                $query->leftJoinSub(clone $entries, 'e', 'e.journal_id', '=', 'j.id');
-            }
+                ->leftJoin('finance_journals as j', 'j.id', '=', 'p.journal_id')
+                ->leftJoinSub(clone $entries, 'e', 'e.journal_id', '=', 'j.id');
             $condition = "p.amount_minor BETWEEN 1 AND {$max} AND p.amount_minor <= i.total_minor AND j.invoice_id = i.id AND j.kind = '{$kind}' AND j.created_at <= p.created_at AND j.currency = i.currency AND j.amount_minor = p.amount_minor";
+            // A balanced set of entries appended later cannot validate an earlier receipt.
+            // Equal stored times remain valid with legacy second-precision timestamps.
+            $condition .= ' AND e.last_entry_at <= p.created_at';
             $evidence = $kind === 'unpaid_credit' ? 'SIMULATED_NONCASH' : 'SIMULATED';
             $condition .= " AND p.evidence = '{$evidence}'";
             if ($sqlite) {
