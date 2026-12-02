@@ -18,7 +18,10 @@ final class AdminCommandSecretStorageController extends Controller
             $snapshot = $request->user();
             abort_unless($snapshot instanceof User, 403);
             AdminTransactionAuthority::requireCurrent($snapshot);
-            $v = $request->validate(['after' => 'sometimes|integer|between:0,9007199254740991', 'limit' => 'sometimes|integer|between:1,100']);
+            $v = $request->validate([
+                'after' => ['sometimes', 'bail', 'regex:/\A(?:0|[1-9][0-9]{0,15})\z/', 'integer', 'between:0,9007199254740991'],
+                'limit' => ['sometimes', 'bail', 'regex:/\A[1-9][0-9]{0,2}\z/', 'integer', 'between:1,100'],
+            ]);
             $after = (int) ($v['after'] ?? 0);
             $limit = (int) ($v['limit'] ?? 25);
             // Bound text at the SQL boundary before model hydration. substr /
@@ -26,6 +29,16 @@ final class AdminCommandSecretStorageController extends Controller
             $rows = ChargerCommand::where('id', '>', $after)->orderBy('id')->limit($limit + 1)
                 ->select(['id', 'actor_id', 'station_id', 'action', 'idempotency_key', 'payload_hash'])
                 ->selectRaw('substr(CAST(payload AS TEXT), 1, 65537) AS payload, substr(CAST(confirmation AS TEXT), 1, 65537) AS confirmation')->get();
+            // Validate the look-ahead as well as displayed rows. Otherwise a
+            // cursor may advertise an unrepresentable next page to a browser.
+            $previous = $after;
+            foreach ($rows as $row) {
+                $id = $row->getRawOriginal('id');
+                abort_unless((is_int($id) || (is_string($id) && preg_match('/\A[1-9][0-9]{0,15}\z/', $id) === 1))
+                    && (int) $id > $previous && (int) $id <= 9_007_199_254_740_991, 409,
+                    'Command storage cursor source is not representable.');
+                $previous = (int) $id;
+            }
             $hasMore = $rows->count() > $limit;
             $rows = $rows->take($limit);
             $counts = array_fill_keys(['encrypted_rows', 'legacy_rows', 'unreadable_rows', 'unknown_shape_rows', 'no_known_secret_rows', 'encrypted_fields', 'legacy_fields'], 0);
