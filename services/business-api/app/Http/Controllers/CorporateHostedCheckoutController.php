@@ -82,7 +82,8 @@ class CorporateHostedCheckoutController extends Controller
             $s->access($actor, $hosted);
 
             return response()->json(DB::table('corporate_hosted_events')
-                ->where('checkout_id', $hosted)->orderByDesc('id')->paginate(25))
+                ->where('checkout_id', $hosted)->orderByDesc('id')
+                ->paginate(25, ['id', 'checkout_id', 'kind', 'created_at']))
                 ->header('Cache-Control', 'private, no-store');
         }, 3);
     }

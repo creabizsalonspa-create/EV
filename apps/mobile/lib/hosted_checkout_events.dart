@@ -259,7 +259,16 @@ class _HostedCheckoutEventsState extends State<HostedCheckoutEventsView>
             onPressed: busy ? null : () => read(target),
             child: Text(t('Refresh activity', 'تحديث النشاط')),
           ),
-          if (busy) const LinearProgressIndicator(),
+          if (busy)
+            Semantics(
+              liveRegion: true,
+              child: LinearProgressIndicator(
+                semanticsLabel: t(
+                  'Loading checkout activity',
+                  'جارٍ تحميل نشاط عملية الدفع',
+                ),
+              ),
+            ),
           if (failed)
             Semantics(
               liveRegion: true,
