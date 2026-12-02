@@ -12,7 +12,7 @@ class VendorCompanyStaff extends Model
 
     protected $attributes = ['status' => 'invited', 'invitation_version' => 1];
 
-    protected $hidden = [];
+    protected $hidden = ['invited_email_digest'];
 
     protected function casts(): array
     {

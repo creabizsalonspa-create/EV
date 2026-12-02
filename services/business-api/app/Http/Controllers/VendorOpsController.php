@@ -490,16 +490,20 @@ class VendorOpsController extends Controller
         DB::transaction(function () use ($r, $company, $v) {
             $actor = VendorAccess::currentStaffActor($r->user());
             $current = $this->currentOwnedCompany($r, $company);
-            $u = User::where('email', $v['email'])->first();
-            if ($u && $u->id !== $current->owner_id) {
+            $u = User::where('email', $v['email'])->lockForUpdate()->first();
+            if ($u && $u->id !== $current->owner_id && $u->account_status === 'active' && in_array($u->role, ['customer', 'vendor'], true)) {
+                $digest = VendorAccess::invitationMailbox($u);
                 $existing = VendorCompanyStaff::where('company_id', $company->id)->where('user_id', $u->id)->lockForUpdate()->first();
                 abort_if($existing?->admin_revoked_at !== null, 409,
                     'Staff access is under an administrator security hold.');
                 if (! $existing) {
-                    VendorCompanyStaff::create(['company_id' => $company->id, 'user_id' => $u->id, 'permissions' => array_values(array_unique($v['permissions']))]);
+                    VendorCompanyStaff::create(['company_id' => $company->id, 'user_id' => $u->id,
+                        'permissions' => array_values(array_unique($v['permissions'])), 'invited_email_digest' => $digest]);
                     $this->access->audit($actor, 'staff.invited', $company->id);
-                } elseif ($existing->status === 'revoked') {
-                    $existing->update(['status' => 'invited', 'permissions' => array_values(array_unique($v['permissions'])), 'invitation_version' => $existing->invitation_version + 1, 'accepted_at' => null]);
+                } elseif ($existing->status === 'revoked' || ($existing->status === 'invited'
+                    && ($existing->invited_email_digest === null || ! VendorAccess::invitationMatchesMailbox($existing, $u)))) {
+                    $existing->update(['status' => 'invited', 'permissions' => array_values(array_unique($v['permissions'])),
+                        'invited_email_digest' => $digest, 'invitation_version' => $existing->invitation_version + 1, 'accepted_at' => null]);
                     $this->access->audit($actor, 'staff.invited', $company->id);
                 }
                 // Repeating an existing pending or active invitation must not
@@ -578,6 +582,8 @@ class VendorOpsController extends Controller
             $r->validate(['page' => 'sometimes|integer|min:1|max:100000']);
             $page = VendorAccess::whereValidNonemptyPermissions(
                 VendorCompanyStaff::where('user_id', $actor->id)->where('status', 'invited')->whereNull('admin_revoked_at')
+                    ->where(fn ($scope) => $scope->whereNull('invited_email_digest')
+                        ->orWhere('invited_email_digest', VendorAccess::invitationMailbox($actor)))
             )->orderByDesc('id')->paginate(25);
             $companies = VendorCompany::whereIn('id', $page->getCollection()->pluck('company_id'))->get(['id', 'legal_name', 'country'])->keyBy('id');
 
@@ -610,6 +616,8 @@ class VendorOpsController extends Controller
             if ($m->status === 'active') {
                 return $m;
             }
+            abort_unless(VendorAccess::invitationMatchesMailbox($m, $account), 409,
+                'Invitation mailbox changed; request a fresh invitation.');
             $m->update(['status' => 'active', 'accepted_at' => $m->accepted_at ?? now()]);
             $this->access->audit($account, 'staff.accepted', $m->id);
 

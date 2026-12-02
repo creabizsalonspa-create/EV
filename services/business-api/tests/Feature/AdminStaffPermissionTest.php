@@ -589,6 +589,36 @@ class AdminStaffPermissionTest extends TestCase
             ->assertHeader('Cache-Control', 'no-store, private');
     }
 
+    public function test_new_staff_invites_are_bound_to_exact_mailbox_and_reissue_requires_new_consent(): void
+    {
+        [, $owner, $staff, $company, $legacy] = $this->fixture();
+        $legacy->delete();
+        $url = '/api/vendor-ops/companies/'.$company->id.'/staff';
+        $payload = ['email' => $staff->email, 'permissions' => ['company.read']];
+        $this->actingAs($owner)->postJson($url, $payload)->assertAccepted();
+        $member = VendorCompanyStaff::where('company_id', $company->id)->where('user_id', $staff->id)->sole();
+        $this->assertNotNull($member->invited_email_digest);
+        $this->getJson($url)->assertOk()->assertJsonMissingPath('data.0.invited_email_digest');
+        $this->postJson($url, $payload)->assertAccepted();
+        $this->assertSame(1, $member->fresh()->invitation_version);
+        $accept = '/api/vendor-ops/staff-invitations/'.$member->id.'/accept';
+        $this->actingAs($staff)->getJson('/api/vendor-ops/staff-invitations')->assertOk()
+            ->assertJsonPath('total', 1)->assertJsonMissingPath('data.0.invited_email_digest');
+        $staff->forceFill(['email' => 'staff-new-mailbox@example.test', 'email_verified_at' => now()])->save();
+        $this->actingAs($staff->fresh())->getJson('/api/vendor-ops/staff-invitations')->assertOk()->assertJsonPath('total', 0);
+        $this->postJson($accept, ['expected_version' => 1])->assertConflict();
+        $this->assertSame('invited', $member->fresh()->status);
+        $this->actingAs($owner)->postJson($url, $payload)->assertAccepted();
+        $this->assertSame(1, $member->fresh()->invitation_version);
+        $this->postJson($url, ['email' => $staff->email, 'permissions' => ['company.read']])->assertAccepted();
+        $this->assertSame(2, $member->fresh()->invitation_version);
+        $this->actingAs($staff->fresh())->postJson($accept, ['expected_version' => 1])->assertConflict();
+        $this->postJson($accept, ['expected_version' => 2])->assertOk()->assertJsonMissingPath('invited_email_digest');
+        $this->getJson('/api/vendor-ops/companies/'.$company->id)->assertOk();
+        $this->assertSame(2, DB::table('audit_events')->where('action', 'vendor_ops.staff.invited')->count());
+        $this->assertSame(1, DB::table('audit_events')->where('action', 'vendor_ops.staff.accepted')->count());
+    }
+
     public function test_owner_staff_directory_redacts_invalid_permissions_without_preventing_repair(): void
     {
         [, $owner, , $company, $membership] = $this->fixture();

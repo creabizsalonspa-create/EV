@@ -44,6 +44,19 @@ class VendorAccess
         return $scopes;
     }
 
+    public static function invitationMailbox(User $recipient): string
+    {
+        return hash_hmac('sha256', 'vendor-staff-invitation:'.$recipient->id.':'.$recipient->email, (string) config('app.key'));
+    }
+
+    public static function invitationMatchesMailbox(VendorCompanyStaff $grant, User $recipient): bool
+    {
+        // Pre-migration grants retain their account-based acceptance path.
+        // New invitations cannot follow an account into a different mailbox.
+        return $grant->invited_email_digest === null
+            || hash_equals($grant->invited_email_digest, self::invitationMailbox($recipient));
+    }
+
     /** Caller must keep this account lock through the staff operation. */
     public static function currentStaffActor(User $snapshot): User
     {
