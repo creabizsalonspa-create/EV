@@ -1070,6 +1070,15 @@ async function bookings(page = reservationPage) {
                 window.EvStationTime.displayStationTime(r.checked_in_at, "UTC", "ar");
             a.append(batteryNode("p", "Self-reported arrival · " + arrivalEn, "الوصول المبلّغ عنه ذاتياً · " + arrivalAr));
         }
+        if (r.status === 'expired_unused') {
+            const expiryUtcEn = window.EvStationTime.displayStationTime(r.expired_unused_at, "UTC", "en");
+            if (expiryUtcEn) {
+                const expiryEn = window.EvStationTime.displayStationTime(r.expired_unused_at, r.station_timezone, "en") || expiryUtcEn;
+                const expiryAr = window.EvStationTime.displayStationTime(r.expired_unused_at, r.station_timezone, "ar") ||
+                    window.EvStationTime.displayStationTime(r.expired_unused_at, "UTC", "ar");
+                a.append(batteryNode("p", "Expiry recorded · " + expiryEn, "سُجّل انتهاء الحجز · " + expiryAr));
+            }
+        }
         // Bind every mutation to this rendered row, not the actor at click time.
         const controls = [];
         let mutating = false, dispatched = false;
