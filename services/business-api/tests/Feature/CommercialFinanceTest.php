@@ -283,6 +283,27 @@ class CommercialFinanceTest extends TestCase
         $this->assertSame($before, DB::table('finance_journals')->count());
     }
 
+    public function test_report_rejects_unlinked_financial_journal_without_leaking_other_vendor_data(): void
+    {
+        [$customer, $vendor, $invoice] = $this->fixture();
+        $this->actingAs($vendor)->getJson('/api/finance/report')->assertOk()
+            ->assertJsonPath('groups.0.paid_minor', 100);
+        DB::table('finance_journals')->insert([
+            'invoice_id' => $invoice->id, 'kind' => 'refund',
+            'idempotency_key' => 'report-orphan-refund',
+            'fingerprint' => hash('sha256', 'report-orphan-refund'),
+            'currency' => 'AED', 'amount_minor' => 10, 'created_at' => now(),
+        ]);
+        $before = DB::table('finance_journals')->count();
+        foreach ([$customer, $vendor, User::factory()->create(['role' => 'admin'])] as $reader) {
+            $this->actingAs($reader)->getJson('/api/finance/report')
+                ->assertConflict()->assertJsonMissingPath('groups');
+        }
+        $this->actingAs(User::factory()->create(['role' => 'vendor']))
+            ->getJson('/api/finance/report')->assertOk()->assertJsonCount(0, 'groups');
+        $this->assertSame($before, DB::table('finance_journals')->count());
+    }
+
     public function test_sqlite_total_accepts_exact_integer_boundary_only(): void
     {
         $method = new \ReflectionMethod(CommercialFinanceController::class, 'exactAggregate');
