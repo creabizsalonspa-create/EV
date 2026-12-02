@@ -90,11 +90,13 @@ const assert = require("node:assert/strict");
     ).waitFor();
     assert.equal(await unused.getByRole("button", { name: "Check in", exact: true }).count(), 0);
     assert.equal(await unused.getByRole("button", { name: "Start simulator", exact: true }).count(), 0);
+    await unused.getByText(/^Expiry recorded · .+/).waitFor();
     await page.locator("#language").click();
     await unused.getByText(
       "انتهت مدة الحجز دون جلسة شحن مرتبطة. رسوم عدم الحضور صفر ولا يثبت السجل الحضور الفعلي.",
       { exact: true },
     ).waitFor();
+    await unused.getByText(/^سُجّل انتهاء الحجز · .+/).waitFor();
     assert.equal(
       await page.evaluate(
         () => document.documentElement.scrollWidth > innerWidth,

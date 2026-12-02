@@ -138,7 +138,10 @@ const { chromium } = require("playwright"),
       .click();
     await card.locator("[data-mapping-id]").first().waitFor();
     const firstConnector = card.locator(`[data-mapping-id="${maps[0].id}"]`);
-    await firstConnector.getByRole("status").getByText(/Physical availability is unverified/).waitFor();
+    await firstConnector
+      .getByRole("status")
+      .filter({ hasText: /Physical availability is unverified/ })
+      .waitFor();
     await firstConnector.getByText(/30-minute slot; no cancellation\/no-show fee/).waitFor();
     const connectorPath = `**/api/stations/${f.station_id}/connectors?*`;
     await customer.route(connectorPath, async (route) => {
