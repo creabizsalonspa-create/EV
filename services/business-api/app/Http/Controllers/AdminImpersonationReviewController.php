@@ -107,8 +107,11 @@ final class AdminImpersonationReviewController extends Controller
     }
 
     /** Explicit, audited disclosure instead of decrypting every reason in a list. */
-    public function reason(Request $request, int $review)
+    public function reason(Request $request, string $review)
     {
+        // The route accepts only canonical positive decimal IDs.
+        $review = (int) $review;
+
         return DB::transaction(function () use ($request, $review) {
             $actor = $this->actor($request);
             abort_unless($review > 0 && $review <= 9_007_199_254_740_991, 422);
@@ -158,8 +161,11 @@ final class AdminImpersonationReviewController extends Controller
         }, 3);
     }
 
-    public function decide(Request $request, int $review)
+    public function decide(Request $request, string $review)
     {
+        // The route accepts only canonical positive decimal IDs.
+        $review = (int) $review;
+
         return DB::transaction(function () use ($request, $review) {
             $actor = $this->actor($request);
             abort_unless($review > 0 && $review <= 9_007_199_254_740_991, 422);

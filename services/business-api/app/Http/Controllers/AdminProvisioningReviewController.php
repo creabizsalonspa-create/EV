@@ -10,8 +10,11 @@ use Illuminate\Support\Facades\DB;
 /** Private inventory consistency review; no credentials, commands or live provisioning. */
 final class AdminProvisioningReviewController extends Controller
 {
-    public function show(Request $request, int $station)
+    public function show(Request $request, string $station)
     {
+        // The route accepts only canonical positive decimal IDs.
+        $station = (int) $station;
+
         return DB::transaction(function () use ($request, $station) {
             $actor = $request->user();
             abort_unless($actor instanceof User, 403);
