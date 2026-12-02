@@ -198,18 +198,30 @@
       "test_result": "passed",
       "merge_sha": "b25a57745bda488db3470b7016a521456180cf05",
       "evidence": "docs/evidence/integrated-checkpoints-20261202/pr659-unified-provider-search.json"
+    },
+    "pr337": {
+      "source_sha": "37ff9816b6dcd59c0693f3a2d1ed1b8b20e4f422",
+      "merge_sha": "a25e7cf1668a30cc0d98c24bf9449d5de5664525",
+      "test_result": "passed",
+      "evidence": "docs/evidence/integration-coverage/pr337-requirement-checkpoint.json"
+    },
+    "pr576": {
+      "source_sha": "2422e7ca2aa419a999b1333720ef277aa6729447",
+      "merge_sha": "28113474f2832742f1c0161b3d643d73d6afb494",
+      "test_result": "passed",
+      "evidence": "docs/evidence/integration-coverage/pr576-requirement-checkpoint.json"
     }
   },
   "weighted_percent": {
-    "coded": "63.28",
-    "tested": "63.28",
-    "merged": "63.28",
+    "coded": "63.89",
+    "tested": "63.89",
+    "merged": "63.89",
     "production_accepted": "0.00"
   },
   "exact_weighted_fractions": {
-    "coded": "354741/560560",
-    "tested": "354741/560560",
-    "merged": "354741/560560",
+    "coded": "1381361/2162160",
+    "tested": "1381361/2162160",
+    "merged": "1381361/2162160",
     "production_accepted": "0"
   },
   "categories": [
@@ -452,9 +464,9 @@
       "requirement": "Search, maps, routes, favorites, reviews",
       "atoms": 9,
       "counts": {
-        "coded": 7,
-        "tested": 7,
-        "merged": 7,
+        "coded": 8,
+        "tested": 8,
+        "merged": 8,
         "production_accepted": 0
       },
       "details": [
@@ -513,13 +525,13 @@
         {
           "id": "2.3.5",
           "software_atom": "Address/operator/access/price filters",
-          "coded": false,
-          "checkpoint": null,
-          "note": "Unfinished software or unverified required scope",
+          "coded": true,
+          "checkpoint": "pr337",
+          "note": "Authenticated discovery supports address, operator, access and price filters across web and Flutter with regional normalization.",
           "stages": {
-            "coded": false,
-            "tested": false,
-            "merged": false,
+            "coded": true,
+            "tested": true,
+            "merged": true,
             "production_accepted": false
           }
         },
@@ -2350,9 +2362,9 @@
       "requirement": "Admin map/integration operations",
       "atoms": 7,
       "counts": {
-        "coded": 4,
-        "tested": 4,
-        "merged": 4,
+        "coded": 5,
+        "tested": 5,
+        "merged": 5,
         "production_accepted": 0
       },
       "details": [
@@ -2411,13 +2423,13 @@
         {
           "id": "4.2.5",
           "software_atom": "Global operations map",
-          "coded": false,
-          "checkpoint": null,
-          "note": "Unfinished software or unverified required scope",
+          "coded": true,
+          "checkpoint": "pr576",
+          "note": "Admin map covers platform inventory and authorized published partner locations with geographic and source filters, attribution and isolated private access.",
           "stages": {
-            "coded": false,
-            "tested": false,
-            "merged": false,
+            "coded": true,
+            "tested": true,
+            "merged": true,
             "production_accepted": false
           }
         },
