@@ -478,9 +478,23 @@ final class ReservationRoaming
                     $cutoff = $cutoff->max(CarbonImmutable::parse($boundary, 'UTC'));
                 }
             }
-            $sessions = $this->sessions($row);
+            try {
+                $sessions = $this->sessions($row);
+            } catch (Throwable) {
+                // Keep the capacity claim and expose an actionable review
+                // state instead of losing the reconciliation response.
+                DB::table('ocpi_roaming_orders')->where('id', $row->id)->update([
+                    'reconciliation_state' => 'requires_review', 'updated_at' => now(),
+                ]);
+
+                return DB::table('ocpi_roaming_orders')->find($row->id);
+            }
             if ($sessions->count() > 1) {
-                return $row;
+                DB::table('ocpi_roaming_orders')->where('id', $row->id)->update([
+                    'reconciliation_state' => 'requires_review', 'updated_at' => now(),
+                ]);
+
+                return DB::table('ocpi_roaming_orders')->find($row->id);
             }
             if ($sessions->contains(fn ($s) => ! in_array($s->normalized['status'], ['COMPLETED', 'INVALID'], true) || $s->received_at->lte($cutoff))) {
                 return $row;

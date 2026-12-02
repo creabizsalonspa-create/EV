@@ -20,6 +20,7 @@ class OcpiRoamingSourceIntegrityTest extends TestCase
     #[TestWith(['command_actor'])]
     #[TestWith(['source_hash'])]
     #[TestWith(['source_projection'])]
+    #[TestWith(['source_identity_projection'])]
     #[TestWith(['source_clock'])]
     #[TestWith(['future_source_clock'])]
     #[TestWith(['before_consent'])]
@@ -38,6 +39,7 @@ class OcpiRoamingSourceIntegrityTest extends TestCase
             'command_actor' => ['ocpi_roaming_commands', $command->id, 'actor_id', $other->id, $command->actor_id],
             'source_hash' => ['ocpi_records', $session->id, 'content_hash', str_repeat('a', 64), $session->content_hash],
             'source_projection' => ['ocpi_records', $session->id, 'normalized', json_encode(array_replace($session->normalized, ['energy_kwh' => '99']), JSON_THROW_ON_ERROR), $session->getRawOriginal('normalized')],
+            'source_identity_projection' => ['ocpi_records', $session->id, 'normalized', json_encode(array_replace($session->normalized, ['location_id' => 'UNRELATED']), JSON_THROW_ON_ERROR), $session->getRawOriginal('normalized')],
             'source_clock' => ['ocpi_records', $session->id, 'received_at', now()->subDay(), $session->getRawOriginal('received_at')],
             'future_source_clock' => ['ocpi_records', $session->id, 'received_at', now()->addDay(), $session->getRawOriginal('received_at')],
             'before_consent' => ['ocpi_roaming_commands', $command->id, 'attempted_at', now()->subDay(), $command->attempted_at],

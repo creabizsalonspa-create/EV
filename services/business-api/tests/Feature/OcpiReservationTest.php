@@ -695,6 +695,32 @@ class OcpiReservationTest extends TestCase
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 
+    public function test_corrupt_unrelated_session_history_reports_review_and_retains_cancelled_capacity(): void
+    {
+        $f = $this->setupReservation();
+        [$order] = $this->reserve($f);
+        $url = '/api/roaming/sandbox-orders/'.$order->id;
+        $this->postJson($url.'/cancel-reservation', ['request_key' => (string) Str::uuid(), 'consent' => true])->assertOk();
+        $this->partnerCallback($order, 'CANCEL_RESERVATION', 'ACCEPTED');
+        $this->freshAvailable($f);
+        $raw = $this->sourceSessionFixture($f[3], $order, $this->writes[0]['body']['token']);
+        $raw['authorization_reference'] = 'unrelated-reference';
+        app(RecordSynchronizer::class)->ingest($f[3], 'sessions', [$raw]);
+        $session = OcpiRecord::where('module', 'sessions')->firstOrFail();
+        DB::table('ocpi_records')->where('id', $session->id)->update([
+            'normalized' => json_encode(array_replace($session->normalized, ['location_id' => 'UNRELATED']), JSON_THROW_ON_ERROR),
+        ]);
+        $this->postJson($url.'/reconcile')->assertOk()
+            ->assertJsonPath('reservation_closed', false)
+            ->assertJsonPath('reconciliation_state', 'requires_review');
+        $this->assertNotNull(DB::table('ocpi_roaming_orders')->find($order->id)->active_target_key);
+        DB::table('ocpi_records')->where('id', $session->id)->update(['normalized' => $session->getRawOriginal('normalized')]);
+        $this->postJson($url.'/reconcile')->assertOk()->assertJsonPath('reservation_closed', true);
+        $this->assertNull(DB::table('ocpi_roaming_orders')->find($order->id)->active_target_key);
+        $this->assertCount(3, $this->writes);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
     public function test_unknown_reservation_outcome_is_not_redispatched_or_released_on_replay(): void
     {
         $f = $this->setupReservation();

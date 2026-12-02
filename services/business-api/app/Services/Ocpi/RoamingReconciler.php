@@ -83,7 +83,19 @@ class RoamingReconciler
             $target = json_decode(Crypt::decryptString($row->target_ciphertext), true, flags: JSON_THROW_ON_ERROR);
             $uid = Crypt::decryptString($row->token_ciphertext);
             $records = OcpiRecord::where('ocpi_provider_id', $p->id)->where('module', 'sessions')->where('country_code', $target['country_code'])->where('party_id', $target['party_id'])->where('id', '>', $row->source_record_floor)->orderByDesc('id')->limit(1001)->get();
-            abort_if($records->count() > 1000, 409, 'Partner history needs bounded manual review.');
+            if ($records->count() > 1000) {
+                return $this->review($row);
+            }
+            // Validate the bounded source set before matching identities.
+            // A damaged normalized location/connector could otherwise hide
+            // an owned session and incorrectly appear to be no evidence.
+            $integrity = app(StoredSourceIntegrity::class);
+            foreach ($records as $record) {
+                $received = self::storedInstant($record->getRawOriginal('received_at'));
+                if (! $integrity->consistent($record) || $received === null || $received->gt(now())) {
+                    return $this->review($row);
+                }
+            }
             $attempt = $this->attemptedIntent($row, $target, $local, $uid);
             $attemptedAt = self::storedInstant($attempt?->attempted_at);
             $consentedAt = self::storedInstant($row->consented_at);
@@ -109,7 +121,6 @@ class RoamingReconciler
                 return DB::table('ocpi_roaming_orders')->find($row->id);
             }
             $session = $matches->first();
-            $integrity = app(StoredSourceIntegrity::class);
             $sessionReceived = self::storedInstant($session->getRawOriginal('received_at'));
             if (! $integrity->consistent($session) || $sessionReceived === null
                 || $sessionReceived->lt($attemptedAt) || $sessionReceived->gt($observedAt)) {
