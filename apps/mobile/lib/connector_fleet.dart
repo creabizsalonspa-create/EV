@@ -248,7 +248,11 @@ class _ConnectorFleetState extends State<ConnectorFleetView>
         reply['source_topology_complete'] is! bool || reply['source_online'] is! bool ||
         ['physical_availability_verified', 'remote_control_authorized',
           'commands_sent'].any((key) => reply[key] != false) ||
-        !sourceTimestamp(reply['observed_at']) || reply['connectors'] is! List ||
+        !sourceTimestamp(reply['observed_at']) ||
+        (reply.containsKey('source_last_message_at') && !sourceTimestamp(reply['source_last_message_at'])) ||
+        (reply['source_firmware_version'] != null &&
+            (reply['source_firmware_version'] is! String || (reply['source_firmware_version'] as String).length > 100)) ||
+        reply['connectors'] is! List ||
         reply['connectors'].length > 100 ||
         (reply['source_topology_complete'] == true && reply['connectors'].isEmpty)) {
       throw const FormatException('Invalid registered source');
@@ -556,10 +560,18 @@ class _ConnectorFleetState extends State<ConnectorFleetView>
                         Text(directResults[row['charger_id']]!['source_topology_complete'] == true
                           ? t('Source topology reported; local mappings not verified', 'أبلغ المصدر عن البنية؛ الربط المحلي غير متحقق')
                           : t('Source topology incomplete; live status unknown', 'بنية المصدر غير مكتملة؛ الحالة مجهولة')),
+                        Text(directResults[row['charger_id']]!['source_online'] == true
+                          ? t('Recent source connection report', 'تقرير اتصال حديث من المصدر')
+                          : t('No recent source connection confirmed', 'لم يتم تأكيد اتصال حديث من المصدر')),
+                        Text("${t('Last source message', 'آخر رسالة من المصدر')}: ${directResults[row['charger_id']]!['source_last_message_at'] ?? t('Unknown', 'غير معروف')}"),
+                        Text("${t('Reported firmware', 'البرنامج الثابت المبلغ عنه')}: ${(directResults[row['charger_id']]!['source_firmware_version'] as String?)?.isNotEmpty == true ? directResults[row['charger_id']]!['source_firmware_version'] : t('Unknown', 'غير معروف')}"),
                         DirectReviewCoverage(reply: directResults[row['charger_id']]!),
                         Text('${directResults[row['charger_id']]!['observed_at']}'),
-                        for (final connector in directResults[row['charger_id']]!['connectors'])
+                        for (final connector in directResults[row['charger_id']]!['connectors']) ...[
                           Text('${connector['source_evse_number']}/${connector['source_connector_number']} · ${connector['state'] == 'recent' ? connectorStatusLabel(connector['reported_status'] as String, Localizations.localeOf(context).languageCode == 'ar') : t('Unknown or stale', 'مجهول أو قديم')}'),
+                          if (connector['state'] == 'recent' && ![null, '', 'NoError'].contains(connector['error_code']))
+                            Text("${t('Reported connector error', 'خطأ الموصل المبلغ عنه')}: ${connector['error_code']}"),
+                        ],
                       ],
                     ],
                   ),

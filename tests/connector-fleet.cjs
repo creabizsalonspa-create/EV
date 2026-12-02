@@ -73,6 +73,38 @@ for(const ar of [false,true]){
  assert.deepEqual(await page.evaluate(()=>registrationReads),[
   'charging-operations/registered-chargers?page=1&registration_state=requires_inspection',
   'charging-operations/registered-chargers?page=2&registration_state=requires_inspection']);
+ await page.evaluate(()=>{
+  window.viewer={id:1,role:'vendor'};
+  render(async(path,method)=>{
+   if(method!=='GET')throw Error('Unexpected write');
+   if(path.startsWith('charging-operations/'))return {scope:'direct_charger_fleet',evidence:'INVENTORY_ONLY',
+    as_of:'2026-11-28T12:00:00Z',physical_availability_verified:false,remote_control_authorized:false,billing_authority:false,
+    chargers:{current_page:1,last_page:1,data:[1,2,3].map(id=>({company_id:7,charger_id:id,station_id:7,
+     station_name:'Health',asset_reference:'Asset '+id,protocol:id===2?'2.0.1':'1.6',state:'not_inspected'}))}};
+   const id=Number(path.split('/')[4]);
+   return {company_id:7,charger_id:id,protocol:id===2?'2.0.1':'1.6',evidence:'REGISTERED_DIRECT_SOURCE',
+    source_identity_rechecked:true,local_mapping_verified:false,source_topology_matches_local:false,
+    source_topology_complete:true,source_online:id!==2,observed_at:'2026-11-28T12:00:00Z',
+    source_last_message_at:'2026-11-28T11:59:00Z',source_firmware_version:id===3?{}:id===2?null:'<img src=x> 1.2.3',
+    physical_availability_verified:false,remote_control_authorized:false,commands_sent:false,
+    connectors:[{mapping_id:null,operator_maintenance_blocked:null,source_evse_number:id===2?1:0,
+     source_connector_number:1,state:id===2?'stale':'recent',reported_status:id===2?null:'Faulted',
+     error_code:id===2?null:'GroundFailure',source_event_at:'2026-11-28T11:59:00Z',
+     physical_available:false,remote_control_authorized:false}]};
+  });
+ });
+ await page.getByRole('button',{name:ar?'قراءة مخزون الشواحن المباشرة':'Read direct charger inventory',exact:true}).click();
+ await page.locator('article').first().waitFor();
+ await page.getByRole('button',{name:ar?'قراءة المصادر المسجلة لهذه الصفحة':'Read registered sources for this page',exact:true}).click();
+ const healthy=page.locator('article').filter({hasText:'Health · Asset 1'});
+ await healthy.getByText(/GroundFailure/).waitFor();
+ assert.match(await healthy.textContent(),/1\.2\.3/);
+ assert.match(await healthy.textContent(),/2026-11-28T11:59:00Z/);
+ assert.equal(await healthy.locator('img').count(),0);
+ const stale=page.locator('article').filter({hasText:'Health · Asset 2'});
+ assert.match(await stale.textContent(),ar?/لم يتم تأكيد اتصال حديث/:/No recent source connection confirmed/);
+ assert.doesNotMatch(await stale.textContent(),/GroundFailure/);
+ assert.match(await page.locator('article').filter({hasText:'Health · Asset 3'}).textContent(),ar?/الحالة مجهولة/:/status unknown/);
  await page.close();
 }
 console.log('PASS connector fleet EN/AR explicit reads, safe source text, frozen pagination, forbidden authority and late account fencing.');

@@ -153,7 +153,11 @@ window.renderConnectorFleetAction = (root, { api, actor, openDiagnostics, filter
                                         reply.source_topology_matches_local !== false || typeof reply.source_topology_complete !== 'boolean' ||
                                         typeof reply.source_online !== 'boolean' ||
                                         ['physical_availability_verified','remote_control_authorized','commands_sent'].some(k => reply[k] !== false) ||
-                                        !timestamp(reply.observed_at) || !Array.isArray(reply.connectors) || reply.connectors.length > 100 ||
+                                        !timestamp(reply.observed_at) ||
+                                        (reply.source_last_message_at !== undefined && !timestamp(reply.source_last_message_at)) ||
+                                        (reply.source_firmware_version !== undefined && reply.source_firmware_version !== null &&
+                                            (typeof reply.source_firmware_version !== 'string' || reply.source_firmware_version.length > 100)) ||
+                                        !Array.isArray(reply.connectors) || reply.connectors.length > 100 ||
                                         (reply.source_topology_complete && !reply.connectors.length)) throw Error('Invalid direct source');
                                     const seen = new Set();
                                     for (const row of reply.connectors) {
@@ -199,6 +203,13 @@ window.renderConnectorFleetAction = (root, { api, actor, openDiagnostics, filter
                             cell.append(node('p', (reply.source_topology_complete
                                 ? t('Source topology reported; local mappings not verified', 'أبلغ المصدر عن البنية؛ الربط المحلي غير متحقق')
                                 : t('Source topology incomplete; live status unknown', 'بنية المصدر غير مكتملة؛ الحالة مجهولة')) + ' · ' + reply.observed_at));
+                            cell.append(node('p', reply.source_online
+                                ? t('Recent source connection report', 'تقرير اتصال حديث من المصدر')
+                                : t('No recent source connection confirmed', 'لم يتم تأكيد اتصال حديث من المصدر')));
+                            cell.append(node('p', t('Last source message', 'آخر رسالة من المصدر') + ': ' +
+                                (reply.source_last_message_at ?? t('Unknown', 'غير معروف'))));
+                            cell.append(node('p', t('Reported firmware', 'البرنامج الثابت المبلغ عنه') + ': ' +
+                                (reply.source_firmware_version || t('Unknown', 'غير معروف'))));
                             const coverage = reply.review_coverage;
                             cell.append(node('p', !coverage
                                 ? t('Connector review coverage unknown', 'تغطية مراجعة الموصلات غير معروفة')
@@ -206,9 +217,13 @@ window.renderConnectorFleetAction = (root, { api, actor, openDiagnostics, filter
                                     ? t('All connector identities reviewed; charging not authorized', 'تمت مراجعة جميع هويات الموصلات؛ الشحن غير مصرح به')
                                     : t('Connector identity review incomplete', 'مراجعة هويات الموصلات غير مكتملة')) +
                                     ' · ' + coverage.current_review_count + '/' + coverage.inventory_count));
-                            for (const row of reply.connectors) cell.append(node('p', row.source_evse_number + '/' + row.source_connector_number + ' · ' +
-                                (row.state === 'recent' ? (window.EvConnectorFreshness?.label(row.reported_status, document.documentElement.lang === 'ar') ?? row.reported_status)
-                                    : t('Unknown or stale', 'مجهول أو قديم'))));
+                            for (const row of reply.connectors) {
+                                cell.append(node('p', row.source_evse_number + '/' + row.source_connector_number + ' · ' +
+                                    (row.state === 'recent' ? (window.EvConnectorFreshness?.label(row.reported_status, document.documentElement.lang === 'ar') ?? row.reported_status)
+                                        : t('Unknown or stale', 'مجهول أو قديم'))));
+                                if (row.state === 'recent' && row.error_code && row.error_code !== 'NoError')
+                                    cell.append(node('p', t('Reported connector error', 'خطأ الموصل المبلغ عنه') + ': ' + row.error_code));
+                            }
                         }
                     } catch {
                         if (current(epoch)) { reset(); panel.append(node('p', unknown)); }

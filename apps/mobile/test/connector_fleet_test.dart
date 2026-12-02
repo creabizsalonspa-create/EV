@@ -141,6 +141,8 @@ class DirectFleetApi extends FleetApi {
     'protocol': id.isOdd ? '1.6' : '2.0.1',
     'evidence': 'REGISTERED_DIRECT_SOURCE',
     'source_identity_rechecked': true, 'source_online': true,
+    'source_last_message_at': '2026-11-28T11:59:00Z',
+    'source_firmware_version': 'Synthetic firmware $id',
     'source_topology_matches_local': false, 'source_topology_complete': true,
     'local_mapping_verified': false,
     'observed_at': '2026-11-28T12:00:00Z',
@@ -213,6 +215,9 @@ void main() {
     api.pending[4].complete(api.directReply(5));
     await tester.pumpAndSettle();
     expect(find.text('0/2 · Available'), findsWidgets);
+    expect(find.text('Reported firmware: Synthetic firmware 1'), findsOneWidget);
+    expect(find.text('Recent source connection report'), findsWidgets);
+    expect(find.text('Last source message: 2026-11-28T11:59:00Z'), findsWidgets);
     // Both the foreign charger receipt and the contradictory fault receipt
     // must be rejected. Scope to each distinct card instead of scrolling to
     // a repeated label (Flutter's scroll helper requires one matching element).
