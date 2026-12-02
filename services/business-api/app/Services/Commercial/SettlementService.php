@@ -163,11 +163,22 @@ class SettlementService
             ->leftJoin('commercial_adjustments as a', 'a.id', '=', 'l.adjustment_id')
             ->leftJoin('commercial_adjustment_approvals as p', 'p.adjustment_id', '=', 'a.id')
             ->whereIn('s.state', self::RESERVED)
-            ->where(fn ($q) => $q->where(fn ($q) => $q->where('i.vendor_id', $vendor)->where('i.currency', $currency))
+            // Check both directions: a foreign reservation must not suppress
+            // our earnings, and our own malformed reservation must not be
+            // silently omitted from a statement or new settlement draft.
+            ->where(fn ($q) => $q->where(fn ($q) => $q->where('s.vendor_id', $vendor)->where('s.currency', $currency))
+                ->orWhere(fn ($q) => $q->where('i.vendor_id', $vendor)->where('i.currency', $currency))
                 ->orWhere(fn ($q) => $q->where('a.vendor_id', $vendor)->where('a.currency', $currency)))
             ->where(fn ($q) => $q->where('s.vendor_id', '!=', $vendor)->orWhere('s.currency', '!=', $currency)
                 ->orWhere('s.minor_units', '!=', $precision)->orWhere('s.evidence', '!=', 'SIMULATED')
-                ->orWhere(fn ($q) => $q->whereNotNull('l.adjustment_id')->whereNull('p.adjustment_id')))
+                ->orWhere(fn ($q) => $q->whereNull('l.invoice_id')->whereNull('l.adjustment_id'))
+                ->orWhere(fn ($q) => $q->whereNotNull('l.invoice_id')->whereNotNull('l.adjustment_id'))
+                ->orWhere(fn ($q) => $q->whereNotNull('l.invoice_id')->where(fn ($q) => $q->whereNull('i.id')
+                    ->orWhere('i.vendor_id', '!=', $vendor)->orWhere('i.currency', '!=', $currency)
+                    ->orWhere('i.minor_units', '!=', $precision)->orWhere('i.evidence', '!=', 'SIMULATED')))
+                ->orWhere(fn ($q) => $q->whereNotNull('l.adjustment_id')->where(fn ($q) => $q->whereNull('a.id')
+                    ->orWhere('a.vendor_id', '!=', $vendor)->orWhere('a.currency', '!=', $currency)
+                    ->orWhere('a.minor_units', '!=', $precision)->orWhereNull('p.adjustment_id'))))
             ->exists();
         abort_if($invalidReservation, 409, 'Settlement reservation scope requires reconciliation.');
         $lines = [];
