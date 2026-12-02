@@ -70,6 +70,12 @@ final class OperationalIncidents
             // a DateTime, so a non-UTC PostgreSQL session shifts the observation.
             $now = now('UTC')->toISOString();
 
+            // A completed scan can still contain unknown observations. Preserve
+            // the open timeline, but require confirmation from this scan to route.
+            DB::table('operational_incident_states')
+                ->whereIn('condition_key', array_keys(array_filter($conditions, fn ($value) => $value === null)))
+                ->where('confirmed_open', true)->update(['confirmed_open' => false]);
+
             foreach (self::KEYS as $key) {
                 $present = $conditions[$key];
                 if ($present === null) {
@@ -83,11 +89,17 @@ final class OperationalIncidents
                 }
                 $next = $present ? 'open' : 'resolved';
                 if ($state && $state->state === $next) {
+                    if ($present && ! $state->confirmed_open) {
+                        DB::table('operational_incident_states')->where('condition_key', $key)
+                            ->update(['confirmed_open' => true]);
+                    }
+
                     continue;
                 }
                 if ($state) {
                     DB::table('operational_incident_states')->where('condition_key', $key)->update([
                         'state' => $next,
+                        'confirmed_open' => $present,
                         'transitions' => (int) $state->transitions + 1,
                         'opened_at' => $present ? $now : $state->opened_at,
                         'resolved_at' => $present ? null : $now,
@@ -95,7 +107,7 @@ final class OperationalIncidents
                     ]);
                 } else {
                     DB::table('operational_incident_states')->insert([
-                        'condition_key' => $key, 'state' => 'open', 'transitions' => 1,
+                        'condition_key' => $key, 'state' => 'open', 'transitions' => 1, 'confirmed_open' => true,
                         'opened_at' => $now, 'resolved_at' => null, 'updated_at' => $now,
                     ]);
                 }
