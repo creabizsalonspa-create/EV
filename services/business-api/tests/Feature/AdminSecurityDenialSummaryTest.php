@@ -102,7 +102,7 @@ class AdminSecurityDenialSummaryTest extends TestCase
         $this->postJson('/api/admin/security-denials', [])->assertStatus(405);
     }
 
-    public function test_denial_attribution_accounts_for_missing_actors_and_bounded_actor_projection(): void
+    public function test_denial_attribution_accounts_for_browser_unsafe_actors_and_bounded_actor_projection(): void
     {
         $viewer = User::factory()->create(['role' => 'admin']);
         $actors = User::factory()->count(26)->create(['role' => 'admin']);
@@ -110,10 +110,10 @@ class AdminSecurityDenialSummaryTest extends TestCase
         foreach ($actors as $actor) {
             $this->denial($actor, $action, 'synthetic', now()->toDateTimeString());
         }
-        DB::table('audit_events')->insert([
-            'actor_id' => null, 'action' => $action,
-            'subject' => 'PRIVATE-UNATTRIBUTED', 'created_at' => now(),
-        ]);
+        // Preserve the required audit foreign key and exercise the same
+        // unattributed projection with a real ID outside JavaScript's safe range.
+        $unsafeActor = User::factory()->create(['id' => 9_007_199_254_740_992, 'role' => 'admin']);
+        $this->denial($unsafeActor, $action, 'PRIVATE-UNATTRIBUTED', now()->toDateTimeString());
         $response = $this->actingAs($viewer)->getJson('/api/admin/security-denials')
             ->assertOk()->assertJsonPath('observed_denials', 27)
             ->assertJsonPath('unattributed_denials', 1)
