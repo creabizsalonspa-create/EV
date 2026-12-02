@@ -29,6 +29,7 @@ class RiderServiceAuth
         $fingerprint = RiderServiceCredential::fingerprint($client, $secret);
         abort_unless($fingerprint !== null, 503);
         abort_unless(hash_equals($client, $v['client_id']) && hash_equals($secret, $v['client_secret']), 401);
+        RiderServiceCredential::requireActive($secret);
         $issued = time();
 
         return Crypt::encryptString(json_encode(['version' => 2, 'audience' => self::AUDIENCE,
@@ -50,5 +51,6 @@ class RiderServiceAuth
             (string) config('csms.rider_client_secret'));
         abort_unless($fingerprint !== null, 503);
         abort_unless(is_array($claims) && RiderServiceCredential::valid($claims, $fingerprint, time()), 401);
+        RiderServiceCredential::requireActive((string) config('csms.rider_client_secret'));
     }
 }

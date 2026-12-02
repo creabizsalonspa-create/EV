@@ -7,6 +7,18 @@ use PHPUnit\Framework\TestCase;
 
 final class RiderServiceCredentialTest extends TestCase
 {
+    public function test_retirement_fingerprint_is_secret_scoped_and_domain_separated(): void
+    {
+        $secret = str_repeat('a', 64);
+        $first = RiderServiceCredential::retirementFingerprint($secret);
+        $this->assertMatchesRegularExpression('/^[a-f0-9]{64}$/D', $first);
+        $this->assertSame($first, RiderServiceCredential::retirementFingerprint($secret));
+        $this->assertNotSame($first, RiderServiceCredential::retirementFingerprint(str_repeat('b', 64)));
+        $this->assertNotSame($first, RiderServiceCredential::fingerprint('rider-service', $secret));
+        $this->assertNull(RiderServiceCredential::retirementFingerprint(str_repeat('a', 31)));
+        $this->assertNull(RiderServiceCredential::retirementFingerprint(str_repeat('a', 257)));
+    }
+
     public function test_rotation_and_exact_grant_lifetime(): void
     {
         $fp = RiderServiceCredential::fingerprint('rider-service', str_repeat('a', 64));

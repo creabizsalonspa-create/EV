@@ -13,6 +13,7 @@ use App\Services\Charging\DirectSourceAuthority;
 use App\Services\Charging\DirectSourceRegistrationEpoch;
 use App\Services\Charging\FaultMonitor;
 use App\Services\Charging\FaultReminderEscalator;
+use App\Services\Charging\RiderServiceCredential;
 use App\Services\Charging\SessionBridge;
 use App\Services\Charging\SourceConsumer;
 use App\Services\CsmsDispatcher;
@@ -115,6 +116,25 @@ Artisan::command('csms:revoke-certificate-authority {fingerprint} {--ticket=} {-
 
     return 0;
 })->purpose('Irreversible local CA deny record; no external CA or charger commands');
+
+// Execute before replacing a compromised rider client secret. Never accept
+// the secret on the command line or emit its fingerprint in console output.
+Artisan::command('csms:retire-rider-service-credential {--ticket=} {--confirm}', function () {
+    $ticket = $this->option('ticket');
+    $fingerprint = RiderServiceCredential::retirementFingerprint((string) config('csms.rider_client_secret'));
+    if ($fingerprint === null || ! is_string($ticket)
+        || ! preg_match('/^[A-Za-z0-9._:-]{1,100}$/D', $ticket) || ! $this->option('confirm')) {
+        $this->error('Configured rider secret, operator ticket and explicit --confirm required.');
+
+        return 1;
+    }
+    $changed = DB::table('rider_service_credential_retirements')->insertOrIgnore([
+        'fingerprint' => $fingerprint, 'ticket_reference' => $ticket, 'retired_at' => now(),
+    ]);
+    $this->info($changed ? 'Current rider service secret retired.' : 'Original retirement record retained.');
+
+    return 0;
+})->purpose('Permanently deny the configured rider secret locally; never contacts a charger');
 
 Artisan::command('csms:provision-direct-source-authority {--ticket=}', function () {
     $ticket = $this->option('ticket');

@@ -23,6 +23,7 @@ class RemoteSessionAuthorization
     private function sourceAuthority(): array
     {
         $this->enabled();
+        RiderServiceCredential::requireActive((string) config('csms.rider_client_secret'));
 
         return [app(CsmsGraphqlTransport::class)->requireApproved(), (string) config('csms.graphql_secret'),
             (string) config('csms.rider_source_api_url'), (string) config('csms.rider_client_secret')];

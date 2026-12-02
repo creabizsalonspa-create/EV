@@ -2,6 +2,8 @@
 
 namespace App\Services\Charging;
 
+use Illuminate\Support\Facades\DB;
+
 /** Short-lived service grants are bound to the current client credential. */
 final class RiderServiceCredential
 {
@@ -12,6 +14,21 @@ final class RiderServiceCredential
         }
 
         return hash_hmac('sha256', "creabiz-rider-grant-v2\n".$client, $secret);
+    }
+
+    /** Retirement follows the secret, not the mutable client label. */
+    public static function retirementFingerprint(#[\SensitiveParameter] string $secret): ?string
+    {
+        return strlen($secret) >= 32 && strlen($secret) <= 256
+            ? hash_hmac('sha256', 'creabiz-rider-retirement-v1', $secret) : null;
+    }
+
+    public static function requireActive(#[\SensitiveParameter] string $secret): void
+    {
+        $fingerprint = self::retirementFingerprint($secret);
+        abort_unless($fingerprint !== null, 503, 'Rider service credential is unavailable.');
+        abort_if(DB::table('rider_service_credential_retirements')->where('fingerprint', $fingerprint)->exists(),
+            401, 'Rider service credential is retired.');
     }
 
     public static function valid(array $claims, string $fingerprint, int $now): bool

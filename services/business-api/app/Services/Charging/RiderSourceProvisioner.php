@@ -21,6 +21,7 @@ class RiderSourceProvisioner
     private function sourceAuthority(?array $expected = null): array
     {
         abort_unless(config('csms.rider_enabled') && config('csms.session_bridge_enabled') && app()->environment(['local', 'testing']), 503, 'Local rider source adapter is not configured.');
+        RiderServiceCredential::requireActive((string) config('csms.rider_client_secret'));
         $url = app(CsmsGraphqlTransport::class)->requireApproved();
         $authority = [
             $url, (string) config('csms.graphql_secret'),

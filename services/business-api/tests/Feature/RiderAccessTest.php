@@ -9,6 +9,7 @@ use App\Models\VendorOps\VendorCompany;
 use App\Models\VendorOps\VendorSite;
 use App\Services\Charging\RiderSourceProvisioner;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -105,6 +106,39 @@ class RiderAccessTest extends TestCase
         $this->withToken($current)->postJson($authorize, $intent)->assertServiceUnavailable();
         $this->assertDatabaseCount('csms_session_links', 0);
         $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
+    public function test_retired_rider_secret_cannot_be_restored_by_configuration_or_client_rename(): void
+    {
+        config(['csms.rider_enabled' => true, 'csms.session_bridge_enabled' => true,
+            'csms.ingress_allow_local_http' => true, 'csms.rider_client_id' => 'creabiz-csms-rider',
+            'csms.rider_client_secret' => str_repeat('s', 64)]);
+        $credentials = ['grant_type' => 'client_credentials', 'client_id' => 'creabiz-csms-rider',
+            'client_secret' => str_repeat('s', 64), 'audience' => 'creabiz-rider-authorize'];
+        $issue = '/api/internal/rider-oauth/token';
+        $authorize = '/api/internal/rider-authorize';
+        $intent = ['idToken' => 'AABBCC123456', 'idTokenType' => 'Central',
+            'ocppConnectionName' => 'ev-test-unregistered'];
+        $old = $this->postJson($issue, $credentials)->assertOk()->json('access_token');
+        $args = ['--ticket' => 'synthetic-rider-retirement'];
+        $this->assertSame(1, Artisan::call('csms:retire-rider-service-credential', $args));
+        $this->assertDatabaseCount('rider_service_credential_retirements', 0);
+        $this->assertSame(0, Artisan::call('csms:retire-rider-service-credential', $args + ['--confirm' => true]));
+        $this->assertSame(0, Artisan::call('csms:retire-rider-service-credential', ['--ticket' => 'duplicate', '--confirm' => true]));
+        $this->assertDatabaseCount('rider_service_credential_retirements', 1);
+        $this->assertDatabaseHas('rider_service_credential_retirements', ['ticket_reference' => 'synthetic-rider-retirement']);
+        $this->withToken($old)->postJson($authorize, $intent)->assertUnauthorized();
+        $this->postJson($issue, $credentials)->assertUnauthorized();
+        config(['csms.rider_client_secret' => str_repeat('r', 64)]);
+        $new = $this->postJson($issue, array_replace($credentials, ['client_secret' => str_repeat('r', 64)]))->assertOk()->json('access_token');
+        $this->withToken($new)->postJson($authorize, $intent)->assertOk()->assertJsonPath('data.allowed', 'BLOCKED');
+        config(['csms.rider_client_secret' => str_repeat('s', 64)]);
+        $this->withToken($old)->postJson($authorize, $intent)->assertUnauthorized();
+        config(['csms.rider_client_id' => 'replacement-client']);
+        $this->postJson($issue, array_replace($credentials, ['client_id' => 'replacement-client']))->assertUnauthorized();
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('csms_session_links', 0);
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 
