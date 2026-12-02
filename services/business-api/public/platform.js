@@ -11,6 +11,7 @@ let invitationPage = 1, invitationGeneration = 0,
 let fleetDetailGeneration = 0, fleetDetailRequest = null;
 let fleetCreatePending = false;
 let regionalConfigBusy = false;
+let regionsGeneration = 0;
 // Startup's pending-logout branch can clear identity before lower sections
 // initialize. Every mutation lock read by clearPrivateViews must exist now.
 let vehicleCreatePending = false,
@@ -1606,8 +1607,16 @@ function regionalRolloutReview(region, epoch) {
 }
 async function regions() {
     const epoch = client.sessionEpoch;
-    const rows = await api("regions");
-    if (epoch !== client.sessionEpoch) return;
+    const generation = ++regionsGeneration;
+    const current = () => epoch === client.sessionEpoch && generation === regionsGeneration;
+    let rows;
+    try {
+        rows = await api("regions");
+    } catch (error) {
+        if (current()) throw error;
+        return;
+    }
+    if (!current()) return;
     const root = el("region-list");
     root.replaceChildren();
     for (const region of rows) {

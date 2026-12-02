@@ -46,6 +46,37 @@ function report(changes = {}) {
         external_evidence_verified: false, rollout_authorized: false, ...changes};
 }
 
+test('a newer region refresh keeps the current rollout revision when an older read finishes last', async () => {
+    const root = new Element('div');
+    const replies = [];
+    const sandbox = {
+        el: () => root,
+        api: () => new Promise((resolve, reject) => replies.push({resolve, reject})),
+        ui: tag => new Element(tag),
+        batteryNode: tag => new Element(tag),
+        regionalRolloutReview: region => new Element('section', String(region.configuration_revision)),
+        client: {sessionEpoch: 1},
+        user: {role: 'admin'},
+    };
+    const start = source.indexOf('async function regions()');
+    const end = source.indexOf('// The server owns tenant scope', start);
+    const load = vm.runInNewContext('let regionsGeneration = 0;\n' + source.slice(start, end) + '\nregions', sandbox);
+    const outdated = load();
+    const latest = load();
+    replies[1].resolve([{country: 'AE', configuration_revision: 2}]);
+    await latest;
+    replies[0].resolve([{country: 'AE', configuration_revision: 1}]);
+    await outdated;
+    assert.equal(find(root, 'section')[0].textContent, '2');
+
+    const obsoleteFailure = load();
+    const pending = load();
+    replies[2].reject(Error('outdated fetch'));
+    await obsoleteFailure;
+    replies[3].reject(Error('current fetch failed'));
+    await assert.rejects(pending, /current fetch failed/);
+});
+
 test('review forms submit a revision-bound evidence reference and reject a mismatched receipt', async () => {
     const calls = [];
     const {panel} = fixture(async (...args) => { calls.push(args); return report(); });
