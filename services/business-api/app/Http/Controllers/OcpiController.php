@@ -146,12 +146,12 @@ class OcpiController extends Controller
         abort_unless(User::whereKey($provider->owner_id)->where('role', 'vendor')->where('account_status', 'active')->exists(),
             409, 'Partner owner is not active.');
         try {
-            $endpoints = $client->negotiate($provider);
+            $client->negotiate($provider);
         } catch (OcpiException $e) {
             abort(409, $e->getMessage());
         }$this->audit($r, 'ocpi.version_negotiated', $provider->id);
 
-        return response()->json(['version' => '2.2.1', 'readable_modules' => array_values(array_intersect(PartnerClient::MODULES, array_keys($endpoints))), 'commands_enabled' => false, 'evidence' => 'CONTRACT_UNVERIFIED']);
+        return response()->json(['version' => '2.2.1', 'readable_modules' => $provider->readable_modules, 'commands_enabled' => false, 'evidence' => 'CONTRACT_UNVERIFIED']);
     }
 
     public function sync(Request $r, OcpiProvider $provider, string $module, PartnerClient $client, RecordSynchronizer $sync)

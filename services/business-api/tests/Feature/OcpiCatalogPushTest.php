@@ -69,7 +69,10 @@ class OcpiCatalogPushTest extends TestCase
             ])),
         ]);
         $client = app(PartnerClient::class);
-        $this->assertSame(['locations' => 'https://partner.example/locations'], $client->negotiate($provider->fresh()));
+        $this->actingAs($owner)->postJson('/api/ocpi/providers/'.$provider->id.'/negotiate')
+            ->assertOk()->assertJsonPath('readable_modules', [])
+            ->assertJsonPath('commands_enabled', false)->assertDontSee('https://partner.example');
+        $this->assertSame(['locations' => 'https://partner.example/locations'], $provider->fresh()->endpoints);
         $this->assertSame([], $provider->fresh()->readable_modules);
         try {
             $client->pull($provider->fresh(), 'locations');
