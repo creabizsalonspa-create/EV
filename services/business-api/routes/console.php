@@ -96,6 +96,26 @@ Artisan::command('csms:dispatch {id}', function () {
     return $c->status === 'submitted' ? 0 : 1;
 })->purpose('Dispatch one simulator-only outbox command; never auto-retry uncertain outcomes');
 
+// Privileged operator-only CA revocation. The immutable local deny record
+// survives config rollback and affects future certificate admission checks.
+Artisan::command('csms:revoke-certificate-authority {fingerprint} {--ticket=} {--confirm}', function () {
+    $fingerprint = $this->argument('fingerprint');
+    $ticket = $this->option('ticket');
+    if (! is_string($fingerprint) || ! preg_match('/^[a-f0-9]{64}$/D', $fingerprint)
+        || ! is_string($ticket) || ! preg_match('/^[A-Za-z0-9._:-]{1,100}$/D', $ticket)
+        || ! $this->option('confirm')) {
+        $this->error('Exact SHA-256 fingerprint, operator ticket and explicit --confirm required.');
+
+        return 1;
+    }
+    $changed = DB::table('charger_ca_revocations')->insertOrIgnore([
+        'fingerprint' => $fingerprint, 'ticket_reference' => $ticket, 'revoked_at' => now(),
+    ]);
+    $this->info($changed ? 'Local certificate authority deny record retained.' : 'Certificate authority already denied; original record retained.');
+
+    return 0;
+})->purpose('Irreversible local CA deny record; no external CA or charger commands');
+
 Artisan::command('csms:provision-direct-source-authority {--ticket=}', function () {
     $ticket = $this->option('ticket');
     if (! is_string($ticket) || ! preg_match('/^[A-Za-z0-9._:-]{1,100}$/D', $ticket)) {

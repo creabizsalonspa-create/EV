@@ -3,6 +3,7 @@
 namespace App\Services\Charging;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 
 /** Offline X.509 path validation. Client-supplied issuers never become trust anchors. */
 class ChargerCertificateVerifier
@@ -20,6 +21,12 @@ class ChargerCertificateVerifier
         return ($parsed['validFrom_time_t'] ?? PHP_INT_MAX) <= now()->timestamp && ($parsed['validTo_time_t'] ?? 0) > now()->timestamp;
     }
 
+    private function denied(string $fingerprint): bool
+    {
+        return in_array($fingerprint, config('csms.certificate_denied_issuers', []), true)
+            || DB::table('charger_ca_revocations')->where('fingerprint', $fingerprint)->exists();
+    }
+
     private function parse(string $pem, int $status): array
     {
         $parsed = @openssl_x509_parse($pem);
@@ -27,7 +34,7 @@ class ChargerCertificateVerifier
         $details = $key ? openssl_pkey_get_details($key) : false;
         abort_unless(is_array($parsed) && is_array($details) && $this->strong($parsed, $details), $status, 'Certificate key or signature algorithm is unsupported.');
         $fingerprint = openssl_x509_fingerprint($pem, 'sha256');
-        abort_unless(is_string($fingerprint) && ! in_array($fingerprint, config('csms.certificate_denied_issuers', []), true), $status, 'Certificate issuer is blocked by local trust policy.');
+        abort_unless(is_string($fingerprint) && ! $this->denied($fingerprint), $status, 'Certificate issuer is blocked by local trust policy.');
 
         return compact('pem', 'parsed', 'key', 'details', 'fingerprint');
     }
@@ -54,7 +61,7 @@ class ChargerCertificateVerifier
         $trusted = [];
         foreach ($this->certificates(file_get_contents($path), 10, 65536, 503) as $pem) {
             $fingerprint = @openssl_x509_fingerprint($pem, 'sha256');
-            if (! is_string($fingerprint) || ! in_array($fingerprint, config('csms.certificate_issuer_pins', []), true) || in_array($fingerprint, config('csms.certificate_denied_issuers', []), true)) {
+            if (! is_string($fingerprint) || ! in_array($fingerprint, config('csms.certificate_issuer_pins', []), true) || $this->denied($fingerprint)) {
                 continue;
             }
             $certificate = $this->parse($pem, 503);

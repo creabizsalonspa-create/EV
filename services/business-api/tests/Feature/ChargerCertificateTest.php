@@ -10,6 +10,7 @@ use App\Models\VendorOps\VendorSite;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -198,6 +199,49 @@ class ChargerCertificateTest extends TestCase
         $this->actingAs($staff)->getJson($base.'/certificates')->assertOk()->assertJsonPath('can_manage', false)->assertDontSee('BEGIN CERTIFICATE');
         $this->assertDatabaseCount('charger_certificates', 1);
         $this->assertDatabaseCount('charger_commands', 0);
+    }
+
+    #[TestWith(['1.6'])]
+    #[TestWith(['2.0.1'])]
+    public function test_operator_ca_revocation_survives_config_rollback_and_requires_new_trust(string $protocol): void
+    {
+        [, $base, $profile, $intent] = $this->fixture($protocol);
+        $first = $this->postJson($base.'/certificates/enroll', $intent)->assertOk()->json('certificate');
+        $credential = $this->postJson($base.'/credential', ['expected_version' => 1, 'days' => 1])->assertCreated()->json('secret');
+        $this->ingress($protocol, $credential, $first['fingerprint'])->assertNoContent();
+        $fp = $first['trust_anchor_fingerprint'];
+        $args = ['fingerprint' => $fp, '--ticket' => 'synthetic-ca-revocation'];
+        $this->assertSame(1, Artisan::call('csms:revoke-certificate-authority', $args));
+        $this->assertDatabaseCount('charger_ca_revocations', 0);
+        $this->assertSame(0, Artisan::call('csms:revoke-certificate-authority', $args + ['--confirm' => true]));
+        $this->assertSame(0, Artisan::call('csms:revoke-certificate-authority', array_replace($args, ['--ticket' => 'duplicate', '--confirm' => true])));
+        $this->assertDatabaseHas('charger_ca_revocations', ['fingerprint' => $fp, 'ticket_reference' => 'synthetic-ca-revocation']);
+        $this->assertDatabaseCount('charger_ca_revocations', 1);
+        config(['csms.certificate_denied_issuers' => [], 'csms.certificate_issuer_pins' => [$fp]]);
+        $this->ingress($protocol, $credential, $first['fingerprint'])->assertUnauthorized();
+        $this->postJson($base.'/credential', ['expected_version' => 2, 'days' => 1])->assertStatus(503);
+        $this->getJson($base.'/certificates')->assertOk()->assertJsonPath('data.0.state', 'requires_review');
+        [$pem] = $this->certificatePair();
+        $second = $this->postJson($base.'/certificates/enroll', array_replace($intent, [
+            'idempotency_key' => (string) Str::uuid(), 'expected_version' => 2, 'public_certificate' => $pem,
+        ]))->assertOk()->json('certificate');
+        $this->assertNotSame($fp, $second['trust_anchor_fingerprint']);
+        $replacement = $this->postJson($base.'/credential', ['expected_version' => 3, 'days' => 1])->assertCreated()->json('secret');
+        $this->ingress($protocol, $credential, $first['fingerprint'])->assertUnauthorized();
+        $this->ingress($protocol, $replacement, $second['fingerprint'])->assertNoContent();
+        foreach (['update', 'delete'] as $mutation) {
+            try {
+                DB::transaction(fn () => $mutation === 'delete'
+                    ? DB::table('charger_ca_revocations')->delete()
+                    : DB::table('charger_ca_revocations')->update(['ticket_reference' => 'changed']));
+                $this->fail('Immutable CA deny history changed.');
+            } catch (QueryException) {
+                $this->assertDatabaseCount('charger_ca_revocations', 1);
+            }
+        }
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_journals', 0);
     }
 
     public function test_expiry_or_issuer_removal_blocks_managed_admission_and_history_is_immutable(): void
