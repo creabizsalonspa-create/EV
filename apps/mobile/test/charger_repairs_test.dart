@@ -59,6 +59,49 @@ Widget app(RepairApi api, VoidCallback expired,
   ),
 );
 void main() {
+  testWidgets('retained repair actions cannot access replacement session', (tester) async {
+    final api = RepairApi();
+    await tester.pumpWidget(app(api, () {}, alertId: 7));
+    await tester.pumpAndSettle();
+    final refresh = tester.widget<TextButton>(
+      find.widgetWithText(TextButton, 'Refresh'),
+    ).onPressed!;
+    final open = tester.widget<TextButton>(
+      find.widgetWithText(TextButton, 'Open repair work order'),
+    ).onPressed!;
+    final calls = api.readQueries.length;
+    await api.forgetSession();
+    await tester.pumpAndSettle();
+    refresh();
+    open();
+    await tester.pumpAndSettle();
+    expect(api.readQueries.length, calls);
+    expect(api.attempts, 0);
+    expect(find.text('Repair note'), findsNothing);
+    expect(find.byType(TextField), findsNothing);
+  });
+
+  testWidgets('backgrounding invalidates repair consent without sending an update', (tester) async {
+    final api = RepairApi();
+    await tester.pumpWidget(app(api, () {}, alertId: 7));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open repair work order'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'Private synthetic repair note');
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(api.attempts, 0);
+    expect(api.readQueries.length, 1);
+    await tester.tap(find.text('Refresh'));
+    await tester.pumpAndSettle();
+    expect(api.readQueries.length, 2);
+  });
+
+
   testWidgets('repair alert focuses older scoped page only once', (tester) async {
     final api = RepairApi();
     await tester.pumpWidget(app(api, () {}, orderId: 44, alertId: 7));
