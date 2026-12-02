@@ -66,13 +66,13 @@ const reply = {
     args: ["--no-sandbox", "--disable-dev-shm-usage"],
   });
   try {
-    for (const mode of ["disabled", "enabled", "mobile-ar", "copy", "unicode", "overlong", "unsafe", "bad-quality", "late", "late-filter", "federated", "federated-unavailable", "federated-invalid", "federated-late"]) {
+    for (const mode of ["disabled", "enabled", "mobile-ar", "copy", "unicode", "overlong", "unsafe", "bad-quality", "invalid-geometry", "duplicate-source", "late", "late-filter", "late-consent", "federated", "federated-unavailable", "federated-invalid", "federated-late"]) {
       const context = await browser.newContext({
         permissions: [],
         ...(mode === "mobile-ar" ? { viewport: { width: 390, height: 844 } } : {}),
       });
       const page = await context.newPage();
-      if (mode === "late" || mode === "late-filter" || mode === "federated-late") await page.addInitScript(() => {
+      if (mode === "late" || mode === "late-filter" || mode === "late-consent" || mode === "federated-late") await page.addInitScript(() => {
         const original = Response.prototype.json;
         Response.prototype.json = function(...args) {
           if (this.url.includes("/api/discovery/open-charge-map/search") || this.url.includes("/api/discovery/federated-nearby")) {
@@ -114,6 +114,12 @@ const reply = {
           } : mode === "unsafe" ? {
             ...reply,
             results: [{ ...point, remote_control: true }],
+          } : mode === "invalid-geometry" ? {
+            ...reply,
+            results: [{ ...point, latitude: null }],
+          } : mode === "duplicate-source" ? {
+            ...reply,
+            results: [point, point],
           } : mode === "unicode" ? {
             ...reply,
             results: [{ ...point, reported_cost_note: "🔌".repeat(240) }],
@@ -265,10 +271,12 @@ const reply = {
       assert.equal(searchRequests.length, 0, "Filling coordinates must not start a partner request");
       await root.locator('input[type="checkbox"]').check();
       await root.getByRole("button", { name: "Search open-licensed locations" }).click();
-      if (mode === "late" || mode === "late-filter") {
+      if (mode === "late" || mode === "late-filter" || mode === "late-consent") {
         await page.waitForFunction(() => typeof window.__releaseOcmJson === "function", { timeout: 6000 });
         if (mode === "late") {
           await page.evaluate(() => window.dispatchEvent(new CustomEvent("catalog-map-clear")));
+        } else if (mode === "late-consent") {
+          await root.locator('input[type="checkbox"]').uncheck();
         } else {
           await root.locator('[name="ocm_min_reported_power_kw"]').fill("40");
         }
@@ -279,7 +287,7 @@ const reply = {
           "Delayed JSON after identity switch leaked stale licensed-source data");
         assert.equal(await root.getByRole("button", { name: "Search open-licensed locations" }).isEnabled(), true,
           "Aborted source query must not permanently disable search");
-        if (mode === "late-filter") {
+        if (mode === "late-filter" || mode === "late-consent") {
           assert.equal(await root.locator('input[type="checkbox"]').isChecked(), false);
           assert.match(await root.textContent(), /Filters changed\. Results cleared/);
         }
@@ -308,7 +316,7 @@ const reply = {
         await context.close();
         continue;
       }
-      if (mode === "bad-quality") {
+      if (["bad-quality", "invalid-geometry", "duplicate-source"].includes(mode)) {
         assert.equal(await root.locator("article").count(), 0);
         assert.equal(await page.locator(".ocm-map-pin").count(), 0,
           "Forged coverage authority must not draw licensed-source pins");

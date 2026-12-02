@@ -180,10 +180,11 @@
         typeof r.data_license === 'string' && !!r.data_license.trim() &&
         typeof r.attribution === 'string' && !!r.attribution.trim() &&
         r.source_url === 'https://openchargemap.org/site/poi/details/' + r.id.slice(4) &&
-        Number.isFinite(Number(r.latitude)) && Number.isFinite(Number(r.longitude)) &&
-        Math.abs(Number(r.latitude)) <= 90 && Math.abs(Number(r.longitude)) <= 180 &&
-        Number.isFinite(Number(r.distance_km)) && Number(r.distance_km) >= 0 &&
-        Number(r.distance_km) <= 200.001 && Array.isArray(r.connections) &&
+        typeof r.latitude === 'number' && Number.isFinite(r.latitude) &&
+        typeof r.longitude === 'number' && Number.isFinite(r.longitude) &&
+        Math.abs(r.latitude) <= 90 && Math.abs(r.longitude) <= 180 &&
+        typeof r.distance_km === 'number' && Number.isFinite(r.distance_km) &&
+        r.distance_km >= 0 && r.distance_km <= 200.001 && Array.isArray(r.connections) &&
         r.connections.length <= 20 && r.connections.every(c => c &&
             c.availability === 'unknown' && typeof c.reported_connector_type === 'string' &&
             !Object.hasOwn(c, 'remote_control') && !Object.hasOwn(c, 'reservable'));
@@ -194,7 +195,7 @@
             data.reservable !== false || data.billing_eligible !== false ||
             data.license_policy !== 'PER_RECORD_ATTRIBUTION_REQUIRED' ||
             !Array.isArray(data.results) || data.results.length > 25 ||
-            !data.results.every(secure)) throw Error('Unsafe source data');
+            !data.results.every(secure) || new Set(data.results.map(r => r.id)).size !== data.results.length) throw Error('Unsafe source data');
         const quality = data.quality_sample;
         if (quality !== undefined) {
             const count = data.results.length;
@@ -365,7 +366,10 @@
     // happen to be visible afterward. Editing any search field invalidates
     // both the list and map immediately; no additional coordinates are sent.
     const invalidateOnEdit = event => {
-        if (event.target === consent || (!current && !lastResult && !lastFederated)) return;
+        // Unchecking consent during a request retires its generation even
+        // if the HTTP response has already arrived and JSON is still parsing.
+        if (event.target === consent && (consent.checked || !current)) return;
+        if (!current && !lastResult && !lastFederated) return;
         generation++;
         current?.abort();
         current = null;
