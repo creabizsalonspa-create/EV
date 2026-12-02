@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:creabiz_ev/api.dart';
 import 'package:creabiz_ev/payment_recovery.dart';
 import 'test_support.dart';
+import 'vendor_meter_auth_expiration_test.dart' show BufferedTransportApi;
 import 'subscriptions_test.dart' show SubscriptionApi;
 
 class RecoveryApi extends FixtureApi {
@@ -129,6 +130,22 @@ Widget app(RecoveryApi api, {VoidCallback? expired, bool ar = false}) =>
     );
 
 void main() {
+  for (final code in [401, 419]) {
+    testWidgets('transport rejection $code notifies only the retired recovery owner', (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final api = BufferedTransportApi(code);
+      addTearDown(api.close);
+      var expired = 0;
+      await tester.pumpWidget(MaterialApp(
+        home: PaymentRecoveryView(api: api, onExpired: () => expired++),
+      ));
+      await tester.runAsync(api.deliver);
+      await tester.pump();
+      expect(expired, 1);
+      expect(find.text('Inspect provider status'), findsNothing);
+    });
+  }
+
   testWidgets(
     'subscription reminder opens its scoped subscription without collection or mutation',
     (t) async {

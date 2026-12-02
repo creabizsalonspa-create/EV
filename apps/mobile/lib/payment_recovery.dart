@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'api.dart';
 import 'money_input.dart';
+import 'reservation_times.dart';
 import 'strings.dart';
 import 'subscriptions.dart';
 import 'financial_documents.dart';
@@ -205,8 +206,23 @@ class _RecoveryState extends State<PaymentRecoveryView>
     if (e is ApiException && [401, 419].contains(e.status)) widget.onExpired();
   }
 
+  void notifyTransportExpiry(Object error, EvApi api, int request) {
+    // EvApi retires its old epoch before returning an authenticated denial.
+    // Only the request retired by that single transition may notify the owner.
+    if (mounted &&
+        foreground &&
+        revoked &&
+        identical(widget.api, api) &&
+        generation == request + 1 &&
+        error is ApiException &&
+        error.endsCurrentSession) {
+      widget.onExpired();
+    }
+  }
+
   Future<void> load({int page = 1}) async {
     if (!visible || busy || confirming) return;
+    final api = widget.api;
     final epoch = ++generation;
     target = page;
     setState(() {
@@ -216,7 +232,7 @@ class _RecoveryState extends State<PaymentRecoveryView>
     });
     try {
       final result = ApiPage.fromJson(
-        await widget.api.request(endpoint, query: {'page': '$page'}),
+        await api.request(endpoint, query: {'page': '$page'}),
         (v) => v,
       );
       if (widget.intent == null) {
@@ -244,7 +260,11 @@ class _RecoveryState extends State<PaymentRecoveryView>
         });
       }
     } catch (e) {
-      if (current(epoch)) setState(() => fail(e));
+      if (current(epoch)) {
+        setState(() => fail(e));
+      } else {
+        notifyTransportExpiry(e, api, epoch);
+      }
     } finally {
       if (current(epoch)) setState(() => busy = false);
     }
@@ -303,6 +323,8 @@ class _RecoveryState extends State<PaymentRecoveryView>
           uncertain = true;
           fail(e);
         });
+      } else {
+        notifyTransportExpiry(e, api, epoch);
       }
     } finally {
       inspecting = false;
@@ -365,7 +387,7 @@ class _RecoveryState extends State<PaymentRecoveryView>
                         Text(
                           '${t('amount')}: ${minorDecimal(row['total_minor'] as int, row['minor_units'] as int)} ${row['currency']}',
                         ),
-                        Text('${row['created_at']}'),
+                        Text(serverUtcTime(context, row['created_at'])),
                         if (row['subscription_id'] is int &&
                             row['subscription_id'] > 0)
                           OutlinedButton(
@@ -420,7 +442,7 @@ class _RecoveryState extends State<PaymentRecoveryView>
                         Text(
                           '#${row['id']} · ${t('status')}: ${t('${row['status']}')}',
                         ),
-                        Text('${row['created_at'] ?? ''}'),
+                        Text(serverUtcTime(context, row['created_at'])),
                         if (widget.intent == null) ...[
                           Text(
                             '${t('scope')}: ${t('${row['scope']}')} · ${t('kind')}: ${t(row['kind'] == 'cancel' ? 'cancelOperation' : '${row['kind']}')}',
