@@ -113,6 +113,58 @@ test('search and pagination are scoped to current admin identity and text-only',
   assert.equal(paths.length, 3);
 });
 
+test('account moderation returns to the last available page when a filtered page disappears', async () => {
+  const ui = fixture();
+  const calls = [];
+  let moderated = false;
+  ui.setActor({role:'admin'}, async (path, method) => {
+    calls.push(path);
+    if (method === 'PATCH') {
+      moderated = true;
+      return {id:42, account_status:'suspended', moderation_revision:'1'};
+    }
+    const page = Number(new URLSearchParams(path.split('?')[1]).get('page'));
+    const lastPage = moderated ? 1 : 2;
+    return {...data, current_page:page, last_page:lastPage, total:moderated ? 25 : 26,
+      data:moderated ? (page === 1 ? [{...data.data[0], id:43}] : []) : data.data};
+  });
+  await tick();
+  nodes(ui.root, 'select')[2].value = 'active';
+  nodes(ui.root, 'form')[0].onsubmit({preventDefault(){}});
+  await tick();
+  const oldNext = nodes(ui.root, 'button').find(button => button.textContent.includes('Next'));
+  oldNext.onclick();
+  await tick();
+  nodes(ui.root, 'button').find(button => button.textContent.includes('Suspend')).onclick();
+  const form = nodes(ui.root, 'form').find(node => nodes(node, 'textarea').length);
+  nodes(form, 'textarea')[0].value = 'Verified security incident';
+  await form.onsubmit({preventDefault(){}});
+  assert.deepEqual(calls.slice(-3), [
+    'admin/accounts/42/moderate',
+    'admin/accounts?page=2&account_status=active',
+    'admin/accounts?page=1&account_status=active',
+  ]);
+  assert.match(ui.root.textContent, /Page 1 \/ 1/);
+  assert.match(ui.root.textContent, /#43/);
+  oldNext.onclick();
+  await tick();
+  assert.equal(calls.length, 6);
+});
+
+test('detached filter form cannot clear or reload the replacement Admin directory', async () => {
+  const ui = fixture();
+  ui.setActor({role:'admin'}, async () => data);
+  await tick();
+  const oldForm = nodes(ui.root, 'form')[0];
+  const calls = [];
+  ui.setActor({role:'admin'}, async path => { calls.push(path); return data; });
+  await tick();
+  oldForm.oninput();
+  oldForm.onsubmit({preventDefault(){}});
+  await tick();
+  assert.match(ui.root.textContent, /private@example.test/);
+  assert.equal(calls.length, 1);
+});
 
 test('Admin moderation requires confirmation, sends expected status and refreshes result', async () => {
   const ui = fixture();

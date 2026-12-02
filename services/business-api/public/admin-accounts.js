@@ -76,13 +76,17 @@ window.EvAdminAccounts = (() => {
         try {
             const response = await request("admin/accounts?" + params.toString(), "GET", undefined, controller.signal);
             if (!active(expected, controller.signal) || currentRequest !== controller) return;
-            if (response?.current_page !== page || !Number.isSafeInteger(response.last_page) || response.last_page < page ||
+            if (response?.current_page !== page || !Number.isSafeInteger(response.last_page) || response.last_page < 1 ||
                 !Number.isSafeInteger(response.total) || response.total < 0 || !Array.isArray(response.data) || response.data.length > 25 ||
                 new Set(response.data.map(account => account?.id)).size !== response.data.length ||
                 !response.data.every(account => Number.isSafeInteger(account?.id) && account.id > 0 &&
                     ['customer','vendor','admin'].includes(account.role) && ['active','suspended'].includes(account.account_status) &&
                     typeof account.email_verified === 'boolean' && Array.isArray(account.companies) &&
                     (account.role === 'admin' ? account.moderation_revision === null : validGeneration(account.moderation_revision)))) throw Error('Invalid account directory');
+            if (response.last_page < page) {
+                if (response.data.length !== 0) throw Error('Invalid account directory');
+                return load(response.last_page);
+            }
             currentPage = response.current_page;
             const table = element("table");
             table.className = "audit-table";
@@ -229,8 +233,11 @@ window.EvAdminAccounts = (() => {
             scroller.append(table);
             const nav = element("div");
             nav.className = "pagination";
-            const prev = button("Previous / السابق", () => load(currentPage - 1));
-            const next = button("Next / التالي", () => load(currentPage + 1));
+            const navigate = target => {
+                if (active(expected, controller.signal) && currentRequest === controller) load(target);
+            };
+            const prev = button("Previous / السابق", () => navigate(page - 1));
+            const next = button("Next / التالي", () => navigate(page + 1));
             prev.disabled = currentPage <= 1;
             next.disabled = currentPage >= Math.min(response.last_page, 100000);
             nav.append(prev, element("span", "Page " + currentPage + " / " + response.last_page), next);
@@ -254,6 +261,7 @@ window.EvAdminAccounts = (() => {
         root.replaceChildren();
         if (account?.role !== "admin") return;
         request = api;
+        const actorRevision = revision;
         const form = element("form");
         form.setAttribute("aria-label", "Account filters");
         search = element("input");
@@ -290,6 +298,7 @@ window.EvAdminAccounts = (() => {
             field("Business country / الدولة", companyCountry),
             field("Business review / حالة الشركة", companyStatus), submit);
         form.oninput = () => {
+            if (actorRevision !== revision) return;
             currentRequest?.abort();
             currentRequest = null;
             output.replaceChildren();
@@ -297,7 +306,7 @@ window.EvAdminAccounts = (() => {
         };
         form.onsubmit = event => {
             event.preventDefault();
-            load(1);
+            if (actorRevision === revision) load(1);
         };
         state = element("p");
         state.setAttribute("role", "status");

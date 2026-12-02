@@ -93,3 +93,27 @@ test('detached controls from a replaced review page are inert',async()=>{
     await old();
     assert.equal(calls,2);
 });
+
+test('requester can withdraw only their own pending review and reload the resulting state', async () => {
+    const ui = fixture();
+    const calls = [];
+    const foreign = {...row, id: 8, requester_id: 1};
+    let own = row;
+    ui.setActor({role: 'admin', id: 2}, async (p, m, b) => {
+        if (m === 'POST') {
+            calls.push({p, b});
+            own = {...row, state: 'withdrawn'};
+            return own;
+        }
+        return page([own, foreign]);
+    });
+    await ui.find('button', 'Load review records')[0].onclick();
+    assert.equal(ui.find('button', 'Withdraw request').length, 1);
+    await ui.find('button', 'Withdraw request')[0].onclick();
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].p, 'admin/impersonation-reviews/9/decision');
+    assert.equal(calls[0].b.decision, 'withdraw');
+    assert.match(ui.root.textContent, /withdrawn/);
+    assert.equal(ui.find('button', 'Withdraw request').length, 0);
+    assert.equal(ui.find('button', 'Approve for review only').length, 1);
+});

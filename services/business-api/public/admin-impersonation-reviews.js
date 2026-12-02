@@ -5,7 +5,7 @@ window.EvAdminImpersonationReviews = (() => {
     const root = document.getElementById("admin-impersonation-reviews");
     let generation = 0, active = null, api = null, actor = null;
     let list = null, status = null, form = null, view = 0;
-    const states = ["pending", "expired", "approved_for_review", "denied"];
+    const states = ["pending", "expired", "approved_for_review", "denied", "withdrawn"];
     const purposes = ["support_diagnosis", "account_issue_review"];
     const safeId = value => Number.isSafeInteger(value) && value > 0;
     const tr = (en, ar) => document.documentElement?.lang === "ar" ? ar : en;
@@ -71,9 +71,13 @@ window.EvAdminImpersonationReviews = (() => {
                     node("p", row.purpose + " · " + row.state),
                     node("p", tr("Expires: ", "ينتهي: ") + row.expires_at),
                     button("Read private reason", "قراءة السبب الخاص", () => revision === view && readReason(epoch, row.id, reason)), reason);
-                if (row.state === "pending" && actor !== row.requester_id) {
-                    article.append(button("Approve for review only", "موافقة للمراجعة فقط", () => revision === view && decide(epoch, row.id, "approve")),
-                        button("Deny review", "رفض المراجعة", () => revision === view && decide(epoch, row.id, "deny")));
+                if (row.state === "pending") {
+                    if (actor === row.requester_id) {
+                        article.append(button("Withdraw request", "سحب الطلب", () => revision === view && decide(epoch, row.id, "withdraw", "withdrawn")));
+                    } else {
+                        article.append(button("Approve for review only", "موافقة للمراجعة فقط", () => revision === view && decide(epoch, row.id, "approve", "approved_for_review")),
+                            button("Deny review", "رفض المراجعة", () => revision === view && decide(epoch, row.id, "deny", "denied")));
+                    }
                 }
                 list.append(article);
             }
@@ -115,9 +119,8 @@ window.EvAdminImpersonationReviews = (() => {
         finally { if (active === controller) active = null; }
         if (accepted && generation === epoch) await load(epoch);
     }
-    function decide(epoch, id, decision) {
-        return mutate(epoch, "admin/impersonation-reviews/" + id + "/decision", {decision},
-            decision === "approve" ? "approved_for_review" : "denied", id);
+    function decide(epoch, id, decision, expectedState) {
+        return mutate(epoch, "admin/impersonation-reviews/" + id + "/decision", {decision}, expectedState, id);
     }
     function setActor(user, request) {
         generation++;
