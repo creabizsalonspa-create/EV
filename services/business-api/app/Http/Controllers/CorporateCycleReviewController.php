@@ -76,7 +76,8 @@ final class CorporateCycleReviewController extends Controller
             ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('corporate_statement_lines as l')->whereColumn('l.claim_id', 'c.id'))
             ->select(['c.id', 'c.invoice_id', 'c.driver_id', 'c.currency', 'c.minor_units', 'c.amount_minor',
                 'i.user_id', 'i.currency as invoice_currency', 'i.minor_units as invoice_precision',
-                'i.subtotal_minor', 'i.tax_minor', 'i.total_minor', 'i.country', 'i.created_at as invoice_created_at',
+                'i.subtotal_minor', 'i.tax_minor', 'i.total_minor', 'i.vendor_minor', 'i.commission_minor',
+                'i.evidence as invoice_evidence', 'i.country', 'i.created_at as invoice_created_at',
                 'center.fleet_id as center_fleet_id', 'c.created_at as claim_created_at', 'd.created_at as decision_created_at'])
             ->selectRaw(<<<'SQL'
                 (
@@ -107,6 +108,8 @@ final class CorporateCycleReviewController extends Controller
                     && $row->currency === $a->currency && $row->invoice_currency === $a->currency
                     && $this->amount($row->minor_units) === $precision
                     && $this->amount($row->invoice_precision) === $precision
+                    && $this->add($this->amount($row->vendor_minor), $this->amount($row->commission_minor)) === $this->amount($row->subtotal_minor)
+                    && $row->invoice_evidence === 'SIMULATED'
                     && $row->country === $fleet->country
                     && $this->amount($row->center_fleet_id) === $this->amount($fleet->id)
                     && $this->amount($row->driver_id) === $this->amount($row->user_id)
