@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\OcpiProvider;
 use App\Models\User;
+use App\Services\Ocpi\CpoCatalogQuery;
 use App\Services\Ocpi\CredentialExchange;
 use App\Services\Ocpi\OcpiMessageHeaders;
 use App\Services\Ocpi\SandboxRoaming;
@@ -12,6 +13,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Throwable;
 
@@ -242,7 +244,14 @@ class OcpiRoamingProtocolController extends Controller
     {
         try {
             [$p,$link] = $this->peer($r);
-            $v = $r->validate(['offset' => 'sometimes|integer|min:0|max:100000', 'limit' => 'sometimes|integer|min:1|max:100', 'date_from' => 'sometimes|required|string|max:40', 'date_to' => 'sometimes|required|string|max:40']);
+            // Preserve wire scope: parsed requests can silently collapse duplicate
+            // bounds, aliases or pagination parameters before validation.
+            try {
+                $wire = CpoCatalogQuery::parse((string) $r->server->get('QUERY_STRING', ''));
+            } catch (InvalidArgumentException) {
+                abort(422, 'Ambiguous token query parameters.');
+            }
+            $v = validator($wire, ['offset' => 'sometimes|integer|min:0|max:100000', 'limit' => 'sometimes|integer|min:1|max:100', 'date_from' => 'sometimes|required|string|max:40', 'date_to' => 'sometimes|required|string|max:40'])->validate();
             // OCPI token window bounds may be absent, but a supplied bound
             // must be a complete date-time instant. Laravel's generic date
             // rule accepts relative text ("tomorrow") and invalid calendar
@@ -250,7 +259,8 @@ class OcpiRoamingProtocolController extends Controller
             // Explicit numeric offsets are normalized to UTC for existing
             // managed peer compatibility; Z-free values are UTC, not local.
             $utc = static function (string $value): string {
-                abort_unless(preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-](?:0\d|1[0-3]):[0-5]\d|[+-]14:00)?$/D', $value) === 1, 422);
+                abort_unless(preg_match('/^(\d{4})-(\d{2})-(\d{2})T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-](?:0\d|1[0-3]):[0-5]\d|[+-]14:00)?$/D', $value, $parts)
+                    && checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1]), 422);
                 $zoned = str_ends_with($value, 'Z') || preg_match('/[+-]\d{2}:\d{2}$/D', $value);
                 $format = '!Y-m-d\TH:i:s'
                     .(str_contains($value, '.') ? '.u' : '')
@@ -258,6 +268,7 @@ class OcpiRoamingProtocolController extends Controller
                 $date = \DateTimeImmutable::createFromFormat($format, $value, new \DateTimeZone('UTC'));
                 abort_unless($date !== false && \DateTimeImmutable::getLastErrors() === false, 422);
                 $time = CarbonImmutable::instance($date)->utc();
+                abort_unless((int) $time->format('Y') >= 1 && (int) $time->format('Y') <= 9999, 422);
 
                 return $time->format($time->format('u') === '000000' ? 'Y-m-d H:i:s' : 'Y-m-d H:i:s.u');
             };

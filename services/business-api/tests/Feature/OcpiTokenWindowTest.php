@@ -2,9 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\OcpiRoamingProtocolController;
 use App\Services\Ocpi\CredentialExchange;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -301,6 +303,9 @@ class OcpiTokenWindowTest extends TestCase
             '2026-11-16T08:00:00+12:90',
             '2026-11-16T08:00:00.1234567Z',
             '2026-11-16T08:00:00Ztrailing',
+            '0000-01-01T00:00:00Z',
+            '0001-01-01T00:00:00+14:00',
+            '9999-12-31T23:59:59-14:00',
             '',
         ] as $invalid) {
             $read(['date_from' => $invalid])->assertStatus(422);
@@ -310,6 +315,31 @@ class OcpiTokenWindowTest extends TestCase
         $read(['date_to' => ['unexpected' => 'array']])->assertStatus(422);
         $this->assertCount($writes, $this->writes,
             'Malformed token windows must not dispatch new partner commands');
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
+    public function test_token_sender_rejects_ambiguous_wire_parameters_without_disclosing_tokens(): void
+    {
+        $fixture = $this->fixture();
+        $this->start($fixture[1], $fixture[4]);
+        $writes = count($this->writes);
+        $path = '/api/roaming-protocol/2.2.1/tokens';
+
+        foreach (['limit=1&limit=100', 'limit=1&l%69mit=100', 'date.from=2026-11-21T08:00:00Z',
+            'date_to=2026-11-21T08:00:02Z&date_to=2026-11-21T08:00:03Z', 'offset%5B%5D=0',
+            'limit=1;offset=0', 'limit=%ZZ', 'unexpected=1'] as $wire) {
+            // Request factories may normalize duplicates. Supply the wire
+            // query explicitly to the real authenticated protocol handler.
+            $request = Request::create($path.'?'.$wire, 'GET');
+            $request->headers->add($this->peer());
+            $request->server->set('QUERY_STRING', $wire);
+            $response = app(OcpiRoamingProtocolController::class)->tokens($request);
+            $this->assertSame(422, $response->getStatusCode());
+            $this->assertNull($response->getData(true)['data']);
+        }
+        $this->withHeaders($this->peer())->getJson($path.'?limit=1')->assertOk()
+            ->assertHeader('X-Total-Count', '1')->assertJsonCount(1, 'data');
+        $this->assertCount($writes, $this->writes);
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 
