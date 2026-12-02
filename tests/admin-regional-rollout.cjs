@@ -132,3 +132,29 @@ test('retained forms cannot submit after a refreshed rollout review', async () =
     await flush();
     assert.equal(calls.length,2);
 });
+
+test('unchanged review does not issue redundant mutation; genuine revision advances receipt',async()=>{
+    const calls=[];
+    const initial=report();
+    initial.checks[0]={...initial.checks[0],decision:'reviewed',review_id:7,evidence_reference:'LEGAL-OLD'};
+    const {panel}=fixture(async(...args)=>{
+        calls.push(args);
+        if(args[1]==='POST'){
+            const next=report();
+            next.checks[0]={...initial.checks[0],review_id:8,evidence_reference:'LEGAL-NEW'};
+            return next;
+        }
+        return initial;
+    });
+    await find(panel,'button')[0].onclick();
+    const form=find(panel,'form')[0];
+    form.onsubmit({preventDefault(){}});
+    await flush();
+    assert.equal(calls.length,1);
+    find(form,'input')[0].value='LEGAL-NEW';
+    form.onsubmit({preventDefault(){}});
+    await flush();
+    assert.equal(calls.length,2);
+    assert.equal(calls[1][2].expected_review_id,7);
+    assert.equal(find(panel,'input')[0].value,'LEGAL-NEW');
+});

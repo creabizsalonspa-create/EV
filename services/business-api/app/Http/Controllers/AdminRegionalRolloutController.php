@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Security\AdminTransactionAuthority;
+use App\Services\Operations\ObservationClock;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -142,7 +143,7 @@ final class AdminRegionalRolloutController extends Controller
             && in_array($row->decision, ['reviewed', 'blocked'], true)
             && is_string($row->evidence_reference)
             && preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/D', $row->evidence_reference) === 1
-            && \App\Services\Operations\ObservationClock::parse($row->recorded_at)?->lte(now('UTC')) === true;
+            && ObservationClock::parse($row->recorded_at)?->lte(now('UTC')) === true;
     }
 
     private function report(object $region): array

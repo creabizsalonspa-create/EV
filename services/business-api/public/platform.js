@@ -1589,6 +1589,7 @@ function regionalRolloutReview(region, epoch) {
                     if (!current() || !form.isConnected || generation !== renderGeneration || busy ||
                         !/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(evidence.value) ||
                         !["reviewed", "blocked"].includes(select.value)) return;
+                    if (check.decision === select.value && check.evidence_reference === evidence.value) return;
                     request("POST", {
                         configuration_revision: region.configuration_revision,
                         domain: check.domain, decision: select.value,
