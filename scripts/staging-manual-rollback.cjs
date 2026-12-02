@@ -6,8 +6,9 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
+const { createHash } = require('node:crypto');
 const { parseSnapshot, localDockerSnapshot } = require('./staging-runtime-gate.cjs');
-const { verifyFormerTag, acquireLock, reviewIsolatedConfig, reviewEffectiveCompose, composeUp, verifyRunning, probePostDeploy, journal } = require('./staging-release.cjs');
+const { verifyFormerTag, acquireLock, reviewIsolatedConfig, reviewEffectiveCompose, composeUp, verifyRunning, probePostDeploy } = require('./staging-release.cjs');
 const privateEnv = require('./staging-env-integrity.cjs');
 const composeIntegrity = require('./staging-compose-integrity.cjs');
 
@@ -44,7 +45,12 @@ function loadJournal(file) {
     (process.platform!=='win32' && ((st.mode&0o077)!==0 || (parent.mode&0o077)!==0))) {
     throw Error('Private staging release journal invalid');
   }
-  const lines=fs.readFileSync(real,'utf8').trim().split('\n');
+  const baseline=privateEnv.capture(real);
+  const bytes=fs.readFileSync(real);
+  if(bytes.length!==baseline.size || createHash('sha256').update(bytes).digest('hex')!==baseline.digest ||
+     bytes.at(-1)!==10) throw Error('Private staging release journal changed during review');
+  privateEnv.assertUnchanged(real,baseline);
+  const lines=bytes.toString('utf8').trim().split('\n');
   if(lines.length<2 || lines.length>60)throw Error('Incomplete release journal');
   let events;
   try {events=lines.map(line=>JSON.parse(line));} catch {throw Error('Invalid release journal JSON');}
@@ -71,7 +77,43 @@ function loadJournal(file) {
       throw Error('Impossible staging release/rollback journal transition');
     }
   }
-  return {file:real,plan:p,events};
+  return {file:real,plan:p,events,baseline};
+}
+// Append only to the exact reviewed journal inode and bytes, never a replacement.
+function appendReviewed(record,event,details={}) {
+  privateEnv.assertUnchanged(record.file,record.baseline);
+  const suffix=Buffer.from(JSON.stringify({event,at:new Date().toISOString(),...details})+'\n');
+  if(record.baseline.size+suffix.length>128*1024 || record.events.length>=60)
+    throw Error('Private staging release journal capacity exceeded');
+  const fd=fs.openSync(record.file,fs.constants.O_RDWR|fs.constants.O_APPEND|
+    fs.constants.O_NOFOLLOW|fs.constants.O_NONBLOCK);
+  let digest;
+  try {
+    const before=fs.fstatSync(fd), b=record.baseline;
+    if(!before.isFile() || before.nlink!==1 || (before.mode&0o077)!==0 ||
+       before.dev!==b.dev || before.ino!==b.ino || before.size!==b.size)
+      throw Error('Private staging release journal identity changed');
+    const bytes=Buffer.alloc(b.size);
+    let count=0;
+    while(count<bytes.length) {
+      const n=fs.readSync(fd,bytes,count,bytes.length-count,count);
+      if(n===0)break;
+      count+=n;
+    }
+    if(count!==b.size || createHash('sha256').update(bytes).digest('hex')!==b.digest)
+      throw Error('Private staging release journal contents changed');
+    privateEnv.assertUnchanged(record.file,b);
+    if(fs.writeSync(fd,suffix)!==suffix.length)throw Error('Incomplete staging journal append');
+    fs.fsyncSync(fd);
+    digest=createHash('sha256').update(bytes).update(suffix).digest('hex');
+  }finally{fs.closeSync(fd);}
+  const after=privateEnv.capture(record.file);
+  if(after.dev!==record.baseline.dev || after.ino!==record.baseline.ino ||
+     after.ancestorDigest!==record.baseline.ancestorDigest ||
+     after.size!==record.baseline.size+suffix.length || after.digest!==digest)
+    throw Error('Private staging release journal changed after append');
+  record.baseline=after;
+  record.events.push({event});
 }
 
 function recoverySnapshot(rows,plan) {
@@ -125,6 +167,7 @@ function rollback(config,deps={}) {
   composeIntegrity.assertUnchanged(reviewedCompose,composeBaseline);
   const unlock=acquireLock(deps);
   try {
+    privateEnv.assertUnchanged(record.file,record.baseline);
     const run=deps.run||execFileSync;
     const rows=parseSnapshot(localDockerSnapshot(deps.env||process.env,run));
     recoverySnapshot(rows,p);
@@ -147,6 +190,7 @@ function rollback(config,deps={}) {
       verifyFormerTag(p,deps);
       privateEnv.assertUnchanged(envFile,baseline);
       composeIntegrity.assertUnchanged(reviewedCompose,composeBaseline);
+      privateEnv.assertUnchanged(record.file,record.baseline);
       return {ok:true,changed:false};
     }
     // Preserve a fail-closed journal even if a concurrent operator retargeted the
@@ -154,10 +198,14 @@ function rollback(config,deps={}) {
     verifyFormerTag(p,deps);
     privateEnv.assertUnchanged(envFile,baseline);
     composeIntegrity.assertUnchanged(reviewedCompose,composeBaseline);
-    journal(record.file,'MANUAL_ROLLBACK_STARTED');
+    // Reserve room for both the start and terminal records before mutation.
+    if(record.events.length>58 || record.baseline.size>128*1024-1024)
+      throw Error('Private staging release journal has insufficient recovery capacity');
+    appendReviewed(record,'MANUAL_ROLLBACK_STARTED');
     try {
       privateEnv.assertUnchanged(envFile,baseline);
       composeIntegrity.assertUnchanged(reviewedCompose,composeBaseline);
+      privateEnv.assertUnchanged(record.file,record.baseline);
       composeUp(p.old_ref.slice('creabiz-ev-business:'.length),deps);
       verifyRunning(p.old_ref,p.old_id,deps);
       const current=parseSnapshot(localDockerSnapshot(deps.env||process.env,run));
@@ -172,10 +220,11 @@ function rollback(config,deps={}) {
       verifyFormerTag(p,deps);
       privateEnv.assertUnchanged(envFile,baseline);
       composeIntegrity.assertUnchanged(reviewedCompose,composeBaseline);
-      journal(record.file,'MANUAL_ROLLBACK_VERIFIED',{private_http_routes_checked:true,production_accepted:false});
+      appendReviewed(record,'MANUAL_ROLLBACK_VERIFIED',{private_http_routes_checked:true,production_accepted:false});
       return {ok:true,changed:true};
     } catch {
-      journal(record.file,'OPERATOR_RECONCILIATION_REQUIRED',{production_accepted:false});
+      // Lost provenance must not cause an append to an unreviewed replacement.
+      try {appendReviewed(record,'OPERATOR_RECONCILIATION_REQUIRED',{production_accepted:false});} catch { /* operator must reconcile the original journal */ }
       return {ok:false,changed:true};
     }
   }finally{unlock();}

@@ -433,3 +433,38 @@ test('previously verified manual recovery still detects later retargeted old ima
   assert.equal(recovery.main(cli(file),deps),2);
   assert.equal(deps.state.up,0);
 }));
+
+test('replaced journal during isolation preflight cannot authorize Docker',()=>temp(dir=>{
+  const file=setup(dir),deps=mock(dir);
+  deps.preflight=()=>{
+    const replacement=path.join(dir,'replacement.jsonl');
+    fs.writeFileSync(replacement,fs.readFileSync(file),{mode:0o600});
+    fs.renameSync(replacement,file);
+    return {ok:true,errors:[]};
+  };
+  assert.equal(recovery.main(cli(file),deps),2);
+  assert.equal(deps.state.up,0);
+  assert.equal(deps.state.seen.length,0);
+}));
+test('journal edited during rollback cannot certify or append to unreviewed content',()=>temp(dir=>{
+  const file=setup(dir),deps=mock(dir),run=deps.run;
+  deps.run=(cmd,args,opts)=>{
+    const result=run(cmd,args,opts);
+    if(args.includes('up'))fs.appendFileSync(file,'{"event":"EXTERNAL_EDIT"}\n');
+    return result;
+  };
+  assert.equal(recovery.main(cli(file),deps),3);
+  assert.equal(deps.state.up,1);
+  assert.equal(fs.readFileSync(file,'utf8').includes('MANUAL_ROLLBACK_VERIFIED'),false);
+  assert.equal(fs.readFileSync(file,'utf8').includes('OPERATOR_RECONCILIATION_REQUIRED'),false);
+}));
+test('hard-linked or incomplete private journal cannot authorize recovery',()=>temp(dir=>{
+  const file=setup(dir),deps=mock(dir),alias=path.join(dir,'alias.jsonl');
+  fs.linkSync(file,alias);
+  assert.equal(recovery.main(cli(file),deps),2);
+  fs.unlinkSync(alias);
+  const bytes=fs.readFileSync(file);
+  fs.writeFileSync(file,bytes.subarray(0,bytes.length-1));
+  assert.equal(recovery.main(cli(file),deps),2);
+  assert.equal(deps.state.seen.length,0);
+}));
