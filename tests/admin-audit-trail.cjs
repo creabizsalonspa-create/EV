@@ -167,6 +167,46 @@ test('a delayed audit reply cannot restore records after logout or actor replace
     assert.equal(ui.root.children.length, 0);
 });
 
+test('a detached audit form cannot query using a replacement Admin session', async () => {
+    const ui = fixture();
+    ui.setActor({role:'admin',id:1}, async () => page());
+    await tick();
+    const oldForm = nodes(ui.root,'form')[0];
+    let calls = 0;
+    ui.setActor({role:'admin',id:2}, async () => { calls++; return page(); });
+    await tick();
+    await oldForm.onsubmit({preventDefault() {}});
+    assert.equal(calls, 1);
+    assert.equal(nodes(ui.root,'article').length, 1);
+});
+
+test('detached MFA controls cannot query or cancel a replacement Admin observation', async () => {
+    const ui = fixture();
+    const reviewButton = () => nodes(ui.root,'button').find(item => item.textContent.includes('Review MFA denial'));
+    ui.setActor({role:'admin',id:1}, async () => page());
+    await tick();
+    const oldReview = reviewButton();
+    const oldWindow = nodes(ui.root,'select')[0];
+    const oldActor = nodes(ui.root,'input').find(item => item.getAttribute('aria-label') === 'MFA denial actor ID');
+    let finish, signal, calls = 0;
+    ui.setActor({role:'admin',id:2}, async (url, method, data, abortSignal) => {
+        if (!url.includes('security-denials')) return page();
+        calls++;
+        signal = abortSignal;
+        return new Promise(resolve => { finish = resolve; });
+    });
+    await tick();
+    const pending = reviewButton().onclick();
+    assert.equal(calls, 1);
+    oldWindow.onchange();
+    oldActor.oninput();
+    assert.equal(signal.aborted, false);
+    oldReview.onclick();
+    assert.equal(calls, 1);
+    finish(null);
+    await pending;
+});
+
 test('invalid server responses do not inject records and show safe retry controls', async () => {
     const ui = fixture();
     ui.setActor({role:'admin'}, async () => { throw Error('private connection detail'); });

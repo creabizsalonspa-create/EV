@@ -1742,6 +1742,8 @@ function regionalRolloutReview(region, epoch) {
                 rows.append(row);
             }
             packetOutput.append(rows);
+            if (packet.historical_internal_review_recorded === true && !packet.internal_review_recorded)
+                packetOutput.append(node("p", ["Previous confirmation is no longer current. A fresh independent review is required.", "التأكيد السابق لم يعد سارياً. يلزم إجراء مراجعة مستقلة جديدة."]));
             if (!packet.ready_for_internal_review) packetOutput.append(node("p", ["Readiness checks incomplete.", "فحوصات الجاهزية غير مكتملة."]));
             else if (packet.internal_review_recorded) packetOutput.append(node("p", ["Independent internal review recorded.", "تم تسجيل المراجعة الداخلية المستقلة."]));
             else if (!packet.independent_reviewer) packetOutput.append(node("p", ["A separate administrator must confirm this packet.", "يجب على مسؤول آخر تأكيد هذه الحزمة."]));

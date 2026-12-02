@@ -18,7 +18,7 @@ return new class extends Migration
             $table->foreignId('reviewer_id')->nullable()->constrained('users')->nullOnDelete();
             $table->unsignedBigInteger('reviewer_epoch');
             $table->timestampTz('recorded_at', 6);
-            $table->unique(['country', 'configuration_revision', 'packet_hash'], 'regional_packet_unique');
+            $table->unique(['country', 'configuration_revision', 'packet_hash', 'reviewer_id', 'reviewer_epoch'], 'regional_packet_unique');
         });
     }
 

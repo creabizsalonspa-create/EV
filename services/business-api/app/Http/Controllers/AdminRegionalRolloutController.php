@@ -284,9 +284,17 @@ final class AdminRegionalRolloutController extends Controller
             (int) $snapshot->minor_units, $snapshot->timezone, $snapshot->tax_bps === null ? null : (int) $snapshot->tax_bps,
             (int) $snapshot->reviewer_id, $snapshot->recorded_at, $evidence,
         ], JSON_THROW_ON_ERROR)) : null;
-        $review = $hash === null ? null : DB::table('regional_rollout_packet_reviews')
-            ->where('country', $region->country)->where('configuration_revision', $revision)->where('packet_hash', $hash)->first();
-        $recorded = $review !== null;
+        $receipts = DB::table('regional_rollout_packet_reviews as receipt')
+            ->where('receipt.country', $region->country)->where('receipt.configuration_revision', $revision)
+            ->where('receipt.packet_hash', $hash);
+        $historical = $hash !== null && (clone $receipts)->exists();
+        // Retained evidence does not provide current authority after revocation.
+        $currentReceipts = (clone $receipts)->join('users as reviewer', 'reviewer.id', '=', 'receipt.reviewer_id')
+            ->where('reviewer.role', 'admin')->where('reviewer.account_status', 'active')
+            ->whereColumn('reviewer.auth_epoch', 'receipt.reviewer_epoch')
+            ->whereNotIn('receipt.reviewer_id', array_values(array_unique($reviewers)))
+            ->where('receipt.recorded_at', '<=', now('UTC'));
+        $recorded = $hash !== null && $currentReceipts->exists();
         return [
             'country' => $region->country, 'configuration_revision' => $revision,
             'configuration' => ['currency' => $region->currency, 'minor_units' => (int) $region->minor_units,
@@ -296,6 +304,7 @@ final class AdminRegionalRolloutController extends Controller
             'ready_for_internal_review' => $ready, 'packet_hash' => $hash,
             'independent_reviewer' => ! in_array($actorId, $reviewers, true),
             'internal_review_recorded' => $recorded,
+            'historical_internal_review_recorded' => $historical,
             'external_evidence_verified' => false, 'rollout_authorized' => false,
         ];
     }

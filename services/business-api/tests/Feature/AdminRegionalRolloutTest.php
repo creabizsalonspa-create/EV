@@ -33,13 +33,19 @@ class AdminRegionalRolloutTest extends TestCase
             ->assertJsonPath('external_evidence_verified', false)->assertJsonPath('rollout_authorized', false);
         $this->postJson($url.'/packet', $payload)->assertOk();
         $this->assertDatabaseCount('regional_rollout_packet_reviews', 1);
+        DB::table('users')->where('id', $reviewer->id)->increment('auth_epoch');
+        $newReviewer = User::factory()->create(['role' => 'admin']);
+        $this->actingAs($newReviewer)->getJson($url.'/packet')->assertOk()
+            ->assertJsonPath('internal_review_recorded', false)->assertJsonPath('historical_internal_review_recorded', true);
+        $this->postJson($url.'/packet', $payload)->assertOk()->assertJsonPath('internal_review_recorded', true);
+        $this->assertDatabaseCount('regional_rollout_packet_reviews', 2);
         $legal = $packet['checks'][0]['review_id'];
         $this->actingAs($author)->postJson($url, ['configuration_revision' => 2, 'domain' => 'legal',
             'decision' => 'blocked', 'evidence_reference' => 'LEGAL-NEW', 'expected_review_id' => $legal])->assertCreated();
-        $this->actingAs($reviewer)->getJson($url.'/packet')->assertOk()
+        $this->actingAs($newReviewer)->getJson($url.'/packet')->assertOk()
             ->assertJsonPath('ready_for_internal_review', false)->assertJsonPath('internal_review_recorded', false);
         $this->postJson($url.'/packet', $payload)->assertConflict();
-        $this->assertDatabaseCount('regional_rollout_packet_reviews', 1);
+        $this->assertDatabaseCount('regional_rollout_packet_reviews', 2);
         $this->assertDatabaseHas('regions', ['country' => 'AE', 'commerce_enabled' => false]);
     }
 
