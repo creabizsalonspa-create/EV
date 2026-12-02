@@ -558,6 +558,49 @@ class RetailPartnerRewardGovernanceTest extends TestCase
         $this->assertDatabaseCount('finance_journals', 0);
     }
 
+    public function test_independent_reward_approval_cannot_borrow_self_approved_partner_terms(): void
+    {
+        [, $validReview] = $this->sandboxOffer();
+        [$maker, $reviewer, $partner, $reward] = $this->setupReview(['starts_at' => now()->subMinute()->toISOString()]);
+        $version = DB::table('retail_partner_versions')->where('partner_id', $partner)->first();
+        // Imported registry approval bypasses the normal independent reviewer.
+        DB::table('retail_partner_events')->insert([
+            'partner_id' => $partner, 'version_id' => $version->id,
+            'action' => 'approve', 'reason' => 'Imported self approval',
+            'actor_id' => $maker->id, 'revision' => 2,
+            'request_key' => hash('sha256', 'self-approved-partner'), 'fingerprint' => hash('sha256', 'self-approved-partner'),
+            'created_at' => now(),
+        ]);
+        $path = self::REGISTRY."/{$partner}/reward-reviews";
+        $this->actingAs($maker)->postJson($path, $this->evidence(['reward_id' => $reward, 'expected_partner_revision' => 2]))
+            ->assertConflict();
+
+        // Even an independently approved reward cannot legitimize this registry.
+        $review = DB::table('partner_reward_reviews')->insertGetId([
+            'partner_id' => $partner, 'partner_version_id' => $version->id,
+            'partner_revision' => 2, 'reward_id' => $reward,
+            'proposed_by' => $maker->id, 'created_at' => now(),
+        ]);
+        foreach (['propose' => $maker, 'approve' => $reviewer] as $decision => $actor) {
+            DB::table('partner_reward_review_events')->insert([
+                'review_id' => $review, 'actor_id' => $actor->id, 'decision' => $decision,
+                'revision' => $decision === 'propose' ? 1 : 2, 'reason' => 'Imported reward review',
+                'request_key' => hash('sha256', 'self-approved-partner-'.$decision),
+                'fingerprint' => hash('sha256', 'self-approved-partner-'.$decision), 'created_at' => now(),
+            ]);
+        }
+
+        $base = '/api/commercial/partner-rewards';
+        $this->actingAs(User::factory()->create())->getJson("$base/offers")->assertOk()
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.review_id', $validReview);
+        $this->postJson("$base/offers/$review/claim", ['idempotency_key' => 'self-approved-partner'])->assertConflict();
+        $this->actingAs($reviewer)->getJson("$path/$review")->assertConflict();
+        $this->assertDatabaseCount('partner_reward_claims', 0);
+        $this->assertDatabaseCount('loyalty_redemptions', 0);
+        $this->assertDatabaseCount('loyalty_ledger', 0);
+        $this->assertDatabaseCount('finance_journals', 0);
+    }
+
     public function test_historical_claim_requires_the_original_proposal_even_with_matching_independent_approval(): void
     {
         [$reviewer, $validReview, $path] = $this->sandboxOffer();
