@@ -103,6 +103,7 @@ class CommercialFinanceController extends Controller
             ->whereIn('p.invoice_id', (clone $scope)->select('id'))
             ->select('p.invoice_id')->groupBy('p.invoice_id')
             ->selectRaw("MIN(CASE WHEN {$valid} THEN 1 ELSE 0 END) AS source_valid")
+            ->selectRaw('COUNT(*) AS receipt_count')
             ->selectRaw("{$sum}(CASE WHEN {$valid} THEN p.amount_minor ELSE 0 END) AS {$alias}");
         if ($kind !== 'payment') {
             foreach (['tax', 'commission', 'vendor'] as $field) {
@@ -143,6 +144,11 @@ class CommercialFinanceController extends Controller
         }
         $valid .= ' AND CAST(i.vendor_minor AS DECIMAL) + CAST(i.commission_minor AS DECIMAL) = i.subtotal_minor AND CAST(i.subtotal_minor AS DECIMAL) + CAST(i.tax_minor AS DECIMAL) = i.total_minor';
         $valid .= ' AND COALESCE(p.source_valid,1) = 1 AND COALESCE(r.source_valid,1) = 1 AND COALESCE(c.source_valid,1) = 1';
+        // Count the authoritative journals in the same snapshot. An orphaned
+        // payment/refund/credit journal must not silently disappear from totals.
+        foreach (['payment' => 'p', 'refund' => 'r', 'unpaid_credit' => 'c'] as $kind => $alias) {
+            $valid .= " AND COALESCE({$alias}.receipt_count,0) = (SELECT COUNT(*) FROM finance_journals AS source_journal WHERE source_journal.invoice_id = i.id AND source_journal.kind = '{$kind}')";
+        }
         $valid .= ' AND COALESCE(p.paid,0) + COALESCE(c.credited,0) <= i.total_minor AND COALESCE(r.refunded,0) <= COALESCE(p.paid,0)';
         $valid .= ' AND COALESCE(r.commission_refunded,0) + COALESCE(c.commission_credited,0) <= i.commission_minor AND COALESCE(r.vendor_refunded,0) + COALESCE(c.vendor_credited,0) <= i.vendor_minor';
         $valid .= ' AND COALESCE(r.tax_refunded,0) + COALESCE(c.tax_credited,0) <= i.tax_minor';
