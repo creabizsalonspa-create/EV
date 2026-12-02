@@ -52,6 +52,30 @@ window.EvAdminAuditTrail = (() => {
     function alive(epoch, signal) {
         return generation === epoch && request !== null && !signal.aborted;
     }
+    function validAuditPage(response, filters) {
+        const limit = Number(filters.get("limit"));
+        const before = filters.has("before_id") ? Number(filters.get("before_id")) : null;
+        const actionPrefix = filters.get("action_prefix");
+        const actorId = filters.has("actor_id") ? Number(filters.get("actor_id")) : null;
+        const exactSubject = filters.get("subject");
+        if (!response || response.limit !== limit || !Array.isArray(response.events) ||
+            response.events.length > limit || typeof response.has_more !== "boolean") return false;
+        let previous = before;
+        for (const item of response.events) {
+            if (!item || !Number.isSafeInteger(item.id) || item.id < 1 ||
+                (previous !== null && item.id >= previous) ||
+                typeof item.action !== "string" || typeof item.subject !== "string" ||
+                typeof item.created_at !== "string" || !Number.isSafeInteger(item.actor_id) ||
+                item.actor_id < 0 || (item.actor_name !== null && typeof item.actor_name !== "string") ||
+                (actionPrefix !== null && !item.action.startsWith(actionPrefix)) ||
+                (actorId !== null && item.actor_id !== actorId) ||
+                (exactSubject !== null && item.subject !== exactSubject)) return false;
+            previous = item.id;
+        }
+        return response.has_more
+            ? response.events.length > 0 && response.next_before_id === previous
+            : response.next_before_id === null;
+    }
     async function load(reset = true, retry = false) {
         if (!request || (!reset && (!hasMore || nextCursor === null))) return;
         controller?.abort();
@@ -77,6 +101,7 @@ window.EvAdminAuditTrail = (() => {
             const response = await request("admin/audit-events?" + filters.toString(),
                 "GET", undefined, activeController.signal);
             if (!alive(epoch, activeController.signal) || controller !== activeController) return;
+            if (!validAuditPage(response, filters)) throw Error("Invalid audit history response");
 
             // Discard obsolete pagination controls before drawing the next
             // cursor page; no HTML is injected from actions or subjects.
@@ -85,7 +110,7 @@ window.EvAdminAuditTrail = (() => {
                     item.remove();
                 }
             }
-            const events = Array.isArray(response.events) ? response.events : [];
+            const events = response.events;
             for (const item of events) {
                 const entry = node("article");
                 entry.append(

@@ -131,6 +131,29 @@ test('audit descriptions remain text-only even when they contain malicious-looki
     assert.equal(nodes(ui.root, 'script').length, 0);
 });
 
+test('audit paging rejects repeated ids and records outside the submitted subject', async () => {
+    const ui = fixture();
+    let response = page([event], true, 31);
+    ui.setActor({role:'admin'}, async () => response);
+    await tick();
+    const form = nodes(ui.root,'form')[0];
+    nodes(form,'input')[2].value = 'account:25';
+    form.onsubmit({preventDefault() {}});
+    await tick();
+    const older = nodes(ui.root,'button').find(item => item.textContent.includes('Load older'));
+    response = page([event, {...event,id:26,subject:'account:99'}]);
+    await older.onclick();
+    assert.equal(nodes(ui.root,'article').length, 1);
+    assert.doesNotMatch(ui.root.textContent, /account:99/);
+    assert.match(ui.root.textContent, /Audit history unavailable/);
+
+    const retry = nodes(ui.root,'button').find(item => item.textContent.includes('Retry'));
+    response = page([{...event,id:26,subject:'account:99'}]);
+    await retry.onclick();
+    assert.equal(nodes(ui.root,'article').length, 1);
+    assert.doesNotMatch(ui.root.textContent, /account:99/);
+});
+
 test('a delayed audit reply cannot restore records after logout or actor replacement', async () => {
     const ui = fixture();
     let release;
