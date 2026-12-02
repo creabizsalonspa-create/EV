@@ -57,21 +57,50 @@ async function ingress(t, auth, upstream) {
   }));
 }
 
-async function connect(port, protocol) {
+async function connect(port, protocol, identity = "SyntheticCharger", password = "fixture") {
   const socket = tls.connect({ host: "127.0.0.1", port, ca: cert });
   await once(socket, "secureConnect");
   socket.write([
-    "GET /SyntheticCharger HTTP/1.1",
+    "GET /" + identity + " HTTP/1.1",
     "Host: 127.0.0.1:" + port,
     "Connection: Upgrade",
     "Upgrade: websocket",
     "Sec-WebSocket-Key: " + randomBytes(16).toString("base64"),
     "Sec-WebSocket-Version: 13",
     "Sec-WebSocket-Protocol: ocpp" + protocol,
-    "Authorization: Basic " + Buffer.from("SyntheticCharger:fixture").toString("base64"),
+    "Authorization: Basic " + Buffer.from(identity + ":" + password).toString("base64"),
     "", "",
   ].join("\r\n"));
   return socket;
+}
+
+function acceptUpgrade(request, source, frame = Buffer.alloc(0)) {
+  const accept = createHash("sha1")
+    .update(request.headers["sec-websocket-key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")
+    .digest("base64");
+  const reply = Buffer.from([
+    "HTTP/1.1 101 Switching Protocols",
+    "Connection: Upgrade",
+    "Upgrade: websocket",
+    "Sec-WebSocket-Protocol: " + request.headers["sec-websocket-protocol"],
+    "Sec-WebSocket-Accept: " + accept,
+    "", "",
+  ].join("\r\n"));
+  source.on("end", () => source.end());
+  source.resume();
+  source.write(Buffer.concat([reply, frame]));
+}
+
+async function status(socket) {
+  let reply = "";
+  for await (const chunk of socket.iterator({ destroyOnReturn: false })) {
+    reply += chunk.toString();
+    if (reply.includes("\r\n")) {
+      assert.match(reply, /^HTTP\/1\.1 \d{3} /);
+      return Number(reply.slice(9, 12));
+    }
+  }
+  assert.fail("Connection ended before WebSocket handshake status");
 }
 
 for (const protocol of ["1.6", "2.0.1"]) {
@@ -98,30 +127,77 @@ for (const protocol of ["1.6", "2.0.1"]) {
     const [request, source] = await upgrade;
     assert.equal(request.headers.authorization, undefined);
     const sourceEnded = once(source, "end");
-    source.on("end", () => source.end());
-    source.resume();
-    const accept = createHash("sha1")
-      .update(request.headers["sec-websocket-key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")
-      .digest("base64");
-    const reply = Buffer.from([
-      "HTTP/1.1 101 Switching Protocols",
-      "Connection: Upgrade",
-      "Upgrade: websocket",
-      "Sec-WebSocket-Protocol: ocpp" + protocol,
-      "Sec-WebSocket-Accept: " + accept,
-      "", "",
-    ].join("\r\n"));
     const frame = Buffer.from([0x81, 0x02, 0x6f, 0x6b]);
     const received = [];
     socket.on("data", (chunk) => {
       received.push(chunk);
       if (Buffer.concat(received).includes(frame)) socket.destroy();
     });
-    source.write(Buffer.concat([reply, frame]));
+    acceptUpgrade(request, source, frame);
     await sourceEnded;
     assert.deepEqual(Buffer.concat(received).subarray(-frame.length), frame);
   });
 }
+
+test("one charger owns its transport while mixed protocols connect and reconnect", { timeout: 4500 }, async (t) => {
+  const auth = http.createServer((request, response) => {
+    const valid = Buffer.from(request.headers.authorization.slice(6), "base64").toString().endsWith(":fixture");
+    response.writeHead(valid ? 204 : 401).end();
+  });
+  const upstream = http.createServer();
+  const attempted = [];
+  upstream.on("upgrade", (request) => attempted.push(request.url));
+  const port = await ingress(t, auth, upstream);
+
+  const pending = once(upstream, "upgrade");
+  const first = await connect(port, "1.6", "LegacyCharger");
+  const legacy = await pending;
+  assert.equal(await status(await connect(port, "1.6", "LegacyCharger")), 409);
+
+  const peer = once(upstream, "upgrade");
+  const second = await connect(port, "2.0.1", "CurrentCharger");
+  const current = await peer;
+  acceptUpgrade(...current.slice(0, 2));
+  acceptUpgrade(...legacy.slice(0, 2));
+  assert.deepEqual(await Promise.all([status(first), status(second)]), [101, 101]);
+  assert.equal(await status(await connect(port, "1.6", "LegacyCharger", "denied")), 401);
+  assert.equal(first.destroyed, false);
+
+  const closed = Promise.all([once(legacy[1], "end"), once(first, "close")]);
+  first.resume();
+  const replacement = once(upstream, "upgrade");
+  const reconnected = await connect(port, "1.6", "LegacyCharger");
+  const renewed = await replacement;
+  await closed;
+  acceptUpgrade(...renewed.slice(0, 2));
+  assert.equal(await status(reconnected), 101);
+  assert.equal(second.destroyed, false);
+  assert.deepEqual(attempted, ["/LegacyCharger", "/CurrentCharger", "/LegacyCharger"]);
+  reconnected.destroy();
+  second.destroy();
+});
+
+test("stalled upstream handshake releases the identity for a later attempt", { timeout: 15000 }, async (t) => {
+  const auth = http.createServer((_, response) => response.writeHead(204).end());
+  const upstream = http.createServer();
+  const hanging = once(upstream, "upgrade");
+  const port = await ingress(t, auth, upstream);
+  const socket = await connect(port, "2.0.1");
+  const [_, source] = await hanging;
+  const sourceEnded = once(source, "end");
+  const clientEnded = once(socket, "end");
+  source.on("end", () => source.end());
+  source.resume();
+  socket.resume();
+  await Promise.all([sourceEnded, clientEnded]);
+
+  const replacement = once(upstream, "upgrade");
+  const reconnected = await connect(port, "2.0.1");
+  const [request, resumed] = await replacement;
+  acceptUpgrade(request, resumed);
+  assert.equal(await status(reconnected), 101);
+  reconnected.destroy();
+});
 
 test("upstream rejection closes the response stream and returns 502", { timeout: 2500 }, async (t) => {
   const auth = http.createServer((_, response) => response.writeHead(204).end());
