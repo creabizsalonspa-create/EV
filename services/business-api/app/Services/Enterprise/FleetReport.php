@@ -16,7 +16,13 @@ final class FleetReport
         $timezone = DB::table('regions')->where('country', $fleet->country)->value('timezone');
         abort_unless(is_string($timezone) && in_array($timezone, timezone_identifiers_list(), true), 409, 'Fleet timezone unavailable.');
         $from = CarbonImmutable::createFromFormat('!Y-m-d', $filters['from'], $timezone);
-        $until = CarbonImmutable::createFromFormat('!Y-m-d', $filters['through'], $timezone)->addDay();
+        $through = CarbonImmutable::createFromFormat('!Y-m-d', $filters['through'], $timezone);
+        // A valid Gregorian date can be skipped by a timezone transition.
+        // Carbon normalizes it to the next local date, which would otherwise
+        // report claims outside the precise window selected by the owner.
+        abort_unless($from->format('Y-m-d') === $filters['from']
+            && $through->format('Y-m-d') === $filters['through'], 422, 'Choose dates that exist in the fleet timezone.');
+        $until = $through->addDay()->startOfDay();
         abort_unless($from < $until && $from->diffInDays($until) <= 366, 422, 'Choose at most 366 local dates.');
         $center = $filters['cost_center_id'] ?? null;
         if ($center !== null) {

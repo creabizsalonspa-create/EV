@@ -849,6 +849,30 @@ class CorporateBillingTest extends TestCase
         $this->withHeader('Authorization', 'Bearer '.$token)->getJson('/api/v1/fleets/'.$this->fleet->id.'/report?from=2026-11-15&through=2026-11-15')->assertForbidden();
     }
 
+    public function test_fleet_report_rejects_dates_skipped_in_its_own_timezone(): void
+    {
+        DB::table('regions')->where('country', $this->fleet->country)->update(['timezone' => 'Pacific/Apia']);
+        $url = '/api/fleets/'.$this->fleet->id.'/report';
+
+        $this->actingAs($this->owner)->getJson($url.'?from=2011-12-30&through=2011-12-31')
+            ->assertUnprocessable();
+        $this->getJson($url.'?from=2011-12-29&through=2011-12-30&format=csv')->assertUnprocessable();
+        $this->getJson($url.'?from=2011-12-29&through=2011-12-29')->assertOk()
+            ->assertJsonPath('period.from_utc', '2011-12-29T10:00:00+00:00')
+            ->assertJsonPath('period.until_utc_exclusive', '2011-12-30T10:00:00+00:00');
+        $this->assertDatabaseCount('finance_payments', 0);
+    }
+
+    public function test_fleet_report_uses_the_next_local_midnight_after_a_midnight_clock_change(): void
+    {
+        DB::table('regions')->where('country', $this->fleet->country)->update(['timezone' => 'America/Sao_Paulo']);
+        $url = '/api/fleets/'.$this->fleet->id.'/report?from=2018-11-04&through=2018-11-04';
+
+        $this->actingAs($this->owner)->getJson($url)->assertOk()
+            ->assertJsonPath('period.from_utc', '2018-11-04T03:00:00+00:00')
+            ->assertJsonPath('period.until_utc_exclusive', '2018-11-05T02:00:00+00:00');
+    }
+
     public function test_native_owner_report_uses_current_credentials_and_cannot_cross_fleet(): void
     {
         $token = $this->owner->createToken('fleet-owner-report')->plainTextToken;
