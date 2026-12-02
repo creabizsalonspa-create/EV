@@ -50,6 +50,35 @@ test('repository inventory covers every current language lock and never infers a
   assert(data.release_inputs.some(input => input.path === file && input.kind === kind));
  }
 });
+test('Dockerfile base image evidence distinguishes pins, stages and unresolved references', t => {
+ const root = fixture(t);
+ inputs(root);
+ const digest = 'a'.repeat(64);
+ write(root, 'Dockerfile', [
+  'FROM --platform=$BUILDPLATFORM registry.example/project/base@sha256:' + digest + ' AS builder',
+  'RUN echo \\',
+  '  FROM SHOULD-NOT-EMIT',
+  'FROM builder AS final',
+  'FROM scratch',
+  'FROM registry.example/mutable:latest',
+  'FROM ${PRIVATE_SOURCE}',
+  'FROM https://user:DO-NOT-EMIT@example.test/image',
+ ].join('\n'));
+ write(root, 'scripts/Dockerfile', 'FROM alpine\nRUN <<EOF\nFROM not-an-image\nEOF\n');
+ const result = run(root);
+ assert.equal(result.status, 0, result.stderr);
+ const files = JSON.parse(result.stdout).release_inputs;
+ assert.deepEqual(files.find(file => file.path === 'Dockerfile').base_images, [
+  {line: 1, status: 'digest_pinned', sha256: digest},
+  {line: 4, status: 'internal', sha256: null},
+  {line: 5, status: 'internal', sha256: null},
+  {line: 6, status: 'mutable_reference', sha256: null},
+  {line: 7, status: 'unresolved', sha256: null},
+  {line: 8, status: 'unresolved', sha256: null},
+ ]);
+ assert.equal(files.find(file => file.path === 'scripts/Dockerfile').base_images, null);
+ assert.doesNotMatch(result.stdout, /registry\.example|DO-NOT-EMIT|SHOULD-NOT-EMIT|PRIVATE_SOURCE/);
+});
 test('duplicate JSON keys and malformed Flutter structure reject the entire inventory without source text',t=>{
  const root=fixture(t);write(root,'package-lock.json','{"lockfileVersion":3,"lockfileVersion":"DO-NOT-LEAK","packages":{}}');let result=run(root);assert.equal(result.status,2);assert.equal(result.stdout,'');assert.doesNotMatch(result.stderr,/DO-NOT-LEAK/);
  fs.unlinkSync(path.join(root,'package-lock.json'));write(root,'pubspec.lock','packages:\n  demo:\n    source: hosted\n    version: "1.0.0"\n    version: "DO-NOT-LEAK"\n');result=run(root);assert.equal(result.status,2);assert.equal(result.stdout,'');assert.doesNotMatch(result.stderr,/DO-NOT-LEAK/);
