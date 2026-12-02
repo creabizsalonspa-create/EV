@@ -304,6 +304,31 @@ class CommercialFinanceTest extends TestCase
         $this->assertSame($before, DB::table('finance_journals')->count());
     }
 
+    public function test_report_rejects_duplicate_or_inconsistent_issuance_journal(): void
+    {
+        [$customer, $vendor, $invoice] = $this->fixture();
+        $this->actingAs($vendor)->getJson('/api/finance/report')->assertOk()
+            ->assertJsonPath('groups.0.invoiced_minor', 100);
+        $issuance = DB::table('finance_journals')->where('invoice_id', $invoice->id)
+            ->where('kind', 'invoice')->first();
+        DB::table('finance_journals')->where('id', $issuance->id)->update(['currency' => 'USD']);
+        $this->getJson('/api/finance/report')->assertConflict()->assertJsonMissingPath('groups');
+        DB::table('finance_journals')->where('id', $issuance->id)->update(['currency' => 'AED']);
+        $this->getJson('/api/finance/report')->assertOk();
+        DB::table('finance_journals')->insert([
+            'invoice_id' => $invoice->id, 'kind' => 'invoice',
+            'idempotency_key' => 'report-duplicate-issuance',
+            'fingerprint' => hash('sha256', 'report-duplicate-issuance'),
+            'currency' => 'AED', 'amount_minor' => 100, 'created_at' => now(),
+        ]);
+        $before = DB::table('finance_journals')->count();
+        foreach ([$customer, $vendor, User::factory()->create(['role' => 'admin'])] as $reader) {
+            $this->actingAs($reader)->getJson('/api/finance/report')
+                ->assertConflict()->assertJsonMissingPath('groups');
+        }
+        $this->assertSame($before, DB::table('finance_journals')->count());
+    }
+
     public function test_sqlite_total_accepts_exact_integer_boundary_only(): void
     {
         $method = new \ReflectionMethod(CommercialFinanceController::class, 'exactAggregate');
