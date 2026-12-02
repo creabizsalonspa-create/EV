@@ -159,6 +159,18 @@ class ChargerSourceRegistrationTest extends TestCase
         $this->actingAs($f['owner'])->getJson($f['path'])->assertOk()->assertHeader('Cache-Control', 'no-store, private')->assertJsonPath('can_prepare', false)->assertJsonPath('source_snapshot_only', true);
         $this->assertDatabaseCount('csms_bindings', 1);
         $this->assertDatabaseCount('charger_source_registrations', 1);
+        $this->assertDatabaseHas('charger_source_registrations', [
+            'id' => $id,
+            'source_receipt_hash' => hash('sha256', json_encode([
+                'id' => 401,
+                'tenantId' => 1,
+                'ocppConnectionName' => 'CB-OWNED-001',
+                'protocol' => 'ocpp'.$protocol,
+                'isOnline' => false,
+                'chargePointVendor' => $f['charger']->manufacturer,
+                'chargePointModel' => $f['charger']->model,
+            ], JSON_THROW_ON_ERROR)),
+        ]);
         $this->assertDatabaseCount('charger_admission_events', 1);
         $this->assertDatabaseCount('charger_commands', 0);
         $this->assertDatabaseCount('charging_sessions', 0);
