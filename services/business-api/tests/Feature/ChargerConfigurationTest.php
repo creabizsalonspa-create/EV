@@ -257,6 +257,63 @@ class ChargerConfigurationTest extends TestCase
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 
+    public static function observationAuthorityChanges(): array
+    {
+        $cases = [];
+        foreach (['1.6', '2.0.1'] as $protocol) {
+            foreach (['endpoint', 'secret', 'disabled'] as $kind) {
+                foreach ([1, 2, 3] as $read) {
+                    $cases[] = [$protocol, $kind, $read];
+                }
+            }
+            $cases[] = [$protocol, 'reply_id', 3];
+        }
+
+        return $cases;
+    }
+
+    #[DataProvider('observationAuthorityChanges')]
+    public function test_configuration_observation_rejects_changed_authority_or_nonadvancing_reply(string $protocol, string $kind, int $changeAt): void
+    {
+        $f = $this->fixture($protocol);
+        $this->source($protocol);
+        $id = $this->postJson($f['path'], [
+            'idempotency_key' => 'observe-authority', 'reason' => 'Inspect synthetic configuration observation',
+        ])->assertCreated()->assertJsonPath('status', 'transport_submitted')->json('id');
+        $reads = 0;
+        Http::swap(new Factory);
+        Http::preventStrayRequests();
+        Http::fake(function ($request) use ($protocol, $kind, $changeAt, &$reads) {
+            $this->assertSame('http://127.0.0.1:8095/v1/graphql', $request->url());
+            if (++$reads === $changeAt) {
+                match ($kind) {
+                    'endpoint' => config(['csms.graphql_url' => 'http://charging-graphql:8080/v1/graphql']),
+                    'secret' => config(['csms.graphql_secret' => str_repeat('y', 64)]),
+                    'disabled' => config(['csms.session_bridge_enabled' => false]),
+                    default => null,
+                };
+            }
+            $query = $request->data()['query'];
+            $data = match (true) {
+                str_contains($query, 'ChargingStations') => ['ChargingStations' => [['id' => 7, 'protocol' => $protocol, 'isOnline' => true]]],
+                str_contains($query, 'requestMessageId') => ['OCPPMessages' => [[
+                    'id' => $kind === 'reply_id' ? 11 : 12, 'type' => 3, 'payload' => [], 'createdAt' => now()->toISOString(),
+                ]]],
+                default => ['OCPPMessages' => [['id' => 11, 'createdAt' => now()->toISOString()]]],
+            };
+
+            return Http::response(['data' => $data]);
+        });
+        $this->postJson($f['path'].'/'.$id.'/observe')->assertStatus($kind === 'reply_id' ? 409 : 503)
+            ->assertJsonMissingPath('snapshot');
+        Http::assertSentCount($changeAt);
+        $this->assertDatabaseHas('charger_configuration_reads', [
+            'id' => $id, 'status' => 'transport_submitted', 'snapshot_ciphertext' => null, 'observed_at' => null,
+        ]);
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
     public function test_uncertain_transport_is_not_replayed_and_source_observation_does_not_dispatch(): void
     {
         $f = $this->fixture();
