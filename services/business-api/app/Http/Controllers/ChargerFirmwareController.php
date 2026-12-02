@@ -227,6 +227,8 @@ class ChargerFirmwareController extends Controller
                     $this->enabled();
                     abort_unless(config('csms.operations_base_url') === $operationsBase, 409, 'Operations authority changed before firmware dispatch.');
                     abort_unless(is_string($token) && $token !== '', 503);
+                    // Source preflight and credential retrieval may outlive a claimed download.
+                    abort_unless(now('UTC')->lt(CarbonImmutable::parse($current->download_expires_at, 'UTC')), 409, 'Firmware download expired before dispatch.');
                     $action = $b->protocol === '1.6' ? 'signedUpdateFirmware' : 'updateFirmware';
                     $wireAttempted = true; // From here even an exception is an uncertain command outcome.
                     $reply = Http::timeout(10)->withoutRedirecting()->withToken($token)->post($operationsBase.'/ocpp/'.$b->protocol.'/configuration/'.$action.'?'.http_build_query(['identifier' => $b->identifier, 'tenantId' => 1]), $payload);

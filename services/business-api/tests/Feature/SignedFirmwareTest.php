@@ -459,6 +459,30 @@ class SignedFirmwareTest extends TestCase
     }
 
     #[DataProvider('protocols')]
+    public function test_firmware_download_expiring_during_preflight_blocks_dispatch(string $protocol): void
+    {
+        $this->freezeSecond();
+        $expiresAt = now()->addHours(2);
+        $f = $this->fixture($protocol);
+        $this->source($f, duringToken: fn () => $this->travelTo($expiresAt));
+        $release = $this->actingAs($f['admin'])->postJson($f['releases'], [
+            'catalog_key' => 'synthetic-v1', 'note' => 'Approved pinned synthetic bytes',
+        ])->assertCreated()->json('id');
+        $body = ['release_id' => $release, 'reason' => 'Inspect expired download before dispatch', 'idempotency_key' => 'expired-download'];
+
+        $id = $this->actingAs($f['owner'])->postJson($f['path'], $body)->assertCreated()
+            ->assertJsonPath('status', 'not_dispatched')->json('id');
+        $this->postJson($f['path'], $body)->assertOk()->assertJsonPath('id', $id)
+            ->assertJsonPath('status', 'not_dispatched');
+        $operation = DB::table('charger_firmware_operations')->find($id);
+        $this->assertNotNull($operation->pre_dispatch_blocked_at);
+        $this->assertNull($operation->reviewed_at);
+        $this->get('/api/internal/firmware/'.Crypt::decryptString($operation->download_token_ciphertext))->assertNotFound();
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/dev/token'));
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), '/ocpp/'));
+    }
+
+    #[DataProvider('protocols')]
     public function test_signed_deployment_is_one_shot_private_and_source_reviewed(string $protocol): void
     {
         $f = $this->fixture($protocol);
