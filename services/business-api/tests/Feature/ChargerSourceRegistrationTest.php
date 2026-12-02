@@ -34,6 +34,8 @@ class ChargerSourceRegistrationTest extends TestCase
 
     private int $writes = 0;
 
+    private bool $restoreReadback = false;
+
     private function fixture(string $protocol = '1.6'): array
     {
         config(['csms.upstream_registration_enabled' => true, 'csms.upstream_registration_allow_local_http' => true, 'csms.graphql_secret' => str_repeat('s', 64), 'csms.graphql_url' => 'http://127.0.0.1:8095/v1/graphql']);
@@ -76,7 +78,7 @@ class ChargerSourceRegistrationTest extends TestCase
             $rows = $this->remote ? [$this->remote] : [];
             if ($this->writes > 0 && $failure === 'changed_id') {
                 $rows[0]['id'] = 402;
-            } elseif ($this->writes > 0 && $failure === 'missing_readback') {
+            } elseif ($this->writes > 0 && $failure === 'missing_readback' && ! $this->restoreReadback) {
                 $rows = [];
             } elseif ($failure === 'object_rows') {
                 $rows = ['unexpected' => ['id' => 401]];
@@ -339,10 +341,49 @@ class ChargerSourceRegistrationTest extends TestCase
         $this->postJson($f['path'].'/'.$id.'/register')->assertOk()->assertJsonPath('state', 'requires_inspection')->assertJsonPath('automatic_retry_allowed', false);
         $this->assertSame($requests, Http::recorded()->count());
         $this->assertSame($failure === 'object_rows' ? 0 : 1, $this->writes);
+        if (! in_array($failure, ['changed_id', 'missing_readback'], true)) {
+            $this->postJson($f['path'].'/'.$id.'/recover-readback')->assertConflict();
+            $this->assertSame($requests, Http::recorded()->count());
+        }
         $this->assertDatabaseHas('charger_source_registrations', ['id' => $id, 'state' => 'requires_inspection', 'source_station_id' => null, 'verified_at' => null]);
         $this->assertDatabaseCount('charger_commands', 0);
         $this->assertDatabaseCount('finance_journals', 0);
         $this->assertFalse(AdmissionProfile::firstOrFail()->enabled);
+    }
+
+    #[DataProvider('protocols')]
+    public function test_acknowledged_registration_can_recover_readback_without_repeating_source_write(string $protocol): void
+    {
+        $f = $this->fixture($protocol);
+        $this->source('missing_readback');
+        $id = $this->prepare($f);
+        $this->postJson($f['path'].'/'.$id.'/register')->assertConflict();
+        $row = DB::table('charger_source_registrations')->find($id);
+        $this->assertSame('requires_inspection', $row->state);
+        $this->assertSame(401, $row->mutation_station_id);
+        $this->assertNull($row->source_station_id);
+        $this->getJson($f['path'])->assertOk()->assertJsonPath('can_recover_readback', true);
+        $this->actingAs($f['owner'])->getJson($f['path'])->assertOk()->assertJsonPath('can_recover_readback', false);
+        $path = $f['path'].'/'.$id.'/recover-readback';
+        $this->postJson($path)->assertForbidden();
+        $this->actingAs($f['admin']);
+        config(['csms.graphql_secret' => str_repeat('r', 64)]);
+        $this->postJson($path)->assertConflict();
+        config(['csms.graphql_secret' => str_repeat('s', 64)]);
+        Http::assertSentCount(3);
+        $this->restoreReadback = true;
+        $this->remote['id'] = 402;
+        $this->postJson($path)->assertConflict();
+        $this->remote['id'] = 401;
+        $this->postJson($path)->assertOk()->assertJsonPath('state', 'registered')
+            ->assertJsonPath('source_station_id', 401)->assertJsonPath('charging_capability_granted', false);
+        $count = Http::recorded()->count();
+        $this->postJson($path)->assertOk()->assertJsonPath('state', 'registered');
+        $this->assertSame($count, Http::recorded()->count());
+        $this->assertSame(1, $this->writes);
+        $this->assertFalse(AdmissionProfile::firstOrFail()->enabled);
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_journals', 0);
     }
 
     public static function malformedEnvelopeCases(): array

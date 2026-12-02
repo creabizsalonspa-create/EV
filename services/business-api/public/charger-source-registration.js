@@ -225,6 +225,33 @@ window.mountChargerSourceRegistration = ({
                 }
             };
         }
+        if (
+            data.state === "requires_inspection" &&
+            data.can_recover_readback === true
+        ) {
+            button(
+                root,
+                "Verify acknowledged source record (read only)",
+                "التحقق من سجل المصدر المؤكد (قراءة فقط)",
+                async () => {
+                    let confirmed = false;
+                    try {
+                        await api(
+                            endpoint + "/" + data.registration_id + "/recover-readback",
+                            "POST",
+                            undefined,
+                            signal,
+                        );
+                        confirmed = true;
+                    } catch (error) {
+                        if (ownedExpiry(error)) return;
+                    }
+                    if (live()) await load();
+                    if (confirmed && live() && refreshAdmission)
+                        await refreshAdmission();
+                },
+            );
+        }
         if (data.state === "prepared" && data.can_register === true) {
             const label = node(
                     "label",
