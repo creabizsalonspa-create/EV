@@ -140,10 +140,14 @@ void main() {
         addTearDown(api.close);
         await tester.pumpWidget(app(api, ar: arabic));
         await tester.pumpAndSettle();
-        expect(
-          find.textContaining(RegExp(r'4:00.*\u2068UTC\u2069$')),
-          findsOneWidget,
+        final context = tester.element(find.byType(PaymentRecoveryView));
+        final clock = MaterialLocalizations.of(context);
+        final date = clock.formatCompactDate(DateTime.utc(2026, 11, 21));
+        final time = clock.formatTimeOfDay(
+          const TimeOfDay(hour: 4, minute: 0),
+          alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
         );
+        expect(find.text('$date · $time · \u2068UTC\u2069'), findsOneWidget);
         expect(find.text(wireTime), findsNothing);
         expect(api.posts, 0);
       },
