@@ -9,6 +9,8 @@ use App\Models\User;
 use App\Services\Commercial\Payments\GatewayService;
 use App\Services\Commercial\Payments\PaymentRecovery;
 use App\Services\Commercial\Payments\StripeSandboxProvider;
+use App\Services\Commercial\SubscriptionGateway;
+use App\Services\Commercial\SubscriptionService;
 use App\Services\Finance\FinanceService;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\DB;
@@ -304,6 +306,58 @@ class PaymentRecoveryTest extends TestCase
         $this->assertDatabaseCount('finance_payments', 1);
         $this->assertDatabaseCount('finance_journals', $before);
         Http::assertSentCount(1);
+    }
+
+    public function test_subscription_capture_recovery_requires_exact_provider_and_ledger_evidence(): void
+    {
+        Http::fake(['*' => Http::failedConnection()]);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $subscriptions = app(SubscriptionService::class);
+        $gateway = app(SubscriptionGateway::class);
+        $plan = $subscriptions->publish($admin, [
+            'code' => 'capture-recovery', 'name' => 'Recovery test plan', 'audience' => 'customer',
+            'currency' => 'AED', 'minor_units' => 2, 'price_minor' => 1000, 'tax_bps' => 0,
+            'interval' => 'month', 'entitlements' => '{}',
+        ]);
+        $expected = [];
+        foreach (['Exact', 'Foreign', 'MissingLedger'] as $sample) {
+            $owner = User::factory()->create();
+            $subscription = $subscriptions->subscribe($owner, $plan->id, 'enroll');
+            $subscriptionId = $subscription['subscription']->id;
+            $invoice = $subscription['invoices']->first();
+            $checkout = $gateway->checkout($owner, $subscriptionId, $invoice->id, 'checkout');
+            $reference = 'pi_'.$sample;
+            DB::table('subscription_gateway_checkouts')->where('id', $checkout->id)->update([
+                'status' => 'authorized', 'provider_reference' => $reference, 'authorization_expires_at' => now()->addHour(),
+            ]);
+            $this->failure(fn () => $gateway->operate($owner, $checkout->id, 'capture', 'capture', null), 503);
+            $operationReference = ($sample === 'Foreign' ? 'pi_otherIntent' : $reference).':capture';
+            $receipt = $sample === 'MissingLedger'
+                ? DB::table('commercial_subscription_receipts')->insertGetId([
+                    'invoice_id' => $invoice->id, 'provider_reference' => $operationReference,
+                    'amount_minor' => 1000, 'currency' => 'AED', 'evidence' => 'STRIPE_TEST_CONTRACT',
+                    'created_at' => now(),
+                ])
+                : $subscriptions->recordProviderReceipt($subscriptionId, $invoice->id, $operationReference, 1000, 'AED', 'STRIPE_TEST_CONTRACT', null)->id;
+            DB::table('subscription_gateway_checkouts')->where('id', $checkout->id)->update(['status' => 'captured']);
+            DB::table('subscription_gateway_operations')->insert([
+                'checkout_id' => $checkout->id, 'kind' => 'capture',
+                'request_key' => hash('sha256', $operationReference), 'fingerprint' => hash('sha256', $operationReference),
+                'provider_operation_reference' => $operationReference, 'amount_minor' => 1000,
+                'receipt_id' => $receipt, 'created_at' => now(),
+            ]);
+            $expected[$checkout->id] = $sample === 'Exact' ? 'completed' : 'needs_review';
+        }
+
+        $this->assertSame(3, app(PaymentRecovery::class)->scan(3));
+        foreach ($expected as $checkoutId => $status) {
+            $this->assertDatabaseHas('payment_recovery_intents', [
+                'scope' => 'subscription', 'checkout_id' => $checkoutId, 'status' => $status,
+            ]);
+        }
+        $this->assertDatabaseCount('commercial_subscription_receipts', 3);
+        $this->assertSame(4, DB::table('commercial_subscription_ledger')->where('kind', 'payment')->count());
+        Http::assertSentCount(3);
     }
 
     public function test_bounded_scheduled_recovery_reaches_newer_intents_after_a_failed_provider_read(): void

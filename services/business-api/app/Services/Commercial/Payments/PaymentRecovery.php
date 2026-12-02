@@ -161,8 +161,12 @@ class PaymentRecovery
                 // Match the posting transaction's serialization root before
                 // locking the checkout. Otherwise the receipt and journal
                 // audit can observe different committed invoice populations.
-                if ($source && $hint->scope === 'charging') {
-                    Invoice::whereKey($source->invoice_id)->lockForUpdate()->first();
+                if ($source) {
+                    if ($hint->scope === 'charging') {
+                        Invoice::whereKey($source->invoice_id)->lockForUpdate()->first();
+                    } else {
+                        DB::table('commercial_subscriptions')->where('id', $source->subscription_id)->lockForUpdate()->first();
+                    }
                 }
                 $checkout = DB::table($table)->where('id', $hint->checkout_id)->lockForUpdate()->first();
                 $intent = DB::table('payment_recovery_intents')->where('id', $id)->lockForUpdate()->first();
@@ -212,10 +216,7 @@ class PaymentRecovery
                 return false;
             }
             if ($intent->scope === 'subscription') {
-                return DB::table('commercial_subscription_receipts')->where('id', $operation->receipt_id)
-                    ->where('invoice_id', $checkout->invoice_id)->where('amount_minor', $intent->amount_minor)
-                    ->where('currency', $intent->currency)->where('evidence', 'STRIPE_TEST_CONTRACT')
-                    ->where('provider_reference', $operation->provider_operation_reference)->exists();
+                return $this->subscriptionCaptureMatches($intent, $checkout, $operation);
             }
 
             return is_string($checkout->provider_reference)
@@ -245,6 +246,40 @@ class PaymentRecovery
             'authorize' => in_array($checkout->status, ['authorized', 'action_required', 'failed', 'captured', 'cancelled'], true),
             default => false,
         };
+    }
+
+    private function subscriptionCaptureMatches(object $intent, object $checkout, object $operation): bool
+    {
+        if (! is_string($checkout->provider_reference)
+            || preg_match('/^pi_[A-Za-z0-9]+$/D', $checkout->provider_reference) !== 1
+            || $operation->provider_operation_reference !== $checkout->provider_reference.':capture'
+            || (string) $checkout->amount_minor !== (string) $intent->amount_minor) {
+            return false;
+        }
+        $receipt = DB::table('commercial_subscription_receipts as r')
+            ->join('commercial_subscription_invoices as i', 'i.id', '=', 'r.invoice_id')
+            ->where('r.id', $operation->receipt_id)->where('r.invoice_id', $checkout->invoice_id)
+            ->where('i.subscription_id', $checkout->subscription_id)
+            ->where('r.amount_minor', $intent->amount_minor)->whereColumn('i.total_minor', 'r.amount_minor')
+            ->where('r.currency', $intent->currency)->whereColumn('i.currency', 'r.currency')
+            ->where('r.evidence', 'STRIPE_TEST_CONTRACT')
+            ->where('r.provider_reference', $operation->provider_operation_reference)
+            ->first(['r.created_at']);
+        if (! $receipt) {
+            return false;
+        }
+        $entries = DB::table('commercial_subscription_ledger')->where('invoice_id', $checkout->invoice_id)
+            ->where('kind', 'payment')->limit(3)->get(['account', 'debit_minor', 'credit_minor', 'created_at'])
+            ->keyBy('account');
+        $cash = $entries->get('cash:stripe_test_subscription');
+        $receivable = $entries->get('subscription_receivable');
+
+        return $entries->count() === 2 && $cash && $receivable
+            && (string) $cash->debit_minor === (string) $intent->amount_minor
+            && (string) $cash->credit_minor === '0'
+            && (string) $receivable->debit_minor === '0'
+            && (string) $receivable->credit_minor === (string) $intent->amount_minor
+            && $cash->created_at >= $receipt->created_at && $receivable->created_at >= $receipt->created_at;
     }
 
     /** Shared recovery and authenticated provider replay gate; never posts money. */
