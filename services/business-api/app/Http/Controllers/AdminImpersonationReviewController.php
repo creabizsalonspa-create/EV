@@ -114,6 +114,7 @@ final class AdminImpersonationReviewController extends Controller
 
         return DB::transaction(function () use ($request, $review) {
             $actor = $this->actor($request);
+            abort_unless(preg_match('/\A[1-9][0-9]{0,15}\z/', (string) $request->route('review')) === 1, 404);
             abort_unless($review > 0 && $review <= 9_007_199_254_740_991, 422);
             $row = DB::table('admin_impersonation_reviews')->where('id', $review)->lockForUpdate()->first();
             abort_unless($row, 404);
@@ -168,6 +169,7 @@ final class AdminImpersonationReviewController extends Controller
 
         return DB::transaction(function () use ($request, $review) {
             $actor = $this->actor($request);
+            abort_unless(preg_match('/\A[1-9][0-9]{0,15}\z/', (string) $request->route('review')) === 1, 404);
             abort_unless($review > 0 && $review <= 9_007_199_254_740_991, 422);
             $v = $request->validate(['decision' => 'required|in:approve,deny']);
             $row = DB::table('admin_impersonation_reviews')->where('id', $review)->lockForUpdate()->first();
