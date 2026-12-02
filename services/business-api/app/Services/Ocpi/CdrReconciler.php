@@ -62,11 +62,25 @@ class CdrReconciler
             } elseif (app(SessionMeterHistory::class)->requiresReview($session)) {
                 $issues[] = 'session_meter_history_requires_review';
             }
-            $tokenIssue = $this->compareChargingToken($raw['cdr_token'] ?? null, $session->payload['cdr_token'] ?? null);
+            // A damaged encrypted source must produce a private review
+            // result, not an exception while comparing its charging token.
+            try {
+                $sessionRaw = $session->payload;
+                $s = $session->normalized;
+                if (! is_array($sessionRaw) || ! is_array($s)) {
+                    throw new OcpiException('Source is unreadable.');
+                }
+            } catch (\Throwable) {
+                $issues[] = 'session_source_integrity_requires_review';
+
+                return ['status' => 'requires_review', 'issues' => array_values(array_unique($issues)),
+                    'session_record_id' => $session->id, 'evidence' => 'PARTNER_REPORTED_UNVERIFIED',
+                    'billing_eligible' => false, 'local_invoice_created' => false, 'credit_review' => null];
+            }
+            $tokenIssue = $this->compareChargingToken($raw['cdr_token'] ?? null, $sessionRaw['cdr_token'] ?? null);
             if ($tokenIssue !== null) {
                 $issues[] = $tokenIssue;
             }
-            $s = $session->normalized;
             if (($s['status'] ?? null) !== 'COMPLETED') {
                 $issues[] = 'session_not_completed';
             }
@@ -177,9 +191,21 @@ class CdrReconciler
                 $credit = $cdr->normalized;
                 $source = $original->normalized;
                 $identity = ['session_id', 'currency', 'location_id', 'evse_uid', 'connector_id'];
-                $state = collect($identity)->every(fn ($field) => is_string($credit[$field] ?? null)
-                    && $credit[$field] !== '' && $credit[$field] === ($source[$field] ?? null))
-                    ? 'matched' : 'identity_mismatch';
+                $sameTarget = collect($identity)->every(fn ($field) => is_string($credit[$field] ?? null)
+                    && $credit[$field] !== '' && $credit[$field] === ($source[$field] ?? null));
+                // Match the conservative immutable identity rule used by
+                // credit review and billing reconciliation. Preserve legacy
+                // records with absent token evidence on both sides.
+                $normalizer = app(RecordNormalizer::class);
+                $originalRaw = $original->payload;
+                $samePrivateIdentity = true;
+                foreach (['cdr_token', 'authorization_reference'] as $field) {
+                    if ($normalizer->hash([$field => $raw[$field] ?? null])
+                        !== $normalizer->hash([$field => $originalRaw[$field] ?? null])) {
+                        $samePrivateIdentity = false;
+                    }
+                }
+                $state = $sameTarget && $samePrivateIdentity ? 'matched' : 'identity_mismatch';
             }
         }
 

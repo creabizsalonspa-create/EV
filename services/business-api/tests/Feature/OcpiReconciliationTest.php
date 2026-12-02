@@ -398,6 +398,17 @@ class OcpiReconciliationTest extends TestCase
         $this->assertSame('requires_review', $report['status']);
         $this->assertContains('session_source_integrity_requires_review', $report['issues']);
         DB::table('ocpi_records')->where('id', $session->id)->update(['normalized' => $session->getRawOriginal('normalized')]);
+        DB::table('ocpi_records')->where('id', $session->id)->update(['payload' => 'synthetic-unreadable-session-ciphertext']);
+        $report = $reviewer->inspect($provider, $cdr);
+        $this->assertSame('requires_review', $report['status']);
+        $this->assertContains('session_source_integrity_requires_review', $report['issues']);
+        $this->assertFalse($report['billing_eligible']);
+        $this->assertNull($report['credit_review']);
+        $this->actingAs(User::findOrFail($provider->owner_id))
+            ->getJson('/api/ocpi/providers/'.$provider->id.'/records/cdrs')->assertOk()
+            ->assertJsonPath('data.0.reconciliation.status', 'requires_review')
+            ->assertDontSee('synthetic-unreadable-session-ciphertext');
+        DB::table('ocpi_records')->where('id', $session->id)->update(['payload' => $session->getRawOriginal('payload')]);
 
         DB::table('ocpi_records')->where('id', $cdr->id)->update(['payload' => 'synthetic-unreadable-ciphertext']);
         $report = $reviewer->inspect($provider, $cdr->fresh());
@@ -462,6 +473,8 @@ class OcpiReconciliationTest extends TestCase
             ]],
             'session' => ['session_id' => 'another-session'],
             'missing-session' => ['session_id' => null],
+            'token' => ['cdr_token' => ['uid' => 'OTHER-PRIVATE-TOKEN']],
+            'authorization' => ['authorization_reference' => 'OTHER-PRIVATE-REFERENCE'],
         ];
         foreach ($mutations as $name => $change) {
             app(RecordSynchronizer::class)->ingest($provider, 'cdrs', [
