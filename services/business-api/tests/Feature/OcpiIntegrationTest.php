@@ -72,6 +72,38 @@ class OcpiIntegrationTest extends TestCase
         $this->assertArrayNotHasKey('commands', $modules);
     }
 
+    public function test_revoked_negotiation_actor_cannot_dispatch_next_request_or_publish_capabilities(): void
+    {
+        foreach ([1, 2] as $revokeAt) {
+            $provider = $this->provider();
+            $owner = User::findOrFail($provider->owner_id);
+            $actor = User::factory()->create(['role' => 'admin']);
+            $calls = 0;
+            Http::swap(new \Illuminate\Http\Client\Factory);
+            Http::preventStrayRequests();
+            Http::fake(function ($request) use ($actor, $revokeAt, &$calls) {
+                $calls++;
+                if ($calls === $revokeAt) {
+                    DB::table('users')->where('id', $actor->id)->update([
+                        'auth_epoch' => $actor->auth_epoch + 1,
+                    ]);
+                }
+
+                return Http::response($calls === 1
+                    ? $this->envelope([['version' => '2.2.1', 'url' => 'https://partner.example/ocpi/2.2.1']])
+                    : $this->advertise());
+            });
+            $this->actingAs($actor)->postJson('/api/ocpi/providers/'.$provider->id.'/negotiate')->assertConflict();
+            $this->assertSame($revokeAt, $calls);
+            $this->assertNull($provider->fresh()->version);
+            $this->assertNull($provider->fresh()->endpoints);
+            $this->assertSame(0, $provider->fresh()->authorization_revision);
+            $this->assertDatabaseMissing('audit_events', ['actor_id' => $actor->id, 'action' => 'ocpi.version_negotiated']);
+        }
+        $this->assertDatabaseCount('ocpi_records', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
     public function test_network_profiles_negotiate_only_approved_sender_modules_and_reject_stale_scope(): void
     {
         $provider = $this->provider();

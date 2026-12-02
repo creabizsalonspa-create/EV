@@ -146,7 +146,17 @@ class OcpiController extends Controller
         abort_unless(User::whereKey($provider->owner_id)->where('role', 'vendor')->where('account_status', 'active')->exists(),
             409, 'Partner owner is not active.');
         try {
-            $client->negotiate($provider);
+            $actor = clone $r->user();
+            $consent = static function () use ($actor, $provider): bool {
+                $gate = app(MaintenanceActor::class);
+                $gate->check($actor);
+                $gate->checkBearer($actor);
+                $current = OcpiProvider::findOrFail($provider->id);
+
+                return ($actor->role === 'admin' || ($actor->role === 'vendor' && $current->owner_id === $actor->id))
+                    && User::whereKey($current->owner_id)->where('role', 'vendor')->where('account_status', 'active')->exists();
+            };
+            $client->negotiate($provider, $consent);
         } catch (OcpiException $e) {
             abort(409, $e->getMessage());
         }$this->audit($r, 'ocpi.version_negotiated', $provider->id);
@@ -167,7 +177,9 @@ class OcpiController extends Controller
         try {
             $actor = clone $r->user();
             $consent = function () use ($actor, $provider, $module): bool {
-                app(MaintenanceActor::class)->check($actor);
+                $gate = app(MaintenanceActor::class);
+                $gate->check($actor);
+                $gate->checkBearer($actor);
                 $current = OcpiProvider::findOrFail($provider->id);
                 if ($actor->role !== 'admin' && ($actor->role !== 'vendor' || $current->owner_id !== $actor->id)) {
                     return false;

@@ -272,13 +272,21 @@ REGEX;
         throw new OcpiException('Malformed partner pagination link.');
     }
 
-    public function negotiate(OcpiProvider $provider): array
+    public function negotiate(OcpiProvider $provider, ?Closure $consent = null): array
     {
+        $checkConsent = static function () use ($consent): void {
+            if ($consent !== null && ! $consent()) {
+                throw new OcpiException('Operator negotiation consent changed.');
+            }
+        };
+        $checkConsent();
         $authority = $this->readAuthority($provider, true);
         $c = $this->connection($provider);
         // Versions and version details are single-response OCPI discovery
         // resources. A continuation cannot establish a complete capability set.
+        $checkConsent();
         $versionReply = $this->get($provider, $c['versions_path'] ?? '/ocpi/versions', $authority);
+        $checkConsent();
         $versions = $versionReply['data'];
         if ($versionReply['next'] !== null || ! is_array($versions) || ! array_is_list($versions) || count($versions) > 20) {
             throw new OcpiException('Malformed operator versions response.');
@@ -295,7 +303,9 @@ REGEX;
         if (! $selected || ! is_string($selected['url'] ?? null)) {
             throw new OcpiException('Operator does not advertise OCPI 2.2.1.');
         }
+        $checkConsent();
         $detailsReply = $this->get($provider, $selected['url'], $authority);
+        $checkConsent();
         $details = $detailsReply['data'];
         if ($detailsReply['next'] !== null || ! is_array($details) || ($details['version'] ?? null) !== '2.2.1'
             || ! is_array($details['endpoints'] ?? null) || ! array_is_list($details['endpoints']) || count($details['endpoints']) > 30) {
@@ -343,7 +353,10 @@ REGEX;
         if (! $hasReader && ! $hasPushOnlyReceiver && ! ($cpo && isset($endpoints['locations_receiver'], $endpoints['tariffs_receiver']))) {
             throw new OcpiException('Operator lacks the approved OCPI catalog modules.');
         }
-        DB::transaction(function () use ($provider, $endpoints, $authority) {
+        DB::transaction(function () use ($provider, $endpoints, $authority, $checkConsent) {
+            // Lock and verify the captured application actor before publishing
+            // the peer capability set. A revoked login cannot finish a read.
+            $checkConsent();
             // Negotiation performs outbound I/O before this transaction. Pin the
             // owner state before provider publication, so a vendor suspended
             // during the peer response cannot leave an apparently valid catalog.
@@ -355,6 +368,7 @@ REGEX;
                 throw new OcpiException('Operator authorization or owner activity changed; stale negotiation was discarded.');
             }
             $this->assertReadAuthority($locked, $authority, true);
+            $checkConsent();
             if ($locked->authorization_revision >= PHP_INT_MAX) {
                 throw new OcpiException('Operator authorization revision is exhausted.');
             }
