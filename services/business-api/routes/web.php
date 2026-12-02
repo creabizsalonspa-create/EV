@@ -101,6 +101,7 @@ Route::get('/api/admin/operational-health', [AdminOperationalHealthController::c
 Route::post('/api/admin/operational-health/acknowledge', [AdminOperationalHealthController::class, 'acknowledge'])->middleware(['auth', RejectAdminPersonalAccessToken::class, 'throttle:platform-api']);
 Route::put('/api/admin/operational-health/alert-preference', [AdminOperationalHealthController::class, 'alertPreference'])->middleware(['auth', RejectAdminPersonalAccessToken::class, 'throttle:platform-api']);
 Route::get('/api/admin/accounts', [AdminAccountDirectoryController::class, 'index'])->middleware(['auth', 'throttle:platform-api']);
+Route::get('/api/admin/accounts/{target}/companies', [AdminAccountDirectoryController::class, 'companies'])->where('target', '[0-9]{1,18}')->middleware(['auth', 'throttle:platform-api']);
 Route::post('/api/account/sessions/revoke-all', [AccountSessionController::class, 'revokeAll'])->middleware(['auth', 'throttle:authentication']);
 Route::post('/api/admin/sessions/revoke-all', [AdminSessionController::class, 'revokeAll'])->middleware(['auth', 'throttle:authentication']);
 Route::get('/api/admin/impersonation-reviews', [AdminImpersonationReviewController::class, 'index'])->middleware(['auth', RejectAdminPersonalAccessToken::class, 'throttle:platform-api']);

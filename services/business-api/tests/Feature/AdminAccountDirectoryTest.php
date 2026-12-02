@@ -233,6 +233,45 @@ class AdminAccountDirectoryTest extends TestCase
         $this->getJson($directory)->assertOk()->assertJsonPath('data.0.moderation_revision', '2');
     }
 
+    public function test_company_preview_is_bounded_and_full_directory_is_private_and_owner_scoped(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $owner = User::factory()->create(['role' => 'vendor']);
+        $other = User::factory()->create(['role' => 'vendor']);
+        $ids = [];
+        foreach (range(1, 28) as $number) {
+            $ids[] = VendorCompany::create([
+                'owner_id' => $owner->id, 'legal_name' => 'Operator '.$number,
+                'country' => 'AE', 'status' => 'submitted',
+                'trade_license_number' => 'PRIVATE-LICENSE-'.$number,
+                'license_expires_on' => now()->addYear()->toDateString(),
+            ])->id;
+        }
+        VendorCompany::create([
+            'owner_id' => $other->id, 'legal_name' => 'FOREIGN-OPERATOR',
+            'country' => 'AE', 'status' => 'submitted',
+            'trade_license_number' => 'FOREIGN-LICENSE',
+            'license_expires_on' => now()->addYear()->toDateString(),
+        ]);
+        $url = '/api/admin/accounts/'.$owner->id.'/companies';
+        $this->getJson($url)->assertUnauthorized();
+        $this->actingAs($other)->getJson($url)->assertForbidden();
+        $this->actingAs($admin)->getJson('/api/admin/accounts?q='.rawurlencode($owner->email))
+            ->assertOk()->assertJsonPath('data.0.company_total', 28)->assertJsonCount(5, 'data.0.companies')
+            ->assertJsonPath('data.0.companies.0.id', $ids[27])->assertDontSee('PRIVATE-LICENSE');
+        $this->getJson($url)->assertOk()->assertHeader('Cache-Control', 'no-store, private')
+            ->assertJsonPath('target_user_id', $owner->id)->assertJsonPath('total', 28)
+            ->assertJsonCount(25, 'data')->assertJsonPath('data.0.id', $ids[27])
+            ->assertDontSee('FOREIGN-OPERATOR')->assertDontSee('PRIVATE-LICENSE');
+        $this->getJson($url.'?page=2')->assertOk()->assertJsonCount(3, 'data')
+            ->assertJsonPath('data.2.id', $ids[0]);
+        $before = DB::table('audit_events')->where('action', 'admin.private_list.owned_companies_viewed')->count();
+        $this->assertSame(2, $before);
+        $this->getJson($url.'?page=3')->assertUnprocessable();
+        $this->getJson($url.'?page=100001')->assertUnprocessable();
+        $this->assertSame($before, DB::table('audit_events')->where('action', 'admin.private_list.owned_companies_viewed')->count());
+    }
+
     public function test_business_name_search_is_case_insensitive_and_escapes_like_wildcards(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);

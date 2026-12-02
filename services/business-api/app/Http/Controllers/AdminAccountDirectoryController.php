@@ -12,6 +12,8 @@ use Illuminate\Support\Str;
 
 class AdminAccountDirectoryController extends Controller
 {
+    private const COMPANY_PREVIEW_LIMIT = 5;
+
     /**
      * Bounded Admin account and business-review directory.
      *
@@ -72,6 +74,7 @@ class AdminAccountDirectoryController extends Controller
                             default => throw new \LogicException('Unsupported Admin business directory database.'),
                         };
                         $needle = trim($filters['company_q']);
+                        abort_if($needle === '', 422, 'Enter a business search term.');
                         $pattern = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $needle).'%';
                         $company->whereRaw("vendor_companies.legal_name $operator ? ESCAPE '!'", [$pattern]);
                     }
@@ -102,12 +105,20 @@ class AdminAccountDirectoryController extends Controller
 
             $page = $query->orderByDesc('id')->paginate(25)->appends($filters);
             $ids = $page->getCollection()->pluck('id');
-            $companies = VendorCompany::query()
-                ->whereIn('owner_id', $ids)
-                ->get(['id', 'owner_id', 'legal_name', 'country', 'status', 'reviewed_at'])
-                ->groupBy('owner_id');
+            // Bound nested data as well as the account page. The window
+            // selects at most five company rows per owner and retains the
+            // exact total from the same database statement.
+            $ranked = VendorCompany::query()->whereIn('owner_id', $ids)
+                ->select(['id', 'owner_id', 'legal_name', 'country', 'status', 'reviewed_at'])
+                ->selectRaw('ROW_NUMBER() OVER (PARTITION BY owner_id ORDER BY id DESC) AS preview_rank')
+                ->selectRaw('COUNT(*) OVER (PARTITION BY owner_id) AS company_total');
+            $companies = DB::query()->fromSub($ranked, 'ranked_companies')
+                ->where('preview_rank', '<=', self::COMPANY_PREVIEW_LIMIT)
+                ->orderByDesc('id')->get()->groupBy('owner_id');
 
             $view = $page->through(function (User $user) use ($companies) {
+                $owned = $companies->get($user->id) ?? collect();
+
                 return [
                     'id' => $user->id,
                     'name' => $user->name,
@@ -118,13 +129,8 @@ class AdminAccountDirectoryController extends Controller
                     'locale' => $user->locale,
                     'email_verified' => $user->email_verified_at !== null,
                     'created_at' => $user->created_at,
-                    'companies' => ($companies->get($user->id) ?? collect())->map(fn ($company) => [
-                        'id' => $company->id,
-                        'legal_name' => $company->legal_name,
-                        'country' => $company->country,
-                        'status' => $company->status,
-                        'reviewed_at' => $company->reviewed_at,
-                    ])->values(),
+                    'company_total' => (int) ($owned->first()->company_total ?? 0),
+                    'companies' => $owned->map(fn ($company) => $this->companySummary($company))->values(),
                 ];
             });
 
@@ -138,6 +144,41 @@ class AdminAccountDirectoryController extends Controller
 
             return response()->json($view)->header('Cache-Control', 'no-store, private');
         });
+    }
+
+    private function companySummary(object $company): array
+    {
+        return [
+            'id' => (int) $company->id,
+            'legal_name' => $company->legal_name,
+            'country' => $company->country,
+            'status' => $company->status,
+            'reviewed_at' => $company->reviewed_at,
+        ];
+    }
+
+    /** Full owned-company directory, separate from the bounded account preview. */
+    public function companies(Request $request, User $target)
+    {
+        return DB::transaction(function () use ($request, $target) {
+            $actor = AdminTransactionAuthority::requireCurrent($this->requireActiveAdmin($request));
+            $input = $request->validate(['page' => 'sometimes|integer|min:1|max:100000']);
+            $owner = User::whereKey($target->id)->lockForUpdate()->firstOrFail();
+            $page = VendorCompany::where('owner_id', $owner->id)->orderByDesc('id')
+                ->paginate(25, ['id', 'legal_name', 'country', 'status', 'reviewed_at'], 'page', (int) ($input['page'] ?? 1));
+            abort_if($page->currentPage() > $page->lastPage(), 422, 'Company directory page is outside the available range.');
+            $page->through(fn ($company) => $this->companySummary($company));
+
+            DB::table('audit_events')->insert([
+                'actor_id' => $actor->id,
+                'action' => 'admin.private_list.owned_companies_viewed',
+                'subject' => (string) $owner->id,
+                'created_at' => now(),
+            ]);
+
+            return response()->json($page->toArray() + ['target_user_id' => $owner->id])
+                ->header('Cache-Control', 'no-store, private');
+        }, 3);
     }
 
     private function requireActiveAdmin(Request $request): User
