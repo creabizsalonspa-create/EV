@@ -90,7 +90,7 @@ class OperationalAnalyticsTest extends TestCase
             'source_generation' => FaultMonitor::generation($binding),
             'events' => [
                 ['id' => 1, 'evseId' => 0, 'connectorId' => 1, 'connectorStatus' => 'Unavailable', 'errorCode' => 'NoError', 'timestamp' => '2026-11-06T10:00:00Z'],
-                ['id' => 2, 'evseId' => 0, 'connectorId' => 1, 'connectorStatus' => 'Unavailable', 'errorCode' => 'GroundFailure', 'timestamp' => '2026-11-06T10:06:00Z'],
+                ['id' => 2, 'evseId' => 0, 'connectorId' => 1, 'connectorStatus' => 'Faulted', 'errorCode' => 'GroundFailure', 'timestamp' => '2026-11-06T10:06:00Z'],
                 ['id' => 3, 'evseId' => 0, 'connectorId' => 1, 'connectorStatus' => 'Available', 'errorCode' => 'NoError', 'timestamp' => '2026-11-06T10:07:00Z'],
             ],
         ]);
@@ -157,6 +157,53 @@ class OperationalAnalyticsTest extends TestCase
             ->assertJsonPath('sites.0.demand_ambiguous_evse_seconds', 0)
             ->assertJsonPath('physical_site_demand_verified', false);
         $this->assertSame($before, DB::table('finance_journals')->count());
+        Http::assertNothingSent();
+    }
+
+    public function test_reversed_source_session_times_do_not_contribute_energy_or_invoice_facts(): void
+    {
+        [$owner, , , $binding, $map, $evse, $url] = $this->setupReport();
+        $this->sourceSession($binding, $map, $evse, '2026-11-06 09:00:00', '2026-11-06 10:00:00');
+        // Synthetic imported facts bypass the live bridge's monotonic clock
+        // guard. The report must independently reject a backwards end time.
+        $this->sourceSession($binding, $map, $evse, '2026-11-06 11:00:00', '2026-11-06 10:30:00');
+        $before = DB::table('finance_journals')->count();
+        $this->actingAs($owner)->getJson($url.'?from=2026-11-06&to=2026-11-06')->assertOk()
+            ->assertJsonPath('sites.0.excluded_sessions', 1)
+            ->assertJsonPath('sites.0.source_completed', 1)
+            ->assertJsonPath('sites.0.completed_energy_wh', 1000)
+            ->assertJsonPath('sites.0.observed_busy_seconds', 3600)
+            ->assertJsonPath('sites.0.maximum_observed_site_interval_average_w', 1000)
+            ->assertJsonPath('invoice_facts.0.invoiced_minor', 100);
+        $this->assertSame($before, DB::table('finance_journals')->count());
+        Http::assertNothingSent();
+    }
+
+    public function test_source_readings_after_confirmed_session_end_cannot_extend_site_demand(): void
+    {
+        [$owner, , , $binding, $map, $evse, $url] = $this->setupReport();
+        $session = $this->sourceSession($binding, $map, $evse, '2026-11-06 09:00:00', '2026-11-06 10:00:00');
+        $link = DB::table('csms_session_links')->where('charging_session_id', $session->id)->first();
+        DB::table('csms_inbox_events')->insert([
+            'link_id' => $link->id,
+            'event_id' => 'post-end-meter-'.$link->id,
+            'fingerprint' => hash('sha256', 'post-end-meter-'.$link->id),
+            'type' => 'meter',
+            'sequence' => $link->last_sequence + 1,
+            'meter_wh' => $link->last_meter_wh + 10000,
+            'occurred_at' => '2026-11-06 11:00:00',
+            'outcome' => 'applied',
+            'created_at' => now(),
+        ]);
+
+        $this->actingAs($owner)->getJson($url.'?from=2026-11-06&to=2026-11-06')->assertOk()
+            ->assertJsonPath('sites.0.source_completed', 1)
+            ->assertJsonPath('sites.0.excluded_sessions', 0)
+            ->assertJsonPath('sites.0.completed_energy_wh', 1000)
+            ->assertJsonPath('sites.0.observed_busy_seconds', 3600)
+            ->assertJsonPath('sites.0.maximum_session_interval_average_w', 1000)
+            ->assertJsonPath('sites.0.maximum_observed_site_interval_average_w', 1000)
+            ->assertJsonPath('sites.0.demand_observed_seconds', 3600);
         Http::assertNothingSent();
     }
 

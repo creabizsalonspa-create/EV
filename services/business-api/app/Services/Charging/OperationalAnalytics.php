@@ -110,7 +110,7 @@ class OperationalAnalytics
                 $rows[$site]['source_started']++;
             }
             $end = $source->first(fn ($e) => $e->type === 'ended' && $e->sequence === $l->last_sequence);
-            $completed = $l->ended_at && $end && $this->seconds($end->occurred_at) === $this->seconds($l->ended_at) && $l->session_status === 'stopped' && $end->meter_wh === $l->last_meter_wh && $l->last_meter_wh >= $l->meter_start_wh && $l->energy_wh === $l->last_meter_wh - $l->meter_start_wh;
+            $completed = $l->ended_at && $end && $this->seconds($l->ended_at) >= $startAt && $this->seconds($end->occurred_at) === $this->seconds($l->ended_at) && $l->session_status === 'stopped' && $end->meter_wh === $l->last_meter_wh && $l->last_meter_wh >= $l->meter_start_wh && $l->energy_wh === $l->last_meter_wh - $l->meter_start_wh;
             if ($l->ended_at && ! $completed) {
                 $rows[$site]['excluded_sessions']++;
 
@@ -130,6 +130,11 @@ class OperationalAnalytics
             foreach ($source as $e) {
                 $time = $this->seconds($e->occurred_at);
                 $sequence = $this->sourceInteger($e->sequence);
+                // Late or contradictory imported readings outside the
+                // session's terminal source evidence cannot extend demand.
+                if ($time < $startAt || ($completed && ($time > $endAt || $sequence > $l->last_sequence))) {
+                    continue;
+                }
                 $meter = $this->sourceInteger($e->meter_wh);
                 // A filtered or missing source sequence cannot establish a
                 // consecutive accepted meter interval. Do not bridge the gap.
