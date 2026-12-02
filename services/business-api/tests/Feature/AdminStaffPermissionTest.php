@@ -509,6 +509,63 @@ class AdminStaffPermissionTest extends TestCase
         $this->getJson('/api/vendor-ops/companies')->assertOk()->assertJsonPath('total', 1);
     }
 
+    public function test_staff_workflow_rechecks_current_account_authority_before_disclosure_or_mutation(): void
+    {
+        [, $owner, $staff, $company, $membership] = $this->fixture('invited');
+        $url = '/api/vendor-ops/companies/'.$company->id;
+        $grant = $url.'/staff/'.$membership->id;
+        $invite = '/api/vendor-ops/staff-invitations/'.$membership->id.'/accept';
+        $this->actingAs($owner, 'web');
+        DB::table('users')->where('id', $owner->id)->increment('auth_epoch');
+
+        $this->getJson('/api/vendor-ops/companies')->assertConflict();
+        $this->getJson($url)->assertConflict();
+        $this->getJson($url.'/staff')->assertConflict();
+        $this->postJson($url.'/staff', [
+            'email' => 'unknown@example.test', 'permissions' => ['company.read'],
+        ])->assertConflict();
+        $this->patchJson($grant.'/permissions', [
+            'expected_version' => 1, 'permissions' => ['charging.read'],
+        ])->assertConflict();
+        $this->deleteJson($grant)->assertConflict();
+
+        $this->actingAs($staff, 'web');
+        DB::table('users')->where('id', $staff->id)->increment('auth_epoch');
+        $this->getJson('/api/vendor-ops/staff-invitations')->assertConflict();
+        $this->postJson($invite, ['expected_version' => 1])->assertConflict();
+        $this->assertDatabaseHas('vendor_company_staff', [
+            'id' => $membership->id, 'status' => 'invited', 'invitation_version' => 1,
+        ]);
+        $this->assertDatabaseCount('audit_events', 0);
+
+        $this->actingAs($staff->fresh(), 'web');
+        $this->getJson('/api/vendor-ops/staff-invitations')
+            ->assertOk()->assertJsonPath('total', 1)->assertHeader('Cache-Control', 'no-store, private');
+        $this->postJson($invite, ['expected_version' => 1])->assertOk();
+        $this->getJson($url)->assertOk();
+        $this->actingAs($owner->fresh(), 'web')->getJson($url.'/staff')
+            ->assertOk()->assertJsonPath('data.0.permissions_integrity', true)
+            ->assertHeader('Cache-Control', 'no-store, private');
+    }
+
+    public function test_owner_staff_directory_redacts_invalid_permissions_without_preventing_repair(): void
+    {
+        [, $owner, , $company, $membership] = $this->fixture();
+        $url = '/api/vendor-ops/companies/'.$company->id.'/staff';
+        DB::table('vendor_company_staff')->where('id', $membership->id)->update([
+            'permissions' => '["company.read","PRIVATE-INVALID-SCOPE"]',
+        ]);
+        $this->actingAs($owner)->getJson($url)->assertOk()
+            ->assertJsonPath('data.0.permissions_integrity', false)
+            ->assertJsonCount(0, 'data.0.permissions')->assertDontSee('PRIVATE-INVALID-SCOPE');
+        $this->getJson($url.'?page=100001')->assertUnprocessable();
+        $this->patchJson($url.'/'.$membership->id.'/permissions', [
+            'expected_version' => 1, 'permissions' => ['company.read'],
+        ])->assertOk()->assertJsonPath('requires_acceptance', true);
+        $this->getJson($url)->assertOk()->assertJsonPath('data.0.permissions_integrity', true)
+            ->assertJsonPath('data.0.status', 'invited');
+    }
+
     public function test_delegation_review_distinguishes_stored_scopes_from_current_account_evidence(): void
     {
         [$admin, , $staff, , $membership] = $this->fixture();

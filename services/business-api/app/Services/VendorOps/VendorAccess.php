@@ -5,6 +5,7 @@ namespace App\Services\VendorOps;
 use App\Models\User;
 use App\Models\VendorOps\VendorCompany;
 use App\Models\VendorOps\VendorCompanyStaff;
+use App\Security\AdminTransactionAuthority;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -41,6 +42,26 @@ class VendorAccess
         }
 
         return $scopes;
+    }
+
+    /** Caller must keep this account lock through the staff operation. */
+    public static function currentStaffActor(User $snapshot): User
+    {
+        if (DB::transactionLevel() < 1) {
+            throw new \LogicException('Staff authority requires an active transaction.');
+        }
+        if ($snapshot->role === 'admin') {
+            return AdminTransactionAuthority::requireCurrent($snapshot);
+        }
+        abort_unless($snapshot->account_status === 'active' && in_array($snapshot->role, ['customer', 'vendor'], true), 403);
+        $actor = User::whereKey($snapshot->id)->lockForUpdate()->firstOrFail();
+        abort_unless($actor->account_status === 'active', 403);
+        abort_unless($actor->role === $snapshot->role
+            && (int) $actor->auth_epoch === (int) $snapshot->auth_epoch
+            && hash_equals((string) $actor->password, (string) $snapshot->password),
+            409, 'Account authority changed; sign in again.');
+
+        return $actor;
     }
 
     /** Restrict the staff company picker before pagination, on both supported databases. */

@@ -32,10 +32,7 @@ class VendorOpsController extends Controller
     public function companies(Request $r)
     {
         return DB::transaction(function () use ($r) {
-            $actor = $r->user();
-            if ($actor->role === 'admin') {
-                AdminTransactionAuthority::requireCurrent($actor);
-            }
+            $actor = VendorAccess::currentStaffActor($r->user());
             $r->validate(['page' => 'sometimes|integer|min:1|max:100000']);
             $query = VendorCompany::query();
             if ($actor->role !== 'admin') {
@@ -95,16 +92,14 @@ class VendorOpsController extends Controller
     public function company(Request $r, VendorCompany $company)
     {
         return DB::transaction(function () use ($r, $company) {
-            if ($r->user()->role === 'admin') {
-                AdminTransactionAuthority::requireCurrent($r->user());
-            }
+            $actor = VendorAccess::currentStaffActor($r->user());
             // Route binding can precede a change of company ownership or KYC
             // status. Work from the live locked company throughout this read.
             $company = VendorCompany::whereKey($company->id)->lockForUpdate()->firstOrFail();
-            $this->access->require($r->user(), $company);
+            $this->access->require($actor, $company);
 
             $readiness = null;
-            if ($company->owner_id === $r->user()->id || $r->user()->role === 'admin') {
+            if ($company->owner_id === $actor->id || $actor->role === 'admin') {
                 $editable = in_array($company->status, ['draft', 'changes_requested', 'rejected'], true);
                 $licenseValid = $this->access->licenseValid($company);
                 $licenseEvidence = VendorKycDocument::where('company_id', $company->id)
@@ -127,7 +122,7 @@ class VendorOpsController extends Controller
             return response()->json($company->toArray() + [
                 'kyc_workflow_only' => true,
                 'physical_control_enabled' => false,
-                'capabilities' => $this->access->capabilities($r->user(), $company),
+                'capabilities' => $this->access->capabilities($actor, $company),
                 'submission_readiness' => $readiness,
             ])->header('Cache-Control', 'no-store, private');
         });
@@ -463,9 +458,22 @@ class VendorOpsController extends Controller
 
     public function staff(Request $r, VendorCompany $company)
     {
-        $this->access->owner($r->user(), $company);
+        return DB::transaction(function () use ($r, $company) {
+            VendorAccess::currentStaffActor($r->user());
+            $current = $this->currentOwnedCompany($r, $company);
+            $r->validate(['page' => 'sometimes|integer|min:1|max:100000']);
+            $page = VendorCompanyStaff::where('company_id', $current->id)
+                ->orderByDesc('id')->paginate(25)->through(function (VendorCompanyStaff $membership) {
+                    $scopes = VendorAccess::storedPermissions($membership);
 
-        return VendorCompanyStaff::where('company_id', $company->id)->paginate(25);
+                    return array_replace($membership->toArray(), [
+                        'permissions' => $scopes ?? [],
+                        'permissions_integrity' => $scopes !== null,
+                    ]);
+                });
+
+            return response()->json($page)->header('Cache-Control', 'no-store, private');
+        }, 3);
     }
 
     public function invite(Request $r, VendorCompany $company)
@@ -479,24 +487,25 @@ class VendorOpsController extends Controller
             'permissions' => 'required|array|min:1|max:'.count(VendorAccess::PERMISSIONS),
             'permissions.*' => ['required', 'distinct', Rule::in(VendorAccess::PERMISSIONS)],
         ]);
-        $u = User::where('email', $v['email'])->first();
-        if ($u && $u->id !== $company->owner_id) {
-            DB::transaction(function () use ($r, $company, $u, $v) {
-                $this->currentOwnedCompany($r, $company);
+        DB::transaction(function () use ($r, $company, $v) {
+            $actor = VendorAccess::currentStaffActor($r->user());
+            $current = $this->currentOwnedCompany($r, $company);
+            $u = User::where('email', $v['email'])->first();
+            if ($u && $u->id !== $current->owner_id) {
                 $existing = VendorCompanyStaff::where('company_id', $company->id)->where('user_id', $u->id)->lockForUpdate()->first();
                 abort_if($existing?->admin_revoked_at !== null, 409,
                     'Staff access is under an administrator security hold.');
                 if (! $existing) {
                     VendorCompanyStaff::create(['company_id' => $company->id, 'user_id' => $u->id, 'permissions' => array_values(array_unique($v['permissions']))]);
-                    $this->access->audit($r->user(), 'staff.invited', $company->id);
+                    $this->access->audit($actor, 'staff.invited', $company->id);
                 } elseif ($existing->status === 'revoked') {
                     $existing->update(['status' => 'invited', 'permissions' => array_values(array_unique($v['permissions'])), 'invitation_version' => $existing->invitation_version + 1, 'accepted_at' => null]);
-                    $this->access->audit($r->user(), 'staff.invited', $company->id);
+                    $this->access->audit($actor, 'staff.invited', $company->id);
                 }
                 // Repeating an existing pending or active invitation must not
                 // fabricate a second security/audit event.
-            });
-        }
+            }
+        }, 3);
 
         return response()->json(['message' => 'Invitation recorded if the account is eligible.'], 202);
     }
@@ -518,6 +527,7 @@ class VendorOpsController extends Controller
         $desired = array_values($v['permissions']);
 
         return DB::transaction(function () use ($r, $company, $membership, $v, $desired) {
+            $actor = VendorAccess::currentStaffActor($r->user());
             $this->currentOwnedCompany($r, $company);
             $grant = VendorCompanyStaff::whereKey($membership->id)
                 ->where('company_id', $company->id)
@@ -546,7 +556,7 @@ class VendorOpsController extends Controller
                 'accepted_at' => null,
                 'invitation_version' => $grant->invitation_version + 1,
             ]);
-            $this->access->audit($r->user(), 'staff.permissions_changed', $grant->id);
+            $this->access->audit($actor, 'staff.permissions_changed', $grant->id);
 
             return response()->json([
                 'id' => $grant->id,
@@ -560,15 +570,21 @@ class VendorOpsController extends Controller
 
     public function invitations(Request $r)
     {
-        // Invitations disclose company names; prove mailbox ownership first.
-        abort_unless($r->user()->hasVerifiedEmail(), 403,
-            'Verify your email before viewing company staff invitations.');
-        $page = VendorAccess::whereValidNonemptyPermissions(
-            VendorCompanyStaff::where('user_id', $r->user()->id)->where('status', 'invited')->whereNull('admin_revoked_at')
-        )->orderByDesc('id')->paginate(25);
-        $companies = VendorCompany::whereIn('id', $page->getCollection()->pluck('company_id'))->get(['id', 'legal_name', 'country'])->keyBy('id');
+        return DB::transaction(function () use ($r) {
+            $actor = VendorAccess::currentStaffActor($r->user());
+            // Invitations disclose company names; use current mailbox proof.
+            abort_unless($actor->hasVerifiedEmail(), 403,
+                'Verify your email before viewing company staff invitations.');
+            $r->validate(['page' => 'sometimes|integer|min:1|max:100000']);
+            $page = VendorAccess::whereValidNonemptyPermissions(
+                VendorCompanyStaff::where('user_id', $actor->id)->where('status', 'invited')->whereNull('admin_revoked_at')
+            )->orderByDesc('id')->paginate(25);
+            $companies = VendorCompany::whereIn('id', $page->getCollection()->pluck('company_id'))->get(['id', 'legal_name', 'country'])->keyBy('id');
 
-        return $page->through(fn ($membership) => $membership->toArray() + ['company' => $companies->get($membership->company_id)]);
+            return response()->json($page->through(fn ($membership) => $membership->toArray() + [
+                'company' => $companies->get($membership->company_id),
+            ]))->header('Cache-Control', 'no-store, private');
+        }, 3);
     }
 
     public function accept(Request $r, VendorCompanyStaff $membership)
@@ -580,7 +596,7 @@ class VendorOpsController extends Controller
             // A staff invitation is an email-identity grant. Check the
             // currently persisted mailbox proof under an account lock so an
             // unverified registration cannot claim another person's invite.
-            $account = User::whereKey($r->user()->id)->lockForUpdate()->firstOrFail();
+            $account = VendorAccess::currentStaffActor($r->user());
             abort_unless($account->hasVerifiedEmail(), 409,
                 'Verify your email before accepting company staff permissions.');
             $m = VendorCompanyStaff::whereKey($membership->id)->lockForUpdate()->firstOrFail();
@@ -595,7 +611,7 @@ class VendorOpsController extends Controller
                 return $m;
             }
             $m->update(['status' => 'active', 'accepted_at' => $m->accepted_at ?? now()]);
-            $this->access->audit($r->user(), 'staff.accepted', $m->id);
+            $this->access->audit($account, 'staff.accepted', $m->id);
 
             return $m;
         });
@@ -607,12 +623,13 @@ class VendorOpsController extends Controller
         abort_unless($membership->company_id === $company->id, 404);
 
         return DB::transaction(function () use ($r, $company, $membership) {
+            $actor = VendorAccess::currentStaffActor($r->user());
             $this->currentOwnedCompany($r, $company);
             $m = VendorCompanyStaff::whereKey($membership->id)
                 ->where('company_id', $company->id)->lockForUpdate()->firstOrFail();
             if ($m->status !== 'revoked') {
                 $m->update(['status' => 'revoked', 'invitation_version' => $m->invitation_version + 1]);
-                $this->access->audit($r->user(), 'staff.revoked', $m->id);
+                $this->access->audit($actor, 'staff.revoked', $m->id);
             }
             // A repeated revoke is idempotent and must not create a false
             // second permission-change event.
