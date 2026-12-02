@@ -17,7 +17,8 @@ class BatteryApi extends FixtureApi {
   };
   final observations = <Map<String, dynamic>>[];
   Map<String, dynamic>? saved;
-  bool loseFirst = false, corruptReceipt = false;
+  bool loseFirst = false, corruptReceipt = false, losePreferenceAck = false, failRead = false;
+  int preferenceWrites = 0;
   int epoch=0, reads=0;
   final changes=StreamController<int>.broadcast(sync:true);
   @override
@@ -33,8 +34,10 @@ class BatteryApi extends FixtureApi {
     Map<String, String> query = const {},
   }) async {
     if (method == 'PUT') {
+      preferenceWrites++;
       saved = Map.from(body!);
       prefs = {...prefs, ...body, 'version': (prefs['version'] as int) + 1};
+      if (losePreferenceAck) throw const ApiException(503, 'Unknown preference update');
       return prefs;
     }
     if (path.endsWith('/battery-simulation')) {
@@ -54,6 +57,7 @@ class BatteryApi extends FixtureApi {
       };
     }
     reads++;
+    if (failRead) throw const ApiException(503, 'Read unavailable');
     return prefs;
   }
 }
@@ -71,6 +75,62 @@ Widget page(EvApi api, {ValueChanged<String>? discover}) => MaterialApp(
   ),
 );
 void main() {
+  testWidgets('unconfirmed preference write retires stale version until successful refresh', (tester) async {
+    final api = BatteryApi()..losePreferenceAck = true;
+    addTearDown(api.close);
+    addTearDown(api.changes.close);
+    await tester.pumpWidget(page(api));
+    await tester.pumpAndSettle();
+    final save = tester.widget<TextButton>(
+      find.widgetWithText(TextButton, 'Save battery preferences'),
+    ).onPressed!;
+    await tester.enterText(find.byType(TextField).first, '10');
+    await tester.tap(find.text('Save battery preferences'));
+    await tester.pumpAndSettle();
+    expect(api.preferenceWrites, 1);
+    expect(find.text('Save battery preferences'), findsNothing);
+    expect(find.text('Record simulator observation'), findsNothing);
+    expect(find.textContaining('Battery preference update not confirmed.'), findsOneWidget);
+    save();
+    api.failRead = true;
+    await tester.tap(find.text('Refresh preferences'));
+    await tester.pumpAndSettle();
+    expect(api.preferenceWrites, 1);
+    expect(find.text('Save battery preferences'), findsNothing);
+    expect(find.textContaining('Battery preference update not confirmed.'), findsOneWidget);
+    api.failRead = false;
+    api.losePreferenceAck = false;
+    await tester.tap(find.text('Refresh preferences'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Battery preference update not confirmed.'), findsNothing);
+    expect(tester.widget<TextField>(find.byType(TextField).first).controller!.text, '10');
+    await tester.enterText(find.byType(TextField).first, '12');
+    await tester.tap(find.text('Save battery preferences'));
+    await tester.pumpAndSettle();
+    expect(api.preferenceWrites, 2);
+    expect(api.saved!['expected_version'], 2);
+  });
+
+  testWidgets('new unconfirmed simulation never retains an earlier success announcement', (tester) async {
+    final api = BatteryApi();
+    addTearDown(api.close);
+    addTearDown(api.changes.close);
+    await tester.pumpWidget(page(api));
+    await tester.pumpAndSettle();
+    final record = find.text('Record simulator observation');
+    await tester.ensureVisible(record);
+    await tester.tap(record);
+    await tester.pumpAndSettle();
+    expect(find.text('Simulated alert saved in Notifications.'), findsOneWidget);
+    api.corruptReceipt = true;
+    await tester.ensureVisible(record);
+    await tester.tap(record);
+    await tester.pumpAndSettle();
+    expect(find.text('Simulated alert saved in Notifications.'), findsNothing);
+    expect(find.text('Retry same simulator observation'), findsOneWidget);
+    expect(api.observations.length, 2);
+  });
+
   testWidgets(
     'persist preferences with server version and launch compatible discovery',
     (tester) async {
