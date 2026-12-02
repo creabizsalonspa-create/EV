@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'api.dart';
 import 'money_input.dart';
@@ -122,11 +124,20 @@ class PaymentRecoveryView extends StatefulWidget {
   State<PaymentRecoveryView> createState() => _RecoveryState();
 }
 
-class _RecoveryState extends State<PaymentRecoveryView> {
+class _RecoveryState extends State<PaymentRecoveryView>
+    with WidgetsBindingObserver {
   ApiPage<Map<String, dynamic>>? data;
   Object? error;
   bool busy = false, uncertain = false;
   int generation = 0, target = 1;
+  bool foreground = true, revoked = false, confirming = false;
+  bool inspecting = false;
+  late final bool Function() ownsSession;
+  StreamSubscription<int>? session;
+  bool get visible => foreground && !revoked && ownsSession();
+  bool current(int epoch) => mounted && visible && generation == epoch;
+  bool renders(ApiPage<Map<String, dynamic>>? page, int epoch) =>
+      current(epoch) && page != null && identical(data, page) && !busy;
   String t(String key) => recoveryText(context, key);
   String get endpoint => widget.subscriptionNotices
       ? 'commercial/subscription-notices'
@@ -136,12 +147,55 @@ class _RecoveryState extends State<PaymentRecoveryView> {
   @override
   void initState() {
     super.initState();
+    ownsSession = widget.api.sessionFence();
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    foreground = lifecycle == null || lifecycle == AppLifecycleState.resumed;
+    WidgetsBinding.instance.addObserver(this);
+    session = widget.api.sessionEvents.listen((_) {
+      if (!mounted) return;
+      setState(() {
+        revoked = true;
+        clearPrivate();
+      });
+    });
     load();
+  }
+
+  void clearPrivate() {
+    generation++;
+    data = null;
+    error = null;
+    busy = false;
+    uncertain = false;
+    confirming = false;
+    target = 1;
+  }
+
+  @override
+  void didUpdateWidget(covariant PaymentRecoveryView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.api, widget.api) ||
+        oldWidget.intent != widget.intent ||
+        oldWidget.subscriptionNotices != widget.subscriptionNotices) {
+      revoked = true;
+      clearPrivate();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!mounted) return;
+    setState(() {
+      foreground = state == AppLifecycleState.resumed;
+      if (!foreground) clearPrivate();
+    });
   }
 
   @override
   void dispose() {
     generation++;
+    session?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
@@ -152,6 +206,7 @@ class _RecoveryState extends State<PaymentRecoveryView> {
   }
 
   Future<void> load({int page = 1}) async {
+    if (!visible || busy || confirming) return;
     final epoch = ++generation;
     target = page;
     setState(() {
@@ -169,7 +224,9 @@ class _RecoveryState extends State<PaymentRecoveryView> {
           final amount =
               row[widget.subscriptionNotices ? 'total_minor' : 'amount_minor'];
           final digits = row['minor_units'];
-          if (amount is! int ||
+          if (row['id'] is! int ||
+              row['id'] <= 0 ||
+              amount is! int ||
               amount < 0 ||
               digits is! int ||
               digits < 0 ||
@@ -180,20 +237,27 @@ class _RecoveryState extends State<PaymentRecoveryView> {
           }
         }
       }
-      if (mounted && generation == epoch) {
+      if (current(epoch)) {
         setState(() {
           data = result;
           uncertain = false;
         });
       }
     } catch (e) {
-      if (mounted && generation == epoch) setState(() => fail(e));
+      if (current(epoch)) setState(() => fail(e));
     } finally {
-      if (mounted && generation == epoch) setState(() => busy = false);
+      if (current(epoch)) setState(() => busy = false);
     }
   }
 
-  Future<void> inspect(int id) async {
+  Future<void> inspect(
+    int id,
+    ApiPage<Map<String, dynamic>>? page,
+    int epoch,
+  ) async {
+    if (id <= 0 || !renders(page, epoch) || confirming || inspecting) return;
+    final api = widget.api;
+    confirming = true;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
@@ -211,35 +275,45 @@ class _RecoveryState extends State<PaymentRecoveryView> {
         ],
       ),
     );
-    if (confirmed != true || !mounted) return;
+    if (!renders(page, epoch)) return;
+    confirming = false;
+    if (confirmed != true || inspecting) return;
+    inspecting = true;
     setState(() {
       busy = true;
+      data = null;
       error = null;
       uncertain = false;
     });
     try {
-      await widget.api.request(
+      await api.request(
         'commercial/payment-recovery/$id/reconcile',
         method: 'POST',
         body: {},
       );
-      if (mounted) await load(page: target);
+      if (current(epoch)) {
+        busy = false;
+        await load(page: target);
+      }
     } catch (e) {
       // Lost responses and holds never cause automatic POST replay. A refresh
       // is a GET and cannot create another financial operation.
-      if (mounted)
+      if (current(epoch)) {
         setState(() {
           uncertain = true;
           fail(e);
         });
+      }
     } finally {
-      if (mounted) setState(() => busy = false);
+      inspecting = false;
+      if (current(epoch)) setState(() => busy = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final s = EvStrings.of(context), page = data;
+    final s = EvStrings.of(context), page = visible ? data : null;
+    final epoch = generation;
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -264,7 +338,7 @@ class _RecoveryState extends State<PaymentRecoveryView> {
               Semantics(liveRegion: true, child: Text(t('unknown'))),
             if (error != null) Text(s.t(errorKey(error!))),
             TextButton(
-              onPressed: busy ? null : () => load(page: target),
+              onPressed: visible && !busy ? () => load(page: target) : null,
               child: Text(t('refresh')),
             ),
             if (page != null && page.items.isEmpty)
@@ -298,6 +372,7 @@ class _RecoveryState extends State<PaymentRecoveryView> {
                             onPressed: busy
                                 ? null
                                 : () async {
+                                    if (!renders(page, epoch)) return;
                                     await Navigator.of(context).push(
                                       MaterialPageRoute<void>(
                                         builder: (_) => SubscriptionDetailView(
@@ -307,7 +382,7 @@ class _RecoveryState extends State<PaymentRecoveryView> {
                                         ),
                                       ),
                                     );
-                                    if (mounted) load(page: target);
+                                    if (current(epoch)) load(page: target);
                                   },
                             child: Text(t('subscriptionDetail')),
                           ),
@@ -316,6 +391,7 @@ class _RecoveryState extends State<PaymentRecoveryView> {
                             onPressed: busy
                                 ? null
                                 : () async {
+                                    if (!renders(page, epoch)) return;
                                     await Navigator.of(context).push(
                                       MaterialPageRoute<void>(
                                         builder: (_) => FinancialDocumentsView(
@@ -326,7 +402,7 @@ class _RecoveryState extends State<PaymentRecoveryView> {
                                         ),
                                       ),
                                     );
-                                    if (mounted) load(page: target);
+                                    if (current(epoch)) load(page: target);
                                   },
                             child: Text(t('invoiceDocument')),
                           ),
@@ -360,23 +436,32 @@ class _RecoveryState extends State<PaymentRecoveryView> {
                               TextButton(
                                 onPressed: busy
                                     ? null
-                                    : () => Navigator.of(context).push(
-                                        MaterialPageRoute<void>(
-                                          builder: (_) => PaymentRecoveryView(
-                                            api: widget.api,
-                                            onExpired: widget.onExpired,
-                                            intent: row['id'] as int,
+                                    : () {
+                                        if (!renders(page, epoch)) return;
+                                        Navigator.of(context).push(
+                                          MaterialPageRoute<void>(
+                                            builder: (_) => PaymentRecoveryView(
+                                              api: widget.api,
+                                              onExpired: widget.onExpired,
+                                              intent: row['id'] as int,
+                                            ),
                                           ),
-                                        ),
-                                      ),
+                                        );
+                                      },
                                 child: Text(t('history')),
                               ),
-                              if (row['provider'] == 'stripe_test' &&
+                              if (row['id'] is int &&
+                                  row['id'] > 0 &&
+                                  row['provider'] == 'stripe_test' &&
                                   row['status'] != 'completed')
                                 OutlinedButton(
                                   onPressed: busy
                                       ? null
-                                      : () => inspect(row['id'] as int),
+                                      : () => inspect(
+                                          row['id'] as int,
+                                          page,
+                                          epoch,
+                                        ),
                                   child: Text(t('inspect')),
                                 ),
                             ],

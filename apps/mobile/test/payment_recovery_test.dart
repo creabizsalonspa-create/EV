@@ -265,6 +265,49 @@ void main() {
       expect(find.textContaining('9.99 AED'), findsNothing);
     },
   );
+  testWidgets(
+    'a retired account cannot confirm a pending provider inspection',
+    (t) async {
+      final api = RecoveryApi();
+      await t.pumpWidget(app(api));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Inspect provider status'));
+      await t.pumpAndSettle();
+      await api.forgetSession();
+      await t.pumpAndSettle();
+      await t.tap(find.widgetWithText(FilledButton, 'Inspect provider status'));
+      await t.pumpAndSettle();
+      expect(api.posts, 0);
+      expect(find.textContaining('9.99 AED'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'background retirement drops private rows and stale dialog approval',
+    (t) async {
+      final api = RecoveryApi();
+      await t.pumpWidget(app(api));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Inspect provider status'));
+      await t.pumpAndSettle();
+      addTearDown(
+        () =>
+            t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed),
+      );
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await t.pump();
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await t.pumpAndSettle();
+      await t.tap(find.widgetWithText(FilledButton, 'Inspect provider status'));
+      await t.pumpAndSettle();
+      expect(api.posts, 0);
+      expect(find.textContaining('9.99 AED'), findsNothing);
+      await t.tap(find.text('Refresh status'));
+      await t.pumpAndSettle();
+      expect(find.textContaining('9.99 AED'), findsOneWidget);
+    },
+  );
+
   testWidgets('Arabic layout is RTL at mobile width without overflow', (
     t,
   ) async {
