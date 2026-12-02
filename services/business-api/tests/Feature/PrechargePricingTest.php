@@ -29,6 +29,12 @@ class PrechargePricingTest extends TestCase
     private function scenario(string $currency = 'KWD', int $digits = 3): array
     {
         $this->travelTo(CarbonImmutable::parse('2026-11-18T10:00:00Z'));
+        // This isolated simulator deliberately exercises currencies with zero
+        // and three minor digits. Configure the matching regional denomination
+        // explicitly; do not depend on the old acceptance of a mismatched tariff.
+        $this->assertSame(1, DB::table('regions')->where('country', 'AE')->update([
+            'currency' => $currency, 'minor_units' => $digits,
+        ]));
         $vendor = User::factory()->create(['role' => 'vendor']);
         $customer = User::factory()->create();
         $station = Station::create(['vendor_id' => $vendor->id, 'name' => 'Price consent fixture', 'country' => 'AE', 'currency' => $currency, 'timezone' => 'Asia/Dubai', 'latitude' => 25, 'longitude' => 55, 'source' => 'simulator', 'connector_type' => 'CCS2', 'power_kw' => 50]);
@@ -75,6 +81,28 @@ class PrechargePricingTest extends TestCase
         $this->assertSame(3, $invoice->minor_units);
         $this->assertDatabaseCount('finance_payments', 0);
         $this->postJson('/api/reservations/'.$id.'/price-estimate', ['energy_wh' => 10000])->assertOk()->assertJsonPath('start_already_recorded', true)->assertJsonPath('existing_session_id', $session)->assertJsonMissingPath('quote_token');
+    }
+
+    public function test_regional_denomination_change_requires_fresh_authoritative_pricing_before_start(): void
+    {
+        [, $customer, , , $id] = $this->scenario();
+        $quote = $this->preview($id);
+        $this->assertSame('KWD', $quote['estimate']['currency']);
+        $this->assertSame(3, $quote['estimate']['minor_units']);
+
+        // A later regional configuration change must not authorize a new
+        // estimate or acceptance using the original station denomination.
+        DB::table('regions')->where('country', 'AE')->update([
+            'currency' => 'AED', 'minor_units' => 2,
+        ]);
+        $this->actingAs($customer)->postJson('/api/reservations/'.$id.'/price-estimate', ['energy_wh' => 1500])->assertConflict();
+        $this->postJson('/api/reservations/'.$id.'/price-consent', [
+            'quote_token' => $quote['quote_token'], 'accepted' => true,
+        ])->assertConflict();
+        $this->postJson('/api/reservations/'.$id.'/simulate-start')->assertConflict();
+        $this->assertDatabaseCount('charging_price_consents', 0);
+        $this->assertDatabaseCount('charging_sessions', 0);
+        $this->assertDatabaseCount('finance_journals', 0);
     }
 
     public function test_cancellation_cross_account_invalid_energy_and_unconfirmed_or_tampered_tokens_fail_closed(): void
