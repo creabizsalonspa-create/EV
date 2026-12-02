@@ -23,13 +23,19 @@ final class FleetReport
         $claims = DB::table('corporate_claims as c')
             ->join('corporate_agreements as a', 'a.id', '=', 'c.agreement_id')
             ->join('corporate_claim_decisions as d', 'd.claim_id', '=', 'c.id')
+            ->leftJoin('finance_invoices as i', 'i.id', '=', 'c.invoice_id')
             ->leftJoin('cost_centers as center', 'center.id', '=', 'c.cost_center_id')
             ->where('a.fleet_id', $fleet->id)->where('d.decision', 'approved')
             ->where('c.created_at', '>=', $from->utc())->where('c.created_at', '<', $until->utc())
             ->when($center !== null, fn ($q) => $q->where('c.cost_center_id', $center))
             ->orderBy('c.id')->limit(2501)
             ->get(['c.cost_center_id', 'c.cost_center_code', 'c.cost_center_name', 'c.currency', 'c.minor_units', 'c.amount_minor',
-                'center.fleet_id as center_fleet_id', 'c.created_at as claim_created_at', 'd.created_at as decision_created_at']);
+                'center.fleet_id as center_fleet_id', 'c.created_at as claim_created_at', 'd.created_at as decision_created_at',
+                'c.driver_id', 'a.currency as agreement_currency', 'a.minor_units as agreement_precision',
+                'i.user_id as invoice_driver_id', 'i.country as invoice_country', 'i.currency as invoice_currency',
+                'i.minor_units as invoice_precision', 'i.total_minor as invoice_total', 'i.subtotal_minor as invoice_subtotal',
+                'i.tax_minor as invoice_tax', 'i.vendor_minor as invoice_vendor', 'i.commission_minor as invoice_commission',
+                'i.evidence as invoice_evidence', 'i.created_at as invoice_created_at']);
         abort_if($claims->count() > 2500, 422, 'Report exceeds 2500 claims. Select a shorter period or cost center.');
         $groups = [];
         foreach ($claims as $claim) {
@@ -52,6 +58,10 @@ final class FleetReport
                 && is_string($claim->currency) && preg_match('/\A[A-Z]{3}\z/', $claim->currency) === 1
                 && is_string($claim->cost_center_code) && is_string($claim->cost_center_name),
                 409, 'Invalid recorded fleet claim source.');
+            // Reconcile each approved claim to its original invoice and
+            // agreement before grouping. A correct aggregate cannot hide
+            // an imported claim with a different driver, amount or currency.
+            $this->requireInvoiceLineage($claim, $fleet->country);
             // Historic cost-center snapshots and precision form separate groups.
             $key = json_encode([(int) $claim->cost_center_id, $claim->cost_center_code, $claim->cost_center_name, $claim->currency, (int) $claim->minor_units], JSON_THROW_ON_ERROR);
             $groups[$key] ??= ['cost_center_id' => (int) $claim->cost_center_id, 'code' => $claim->cost_center_code, 'name' => $claim->cost_center_name, 'currency' => $claim->currency, 'minor_units' => (int) $claim->minor_units, 'claims' => 0, 'amount_minor' => '0'];
@@ -63,6 +73,28 @@ final class FleetReport
             'period' => ['from' => $filters['from'], 'through' => $filters['through'], 'timezone' => $timezone, 'from_utc' => $from->utc()->toIso8601String(), 'until_utc_exclusive' => $until->utc()->toIso8601String(), 'cost_center_id' => $center === null ? null : (int) $center],
             'current_inventory' => ['active_members' => DB::table('fleet_members')->where('fleet_id', $fleet->id)->where('status', 'active')->count(), 'invited_members' => DB::table('fleet_members')->where('fleet_id', $fleet->id)->where('status', 'invited')->count(), 'assigned_vehicles' => DB::table('fleet_vehicles')->where('fleet_id', $fleet->id)->count(), 'cost_centers' => DB::table('cost_centers')->where('fleet_id', $fleet->id)->count()],
             'basis' => 'approved_claims_submitted_in_period', 'approved_claims' => $claims->count(), 'groups' => array_values($groups), 'physical_charging_verified' => false];
+    }
+
+    private function requireInvoiceLineage(object $claim, string $country): void
+    {
+        $decimal = static function (mixed $value): string {
+            abort_unless((is_int($value) || is_string($value))
+                && preg_match('/\A(?:0|[1-9][0-9]{0,18})\z/', (string) $value) === 1,
+                409, 'Fleet invoice source requires reconciliation.');
+
+            return (string) $value;
+        };
+        abort_unless($decimal($claim->driver_id) !== '0'
+            && $decimal($claim->driver_id) === $decimal($claim->invoice_driver_id)
+            && $claim->invoice_country === $country && $claim->invoice_evidence === 'SIMULATED'
+            && $claim->currency === $claim->invoice_currency && $claim->currency === $claim->agreement_currency
+            && $decimal($claim->minor_units) === $decimal($claim->invoice_precision)
+            && $decimal($claim->minor_units) === $decimal($claim->agreement_precision)
+            && $decimal($claim->amount_minor) === $decimal($claim->invoice_total)
+            && $this->add($decimal($claim->invoice_subtotal), $decimal($claim->invoice_tax)) === $decimal($claim->invoice_total)
+            && $this->add($decimal($claim->invoice_vendor), $decimal($claim->invoice_commission)) === $decimal($claim->invoice_subtotal)
+            && is_string($claim->invoice_created_at) && $claim->invoice_created_at <= $claim->claim_created_at,
+            409, 'Recorded fleet claim does not match original invoice.');
     }
 
     private function add(string $left, string $right): string
