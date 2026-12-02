@@ -115,3 +115,20 @@ test('refresh invalidates in-flight private history even within the same account
     await pending;
     assert.equal(find(panel, 'li').length, 0);
 });
+
+test('retained forms cannot submit after a refreshed rollout review', async () => {
+    const calls=[];
+    const {panel}=fixture(async (...args)=>{calls.push(args);return report();});
+    await find(panel,'button')[0].onclick();
+    const form=find(panel,'form')[0];
+    find(form,'input')[0].value='LEGAL-STALE';
+    await find(panel,'button')[0].onclick();
+    form.onsubmit({preventDefault(){}});
+    await flush();
+    assert.equal(calls.length,2);
+    const fresh=find(panel,'form')[0];
+    find(fresh,'input')[0].value='https://private.example';
+    fresh.onsubmit({preventDefault(){}});
+    await flush();
+    assert.equal(calls.length,2);
+});

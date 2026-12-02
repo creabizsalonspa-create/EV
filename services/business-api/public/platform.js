@@ -1554,7 +1554,8 @@ function regionalRolloutReview(region, epoch) {
             if (!current()) return;
             validate(report);
             if (values && !report.checks.some(check => check.domain === values.domain &&
-                check.decision === values.decision && check.evidence_reference === values.evidence_reference)) {
+                check.decision === values.decision && check.evidence_reference === values.evidence_reference &&
+                Number.isSafeInteger(check.review_id) && check.review_id > (values.expected_review_id ?? 0))) {
                 throw Error("Review receipt does not match");
             }
             status.replaceChildren(node("span", ["Rollout reviews loaded", "تم تحميل مراجعات الإطلاق"]));
@@ -1585,7 +1586,9 @@ function regionalRolloutReview(region, epoch) {
                 form.append(fieldset);
                 form.onsubmit = event => {
                     event.preventDefault();
-                    if (!form.isConnected) return;
+                    if (!current() || !form.isConnected || generation !== renderGeneration || busy ||
+                        !/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(evidence.value) ||
+                        !["reviewed", "blocked"].includes(select.value)) return;
                     request("POST", {
                         configuration_revision: region.configuration_revision,
                         domain: check.domain, decision: select.value,

@@ -15,8 +15,12 @@ final class AdminRegionalRolloutController extends Controller
     public function show(Request $request, string $country): JsonResponse
     {
         return DB::transaction(function () use ($request, $country) {
-            AdminTransactionAuthority::requireCurrent($request->user());
+            $actor = AdminTransactionAuthority::requireCurrent($request->user());
             $region = $this->region($country);
+            DB::table('audit_events')->insert([
+                'actor_id' => $actor->id, 'action' => 'region.rollout_review_viewed',
+                'subject' => $country.':'.$region->configuration_revision, 'created_at' => now('UTC'),
+            ]);
 
             return response()->json($this->report($region))->header('Cache-Control', 'private, no-store');
         });
@@ -44,6 +48,7 @@ final class AdminRegionalRolloutController extends Controller
                 ->where('domain', $values['domain'])
                 ->orderByDesc('id')->first();
             $latestId = $latest ? (int) $latest->id : null;
+            abort_if($latest && ! $this->validReview($latest), 409, 'Stored rollout review requires integrity inspection.');
             $expectedId = $values['expected_review_id'] === null ? null : (int) $values['expected_review_id'];
             if ($latest && $latest->decision === $values['decision']
                 && $latest->evidence_reference === $values['evidence_reference']) {
@@ -94,6 +99,7 @@ final class AdminRegionalRolloutController extends Controller
             }
             $rows = $query->orderByDesc('id')->limit(26)
                 ->get(['id', 'decision', 'evidence_reference', 'recorded_at']);
+            abort_unless($rows->every(fn ($row) => $this->validReview($row)), 409, 'Stored rollout review requires integrity inspection.');
             $hasMore = $rows->count() > 25;
             $entries = $rows->take(25)->map(fn ($row) => [
                 'review_id' => (int) $row->id,
@@ -124,7 +130,19 @@ final class AdminRegionalRolloutController extends Controller
 
     private function region(string $country): object
     {
-        return DB::table('regions')->where('country', $country)->lockForUpdate()->firstOrFail();
+        $region = DB::table('regions')->where('country', $country)->lockForUpdate()->firstOrFail();
+        abort_unless((int) $region->configuration_revision >= 1 && (int) $region->configuration_revision <= 9_007_199_254_740_991, 409, 'Invalid regional configuration revision.');
+
+        return $region;
+    }
+
+    private function validReview(object $row): bool
+    {
+        return (int) $row->id > 0 && (int) $row->id <= 9_007_199_254_740_991
+            && in_array($row->decision, ['reviewed', 'blocked'], true)
+            && is_string($row->evidence_reference)
+            && preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/D', $row->evidence_reference) === 1
+            && \App\Services\Operations\ObservationClock::parse($row->recorded_at)?->lte(now('UTC')) === true;
     }
 
     private function report(object $region): array
@@ -143,6 +161,7 @@ final class AdminRegionalRolloutController extends Controller
             'configuration_revision' => (int) $region->configuration_revision,
             'checks' => array_map(function (string $domain) use ($reviews) {
                 $review = $reviews->get($domain);
+                abort_if($review && ! $this->validReview($review), 409, 'Stored rollout review requires integrity inspection.');
 
                 return [
                     'domain' => $domain,
