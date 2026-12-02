@@ -140,6 +140,16 @@ final class ReservationRoaming
         $rows = OcpiRecord::where('ocpi_provider_id', $order->provider_id)->where('module', 'sessions')->where('id', '>', $order->source_record_floor)->orderByDesc('id')->limit(1001)->get();
         abort_if($rows->count() > 1000, 409, 'Bounded source review is required.');
 
+        // Check source integrity before identity matching: a corrupted
+        // normalized target could otherwise hide an active owned session.
+        // An uncertain bounded history cannot authorize cancellation or
+        // release held capacity, even if the corrupted row looks unrelated.
+        $integrity = app(StoredSourceIntegrity::class);
+        foreach ($rows as $record) {
+            abort_unless($integrity->consistent($record) && $record->received_at->lte(now()), 409,
+                'Partner session history requires source review.');
+        }
+
         return $rows->filter(fn ($r) => app(SandboxRoaming::class)->ownsSourceSession($order, $r));
     }
 
@@ -157,7 +167,7 @@ final class ReservationRoaming
         if ($is && $driver && $order->reservation_cancelled_at === null && $order->active_target_key !== null && ! in_array($order->source_status, ['ACTIVE', 'COMPLETED'], true) && ! $this->pending($order->id)) {
             try {
                 app(SandboxRoaming::class)->current($order);
-                $can = true;
+                $can = ! $this->sessions($order)->contains(fn ($s) => in_array($s->normalized['status'], ['ACTIVE', 'COMPLETED'], true));
             } catch (Throwable) {
             }
         }

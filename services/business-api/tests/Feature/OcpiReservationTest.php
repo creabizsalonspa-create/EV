@@ -663,6 +663,38 @@ class OcpiReservationTest extends TestCase
         $this->assertDatabaseCount('finance_journals', 0);
     }
 
+    public function test_corrupted_session_projection_cannot_hide_active_source_from_cancellation(): void
+    {
+        $f = $this->setupReservation();
+        [$order] = $this->reserve($f);
+        $session = $this->sourceSessionFixture($f[3], $order, $this->writes[0]['body']['token']);
+        $this->withHeaders($this->peer())->putJson('/api/roaming-protocol/2.2.1/sessions/NL/ABC/S1', $session)->assertCreated();
+        $this->withHeader('Authorization', '');
+        $url = '/api/roaming/sandbox-orders/'.$order->id;
+        $source = OcpiRecord::where('module', 'sessions')->firstOrFail();
+        $before = DB::table('ocpi_roaming_orders')->find($order->id);
+        foreach ([
+            ['location_id' => 'UNRELATED'],
+            ['status' => 'INVALID'],
+        ] as $corruption) {
+            DB::table('ocpi_records')->where('id', $source->id)->update([
+                'normalized' => json_encode(array_replace($source->normalized, $corruption), JSON_THROW_ON_ERROR),
+            ]);
+            $this->getJson($url)->assertOk()->assertJsonPath('can_cancel_reservation', false);
+            $this->postJson($url.'/cancel-reservation', ['request_key' => (string) Str::uuid(), 'consent' => true])->assertConflict();
+            $current = DB::table('ocpi_roaming_orders')->find($order->id);
+            $this->assertSame($before->active_target_key, $current->active_target_key);
+            $this->assertNull($current->token_revoked_at);
+            $this->assertCount(1, $this->writes);
+            $this->assertDatabaseCount('ocpi_roaming_commands', 1);
+        }
+        DB::table('ocpi_records')->where('id', $source->id)->update(['normalized' => $source->getRawOriginal('normalized')]);
+        $this->getJson($url)->assertOk()->assertJsonPath('can_cancel_reservation', false);
+        $this->postJson($url.'/cancel-reservation', ['request_key' => (string) Str::uuid(), 'consent' => true])->assertConflict();
+        $this->assertCount(1, $this->writes);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
     public function test_unknown_reservation_outcome_is_not_redispatched_or_released_on_replay(): void
     {
         $f = $this->setupReservation();
