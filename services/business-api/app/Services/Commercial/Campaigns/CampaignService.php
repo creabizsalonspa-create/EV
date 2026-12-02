@@ -4,6 +4,7 @@ namespace App\Services\Commercial\Campaigns;
 
 use App\Models\User;
 use App\Services\Commercial\SubscriptionService;
+use App\Services\Finance\Money;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -29,7 +30,8 @@ class CampaignService
         $pendingRefund = DB::table('subscription_credit_requests as r')->leftJoin('subscription_credits as c', 'c.request_id', '=', 'r.id')->leftJoin('payment_recovery_intents as p', fn ($join) => $join->on('p.identity', '=', 'r.recovery_identity')->on('p.checkout_id', '=', 'r.checkout_id')->where('p.scope', 'subscription')->where('p.kind', 'refund'))->where('r.invoice_id', $invoice)->whereNull('c.id')->where(fn ($q) => $q->whereNull('p.id')->orWhere('p.status', '!=', 'failed'))->exists();
         abort_if($uncertain || $pendingRefund, 409, 'Pending or uncertain package payment/refund must be reconciled before campaign allocation or delivery.');
         $p = DB::table('commercial_plan_versions')->find($i->plan_id);
-        $e = json_decode($i->entitlements, true, 32, JSON_THROW_ON_ERROR);
+        abort_unless($p, 409, 'The immutable package plan is missing.');
+        $e = $this->paidPlanEntitlements($i, $p);
         $summary = app(SubscriptionService::class)->summary($s->id);
         abort_unless($p->audience === 'vendor' && $summary['entitlements_active'] && $summary['ledger_balanced'] && (int) $s->cycle_number === (int) $i->cycle_number && $receipt && $receipt->currency === $i->currency && $p->currency === $i->currency && (int) $p->minor_units === (int) $i->minor_units && (int) $i->minor_units >= 0 && (int) $i->minor_units <= 3 && (int) $i->total_minor > 0 && (int) $receipt->amount_minor === (int) $i->total_minor && ! DB::table('subscription_credits')->where('invoice_id', $invoice)->exists(), 409, 'An active fully paid vendor package without credits is required.');
         abort_unless((int) $s->plan_id === (int) $i->plan_id
@@ -41,6 +43,32 @@ class CampaignService
         }
 
         return [$i, $e, $receipt];
+    }
+
+    /** Campaign capacity must derive from the immutable purchased plan, not an imported grant. */
+    private function paidPlanEntitlements(object $invoice, object $plan): array
+    {
+        $actual = json_decode($invoice->entitlements, true, 32);
+        $original = json_decode($plan->entitlements, true, 32);
+        abort_unless(is_array($actual) && is_array($original), 409, 'Paid package entitlements require reconciliation.');
+        ksort($actual);
+        ksort($original);
+        abort_unless($actual === $original, 409, 'Paid package entitlements do not match the purchased plan.');
+
+        $integer = static function (mixed $value, int $max): int {
+            $number = (is_int($value) || is_string($value)) ? filter_var($value, FILTER_VALIDATE_INT) : false;
+            abort_unless($number !== false && $number >= 0 && $number <= $max, 409, 'Paid package amount requires reconciliation.');
+
+            return $number;
+        };
+        $price = $integer($plan->price_minor, 2_000_000_000);
+        $tax = Money::multiplyDivide($price, $integer($plan->tax_bps, 10_000), 10_000);
+        abort_unless($integer($invoice->subtotal_minor, 2_000_000_000) === $price
+            && $integer($invoice->tax_minor, 2_000_000_000) === $tax
+            && $integer($invoice->total_minor, 4_000_000_000) === $price + $tax,
+            409, 'Paid package amount does not match the purchased plan.');
+
+        return $actual;
     }
 
     private function settlementMatches(object $invoice, object $receipt): bool
