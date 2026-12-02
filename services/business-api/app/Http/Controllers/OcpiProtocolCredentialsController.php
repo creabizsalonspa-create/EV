@@ -85,10 +85,37 @@ class OcpiProtocolCredentialsController extends Controller
         return response()->json(['status_code' => $code, 'timestamp' => now()->toISOString(), 'data' => $data], $http)->header('Cache-Control', 'private, no-store')->header('X-Request-ID', $ids['X-Request-ID'])->header('X-Correlation-ID', $ids['X-Correlation-ID']);
     }
 
+    private function currentCredentialPayload(Request $request, CredentialExchange $exchange, OcpiProvider $provider, object $link): array
+    {
+        // Only an active credential GET returns secret material. Serialize
+        // it with rotation/revocation; provisional versions discovery must
+        // remain lock-free while a reciprocal exchange is in flight.
+        return DB::transaction(function () use ($request, $exchange, $provider, $link) {
+            $owner = User::whereKey($provider->owner_id)->lockForUpdate()->first(['id', 'role']);
+            $current = OcpiProvider::whereKey($provider->id)->lockForUpdate()->first();
+            $active = DB::table('ocpi_credential_links')->where('id', $link->id)->lockForUpdate()->first();
+            abort_unless($owner?->role === 'vendor' && $current && $active
+                && $current->authorized && $current->owner_id === $provider->owner_id
+                && $current->connection_key === $provider->connection_key
+                && $current->authorization_revision === $provider->authorization_revision
+                && $active->owner_id === $owner->id && $active->state === 'active'
+                && $exchange->sameLink($link, $active), 401);
+            [$authenticated, $authenticatedLink] = $this->authenticate($request, $exchange, 'credentials');
+            abort_unless($authenticated->id === $current->id
+                && $authenticated->authorization_revision === $current->authorization_revision
+                && $exchange->sameLink($active, $authenticatedLink), 401);
+
+            return $exchange->localPayload($this->activeToken($authenticatedLink), $authenticated);
+        }, 3);
+    }
+
     public function handle(Request $r, CredentialExchange $exchange, string $resource = 'versions')
     {
         try {
             [$p, $link] = $this->authenticate($r, $exchange, $resource);
+            if ($r->isMethod('GET') && $resource === 'credentials') {
+                return $this->reply($this->currentCredentialPayload($r, $exchange, $p, $link));
+            }
             $localToken = $link->state === 'active' && ! $this->revoking($r, $resource)
                 ? $this->activeToken($link) : '';
             $local = $exchange->localPayload($localToken, $p);
@@ -112,7 +139,6 @@ class OcpiProtocolCredentialsController extends Controller
                 $data = match ($resource) {
                     'versions' => [['version' => '2.2.1', 'url' => $base.'2.2.1']],
                     'details' => ['version' => '2.2.1', 'endpoints' => array_merge([['identifier' => 'credentials', 'role' => 'RECEIVER', 'url' => $base.'2.2.1/credentials']], array_map(fn ($module) => ['identifier' => $module, 'role' => 'RECEIVER', 'url' => $base.'2.2.1/'.$module], $exchange->receiverModules($p)), $sandbox, $senders)],
-                    'credentials' => $local,
                 };
 
                 return $this->reply($data);

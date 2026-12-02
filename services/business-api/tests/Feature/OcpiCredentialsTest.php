@@ -346,6 +346,47 @@ class OcpiCredentialsTest extends TestCase
         $this->assertCount(1, $this->writes);
     }
 
+    public function test_credential_read_revalidates_current_generation_and_authority_under_lock(): void
+    {
+        [$provider, $admin, , $url] = $this->fixture();
+        $this->source();
+        $this->actingAs($admin)->postJson($url, $this->intent())->assertOk();
+        $token = $this->writes[0]['body']['token'];
+        $path = '/api/roaming-protocol/2.2.1/credentials';
+        $link = DB::table('ocpi_credential_links')->where('provider_id', $provider->id)->first();
+        $armed = false;
+        $change = [];
+        $hits = 0;
+        DB::listen(function ($query) use ($link, &$armed, &$change, &$hits) {
+            if ($armed && str_contains(strtolower($query->sql), 'select * from "ocpi_providers" where')) {
+                // Trigger at the initial provider lookup, after authentication
+                // obtained its credential snapshot, but before the locked read.
+                $armed = false;
+                $hits++;
+                DB::table('ocpi_credential_links')->where('id', $link->id)->update($change);
+            }
+        });
+
+        foreach ([
+            ['generation' => $link->generation + 1],
+            ['state' => 'revoked'],
+            ['remote_token_ciphertext' => Crypt::encryptString('DIFFERENT-REMOTE-SYNTHETIC')],
+        ] as $change) {
+            $armed = true;
+            $this->getJson($path, $this->protocol($token))->assertUnauthorized()
+                ->assertJsonPath('data', null)->assertDontSee($token);
+            DB::table('ocpi_credential_links')->where('id', $link->id)->update([
+                'generation' => $link->generation, 'state' => $link->state,
+                'remote_token_ciphertext' => $link->remote_token_ciphertext,
+            ]);
+            $this->getJson($path, $this->protocol($token))->assertOk()->assertJsonPath('data.token', $token);
+        }
+        $this->assertSame(3, $hits);
+        $this->assertDatabaseCount('ocpi_credential_operations', 1);
+        $this->assertCount(1, $this->writes);
+        Http::assertSentCount(3);
+    }
+
     #[TestWith(['missing'])]
     #[TestWith(['invalid'])]
     #[TestWith(['mismatched'])]
