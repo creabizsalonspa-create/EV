@@ -14,7 +14,8 @@ class _ModelsApi extends EvApi {
   int? selectedModel;
   final catalogQueries = <Map<String, String>>[];
   final requestPaths = <String>[];
-  Completer<void>? holdVehicle12;
+  Completer<void>? holdVehicle12, holdSave;
+  bool duplicateModels=false, failAdminPost=false, failCatalogRead=false;
   bool denyNewAccount = false;
   bool poisonNextVehicleGet=false, poisonNextCatalogGet=false, poisonNextSave=false;
 
@@ -70,6 +71,7 @@ class _ModelsApi extends EvApi {
     }
     if (path == 'vehicle-models' && method == 'GET') {
       catalogQueries.add(Map<String, String>.from(query));
+      if(failCatalogRead)throw const ApiException(503,'PRIVATE CATALOG ERROR');
       // Simulate a server catalog with many unrelated connector types.
       // Without server-side connector filtering the first page is empty.
       final visible = forAdmin ? <Map<String,dynamic>>[]
@@ -84,7 +86,7 @@ class _ModelsApi extends EvApi {
         'current_page': 1, 'last_page': 1, 'total': visible.length,
         'data': bad && visible.isNotEmpty
           ? [{...visible.first,'provenance':'MANUFACTURER_CERTIFIED'}]
-          : visible,
+          : duplicateModels && visible.isNotEmpty ? [visible.first,visible.first] : visible,
       };
     }
     if (path == 'vehicles/13/model' && method == 'PUT') {
@@ -101,6 +103,7 @@ class _ModelsApi extends EvApi {
       final payload = Map<String, dynamic>.from(body!);
       writes.add(payload);
       selectedModel = payload['model_id'] as int?;
+      if(holdSave!=null)await holdSave!.future;
       final bad=poisonNextSave;
       poisonNextSave=false;
       return {
@@ -113,13 +116,144 @@ class _ModelsApi extends EvApi {
     if (path == 'vehicle-models' && method == 'POST') {
       final payload = Map<String, dynamic>.from(body!);
       writes.add(payload);
-      return {...payload, 'id': 7, 'revision': 1};
+      if(failAdminPost)throw const ApiException(503,'PRIVATE WRITE ERROR');
+      return {...payload, 'id': 7, 'revision': 1, 'provenance':'ADMIN_CURATED_UNVERIFIED'};
     }
     throw ApiException(404, 'Unexpected test endpoint: $method $path');
   }
 }
 
 void main() {
+  test('Admin catalog receipt binds exact persisted fields and revision', () {
+    final submitted=<String,dynamic>{
+      'make':'Test maker','model':'Demo E','variant':null,'model_year':2026,
+      'connector_type':'CCS2','source_url':'https://example.com/source','published':false,
+    };
+    final receipt={...submitted,'id':7,'revision':1,'provenance':'ADMIN_CURATED_UNVERIFIED'};
+    expect(matchesCatalogWrite(receipt,submitted),isTrue);
+    for(final change in [
+      {'id':0},{'id':'7'},{'revision':2},{'revision':1.0},
+      {'published':true},{'connector_type':'Type2'},{'source_url':'https://example.com/other'},
+      {'make':'Other maker'},{'model_year':2026.0},{'provenance':'MANUFACTURER_CERTIFIED'},
+    ]){
+      expect(matchesCatalogWrite({...receipt,...change},submitted),isFalse,reason:change.toString());
+    }
+    expect(matchesCatalogWrite({...receipt}..remove('variant'),submitted),isFalse);
+    final update={...submitted,'revision':1,'published':true};
+    final saved={...receipt,'revision':2,'published':true};
+    expect(matchesCatalogWrite(saved,update,id:7),isTrue);
+    expect(matchesCatalogWrite(saved,update,id:8),isFalse);
+    expect(matchesCatalogWrite({...saved,'revision':1},update,id:7),isFalse);
+  });
+
+
+  testWidgets('Admin uncertain create requires successful refresh before another write', (tester) async {
+    final api=_ModelsApi(forAdmin:true)..failAdminPost=true;
+    addTearDown(api.close);
+    await tester.pumpWidget(MaterialApp(home:AdminVehicleModelCatalogView(api:api,onExpired:(){})));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('admin-model-make')),'Test maker');
+    await tester.enterText(find.byKey(const Key('admin-model-model')),'Test E');
+    await tester.enterText(find.byKey(const Key('admin-model-source')),'https://example.com/source');
+    final save=find.byKey(const Key('admin-model-save'));
+    await tester.scrollUntilVisible(save,250,scrollable:find.byType(Scrollable).first);
+    final retained=tester.widget<FilledButton>(save).onPressed!;
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(api.writes,hasLength(1));
+    expect(tester.widget<FilledButton>(save).onPressed,isNull);
+    retained();
+    await tester.pumpAndSettle();
+    expect(api.writes,hasLength(1));
+    api.failCatalogRead=true;
+    final refresh=find.text('Refresh catalog');
+    await tester.scrollUntilVisible(refresh,-250,scrollable:find.byType(Scrollable).first);
+    await tester.tap(refresh);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('PRIVATE CATALOG ERROR'),findsNothing);
+    api.failCatalogRead=false;
+    await tester.tap(refresh);
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextFormField>(find.byKey(const Key('admin-model-make'))).controller!.text,'');
+    expect(api.writes,hasLength(1));
+  });
+
+  testWidgets('Admin revoked catalog cannot reuse previous account controls', (tester) async {
+    final api=_ModelsApi(forAdmin:true);
+    addTearDown(api.close);
+    await tester.pumpWidget(MaterialApp(home:AdminVehicleModelCatalogView(api:api,onExpired:(){})));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('admin-model-make')),'Private draft');
+    final refresh=tester.widget<TextButton>(find.widgetWithText(TextButton,'Refresh catalog')).onPressed!;
+    final count=api.requestPaths.length;
+    await api.forgetSession();
+    await tester.pumpAndSettle();
+    refresh();
+    await tester.pumpAndSettle();
+    expect(api.requestPaths.length,count);
+    expect(find.text('Private draft'),findsNothing);
+    expect(tester.widget<TextFormField>(find.byKey(const Key('admin-model-make'))).enabled,isFalse);
+    expect(api.writes,isEmpty);
+  });
+
+  testWidgets('retained model search cannot interrupt a reviewed save', (tester) async {
+    final api=_ModelsApi()..holdSave=Completer<void>();
+    addTearDown(api.close);
+    addTearDown((){if(!api.holdSave!.isCompleted)api.holdSave!.complete();});
+    await tester.pumpWidget(MaterialApp(home:VehicleModelAssociationView(
+      api:api,vehicleId:12,vehicleConnector:'CCS2',onExpired:(){},
+    )));
+    await tester.pumpAndSettle();
+    final search=tester.widget<TextField>(find.byKey(const Key('model-search'))).onSubmitted!;
+    await tester.ensureVisible(find.byKey(const Key('model-link-save')));
+    await tester.tap(find.byKey(const Key('model-link-save')));
+    await tester.pump();
+    search('Demo');
+    await tester.pump();
+    expect(api.writes,hasLength(1));
+    expect(api.catalogQueries,hasLength(1));
+    api.holdSave!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Vehicle model association saved.'),findsOneWidget);
+  });
+
+  testWidgets('duplicate curated choices fail closed and revoke retained actions', (tester) async {
+    final api=_ModelsApi();
+    addTearDown(api.close);
+    await tester.pumpWidget(MaterialApp(home:VehicleModelAssociationView(
+      api:api,vehicleId:12,vehicleConnector:'CCS2',onExpired:(){},
+    )));
+    await tester.pumpAndSettle();
+    final stale=tester.widget<FilledButton>(find.byKey(const Key('model-link-save'))).onPressed!;
+    api.duplicateModels=true;
+    await tester.ensureVisible(find.text('Refresh catalog'));
+    await tester.tap(find.text('Refresh catalog'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('model-link-save')),findsNothing);
+    stale();
+    await tester.pumpAndSettle();
+    expect(api.writes,isEmpty);
+    expect(tester.takeException(),isNull);
+  });
+
+  testWidgets('revoked model screen cannot adopt replacement account without reopening', (tester) async {
+    final api=_ModelsApi()..selectedModel=4;
+    addTearDown(api.close);
+    await tester.pumpWidget(MaterialApp(home:VehicleModelAssociationView(
+      api:api,vehicleId:12,vehicleConnector:'CCS2',onExpired:(){},
+    )));
+    await tester.pumpAndSettle();
+    final stale=tester.widget<FilledButton>(find.byKey(const Key('model-link-save'))).onPressed!;
+    final count=api.requestPaths.length;
+    await api.forgetSession();
+    await tester.pumpAndSettle();
+    stale();
+    await tester.pumpAndSettle();
+    expect(api.requestPaths.length,count);
+    expect(find.byKey(const Key('model-link-save')),findsNothing);
+    expect(find.textContaining('Linked: Test brand'),findsNothing);
+  });
+
   testWidgets('customer links a curated compatible model without changing connector',
       (tester) async {
     final api = _ModelsApi();
@@ -194,6 +328,7 @@ void main() {
       expect(find.textContaining('Unexpected vehicle model save response'),findsOneWidget);
       expect(find.text('Vehicle model association saved.'),findsNothing);
       expect(api.writes,hasLength(1));
+      expect(find.byKey(const Key('model-link-save')),findsNothing);
     } finally {api.close();}
   });
 
