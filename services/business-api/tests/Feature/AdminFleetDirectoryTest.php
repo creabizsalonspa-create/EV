@@ -181,6 +181,22 @@ class AdminFleetDirectoryTest extends TestCase
         $this->assertSame($before, DB::table('finance_journals')->count());
     }
 
+    public function test_fleet_report_rejects_imported_claim_amount_that_differs_from_original_invoice(): void
+    {
+        $this->travelTo(Carbon::parse('2026-01-15 12:00:00'));
+        $f = (require base_path('tests/Fixtures/corporate-billing.php'))(true, 10000, 1, 1051);
+        $url = '/api/fleets/'.$f['fleet']->id.'/report?from=2026-01-01&through=2026-01-31';
+        $before = DB::table('finance_journals')->count();
+        $this->actingAs($f['owner'])->getJson($url)->assertConflict()->assertJsonMissingPath('groups');
+        $this->getJson($url.'&format=csv')->assertConflict();
+        $this->actingAs($f['admin'])->getJson($url)->assertConflict();
+        $this->actingAs($f['driver'])->getJson($url)->assertNotFound();
+        $this->assertDatabaseCount('corporate_claims', 2);
+        $this->assertDatabaseCount('corporate_statements', 0);
+        $this->assertDatabaseCount('finance_payments', 0);
+        $this->assertSame($before, DB::table('finance_journals')->count());
+    }
+
     public function test_fleet_report_csv_neutralizes_unicode_format_character_before_formula(): void
     {
         $owner = User::factory()->create();
