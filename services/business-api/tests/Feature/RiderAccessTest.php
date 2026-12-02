@@ -77,6 +77,37 @@ class RiderAccessTest extends TestCase
         $this->assertDatabaseCount('csms_session_links', 0);
     }
 
+    public function test_rider_service_credential_rotation_invalidates_previously_issued_grants(): void
+    {
+        config(['csms.rider_enabled' => true, 'csms.session_bridge_enabled' => true,
+            'csms.ingress_allow_local_http' => true, 'csms.rider_client_id' => 'creabiz-csms-rider',
+            'csms.rider_client_secret' => str_repeat('s', 64)]);
+        $credentials = ['grant_type' => 'client_credentials', 'client_id' => 'creabiz-csms-rider',
+            'client_secret' => str_repeat('s', 64), 'audience' => 'creabiz-rider-authorize'];
+        $issue = '/api/internal/rider-oauth/token';
+        $authorize = '/api/internal/rider-authorize';
+        $intent = ['idToken' => 'AABBCC123456', 'idTokenType' => 'Central',
+            'ocppConnectionName' => 'ev-test-unregistered'];
+        $old = $this->postJson($issue, $credentials)->assertOk()->json('access_token');
+        $this->withToken($old)->postJson($authorize, $intent)->assertOk()->assertJsonPath('data.allowed', 'BLOCKED');
+        config(['csms.rider_client_secret' => str_repeat('r', 64)]);
+        $this->withToken($old)->postJson($authorize, $intent)->assertUnauthorized();
+        $this->postJson($issue, $credentials)->assertUnauthorized();
+        $credentials['client_secret'] = str_repeat('r', 64);
+        $next = $this->postJson($issue, $credentials)->assertOk()->json('access_token');
+        $this->withToken($next)->postJson($authorize, $intent)->assertOk()->assertJsonPath('data.allowed', 'BLOCKED');
+        config(['csms.rider_client_id' => 'creabiz-csms-rider-replacement']);
+        $this->withToken($next)->postJson($authorize, $intent)->assertUnauthorized();
+        $credentials['client_id'] = 'creabiz-csms-rider-replacement';
+        $current = $this->postJson($issue, $credentials)->assertOk()->json('access_token');
+        $this->withToken($current)->postJson($authorize, $intent)->assertOk()->assertJsonPath('data.allowed', 'BLOCKED');
+        config(['csms.rider_client_secret' => '']);
+        $this->withToken($current)->postJson($authorize, $intent)->assertServiceUnavailable();
+        $this->assertDatabaseCount('csms_session_links', 0);
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
     private function approvedSourceFixture(): array
     {
         config([
