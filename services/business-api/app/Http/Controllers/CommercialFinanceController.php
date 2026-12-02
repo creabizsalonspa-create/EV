@@ -105,7 +105,7 @@ class CommercialFinanceController extends Controller
             ->selectRaw("MIN(CASE WHEN {$valid} THEN 1 ELSE 0 END) AS source_valid")
             ->selectRaw("{$sum}(CASE WHEN {$valid} THEN p.amount_minor ELSE 0 END) AS {$alias}");
         if ($kind !== 'payment') {
-            foreach (['commission', 'vendor'] as $field) {
+            foreach (['tax', 'commission', 'vendor'] as $field) {
                 $q->selectRaw("{$sum}(CASE WHEN {$valid} THEN p.{$field}_minor ELSE 0 END) AS {$field}_{$alias}");
             }
         }
@@ -145,6 +145,7 @@ class CommercialFinanceController extends Controller
         $valid .= ' AND COALESCE(p.source_valid,1) = 1 AND COALESCE(r.source_valid,1) = 1 AND COALESCE(c.source_valid,1) = 1';
         $valid .= ' AND COALESCE(p.paid,0) + COALESCE(c.credited,0) <= i.total_minor AND COALESCE(r.refunded,0) <= COALESCE(p.paid,0)';
         $valid .= ' AND COALESCE(r.commission_refunded,0) + COALESCE(c.commission_credited,0) <= i.commission_minor AND COALESCE(r.vendor_refunded,0) + COALESCE(c.vendor_credited,0) <= i.vendor_minor';
+        $valid .= ' AND COALESCE(r.tax_refunded,0) + COALESCE(c.tax_credited,0) <= i.tax_minor';
         $projection = 'COUNT(*) AS invoice_count, SUM(i.total_minor) AS invoiced_minor, SUM(COALESCE(p.paid,0)) AS paid_minor, SUM(COALESCE(r.refunded,0)) AS refunded_minor, SUM(COALESCE(c.credited,0)) AS unpaid_credited_minor, SUM(CASE WHEN i.total_minor > COALESCE(p.paid,0) + COALESCE(c.credited,0) THEN i.total_minor - COALESCE(p.paid,0) - COALESCE(c.credited,0) ELSE 0 END) AS outstanding_minor, SUM(i.commission_minor) AS commission_minor, SUM(i.vendor_minor) AS vendor_allocated_minor, SUM(COALESCE(r.commission_refunded,0)) AS commission_refunded_minor, SUM(COALESCE(r.vendor_refunded,0)) AS vendor_refunded_minor, SUM(COALESCE(c.commission_credited,0)) AS commission_credited_minor, SUM(COALESCE(c.vendor_credited,0)) AS vendor_credited_minor';
         if ($sqlite) {
             // Nonnegative validated facts are exact up to 2^53-1; TOTAL
