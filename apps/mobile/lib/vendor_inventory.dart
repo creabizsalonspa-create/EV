@@ -55,11 +55,11 @@ class _VendorInventoryViewState extends State<VendorInventoryView> with WidgetsB
   bool current(int epoch) => active && generation == epoch;
   bool get top => ModalRoute.of(context)?.isCurrent ?? true;
   void redact() {
-    data = null; error = null; busy = false; uncertain = false; confirming = false;
+    data = null; error = null; busy = false; uncertain = false; confirmedWrite = false; confirming = false;
   }
   ApiPage<Map<String, dynamic>>? data;
   Object? error;
-  bool busy = false, uncertain = false;
+  bool busy = false, uncertain = false, confirmedWrite = false;
   int generation = 0, target = 1;
   int get level => widget.charger != null
       ? 3
@@ -155,7 +155,7 @@ class _VendorInventoryViewState extends State<VendorInventoryView> with WidgetsB
       busy = true;
       data = null;
       error = null;
-      uncertain = false;
+      // Keep recovery evidence until a successful authoritative read.
     });
     try {
       final result = await request.request(path,query: {'page': '$page'});
@@ -173,7 +173,11 @@ class _VendorInventoryViewState extends State<VendorInventoryView> with WidgetsB
               (level == 3 && row['charger_id'] != widget.charger?['id']))) {
         throw const FormatException('Invalid inventory source page.');
       }
-      setState(() => data = parsed);
+      setState(() {
+        data = parsed;
+        uncertain = false;
+        confirmedWrite = false;
+      });
     } catch (e) {
       handleFailure(e,epoch);
     } finally {
@@ -294,6 +298,8 @@ class _VendorInventoryViewState extends State<VendorInventoryView> with WidgetsB
       busy = true;
       data = null;
       error = null;
+      uncertain = false;
+      confirmedWrite = false;
     });
     try {
       final receipt = await request.request(
@@ -305,6 +311,7 @@ class _VendorInventoryViewState extends State<VendorInventoryView> with WidgetsB
       if (!inventoryMaintenanceReceipt(receipt,connector,charger,!blocked,result)) {
         throw const FormatException('Unconfirmed maintenance receipt.');
       }
+      setState(() => confirmedWrite = true);
       await load(page: target);
     } catch (e) {
       if (current(epoch)) uncertain = e is! ApiException || e.status == 0 || e.status >= 500;
@@ -444,10 +451,11 @@ class _VendorInventoryViewState extends State<VendorInventoryView> with WidgetsB
                 ),
               ),
 
-            if (busy) const LinearProgressIndicator(),
+            if (busy) LinearProgressIndicator(semanticsLabel: tr('loading')),
             if (error != null) ...[
-              Text(s.t(errorKey(error!))),
-              if (uncertain) Text(tr('uncertain')),
+              Semantics(liveRegion: true, child: Text(s.t(errorKey(error!)))),
+              if (uncertain) Semantics(liveRegion: true, child: Text(tr('uncertain'))),
+              if (confirmedWrite) Semantics(liveRegion: true, child: Text(tr('confirmedRefreshFailed'))),
               TextButton(
                 onPressed: busy || confirming ? null : guarded(() => load(page: target)),
                 child: Text(s.t('retry')),
@@ -841,6 +849,8 @@ const inventoryEnglish = {
   'hidden': 'Private inventory is hidden while the app is inactive.',
   'uncertain':
       'The update may have been saved. Refresh authoritative inventory before submitting again.',
+  'confirmedRefreshFailed': 'Maintenance update confirmed. Current inventory could not be refreshed. Refresh before taking another action.',
+  'loading': 'Loading inventory',
 };
 const inventoryArabic = {
   'draft': 'مسودة',
@@ -872,4 +882,6 @@ const inventoryArabic = {
   'empty': 'لا توجد سجلات مخزون ضمن هذا النطاق.',
   'hidden': 'يُخفى المخزون الخاص عندما يكون التطبيق غير نشط.',
   'uncertain': 'ربما حُفظ التحديث. حدّث المخزون المعتمد قبل إعادة الإرسال.',
+  'confirmedRefreshFailed': 'تم تأكيد تحديث الصيانة. تعذر تحديث المخزون الحالي. حدّث قبل اتخاذ إجراء آخر.',
+  'loading': 'جارٍ تحميل المخزون',
 };
