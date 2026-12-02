@@ -74,9 +74,13 @@ function createIngress(config) {
     socket.on("error", close);
     socket.on("close", release);
     const deny = (code = 401) => {
+      // Rejected handshakes must release their source lease even if the peer
+      // keeps its read side open. Flush the HTTP rejection, then close TLS.
+      release();
       if (!socket.destroyed)
         socket.end(
           `HTTP/1.1 ${code} Rejected\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`,
+          close,
         );
     };
     const path = request.url,
