@@ -3,7 +3,9 @@
 namespace App\Services\Charging;
 
 use Illuminate\Support\Facades\Http;
+use JsonException;
 use RuntimeException;
+use stdClass;
 
 /** Fixed non-secret device keys. No generic configuration writes or credentials. */
 class ConfigurationProbe
@@ -35,11 +37,30 @@ class ConfigurationProbe
         // forgets to invoke the stricter dispatch-only enabled() gate.
         $url = app(CsmsGraphqlTransport::class)->requireApproved();
         $r = Http::connectTimeout(3)->timeout(8)->withoutRedirecting()->withHeaders(['x-hasura-admin-secret' => config('csms.graphql_secret')])->post($url, compact('query', 'variables'));
-        if (! $r->successful() || $r->json('errors') || ! is_array($r->json('data'))) {
-            throw new RuntimeException('Authenticated source is unavailable.');
+        abort_unless($r->successful(), 503, 'Authenticated source is unavailable.');
+
+        return $this->decodeProjection($r->body());
+    }
+
+    private function decodeProjection(string $body): array
+    {
+        try {
+            $envelope = json_decode($body, false, 32, JSON_THROW_ON_ERROR);
+        } catch (JsonException) {
+            abort(503, 'Authenticated source is unavailable.');
+        }
+        abort_unless($envelope instanceof stdClass && ! property_exists($envelope, 'errors')
+            && ($envelope->data ?? null) instanceof stdClass, 503, 'Authenticated source is unavailable.');
+        // Validate collection and row types before associative decoding loses
+        // the distinction between an empty JSON object and an empty list.
+        foreach (get_object_vars($envelope->data) as $rows) {
+            abort_unless(is_array($rows), 503, 'Malformed source projection.');
+            foreach ($rows as $row) {
+                abort_unless($row instanceof stdClass, 503, 'Malformed source projection.');
+            }
         }
 
-        return $r->json('data');
+        return json_decode($body, true, 32, JSON_THROW_ON_ERROR)['data'];
     }
 
     /**

@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 class ChargerConfigurationTest extends TestCase
@@ -178,6 +179,54 @@ class ChargerConfigurationTest extends TestCase
         $this->assertDatabaseCount('charger_configuration_reads', 0);
         $this->assertDatabaseCount('charger_commands', 0);
         $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
+    public static function malformedSourceEnvelopes(): array
+    {
+        return [
+            ['{"data":{"OCPPMessages":[]},"errors":null}'],
+            ['{"data":{"OCPPMessages":[]},"errors":false}'],
+            ['{"data":{"OCPPMessages":[]},"errors":[]}'],
+            ['{"data":[]}'],
+            ['{"data":{"OCPPMessages":{}}}'],
+            ['{"data":{"OCPPMessages":{"0":{"id":1}}}}'],
+            ['{"data":{"OCPPMessages":[[]]}}'],
+            ['{"data":{"OCPPMessages":[null]}}'],
+            ['{"data":'],
+        ];
+    }
+
+    #[DataProvider('malformedSourceEnvelopes')]
+    public function test_maintenance_graph_rejects_ambiguous_json_projection(string $body): void
+    {
+        config(['csms.graphql_url' => 'http://127.0.0.1:8095/v1/graphql', 'csms.graphql_secret' => str_repeat('x', 64)]);
+        Http::swap(new Factory);
+        Http::preventStrayRequests();
+        Http::fake(fn () => Http::response($body, 200, ['Content-Type' => 'application/json']));
+        try {
+            app(ConfigurationProbe::class)->graph('query{OCPPMessages(limit:1){id}}', []);
+            $this->fail('Malformed source projection accepted.');
+        } catch (HttpException $error) {
+            $this->assertSame(503, $error->getStatusCode());
+        }
+        Http::assertSentCount(1);
+        $this->assertDatabaseCount('charger_configuration_reads', 0);
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
+    public function test_maintenance_graph_preserves_empty_and_nonempty_typed_collections(): void
+    {
+        config(['csms.graphql_url' => 'http://127.0.0.1:8095/v1/graphql', 'csms.graphql_secret' => str_repeat('x', 64)]);
+        Http::swap(new Factory);
+        Http::preventStrayRequests();
+        Http::fakeSequence()
+            ->push(['data' => ['OCPPMessages' => []]])
+            ->push(['data' => ['OCPPMessages' => [['id' => 1]]]]);
+        $probe = app(ConfigurationProbe::class);
+        $this->assertSame(['OCPPMessages' => []], $probe->graph('query{OCPPMessages(limit:1){id}}', []));
+        $this->assertSame(['OCPPMessages' => [['id' => 1]]], $probe->graph('query{OCPPMessages(limit:1){id}}', []));
+        Http::assertSentCount(2);
     }
 
     public static function invalidMessageProjections(): array
