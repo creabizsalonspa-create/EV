@@ -190,31 +190,56 @@ window.mountPaymentRecovery = ({ container, api, ui, actor }) => {
                         }
                     }, current,
                 );
-            button(
-                card,
-                "View recovery history",
-                "عرض سجل استرداد الحالة",
-                async () => {
+            let historyGeneration = 0;
+            const historyPanel = literal("section", "");
+            historyPanel.dataset.recoveryHistory = "";
+            async function loadHistory(historyPage) {
+                const historyRequest = ++historyGeneration;
+                const historyCurrent = () =>
+                    current() && historyPanel.isConnected && historyRequest === historyGeneration;
+                historyPanel.replaceChildren(t("p", "Loading history…", "جارٍ تحميل السجل…"));
+                try {
                     const history = await api(
-                        "commercial/payment-recovery/" + row.id + "/events",
+                        "commercial/payment-recovery/" + row.id + "/events?page=" + historyPage,
                         "GET", undefined, scope.signal(),
                     );
-                    if (!current() || !card.isConnected) return;
-                    if (!Array.isArray(history?.data) ||
-                        history.data.some(event => !event || typeof event.status !== "string")) throw Error("Invalid history");
-                    card.querySelector("[data-recovery-history]")?.remove();
-                    const ul = document.createElement("ul");
-                    ul.dataset.recoveryHistory = "";
-                    for (const event of history.data) {
-                        const li = literal("li", "");
-                        li.append(recoveryEventClock(literal("span", ""), event.created_at),
-                            literal("span", " · "),
-                            t("span", ...statusLabel(event.status)));
-                        ul.append(li);
+                    if (!historyCurrent()) return;
+                    if (!Array.isArray(history?.data) || history.current_page !== historyPage ||
+                        !Number.isSafeInteger(history.last_page) || history.last_page < historyPage ||
+                        history.data.some(event => !event || event.intent_id !== row.id ||
+                            !Number.isSafeInteger(event.id) || event.id < 1 || typeof event.status !== "string") ||
+                        new Set(history.data.map(event => event.id)).size !== history.data.length) {
+                        throw Error("Invalid history");
                     }
-                    card.append(ul);
-                }, current,
-            );
+                    historyPanel.replaceChildren();
+                    if (!history.data.length) {
+                        historyPanel.append(t("p", "No recovery events", "لا توجد أحداث استرداد"));
+                    } else {
+                        const entries = literal("ul", "");
+                        for (const event of history.data) {
+                            const li = literal("li", "");
+                            li.append(recoveryEventClock(literal("span", ""), event.created_at),
+                                literal("span", " · "), t("span", ...statusLabel(event.status)));
+                            entries.append(li);
+                        }
+                        historyPanel.append(entries);
+                    }
+                    if (historyPage > 1)
+                        button(historyPanel, "Previous history page", "صفحة السجل السابقة",
+                            () => loadHistory(historyPage - 1), historyCurrent);
+                    if (historyPage < history.last_page)
+                        button(historyPanel, "Next history page", "صفحة السجل التالية",
+                            () => loadHistory(historyPage + 1), historyCurrent);
+                } catch (error) {
+                    if (!historyCurrent() || ["SessionChangedError", "AbortError"].includes(error.name)) return;
+                    historyPanel.replaceChildren(t("p", "Unable to load recovery history.", "تعذر تحميل سجل الاسترداد."));
+                    button(historyPanel, "Retry history", "إعادة محاولة تحميل السجل",
+                        () => loadHistory(historyPage), historyCurrent);
+                }
+            }
+            button(card, "View recovery history", "عرض سجل استرداد الحالة",
+                () => loadHistory(1), current);
+            card.append(historyPanel);
             list.append(card);
         }
         if (rows.current_page > 1)

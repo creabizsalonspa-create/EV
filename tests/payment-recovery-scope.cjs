@@ -68,6 +68,23 @@ async function runRecoveryScopeChecks() {
     const beforeReplay=calls.length;await uncertain.onclick();assert.equal(calls.length,beforeReplay);
     p=reload.onclick();pending.shift()(page(13));await p;
     assert.ok(find(second,"#13"));
+    const event = {id:51,intent_id:13,created_at:"2026-11-28T08:00:00Z",status:"completed"};
+    const historyButton = find(second,"View recovery history");
+    p=historyButton.onclick();
+    assert.equal(calls.at(-1).path,"commercial/payment-recovery/13/events?page=1");
+    pending.shift()({current_page:1,last_page:2,data:[event]});await p;
+    const nextHistory = find(second,"Next history page");
+    p=nextHistory.onclick();
+    assert.equal(calls.at(-1).path,"commercial/payment-recovery/13/events?page=2");
+    pending.shift()({current_page:2,last_page:2,data:[{...event,id:52,intent_id:14}]});await p;
+    assert.ok(find(second,"Unable to load recovery history."));
+    const beforeStaleHistory = calls.length;
+    await nextHistory.onclick();assert.equal(calls.length,beforeStaleHistory);
+    p=find(second,"Retry history").onclick();
+    pending.shift()({current_page:2,last_page:2,data:[{...event,id:52}]});await p;
+    assert.ok(find(second,"Previous history page"));
+    assert.equal(find(second,"Next history page"),undefined);
+
     const notices=new Element("section");document.documentElement.append(notices);
     window.mountSubscriptionNotices({container:notices,api,ui,actor:()=>owner});
     pending.shift()({current_page:1,last_page:1,data:[{number:"INV-1",attention:"payment_due",stage:1,currency:"AED",total_minor:100,minor_units:2,created_at:"2026-02-30T08:00:00Z"}]});
