@@ -1019,14 +1019,22 @@ class _SubscriptionDetailState extends State<SubscriptionDetailView>
           history.total > 9007199254740991 || history.items.length > 25 ||
           (history.total == 0 && history.items.isNotEmpty))
         throw const FormatException('Invalid subscription history page.');
+      // The canonical endpoint returns unique events in descending ID
+      // order. Reject duplicate or reordered financial activity and
+      // impossible timestamps before any private history is rendered.
+      int? previousEvent;
       for (final row in history.items) {
         if (row['id'] is! int || row['id'] < 1 ||
             row['id'] > 9007199254740991 ||
+            (previousEvent != null && row['id'] >= previousEvent) ||
             row['kind'] is! String ||
             (row['kind'] as String).isEmpty ||
             (row['kind'] as String).length > 100 ||
-            row['created_at'] is! String)
+            row['created_at'] is! String ||
+            DateTime.tryParse(row['created_at'] as String) == null) {
           throw const FormatException('Invalid subscription history event.');
+        }
+        previousEvent = row['id'] as int;
       }
       for (final i in data['invoices'] as List) {
         nativeFinancialAmount(
