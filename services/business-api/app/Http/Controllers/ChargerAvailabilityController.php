@@ -147,8 +147,13 @@ final class ChargerAvailabilityController extends Controller
                     $current = $this->locked($request, $company, $charger, $binding, false);
                     $latest = DB::table(self::TABLE)->where('id', $row->id)->lockForUpdate()->firstOrFail();
                     $source->requireAuthority($authority);
+                    // Evidence belongs to the exact persisted intent read before source I/O.
                     if (! $this->canObserve($latest, $current) || $latest->attempted_at !== $row->attempted_at
-                        || $latest->source_station_id !== $row->source_station_id || $latest->source_watermark !== $row->source_watermark) {
+                        || $latest->source_station_id !== $row->source_station_id || $latest->source_watermark !== $row->source_watermark
+                        || $latest->binding_id !== $row->binding_id || $latest->source_generation !== $row->source_generation
+                        || $latest->actor_id !== $row->actor_id || $latest->request_hash !== $row->request_hash
+                        || $latest->connector_id !== $row->connector_id || $latest->requested_state !== $row->requested_state
+                        || $latest->source_payload !== $row->source_payload) {
                         return;
                     }
                     $updated = DB::table(self::TABLE)->where('id', $row->id)->whereNull('observed_at')->update($evidence + ['updated_at' => now()]);
