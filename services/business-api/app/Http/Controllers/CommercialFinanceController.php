@@ -144,6 +144,14 @@ class CommercialFinanceController extends Controller
         }
         $valid .= ' AND CAST(i.vendor_minor AS DECIMAL) + CAST(i.commission_minor AS DECIMAL) = i.subtotal_minor AND CAST(i.subtotal_minor AS DECIMAL) + CAST(i.tax_minor AS DECIMAL) = i.total_minor';
         $valid .= ' AND COALESCE(p.source_valid,1) = 1 AND COALESCE(r.source_valid,1) = 1 AND COALESCE(c.source_valid,1) = 1';
+        // Invoice issuance must itself be represented by exactly one matching
+        // journal, not merely by an imported invoice with plausible totals.
+        $issuanceValid = "source_invoice.currency = i.currency AND source_invoice.amount_minor = i.total_minor";
+        if ($sqlite) {
+            $issuanceValid .= " AND typeof(source_invoice.amount_minor) = 'integer'";
+        }
+        $valid .= " AND (SELECT COUNT(*) FROM finance_journals AS source_invoice WHERE source_invoice.invoice_id = i.id AND source_invoice.kind = 'invoice') = 1";
+        $valid .= " AND EXISTS (SELECT 1 FROM finance_journals AS source_invoice WHERE source_invoice.invoice_id = i.id AND source_invoice.kind = 'invoice' AND {$issuanceValid})";
         // Count the authoritative journals in the same snapshot. An orphaned
         // payment/refund/credit journal must not silently disappear from totals.
         foreach (['payment' => 'p', 'refund' => 'r', 'unpaid_credit' => 'c'] as $kind => $alias) {
