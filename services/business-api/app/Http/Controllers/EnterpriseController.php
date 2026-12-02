@@ -50,7 +50,7 @@ class EnterpriseController extends Controller
         ]);
 
         return DB::transaction(function () use ($r, $country, $v) {
-            AdminTransactionAuthority::requireCurrent($r->user());
+            $actor = AdminTransactionAuthority::requireCurrent($r->user());
             $expected = (int) ($v['expected_revision'] ?? 0);
             $values = [
                 'currency' => $v['currency'], 'minor_units' => (int) $v['minor_units'],
@@ -80,9 +80,16 @@ class EnterpriseController extends Controller
                     'configuration_revision' => $revision + 1, 'updated_at' => now(),
                 ]);
             }
+            $saved = DB::table('regions')->where('country', $country)->firstOrFail();
+            DB::table('regional_configuration_history')->insert([
+                'country' => $country, 'configuration_revision' => $saved->configuration_revision,
+                'currency' => $saved->currency, 'minor_units' => $saved->minor_units,
+                'timezone' => $saved->timezone, 'tax_bps' => $saved->tax_bps,
+                'reviewer_id' => $actor->id, 'recorded_at' => now('UTC'),
+            ]);
             $this->audit($r, 'region.configured', $country);
 
-            return response()->json(DB::table('regions')->where('country', $country)->first())
+            return response()->json($saved)
                 ->header('Cache-Control', 'private, no-store');
         }, 3);
     }

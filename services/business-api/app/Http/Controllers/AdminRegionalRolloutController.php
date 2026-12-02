@@ -129,6 +129,67 @@ final class AdminRegionalRolloutController extends Controller
         }, 3);
     }
 
+    /** Only revisions actually recorded by the configuration transaction are historical evidence. */
+    public function configurationHistory(Request $request, string $country): JsonResponse
+    {
+        return DB::transaction(function () use ($request, $country) {
+            $actor = AdminTransactionAuthority::requireCurrent($request->user());
+            $values = $request->validate([
+                'expected_revision' => 'required|integer|min:1|max:9007199254740991',
+                'before_revision' => 'sometimes|integer|min:1|max:9007199254740991',
+            ]);
+            $region = $this->region($country);
+            $current = (int) $region->configuration_revision;
+            abort_unless($current === (int) $values['expected_revision'], 409, 'Regional configuration changed.');
+            $query = DB::table('regional_configuration_history')->where('country', $country);
+            $before = isset($values['before_revision']) ? (int) $values['before_revision'] : null;
+            if ($before !== null) {
+                abort_unless($before <= $current && (clone $query)->where('configuration_revision', $before)->exists(), 409);
+            }
+            $rows = (clone $query)->where('configuration_revision', '<=', $current)
+                ->when($before !== null, fn ($q) => $q->where('configuration_revision', '<', $before))
+                ->orderByDesc('configuration_revision')->limit(26)->get();
+            $entries = $rows->take(25)->map(function ($row) {
+                abort_unless((int) $row->configuration_revision >= 1
+                    && preg_match('/^[A-Z]{3}$/D', $row->currency) === 1
+                    && (int) $row->minor_units >= 0 && (int) $row->minor_units <= 3
+                    && in_array($row->timezone, timezone_identifiers_list(\DateTimeZone::ALL_WITH_BC), true)
+                    && ($row->tax_bps === null || ((int) $row->tax_bps >= 0 && (int) $row->tax_bps <= 10000))
+                    && ObservationClock::parse($row->recorded_at)?->lte(now('UTC')) === true, 409, 'Stored configuration requires integrity inspection.');
+
+                return [
+                    'configuration_revision' => (int) $row->configuration_revision,
+                    'currency' => $row->currency, 'minor_units' => (int) $row->minor_units,
+                    'timezone' => $row->timezone, 'tax_bps' => $row->tax_bps === null ? null : (int) $row->tax_bps,
+                    'recorded_at' => $row->recorded_at,
+                ];
+            })->values();
+            $latest = (clone $query)->orderByDesc('configuration_revision')->first();
+            abort_if($latest && (int) $latest->configuration_revision > $current, 409, 'Stored configuration requires integrity inspection.');
+            if ($latest && (int) $latest->configuration_revision === $current) {
+                abort_unless($latest->currency === $region->currency && (int) $latest->minor_units === (int) $region->minor_units
+                    && $latest->timezone === $region->timezone
+                    && ($latest->tax_bps === null ? null : (int) $latest->tax_bps) === ($region->tax_bps === null ? null : (int) $region->tax_bps),
+                    409, 'Current configuration differs from recorded history.');
+            }
+            $first = (clone $query)->min('configuration_revision');
+            $count = (clone $query)->count();
+            DB::table('audit_events')->insert([
+                'actor_id' => $actor->id, 'action' => 'region.configuration_history_viewed',
+                'subject' => $country.':'.$current, 'created_at' => now('UTC'),
+            ]);
+
+            return response()->json([
+                'country' => $country, 'current_configuration_revision' => $current,
+                'before_revision' => $before, 'entries' => $entries,
+                'next_before_revision' => $rows->count() > 25 ? $entries->last()['configuration_revision'] : null,
+                'first_recorded_revision' => $first === null ? null : (int) $first,
+                'history_complete' => $first !== null && (int) $first === 1 && $count === $current,
+                'rollout_authorized' => false,
+            ])->header('Cache-Control', 'private, no-store');
+        }, 3);
+    }
+
     private function region(string $country): object
     {
         $region = DB::table('regions')->where('country', $country)->lockForUpdate()->firstOrFail();

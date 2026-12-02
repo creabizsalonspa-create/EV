@@ -11,6 +11,36 @@ class AdminRegionalRolloutTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_configuration_history_preserves_exact_committed_revisions_and_detects_drift(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $url = '/api/admin/regions/AE/configuration-history?expected_revision=1';
+        $this->getJson($url)->assertUnauthorized();
+        $this->actingAs(User::factory()->create())->getJson($url)->assertForbidden();
+        $this->actingAs($admin)->getJson($url)->assertOk()->assertJsonPath('history_complete', false)
+            ->assertJsonPath('first_recorded_revision', null)->assertJsonCount(0, 'entries');
+        $body = ['currency' => 'AED', 'minor_units' => 2, 'timezone' => 'Asia/Dubai',
+            'tax_bps' => 712, 'expected_revision' => 1];
+        $this->putJson('/api/regions/AE', $body)->assertOk()->assertJsonPath('configuration_revision', 2);
+        $this->getJson($url)->assertConflict();
+        $url = '/api/admin/regions/AE/configuration-history?expected_revision=2';
+        $this->getJson($url)->assertOk()->assertHeader('Cache-Control', 'no-store, private')
+            ->assertJsonPath('entries.0.tax_bps', 712)->assertJsonPath('first_recorded_revision', 2)
+            ->assertJsonPath('history_complete', false)->assertJsonPath('rollout_authorized', false);
+        $this->putJson('/api/regions/AE', array_replace($body, ['expected_revision' => 2]))->assertOk();
+        $this->assertDatabaseCount('regional_configuration_history', 1);
+        $this->putJson('/api/regions/AE', array_replace($body, ['expected_revision' => 2, 'tax_bps' => 0]))->assertOk();
+        $url = '/api/admin/regions/AE/configuration-history?expected_revision=3';
+        $this->getJson($url)->assertOk()->assertJsonPath('entries.0.tax_bps', 0)->assertJsonPath('entries.1.tax_bps', 712)
+            ->assertJsonCount(2, 'entries');
+        $this->getJson($url.'&before_revision=1')->assertConflict();
+        $this->getJson($url.'&before_revision=3')->assertOk()->assertJsonCount(1, 'entries');
+        DB::table('regions')->where('country', 'AE')->update(['tax_bps' => 9]);
+        $this->getJson($url)->assertConflict();
+        $this->assertDatabaseCount('regional_configuration_history', 2);
+        $this->assertDatabaseHas('regions', ['country' => 'AE', 'commerce_enabled' => false]);
+    }
+
     public function test_current_admin_records_revision_bound_review_without_enabling_rollout(): void
     {
         $url = '/api/admin/regions/AE/rollout';

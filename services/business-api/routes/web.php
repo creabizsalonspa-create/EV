@@ -138,6 +138,7 @@ Route::get('/api/admin/overview', [AdminOverviewController::class, 'show'])
 Route::get('/api/regions', [EnterpriseController::class, 'regions'])->middleware('throttle:catalog');
 Route::middleware(['auth', RejectAdminPersonalAccessToken::class, 'throttle:platform-api'])->group(function () {
     Route::get('/api/admin/regions/{country}/rollout', [AdminRegionalRolloutController::class, 'show'])->where('country', '[A-Z]{2}');
+    Route::get('/api/admin/regions/{country}/configuration-history', [AdminRegionalRolloutController::class, 'configurationHistory'])->where('country', '[A-Z]{2}');
     Route::get('/api/admin/regions/{country}/rollout/history', [AdminRegionalRolloutController::class, 'history'])->where('country', '[A-Z]{2}');
     Route::post('/api/admin/regions/{country}/rollout', [AdminRegionalRolloutController::class, 'record'])->where('country', '[A-Z]{2}');
 });
