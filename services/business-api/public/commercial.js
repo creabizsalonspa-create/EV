@@ -3,6 +3,7 @@ window.createCommercialWorkspace = ({ root, api: clientApi, ui }) => {
     let cache = new Map(),
         pages = {},
         reportQuery = {},
+        settlementQuery = {},
         actor = null,
         epoch = 0,
         controller = null,
@@ -78,6 +79,7 @@ window.createCommercialWorkspace = ({ root, api: clientApi, ui }) => {
         pages = {};
         cache = new Map();
         reportQuery = {};
+        settlementQuery = {};
     }
     // Match the native diagnostic: malformed totals must never be rendered
     // as a reconciled invoice, but genuine signed audit findings remain visible.
@@ -167,8 +169,8 @@ window.createCommercialWorkspace = ({ root, api: clientApi, ui }) => {
             input.name = field.name;
             input.required = field.required !== false;
             if (field.options)
-                for (const [value, label] of field.options) {
-                    const o = text("option", label);
+                for (const [value, label, ar] of field.options) {
+                    const o = ar ? translated("option", label, ar) : text("option", label);
                     o.value = value;
                     input.append(o);
                 }
@@ -2231,10 +2233,12 @@ window.createCommercialWorkspace = ({ root, api: clientApi, ui }) => {
         return report;
     }
     async function settlements(parent, current) {
-        const activeCache = cache,
-            key = "commercial/settlements?";
-        const list =
-            activeCache.get(key) || (await api("commercial/settlements"));
+        const activeCache = cache;
+        const query = new URLSearchParams(settlementQuery);
+        if (pages.settlementHistory > 1) query.set("page", String(pages.settlementHistory));
+        const key = "commercial/settlements?" + query.toString();
+        const list = activeCache.get(key) ||
+            (await api(query.size ? key : "commercial/settlements"));
         if (current !== epoch) return;
         activeCache.set(key, list);
         form(
@@ -2410,7 +2414,10 @@ window.createCommercialWorkspace = ({ root, api: clientApi, ui }) => {
                     if (current !== epoch || request !== auditGeneration ||
                         !detail.isConnected || document.hidden) return;
                     const scope = report.scope;
-                    if (report.evidence !== "SIMULATED_INTERNAL_RECONCILIATION" ||
+                    const snapshot = report.snapshot_id;
+                    const snapshotValid = typeof snapshot === "string" && /^[a-f0-9]{64}$/.test(snapshot);
+                    if ((snapshot !== undefined && !snapshotValid) ||
+                        report.evidence !== "SIMULATED_INTERNAL_RECONCILIATION" ||
                         report.external_psp_or_bank_verified !== false ||
                         !scope || scope.vendor_id !== Number(vendorId) || scope.currency !== currency ||
                         scope.from !== query.get("from") || scope.to !== query.get("to") ||
@@ -2454,15 +2461,30 @@ window.createCommercialWorkspace = ({ root, api: clientApi, ui }) => {
                     if (page < report.last_page && page < 10000)
                         button(pager, "Next audit page", "صفحة التدقيق التالية",
                             () => showAudit(page + 1, query));
+                    for (const [path, extension, en, ar] of [
+                        ["export", "csv", "Download integrity CSV", "تنزيل تقرير السلامة CSV"],
+                        ["pdf", "pdf", "Download integrity PDF", "تنزيل تقرير السلامة PDF"],
+                    ]) {
+                        if (!snapshotValid) continue;
+                        const link = translated("a", en, ar);
+                        link.download = "simulated-finance-reconciliation-page." + extension;
+                        function updateHref() {
+                            const params = new URLSearchParams(query);
+                            params.set("expected_snapshot_id", snapshot);
+                            if (path === "pdf") {
+                                params.set("locale", document.documentElement.dir === "rtl" ? "ar" : "en");
+                            }
+                            link.href = "/api/finance/reconciliation-audit/" + path + "?" + params;
+                        }
+                        updateHref();
+                        link.onclick = event => {
+                            if (current !== epoch || request !== auditGeneration ||
+                                !link.isConnected || document.hidden) event.preventDefault();
+                            else updateHref();
+                        };
+                        pager.append(link);
+                    }
                     auditPane.append(pager);
-                    const link = translated("a", "Download integrity CSV", "تنزيل تقرير السلامة CSV");
-                    link.href = "/api/finance/reconciliation-audit/export?" + query;
-                    link.download = "simulated-finance-reconciliation-page.csv";
-                    link.onclick = event => {
-                        if (current !== epoch || request !== auditGeneration ||
-                            !link.isConnected || document.hidden) event.preventDefault();
-                    };
-                    auditPane.append(link);
                 }
                 button(detail, "Inspect accessible ledger integrity", "فحص سلامة السجل المالي المتاح",
                     () => showAudit());
@@ -2588,6 +2610,52 @@ window.createCommercialWorkspace = ({ root, api: clientApi, ui }) => {
                 }
             },
         );
+        const history = document.createElement("section");
+        history.dataset.settlementHistory = "true";
+        parent.append(history);
+        history.append(translated("h4", "Settlement history", "سجل التسويات"));
+        form(
+            history,
+            [
+                field("currency", "Currency", "العملة", settlementQuery.currency, "text", false),
+                field("from", "From UTC date", "من تاريخ بتوقيت UTC", settlementQuery.from, "date", false),
+                field("to", "Through UTC date", "إلى تاريخ بتوقيت UTC", settlementQuery.to, "date", false),
+                {
+                    name: "state",
+                    en: "Settlement status",
+                    ar: "حالة التسوية",
+                    value: settlementQuery.state || "",
+                    required: false,
+                    options: [
+                        ["", "Any status", "جميع الحالات"],
+                        ["pending", "Pending", "قيد الانتظار"],
+                        ["approved", "Approved", "معتمدة"],
+                        ["rejected", "Rejected", "مرفوضة"],
+                        ["simulated_paid", "Simulated payout", "صرف محاكى"],
+                        ["provider_paid", "Provider payout", "صرف عبر مزود الدفع"],
+                    ],
+                },
+            ],
+            "Filter settlements",
+            "تصفية التسويات",
+            async (data) => {
+                settlementQuery = Object.fromEntries(Object.entries(data).filter(([, value]) => value));
+                pages.settlementHistory = 1;
+                await load();
+            },
+        );
+        const exportLink = translated(
+            "a", "Download settlement page CSV", "تنزيل صفحة التسويات CSV",
+        );
+        exportLink.href = "/api/commercial/settlements/export?" + query.toString();
+        exportLink.download = "vendor-settlements-page.csv";
+        exportLink.onclick = event => {
+            if (current !== epoch || !actor || !exportLink.isConnected || document.hidden)
+                event.preventDefault();
+        };
+        history.append(exportLink);
+        if (!list.data.length)
+            history.append(translated("p", "No matching settlements.", "لا توجد تسويات مطابقة."));
         for (const s of list.data) {
             const row = document.createElement("div");
             row.className = "finance-row";
@@ -2640,8 +2708,18 @@ window.createCommercialWorkspace = ({ root, api: clientApi, ui }) => {
                             await load();
                         },
                     );
-            parent.append(row);
+            history.append(row);
         }
+        if (list.current_page > 1)
+            button(history, "Previous settlement page", "صفحة التسويات السابقة", async () => {
+                pages.settlementHistory = list.current_page - 1;
+                await load();
+            });
+        if (list.current_page < list.last_page)
+            button(history, "Next settlement page", "صفحة التسويات التالية", async () => {
+                pages.settlementHistory = list.current_page + 1;
+                await load();
+            });
     }
     async function open() {
         if (!actor) return;
