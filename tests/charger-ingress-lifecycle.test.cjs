@@ -280,3 +280,47 @@ test("upstream rejection releases the same identity before the next admitted att
   failed.destroy();
   replacement.destroy();
 });
+
+
+test("shutdown aborts pending admission and both established protocol tunnels", { timeout: 4000 }, async (t) => {
+  const auth = http.createServer(async (request, response) => {
+    let raw = "";
+    for await (const chunk of request) raw += chunk;
+    if (JSON.parse(raw).identity === "PendingCharger") return;
+    response.writeHead(204).end();
+  });
+  const upstream = http.createServer();
+  const [authPort, upstreamPort] = await Promise.all([listen(t, auth), listen(t, upstream)]);
+  const gateway = createIngress({
+    key, cert, secret: randomBytes(32).toString("hex"),
+    authUrl: "http://127.0.0.1:" + authPort + "/admit",
+    upstreamUrl: "http://127.0.0.1:" + upstreamPort,
+    localTest: true,
+  });
+  const port = await listen(t, gateway);
+  const closed = [];
+  for (const protocol of ["1.6", "2.0.1"]) {
+    const waiting = once(upstream, "upgrade");
+    const client = await connect(port, protocol, "Shutdown" + protocol.replaceAll(".", ""));
+    const [request, source] = await waiting;
+    acceptUpgrade(request, source);
+    assert.equal(await status(client), 101);
+    closed.push(once(client, "close"), once(source, "end"));
+    client.resume();
+  }
+  const pending = once(auth, "request");
+  const client = await connect(port, "2.0.1", "PendingCharger");
+  const [, response] = await pending;
+  closed.push(once(response, "close"), once(client, "close"));
+  client.resume();
+  const stopped = gateway.shutdown();
+  assert.equal(gateway.shutdown(), stopped);
+  await Promise.all([stopped, ...closed]);
+  assert.equal(response.writableEnded, false);
+  assert.equal(gateway.listening, false);
+  await assert.rejects(async () => {
+    const socket = tls.connect({ host: "127.0.0.1", port, ca: cert });
+    await once(socket, "secureConnect");
+    socket.destroy();
+  }, { code: "ECONNREFUSED" });
+});
