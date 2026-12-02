@@ -499,7 +499,7 @@ function reservationForm(s, mapping = null) {
     mode.addEventListener("change", showTimeMode);
     f.append(modeLabel, l, hint);
     showTimeMode();
-    const policy = s.reservation_terms;
+    const policy = mapping?.reservation_terms ?? s.reservation_terms;
     if (policy != null && !window.EvReservationPolicy?.valid(policy)) {
         f.replaceChildren(batteryNode('p', 'Reservation terms are unavailable. Refresh before booking.', 'شروط الحجز غير متاحة. حدّث قبل الحجز.'));
         return f;
@@ -1069,6 +1069,15 @@ async function bookings(page = reservationPage) {
             const arrivalAr = window.EvStationTime.displayStationTime(r.checked_in_at, r.station_timezone, "ar") ||
                 window.EvStationTime.displayStationTime(r.checked_in_at, "UTC", "ar");
             a.append(batteryNode("p", "Self-reported arrival · " + arrivalEn, "الوصول المبلّغ عنه ذاتياً · " + arrivalAr));
+        }
+        if (r.status === 'expired_unused') {
+            const expiryUtcEn = window.EvStationTime.displayStationTime(r.expired_unused_at, "UTC", "en");
+            if (expiryUtcEn) {
+                const expiryEn = window.EvStationTime.displayStationTime(r.expired_unused_at, r.station_timezone, "en") || expiryUtcEn;
+                const expiryAr = window.EvStationTime.displayStationTime(r.expired_unused_at, r.station_timezone, "ar") ||
+                    window.EvStationTime.displayStationTime(r.expired_unused_at, "UTC", "ar");
+                a.append(batteryNode("p", "Expiry recorded · " + expiryEn, "سُجّل انتهاء الحجز · " + expiryAr));
+            }
         }
         // Bind every mutation to this rendered row, not the actor at click time.
         const controls = [];

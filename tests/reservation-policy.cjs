@@ -43,7 +43,7 @@ test('rendered reservation mutation authority survives neither account replaceme
   detach(){this.isConnected=false;for(const child of this.children)child.detach();}
   addEventListener(name,fn){this['on'+name]=fn;}
  }
- function setup(){
+ function setup(overrides={}){
   const list=new Row('section'),calls=[],errors=[];
   let finish,failRead=false,confirmHook=()=>true,priceHook=async()=>true;
   const context={reservationPage:1,reservationGeneration:0,reservationRequest:null,reservationOwner:null,reservationMutationOwners:new Map(),
@@ -61,7 +61,7 @@ test('rendered reservation mutation authority survives neither account replaceme
     if(method==='GET'){
       if(failRead)throw Error('history unavailable');
       return {data:[{id:7,station_id:3,status:'confirmed',can_check_in:true,
-        reservation_terms_snapshot:{price_acceptance_required:true}}],current_page:1,last_page:1,total:1};
+        reservation_terms_snapshot:{price_acceptance_required:true},...overrides}],current_page:1,last_page:1,total:1};
     }
     if(finish)return new Promise((resolve,reject)=>finish(resolve,reject));
     return {};
@@ -71,6 +71,19 @@ test('rendered reservation mutation authority survives neither account replaceme
    control:label=>list.children[0].children.find(n=>n.textContent===label),
    setPrice:fn=>{priceHook=fn;},setConfirm:fn=>{confirmHook=fn;},setWrite:fn=>{finish=fn;},
    failRead:()=>{failRead=true;},allowRead:()=>{failRead=false;}};
+ }
+ const recorded='2026-11-29T04:37:00.000000Z';
+ for(const [status,stamp,expected] of [
+   ['expired_unused',recorded,true],
+   ['expired_unused','invalid',false],
+   ['confirmed',recorded,false],
+ ]){
+  const expiry=setup({status,expired_unused_at:stamp,station_timezone:'Asia/Dubai'});
+  expiry.context.window.EvStationTime.displayStationTime=(raw,zone)=>raw===recorded?
+    (zone==='Asia/Dubai'?'08:37 Arabia Standard Time':'04:37 UTC'):null;
+  await expiry.load();
+  const receipt=expiry.control('Expiry recorded · 08:37 Arabia Standard Time');
+  assert.equal(Boolean(receipt),expected);
  }
  const a=setup();await a.load();
  const old=a.control('Start simulator'),oldCancel=a.control('Cancel'),oldCheck=a.control('Check in'),oldPrice=a.control('Review charging price');

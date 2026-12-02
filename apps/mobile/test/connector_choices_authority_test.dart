@@ -40,6 +40,23 @@ void main(){
     expect(calls,3);
     expect(writes,1);
   });
+  testWidgets('connector-specific unsupported terms block only that reservation', (tester) async {
+    var chosen = <int?>[];
+    final rows = [option(11, 7)..['reservation_terms'] = {'version': 99}, option(12, 7)];
+    await tester.pumpWidget(MaterialApp(home: ConnectorChoicesView(
+      station: station(7),
+      loader: (_) async => result(rows),
+      onReserve: (connector) async { chosen.add(connector.mappingId); },
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('Reservation terms are unavailable. Refresh before booking.'), findsOneWidget);
+    final action = find.byType(FilledButton);
+    expect(action, findsOneWidget);
+    await tester.ensureVisible(action);
+    await tester.tap(action);
+    await tester.pumpAndSettle();
+    expect(chosen, [12]);
+  });
   for(final arabic in [false,true]){
     testWidgets('connector status announces the localized UTC observation ($arabic)', (tester) async {
       final rows = [

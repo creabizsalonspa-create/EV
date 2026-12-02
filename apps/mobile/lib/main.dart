@@ -876,6 +876,9 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
     final arrivalTime = tab == 1
         ? knownReservationTime(context, row, 'checked_in_at')
         : null;
+    final unusedExpiryTime = tab == 1 && row['status'] == 'expired_unused'
+        ? knownReservationTime(context, row, 'expired_unused_at')
+        : null;
     final title = tab == 1
         ? s.t('reservation', {'id': id, 'status': s.t(row['status'])})
         : tab == 2
@@ -909,6 +912,8 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
               ),
             if (arrivalTime != null)
               Text('${arrivalText(context, 'reported')} · $arrivalTime'),
+            if (unusedExpiryTime != null)
+              Text('${s.arabic ? 'سُجّل انتهاء الحجز' : 'Expiry recorded'} · $unusedExpiryTime'),
             if (tab == 1 &&
                 account?.role == 'customer' &&
                 row['can_check_in'] == true)

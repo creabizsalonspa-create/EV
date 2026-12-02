@@ -137,6 +137,24 @@ const { chromium } = require("playwright"),
       .getByRole("button", { name: "Choose connector", exact: true })
       .click();
     await card.locator("[data-mapping-id]").first().waitFor();
+    const firstConnector = card.locator(`[data-mapping-id="${maps[0].id}"]`);
+    await firstConnector.getByRole("status").getByText(/Physical availability is unverified/).waitFor();
+    await firstConnector.getByText(/30-minute slot; no cancellation\/no-show fee/).waitFor();
+    const connectorPath = `**/api/stations/${f.station_id}/connectors?*`;
+    await customer.route(connectorPath, async (route) => {
+      const response = await route.fetch();
+      assert.equal(response.status(), 200);
+      const body = await response.json();
+      const row = body.data.find((option) => option.id === maps[0].id);
+      assert.equal(row.reservation_terms.version, 1);
+      row.reservation_terms = { ...row.reservation_terms, version: 99 };
+      await route.fulfill({ response, json: body });
+    }, { times: 1 });
+    await card.getByRole("button", { name: "Choose connector", exact: true }).click();
+    await firstConnector.getByText("Reservation terms are unavailable. Refresh before booking.", { exact: true }).waitFor();
+    assert.equal(await firstConnector.getByRole("button", { name: "Reserve simulator slot", exact: true }).count(), 0);
+    await card.getByRole("button", { name: "Choose connector", exact: true }).click();
+    await firstConnector.getByRole("button", { name: "Reserve simulator slot", exact: true }).waitFor();
     const start = new Date(Date.now() + 86400000);
     start.setUTCMinutes(0, 0, 0);
     const slot = start.toISOString().slice(0, 16);
@@ -163,6 +181,8 @@ const { chromium } = require("playwright"),
       ).json();
     }
     const first = await reserve(0);
+    assert.equal(first.reservation_terms_snapshot.version, 1);
+    assert.equal(first.reservation_terms_snapshot.client_version_confirmed, true);
     await reserve(2);
     await reserve(1, 409);
     const reserved = await (

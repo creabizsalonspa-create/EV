@@ -2,6 +2,7 @@ import 'dart:async';
 import 'connector_freshness.dart';
 import 'package:flutter/material.dart';
 import 'api.dart';
+import 'reservation_policy.dart';
 import 'reservation_times.dart';
 import 'strings.dart';
 import 'topology_strings.dart';
@@ -154,6 +155,15 @@ class _ConnectorChoicesViewState extends State<ConnectorChoicesView> with Widget
     }
   }
 
+  Object? connectorTerms(Map<String, dynamic> row) =>
+      row['reservation_terms'] ?? widget.station.reservationTerms;
+
+  bool validConnectorTerms(Map<String, dynamic> row) {
+    final policy = connectorTerms(row);
+    return policy == null ||
+        (policy is Map<String, dynamic> && supportedReservationTerms(policy));
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = EvStrings.of(context), p = data;
@@ -204,12 +214,20 @@ class _ConnectorChoicesViewState extends State<ConnectorChoicesView> with Widget
                         formatObservedAt: (value) => serverEventTime(context, value),
                       )),
                     ),
+                    if (row['reservable'] == true)
+                      if (connectorTerms(row) case final Map<String, dynamic> terms)
+                        ReservationPolicyPanel(terms: terms),
                     if (row['reservable'] == true && widget.station.source == 'SIMULATED')
+                      if (!validConnectorTerms(row))
+                        Text(s.t('reservationPolicyUnavailable'))
+                      else
                       FilledButton(
                         onPressed: busy
                             ? null
                             : () async {
-                                if (!current(epoch) || busy || !(data?.items.contains(row) ?? false)) return;
+                                if (!current(epoch) || busy ||
+                                    !(data?.items.contains(row) ?? false) ||
+                                    !validConnectorTerms(row)) return;
                                 final selected=Station.forConnector(widget.station,row);
                                 setState(() => busy = true);
                                 try {
