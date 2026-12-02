@@ -385,6 +385,47 @@ class OcpiWindowedPullTest extends TestCase
         $this->assertDatabaseCount('charger_commands', 0);
     }
 
+    public function test_advertised_total_requires_complete_bounded_pull_and_consistent_page_receipts(): void
+    {
+        $provider = $this->provider('https://partner.example/locations?offset=1&limit=1');
+        $mode = 'valid';
+        Http::fake(function ($request) use (&$mode) {
+            if (str_contains($request->url(), 'offset=2')) {
+                $headers = ['X-Limit' => '1'];
+                if ($mode !== 'missing-total') {
+                    $headers['X-Total-Count'] = $mode === 'changed-total' ? '4' : '3';
+                }
+
+                return Http::response($this->envelope([['id' => 'second']]), 200, $headers);
+            }
+            $headers = ['X-Total-Count' => match ($mode) {
+                'duplicate-total' => ['3', '3'],
+                'oversized' => '1002',
+                'unexpected-next' => '2',
+                default => '3',
+            }, 'X-Limit' => $mode === 'bad-limit' ? '0' : '1'];
+            if ($mode !== 'missing-next') {
+                $headers['Link'] = '<?offset=2&limit=1>; rel="next"';
+            }
+
+            return Http::response($this->envelope([['id' => 'first']]), 200, $headers);
+        });
+        $client = app(PartnerClient::class);
+        $this->assertSame(['first', 'second'], array_column($client->pull($provider, 'locations'), 'id'));
+        foreach (['missing-total', 'changed-total', 'duplicate-total', 'oversized', 'unexpected-next', 'bad-limit', 'missing-next'] as $mode) {
+            try {
+                $client->pull($provider, 'locations');
+                $this->fail('An incomplete or contradictory advertised total was accepted.');
+            } catch (OcpiException $error) {
+                $this->assertStringContainsString('pagination', $error->getMessage());
+            }
+        }
+        Http::assertSentCount(11);
+        $this->assertDatabaseCount('ocpi_records', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('charger_commands', 0);
+    }
+
     public function test_negotiated_date_scope_is_verified_on_every_page_without_caller_bounds(): void
     {
         $provider = $this->provider('https://partner.example/locations?date_from=2025-03-10T08%3A00%3A00Z&date_to=2025-03-10T08%3A30%3A00Z');

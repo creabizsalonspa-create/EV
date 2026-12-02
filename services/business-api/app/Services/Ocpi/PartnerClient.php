@@ -192,7 +192,9 @@ class PartnerClient
             $this->assertCurrent($provider);
             $this->assertReadAuthority($provider, $authority, $this->requiresReviewForRead($module));
 
-            return ['data' => $body['data'], 'next' => $this->next($response->header('Link'))];
+            return ['data' => $body['data'], 'next' => $this->next($response->header('Link')),
+                'total_headers' => $response->toPsrResponse()->getHeader('X-Total-Count'),
+                'limit_headers' => $response->toPsrResponse()->getHeader('X-Limit')];
         } catch (OcpiException $e) {
             throw $e;
         } catch (\Throwable $e) {
@@ -425,7 +427,9 @@ REGEX;
         // Even a caller without explicit bounds must verify any date scope
         // already advertised in the negotiated endpoint.
         $window = PartnerSourceWindow::negotiated($this->sourceQuery($url));
-        $scope = array_filter($this->sourceQuery($url), fn ($pair) => ! in_array($pair[0], ['offset', 'limit', 'page', 'cursor'], true));
+        $initialQuery = $this->sourceQuery($url);
+        $scope = array_filter($initialQuery, fn ($pair) => ! in_array($pair[0], ['offset', 'limit', 'page', 'cursor'], true));
+        $completeness = new PartnerPullCompleteness($initialQuery, (int) config('ocpi.max_records', 1000));
         $records = [];
         $seen = [];
         for ($page = 0; $page < (int) config('ocpi.max_pages', 20); $page++) {
@@ -457,6 +461,8 @@ REGEX;
                 throw new OcpiException('Module response must contain a record list.');
             }
             PartnerSourceWindow::verifyRecords($result['data'], $window);
+            $completeness->observe($result['total_headers'], $result['limit_headers'], count($result['data']),
+                count($records) + count($result['data']), $result['next'] !== null);
             $records = array_merge($records, $result['data']);
             if (count($records) > (int) config('ocpi.max_records', 1000)) {
                 throw new OcpiException('Operator synchronization exceeded the configured record limit.');
