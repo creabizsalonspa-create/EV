@@ -13,6 +13,7 @@ class NoticeApi extends FixtureApi {
       malformedHistory = false,
       malformedReceipt = false,
       emptyHistory = false;
+  bool incidentAvailable = false, incidentEnabled = false, incidentCurrent = false;
   int lastPage = 1;
   int writes = 0, reads = 0, authEpoch = 0;
   Map<String, dynamic>? lastBody;
@@ -33,6 +34,10 @@ class NoticeApi extends FixtureApi {
       writes++;
       lastBody = body;
       enabled = body!['enabled'] == true;
+      if (body.containsKey('incident_enabled')) {
+        incidentEnabled = body['incident_enabled'] == true;
+        incidentCurrent = incidentEnabled;
+      }
       if (loseReply) throw const ApiException(503, 'PRIVATE SMTP FAILURE');
     }
     if (path.endsWith('/history'))
@@ -69,6 +74,9 @@ class NoticeApi extends FixtureApi {
       'configured': configured,
       'consent_current': enabled,
       'verified_email_required': false,
+      'incident_available': incidentAvailable,
+      'incident_enabled': incidentEnabled,
+      'incident_consent_current': incidentCurrent,
     };
   }
 }
@@ -84,6 +92,45 @@ Widget screen(NoticeApi api, {bool ar = false}) => MaterialApp(
   home: NotificationEmailView(api: api, onExpired: () {}),
 );
 void main() {
+  for (final ar in [false, true]) {
+    testWidgets('separate incident scope requires consent and current render ($ar)', (tester) async {
+      final api = NoticeApi()
+        ..enabled = true
+        ..incidentAvailable = true;
+      addTearDown(api.close);
+      await tester.pumpWidget(screen(api, ar: ar));
+      await tester.pumpAndSettle();
+      final enable = find.widgetWithText(FilledButton, ar ? 'تفعيل نطاق بريد الحوادث' : 'Enable incident email scope');
+      final disable = find.widgetWithText(OutlinedButton, ar ? 'تعطيل نطاق بريد الحوادث' : 'Disable incident email scope');
+      await tester.scrollUntilVisible(enable, 120);
+      expect(tester.widget<FilledButton>(enable).onPressed, isNull);
+      final consent = find.byType(CheckboxListTile);
+      await tester.ensureVisible(consent);
+      await tester.tap(consent);
+      await tester.pump();
+      await tester.ensureVisible(enable);
+      final stale = tester.widget<FilledButton>(enable).onPressed!;
+      await tester.tap(enable);
+      await tester.pumpAndSettle();
+      expect(api.writes, 1);
+      expect(api.lastBody, {
+        'enabled': true,
+        'confirmed': true,
+        'expected_revision': '9007199254740993',
+        'incident_enabled': true,
+      });
+      stale();
+      await tester.pumpAndSettle();
+      expect(api.writes, 1);
+      await tester.scrollUntilVisible(disable, 120);
+      await tester.tap(disable);
+      await tester.pumpAndSettle();
+      expect(api.writes, 2);
+      expect(api.lastBody!['incident_enabled'], false);
+      expect(api.lastBody!['enabled'], true);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   for (final ar in [false, true]) {
     testWidgets('oversized private notice evidence rejects the whole history ($ar)',

@@ -19,7 +19,7 @@ class _NotificationEmailState extends State<NotificationEmailView>
     with WidgetsBindingObserver {
   late bool Function() authorized;
   Map<String, dynamic>? preference, history;
-  bool foreground = true, busy = false, consent = false;
+  bool foreground = true, busy = false, consent = false, incidentConsent = false;
   String? error;
   int generation = 0, page = 1;
   String t(String en, String ar) =>
@@ -43,6 +43,7 @@ class _NotificationEmailState extends State<NotificationEmailView>
     preference = null;
     history = null;
     consent = false;
+    incidentConsent = false;
     busy = false;
     error = null;
     page = 1;
@@ -83,6 +84,7 @@ class _NotificationEmailState extends State<NotificationEmailView>
       preference = null;
       history = null;
       consent = false;
+      incidentConsent = false;
       error = t(
         'Outcome unavailable. Refresh before another change.',
         'النتيجة غير متاحة. حدّث قبل إجراء تغيير آخر.',
@@ -110,6 +112,7 @@ class _NotificationEmailState extends State<NotificationEmailView>
       preference = null;
       history = null;
       consent = false;
+      incidentConsent = false;
       error = null;
     });
     try {
@@ -124,7 +127,19 @@ class _NotificationEmailState extends State<NotificationEmailView>
       final p = Map<String, dynamic>.from(results[0]);
       final h = Map<String, dynamic>.from(results[1]);
       final receipts = h['receipts'];
-      if (p['revision'] is! String ||
+      const incidentFields = [
+        'incident_available',
+        'incident_enabled',
+        'incident_consent_current',
+      ];
+      final invalidIncident = incidentFields.any(p.containsKey) &&
+          (!incidentFields.every((key) => p[key] is bool) ||
+              (p['incident_consent_current'] == true &&
+                  (p['incident_available'] != true ||
+                      p['incident_enabled'] != true ||
+                      p['consent_current'] != true)));
+      if (invalidIncident ||
+          p['revision'] is! String ||
           !RegExp(r'^(0|[1-9][0-9]{0,18})$').hasMatch(p['revision']) ||
           p['enabled'] is! bool ||
           p['consent_current'] is! bool ||
@@ -164,18 +179,22 @@ class _NotificationEmailState extends State<NotificationEmailView>
     }
   }
 
-  Future<void> save(bool enabled) async {
+  Future<void> save(bool enabled, {bool? incidentEnabled, int? rendered}) async {
     if (!foreground ||
         !authorized() ||
         busy ||
         preference == null ||
-        (enabled && !consent))
+        (rendered != null && rendered != generation) ||
+        (incidentEnabled == null && enabled && !consent) ||
+        (incidentEnabled != null && preference!['consent_current'] != true) ||
+        (incidentEnabled == true && (!incidentConsent || preference!['incident_available'] != true)))
       return;
     final revision = preference!['revision'];
     final n = ++generation;
     setState(() {
       busy = true;
       consent = false;
+      incidentConsent = false;
       error = null;
     });
     var success = false;
@@ -187,6 +206,7 @@ class _NotificationEmailState extends State<NotificationEmailView>
           'enabled': enabled,
           'confirmed': enabled,
           'expected_revision': revision,
+          if (incidentEnabled != null) 'incident_enabled': incidentEnabled,
         },
       );
       if (!current(n)) return;
@@ -219,6 +239,7 @@ class _NotificationEmailState extends State<NotificationEmailView>
   @override
   Widget build(BuildContext context) {
     final p = preference;
+    final rendered = generation;
     return Scaffold(
       appBar: AppBar(
         title: Text(t('Email activity notices', 'إشعارات النشاط بالبريد')),
@@ -277,7 +298,7 @@ class _NotificationEmailState extends State<NotificationEmailView>
                     ),
                   if (p['enabled'] == true)
                     OutlinedButton(
-                      onPressed: busy ? null : () => save(false),
+                      onPressed: busy ? null : () => save(false, rendered: rendered),
                       child: Text(
                         t('Disable email notices', 'تعطيل إشعارات البريد'),
                       ),
@@ -298,9 +319,42 @@ class _NotificationEmailState extends State<NotificationEmailView>
                       ),
                     ),
                     FilledButton(
-                      onPressed: busy || !consent ? null : () => save(true),
+                      onPressed: busy || !consent ? null : () => save(true, rendered: rendered),
                       child: Text(t('Enable with consent', 'تفعيل بالموافقة')),
                     ),
+                  ],
+                  if (p['consent_current'] == true &&
+                      (p['incident_available'] == true ||
+                          p['incident_enabled'] == true)) ...[
+                    Text(t('Operational incident activity', 'نشاط الحوادث التشغيلية')),
+                    Text(t(
+                      'Optional separate consent for generic incident activity emails. No incident details are emailed. Renew consent after local alert preference changes. Only new activity is included.',
+                      'موافقة مستقلة اختيارية لرسائل نشاط الحوادث العامة. لا تُرسل تفاصيل الحوادث. جدّد الموافقة بعد تغيير إعداد التنبيهات المحلية. يُدرج النشاط الجديد فقط.',
+                    )),
+                    Text(p['incident_consent_current'] == true
+                        ? t('Incident email scope is current.', 'موافقة بريد الحوادث سارية.')
+                        : t('No current incident email consent.', 'لا توجد موافقة سارية لبريد الحوادث.')),
+                    if (p['incident_enabled'] == true)
+                      OutlinedButton(
+                        onPressed: busy ? null : () => save(true, incidentEnabled: false, rendered: rendered),
+                        child: Text(t('Disable incident email scope', 'تعطيل نطاق بريد الحوادث')),
+                      ),
+                    if (p['incident_available'] == true &&
+                        p['incident_consent_current'] != true) ...[
+                      CheckboxListTile(
+                        value: incidentConsent,
+                        onChanged: busy ? null : (value) {
+                          if (current(rendered)) {
+                            setState(() => incidentConsent = value == true);
+                          }
+                        },
+                        title: Text(t('I separately consent to generic incident activity emails.', 'أوافق بشكل مستقل على رسائل نشاط الحوادث العامة.')),
+                      ),
+                      FilledButton(
+                        onPressed: busy || !incidentConsent ? null : () => save(true, incidentEnabled: true, rendered: rendered),
+                        child: Text(t('Enable incident email scope', 'تفعيل نطاق بريد الحوادث')),
+                      ),
+                    ],
                   ],
                 ],
                 Text(
