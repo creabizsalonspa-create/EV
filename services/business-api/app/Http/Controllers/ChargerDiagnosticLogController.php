@@ -325,6 +325,12 @@ class ChargerDiagnosticLogController extends Controller
             abort_unless(hash_equals($op->source_generation, FaultMonitor::generation($locked)), 409);
             $row = DB::table('charger_diagnostic_logs')->where('id', $op->id)->lockForUpdate()->firstOrFail();
             if ($row->cancelled_at === null && $updates) {
+                // Never attach source evidence to an intent changed after the source reads.
+                abort_unless($row->binding_id === $op->binding_id && $row->source_generation === $op->source_generation
+                    && $row->protocol === $op->protocol && $row->actor_id === $op->actor_id
+                    && $row->intent_hash === $op->intent_hash && $row->attempted_at === $op->attempted_at
+                    && $row->expires_at === $op->expires_at && $row->payload_ciphertext === $op->payload_ciphertext
+                    && $row->dispatch_state !== 'not_dispatched', 409, 'Diagnostic operation changed during observation.');
                 if (isset($updates['source_reply_digest']) && $row->source_reply_id !== null) {
                     abort_unless($row->source_request_id === $updates['source_request_id'] && $row->source_reply_id === $updates['source_reply_id'] && $row->source_reply_digest && hash_equals($row->source_reply_digest, $updates['source_reply_digest']), 409);
                     foreach (['source_request_id', 'source_reply_id', 'source_reply_digest', 'accepted_at', 'dispatch_state'] as $field) {
