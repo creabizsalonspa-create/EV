@@ -175,6 +175,37 @@ class RiderAccessTest extends TestCase
         return [$owner, $customer, $company, $id];
     }
 
+    public function test_operator_source_action_hints_follow_server_expiry_lease_and_retired_credentials(): void
+    {
+        [$owner, $customer, $company, $id] = $this->approvedSourceFixture();
+        $path = '/api/vendor-ops/companies/'.$company->id.'/rider-grants';
+        Http::fake();
+        $this->actingAs($owner)->getJson($path)->assertOk()
+            ->assertJsonPath('source_adapter_enabled', true)
+            ->assertJsonPath('data.0.can_publish_source', true)
+            ->assertJsonPath('data.0.can_retire_source', false)
+            ->assertJsonPath('data.0.source_inspection_in_progress', false);
+        $token = RiderAccessToken::findOrFail($id);
+        $token->update(['provision_lease_until' => now()->addMinute()]);
+        $this->getJson($path)->assertOk()
+            ->assertJsonPath('data.0.can_publish_source', false)
+            ->assertJsonPath('data.0.source_inspection_in_progress', true)
+            ->assertJsonMissingPath('data.0.provision_lease_until');
+        $token->update(['provision_lease_until' => now()->subSecond()]);
+        DB::table('rider_charging_grants')->where('token_id', $id)->update(['expires_at' => now()->subSecond()]);
+        $this->getJson($path)->assertOk()->assertJsonPath('data.0.can_publish_source', false)
+            ->assertJsonPath('data.0.can_retire_source', false);
+        $this->actingAs($customer)->deleteJson('/api/rider-access/tokens/'.$id)->assertOk();
+        $this->actingAs($owner)->getJson($path)->assertOk()->assertJsonPath('data.0.can_publish_source', false)
+            ->assertJsonPath('data.0.can_retire_source', true);
+        $this->assertSame(0, Artisan::call('csms:retire-rider-service-credential', ['--ticket' => 'fixture-hints', '--confirm' => true]));
+        $this->getJson($path)->assertOk()->assertJsonPath('source_adapter_enabled', false)
+            ->assertJsonPath('data.0.can_retire_source', false);
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
     public static function capabilityAuthorityCases(): array
     {
         $cases = [];

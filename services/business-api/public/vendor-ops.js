@@ -3599,10 +3599,10 @@ window.createVendorWorkspace = ({
                     },
                 );
             if (
-                result.source_adapter_enabled &&
-                grant.state === "approved" &&
-                !grant.revoked_at &&
-                !grant.token_revoked_at
+                result.source_adapter_enabled === true &&
+                (Object.hasOwn(grant, "can_publish_source")
+                    ? grant.can_publish_source === true
+                    : grant.state === "approved" && !grant.revoked_at && !grant.token_revoked_at)
             )
                 button(row, "Provision rider source", async () => {
                     if (!confirm(EvLocale.text("Confirm rider source publication")) || !valid(epoch) || !pane.isConnected) return;
@@ -3615,7 +3615,9 @@ window.createVendorWorkspace = ({
                     );
                     if (valid(epoch) && pane.isConnected) await refresh();
                 });
-            if (result.source_adapter_enabled && (grant.token_revoked_at || (grant.token_expires_at && Number.isFinite(Date.parse(grant.token_expires_at)) && Date.parse(grant.token_expires_at) <= Date.now()))) {
+            if (result.source_adapter_enabled === true && (Object.hasOwn(grant, "can_retire_source")
+                ? grant.can_retire_source === true
+                : (grant.token_revoked_at || (grant.token_expires_at && Number.isFinite(Date.parse(grant.token_expires_at)) && Date.parse(grant.token_expires_at) <= Date.now())))) {
                 row.append(ui("p", "Rider retirement snapshot disclaimer"));
                 button(row, "Retire inactive rider source", async () => {
                     if (!confirm(EvLocale.text("Confirm inactive rider retirement")) || !valid(epoch) || !pane.isConnected) return;
