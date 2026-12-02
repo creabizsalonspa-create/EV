@@ -47,7 +47,91 @@ class HistoryApi extends FixtureApi {
   };
 }
 
+Widget scopedHistory(HistoryApi api, {int? tokenId, int? companyId, int? grantId}) =>
+    MaterialApp(
+      home: RiderHistoryView(
+        api: api,
+        onExpired: () {},
+        tokenId: tokenId,
+        companyId: companyId,
+        grantId: grantId,
+      ),
+    );
+
 void main() {
+  testWidgets('mounted token change hides old rows and ignores the old response',
+      (tester) async {
+    final api = HistoryApi();
+    await tester.pumpWidget(scopedHistory(api, tokenId: 4));
+    await tester.pumpAndSettle();
+    expect(find.text('Token revoked'), findsOneWidget);
+
+    final old = Completer<dynamic>();
+    api.delayed = old;
+    await tester.tap(find.text('Card charging attempts'));
+    await tester.pump();
+    final fresh = Completer<dynamic>();
+    api.delayed = fresh;
+    await tester.pumpWidget(scopedHistory(api, tokenId: 7));
+    await tester.pump();
+    expect(api.paths.last, 'rider-access/tokens/7/activity');
+    expect(find.text('Token revoked'), findsNothing);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+
+    old.complete(api.page('sessions'));
+    await tester.pump();
+    expect(find.text('Source evidence requires review'), findsNothing);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+
+    fresh.complete({
+      ...api.page('events'),
+      'data': [{'id': 9, 'action': 'token.registered'}],
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('Token registered'), findsOneWidget);
+    expect(find.text('Token revoked'), findsNothing);
+  });
+
+  testWidgets('mounted API and grant replacement captures only the new scope',
+      (tester) async {
+    final old = HistoryApi()..delayed = Completer<dynamic>();
+    await tester.pumpWidget(scopedHistory(old, companyId: 5, grantId: 9));
+    await tester.pump();
+    old.current = false;
+    final fresh = HistoryApi();
+    await tester.pumpWidget(scopedHistory(fresh, companyId: 6, grantId: 10));
+    await tester.pumpAndSettle();
+    expect(fresh.paths.single,
+        'vendor-ops/companies/6/rider-grants/10/activity');
+    expect(find.text('Token revoked'), findsOneWidget);
+    old.delayed!.complete({
+      ...old.page('events'),
+      'data': [{'id': 11, 'action': 'token.registered'}],
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('Token registered'), findsNothing);
+    expect(find.text('Token revoked'), findsOneWidget);
+  });
+
+  testWidgets('scope replacement after backgrounding requires explicit refresh',
+      (tester) async {
+    final api = HistoryApi();
+    await tester.pumpWidget(scopedHistory(api, tokenId: 4));
+    await tester.pumpAndSettle();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpWidget(scopedHistory(api, tokenId: 7));
+    await tester.pumpAndSettle();
+    expect(api.paths, hasLength(1));
+    expect(find.text('Token revoked'), findsNothing);
+    expect(find.text('History hidden. Refresh to reload.'), findsOneWidget);
+    await tester.tap(find.text('Refresh'));
+    await tester.pumpAndSettle();
+    expect(api.paths.last, 'rider-access/tokens/7/activity');
+    expect(find.text('Token revoked'), findsOneWidget);
+  });
+
   testWidgets(
     'customer history refuses to label incomplete source evidence as ended',
     (tester) async {
