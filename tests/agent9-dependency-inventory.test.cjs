@@ -79,6 +79,26 @@ test('Dockerfile base image evidence distinguishes pins, stages and unresolved r
  assert.equal(files.find(file => file.path === 'scripts/Dockerfile').base_images, null);
  assert.doesNotMatch(result.stdout, /registry\.example|DO-NOT-EMIT|SHOULD-NOT-EMIT|PRIVATE_SOURCE/);
 });
+test('release pin gate rejects missing, mutable and unresolved Dockerfile evidence', t => {
+ const root = fixture(t);
+ inputs(root);
+ const invoke = () => run(root, '--require-pinned-base-images');
+ assert.equal(invoke().status, 2);
+ for (const dockerfile of [
+  '# no FROM declaration\n',
+  'FROM alpine:latest\n',
+  'FROM ${PRIVATE_IMAGE}\n',
+  'FROM scratch\nRUN <<EOF\ntext\nEOF\n',
+ ]) {
+  write(root, 'Dockerfile', dockerfile);
+  const result = invoke();
+  assert.equal(result.status, 2);
+  assert.equal(result.stdout, '');
+  assert.doesNotMatch(result.stderr, /PRIVATE_IMAGE/);
+ }
+ write(root, 'Dockerfile', 'FROM alpine@sha256:' + 'b'.repeat(64) + ' AS base\nFROM base AS final\nFROM scratch\n');
+ assert.equal(invoke().status, 0);
+});
 test('duplicate JSON keys and malformed Flutter structure reject the entire inventory without source text',t=>{
  const root=fixture(t);write(root,'package-lock.json','{"lockfileVersion":3,"lockfileVersion":"DO-NOT-LEAK","packages":{}}');let result=run(root);assert.equal(result.status,2);assert.equal(result.stdout,'');assert.doesNotMatch(result.stderr,/DO-NOT-LEAK/);
  fs.unlinkSync(path.join(root,'package-lock.json'));write(root,'pubspec.lock','packages:\n  demo:\n    source: hosted\n    version: "1.0.0"\n    version: "DO-NOT-LEAK"\n');result=run(root);assert.equal(result.status,2);assert.equal(result.stdout,'');assert.doesNotMatch(result.stderr,/DO-NOT-LEAK/);

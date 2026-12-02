@@ -423,6 +423,8 @@ def main():
     parser.add_argument('--root', type=Path, default=Path(__file__).resolve().parent.parent)
     parser.add_argument('--require-source-match', action='store_true',
                         help='Require a clean Git checkout with commit-matched locks and release inputs.')
+    parser.add_argument('--require-pinned-base-images', action='store_true',
+                        help='Require inspectable Dockerfile base declarations and SHA-256 pins for external images.')
     args = parser.parse_args()
     try:
         report = inventory(args.root)
@@ -434,6 +436,15 @@ def main():
                                       or report['release_inputs_match_source_commit'] is False):
         print(json.dumps({'error': 'Release inventory requires a clean Git checkout with commit-matched inputs.'}), file=sys.stderr)
         return 2
+    if args.require_pinned_base_images:
+        dockerfiles = [item for item in report['release_inputs'] if item['kind'] == 'container_build']
+        if not dockerfiles or any(
+            not item['base_images'] or any(
+                image['status'] not in {'digest_pinned', 'internal'} for image in item['base_images']
+            ) for item in dockerfiles
+        ):
+            print(json.dumps({'error': 'Release inventory requires inspectable Dockerfiles with SHA-256-pinned external base images.'}), file=sys.stderr)
+            return 2
     print(json.dumps(report, sort_keys=True, indent=2))
     return 0
 

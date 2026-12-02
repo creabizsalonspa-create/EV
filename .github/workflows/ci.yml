@@ -40,7 +40,7 @@ jobs:
         run: |
           node --test tests/agent9-dependency-inventory.test.cjs
           mkdir -p artifacts/dependency-inventory
-          python3 scripts/dependency-inventory.py --require-source-match > artifacts/dependency-inventory/inventory.json
+          python3 scripts/dependency-inventory.py --require-source-match --require-pinned-base-images > artifacts/dependency-inventory/inventory.json
       - uses: actions/upload-artifact@v4
         with:
           name: dependency-inventory
