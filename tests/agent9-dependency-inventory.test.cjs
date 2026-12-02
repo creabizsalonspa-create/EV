@@ -79,6 +79,12 @@ test('Gradle evidence with duplicate declarations never reports a verified pin',
  assert.equal(result.status, 0, result.stderr);
  assert.equal(JSON.parse(result.stdout).release_inputs[0].distribution_sha256, null);
  assert.doesNotMatch(result.stdout, /DO-NOT-EMIT/);
+ const rejected = run(root, '--require-pinned-gradle');
+ assert.equal(rejected.status, 2, rejected.stderr);
+ assert.equal(rejected.stdout, '');
+ write(root, 'gradle-wrapper.properties', 'distributionSha256Sum=' + digest + '\n');
+ const pinned = run(root, '--require-pinned-gradle');
+ assert.equal(pinned.status, 0, pinned.stderr);
 });
 test('Dockerfile base image evidence distinguishes pins, stages and unresolved references', t => {
  const root = fixture(t);

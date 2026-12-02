@@ -441,6 +441,8 @@ def main():
                         help='Require a clean Git checkout with commit-matched locks and release inputs.')
     parser.add_argument('--require-pinned-base-images', action='store_true',
                         help='Require inspectable Dockerfile base declarations and SHA-256 pins for external images.')
+    parser.add_argument('--require-pinned-gradle', action='store_true',
+                        help='Require inspected Gradle wrappers to declare an unambiguous distribution SHA-256.')
     args = parser.parse_args()
     try:
         report = inventory(args.root)
@@ -460,6 +462,11 @@ def main():
             ) for item in dockerfiles
         ):
             print(json.dumps({'error': 'Release inventory requires inspectable Dockerfiles with SHA-256-pinned external base images.'}), file=sys.stderr)
+            return 2
+    if args.require_pinned_gradle:
+        wrappers = [item for item in report['release_inputs'] if item['kind'] == 'android_toolchain']
+        if not wrappers or any(item['distribution_sha256'] is None for item in wrappers):
+            print(json.dumps({'error': 'Release inventory requires Gradle distribution SHA-256 pins.'}), file=sys.stderr)
             return 2
     print(json.dumps(report, sort_keys=True, indent=2))
     return 0
