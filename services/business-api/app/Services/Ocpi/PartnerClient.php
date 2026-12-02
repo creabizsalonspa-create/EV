@@ -261,8 +261,9 @@ REGEX;
         throw new OcpiException('Malformed partner pagination link.');
     }
 
-    public function negotiate(OcpiProvider $provider): array
+    public function negotiate(OcpiProvider $provider, ?Closure $checkActor = null): array
     {
+        $checkActor?->__invoke();
         $authority = $this->readAuthority($provider, true);
         $c = $this->connection($provider);
         // Versions and version details are single-response OCPI discovery
@@ -284,6 +285,7 @@ REGEX;
         if (! $selected || ! is_string($selected['url'] ?? null)) {
             throw new OcpiException('Operator does not advertise OCPI 2.2.1.');
         }
+        $checkActor?->__invoke();
         $detailsReply = $this->get($provider, $selected['url'], $authority);
         $details = $detailsReply['data'];
         if ($detailsReply['next'] !== null || ! is_array($details) || ($details['version'] ?? null) !== '2.2.1'
@@ -326,7 +328,9 @@ REGEX;
         if (! $hasReader && ! ($cpo && isset($endpoints['locations_receiver'], $endpoints['tariffs_receiver']))) {
             throw new OcpiException('Operator lacks the approved OCPI catalog modules.');
         }
-        DB::transaction(function () use ($provider, $endpoints, $authority) {
+        DB::transaction(function () use ($provider, $endpoints, $authority, $checkActor) {
+            // Use the same actor, owner, provider lock order as contract review.
+            $checkActor?->__invoke();
             // Negotiation performs outbound I/O before this transaction. Pin the
             // owner state before provider publication, so a vendor suspended
             // during the peer response cannot leave an apparently valid catalog.

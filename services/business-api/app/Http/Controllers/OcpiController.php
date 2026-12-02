@@ -65,6 +65,7 @@ class OcpiController extends Controller
         abort_unless((int) $actor->auth_epoch === (int) $snapshot->auth_epoch
             && hash_equals((string) $actor->password, (string) $snapshot->password), 409,
             'Account credentials changed. Sign in again.');
+        app(MaintenanceActor::class)->checkBearer($snapshot);
     }
 
     public function create(Request $r, PartnerClient $client)
@@ -146,12 +147,22 @@ class OcpiController extends Controller
         abort_unless(User::whereKey($provider->owner_id)->where('role', 'vendor')->where('account_status', 'active')->exists(),
             409, 'Partner owner is not active.');
         try {
-            $endpoints = $client->negotiate($provider);
+            $actor = clone $r->user();
+            $endpoints = $client->negotiate($provider, function () use ($actor): void {
+                $this->requireCurrentPartnerActor($actor);
+            });
         } catch (OcpiException $e) {
             abort(409, $e->getMessage());
         }$this->audit($r, 'ocpi.version_negotiated', $provider->id);
 
         return response()->json(['version' => '2.2.1', 'readable_modules' => array_values(array_intersect(PartnerClient::MODULES, array_keys($endpoints))), 'commands_enabled' => false, 'evidence' => 'CONTRACT_UNVERIFIED']);
+    }
+
+    private function requireCurrentPartnerActor(User $actor): void
+    {
+        $authority = app(MaintenanceActor::class);
+        $authority->check($actor);
+        $authority->checkBearer($actor);
     }
 
     public function sync(Request $r, OcpiProvider $provider, string $module, PartnerClient $client, RecordSynchronizer $sync)
@@ -167,7 +178,7 @@ class OcpiController extends Controller
         try {
             $actor = clone $r->user();
             $consent = function () use ($actor, $provider, $module): bool {
-                app(MaintenanceActor::class)->check($actor);
+                $this->requireCurrentPartnerActor($actor);
                 $current = OcpiProvider::findOrFail($provider->id);
                 if ($actor->role !== 'admin' && ($actor->role !== 'vendor' || $current->owner_id !== $actor->id)) {
                     return false;

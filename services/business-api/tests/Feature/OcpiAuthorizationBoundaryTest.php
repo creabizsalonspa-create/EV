@@ -311,6 +311,57 @@ class OcpiAuthorizationBoundaryTest extends TestCase
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 
+    #[TestWith([1])]
+    #[TestWith([2])]
+    public function test_manual_negotiation_checks_current_account_before_requests_and_publication(int $changedOnRequest): void
+    {
+        $provider = $this->provider();
+        $actor = User::factory()->create(['role' => 'admin']);
+        $requests = 0;
+        Http::fake(function () use ($actor, &$requests, $changedOnRequest) {
+            if (++$requests === $changedOnRequest) {
+                DB::table('users')->where('id', $actor->id)->increment('auth_epoch');
+            }
+
+            return Http::response($requests === 1 ? $this->versions() : $this->details());
+        });
+
+        $this->actingAs($actor)->postJson('/api/ocpi/providers/'.$provider->id.'/negotiate')->assertConflict();
+        Http::assertSentCount($changedOnRequest);
+        $provider->refresh();
+        $this->assertNull($provider->version);
+        $this->assertNull($provider->endpoints);
+        $this->assertSame(0, $provider->authorization_revision);
+        $this->assertDatabaseMissing('audit_events', ['action' => 'ocpi.version_negotiated']);
+    }
+
+    #[TestWith(['negotiate'])]
+    #[TestWith(['sync/locations'])]
+    public function test_native_operator_token_logout_stops_remaining_manual_partner_reads(string $action): void
+    {
+        $provider = $this->provider();
+        $owner = User::findOrFail($provider->owner_id);
+        $token = $owner->createToken('ocpi-synthetic-device');
+        if ($action !== 'negotiate') {
+            $provider->update(['version' => '2.2.1', 'endpoints' => ['locations' => 'https://partner.example/locations']]);
+        }
+        $before = $provider->fresh()->getAttributes();
+        Http::fake(function () use ($token, $action) {
+            $token->accessToken->delete();
+            if ($action === 'negotiate') {
+                return Http::response($this->versions());
+            }
+
+            return Http::response($this->envelope([]), 200, ['Link' => '<https://partner.example/locations?page=2>; rel="next"']);
+        });
+
+        $this->withToken($token->plainTextToken)->postJson('/api/v1/ocpi/providers/'.$provider->id.'/'.$action)->assertForbidden();
+        Http::assertSentCount(1);
+        $this->assertSame($before, $provider->fresh()->getAttributes());
+        $this->assertDatabaseMissing('audit_events', ['subject' => (string) $provider->id]);
+        $this->assertDatabaseCount('ocpi_records', 0);
+    }
+
     public function test_stale_negotiated_endpoint_snapshot_is_rejected_before_transport(): void
     {
         $p = $this->provider();
