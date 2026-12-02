@@ -867,13 +867,16 @@ class SupportViewState extends State<SupportView>
     if (!ensureActor() || !foreground || id <= 0) return;
     final session = widget.api.sessionFence();
     final request = generation;
+    final api = widget.api;
+    final accountId = widget.accountId;
+    final onExpired = widget.onSessionExpired;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => TicketPage(
-          api: widget.api,
+          api: api,
           id: id,
-          accountId: widget.accountId,
-          onSessionExpired: widget.onSessionExpired,
+          accountId: accountId,
+          onSessionExpired: onExpired,
         ),
       ),
     );
@@ -889,10 +892,10 @@ class SupportViewState extends State<SupportView>
     final navigationGeneration = generation;
     final navigationApi = widget.api;
     final navigationSession = navigationApi.sessionFence();
-    bool canNavigate() =>
-        notifications && freshRead && !loading && foreground &&
+    bool canUseRenderedView() => !loading &&
         identical(widget.api, navigationApi) &&
         current(navigationGeneration, navigationSession);
+    bool canNavigate() => notifications && freshRead && canUseRenderedView();
     bool canOpenTicket() =>
         !notifications && freshRead && !loading && foreground &&
         identical(widget.api, navigationApi) &&
@@ -930,7 +933,9 @@ class SupportViewState extends State<SupportView>
               if (!notifications)
                 OutlinedButton.icon(
                   key: const Key('support-new-ticket'),
-                  onPressed: loading || !freshRead ? null : createTicket,
+                  onPressed: loading || !freshRead ? null : () {
+                    if (canOpenTicket()) createTicket();
+                  },
                   icon: const Icon(Icons.add_comment_outlined),
                   label: Text(s.t('openTicket')),
                 ),
@@ -1008,13 +1013,19 @@ class SupportViewState extends State<SupportView>
                 TextButton.icon(
                   key: const Key('notification-preferences-open'),
                   onPressed: loading || !freshRead || savedPreferences == null
-                      ? null : editNotificationPreferences,
+                      ? null : () {
+                        if (canNavigate()) editNotificationPreferences();
+                      },
                   icon: const Icon(Icons.tune),
                   label: Text(s.t('notificationPreferencesTitle')),
                 ),
                 TextButton(
-                  onPressed: loading ? null : () => Navigator.of(context).push(MaterialPageRoute<void>(
-                    builder: (_) => NotificationEmailView(api: widget.api, onExpired: widget.onSessionExpired))),
+                  onPressed: loading ? null : () {
+                    if (!canNavigate()) return;
+                    final onExpired = widget.onSessionExpired;
+                    Navigator.of(context).push(MaterialPageRoute<void>(
+                      builder: (_) => NotificationEmailView(api: navigationApi, onExpired: onExpired)));
+                  },
                   child: Text(Localizations.localeOf(context).languageCode == 'ar' ? 'إشعارات البريد' : 'Email activity notices'),
                 ),
               ],
@@ -1036,7 +1047,9 @@ class SupportViewState extends State<SupportView>
               (latestNotificationId ?? 0) > 0)
             TextButton(
               key: const Key('mark-current-notifications-read'),
-              onPressed: loading ? null : markCurrentRead,
+              onPressed: loading ? null : () {
+                if (canNavigate()) markCurrentRead();
+              },
               child: Text(s.t('markCurrentNotificationsRead')),
             ),
           if (loading) const LinearProgressIndicator(),
@@ -1488,6 +1501,7 @@ class _TicketPageState extends State<TicketPage>
       }
       final verified = Map<String, dynamic>.from(response['ticket'] as Map);
       if (verified['id'] != widget.id ||
+          (widget.accountId != null && verified['user_id'] != widget.accountId) ||
           verified['subject'] is! String ||
           (verified['subject'] as String).isEmpty ||
           !const {'open', 'in_progress', 'resolved', 'closed'}
@@ -1524,8 +1538,9 @@ class _TicketPageState extends State<TicketPage>
   }
 
   Future<void> send() async {
-    if (loading || !freshRead || !foreground || !authorized() ||
-        (pendingReplyKey == null && form.currentState?.validate() != true)) return;
+    if (loading || !freshRead || !foreground || !authorized() || ticket == null ||
+        (pendingReplyKey == null && (ticket!['status'] == 'closed' ||
+            form.currentState?.validate() != true))) return;
     final session = widget.api.sessionFence();
     final n = ++generation;
     setState(() {
@@ -1570,6 +1585,11 @@ class _TicketPageState extends State<TicketPage>
   Widget build(BuildContext context) {
     final s = EvStrings.of(context);
     final page = messages;
+    final renderedGeneration = generation;
+    final renderedApi = widget.api;
+    final renderedSession = renderedApi.sessionFence();
+    bool canAct() => !loading && identical(renderedApi, widget.api) &&
+        current(renderedGeneration, renderedSession);
     if (!authorized()) {
       return Scaffold(
         appBar: AppBar(title: Text(s.t('ticket', {'id': widget.id}))),
@@ -1585,17 +1605,21 @@ class _TicketPageState extends State<TicketPage>
             if (loading) const LinearProgressIndicator(),
             if (!loading && ticket == null && error == null)
               TextButton(
-                onPressed: foreground ? () => load() : null,
+                onPressed: foreground ? () {
+                  if (canAct()) load();
+                } : null,
                 child: Text(s.t('refresh')),
               ),
             if (error != null)
               Column(
                 children: [
-                  Text(s.t(errorKey(error!))),
+                  Semantics(liveRegion: true, child: Text(s.t(errorKey(error!)))),
                   TextButton(
                     onPressed: loading
                         ? null
-                        : () => load(page: page?.current ?? 1),
+                        : () {
+                            if (canAct()) load(page: page?.current ?? 1);
+                          },
                     child: Text(s.t('retry')),
                   ),
                 ],
@@ -1638,13 +1662,17 @@ class _TicketPageState extends State<TicketPage>
                     TextButton(
                       onPressed: loading || pendingReplyKey != null || page.current <= 1
                           ? null
-                          : () => load(page: page.current - 1),
+                          : () {
+                            if (canAct() && freshRead) load(page: page.current - 1);
+                          },
                       child: Text(s.t('previous')),
                     ),
                     TextButton(
                       onPressed: loading || pendingReplyKey != null || page.current >= page.last
                           ? null
-                          : () => load(page: page.current + 1),
+                          : () {
+                            if (canAct() && freshRead) load(page: page.current + 1);
+                          },
                       child: Text(s.t('next')),
                     ),
                   ],
@@ -1669,7 +1697,9 @@ class _TicketPageState extends State<TicketPage>
                             v!.trim().isEmpty ? s.t('required') : null,
                       ),
                       FilledButton(
-                        onPressed: loading ? null : send,
+                        onPressed: loading ? null : () {
+                          if (canAct() && freshRead) send();
+                        },
                         child: Text(s.t('sendReply')),
                       ),
                     ],
