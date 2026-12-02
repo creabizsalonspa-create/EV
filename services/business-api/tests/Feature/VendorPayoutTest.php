@@ -2,6 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Models\ChargingSession;
+use App\Models\Finance\TariffVersion;
+use App\Models\Reservation;
+use App\Models\Station;
 use App\Models\User;
 use App\Services\Commercial\Payouts\PayoutService;
 use App\Services\Commercial\SettlementService;
@@ -14,6 +18,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
@@ -557,14 +562,14 @@ class VendorPayoutTest extends TestCase
         $id = $this->approved($f);
         $finance = app(FinanceService::class);
         $finance->refund($f['invoice'], $f['maker']->id, 525, 'source-coverage-payout-refund', 'Half refund before dispatch');
-        $station = \App\Models\Station::where('vendor_id', $f['vendor']->id)->firstOrFail();
-        $tariff = \App\Models\Finance\TariffVersion::where('station_id', $station->id)->firstOrFail();
-        $reservation = \App\Models\Reservation::create([
+        $station = Station::where('vendor_id', $f['vendor']->id)->firstOrFail();
+        $tariff = TariffVersion::where('station_id', $station->id)->firstOrFail();
+        $reservation = Reservation::create([
             'user_id' => $f['customer']->id, 'station_id' => $station->id,
             'starts_at' => now()->addHour(), 'status' => 'confirmed',
-            'idempotency_key' => (string) \Illuminate\Support\Str::ulid(),
+            'idempotency_key' => (string) Str::ulid(),
         ]);
-        $session = \App\Models\ChargingSession::create([
+        $session = ChargingSession::create([
             'reservation_id' => $reservation->id, 'status' => 'stopped', 'energy_wh' => 10000,
             'rate_minor_per_kwh' => 100, 'currency' => 'AED', 'total_minor' => 1000, 'stopped_at' => now(),
         ]);
