@@ -148,6 +148,48 @@ test("unconfirmed source POST is followed only by receipt GET and quarantined ou
     await page.close();
   }
 });
+test("only explicitly acknowledged registration offers readback recovery, never a second registration", async () => {
+  const page = await pageWith([
+    { data: snapshot("requires_inspection", { can_recover_readback: true }) },
+    { hold: true },
+    { data: snapshot("registered") },
+  ]);
+  try {
+    const recovery = page.getByRole("button", {
+      name: "Verify acknowledged source record (read only)",
+      exact: true,
+    });
+    await recovery.click();
+    await page.waitForFunction(() => pending.length === 1);
+    assert.equal(await recovery.isDisabled(), true);
+    await page.evaluate(() => pending[0].resolve({}));
+    await page.getByText("Source record observed", { exact: true }).waitFor();
+    assert.deepEqual(await page.evaluate(() => calls.map(({ method, path }) => [method, path])), [
+      ["GET", "owned/source-registration"],
+      ["POST", "owned/source-registration/1/recover-readback"],
+      ["GET", "owned/source-registration"],
+    ]);
+    assert.equal(await recovery.count(), 0);
+  } finally {
+    await page.close();
+  }
+});
+for (const [role, allowed] of [["vendor", true], ["admin", false]])
+  test("readback control is unavailable for " + role + " without authorized review", async () => {
+    const page = await pageWith([
+      { data: snapshot("requires_inspection", { can_recover_readback: allowed }) },
+    ], role);
+    try {
+      await page.getByText("Operator inspection required; do not resend", { exact: true }).waitFor();
+      assert.equal(await page.getByRole("button", {
+        name: "Verify acknowledged source record (read only)",
+        exact: true,
+      }).count(), 0);
+      assert.equal(await page.evaluate(() => calls.length), 1);
+    } finally {
+      await page.close();
+    }
+  });
 test("preparation payload freezes before asynchronous work and duplicate submit is blocked", async () => {
   const page = await pageWith([
     { data: snapshot("not_prepared") },
