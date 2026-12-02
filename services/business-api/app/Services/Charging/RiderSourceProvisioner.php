@@ -51,6 +51,11 @@ class RiderSourceProvisioner
             $this->sourceAuthority($authority);
         }
 
+        if (str_contains($query, 'Authorizations(where:')) {
+            abort_unless(RiderSourceIdentity::validLookupEnvelope($r->body()), 409,
+                'Malformed rider source identity collection.');
+        }
+
         return $data;
     }
 
@@ -307,7 +312,7 @@ class RiderSourceProvisioner
                 $object = ['tenantId' => 1, 'idToken' => $raw, 'idTokenType' => $token->token_type, 'status' => 'Blocked', 'additionalInfo' => [$marker], 'realTimeAuth' => 'Never', 'realTimeAuthUrl' => $callback, 'realTimeAuthTimeout' => 0, 'concurrentTransaction' => false, 'isPrepaid' => false, 'cacheExpiryDateTime' => $token->expires_at->toISOString(), 'createdAt' => now()->toISOString(), 'updatedAt' => now()->toISOString()];
                 $this->currentPublication($actor, $company, $token, $lease);
                 $created = $this->graph('mutation($object:Authorizations_insert_input!){insert_Authorizations_one(object:$object){id}}', compact('object'), $authority)['insert_Authorizations_one']['id'] ?? null;
-                abort_unless(is_int($created) && $created > 0, 409, 'Malformed source creation identity.');
+                abort_unless(is_int($created) && $created > 0 && $created <= 2147483647, 409, 'Malformed source creation identity.');
                 $source = $this->lookup($raw, $authority);
                 abort_unless($source !== null && $source['id'] === $created, 409, 'Source creation identity changed.');
             }

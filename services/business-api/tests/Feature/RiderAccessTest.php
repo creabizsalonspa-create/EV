@@ -347,6 +347,51 @@ class RiderAccessTest extends TestCase
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 
+    public static function malformedRiderLookupCases(): array
+    {
+        $cases = [];
+        foreach (['publish', 'retire'] as $operation) {
+            foreach (['{}', '{"0":{}}', '[null]', '[{"id":2147483648,"idToken":"AABBCC123456","idTokenType":"ISO14443","additionalInfo":[]}]'] as $shape) {
+                $cases[] = [$operation, $shape];
+            }
+        }
+
+        return $cases;
+    }
+
+    #[DataProvider('malformedRiderLookupCases')]
+    public function test_malformed_lookup_never_creates_or_confirms_retirement(string $operation, string $shape): void
+    {
+        [$owner, $customer, $company, $id] = $this->approvedSourceFixture();
+        if ($operation === 'retire') {
+            $this->actingAs($customer)->deleteJson('/api/rider-access/tokens/'.$id)->assertOk();
+        }
+        Http::preventStrayRequests();
+        Http::fake(function ($request) use ($shape) {
+            if (str_contains($request->url(), '/capabilities')) {
+                parse_str(parse_url($request->url(), PHP_URL_QUERY), $query);
+
+                return Http::response(['ready' => true, 'adapter_version' => 'creabiz-rider-v1',
+                    'tenant_id' => 1, 'offline_fallback' => false, 'cache_seconds' => 0,
+                    'proof' => hash_hmac('sha256', "creabiz-rider-v1\n".$query['nonce'], str_repeat('s', 64))]);
+            }
+            $this->assertStringStartsWith('query', $request['query']);
+
+            return Http::response('{"data":{"Authorizations":'.$shape.'}}', 200, ['Content-Type' => 'application/json']);
+        });
+        try {
+            app(RiderSourceProvisioner::class)->$operation($owner, $company, $id);
+            $this->fail('Malformed lookup was interpreted as a verified source result.');
+        } catch (HttpException $e) {
+            $this->assertSame(409, $e->getStatusCode());
+        }
+        $this->assertDatabaseHas('rider_access_tokens', ['id' => $id,
+            'provisioning_state' => 'requires_inspection', 'source_authorization_id' => null, 'provisioned_at' => null]);
+        Http::assertSentCount(2);
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
     public static function publicationSourceCases(): array
     {
         return [['valid'], ['lookup_origin'], ['insert_origin'], ['update_disabled'], ['changed_insert_id'], ['changed_update_id'], ['relative_expiry'], ['lookup_key'], ['insert_client'], ['update_callback'], ['lookup_capability_url']];
