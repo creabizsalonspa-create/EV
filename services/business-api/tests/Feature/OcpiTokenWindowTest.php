@@ -339,6 +339,50 @@ class OcpiTokenWindowTest extends TestCase
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 
+    public function test_single_token_and_authorization_reject_ambiguous_identity_and_replay_headers(): void
+    {
+        [, $driver, , , $location] = $this->fixture();
+        [$id] = $this->start($driver, $location);
+        $token = $this->writes[0]['body'];
+        $base = '/api/roaming-protocol/2.2.1/tokens/';
+        $single = $base.$token['country_code'].'/'.$token['party_id'].'/'.$token['uid'];
+        $authorize = $base.$token['uid'].'/authorize';
+        $body = ['location_id' => 'L1', 'evse_uids' => ['E1']];
+        $controller = app(OcpiRoamingProtocolController::class);
+        foreach (['type=RFID&type=APP_USER', 'type=APP_USER&t%79pe=APP_USER',
+            'type%5B%5D=APP_USER', 'type=APP_USER;type=RFID', 'type=%ZZ', 'type=',
+            'unexpected=1'] as $wire) {
+            $read = Request::create($single.'?'.$wire, 'GET');
+            $read->headers->add($this->peer());
+            $read->server->set('QUERY_STRING', $wire);
+            $response = $controller->token($read, $token['country_code'], $token['party_id'], $token['uid']);
+            $this->assertSame(400, $response->getStatusCode());
+            $this->assertNull($response->getData(true)['data']);
+            $write = Request::create($authorize.'?'.$wire, 'POST', [], [], [],
+                ['CONTENT_TYPE' => 'application/json'], json_encode($body, JSON_THROW_ON_ERROR));
+            $write->headers->add($this->peer());
+            $write->server->set('QUERY_STRING', $wire);
+            $response = $controller->authorize($write, $token['uid']);
+            $this->assertSame(400, $response->getStatusCode());
+            $this->assertNull($response->getData(true)['data']);
+        }
+        foreach ([['first-id', 'second-id'], ['same-id', 'same-id'], ['first-id,second-id']] as $ids) {
+            $write = Request::create($authorize, 'POST', [], [], [],
+                ['CONTENT_TYPE' => 'application/json'], json_encode($body, JSON_THROW_ON_ERROR));
+            $write->headers->add($this->peer());
+            $write->headers->set('X-Request-ID', $ids);
+            $response = $controller->authorize($write, $token['uid']);
+            $this->assertSame(400, $response->getStatusCode());
+            $this->assertNull($response->getData(true)['data']);
+        }
+        $this->assertNull(DB::table('ocpi_roaming_orders')->find($id)->authorized_at);
+        $this->getJson($single.'?type=APP_USER', $this->peer())->assertOk()->assertJsonPath('data.valid', true);
+        $this->postJson($authorize.'?type=APP_USER', $body, $this->peer())->assertOk()->assertJsonPath('data.allowed', 'ALLOWED');
+        $this->assertNotNull(DB::table('ocpi_roaming_orders')->find($id)->authorized_at);
+        $this->assertCount(2, $this->writes);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
     public function test_token_sender_rejects_ambiguous_wire_parameters_without_disclosing_tokens(): void
     {
         $fixture = $this->fixture();

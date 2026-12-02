@@ -9,7 +9,7 @@ final class CpoCatalogQuery
 {
     private const PARAMETERS = ['date_from', 'date_to', 'offset', 'limit'];
 
-    public static function parse(string $query): array
+    public static function parse(string $query, array $allowed = self::PARAMETERS): array
     {
         if ($query === '') {
             return [];
@@ -25,7 +25,7 @@ final class CpoCatalogQuery
             [$key, $value] = explode('=', $pair, 2);
             $key = urldecode($key);
             $value = urldecode($value);
-            if (! in_array($key, self::PARAMETERS, true) || array_key_exists($key, $parameters)
+            if (! in_array($key, $allowed, true) || array_key_exists($key, $parameters)
                 || $value === '' || strlen($value) > 80 || preg_match('/[\x00-\x20\x7f]/', $value)) {
                 throw new InvalidArgumentException('Invalid catalog query parameter.');
             }

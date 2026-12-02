@@ -35,6 +35,17 @@ class OcpiRoamingProtocolController extends Controller
         return [$p, $link];
     }
 
+    private function tokenType(Request $request): string
+    {
+        try {
+            $query = CpoCatalogQuery::parse((string) $request->server->get('QUERY_STRING', ''), ['type']);
+        } catch (InvalidArgumentException) {
+            abort(400, 'Ambiguous token identity query.');
+        }
+
+        return $query['type'] ?? 'APP_USER';
+    }
+
     private function hasAttemptedGrant(object $order): bool
     {
         $action = ($order->intent_kind ?? 'start') === 'reservation' ? 'RESERVE_NOW' : 'START_SESSION';
@@ -168,9 +179,10 @@ class OcpiRoamingProtocolController extends Controller
     {
         try {
             [$p,$link] = $this->peer($r);
-            abort_unless(preg_match('/^[A-Za-z0-9]{1,36}$/D', $uid) && $r->query('type', 'APP_USER') === 'APP_USER' && strlen($r->getContent()) <= 65536, 400);
+            abort_unless(preg_match('/^[A-Za-z0-9]{1,36}$/D', $uid) && $this->tokenType($r) === 'APP_USER' && strlen($r->getContent()) <= 65536, 400);
             $body = $r->json()->all();
-            $requestId = $r->header('X-Request-ID');
+            $requestIds = $r->headers->all('X-Request-ID');
+            $requestId = count($requestIds) === 1 ? $requestIds[0] : null;
             abort_unless(is_string($requestId) && preg_match('/^[A-Za-z0-9_-]{1,100}$/D', $requestId), 400);
             $hash = hash('sha256', json_encode($body, JSON_THROW_ON_ERROR));
             $response = DB::transaction(function () use ($r, $p, $link, $uid, $body, $requestId, $hash) {
@@ -220,7 +232,7 @@ class OcpiRoamingProtocolController extends Controller
         try {
             [$p,$link] = $this->peer($r);
             [, $local] = app(SandboxRoaming::class)->policy($p);
-            abort_unless($country === $local['roles'][0]['country_code'] && $party === $local['roles'][0]['party_id'] && $r->query('type', 'APP_USER') === 'APP_USER' && preg_match('/^[A-Za-z0-9]{1,36}$/D', $uid), 404);
+            abort_unless($country === $local['roles'][0]['country_code'] && $party === $local['roles'][0]['party_id'] && $this->tokenType($r) === 'APP_USER' && preg_match('/^[A-Za-z0-9]{1,36}$/D', $uid), 404);
             $data = DB::transaction(function () use ($r, $p, $link, $uid) {
                 OcpiProvider::whereKey($p->id)->lockForUpdate()->firstOrFail();
                 DB::table('ocpi_credential_links')->where('id', $link->id)->lockForUpdate()->firstOrFail();
