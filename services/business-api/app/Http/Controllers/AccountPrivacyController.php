@@ -217,15 +217,17 @@ class AccountPrivacyController extends Controller
 
     public function adminHistory(Request $request, AccountPrivacyRequest $privacyCase)
     {
-        $request->validate(['page' => 'sometimes|integer|min:1|max:100000']);
+        $input = $request->validate(['page' => 'sometimes|integer|min:1|max:100000']);
 
-        return DB::transaction(function () use ($request, $privacyCase) {
+        return DB::transaction(function () use ($request, $privacyCase, $input) {
             $actor = AdminTransactionAuthority::requireCurrent($this->admin($request));
+            $case = AccountPrivacyRequest::whereKey($privacyCase->id)->lockForUpdate()->firstOrFail();
 
             $page = DB::table('account_privacy_request_reviews')
-                ->where('privacy_request_id', $privacyCase->id)
+                ->where('privacy_request_id', $case->id)
                 ->orderByDesc('id')
-                ->paginate(25);
+                ->paginate(25, ['*'], 'page', (int) ($input['page'] ?? 1));
+            abort_if($page->currentPage() > $page->lastPage(), 422, 'Review history page is outside the available range.');
 
             $history = $page->through(fn ($event) => [
                 'id' => (int) $event->id,
@@ -242,7 +244,7 @@ class AccountPrivacyController extends Controller
                 'created_at' => now(),
             ]);
 
-            return response()->json($history)->header('Cache-Control', 'no-store, private');
+            return response()->json($history->toArray() + ['request_id' => $case->id])->header('Cache-Control', 'no-store, private');
         });
     }
 

@@ -409,9 +409,9 @@ test("malformed Admin decision history never appears as a successful empty timel
   ui.setAdminActor({id:4,role:"admin"},async(path)=>{
     if(path.endsWith("/reviews"))
       return broken
-        ? {data:[{id:1,from_status:"pending",to_status:"reviewing",
+        ? {request_id:22,current_page:1,last_page:1,total:1,data:[{id:1,reviewer_id:4,from_status:"pending",to_status:"reviewing",
                  note:{secret:"INVALID PRIVATE NOTE"},created_at:"2026-11-23"}]}
-        : {data:[{id:1,from_status:"pending",to_status:"reviewing",
+        : {request_id:22,current_page:1,last_page:1,total:1,data:[{id:1,reviewer_id:4,from_status:"pending",to_status:"reviewing",
                  note:"Verified authorized decision",created_at:"2026-11-23"}]};
     return page([valid]);
   });
@@ -538,9 +538,10 @@ test("Admin private decision history renders only after request and remains text
     calls.push(p);
     if (p.endsWith("/reviews"))
       return {
+        request_id: 22, current_page: 1, last_page: 1, total: 1,
         data: [
           {
-            id: 5,
+            id: 5, reviewer_id: 4,
             from_status: "pending",
             to_status: "reviewing",
             note: markup,
@@ -1168,4 +1169,29 @@ test("erasure assessment cannot return after a hidden-visible transition", async
   await pending;
   assert(!ui.admin.textContent.includes("External and legal retention"));
   await inspect.onclick();assert.equal(reads,1);
+});
+
+test("private review history pages are request bound and reject detached controls", async () => {
+  const ui = fixture(), calls = [];
+  const event = id => ({id, reviewer_id:4, from_status:"pending", to_status:"reviewing", note:"PRIVATE-PAGE-"+id, created_at:"2026-12-02"});
+  let foreign = false;
+  ui.setAdminActor({id:4,role:"admin"},async p=>{
+    calls.push(p);
+    if(p.endsWith("/reviews")) return {request_id:22,current_page:1,last_page:2,total:26,data:Array.from({length:25},(_,i)=>event(26-i))};
+    if(p.endsWith("/reviews?page=2")) return {request_id:foreign?99:22,current_page:2,last_page:2,total:26,data:[event(1)]};
+    return page([{...record,owner:{id:3,name:"Owner"},details:"Request review details"}]);
+  });
+  await tick();
+  const history = nodes(ui.admin,"button").find(b=>b.textContent.startsWith("Private review history"));
+  await history.onclick();
+  const next = nodes(ui.admin,"button").find(b=>b.textContent.startsWith("Next review history"));
+  next.onclick(); await tick();
+  assert.match(ui.admin.textContent,/PRIVATE-PAGE-1/);
+  assert(!ui.admin.textContent.includes("PRIVATE-PAGE-26"));
+  const before=calls.length; next.onclick(); await tick();
+  assert.equal(calls.length,before);
+  foreign=true; await history.onclick();
+  nodes(ui.admin,"button").find(b=>b.textContent.startsWith("Next review history")).onclick(); await tick();
+  assert.match(ui.admin.textContent,/Review history unavailable/);
+  assert(!ui.admin.textContent.includes("PRIVATE-PAGE-1"));
 });

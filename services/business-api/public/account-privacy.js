@@ -794,79 +794,68 @@ window.EvPrivacyRequests = (() => {
                         card.append(inspect, assessmentHost);
                     }
                     const historyHost = el("div");
-                    const history = button(
-                        "Private review history / سجل المراجعة",
-                        async () => {
-                            if (!active(state, generation, controller)) return;
-                            history.disabled = true;
-                            try {
-                                const response = await state.request(
-                                    "admin/privacy-requests/" +
-                                        caseId +
-                                        "/reviews",
-                                    "GET",
-                                    undefined,
-                                    controller.signal,
-                                );
-                                if (!active(state, generation, controller))
-                                    return;
-                                const entries = response?.data;
-                                if (!Array.isArray(entries) ||
-                                    entries.length > 25 ||
-                                    entries.some((entry) =>
-                                        !entry || typeof entry !== "object" ||
-                                        !Number.isSafeInteger(entry.id) || entry.id < 1 ||
-                                        !["pending", "reviewing", "blocked_external",
-                                          "closed_review", "withdrawn"].includes(entry.from_status) ||
-                                        !["pending", "reviewing", "blocked_external",
-                                          "closed_review", "withdrawn"].includes(entry.to_status) ||
-                                        typeof entry.note !== "string" ||
-                                        entry.note.length > 2000 ||
-                                        typeof entry.created_at !== "string" ||
-                                        entry.created_at.length > 80)) {
-                                    throw Error("Unverified Admin decision history");
-                                }
-                                const list = el("ul");
-                                for (const item of entries) {
-                                    list.append(
-                                        el(
-                                            "li",
-                                            item.created_at +
-                                                " · " +
-                                                item.from_status +
-                                                " → " +
-                                                item.to_status +
-                                                " · " +
-                                                item.note,
-                                        ),
-                                    );
-                                }
-                                if (!entries.length) {
-                                    list.append(
-                                        el(
-                                            "li",
-                                            "No recorded review decisions.",
-                                        ),
-                                    );
-                                }
-                                historyHost.replaceChildren(
-                                    el(
-                                        "p",
-                                        "Private review reasons are visible to Admin only.",
-                                    ),
-                                    list,
-                                );
-                            } catch {
-                                if (active(state, generation, controller)) {
-                                    historyHost.replaceChildren(
-                                        el("p", "Review history unavailable."),
-                                    );
-                                }
-                            } finally {
-                                history.disabled = false;
+                    let historyRevision = 0;
+                    async function loadHistory(historyPage = 1) {
+                        if (!active(state, generation, controller) || history.disabled ||
+                            !Number.isSafeInteger(historyPage) || historyPage < 1 || historyPage > 100000) return;
+                        const own = ++historyRevision;
+                        history.disabled = true;
+                        historyHost.replaceChildren(el("p", "Loading private review history…"));
+                        try {
+                            const response = await state.request(
+                                "admin/privacy-requests/" + caseId + "/reviews" +
+                                    (historyPage === 1 ? "" : "?page=" + historyPage),
+                                "GET", undefined, controller.signal,
+                            );
+                            if (!active(state, generation, controller) || own !== historyRevision) return;
+                            const entries = response?.data;
+                            const transitions = {
+                                pending: ["reviewing", "blocked_external"],
+                                reviewing: ["blocked_external", "closed_review"],
+                                blocked_external: ["reviewing", "closed_review"],
+                            };
+                            if (response?.request_id !== caseId || response.current_page !== historyPage ||
+                                !Number.isSafeInteger(response.total) || response.total < 0 ||
+                                response.last_page !== Math.max(1, Math.ceil(response.total / 25)) ||
+                                historyPage > response.last_page || !Array.isArray(entries) ||
+                                entries.length !== Math.min(25, Math.max(0, response.total - (historyPage - 1) * 25)) ||
+                                entries.some((entry, i) =>
+                                    !entry || !Number.isSafeInteger(entry.id) || entry.id < 1 ||
+                                    (i > 0 && entries[i - 1].id <= entry.id) ||
+                                    !Number.isSafeInteger(entry.reviewer_id) || entry.reviewer_id < 1 ||
+                                    !Object.hasOwn(transitions, entry.from_status) ||
+                                    !transitions[entry.from_status].includes(entry.to_status) ||
+                                    typeof entry.note !== "string" || entry.note.length > 2000 ||
+                                    typeof entry.created_at !== "string" || entry.created_at.length > 80)) {
+                                throw Error("Unverified Admin decision history");
                             }
-                        },
-                    );
+                            const list = el("ul");
+                            for (const item of entries) {
+                                list.append(el("li", item.created_at + " · " +
+                                    item.from_status + " → " + item.to_status + " · " + item.note));
+                            }
+                            if (!entries.length) list.append(el("li", "No recorded review decisions."));
+                            const prev = button("Previous review history / السجل السابق", () => {
+                                if (own === historyRevision && historyPage > 1) loadHistory(historyPage - 1);
+                            });
+                            const next = button("Next review history / السجل التالي", () => {
+                                if (own === historyRevision && historyPage < response.last_page) loadHistory(historyPage + 1);
+                            });
+                            prev.disabled = historyPage <= 1;
+                            next.disabled = historyPage >= Math.min(response.last_page, 100000);
+                            historyHost.replaceChildren(
+                                el("p", "Private review reasons are visible to Admin only."),
+                                list, prev, el("span", "Page " + historyPage + " / " + response.last_page), next,
+                            );
+                        } catch {
+                            if (active(state, generation, controller) && own === historyRevision) {
+                                historyHost.replaceChildren(el("p", "Review history unavailable."));
+                            }
+                        } finally {
+                            history.disabled = false;
+                        }
+                    }
+                    const history = button("Private review history / سجل المراجعة", () => loadHistory());
                     card.append(history, historyHost);
                     if (record.kind === "erasure" && record.status === "reviewing" &&
                         record.owner?.id && record.owner.id !== user.id) {

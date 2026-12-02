@@ -11,6 +11,28 @@ class PrivacyErasurePreparationTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_private_review_history_is_case_bound_and_rejects_empty_out_of_range_pages_before_audit(): void
+    {
+        $owner = User::factory()->create();
+        $admin = User::factory()->create(['role' => 'admin']);
+        $case = $this->actingAs($owner)->postJson('/api/account/privacy-requests', [
+            'kind' => 'erasure', 'details' => 'Review my retained personal records.',
+        ])->assertCreated()->json('id');
+        $url = '/api/admin/privacy-requests/'.$case;
+        $this->getJson($url.'/reviews')->assertForbidden();
+        $this->actingAs($admin)->patchJson($url.'/review', [
+            'expected_status' => 'pending', 'status' => 'reviewing', 'review_note' => 'Private initial review evidence.',
+        ])->assertOk();
+        $this->getJson($url.'/reviews?page=2')->assertUnprocessable();
+        $this->getJson($url.'/reviews?page=100001')->assertUnprocessable();
+        $this->assertSame(0, DB::table('audit_events')->where('action', 'admin.private_history.privacy_viewed')->count());
+        $this->getJson($url.'/reviews')->assertOk()
+            ->assertJsonPath('request_id', $case)->assertJsonPath('current_page', 1)
+            ->assertJsonPath('total', 1)->assertJsonPath('data.0.reviewer_id', $admin->id)
+            ->assertHeader('Cache-Control', 'no-store, private');
+        $this->assertSame(1, DB::table('audit_events')->where('action', 'admin.private_history.privacy_viewed')->count());
+    }
+
     public function test_two_independent_current_reviewers_prepare_only_and_preserve_existing_records(): void
     {
         $owner = User::factory()->create();
