@@ -48,7 +48,11 @@ class CorporateBilling
         $subtotal = self::exactMinor($invoice->getRawOriginal('subtotal_minor'));
         $tax = self::exactMinor($invoice->getRawOriginal('tax_minor'));
         $total = self::exactMinor($invoice->getRawOriginal('total_minor'));
-        abort_unless(self::addMinor($subtotal, $tax) === $total, 409,
+        $vendor = self::exactMinor($invoice->getRawOriginal('vendor_minor'));
+        $commission = self::exactMinor($invoice->getRawOriginal('commission_minor'));
+        abort_unless($invoice->getRawOriginal('evidence') === 'SIMULATED'
+            && self::addMinor($subtotal, $tax) === $total
+            && self::addMinor($vendor, $commission) === $subtotal, 409,
             'Corporate invoice components do not reconcile.');
 
         return ['subtotal_minor' => $subtotal, 'tax_minor' => $tax, 'total_minor' => $total];
