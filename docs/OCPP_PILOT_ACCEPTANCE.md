@@ -165,6 +165,24 @@ A reviewer can supply a separately retained approval inventory using `node scrip
 
 A match proves consistency with the supplied inventory bytes, not the independent authenticity, signature validity or authority of that inventory. The independent reviewer must obtain the actual approved scope from the authorized operator and verify its provenance and signatures. The result always retains `approved_inventory_verified: false` and all hardware and production acceptance flags false. A mismatch blocks the audit even when all manifest gates claim PASS.
 
+For a signed scope record, supply the original inventory bytes, the detached
+64-byte Ed25519 signature, and the reviewer's independently retained operator
+public key in SPKI PEM format.
+
+```sh
+node scripts/pilot-evidence-audit.cjs /private/path/manifest.json \
+  --approved-scope /private/path/approved-scope.json \
+  --scope-signature /private/path/approved-scope.sig \
+  --scope-trusted-key /private/trust/approval-operator-public.pem
+```
+
+Use the operator public key from the approved trust record outside the
+evidence bundle. The signature covers the exact original JSON bytes, including
+whitespace. A missing option, unreadable key, malformed signature or mismatch
+blocks this invocation. A verified result establishes that the key signed the
+supplied inventory bytes. The reviewer still confirms operator authority,
+review period and each approval, sign-off and physical evidence record.
+
 Exit code 2 means blocked; exit code 0 means **structurally complete, independent review still required**. Both results explicitly keep hardware, pilot, production, evidence authenticity and approved inventory acceptance false. Never use this exit code as an approval or deployment trigger. `npm run test:pilot-evidence` exercises the schema and redaction behavior with synthetic data only; the existing OCPP validation script also runs these tests.
 
 **Unexecuted/blocked gates are not passes.** Track simulator code/test/merge evidence separately from physical-pilot acceptance and production sign-off; do not mark requirement `5.4.5` or overall production readiness complete merely because this runbook exists.

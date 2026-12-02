@@ -222,3 +222,69 @@ test("independent approval inventory comparison binds bytes and exact model set 
     fs.rmSync(dir, {recursive: true, force: true});
   }
 });
+
+test("approved scope signature binds exact inventory bytes to the supplied Ed25519 public key", (t) => {
+  const { createHash, generateKeyPairSync, sign } = require("node:crypto");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pilot-signature-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const manifestPath = path.join(dir, "PRIVATE_MANIFEST");
+  const scopePath = path.join(dir, "PRIVATE_SCOPE");
+  const signaturePath = path.join(dir, "PRIVATE_SIGNATURE");
+  const keyPath = path.join(dir, "PRIVATE_KEY");
+  const script = path.resolve(__dirname, "../scripts/pilot-evidence-audit.cjs");
+  const manifest = fixture();
+  const scope = {
+    schema_version: 1,
+    release_sha: manifest.release_sha,
+    csms_version: manifest.csms_version,
+    scope: manifest.scope,
+    models: manifest.models.map(({ scope_id, protocol, model_firmware_topology_sha256 }) =>
+      ({ scope_id, protocol, model_firmware_topology_sha256 })),
+  };
+  const bytes = Buffer.from(JSON.stringify(scope));
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+  const detached = sign(null, bytes, privateKey);
+  const pem = publicKey.export({ type: "spki", format: "pem" });
+  const args = [script, manifestPath, "--approved-scope", scopePath,
+    "--scope-signature", signaturePath, "--scope-trusted-key", keyPath];
+
+  const saveScope = (scopeBytes) => {
+    manifest.approval_scope_sha256 = createHash("sha256").update(scopeBytes).digest("hex");
+    fs.writeFileSync(manifestPath, JSON.stringify(manifest));
+    fs.writeFileSync(scopePath, scopeBytes);
+  };
+  const run = (expected, params = args) => {
+    const reply = spawnSync(process.execPath, params, { encoding: "utf8" });
+    assert.equal(reply.status, expected);
+    assert.equal(reply.stderr, "");
+    assert(!reply.stdout.includes("PRIVATE_"));
+    assert(!reply.stdout.includes("synthetic_"));
+    const result = JSON.parse(reply.stdout);
+    safety(result);
+    return result;
+  };
+  saveScope(bytes);
+  fs.writeFileSync(signaturePath, detached);
+  fs.writeFileSync(keyPath, pem);
+  const good = run(0);
+  assert.equal(good.approval_scope_signature_checked, true);
+  assert.equal(good.approval_scope_signature_valid_for_supplied_key, true);
+  assert.deepEqual(good.approval_scope_signature_issue_codes, []);
+
+  // The changed inventory still matches the manifest digest and model set.
+  // Only a valid signature on those exact new bytes could clear this gate.
+  saveScope(Buffer.concat([bytes, Buffer.from("\n")]));
+  const changed = run(2);
+  assert.equal(changed.approval_scope_matches_supplied_inventory, true);
+  assert.equal(changed.approval_scope_signature_valid_for_supplied_key, false);
+  assert.deepEqual(changed.approval_scope_signature_issue_codes, ["approval_scope_signature_mismatch"]);
+
+  saveScope(bytes);
+  const unrelatedKey = generateKeyPairSync("ed25519").publicKey;
+  fs.writeFileSync(keyPath, unrelatedKey.export({ type: "spki", format: "pem" }));
+  assert.deepEqual(run(2).approval_scope_signature_issue_codes, ["approval_scope_signature_mismatch"]);
+  fs.writeFileSync(keyPath, pem);
+  fs.writeFileSync(signaturePath, detached.subarray(1));
+  assert.deepEqual(run(2).approval_scope_signature_issue_codes, ["approval_scope_signature_or_key_invalid"]);
+  assert.deepEqual(run(2, args.slice(0, -2)).issue_codes, ["input_unreadable_or_invalid"]);
+});
