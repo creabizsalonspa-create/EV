@@ -75,8 +75,10 @@ class CommercialCampaignTest extends TestCase
         $this->delivery($c['id'], 'while-paused', occurredAt: $paused)->assertConflict();
         $this->delivery($c['id'], 'approved-window', occurredAt: $first)
             ->assertOk()->assertJsonPath('duplicate', true);
+        $this->delivery($c['id'], 'click-on-earlier-window', 'click', 'approved-window')->assertConflict();
         $this->delivery($c['id'], 'resumed-window')->assertOk();
-        $this->assertDatabaseCount('commercial_campaign_deliveries', 2);
+        $this->delivery($c['id'], 'click-on-current-window', 'click', 'resumed-window')->assertOk();
+        $this->assertDatabaseCount('commercial_campaign_deliveries', 3);
         $this->assertDatabaseCount('commercial_subscription_ledger', $cash);
         $this->assertDatabaseCount('finance_payments', 0);
     }
