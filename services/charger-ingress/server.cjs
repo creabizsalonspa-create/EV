@@ -52,19 +52,22 @@ function createIngress(config) {
     let proxy,
       remote,
       timer,
+      upstreamDeadline,
       authPending = false;
-    const close = () => {
+    const disconnected = new AbortController();
+    const release = () => {
+      disconnected.abort();
       clearInterval(timer);
+      clearTimeout(upstreamDeadline);
       proxy?.destroy();
       remote?.destroy();
+    };
+    const close = () => {
+      release();
       socket.destroy();
     };
     socket.on("error", close);
-    socket.on("close", () => {
-      clearInterval(timer);
-      proxy?.destroy();
-      remote?.destroy();
-    });
+    socket.on("close", release);
     const deny = (code = 401) => {
       if (!socket.destroyed)
         socket.end(
@@ -87,6 +90,7 @@ function createIngress(config) {
       return deny();
     const identity = path.slice(1);
     async function admitted() {
+      if (disconnected.signal.aborted) return false;
       const fingerprint = request.socket
         .getPeerCertificate()
         ?.fingerprint256?.replaceAll(":", "")
@@ -106,7 +110,10 @@ function createIngress(config) {
         const response = await fetch(auth, {
           method: "POST",
           redirect: "error",
-          signal: AbortSignal.timeout(5000),
+          signal: AbortSignal.any([
+            disconnected.signal,
+            AbortSignal.timeout(5000),
+          ]),
           headers: {
             "Content-Type": "application/json",
             Accept: "application/json",
@@ -121,12 +128,12 @@ function createIngress(config) {
         await response.body?.cancel();
         return response.status === 204;
       } catch (e) {
-        config.onAuthStatus?.(0);
+        if (!disconnected.signal.aborted) config.onAuthStatus?.(0);
         return false;
       }
     }
     if (!(await admitted())) return deny();
-    if (socket.destroyed) return;
+    if (socket.destroyed || disconnected.signal.aborted) return;
     const transport = upstream.protocol === "https:" ? https : http;
     proxy = transport.request(upstream, {
       method: "GET",
@@ -139,16 +146,23 @@ function createIngress(config) {
         "Sec-WebSocket-Version": "13",
         "Sec-WebSocket-Protocol": protocol,
       },
-      timeout: 10000,
     });
-    proxy.on("timeout", close);
+    // ClientRequest's socket timeout does not cover DNS lookup or connecting.
+    upstreamDeadline = setTimeout(close, 10000);
+    upstreamDeadline.unref();
     proxy.on("error", close);
     proxy.on("response", (r) => {
+      clearTimeout(upstreamDeadline);
       config.onUpstreamStatus?.(r.statusCode);
-      r.resume();
+      r.destroy();
       deny(502);
     });
     proxy.on("upgrade", (response, source, sourceHead) => {
+      clearTimeout(upstreamDeadline);
+      if (socket.destroyed || disconnected.signal.aborted) {
+        source.destroy();
+        return;
+      }
       remote = source;
       remote.on("error", close);
       remote.on("close", () => socket.destroy());

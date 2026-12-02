@@ -1,0 +1,143 @@
+"use strict";
+const assert = require("node:assert/strict");
+const { execFileSync } = require("node:child_process");
+const { createHash, randomBytes } = require("node:crypto");
+const { once } = require("node:events");
+const { mkdtempSync, readFileSync, rmSync } = require("node:fs");
+const http = require("node:http");
+const { tmpdir } = require("node:os");
+const { join } = require("node:path");
+const { after, before, test } = require("node:test");
+const tls = require("node:tls");
+const { createIngress } = require("../services/charger-ingress/server.cjs");
+
+let key;
+let cert;
+
+before(() => {
+  const directory = mkdtempSync(join(tmpdir(), "ev-ingress-lifecycle-"));
+  after(() => rmSync(directory, { recursive: true, force: true }));
+  const keyPath = join(directory, "key.pem");
+  const certPath = join(directory, "cert.pem");
+  execFileSync("openssl", [
+    "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+    "-keyout", keyPath, "-out", certPath, "-days", "1",
+    "-subj", "/CN=localhost", "-addext", "subjectAltName=IP:127.0.0.1",
+  ], { stdio: "pipe" });
+  key = readFileSync(keyPath);
+  cert = readFileSync(certPath);
+});
+
+async function listen(t, server) {
+  const sockets = new Set();
+  server.on("connection", (socket) => {
+    sockets.add(socket);
+    socket.once("close", () => sockets.delete(socket));
+  });
+  t.after(() => {
+    for (const socket of sockets) socket.destroy();
+    return new Promise((resolve) => server.close(resolve));
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  return server.address().port;
+}
+
+async function ingress(t, auth, upstream) {
+  const [authPort, upstreamPort] = await Promise.all([
+    listen(t, auth), listen(t, upstream),
+  ]);
+  return listen(t, createIngress({
+    key,
+    cert,
+    secret: randomBytes(32).toString("hex"),
+    authUrl: "http://127.0.0.1:" + authPort + "/admit",
+    upstreamUrl: "http://127.0.0.1:" + upstreamPort,
+    localTest: true,
+  }));
+}
+
+async function connect(port, protocol) {
+  const socket = tls.connect({ host: "127.0.0.1", port, ca: cert });
+  await once(socket, "secureConnect");
+  socket.write([
+    "GET /SyntheticCharger HTTP/1.1",
+    "Host: 127.0.0.1:" + port,
+    "Connection: Upgrade",
+    "Upgrade: websocket",
+    "Sec-WebSocket-Key: " + randomBytes(16).toString("base64"),
+    "Sec-WebSocket-Version: 13",
+    "Sec-WebSocket-Protocol: ocpp" + protocol,
+    "Authorization: Basic " + Buffer.from("SyntheticCharger:fixture").toString("base64"),
+    "", "",
+  ].join("\r\n"));
+  return socket;
+}
+
+for (const protocol of ["1.6", "2.0.1"]) {
+  test("disconnect cancels pending admission for OCPP " + protocol, { timeout: 2500 }, async (t) => {
+    const auth = http.createServer();
+    const upstream = http.createServer();
+    const authStarted = once(auth, "request");
+    const port = await ingress(t, auth, upstream);
+    const socket = await connect(port, protocol);
+    const [request, response] = await authStarted;
+    request.resume();
+    const admissionClosed = once(response, "close");
+    socket.destroy();
+    await admissionClosed;
+    assert.equal(response.writableEnded, false);
+  });
+
+  test("accepted OCPP " + protocol + " preserves upstream frames and closes both transports", { timeout: 2500 }, async (t) => {
+    const auth = http.createServer((_, response) => response.writeHead(204).end());
+    const upstream = http.createServer();
+    const upgrade = once(upstream, "upgrade");
+    const port = await ingress(t, auth, upstream);
+    const socket = await connect(port, protocol);
+    const [request, source] = await upgrade;
+    assert.equal(request.headers.authorization, undefined);
+    const sourceEnded = once(source, "end");
+    source.on("end", () => source.end());
+    source.resume();
+    const accept = createHash("sha1")
+      .update(request.headers["sec-websocket-key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")
+      .digest("base64");
+    const reply = Buffer.from([
+      "HTTP/1.1 101 Switching Protocols",
+      "Connection: Upgrade",
+      "Upgrade: websocket",
+      "Sec-WebSocket-Protocol: ocpp" + protocol,
+      "Sec-WebSocket-Accept: " + accept,
+      "", "",
+    ].join("\r\n"));
+    const frame = Buffer.from([0x81, 0x02, 0x6f, 0x6b]);
+    const received = [];
+    socket.on("data", (chunk) => {
+      received.push(chunk);
+      if (Buffer.concat(received).includes(frame)) socket.destroy();
+    });
+    source.write(Buffer.concat([reply, frame]));
+    await sourceEnded;
+    assert.deepEqual(Buffer.concat(received).subarray(-frame.length), frame);
+  });
+}
+
+test("upstream rejection closes the response stream and returns 502", { timeout: 2500 }, async (t) => {
+  const auth = http.createServer((_, response) => response.writeHead(204).end());
+  const upstream = http.createServer();
+  const upstreamClosed = new Promise((resolve) => {
+    upstream.on("upgrade", (_, socket) => {
+      socket.on("end", resolve);
+      socket.on("error", () => {});
+      socket.resume();
+      socket.write("HTTP/1.1 503 Unavailable\r\nContent-Length: 999999\r\n\r\n");
+    });
+  });
+  const port = await ingress(t, auth, upstream);
+  const socket = await connect(port, "2.0.1");
+  let reply = "";
+  socket.on("data", (chunk) => { reply += chunk.toString(); });
+  await Promise.all([once(socket, "end"), upstreamClosed]);
+  assert.match(reply, /^HTTP\/1\.1 502 Rejected\r\n/);
+});
