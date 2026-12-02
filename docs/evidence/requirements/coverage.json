@@ -192,18 +192,24 @@
       "test_result": "passed",
       "merge_sha": "a3eb37c1595bd37d05a7607fdb8a2961921a8633",
       "evidence": "docs/evidence/integrated-checkpoints-20261128/pr443-station-policy.json"
+    },
+    "pr659-unified-provider-search": {
+      "source_sha": "498cd72df5567ed0f927fdf3d3f9c0455daf5a9b",
+      "test_result": "passed",
+      "merge_sha": "b25a57745bda488db3470b7016a521456180cf05",
+      "evidence": "docs/evidence/integrated-checkpoints-20261202/pr659-unified-provider-search.json"
     }
   },
   "weighted_percent": {
-    "coded": "62.89",
-    "tested": "62.89",
-    "merged": "62.89",
+    "coded": "63.28",
+    "tested": "63.28",
+    "merged": "63.28",
     "production_accepted": "0.00"
   },
   "exact_weighted_fractions": {
-    "coded": "3172649/5045040",
-    "tested": "3172649/5045040",
-    "merged": "3172649/5045040",
+    "coded": "354741/560560",
+    "tested": "354741/560560",
+    "merged": "354741/560560",
     "production_accepted": "0"
   },
   "categories": [
@@ -693,9 +699,9 @@
       "requirement": "Owned and network discovery",
       "atoms": 6,
       "counts": {
-        "coded": 4,
-        "tested": 4,
-        "merged": 4,
+        "coded": 5,
+        "tested": 5,
+        "merged": 5,
         "production_accepted": 0
       },
       "details": [
@@ -741,13 +747,13 @@
         {
           "id": "2.5.4",
           "software_atom": "Unified provider search",
-          "coded": false,
-          "checkpoint": null,
-          "note": "Unfinished software or unverified required scope",
+          "coded": true,
+          "checkpoint": "pr659-unified-provider-search",
+          "note": "One authenticated nearby search covers the platform catalog, authorized published OCPI locations, and explicitly consented Open Charge Map reports in web and Flutter. All nine hosted PR checks passed and the integrated source tree matches the tested tree.",
           "stages": {
-            "coded": false,
-            "tested": false,
-            "merged": false,
+            "coded": true,
+            "tested": true,
+            "merged": true,
             "production_accepted": false
           }
         },

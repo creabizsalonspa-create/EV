@@ -190,6 +190,12 @@
       "test_result": "passed",
       "merge_sha": "a3eb37c1595bd37d05a7607fdb8a2961921a8633",
       "evidence": "docs/evidence/integrated-checkpoints-20261128/pr443-station-policy.json"
+    },
+    "pr659-unified-provider-search": {
+      "source_sha": "498cd72df5567ed0f927fdf3d3f9c0455daf5a9b",
+      "test_result": "passed",
+      "merge_sha": "b25a57745bda488db3470b7016a521456180cf05",
+      "evidence": "docs/evidence/integrated-checkpoints-20261202/pr659-unified-provider-search.json"
     }
   },
   "production_acceptance": null,
@@ -464,9 +470,9 @@
     {
       "prd": "2.5",
       "requirement": "Owned and network discovery",
-      "implemented_code_scope": "Existing station catalog plus separate web/native paginated normalized OCPI locations; fail-closed capability/provenance checks 19 November 2026 follow-on: Owned/authorized-partner unified read-only search, partial-metadata safeguards and consent-separated map exploration are integrated with explicit source provenance; no actionable partner capability is inferred. Open Charge Map is available as a separate attributed discovery-only source on web and Flutter.",
-      "automated_evidence_scope": "OcpiIntegrationTest, PlatformTest; roaming/native topology. Integrated subset through63886428; later candidates explicitly noted; PR84 tested fcef152 with12 exact-source gates, merged961c234; canonical privacy PR60 tested4bad250 with12 gates, mergeda9e291e. Both source/merge trees match. No broad unfinished atom receives credit. Current partial source evidence: docs/evidence/ocpp-source-admission-20261119/, docs/evidence/native-links-20261119/, docs/evidence/browser-role-quiescence-20261119/ and docs/evidence/discovery-private-presets-20261119/. These are local/module or recorded historical-merge proofs; resulting consolidated-source hosted gates remain required and no whole-atom stage credit is added. PR193 covers the licensed adapter and web contract. PR197 covers the shared Laravel and Flutter response fixture and authenticated customer/vendor discovery flows.",
-      "remaining_scope": "Complete unified provider search and authorized actionable roaming. Live partner authorization and operational acceptance remain external.",
+      "implemented_code_scope": "Existing station catalog plus separate web/native paginated normalized OCPI locations; fail-closed capability/provenance checks 19 November 2026 follow-on: Owned/authorized-partner unified read-only search, partial-metadata safeguards and consent-separated map exploration are integrated with explicit source provenance; no actionable partner capability is inferred. Open Charge Map is available as a separate attributed discovery-only source on web and Flutter. PR659 provides a common geographically bounded provider search in web and Flutter.",
+      "automated_evidence_scope": "OcpiIntegrationTest, PlatformTest; roaming/native topology. Integrated subset through63886428; later candidates explicitly noted; PR84 tested fcef152 with12 exact-source gates, merged961c234; canonical privacy PR60 tested4bad250 with12 gates, mergeda9e291e. Both source/merge trees match. No broad unfinished atom receives credit. Current partial source evidence: docs/evidence/ocpp-source-admission-20261119/, docs/evidence/native-links-20261119/, docs/evidence/browser-role-quiescence-20261119/ and docs/evidence/discovery-private-presets-20261119/. These are local/module or recorded historical-merge proofs; resulting consolidated-source hosted gates remain required and no whole-atom stage credit is added. PR193 covers the licensed adapter and web contract. PR197 covers the shared Laravel and Flutter response fixture and authenticated customer/vendor discovery flows. PR659 passed nine exact-source hosted checks, including Platform, both native jobs and the financial browser suite. The tested and integrated trees are identical.",
+      "remaining_scope": "Authorized actionable roaming remains open. Live partner and provider operational acceptance remains external.",
       "atoms": [
         {
           "id": "2.5.1",
@@ -492,9 +498,9 @@
         {
           "id": "2.5.4",
           "software_atom": "Unified provider search",
-          "coded": false,
-          "checkpoint": null,
-          "note": "Unfinished software or unverified required scope"
+          "coded": true,
+          "checkpoint": "pr659-unified-provider-search",
+          "note": "One authenticated nearby search covers the platform catalog, authorized published OCPI locations, and explicitly consented Open Charge Map reports in web and Flutter. All nine hosted PR checks passed and the integrated source tree matches the tested tree."
         },
         {
           "id": "2.5.5",
