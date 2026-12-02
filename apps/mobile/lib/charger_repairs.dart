@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'api.dart';
 import 'charger_logs.dart';
 import 'strings.dart';
+import 'reservation_times.dart' show serverEventTime;
 
 class ChargerRepairsView extends StatefulWidget {
   final EvApi api;
@@ -21,10 +23,28 @@ class ChargerRepairsView extends StatefulWidget {
   State<ChargerRepairsView> createState() => _RepairsState();
 }
 
-class _RepairsState extends State<ChargerRepairsView> {
+class _RepairsState extends State<ChargerRepairsView> with WidgetsBindingObserver {
   Map<String, dynamic>? data, pending;
   Object? error;
-  bool busy = false;
+  bool busy = false, confirming = false, foreground = true;
+  late bool Function() owner;
+  StreamSubscription<int>? sessionEvents;
+  bool get active => mounted && foreground && owner();
+  bool current(int epoch) => active && generation == epoch;
+  void subscribe() {
+    final api = widget.api;
+    sessionEvents = api.sessionEvents.listen((_) {
+      if (mounted && identical(api, widget.api) && !owner()) setState(() => redact());
+    });
+  }
+  void redact({bool preservePending = false}) {
+    generation++;
+    data = null;
+    if (!preservePending) pending = null;
+    alert.clear();
+    error = null;
+    busy = confirming = false;
+  }
   int generation = 0, page = 1;
   bool initialFocusPending = true;
   final alert = TextEditingController();
@@ -42,8 +62,15 @@ class _RepairsState extends State<ChargerRepairsView> {
   @override
   void initState() {
     super.initState();
-    alert.text = widget.initialAlertId?.toString() ?? "";
-    load();
+    owner = widget.api.sessionFence();
+    final state = WidgetsBinding.instance.lifecycleState;
+    foreground = state == null || state == AppLifecycleState.resumed;
+    WidgetsBinding.instance.addObserver(this);
+    subscribe();
+    if (active) {
+      alert.text = widget.initialAlertId?.toString() ?? "";
+      load();
+    }
   }
 
   @override
@@ -54,19 +81,36 @@ class _RepairsState extends State<ChargerRepairsView> {
         old.chargerId != widget.chargerId ||
         old.initialOrderId != widget.initialOrderId ||
         old.initialAlertId != widget.initialAlertId) {
-      generation++;
-      data = null;
-      pending = null;
-      alert.text = widget.initialAlertId?.toString() ?? '';
+      redact();
+      if (!identical(old.api, widget.api)) {
+        unawaited(sessionEvents?.cancel());
+        owner = widget.api.sessionFence();
+        subscribe();
+      }
       page = 1;
       initialFocusPending = true;
-      load();
+      if (active) {
+        alert.text = widget.initialAlertId?.toString() ?? '';
+        load();
+      }
     }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final resumed = state == AppLifecycleState.resumed;
+    if (!mounted || resumed == foreground) return;
+    setState(() {
+      foreground = resumed;
+      redact(preservePending: owner());
+    });
   }
 
   @override
   void dispose() {
     generation++;
+    WidgetsBinding.instance.removeObserver(this);
+    unawaited(sessionEvents?.cancel());
     alert.dispose();
     super.dispose();
   }
@@ -82,6 +126,7 @@ class _RepairsState extends State<ChargerRepairsView> {
   }
 
   Future<void> load() async {
+    if (!active || busy || confirming) return;
     final epoch = ++generation;
     setState(() {
       busy = true;
@@ -94,7 +139,7 @@ class _RepairsState extends State<ChargerRepairsView> {
         'page': '$page',
         if (focusId != null) 'focus_order_id': '$focusId',
       });
-      if (!mounted || epoch != generation) return;
+      if (!current(epoch)) return;
       if (focusId != null) {
         final focused = result['focus_page'];
         if (focused is! int || focused < 1 || result['current_page'] != focused) {
@@ -111,9 +156,9 @@ class _RepairsState extends State<ChargerRepairsView> {
         throw const FormatException('Unexpected repair capability');
       setState(() => data = Map<String, dynamic>.from(result));
     } catch (e) {
-      if (mounted && epoch == generation) setState(() => failed(e));
+      if (current(epoch)) setState(() => failed(e));
     } finally {
-      if (mounted && epoch == generation) setState(() => busy = false);
+      if (current(epoch)) setState(() => busy = false);
     }
   }
 
@@ -126,11 +171,13 @@ class _RepairsState extends State<ChargerRepairsView> {
   }
 
   Future<void> change(int alertId, int version, String state) async {
-    if (busy || pending != null || data?['can_manage'] != true) return;
+    if (!active || busy || confirming || pending != null || data?['can_manage'] != true) return;
     final epoch = generation;
-    final text = await note();
-    if (!mounted ||
-        epoch != generation ||
+    setState(() => confirming = true);
+    String? text;
+    try { text = await note(); }
+    finally { if (current(epoch)) setState(() => confirming = false); }
+    if (!current(epoch) ||
         text == null ||
         busy ||
         pending != null)
@@ -146,53 +193,61 @@ class _RepairsState extends State<ChargerRepairsView> {
   }
 
   Future<void> send() async {
-    if (busy || pending == null || data?['can_manage'] != true) return;
+    if (!active || busy || confirming || pending == null || data?['can_manage'] != true) return;
     final epoch = ++generation;
     final intent = Map<String, dynamic>.from(pending!);
-    setState(() => busy = true);
+    setState(() { busy = true; error = null; });
+    var acknowledged = false;
     try {
       await widget.api.request(path, method: 'POST', body: intent);
-      if (!mounted || epoch != generation) return;
+      if (!current(epoch)) return;
       pending = null;
+      acknowledged = true;
     } catch (e) {
-      if (mounted && epoch == generation) setState(() => failed(e));
+      if (current(epoch)) setState(() => failed(e));
     } finally {
-      if (mounted && epoch == generation) {
-        setState(() => busy = false);
-        await load();
+      if (current(epoch)) {
+        setState(() { busy = false; data = null; });
+        if (acknowledged) await load();
       }
     }
   }
 
   Future<void> history(int id) async {
-    final epoch = generation;
+    if (!active || busy || confirming) return;
+    final epoch = ++generation;
+    final api = widget.api, historyPath = '$path/$id/history';
     setState(() => busy = true);
     try {
       final result = await widget.api.request(
-        '$path/$id/history',
+        historyPath,
         query: {'page': '1'},
       );
-      if (!mounted || epoch != generation) return;
+      if (!current(epoch)) return;
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => _RepairHistory(
-            api: widget.api,
-            path: '$path/$id/history',
+          builder: (_) => current(epoch) && identical(api, widget.api) ? _RepairHistory(
+            api: api,
+            path: historyPath,
             initial: Map<String, dynamic>.from(result),
             onExpired: widget.onExpired,
-          ),
+          ) : const Scaffold(body: SizedBox.shrink()),
         ),
       );
     } catch (e) {
-      if (mounted && epoch == generation) setState(() => failed(e));
+      if (current(epoch)) setState(() => failed(e));
     } finally {
-      if (mounted && epoch == generation) setState(() => busy = false);
+      if (current(epoch)) setState(() => busy = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final manage = data?['can_manage'] == true && !busy && pending == null;
+    final locked = busy || confirming;
+    final rendered = generation;
+    VoidCallback guard(VoidCallback action) => () { if (current(rendered) && !busy && !confirming) action(); };
+    final manage = active && data?['can_manage'] == true && !locked && pending == null;
+    if (!active) return Scaffold(appBar: AppBar(title: Text(tr('Repair work orders', 'أوامر الإصلاح'))), body: Center(child: Text(tr('Private repair history hidden', 'سجل الإصلاح الخاص مخفي'))));
     return Scaffold(
       appBar: AppBar(title: Text(tr('Repair work orders', 'أوامر الإصلاح'))),
       body: ListView(
@@ -204,10 +259,10 @@ class _RepairsState extends State<ChargerRepairsView> {
               'توثيق الإصلاح لا يحرر سعة الشحن ولا يثبت الإصلاح الفعلي.',
             ),
           ),
-          if (busy) const LinearProgressIndicator(),
-          if (error != null) Text(EvStrings.of(context).t(errorKey(error!))),
+          if (busy) LinearProgressIndicator(semanticsLabel: tr('Loading repair history', 'جارٍ تحميل سجل الإصلاح')),
+          if (error != null) Semantics(liveRegion: true, child: Text(EvStrings.of(context).t(errorKey(error!)))),
           TextButton(
-            onPressed: busy ? null : load,
+            onPressed: locked ? null : guard(() => load()),
             child: Text(tr('Refresh', 'تحديث')),
           ),
           if (pending != null) ...[
@@ -218,7 +273,7 @@ class _RepairsState extends State<ChargerRepairsView> {
               ),
             ),
             TextButton(
-              onPressed: busy || data?['can_manage'] != true ? null : send,
+              onPressed: locked || data?['can_manage'] != true ? null : guard(() => send()),
               child: Text(
                 tr(
                   'Resolve original repair update',
@@ -227,9 +282,9 @@ class _RepairsState extends State<ChargerRepairsView> {
               ),
             ),
             TextButton(
-              onPressed: busy || data == null
+              onPressed: locked || data == null
                   ? null
-                  : () => setState(() => pending = null),
+                  : guard(() => setState(() => pending = null)),
               child: Text(
                 tr(
                   'Clear pending form after reviewing repair history',
@@ -247,10 +302,10 @@ class _RepairsState extends State<ChargerRepairsView> {
               ),
             ),
             TextButton(
-              onPressed: () {
+              onPressed: guard(() {
                 final id = int.tryParse(alert.text);
                 if (id != null && id > 0) change(id, 0, 'open');
-              },
+              }),
               child: Text(tr('Open repair work order', 'فتح أمر إصلاح')),
             ),
           ],
@@ -275,23 +330,23 @@ class _RepairsState extends State<ChargerRepairsView> {
                             ),
                     ),
                     TextButton(
-                      onPressed: busy ? null : () => history(row['id'] as int),
+                      onPressed: locked ? null : guard(() => history(row['id'] as int)),
                       child: Text(tr('Repair history', 'سجل الإصلاح')),
                     ),
                     TextButton(
-                      onPressed: busy
+                      onPressed: locked
                           ? null
-                          : () => Navigator.of(context).push(
+                          : guard(() => Navigator.of(context).push(
                               MaterialPageRoute<void>(
-                                builder: (_) => ChargerLogsView(
+                                builder: (_) => current(rendered) ? ChargerLogsView(
                                   api: widget.api,
                                   companyId: widget.companyId,
                                   chargerId: widget.chargerId,
                                   repairOrderId: row['id'] as int,
                                   onExpired: widget.onExpired,
-                                ),
+                                ) : const Scaffold(body: SizedBox.shrink()),
                               ),
-                            ),
+                            )),
                       child: Text(tr('Diagnostic files', 'ملفات التشخيص')),
                     ),
                     if (manage)
@@ -306,11 +361,11 @@ class _RepairsState extends State<ChargerRepairsView> {
                         _ => <String>[],
                       })
                         TextButton(
-                          onPressed: () => change(
+                          onPressed: guard(() => change(
                             row['alert_id'] as int,
                             row['version'] as int,
                             target,
-                          ),
+                          )),
                           child: Text(stateLabel(target)),
                         ),
                   ],
@@ -321,22 +376,22 @@ class _RepairsState extends State<ChargerRepairsView> {
             Row(
               children: [
                 TextButton(
-                  onPressed: busy || page <= 1
+                  onPressed: locked || page <= 1
                       ? null
-                      : () {
+                      : guard(() {
                           page--;
                           load();
-                        },
+                        }),
                   child: Text(tr('Previous', 'السابق')),
                 ),
                 Text('$page / ${data!['last_page']}'),
                 TextButton(
-                  onPressed: busy || page >= (data!['last_page'] as int)
+                  onPressed: locked || page >= (data!['last_page'] as int)
                       ? null
-                      : () {
+                      : guard(() {
                           page++;
                           load();
-                        },
+                        }),
                   child: Text(tr('Next', 'التالي')),
                 ),
               ],
@@ -362,11 +417,43 @@ class _RepairHistory extends StatefulWidget {
   State<_RepairHistory> createState() => _HistoryState();
 }
 
-class _HistoryState extends State<_RepairHistory> {
+class _HistoryState extends State<_RepairHistory> with WidgetsBindingObserver {
   late Map<String, dynamic> data = widget.initial;
+  late bool Function() owner;
+  StreamSubscription<int>? sessionEvents;
+  bool foreground = true;
+  int generation = 0;
+  bool get active => mounted && foreground && owner();
+  @override
+  void initState() {
+    super.initState();
+    owner = widget.api.sessionFence();
+    final state = WidgetsBinding.instance.lifecycleState;
+    foreground = state == null || state == AppLifecycleState.resumed;
+    if (!foreground) data = {};
+    WidgetsBinding.instance.addObserver(this);
+    sessionEvents = widget.api.sessionEvents.listen((_) {
+      if (mounted && !owner()) setState(redact);
+    });
+  }
+  void redact() { generation++; data = {}; busy = false; error = null; }
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!mounted) return;
+    setState(() { foreground = state == AppLifecycleState.resumed; if (!foreground) redact(); });
+  }
+  @override
+  void dispose() {
+    generation++;
+    WidgetsBinding.instance.removeObserver(this);
+    unawaited(sessionEvents?.cancel());
+    super.dispose();
+  }
   bool busy = false;
   Object? error;
   Future<void> load(int page) async {
+    if (!active || busy || page < 1) return;
+    final epoch = ++generation;
     setState(() {
       busy = true;
       data = {};
@@ -377,21 +464,23 @@ class _HistoryState extends State<_RepairHistory> {
         widget.path,
         query: {'page': '$page'},
       );
-      if (mounted) setState(() => data = Map<String, dynamic>.from(value));
+      if (active && generation == epoch) setState(() => data = Map<String, dynamic>.from(value));
     } catch (e) {
-      if (mounted) {
+      if (active && generation == epoch) {
         setState(() => error = e);
         if (e is ApiException && [401, 419].contains(e.status))
           widget.onExpired();
       }
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (active && generation == epoch) setState(() => busy = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final ar = Localizations.localeOf(context).languageCode == 'ar';
+    final rendered = generation;
+    if (!active) return Scaffold(appBar: AppBar(title: Text(ar ? 'سجل الإصلاح' : 'Repair history')), body: const SizedBox.shrink());
     return Scaffold(
       appBar: AppBar(title: Text(ar ? 'سجل الإصلاح' : 'Repair history')),
       body: ListView(
@@ -400,7 +489,7 @@ class _HistoryState extends State<_RepairHistory> {
           if (busy) const LinearProgressIndicator(),
           if (error != null) Text(EvStrings.of(context).t(errorKey(error!))),
           for (final row in data['data'] as List? ?? []) ...[
-            Text('#${row['version']} · ${row['created_at']}'),
+            Text('#${row['version']} · ${serverEventTime(context, row['created_at'])}'),
             Text(row['note'] as String),
           ],
           if (data['current_page'] != null)
@@ -409,13 +498,13 @@ class _HistoryState extends State<_RepairHistory> {
                 TextButton(
                   onPressed: busy || data['current_page'] <= 1
                       ? null
-                      : () => load((data['current_page'] as int) - 1),
+                      : () { if (active && generation == rendered) load((data['current_page'] as int) - 1); },
                   child: Text(ar ? 'السابق' : 'Previous'),
                 ),
                 TextButton(
                   onPressed: busy || data['current_page'] >= data['last_page']
                       ? null
-                      : () => load((data['current_page'] as int) + 1),
+                      : () { if (active && generation == rendered) load((data['current_page'] as int) + 1); },
                   child: Text(ar ? 'التالي' : 'Next'),
                 ),
               ],
