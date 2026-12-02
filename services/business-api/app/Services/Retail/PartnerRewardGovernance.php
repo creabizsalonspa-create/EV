@@ -19,7 +19,7 @@ final class PartnerRewardGovernance
             $key = hash('sha256', 'partner-reward:'.$actor->id.':'.$input['idempotency_key']);
             $fingerprint = hash('sha256', json_encode([$partner, $review, $decision, $input], JSON_THROW_ON_ERROR));
             DB::table('retail_partners')->where('id', $partner)->lockForUpdate()->firstOrFail();
-            $terms = $this->registry->read($partner);
+            $terms = $this->currentPartnerTerms($partner);
             $prior = DB::table('partner_reward_review_events')->where('request_key', $key)->first();
             if ($prior) {
                 abort_unless(hash_equals($prior->fingerprint, $fingerprint), 409, 'Reward review request content changed.');
@@ -78,7 +78,7 @@ final class PartnerRewardGovernance
         return DB::transaction(function () use ($actor, $partner) {
             AdminTransactionAuthority::requireCurrent($actor);
             DB::table('retail_partners')->where('id', $partner)->lockForUpdate()->firstOrFail();
-            $terms = $this->registry->read($partner);
+            $terms = $this->currentPartnerTerms($partner);
 
             return DB::table('partner_reward_reviews')->where('partner_id', $partner)->orderByDesc('id')->paginate(25)
                 ->through(fn ($row) => $this->projection($row, $terms));
@@ -131,11 +131,32 @@ final class PartnerRewardGovernance
 
             return [
                 'claims' => $claims,
-                'review' => $this->projection($row, $this->registry->read($partner)),
+                'review' => $this->projection($row, $this->currentPartnerTerms($partner)),
                 'events' => DB::table('partner_reward_review_events')->where('review_id', $review)
                     ->orderByDesc('revision')->paginate(25, ['actor_id', 'decision', 'reason', 'revision', 'created_at']),
             ];
         }, 3);
+    }
+
+    /** Verify the actual registry approval, not merely its imported active label. */
+    private function currentPartnerTerms(int $partner): array
+    {
+        $terms = $this->registry->read($partner);
+        $version = $terms['version'];
+        $event = DB::table('retail_partner_events')->where('partner_id', $partner)
+            ->where('revision', $terms['revision'])->first();
+        abort_unless($event && (int) $version->partner_id === $partner
+            && (int) $event->version_id === (int) $version->id
+            && is_string($event->created_at) && is_string($version->created_at)
+            && $event->created_at >= $version->created_at, 409, 'Partner term lineage requires reconciliation.');
+        if ($terms['status'] === 'active') {
+            abort_unless(in_array($event->action, ['approve', 'reinstate'], true)
+                && (int) $event->actor_id > 0 && (int) $version->created_by > 0
+                && (int) $event->actor_id !== (int) $version->created_by,
+                409, 'Independent partner approval is required.');
+        }
+
+        return $terms + ['approval_recorded_at' => $event->created_at];
     }
 
     private function forPartner(int $partner, int $review): object
@@ -168,6 +189,11 @@ final class PartnerRewardGovernance
             ->whereIn('terms.action', ['approve', 'reinstate'])
             ->whereColumn('terms.revision', 'pr.partner_revision')
             ->whereColumn('terms.version_id', 'pr.partner_version_id')
+            ->whereColumn('version.partner_id', 'pr.partner_id')
+            ->where('terms.actor_id', '>', 0)->where('version.created_by', '>', 0)
+            ->whereColumn('terms.actor_id', '<>', 'version.created_by')
+            ->whereColumn('terms.created_at', '>=', 'version.created_at')
+            ->whereColumn('pr.created_at', '>=', 'terms.created_at')
             ->whereColumn('reward.currency', 'regions.currency')
             ->where('version.effective_from', '<=', $now)->where('version.expires_at', '>', $now)
             ->where('reward.starts_at', '<=', $now)->where('reward.ends_at', '>', $now)
@@ -218,7 +244,7 @@ final class PartnerRewardGovernance
         $row = DB::table('partner_reward_reviews')->where('id', $review)->firstOrFail();
         // Registry decisions and reward review decisions hold the same partner row.
         DB::table('retail_partners')->where('id', $row->partner_id)->lockForUpdate()->firstOrFail();
-        $terms = $this->registry->read($row->partner_id);
+        $terms = $this->currentPartnerTerms($row->partner_id);
         $event = $this->latest($review);
         abort_unless($this->termsCurrent($row, $terms) && $event->decision === 'approve'
             && self::independentApproval($event->revision, $event->actor_id, $row->proposed_by)
@@ -329,7 +355,8 @@ final class PartnerRewardGovernance
     private function termsCurrent(object $row, array $terms): bool
     {
         return $terms['currently_effective'] && (int) $row->partner_revision === $terms['revision']
-            && (int) $row->partner_version_id === (int) $terms['version']->id;
+            && (int) $row->partner_version_id === (int) $terms['version']->id
+            && is_string($row->created_at) && $row->created_at >= $terms['approval_recorded_at'];
     }
 
     private function projection(object $row, array $terms): array
