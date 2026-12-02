@@ -249,6 +249,35 @@ class CommercialFinanceTest extends TestCase
         $this->assertSame($before, DB::table('finance_journals')->count());
     }
 
+    public function test_per_invoice_tax_reversals_cannot_exceed_original_tax(): void
+    {
+        $f = (require base_path('tests/Fixtures/corporate-billing.php'))(false, 10000);
+        $invoice = $f['invoices'][0];
+        app(FinanceService::class)->pay($invoice, $f['driver']->id, 1050, 'tax-ceiling-payment');
+        $this->actingAs($f['vendor'])->getJson('/api/finance/report')->assertOk()
+            ->assertJsonPath('groups.0.paid_minor', 1050);
+        foreach ([1, 2] as $index) {
+            $journal = DB::table('finance_journals')->insertGetId([
+                'invoice_id' => $invoice->id, 'kind' => 'refund',
+                'idempotency_key' => 'tax-ceiling-'.$index,
+                'fingerprint' => hash('sha256', 'tax-ceiling-'.$index),
+                'currency' => 'AED', 'amount_minor' => 50, 'created_at' => now(),
+            ]);
+            DB::table('finance_refunds')->insert([
+                'invoice_id' => $invoice->id, 'journal_id' => $journal, 'actor_id' => $f['vendor']->id,
+                'credit_note_number' => 'SIM-CN-TAX-CEILING-'.$index, 'amount_minor' => 50,
+                'tax_minor' => 50, 'commission_minor' => 0, 'vendor_minor' => 0,
+                'reason' => 'Synthetic contradictory tax allocation', 'evidence' => 'SIMULATED', 'created_at' => now(),
+            ]);
+        }
+        $before = DB::table('finance_journals')->count();
+        foreach ([$f['driver'], $f['vendor'], $f['admin']] as $reader) {
+            $this->actingAs($reader)->getJson('/api/finance/report')
+                ->assertConflict()->assertJsonMissingPath('groups');
+        }
+        $this->assertSame($before, DB::table('finance_journals')->count());
+    }
+
     public function test_sqlite_total_accepts_exact_integer_boundary_only(): void
     {
         $method = new \ReflectionMethod(CommercialFinanceController::class, 'exactAggregate');
