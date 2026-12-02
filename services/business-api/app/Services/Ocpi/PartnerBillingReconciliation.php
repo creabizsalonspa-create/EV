@@ -6,7 +6,9 @@ use App\Models\Finance\Invoice;
 use App\Models\OcpiProvider;
 use App\Models\OcpiRecord;
 use App\Services\Finance\FinanceService;
+use App\Services\Finance\InvoiceReconciliationAudit;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /** Read-only lineage into the canonical ledger; no partner settlement authority. */
 class PartnerBillingReconciliation
@@ -48,6 +50,10 @@ class PartnerBillingReconciliation
 
     private function lineage(OcpiProvider $provider, OcpiRecord $cdr): array
     {
+        $integrity = app(StoredSourceIntegrity::class);
+        if ($cdr->module !== 'cdrs' || $cdr->ocpi_provider_id !== $provider->id || ! $integrity->consistent($cdr)) {
+            return ['status' => 'source_requires_review'];
+        }
         $credit = ($cdr->normalized['credit'] ?? false) === true;
         $original = $cdr;
         if ($credit) {
@@ -56,6 +62,10 @@ class PartnerBillingReconciliation
             if (! $original || ($original->normalized['credit'] ?? false) === true || $original->id === $cdr->id) {
                 return ['status' => 'original_requires_review'];
             }
+        }
+        if ($credit && (! $integrity->consistent($original)
+            || ($original->normalized['currency'] ?? null) !== ($cdr->normalized['currency'] ?? null))) {
+            return ['status' => 'source_requires_review'];
         }
         $receipt = DB::table('ocpi_test_invoice_receipts')->where('source_cdr_record_id', $original->id)->first();
         if (! $receipt) {
@@ -69,7 +79,7 @@ class PartnerBillingReconciliation
         $session = OcpiRecord::find($receipt->source_session_record_id);
         $normalizer = app(RecordNormalizer::class);
         try {
-            $verified = $session && $session->ocpi_provider_id === $provider->id && $original->ocpi_provider_id === $provider->id
+            $verified = $session && $session->module === 'sessions' && $integrity->consistent($session) && $session->ocpi_provider_id === $provider->id && $original->ocpi_provider_id === $provider->id
                 && $session->country_code === $original->country_code && $session->party_id === $original->party_id
                 && hash_equals($receipt->source_cdr_hash, $original->content_hash) && hash_equals($receipt->source_session_hash, $session->content_hash)
                 && hash_equals($receipt->source_cdr_hash, $normalizer->hash($original->payload)) && hash_equals($receipt->source_session_hash, $normalizer->hash($session->payload))
@@ -78,6 +88,21 @@ class PartnerBillingReconciliation
             $verified = false;
         }
         if (! $verified) {
+            return ['status' => 'source_requires_review'];
+        }
+        // A balanced aggregate is not sufficient: a capture posted to the
+        // wrong account or an orphan journal must not certify partner billing.
+        // Keep the existing review DTO and never disclose contradictory totals.
+        try {
+            $audit = app(InvoiceReconciliationAudit::class)->inspect($invoice);
+        } catch (HttpException $error) {
+            if ($error->getStatusCode() !== 409) {
+                throw $error;
+            }
+
+            return ['status' => 'source_requires_review'];
+        }
+        if ($audit['status'] !== 'reconciled') {
             return ['status' => 'source_requires_review'];
         }
         $summary = app(FinanceService::class)->summary($invoice);

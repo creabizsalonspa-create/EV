@@ -55,6 +55,51 @@ class CreditOptionsApi extends FixtureApi {
 }
 
 void main() {
+  testWidgets('mounted replacement cannot select or refresh a previous invoice credit', (tester) async {
+    final api = CreditOptionsApi(), next = CreditOptionsApi();
+    Widget screen(CreditOptionsApi source, int invoice) => MaterialApp(home: SourceCreditPickerView(
+      api: source, invoiceId: invoice, onExpired: () {},
+    ));
+    await tester.pumpWidget(screen(api, 3));
+    await tester.pumpAndSettle();
+    final choose = tester.widget<OutlinedButton>(
+      find.widgetWithText(OutlinedButton, 'Select credit reference').first,
+    ).onPressed!;
+    final refresh = tester.widget<TextButton>(
+      find.widgetWithText(TextButton, 'Refresh'),
+    ).onPressed!;
+    await tester.pumpWidget(screen(next, 4));
+    await tester.pumpAndSettle();
+    choose(); refresh();
+    await tester.pumpAndSettle();
+    expect(find.text('private-ref-7'), findsNothing);
+    expect(find.byType(SourceCreditPickerView), findsOneWidget);
+    expect(next.calls, isEmpty);
+  });
+
+  testWidgets('backgrounded captured selection and refresh cannot dispatch', (tester) async {
+    final api = CreditOptionsApi();
+    addTearDown(() => tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed));
+    await tester.pumpWidget(MaterialApp(home: SourceCreditPickerView(api: api, invoiceId: 3, onExpired: () {})));
+    await tester.pumpAndSettle();
+    final choose = tester.widget<OutlinedButton>(
+      find.widgetWithText(OutlinedButton, 'Select credit reference').first,
+    ).onPressed!;
+    final refresh = tester.widget<TextButton>(find.widgetWithText(TextButton, 'Refresh')).onPressed!;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    choose(); refresh();
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    choose(); refresh();
+    await tester.pumpAndSettle();
+    expect(api.calls, ['1']);
+    expect(find.byType(SourceCreditPickerView), findsOneWidget);
+    await tester.tap(find.text('Refresh'));
+    await tester.pumpAndSettle();
+    expect(api.calls, ['1', '1']);
+  });
+
   testWidgets(
     'invoice-scoped source list paginates and prevents selecting an already reviewed reference',
     (tester) async {

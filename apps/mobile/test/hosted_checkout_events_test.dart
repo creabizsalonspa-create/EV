@@ -13,6 +13,7 @@ class CheckoutEventsApi extends FixtureApi {
 
   final bool corporate;
   bool offline = false;
+  Map<String, dynamic> Function(Map<String, dynamic>)? mutatePage;
   bool wrongCheckout = false;
   bool current = true;
   int stamp = 0;
@@ -30,14 +31,16 @@ class CheckoutEventsApi extends FixtureApi {
     'current_page': int.parse(number),
     'last_page': 2,
     'total': 26,
+    'per_page': 25,
     'data': [
+      for (var i = 0; i < (number == '1' ? 25 : 1); i++)
       {
-        'id': 7,
+        'id': number == '1' ? 26 - i : 1,
         (corporate ? 'checkout_id' : 'hosted_checkout_id'): wrongCheckout
             ? 5
             : 4,
         'kind': number == '1'
-            ? 'provider_creation_uncertain'
+            ? (i == 0 ? 'provider_creation_uncertain' : 'prepared')
             : 'untrusted_provider_kind',
         'created_at': wire,
         'provider_event_id': 'provider-secret-not-for-display',
@@ -65,7 +68,8 @@ class CheckoutEventsApi extends FixtureApi {
     if (offline)
       throw const ApiException(503, 'provider-secret-not-for-display');
     if (pending case final wait?) return wait.future;
-    return page(number);
+    final result = page(number);
+    return mutatePage?.call(result) ?? result;
   }
 }
 
@@ -83,6 +87,9 @@ Widget checkoutActivity(CheckoutEventsApi api, {bool ar = false,int id = 4}) =>
     );
 
 Future<void> press(WidgetTester tester, String label) async {
+  if (label == 'Next') {
+    await tester.scrollUntilVisible(find.text(label), 300);
+  }
   await tester.tap(find.text(label));
   await tester.pumpAndSettle();
 }
@@ -97,6 +104,7 @@ void main() {
       await tester.pumpAndSettle();
       final label = ar ? 'نتيجة الإعداد لدى المزود غير مؤكدة' : 'Provider setup outcome uncertain';
       expect(find.text(label),findsOneWidget);
+      await tester.scrollUntilVisible(find.text(ar ? 'التالي' : 'Next'), 300);
       final stale = tester.widget<TextButton>(find.widgetWithText(TextButton, ar ? 'التالي' : 'Next')).onPressed!;
       api.rotate();
       await tester.pumpAndSettle();
@@ -112,7 +120,9 @@ void main() {
     addTearDown(api.changes.close);
     await tester.pumpWidget(checkoutActivity(api));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Next'), 300);
     final stale = tester.widget<TextButton>(find.widgetWithText(TextButton,'Next')).onPressed!;
+    await tester.scrollUntilVisible(find.text('Refresh activity'), -300);
     api.pending = Completer<dynamic>();
     await tester.tap(find.text('Refresh activity'));
     await tester.pump();
@@ -132,9 +142,33 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Provider setup outcome uncertain'),findsNothing);
     expect(find.text('Could not load checkout activity.'),findsOneWidget);
-    api.wire='2026-02-28T04:30:00.123456Z';
-    await press(tester,'Refresh activity');
-    expect(find.text('Provider setup outcome uncertain'),findsOneWidget);
+    for (final invalid in [
+      '2026-02-28T04:30:00',
+      '2026-02-28T04:30:00Z\n',
+      '2026-02-28T04:30:00+14:01',
+      '0000-02-28T04:30:00Z',
+    ]) {
+      api.wire = invalid;
+      await press(tester, 'Refresh activity');
+      expect(find.text('Could not load checkout activity.'), findsOneWidget);
+      expect(find.text('Provider setup outcome uncertain'), findsNothing);
+    }
+    String? reference;
+    for (final valid in [
+      '2026-02-28T04:30:00.123456Z',
+      '2026-02-28 04:30:00.123456',
+      '2026-02-28T08:30:00.123456+04:00',
+      '2026-02-27T23:30:00.123456-05:00',
+    ]) {
+      api.wire = valid;
+      await press(tester, 'Refresh activity');
+      final label = find.text('Provider setup outcome uncertain');
+      expect(label, findsOneWidget);
+      final tile = tester.widget<ListTile>(find.ancestor(of: label, matching: find.byType(ListTile)));
+      final clock = (tile.subtitle as Text).data;
+      reference ??= clock;
+      expect(clock, reference);
+    }
   });
 
   testWidgets(
@@ -161,6 +195,34 @@ void main() {
       expect(api.pages, ['1', '2', '2', '2']);
     },
   );
+
+  testWidgets('checkout event pages reject short, unordered and inconsistent envelopes', (tester) async {
+    final api = CheckoutEventsApi();
+    addTearDown(api.close);
+    addTearDown(api.changes.close);
+    final mutations = <Map<String, dynamic> Function(Map<String, dynamic>)>[
+      (p) => {...p, 'per_page': 24},
+      (p) => {...p, 'last_page': 3},
+      (p) => {...p, 'data': (p['data'] as List).take(1).toList()},
+      (p) => {...p, 'data': (p['data'] as List).reversed.toList()},
+    ];
+    api.mutatePage = mutations.first;
+    await tester.pumpWidget(checkoutActivity(api));
+    await tester.pumpAndSettle();
+    for (final mutation in mutations) {
+      api.mutatePage = mutation;
+      await press(tester, 'Refresh activity');
+      expect(find.text('Could not load checkout activity.'), findsOneWidget);
+      expect(find.text('Provider setup outcome uncertain'), findsNothing);
+    }
+    api.mutatePage = null;
+    await press(tester, 'Refresh activity');
+    expect(find.text('Provider setup outcome uncertain'), findsOneWidget);
+    api.mutatePage = (p) => {...p, 'total': 0, 'last_page': 1, 'data': []};
+    await press(tester, 'Next');
+    expect(find.text('No checkout activity recorded.'), findsOneWidget);
+    expect(find.text('Previous'), findsOneWidget);
+  });
 
   testWidgets('Arabic corporate events reject a row from another checkout', (
     tester,

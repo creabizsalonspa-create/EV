@@ -3,8 +3,10 @@
 namespace App\Models;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Crypt;
 
 class OcpiRecord extends Model
 {
@@ -14,9 +16,32 @@ class OcpiRecord extends Model
 
     protected $hidden = ['payload', 'content_hash'];
 
+    /** Only an explicit JSON boolean true permits public location projection. */
+    public function scopeExplicitlyPublished(Builder $query): Builder
+    {
+        // SQLite's json_extract converts true and numeric 1 to the same
+        // SQL value. PostgreSQL text extraction similarly loses JSON type.
+        // Preserve type before pagination, including legacy corrupt rows.
+        return match ($query->getModel()->getConnection()->getDriverName()) {
+            'sqlite' => $query->whereRaw("json_type(ocpi_records.normalized, '$.publish') = 'true'"),
+            'pgsql' => $query->whereRaw("(ocpi_records.normalized::jsonb->'publish') = 'true'::jsonb"),
+            default => throw new \LogicException('Unsupported partner publication database.'),
+        };
+    }
+
     protected function casts(): array
     {
-        return ['payload' => 'encrypted:array', 'normalized' => 'array', 'source_updated_at' => 'immutable_datetime', 'received_at' => 'immutable_datetime'];
+        return ['normalized' => 'array', 'source_updated_at' => 'immutable_datetime', 'received_at' => 'immutable_datetime'];
+    }
+
+    /** The digest distinguishes JSON 1.0 from 1. Keep the encrypted JSON
+     * representation consistent with the canonical digest on new writes. */
+    protected function payload(): Attribute
+    {
+        return Attribute::make(
+            get: fn ($value) => $value === null ? null : json_decode(Crypt::decryptString($value), true, flags: JSON_THROW_ON_ERROR),
+            set: fn ($value) => $value === null ? null : Crypt::encryptString(json_encode($value, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION)),
+        );
     }
 
     /**

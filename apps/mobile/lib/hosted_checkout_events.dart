@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'api.dart';
+import 'reservation_times.dart';
 
 class HostedCheckoutEventsView extends StatefulWidget {
   const HostedCheckoutEventsView({
@@ -150,21 +151,9 @@ class _HostedCheckoutEventsState extends State<HostedCheckoutEventsView>
 
   bool current(int epoch) => active && generation == epoch;
 
-  DateTime? utcInstant(dynamic value) {
-    if (value is! String) return null;
-    final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})(?:\.\d{1,6})?Z?$').firstMatch(value);
-    if (match == null) return null;
-    final fields = [for (var i=1; i<=6; i++) int.parse(match.group(i)!)];
-    final utc = DateTime.utc(fields[0], fields[1], fields[2], fields[3], fields[4], fields[5]);
-    if (fields[0] < 1 || utc.year != fields[0] || utc.month != fields[1] ||
-        utc.day != fields[2] || utc.hour != fields[3] ||
-        utc.minute != fields[4] || utc.second != fields[5]) return null;
-    return DateTime.tryParse(value.endsWith('Z') ? value : '${value}Z')?.toUtc();
-  }
-
   (String, DateTime) parse(Map<String, dynamic> row) {
     final identity = widget.corporate ? 'checkout_id' : 'hosted_checkout_id';
-    final instant = utcInstant(row['created_at']);
+    final instant = serverEventInstant(row['created_at']);
     if (row[identity] is! int || row[identity] != widget.checkoutId ||
         row['id'] is! int ||
         (row['id'] as int) < 1 ||
@@ -193,17 +182,30 @@ class _HostedCheckoutEventsState extends State<HostedCheckoutEventsView>
         query: {'page': '$page'},
       );
       if (!current(epoch)) return;
-      final ids = <int>{};
+      int? previousId;
       final parsed = ApiPage.fromJson(response, (row) {
         final event = parse(row);
-        if (!ids.add(row['id'] as int)) {
-          throw const FormatException('Duplicate checkout event');
+        final id = row['id'] as int;
+        if (previousId != null && id >= previousId!) {
+          throw const FormatException('Unordered checkout event');
         }
+        previousId = id;
         return event;
       });
-      if (parsed.current != page || parsed.last < 1 ||
-          parsed.total < 0 || parsed.items.length > parsed.total) {
+      if (response['per_page'] is! int ||
+          response['per_page'] != 25 ||
+          parsed.current != page ||
+          parsed.last < 1 ||
+          parsed.total < 0 ||
+          parsed.last != (parsed.total == 0 ? 1 : (parsed.total - 1) ~/ 25 + 1)) {
         throw const FormatException('Invalid checkout event page');
+      }
+      final remaining = page > parsed.last
+          ? 0
+          : parsed.total - (page - 1) * 25;
+      final expected = remaining > 25 ? 25 : remaining;
+      if (parsed.items.length != expected) {
+        throw const FormatException('Incomplete checkout event page');
       }
       setState(() => events = parsed);
     } catch (error) {
