@@ -296,6 +296,20 @@ def docker_base_images(raw):
     return bases
 
 
+def gradle_distribution_digest(raw):
+    lines = [line.strip() for line in raw.decode('utf-8').splitlines()
+             if line.strip() and not line.lstrip().startswith(('#', '!'))]
+    if any(line.endswith('\\') or '\\' in re.split(r'[:=\s]', line, maxsplit=1)[0]
+           for line in lines):
+        return None
+    declarations = [line for line in lines
+                    if re.match(r'^distributionSha256Sum(?=[:=\s]|$)', line)]
+    if len(declarations) != 1:
+        return None
+    digest = re.fullmatch(r'distributionSha256Sum\s*=\s*([a-f0-9]{64})', declarations[0])
+    return digest[1] if digest else None
+
+
 def inventory(root):
     root = root.resolve(strict=True)
     locks, components = [], []
@@ -394,6 +408,8 @@ def inventory(root):
         kind = release_input_kind(relative)
         if kind == 'container_build':
             evidence['base_images'] = docker_base_images(raw)
+        if kind == 'android_toolchain':
+            evidence['distribution_sha256'] = gradle_distribution_digest(raw)
         release_inputs.append({**evidence, 'kind': kind})
 
     if commit:

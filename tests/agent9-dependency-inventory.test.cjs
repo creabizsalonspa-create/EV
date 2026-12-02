@@ -52,15 +52,33 @@ test('repository inventory covers every current language lock and never infers a
 });
 test('both Android wrappers pin the declared Gradle distribution', () => {
  const expected = '7ebdac923867a3cec0098302416d1e3c6c0c729fc4e2e05c10637a8af33a76c5';
+ const result = run(path.resolve('.'));
+ assert.equal(result.status, 0, result.stderr);
+ const inventory = JSON.parse(result.stdout);
  for (const app of ['mobile', 'hasone-customer']) {
-  const properties = fs.readFileSync(path.join('apps', app, 'android/gradle/wrapper/gradle-wrapper.properties'), 'utf8').split(/\r?\n/);
+  const wrapper = 'apps/'+app+'/android/gradle/wrapper/gradle-wrapper.properties';
+  const properties = fs.readFileSync(wrapper, 'utf8').split(/\r?\n/);
   assert.deepEqual(properties.filter(line => line.startsWith('distributionUrl=')), [
    'distributionUrl=https\\://services.gradle.org/distributions/gradle-8.12-all.zip',
   ]);
   assert.deepEqual(properties.filter(line => line.startsWith('distributionSha256Sum=')), [
    'distributionSha256Sum=' + expected,
   ]);
+  assert.equal(inventory.release_inputs.find(input => input.path === wrapper).distribution_sha256, expected);
  }
+});
+test('Gradle evidence with duplicate declarations never reports a verified pin', t => {
+ const root = fixture(t);
+ inputs(root);
+ const digest = 'a'.repeat(64);
+ write(root, 'gradle-wrapper.properties',
+  'distributionUrl=https://DO-NOT-EMIT.example/file\n' +
+  'distributionSha256Sum=' + digest + '\n' +
+  'distributionSha256Sum:' + digest + '\n');
+ const result = run(root);
+ assert.equal(result.status, 0, result.stderr);
+ assert.equal(JSON.parse(result.stdout).release_inputs[0].distribution_sha256, null);
+ assert.doesNotMatch(result.stdout, /DO-NOT-EMIT/);
 });
 test('Dockerfile base image evidence distinguishes pins, stages and unresolved references', t => {
  const root = fixture(t);
