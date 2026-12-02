@@ -69,6 +69,35 @@ final class OcpiContractEvidenceLedgerTest extends TestCase
         $this->assertDatabaseCount('charger_commands', 0);
     }
 
+    public function test_contract_history_paginates_all_revisions_with_vendor_safe_projection(): void
+    {
+        [$owner, $admin, , $path] = $this->fixture();
+        $this->actingAs($admin);
+        for ($revision = 0; $revision < 26; $revision++) {
+            $this->postJson($path, array_replace($this->review(), [
+                'expected_revision' => $revision,
+                'idempotency_key' => 'synthetic-history-key-'.$revision,
+            ]))->assertCreated();
+        }
+        $this->getJson($path.'/history')->assertOk()
+            ->assertJsonPath('current_revision', 26)
+            ->assertJsonPath('history.current_page', 1)
+            ->assertJsonPath('history.last_page', 2)
+            ->assertJsonPath('history.total', 26)
+            ->assertJsonCount(25, 'history.data')
+            ->assertJsonPath('history.data.0.revision', 26)
+            ->assertJsonPath('history.data.24.revision', 2);
+        $this->actingAs($owner)->getJson($path.'/history?page=2')->assertOk()
+            ->assertJsonPath('history.current_page', 2)
+            ->assertJsonCount(1, 'history.data')
+            ->assertJsonPath('history.data.0.revision', 1)
+            ->assertJsonMissingPath('history.data.0.reason')
+            ->assertJsonMissingPath('history.data.0.reference_id')
+            ->assertJsonMissingPath('history.data.0.evidence_sha256');
+        $this->assertDatabaseCount('ocpi_partner_contract_reviews', 26);
+        Http::assertNothingSent();
+    }
+
     public function test_connection_reassignment_hides_former_review_history_and_rejects_old_key(): void
     {
         [$owner, $admin, $provider, $path] = $this->fixture();

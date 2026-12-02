@@ -1171,16 +1171,24 @@ window.createRoamingWorkspace = ({
         if (result.valid_until && /^\d{4}-\d{2}-\d{2}$/.test(result.valid_until))
             host.append(raw('p', t('Review valid until: ', 'المراجعة سارية حتى: ') + result.valid_until));
         button(host, t('Refresh contract review', 'تحديث مراجعة العقد'), () => { if (current() && !busy) return contractReview(provider, host); });
-        button(host, t('Read contract review history', 'قراءة سجل مراجعة العقد'), async () => {
-            if (!current() || busy) return;
+        let auditTurn = 0;
+        async function loadAudit(target = 1) {
+            if (!current() || busy || !Number.isSafeInteger(target) || target < 1 || target > 100000) return;
+            const turn = ++auditTurn;
+            const active = () => current() && !busy && turn === auditTurn;
+            host.querySelector('[data-contract-review-history]')?.remove();
+            const section = document.createElement('section');
+            section.dataset.contractReviewHistory = '';
+            section.append(raw('p', t('Loading private review history…', 'جارٍ تحميل سجل المراجعة الخاص…')));
+            host.append(section);
             let audit;
             try {
-                audit = await api(path + '/history', 'GET', undefined, privateRequest?.signal);
+                audit = await api(path + '/history' + (target === 1 ? '' : '?page=' + target), 'GET', undefined, privateRequest?.signal);
             } catch (error) {
-                if (current()) host.append(raw('p', t('Private contract review history unavailable.', 'سجل مراجعة العقد الخاص غير متاح.')));
+                if (active()) section.replaceChildren(raw('p', t('Private contract review history unavailable.', 'سجل مراجعة العقد الخاص غير متاح.')));
                 return;
             }
-            if (!current() || busy) return;
+            if (!active()) return;
             const valid = audit && audit.scope === 'private_ocpi_contract_review_history' &&
                 audit.external_partner_acceptance_verified === false &&
                 audit.contract_legally_executed_verified === false &&
@@ -1188,21 +1196,25 @@ window.createRoamingWorkspace = ({
                 audit.history && Array.isArray(audit.history.data) &&
                 audit.history.data.length <= 25 &&
                 Number.isSafeInteger(audit.history.total) && audit.history.total >= audit.history.data.length &&
+                audit.history.current_page === target &&
+                Number.isSafeInteger(audit.history.last_page) && audit.history.last_page >= target &&
+                audit.history.last_page <= 100000 &&
+                audit.history.last_page === Math.max(1, Math.ceil(audit.history.total / 25)) &&
+                audit.history.data.length === Math.min(25, Math.max(0, audit.history.total - (target - 1) * 25)) &&
                 audit.operational_enforcement_available === false && validScopes(audit) &&
                 JSON.stringify(audit.enforced_review_scopes) === JSON.stringify(result.enforced_review_scopes) &&
                 audit.administrative_authorization_review_required === result.administrative_authorization_review_required &&
                 audit.current_revision === result.revision &&
-                audit.history.data.every(row => Number.isSafeInteger(row.revision) && row.revision >= 1 &&
+                audit.history.data.every((row, index, rows) => row && Number.isSafeInteger(row.revision) &&
+                    row.revision >= 1 && row.revision <= result.revision &&
+                    (index === 0 || rows[index - 1].revision > row.revision) &&
                     ['review', 'revoke'].includes(row.decision) &&
                     typeof row.recorded_at === 'string');
             if (!valid) {
-                host.append(raw('p', t('Contract audit data require reconciliation; no partial history shown.', 'تتطلب بيانات تدقيق العقد المطابقة؛ لن يُعرض سجل جزئي.')));
+                section.replaceChildren(raw('p', t('Contract audit data require reconciliation; no partial history shown.', 'تتطلب بيانات تدقيق العقد المطابقة؛ لن يُعرض سجل جزئي.')));
                 return;
             }
-            host.querySelector('[data-contract-review-history]')?.remove();
-            const section = document.createElement('section');
-            section.dataset.contractReviewHistory = '';
-            section.append(raw('h4', t('Stored internal review decisions', 'قرارات المراجعة الداخلية المخزنة')));
+            section.replaceChildren(raw('h4', t('Stored internal review decisions', 'قرارات المراجعة الداخلية المخزنة')));
             if (!audit.history.data.length)
                 section.append(raw('p', t('No reviews for this owner.', 'لا توجد مراجعات لهذا المالك.')));
             for (const row of audit.history.data) {
@@ -1215,8 +1227,13 @@ window.createRoamingWorkspace = ({
                 }
                 section.append(item);
             }
-            host.append(section);
-        });
+            section.append(raw('p', t('Review history page ', 'صفحة سجل المراجعة ') + target + ' / ' + audit.history.last_page));
+            if (target > 1)
+                button(section, t('Previous review page', 'صفحة المراجعة السابقة'), () => { if (section.isConnected && active()) return loadAudit(target - 1); });
+            if (target < audit.history.last_page)
+                button(section, t('Next review page', 'صفحة المراجعة التالية'), () => { if (section.isConnected && active()) return loadAudit(target + 1); });
+        }
+        button(host, t('Read contract review history', 'قراءة سجل مراجعة العقد'), () => loadAudit());
         if (viewer?.role !== 'admin') return;
 
         function reviewForm(decision) {
