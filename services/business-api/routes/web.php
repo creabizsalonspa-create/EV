@@ -24,6 +24,7 @@ use App\Http\Controllers\ChargingReviewController;
 use App\Http\Controllers\ConnectorTopologyController;
 use App\Http\Controllers\CsmsSessionController;
 use App\Http\Controllers\EnterpriseController;
+use App\Http\Controllers\FederatedNearbyDiscoveryController;
 use App\Http\Controllers\FleetReportController;
 use App\Http\Controllers\LoyaltyController;
 use App\Http\Controllers\NotificationCenterController;
@@ -72,6 +73,7 @@ Route::middleware('throttle:authentication')->group(function () {
 });
 Route::get('/api/stations', [P::class, 'stations'])->middleware('throttle:catalog');
 Route::get('/api/discovery/search', [UnifiedDiscoveryController::class, 'index'])->middleware(['auth', 'throttle:catalog']);
+Route::post('/api/discovery/federated-nearby', [FederatedNearbyDiscoveryController::class, 'search'])->middleware(['auth', 'throttle:catalog', 'throttle:discovery-lookups']);
 Route::middleware(['auth', 'throttle:platform-api'])->group(function () {
     Route::get('/api/me', fn (Request $r) => response()->json($r->user()));
     Route::post('/api/logout', [P::class, 'logout']);
@@ -122,6 +124,7 @@ Route::get('/api/admin/kyc-queue', [AdminKycQueueController::class, 'index'])->m
 Route::get('/api/admin/permission-grants', [AdminStaffPermissionController::class, 'index'])->middleware(['auth', 'throttle:platform-api']);
 Route::post('/api/admin/permission-grants/{membership}/revoke', [AdminStaffPermissionController::class, 'revoke'])->middleware(['auth', 'throttle:authentication']);
 Route::post('/api/admin/permission-grants/{membership}/release', [AdminStaffPermissionController::class, 'release'])->middleware(['auth', 'throttle:authentication']);
+Route::post('/api/admin/permission-grants/{membership}/restrict', [AdminStaffPermissionController::class, 'restrict'])->middleware(['auth', 'throttle:authentication']);
 Route::get('/api/admin/permission-grants/{membership}/revocations', [AdminStaffPermissionController::class, 'revocations'])->middleware(['auth', 'throttle:platform-api']);
 Route::patch('/api/admin/accounts/{target}/moderate', [AdminAccountDirectoryController::class, 'moderate'])->middleware(['auth', 'throttle:authentication']);
 Route::get('/api/admin/accounts/{target}/moderations', [AdminAccountDirectoryController::class, 'moderationHistory'])->middleware(['auth', 'throttle:platform-api']);

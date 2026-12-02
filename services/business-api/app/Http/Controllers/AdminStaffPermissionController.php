@@ -10,6 +10,7 @@ use App\Services\VendorOps\VendorAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class AdminStaffPermissionController extends Controller
 {
@@ -269,6 +270,64 @@ class AdminStaffPermissionController extends Controller
                 'requires_fresh_invitation' => true,
             ])->header('Cache-Control', 'no-store, private');
         });
+    }
+
+    public function restrict(Request $request, VendorCompanyStaff $membership)
+    {
+        $actor = $this->activeAdmin($request);
+        if (is_string($request->input('reason'))) {
+            $request->merge(['reason' => trim($request->input('reason'))]);
+        }
+        $input = $request->validate([
+            'expected_version' => 'required|integer|min:1|max:2147483646',
+            'permissions' => 'required|array|list|min:1|max:4',
+            'permissions.*' => ['required', 'string', 'distinct:strict', Rule::in(VendorAccess::PERMISSIONS)],
+            'reason' => 'required|string|min:10|max:2000',
+        ]);
+
+        return DB::transaction(function () use ($actor, $membership, $input) {
+            AdminTransactionAuthority::requireCurrent($actor);
+            $locked = VendorCompanyStaff::whereKey($membership->id)->lockForUpdate()->firstOrFail();
+            abort_unless($locked->status === 'active' && $locked->admin_revoked_at === null,
+                409, 'Only an active grant can be restricted.');
+            abort_unless($locked->invitation_version === (int) $input['expected_version'],
+                409, 'Staff permissions changed. Refresh before restricting.');
+
+            $previous = $locked->permissions;
+            $requested = $input['permissions'];
+            abort_unless(is_array($previous) && array_is_list($previous)
+                && collect($previous)->every(fn ($scope) => in_array($scope, VendorAccess::PERMISSIONS, true))
+                && count(array_unique($previous)) === count($previous), 409, 'Stored permission scopes require review.');
+            abort_unless(count($requested) < count($previous) && array_diff($requested, $previous) === [],
+                422, 'Choose a strict subset of the current grant.');
+
+            $previousVersion = $locked->invitation_version;
+            $locked->permissions = array_values(array_intersect($previous, $requested));
+            $locked->invitation_version = $previousVersion + 1;
+            $locked->save();
+
+            DB::table('admin_permission_revocations')->insert([
+                'membership_id' => $locked->id,
+                'actor_user_id' => $actor->id,
+                'replaced_version' => $previousVersion,
+                'action' => 'restricted',
+                'reason_encrypted' => Crypt::encryptString($input['reason']),
+                'created_at' => now(),
+            ]);
+            DB::table('audit_events')->insert([
+                'actor_id' => $actor->id,
+                'action' => 'admin.permission.restricted',
+                'subject' => (string) $locked->id,
+                'created_at' => now(),
+            ]);
+
+            return response()->json([
+                'id' => $locked->id,
+                'status' => 'active',
+                'permissions' => $locked->permissions,
+                'invitation_version' => $locked->invitation_version,
+            ])->header('Cache-Control', 'no-store, private');
+        }, 3);
     }
 
     public function revocations(Request $request, VendorCompanyStaff $membership)

@@ -166,6 +166,62 @@ window.EvAdminStaffPermissions = (() => {
         return host;
     }
 
+    function restrictionControl(grant, controller, refresh) {
+        const disclosure = node("details");
+        disclosure.append(node("summary", "Restrict stored scopes / تقييد الصلاحيات"));
+        const form = node("form");
+        form.setAttribute("aria-label", "Restrict permission grant " + grant.id);
+        const scopes = node("fieldset");
+        scopes.append(node("legend", "Keep selected scopes / الاحتفاظ بالصلاحيات المحددة"));
+        const selections = grant.permissions.map(scope => {
+            const input = node("input");
+            input.type = "checkbox";
+            input.name = "scope";
+            input.value = scope;
+            input.checked = true;
+            scopes.append(field(scope, input));
+            return input;
+        });
+        const reason = node("textarea");
+        reason.required = true;
+        reason.minLength = 10;
+        reason.maxLength = 2000;
+        const submit = node("button", "Save restrictions / حفظ القيود");
+        submit.type = "submit";
+        form.append(scopes, field("Private reason / السبب الخاص", reason), submit);
+        disclosure.append(form);
+        form.onsubmit = async event => {
+            event.preventDefault();
+            if (!active(controller) || submit.disabled) return;
+            const permissions = selections.filter(input => input.checked).map(input => input.value);
+            const explanation = reason.value.trim();
+            if (!permissions.length || permissions.length === selections.length || explanation.length < 10) {
+                message.textContent = "Keep at least one scope, remove at least one, and enter a review reason.";
+                return;
+            }
+            submit.disabled = true;
+            let outcome;
+            try {
+                const receipt = await request("admin/permission-grants/" + grant.id + "/restrict", "POST", {
+                    expected_version: grant.invitation_version,
+                    permissions,
+                    reason: explanation,
+                }, controller.signal);
+                if (receipt?.id !== grant.id || receipt.status !== "active"
+                    || receipt.invitation_version !== grant.invitation_version + 1
+                    || !Array.isArray(receipt.permissions) || receipt.permissions.length !== permissions.length
+                    || !permissions.every((scope, index) => receipt.permissions[index] === scope)) {
+                    throw new Error("Invalid permission restriction receipt");
+                }
+                outcome = "Staff permission scopes restricted.";
+            } catch {
+                outcome = "The restriction could not be confirmed. Review the current grant before trying again.";
+            }
+            if (active(controller)) await refresh(outcome);
+        };
+        return disclosure;
+    }
+
     function privateHistory(grant, controller) {
         const container = node("div");
         const history = node("div");
@@ -182,13 +238,15 @@ window.EvAdminStaffPermissions = (() => {
                 if (!validPage(response, page) || response.membership_id !== grant.id
                     || !response.data.every(record => positiveInteger(record?.id)
                         && positiveInteger(record.replaced_version)
-                        && ["revoked", "released"].includes(record.action)
+                        && ["revoked", "released", "restricted"].includes(record.action)
                         && typeof record.created_at === "string" && typeof record.reason === "string")) {
                     throw new Error("Invalid permission history");
                 }
                 const events = node("ul");
                 for (const record of response.data) {
-                    const action = record.action === "released" ? "Admin hold released" : "Admin revoked";
+                    const action = {
+                        released: "Admin hold released", revoked: "Admin revoked", restricted: "Admin restricted scopes",
+                    }[record.action];
                     events.append(node("li", record.created_at + " · " + action
                         + " · " + record.reason + " · prior version " + record.replaced_version));
                 }
@@ -261,6 +319,10 @@ window.EvAdminStaffPermissions = (() => {
                     card.append(node("p", "Company access is revoked. Place an Admin hold to block re-invitation."));
                 }
                 card.append(actionControl(grant, controller, outcome => load(page, outcome)));
+                if (!grant.admin_emergency_hold && grant.status === "active"
+                    && grant.permissions_integrity && grant.permissions.length > 1) {
+                    card.append(restrictionControl(grant, controller, outcome => load(page, outcome)));
+                }
                 card.append(privateHistory(grant, controller));
                 results.append(card);
             }
