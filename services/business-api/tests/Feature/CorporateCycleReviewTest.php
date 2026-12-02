@@ -2,12 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Models\Fleet;
 use App\Models\User;
 use App\Services\Commercial\CorporateBilling;
 use App\Services\Finance\FinanceService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 class CorporateCycleReviewTest extends TestCase
@@ -174,7 +176,7 @@ class CorporateCycleReviewTest extends TestCase
         $f = $this->fixture();
         // Cost center directory is mutable; the immutable claim still
         // contains its original center ID and descriptive snapshot.
-        $foreign = \App\Models\Fleet::create(['owner_id' => User::factory()->create()->id,
+        $foreign = Fleet::create(['owner_id' => User::factory()->create()->id,
             'name' => 'Foreign cost center scope', 'country' => 'AE']);
         DB::table('cost_centers')->where('id', $f['center'])->update(['fleet_id' => $foreign->id]);
         $this->travelTo(Carbon::parse('2026-02-15 12:00:00'));
@@ -186,7 +188,7 @@ class CorporateCycleReviewTest extends TestCase
                 'idempotency_key' => 'direct-foreign-center',
             ]);
             $this->fail('Foreign cost center source was consolidated.');
-        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $error) {
+        } catch (HttpException $error) {
             $this->assertSame(409, $error->getStatusCode());
         }
         $this->assertDatabaseCount('corporate_statements', 0);
