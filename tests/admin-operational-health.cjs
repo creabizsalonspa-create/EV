@@ -138,12 +138,14 @@ test('operator review rejects forged receipts and late callbacks after account c
 test('current Admin may opt into own incident inbox notices with stale control fencing',async()=>{
     for(const ar of [false,true]){
         const f=fixture(ar),d=report(),calls=[];
-        d.alert_preferences={enabled:false,consent_current:false,scope:'current_admin_local_inbox',external_delivery_confirmed:false};
+        d.alert_preferences={enabled:false,consent_current:false,revision:'0',scope:'current_admin_local_inbox',external_delivery_confirmed:false};
         f.setActor({role:'admin'},async(...args)=>{
             calls.push(args);
             if(args[1]==='PUT'){
                 assert.equal(args[0],'admin/operational-health/alert-preference');
-                assert.equal(Object.keys(args[2]).join(','),'enabled');
+                assert.equal(Object.keys(args[2]).join(','),'enabled,expected_revision');
+                assert.equal(args[2].expected_revision,d.alert_preferences.revision);
+                d.alert_preferences.revision=String(BigInt(d.alert_preferences.revision)+1n);
                 d.alert_preferences.enabled=args[2].enabled;
                 d.alert_preferences.consent_current=args[2].enabled;
                 return d.alert_preferences;
