@@ -244,6 +244,8 @@ class SettlementTest extends TestCase
         $path = '/settlement-test/commercial/settlements/'.$id;
         $before = DB::table('finance_journals')->count();
         $this->actingAs($foreignVendor)->getJson($path)->assertConflict()->assertJsonMissingPath('lines');
+        $this->getJson('/settlement-test/commercial/vendors/'.$foreignVendor->id.'/statement?currency=AED')
+            ->assertConflict()->assertJsonMissingPath('lines');
         $this->actingAs($originalVendor)->getJson('/settlement-test/commercial/vendors/'.$originalVendor->id.'/statement?currency=AED')->assertConflict();
         $this->actingAs($this->admin)->postJson($path.'/approve')->assertConflict();
         $this->assertDatabaseHas('commercial_settlements', ['id' => $id, 'state' => 'pending']);
@@ -251,6 +253,8 @@ class SettlementTest extends TestCase
         $this->postJson($path.'/reject')->assertOk()->assertJsonPath('state', 'rejected');
         $this->actingAs($originalVendor)->getJson('/settlement-test/commercial/vendors/'.$originalVendor->id.'/statement?currency=AED')
             ->assertOk()->assertJsonPath('available_minor', 900);
+        $this->actingAs($foreignVendor)->getJson('/settlement-test/commercial/vendors/'.$foreignVendor->id.'/statement?currency=AED')
+            ->assertOk()->assertJsonPath('available_minor', 0);
         $this->assertSame($before, DB::table('finance_journals')->count());
     }
 
