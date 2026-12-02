@@ -2580,6 +2580,10 @@ window.createCommercialWorkspace = ({ root, api: clientApi, ui }) => {
         );
         exportLink.href = "/api/commercial/settlements/export?" + query.toString();
         exportLink.download = "vendor-settlements-page.csv";
+        exportLink.onclick = event => {
+            if (current !== epoch || !actor || !exportLink.isConnected || document.hidden)
+                event.preventDefault();
+        };
         history.append(exportLink);
         if (!list.data.length)
             history.append(translated("p", "No matching settlements.", "لا توجد تسويات مطابقة."));
