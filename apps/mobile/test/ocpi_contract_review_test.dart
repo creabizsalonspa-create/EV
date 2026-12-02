@@ -6,7 +6,8 @@ import 'package:creabiz_ev/ocpi_contract_review.dart';
 import 'test_support.dart';
 
 class ReviewApi extends FixtureApi {
-  bool approved = false, forged = false, failWrite = false;
+  bool approved = false, forged = false, failWrite = false, malformedHistory = false;
+  final historyPages = <int>[];
   int revision = 0;
   final writes = <Map<String,dynamic>>[];
   Completer<dynamic>? pending;
@@ -38,13 +39,18 @@ class ReviewApi extends FixtureApi {
     }
     if (path.endsWith('/history')) {
       if (pending != null) return pending!.future;
+      final page = int.parse(query['page'] ?? '1');
+      historyPages.add(page);
+      final remaining = revision - (page - 1) * 25;
       return {...evidence, 'scope': 'private_ocpi_contract_review_history',
         'current_revision': revision, 'history': {
-          'current_page': 1, 'last_page': 1, 'total': 1, 'data': [{
-            'revision': 1, 'decision': 'review', 'valid_until': '2027-11-28',
+          'current_page': page, 'last_page': revision == 0 ? 1 : (revision + 24) ~/ 25,
+          'total': malformedHistory ? revision + 50 : revision,
+          'data': List.generate(remaining.clamp(0, 25).toInt(), (index) => {
+            'revision': remaining - index, 'decision': 'review', 'valid_until': '2027-11-28',
             'recorded_at': '2026-11-28T10:00:00Z', 'reference_id': 'PRIVATE-CASE-001',
             'evidence_sha256': 'a' * 64, 'reason': 'PRIVATE ADMIN AUDIT NOTE',
-          }]
+          }),
         }};
     }
     return status;
@@ -130,6 +136,44 @@ void main() {
     api.close();
   });
 
+  testWidgets('vendor can traverse and return from multi-page review history', (tester) async {
+    final api = ReviewApi()..approved = true..revision = 26;
+    await tester.pumpWidget(screen(api, admin: false));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Read review history'), 150);
+    await tester.tap(find.text('Read review history'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Next'), 250);
+    expect(find.text('1 / 2'), findsOneWidget);
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('2 / 2'), 150);
+    expect(find.textContaining('#1 ·'), findsOneWidget);
+    expect(find.textContaining('PRIVATE'), findsNothing);
+    await tester.tap(find.text('Previous'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Next'), 250);
+    expect(find.text('1 / 2'), findsOneWidget);
+    expect(api.historyPages, [1, 2, 1]);
+    expect(api.writes, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+    api.close();
+  });
+
+  testWidgets('contradictory review history pagination fails closed', (tester) async {
+    final api = ReviewApi()..approved = true..revision = 1..malformedHistory = true;
+    await tester.pumpWidget(screen(api, admin: false));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Read review history'), 150);
+    await tester.tap(find.text('Read review history'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('#1 ·'), findsNothing);
+    expect(find.text('Internal review unavailable. No approval is assumed.'), findsOneWidget);
+    expect(api.writes, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+    api.close();
+  });
+
   testWidgets('forged live authority is rejected', (tester) async {
     final api = ReviewApi()..forged = true;
     await tester.pumpWidget(screen(api));
@@ -147,6 +191,7 @@ void main() {
     api.pending = Completer<dynamic>();
     await tester.pumpWidget(screen(api));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Read review history'), 150);
     await tester.tap(find.text('Read review history'));
     await tester.pump();
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);

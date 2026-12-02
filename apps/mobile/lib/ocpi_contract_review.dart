@@ -131,7 +131,7 @@ class _ReviewState extends State<OcpiContractReviewView> with WidgetsBindingObse
     finally { if (current(turn)) setState(() => busy = false); }
   }
   Future<void> audit([int target = 1]) async {
-    if (!foreground || !fence() || busy || status == null) return;
+    if (!foreground || !fence() || busy || status == null || target < 1 || target > 100000) return;
     final snapshot = status!;
     final turn = ++generation;
     setState(() { busy = true; history = null; message = null; });
@@ -146,14 +146,18 @@ class _ReviewState extends State<OcpiContractReviewView> with WidgetsBindingObse
       final h = v['history'];
       if (h is! Map || h['data'] is! List || (h['data'] as List).length > 25 ||
           h['current_page'] != target || h['last_page'] is! int ||
-          h['last_page'] < 1 || h['last_page'] > 100000 ||
-          h['total'] is! int || h['total'] < (h['data'] as List).length) {
+          h['last_page'] < target || h['last_page'] > 100000 ||
+          h['total'] is! int || h['total'] < 0 ||
+          h['last_page'] != (h['total'] == 0 ? 1 : (h['total'] + 24) ~/ 25) ||
+          (h['data'] as List).length != (h['total'] - (target - 1) * 25).clamp(0, 25)) {
         throw const FormatException('Invalid history page');
       }
-      final rows = <Map<String,dynamic>>[], seen = <int>{};
+      final rows = <Map<String,dynamic>>[];
+      int? previousRevision;
       for (final row in h['data'] as List) {
         if (row is! Map || row['revision'] is! int || row['revision'] < 1 ||
-            row['revision'] > snapshot['revision'] || !seen.add(row['revision'] as int) ||
+            row['revision'] > snapshot['revision'] ||
+            (previousRevision != null && row['revision'] >= previousRevision) ||
             !['review','revoke'].contains(row['decision']) || row['recorded_at'] is! String ||
             (row['valid_until'] != null && !date(row['valid_until']))) {
           throw const FormatException('Invalid history row');
@@ -168,6 +172,7 @@ class _ReviewState extends State<OcpiContractReviewView> with WidgetsBindingObse
             safe[key] = row[key];
           }
         }
+        previousRevision = row['revision'] as int;
         rows.add(safe);
       }
       if (current(turn)) setState(() { history = rows; page = target; last = h['last_page'] as int; });
