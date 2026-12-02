@@ -390,8 +390,7 @@ class PaymentRecoveryTest extends TestCase
         $gateway = app(GatewayService::class);
         $this->failure(fn () => $gateway->operate($checkout->id, $user->id, 'capture', 'lost-capture'), 503);
         $this->assertDatabaseCount('finance_payments', 0);
-        DB::table('payment_recovery_intents')->update(['observation' =>
-            str_repeat('[', 20).'"damaged"'.str_repeat(']', 20)]);
+        DB::table('payment_recovery_intents')->update(['observation' => str_repeat('[', 20).'"damaged"'.str_repeat(']', 20)]);
         $event = ['id' => 'evt_recovery_final', 'type' => 'payment_intent.succeeded', 'livemode' => false, 'data' => ['object' => ['id' => 'pi_recovery', 'status' => 'succeeded', 'livemode' => false, 'amount' => 100, 'amount_received' => 100, 'currency' => 'aed']]];
         $raw = json_encode($event, JSON_THROW_ON_ERROR);
         $timestamp = time();
