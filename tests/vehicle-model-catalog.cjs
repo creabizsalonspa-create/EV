@@ -63,6 +63,7 @@ let delayNextCreate=false, releasePendingCreate=null;
 let delayNextUnlink=false, releasePendingUnlink=null;
 let delayNextArchive=false, releasePendingArchive=null;
 let poisonNextVehicleGet=false, poisonNextCatalogGet=false, poisonNextLink=false;
+let duplicateNextCatalog=false, poisonNextAdminWrite=false;
 let holdNextCatalogGet=false,releaseCatalogGet=null;
 const api=async(path,method='GET',body)=>{
   sent.push({path,method,body});
@@ -78,8 +79,9 @@ const api=async(path,method='GET',body)=>{
       await new Promise(resolve=>{releaseCatalogGet=resolve;});
     }
     const bad=poisonNextCatalogGet;poisonNextCatalogGet=false;
-    return {data:bad?[{...model,provenance:'MANUFACTURER_CERTIFIED'}]:[model,secondModel],
-      last_page:1,current_page:1};
+    const duplicate=duplicateNextCatalog;duplicateNextCatalog=false;
+    return {data:bad?[{...model,provenance:'MANUFACTURER_CERTIFIED'}]:duplicate?[model,model]:[model,secondModel],
+      last_page:1,current_page:1,total:2};
   }
   if(path==='vehicles/13/model'&&method==='GET')
     return {vehicle_id:13,vehicle_connector_type:'CCS2',does_not_override_connector:true,
@@ -109,14 +111,15 @@ const api=async(path,method='GET',body)=>{
       delayNextArchive=false;
       await new Promise(resolve=>{releasePendingArchive=resolve;});
     }
-    return {...body,id:7,revision:2};
+    return {...body,id:7,revision:2,provenance:'ADMIN_CURATED_UNVERIFIED'};
   }
   if(path==='vehicle-models'&&method==='POST'){
     if(delayNextCreate){
       delayNextCreate=false;
       await new Promise(resolve=>{releasePendingCreate=resolve;});
     }
-    return {...body,id:9,revision:1};
+    const bad=poisonNextAdminWrite;poisonNextAdminWrite=false;
+    return {...body,id:9,revision:bad?2:1,provenance:'ADMIN_CURATED_UNVERIFIED'};
   }
   throw Error('unexpected API path '+path);
 };
@@ -266,6 +269,10 @@ const view=window.VehicleModelCatalog.create({adminRoot,customerRoot,api,actor:(
   assert.match(label(customerRoot),/Unexpected curated model catalog/,
     'Unverified model provenance cannot masquerade as curated');
   assert.equal(customerRoot.querySelector('[data-vehicle-model-picker]'),null);
+  duplicateNextCatalog=true;
+  await validationOpen.onclick();
+  assert.match(label(customerRoot),/Unexpected curated model catalog/);
+  assert.equal(customerRoot.querySelector('[data-vehicle-model-picker]'),null);
   await validationOpen.onclick();
   assert.ok(customerRoot.querySelector('[data-vehicle-model-picker]'));
   const refreshedSearch=visit(customerRoot,n=>n.tag==='button'&&
@@ -285,6 +292,10 @@ const view=window.VehicleModelCatalog.create({adminRoot,customerRoot,api,actor:(
   await poisonLink.onclick();
   assert.match(label(customerRoot),/Unexpected vehicle model response/,
     'Wrong-vehicle PUT response must not display successful link');
+  assert.equal(customerRoot.querySelector('[data-vehicle-model-picker]'),null);
+  const priorWrites=sent.filter(c=>c.method==='PUT').length;
+  await poisonLink.onclick();
+  assert.equal(sent.filter(c=>c.method==='PUT').length,priorWrites);
   actor={id:10,role:'admin'};epoch++;
   await view.setActor(actor);
   assert.equal(customerRoot.children.length,0);
@@ -297,6 +308,19 @@ const view=window.VehicleModelCatalog.create({adminRoot,customerRoot,api,actor:(
   await form.onsubmit({preventDefault(){}});
   assert.ok(sent.find(c=>c.path==='vehicle-models'&&c.method==='POST'));
   assert.match(label(adminRoot),/Catalog entry saved/);
+  const malformedForm=visit(adminRoot,n=>n.tag==='form'&&n.className==='vehicle-model-admin-form');
+  visit(malformedForm,n=>n.name==='make').value='Malformed brand';
+  visit(malformedForm,n=>n.name==='model').value='Malformed record';
+  visit(malformedForm,n=>n.name==='source_url').value='https://example.com/malformed';
+  poisonNextAdminWrite=true;
+  await malformedForm.onsubmit({preventDefault(){}});
+  assert.match(label(adminRoot),/Catalog write not confirmed/);
+  assert.equal(visit(adminRoot,n=>n.className==='vehicle-model-admin-form'),null);
+  const malformedCount=sent.filter(c=>c.method==='POST').length;
+  await malformedForm.onsubmit({preventDefault(){}});
+  assert.equal(sent.filter(c=>c.method==='POST').length,malformedCount);
+  await visit(adminRoot,n=>n.tag==='button'&&label(n).includes('Refresh catalog')).onclick();
+  assert.ok(visit(adminRoot,n=>n.className==='vehicle-model-admin-form'));
   // Deferred Admin create must not dismiss a more recent edit form.
   const pendingForm=visit(adminRoot,n=>n.tag==='form'&&
     n.className==='vehicle-model-admin-form');
