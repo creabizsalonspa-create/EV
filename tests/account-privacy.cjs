@@ -1222,5 +1222,7 @@ test("privacy review decision requires exact revision and retires the card on an
   await form.onsubmit({preventDefault(){}});
   assert.match(ui.admin.textContent,/Decision outcome unconfirmed/);
   assert(!ui.admin.textContent.includes("Private review request"));
+  nodes(form,"textarea")[0].value="A detached decision must not be replayed";
+  await form.onsubmit({preventDefault(){}});
   assert.equal(writes,1);
 });

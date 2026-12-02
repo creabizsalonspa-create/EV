@@ -1047,6 +1047,7 @@ window.EvPrivacyRequests = (() => {
                                 if (active(state, generation, controller)) {
                                     message.textContent =
                                         "Decision outcome unconfirmed; refresh the current request state.";
+                                    controller.abort();
                                     wipeSensitive(state, true);
                                     results.replaceChildren();
                                 }
