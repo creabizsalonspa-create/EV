@@ -172,3 +172,53 @@ test("mounted event labels switch through the actual locale engine without sourc
     assert.equal(nodes[0].textContent,nodes[0].dataset.en);
     assert.equal(nodes[1].textContent,"Event time unavailable");
 });
+
+
+test("shared station and event parser rejects ambiguous or noncanonical wire clocks", () => {
+    const { serverEventInstant, displayStationTime, serverEventTime } = subject();
+    for (const invalid of [
+        "0000-01-01T00:00:00Z", "0001-01-01T00:00:00+14:00",
+        "9999-12-31T23:59:59-14:00", "2026-11-07t08:00:00Z",
+        "2026-11-07T08:00:00z", "2026-11-07 08:00:00Z",
+        "2026-11-07T08:00:00Z\n", "2026-11-07T08:00:00Z ",
+        " 2026-11-07 08:00:00", "2026-11-07T08:00:00.1234567Z",
+        "2026-11-07T08:00:00-14:01", "2026-11-07T08:00:00+00:60",
+        "2026-11-07T08:00:00", null, 0, {},
+    ]) {
+        assert.equal(serverEventInstant(invalid), null);
+        for (const language of ["en", "ar"]) {
+            assert.equal(displayStationTime(invalid, "Asia/Dubai", language), null);
+            assert.equal(serverEventTime(invalid, language), language === "ar" ?
+                "وقت الحدث غير متاح" : "Event time unavailable");
+        }
+    }
+});
+
+test("explicit-offset, SQL UTC and ISO event clocks normalize without device-time assumptions", () => {
+    const { serverEventInstant, displayStationTime } = subject();
+    const wires = [
+        "2026-11-07T08:00:00.123456Z",
+        "2026-11-07 08:00:00.123456",
+        "2026-11-07T12:00:00.123456+04:00",
+        "2026-11-06T18:00:00.123456-14:00",
+        "2026-11-07T22:00:00.123456+14:00",
+    ];
+    for (const wire of wires) {
+        assert.equal(serverEventInstant(wire).toISOString(), "2026-11-07T08:00:00.123Z");
+        for (const zone of ["UTC", "Asia/Dubai", "America/New_York"]) {
+            for (const lang of ["en", "ar"]) {
+                assert.equal(displayStationTime(wire, zone, lang),
+                    displayStationTime(wires[0], zone, lang));
+            }
+        }
+    }
+    assert.equal(serverEventInstant("0001-01-01T14:00:00+14:00").toISOString(), "0001-01-01T00:00:00.000Z");
+    assert.equal(serverEventInstant("9999-12-31T09:59:59-14:00").toISOString(), "9999-12-31T23:59:59.000Z");
+});
+
+test("booking wall clocks reject extra characters even after a valid minute", () => {
+    const { toUtc } = subject();
+    for (const invalid of ["2026-11-07T08:00\n", "2026-11-07T08:00 ", "2026-11-07T08:00Z"]) {
+        assert.throws(() => toUtc(invalid, "UTC"), /complete date and time/);
+    }
+});
