@@ -1,10 +1,42 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'reservation_times.dart';
 import 'api.dart';
 import 'rider_history.dart';
 import 'strings.dart';
 
 String riderTitle(BuildContext c) => Localizations.localeOf(c).languageCode=='ar' ? 'بطاقات ورموز الشحن' : 'Charging cards & tokens';
 enum RiderRecords {tokens, grants, operatorRequests, stations}
+
+/// Strict source clock: explicit offset ISO or Laravel UTC SQL serialization.
+DateTime? riderExpiryInstant(dynamic raw) {
+  if (raw is! String) return null;
+  final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})([T ])(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,6})?(Z|[+-]\d{2}:\d{2})?$').firstMatch(raw);
+  if (m == null || m.end != raw.length) return null;
+  final offset = m.group(8);
+  if ((m.group(4) == 'T' && offset == null) ||
+      (m.group(4) == ' ' && offset != null)) return null;
+  final y = int.parse(m.group(1)!), month = int.parse(m.group(2)!),
+      day = int.parse(m.group(3)!), hour = int.parse(m.group(5)!),
+      minute = int.parse(m.group(6)!), second = int.parse(m.group(7)!);
+  final calendar = DateTime.utc(y, month, day, hour, minute, second);
+  if (calendar.year != y || calendar.month != month || calendar.day != day ||
+      calendar.hour != hour || calendar.minute != minute || calendar.second != second) return null;
+  if (offset != null && offset != 'Z') {
+    final h = int.parse(offset.substring(1, 3)), min = int.parse(offset.substring(4));
+    if (h > 14 || min > 59 || (h == 14 && min != 0)) return null;
+  }
+  return DateTime.tryParse(offset == null ? raw.replaceFirst(' ', 'T') + 'Z' : raw)?.toUtc();
+}
+
+bool riderExpiryCurrent(dynamic value, {DateTime? now}) =>
+    riderExpiryInstant(value)?.isAfter(now ?? DateTime.now()) == true;
+
+bool riderExpiryElapsed(dynamic value, {DateTime? now}) {
+  final instant = riderExpiryInstant(value);
+  return instant != null && !instant.isAfter(now ?? DateTime.now());
+}
+
 class RiderAccessView extends StatefulWidget {
   final EvApi api; final VoidCallback onExpired; final RiderRecords records; final int? tokenId,companyId;
   const RiderAccessView({super.key,required this.api,required this.onExpired,this.records=RiderRecords.tokens,this.tokenId,this.companyId});
@@ -15,11 +47,36 @@ class _RiderAccessState extends State<RiderAccessView> with WidgetsBindingObserv
   ApiPage<Map<String,dynamic>>? data; Object? error; bool busy=false,sourceEnabled=false,reveal=false;String? oneTime;
   int generation=0;Map<String,dynamic>? pendingCreate;final search=TextEditingController();
   late bool Function() sessionFence;
-  bool privatePaused=false;
-  bool get sessionAlive => sessionFence();
+  bool privatePaused=false, foreground=true, expiryNotified=false;
+  StreamSubscription<int>? sessionEvents;
+  bool get sessionAlive => !expiryNotified && sessionFence();
+  bool currentView(int view, {bool allowPaused=false}) =>
+      mounted && foreground && sessionAlive && generation==view &&
+      (allowPaused || !privatePaused);
+  VoidCallback? guarded(int view, VoidCallback action, {bool allowPaused=false}) {
+    if (busy || !currentView(view,allowPaused:allowPaused)) return null;
+    return () {
+      if (!busy && currentView(view,allowPaused:allowPaused)) action();
+    };
+  }
+  void expireOnce() {
+    if (!mounted || expiryNotified) return;
+    expiryNotified=true;
+    clearPrivate();
+    widget.onExpired();
+  }
+  void watchSession() {
+    final api=widget.api;
+    final fence=sessionFence;
+    sessionEvents=api.sessionEvents.listen((_) {
+      if (mounted && identical(api,widget.api) &&
+          identical(fence,sessionFence) && !fence()) expireOnce();
+    });
+  }
   void clearPrivate({bool background=false}){
     if(!mounted)return;
     generation++;
+    search.clear();
     // Keep an uncertain registration's idempotency identity on background.
     // Logout or account replacement must destroy it instead.
     if(!background){pendingCreate?.clear();pendingCreate=null;}
@@ -30,9 +87,11 @@ class _RiderAccessState extends State<RiderAccessView> with WidgetsBindingObserv
   }
   @override
   void didChangeAppLifecycleState(AppLifecycleState state){
-    if(state==AppLifecycleState.resumed){
+    foreground=state==AppLifecycleState.resumed;
+    if(foreground){
+      if(mounted)setState((){});
       // An account may have been revoked while backgrounded.
-      if(!sessionAlive){clearPrivate();widget.onExpired();}
+      if(!sessionAlive){expireOnce();}
       return;
     }
     clearPrivate(background:true);
@@ -41,29 +100,40 @@ class _RiderAccessState extends State<RiderAccessView> with WidgetsBindingObserv
   String t(String en,String ar)=>Localizations.localeOf(context).languageCode=='ar'?ar:en;
   String get path=>switch(widget.records){RiderRecords.tokens=>'rider-access/tokens',RiderRecords.grants=>'rider-access/tokens/${widget.tokenId}/grants',RiderRecords.operatorRequests=>'vendor-ops/companies/${widget.companyId}/rider-grants',RiderRecords.stations=>'rider-access/stations'};
   @override
-  void initState(){super.initState();sessionFence=widget.api.sessionFence();WidgetsBinding.instance.addObserver(this);load();}
+  void initState(){
+    super.initState();sessionFence=widget.api.sessionFence();
+    final lifecycle=WidgetsBinding.instance.lifecycleState;
+    foreground=lifecycle==null||lifecycle==AppLifecycleState.resumed;
+    privatePaused=!foreground;
+    WidgetsBinding.instance.addObserver(this);watchSession();
+    if(foreground)load();
+  }
   @override
   void didUpdateWidget(covariant RiderAccessView oldWidget){
     super.didUpdateWidget(oldWidget);
     if(oldWidget.api!=widget.api || oldWidget.records!=widget.records ||
         oldWidget.tokenId!=widget.tokenId || oldWidget.companyId!=widget.companyId){
       generation++;
+      search.clear();
+      sessionEvents?.cancel();
       pendingCreate?.clear();
       pendingCreate=null;
       data=null;error=null;busy=false;sourceEnabled=false;
       oneTime=null;reveal=false;
       sessionFence=widget.api.sessionFence();
+      expiryNotified=false;watchSession();
+      final view=generation;
       WidgetsBinding.instance.addPostFrameCallback((_){
-        if(mounted&&!privatePaused)load();
+        if(currentView(view))load();
       });
     }
   }
   @override
-  void dispose(){generation++;WidgetsBinding.instance.removeObserver(this);search.dispose();pendingCreate?.clear();pendingCreate=null;oneTime=null;data=null;super.dispose();}
-  void fail(Object e){if(!mounted)return;if(!sessionAlive || (e is ApiException&&[401,419].contains(e.status))){clearPrivate();widget.onExpired();return;}setState(()=>error=e);}
+  void dispose(){generation++;sessionEvents?.cancel();WidgetsBinding.instance.removeObserver(this);search.dispose();pendingCreate?.clear();pendingCreate=null;oneTime=null;data=null;super.dispose();}
+  void fail(Object e){if(!mounted)return;if(!sessionAlive || (e is ApiException&&[401,419].contains(e.status))){expireOnce();return;}setState(()=>error=e);}
   Future<void> load({int page=1}) async {
-    if (!mounted) return;
-    if (!sessionAlive) {clearPrivate();widget.onExpired();return;}
+    if (!mounted || !foreground) return;
+    if (!sessionAlive) {expireOnce();return;}
     final epoch=++generation;
     setState((){busy=true;error=null;data=null;sourceEnabled=false;privatePaused=false;});
     try {
@@ -71,14 +141,14 @@ class _RiderAccessState extends State<RiderAccessView> with WidgetsBindingObserv
         path,query:{'page':'$page',if(widget.records==RiderRecords.stations)'q':search.text},
       );
       if (!mounted||epoch!=generation||privatePaused) return;
-      if (!sessionAlive) {clearPrivate();widget.onExpired();return;}
+      if (!sessionAlive) {expireOnce();return;}
       setState((){
         data=ApiPage.fromJson(response,(v)=>v);
         sourceEnabled=response['source_adapter_enabled']==true;
       });
     } catch(e) {
       if (!mounted||epoch!=generation||privatePaused)return;
-      if (!sessionAlive){clearPrivate();widget.onExpired();return;}
+      if (!sessionAlive){expireOnce();return;}
       fail(e);
     } finally {
       if(mounted&&epoch==generation)setState(()=>busy=false);
@@ -86,7 +156,7 @@ class _RiderAccessState extends State<RiderAccessView> with WidgetsBindingObserv
   }
   Future<void> mutate(String url,String method,Map<String,dynamic>? body) async {
     if(!sessionAlive||privatePaused){
-      if(!sessionAlive){clearPrivate();widget.onExpired();}
+      if(!sessionAlive){expireOnce();}
       return;
     }
     final epoch=++generation;
@@ -94,7 +164,7 @@ class _RiderAccessState extends State<RiderAccessView> with WidgetsBindingObserv
     try {
       await widget.api.request(url,method:method,body:body);
       if(!mounted||epoch!=generation||privatePaused)return;
-      if(!sessionAlive){clearPrivate();widget.onExpired();return;}
+      if(!sessionAlive){expireOnce();return;}
       await load(page:data?.current??1);
     } catch(e) {
       if(mounted&&epoch==generation&&!privatePaused)fail(e);
@@ -119,7 +189,7 @@ class _RiderAccessState extends State<RiderAccessView> with WidgetsBindingObserv
   }
   Future<Map<String,dynamic>?> form(String title,List<_RiderField> fields)=>showDialog<Map<String,dynamic>>(context:context,builder:(_)=>_RiderDialog(title:title,fields:fields));
   Future<void> issue()async{
-    if(!sessionAlive||privatePaused){if(!sessionAlive){clearPrivate();widget.onExpired();}return;}
+    if(!sessionAlive||privatePaused){if(!sessionAlive){expireOnce();}return;}
     final beforeDialog=generation;
     final identityFence=sessionFence;
     if(pendingCreate==null){final fields=await form(t('Register charging access','تسجيل وصول الشحن'),[
@@ -127,20 +197,20 @@ class _RiderAccessState extends State<RiderAccessView> with WidgetsBindingObserv
       _RiderField('token_type',t('Identifier type','نوع المعرّف'),initial:'Central',choices:{'Central':t('Virtual token','رمز افتراضي'),'ISO14443':'ISO14443','ISO15693':'ISO15693'}),
       _RiderField('value',t('Card identifier (optional for virtual)','معرّف البطاقة (اختياري للرمز الافتراضي)'),required:false,secret:true,max:20),
       _RiderField('expires_at',t('Expiry UTC (YYYY-MM-DDTHH:mm:ssZ)','الانتهاء UTC (YYYY-MM-DDTHH:mm:ssZ)'),initial:DateTime.now().toUtc().add(const Duration(days:30)).toIso8601String().replaceFirst(RegExp(r'\.\d+Z$'),'Z'),max:20),
-    ]);if(!mounted||fields==null||privatePaused||beforeDialog!=generation||!identityFence())return;if(!sessionAlive){clearPrivate();widget.onExpired();return;}if(fields['value']=='')fields.remove('value');pendingCreate={...fields,'idempotency_key':operationKey()};}
+    ]);if(!mounted||fields==null||privatePaused||beforeDialog!=generation||!identityFence())return;if(!sessionAlive){expireOnce();return;}if(fields['value']=='')fields.remove('value');pendingCreate={...fields,'idempotency_key':operationKey()};}
     final epoch=++generation;
     setState((){busy=true;error=null;});
     try{
       final response=await widget.api.request(path,method:'POST',body:Map<String,dynamic>.from(pendingCreate!));
       if(!mounted||epoch!=generation||privatePaused)return;
-      if(!sessionAlive){clearPrivate();widget.onExpired();return;}
+      if(!sessionAlive){expireOnce();return;}
       pendingCreate=null;
       setState((){oneTime=response['value_once'] as String?;reveal=false;});
       await load();
     }
     catch(e){
       if(!mounted||epoch!=generation||privatePaused)return;
-      if(!sessionAlive){clearPrivate();widget.onExpired();return;}
+      if(!sessionAlive){expireOnce();return;}
       if(e is ApiException&&[409,422].contains(e.status))pendingCreate=null;
       fail(e);
     }finally{if(mounted&&epoch==generation)setState(()=>busy=false);}
@@ -154,44 +224,47 @@ class _RiderAccessState extends State<RiderAccessView> with WidgetsBindingObserv
       _RiderField('note',t('Review notes (at least 10 characters)','ملاحظات المراجعة (١٠ أحرف على الأقل)'),min:10,max:2000),
     ]);if(!mounted||body==null||privatePaused||!sessionAlive||!identityFence()||beforeDialog!=generation)return;if(body['expires_at']=='')body.remove('expires_at');await mutate('$path/${row['id']}/review','POST',body);
   }
-  Future<void> requestStation()async{final beforeDialog=generation;final identityFence=sessionFence;final station=await Navigator.of(context).push<int>(MaterialPageRoute(builder:(_)=>RiderAccessView(api:widget.api,onExpired:widget.onExpired,records:RiderRecords.stations)));if(!mounted||station==null||privatePaused||!sessionAlive||!identityFence()||beforeDialog!=generation)return;await mutate(path,'POST',{'station_id':station});}
+  Future<void> requestStation()async{final beforeDialog=generation;final identityFence=sessionFence;final station=await Navigator.of(context).push<int>(MaterialPageRoute(builder:(_)=>!currentView(beforeDialog)?const SizedBox.shrink():RiderAccessView(api:widget.api,onExpired:widget.onExpired,records:RiderRecords.stations)));if(!mounted||station==null||privatePaused||!sessionAlive||!identityFence()||beforeDialog!=generation)return;await mutate(path,'POST',{'station_id':station});}
   @override
-  Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:Text(widget.records==RiderRecords.operatorRequests?t('Charging access requests','طلبات وصول الشحن'):widget.records==RiderRecords.grants?t('Station approvals','موافقات المحطات'):riderTitle(context))),body:ListView(padding:const EdgeInsets.all(16),children:[
+  Widget build(BuildContext context){
+    final view=generation;
+    return Scaffold(appBar:AppBar(title:Text(widget.records==RiderRecords.operatorRequests?t('Charging access requests','طلبات وصول الشحن'):widget.records==RiderRecords.grants?t('Station approvals','موافقات المحطات'):riderTitle(context))),body:ListView(padding:const EdgeInsets.all(16),children:[
     Text(t('Operator approval, source provisioning and a current booking are required. Test authorization is not physical card or hardware acceptance. Revocation does not forcibly stop active sessions.','تلزم موافقة المشغل وإعداد المصدر وحجز حالي. تفويض الاختبار ليس قبولاً للبطاقة أو الأجهزة الفعلية. لا يوقف الإبطال الجلسات النشطة قسراً.')),
     if(!sessionAlive)Text(t('Session expired. Sign in again.','انتهت الجلسة. سجّل الدخول من جديد.')),
     if(privatePaused)Text(t('Private records hidden. Refresh to reload.','تم إخفاء السجلات الخاصة. حدّث لإعادة التحميل.')),
     if(busy&&sessionAlive&&!privatePaused)const LinearProgressIndicator(),
     if(error!=null&&sessionAlive&&!privatePaused)Text(EvStrings.of(context).t(errorKey(error!))),
-    TextButton(onPressed:busy||!sessionAlive?null:()=>load(page:data?.current??1),child:Text(t('Refresh','تحديث'))),
-    if(widget.records==RiderRecords.tokens)FilledButton(onPressed:busy||privatePaused||!sessionAlive?null:issue,child:Text(pendingCreate==null?t('Register charging access','تسجيل وصول الشحن'):t('Retry saved request','إعادة الطلب المحفوظ'))),
-    if(oneTime!=null&&sessionAlive&&!privatePaused)...[Text(t('One-time identifier; not saved on this device. Hiding it is permanent.','معرّف يعرض مرة واحدة ولا يحفظ على هذا الجهاز. إخفاؤه نهائي.')),if(reveal)SelectableText(oneTime!)else const Text('••••••••••••••••'),TextButton(onPressed:()=>setState(()=>reveal=true),child:Text(t('Show identifier','عرض المعرّف'))),TextButton(onPressed:()=>setState((){oneTime=null;reveal=false;}),child:Text(t('Hide identifier','إخفاء المعرّف')))],
-    if(widget.records==RiderRecords.grants)FilledButton(onPressed:busy||privatePaused||!sessionAlive?null:requestStation,child:Text(t('Request station approval','طلب موافقة المحطة'))),
-    if(widget.records==RiderRecords.stations)...[TextField(controller:search,maxLength:100,decoration:InputDecoration(labelText:t('Station name','اسم المحطة'))),TextButton(onPressed:busy?null:()=>load(),child:Text(t('Search','بحث')))],
+    TextButton(onPressed:guarded(view,()=>load(page:data?.current??1),allowPaused:true),child:Text(t('Refresh','تحديث'))),
+    if(widget.records==RiderRecords.tokens)FilledButton(onPressed:guarded(view,issue),child:Text(pendingCreate==null?t('Register charging access','تسجيل وصول الشحن'):t('Retry saved request','إعادة الطلب المحفوظ'))),
+    if(oneTime!=null&&sessionAlive&&!privatePaused)...[Text(t('One-time identifier; not saved on this device. Hiding it is permanent.','معرّف يعرض مرة واحدة ولا يحفظ على هذا الجهاز. إخفاؤه نهائي.')),if(reveal)SelectableText(oneTime!)else const Text('••••••••••••••••'),TextButton(onPressed:guarded(view,()=>setState(()=>reveal=true)),child:Text(t('Show identifier','عرض المعرّف'))),TextButton(onPressed:guarded(view,()=>setState((){oneTime=null;reveal=false;})),child:Text(t('Hide identifier','إخفاء المعرّف')))],
+    if(widget.records==RiderRecords.grants)FilledButton(onPressed:guarded(view,requestStation),child:Text(t('Request station approval','طلب موافقة المحطة'))),
+    if(widget.records==RiderRecords.stations)...[TextField(controller:search,maxLength:100,decoration:InputDecoration(labelText:t('Station name','اسم المحطة'))),TextButton(onPressed:guarded(view,()=>load()),child:Text(t('Search','بحث')))],
     for(final row in sessionAlive&&!privatePaused?(data?.items??<Map<String,dynamic>>[]):<Map<String,dynamic>>[])Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       Text('${row['label']??row['station_name']??row['name']??row['station_id']}'),
       if(widget.records==RiderRecords.tokens)...[
-        TextButton(onPressed:busy?null:()=>Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>RiderHistoryView(api:widget.api,onExpired:widget.onExpired,tokenId:row['id'] as int))),child:Text(t('Charging access activity','سجل وصول الشحن'))),
-        Text('${row['token_type']} · ••••${row['suffix']}'),Text('${row['expires_at']}'),Text('${row['provisioning_state']}'),
+        TextButton(onPressed:guarded(view,()=>Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>!currentView(view)?const SizedBox.shrink():RiderHistoryView(api:widget.api,onExpired:widget.onExpired,tokenId:row['id'] as int)))),child:Text(t('Charging access activity','سجل وصول الشحن'))),
+        Text('${row['token_type']} · ••••${row['suffix']}'),Text(serverEventTime(context,row['expires_at'])),Text('${row['provisioning_state']}'),
         if(row['provisioning_state']=='requires_inspection')Text(t('Source publication requires inspection. Local authorization is unverified; refresh and review access before any explicit publication. This does not prove charging or stop an active session.','نشر المصدر يحتاج فحصاً. التفويض المحلي غير متحقق؛ حدّث وراجع الوصول قبل أي نشر صريح. لا يثبت ذلك الشحن ولا يوقف جلسة نشطة.')),
         if(row['revoked_at']!=null)Text(t('Revoked','مبطل'))else...[
-          TextButton(onPressed:busy?null:()async{if(await confirm(t('Revoke this token and all station approvals?','إبطال الرمز وجميع موافقات محطاته؟'))&&mounted)await mutate('$path/${row['id']}','DELETE',null);},child:Text(t('Revoke token','إبطال الرمز'))),TextButton(onPressed:busy?null:()=>renew(row),child:Text(t('Change expiry','تغيير الانتهاء'))),
-        ],TextButton(onPressed:busy?null:()=>Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>RiderAccessView(api:widget.api,onExpired:widget.onExpired,records:RiderRecords.grants,tokenId:row['id'] as int))),child:Text(t('Station approvals','موافقات المحطات'))),
+          TextButton(onPressed:guarded(view,()async{if(await confirm(t('Revoke this token and all station approvals?','إبطال الرمز وجميع موافقات محطاته؟'))&&mounted)await mutate('$path/${row['id']}','DELETE',null);}),child:Text(t('Revoke token','إبطال الرمز'))),TextButton(onPressed:guarded(view,()=>renew(row)),child:Text(t('Change expiry','تغيير الانتهاء'))),
+        ],TextButton(onPressed:guarded(view,()=>Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>!currentView(view)?const SizedBox.shrink():RiderAccessView(api:widget.api,onExpired:widget.onExpired,records:RiderRecords.grants,tokenId:row['id'] as int)))),child:Text(t('Station approvals','موافقات المحطات'))),
       ]else if(widget.records==RiderRecords.grants)...[
-        Text('${row['state']} · ${row['expires_at']??'—'}'),if(row['revoked_at']==null)TextButton(onPressed:busy?null:()async{if(await confirm(t('Withdraw this station approval?','سحب موافقة هذه المحطة؟'))&&mounted)await mutate('$path/${row['id']}','DELETE',null);},child:Text(t('Withdraw approval','سحب الموافقة'))),
+        Text('${row['state']}'),Text(serverEventTime(context,row['expires_at'])),if(row['revoked_at']==null)TextButton(onPressed:guarded(view,()async{if(await confirm(t('Withdraw this station approval?','سحب موافقة هذه المحطة؟'))&&mounted)await mutate('$path/${row['id']}','DELETE',null);}),child:Text(t('Withdraw approval','سحب الموافقة'))),
       ]else if(widget.records==RiderRecords.operatorRequests)...[
-        TextButton(onPressed:busy?null:()=>Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>RiderHistoryView(api:widget.api,onExpired:widget.onExpired,companyId:widget.companyId,grantId:row['id'] as int))),child:Text(t('Charging access activity','سجل وصول الشحن'))),
-        Text('${row['token_type']} · ••••${row['suffix']} · ${row['state']}'),Text('${row['provisioning_state']}'),
+        TextButton(onPressed:guarded(view,()=>Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>!currentView(view)?const SizedBox.shrink():RiderHistoryView(api:widget.api,onExpired:widget.onExpired,companyId:widget.companyId,grantId:row['id'] as int)))),child:Text(t('Charging access activity','سجل وصول الشحن'))),
+        Text('${row['token_type']} · ••••${row['suffix']} · ${row['state']}'),Text('${t('Token expiry','انتهاء الرمز')}: ${serverEventTime(context,row['token_expires_at'])}'),Text('${t('Approval expiry','انتهاء الموافقة')}: ${serverEventTime(context,row['expires_at'])}'),Text('${row['provisioning_state']}'),
         if(row['provisioning_state']=='requires_inspection')Text(t('Source publication requires inspection. Local authorization is unverified; refresh and review access before any explicit publication. This does not prove charging or stop an active session.','نشر المصدر يحتاج فحصاً. التفويض المحلي غير متحقق؛ حدّث وراجع الوصول قبل أي نشر صريح. لا يثبت ذلك الشحن ولا يوقف جلسة نشطة.')),
-        if(row['revoked_at']==null&&row['token_revoked_at']==null)TextButton(onPressed:busy?null:()=>review(row),child:Text(t('Review access request','مراجعة طلب الوصول'))),
-        if(sourceEnabled&&row['state']=='approved'&&row['revoked_at']==null&&row['token_revoked_at']==null)TextButton(onPressed:busy?null:()async{if(await confirm(t('Inspect and publish this approved token to the test source? Current access will be rechecked. This does not start charging. An uncertain result requires inspection and is never retried automatically.','فحص ونشر الرمز المعتمد إلى مصدر الاختبار؟ ستتم إعادة التحقق من الوصول الحالي. لا يبدأ هذا الشحن. النتيجة غير المؤكدة تحتاج فحصاً ولا تعاد المحاولة تلقائياً.'))&&mounted)await mutate('vendor-ops/companies/${widget.companyId}/rider-tokens/${row['token_id']}/provision','POST',{});},child:Text(t('Provision test-source authorization','إعداد تفويض مصدر الاختبار'))),
-        if(sourceEnabled && (row['token_revoked_at']!=null || (DateTime.tryParse('${row['token_expires_at']}')?.isAfter(DateTime.now())==false))) ...[
+        if(row['revoked_at']==null&&row['token_revoked_at']==null)TextButton(onPressed:guarded(view,()=>review(row)),child:Text(t('Review access request','مراجعة طلب الوصول'))),
+        if(sourceEnabled&&row['state']=='approved'&&row['revoked_at']==null&&row['token_revoked_at']==null&&riderExpiryCurrent(row['token_expires_at'])&&riderExpiryCurrent(row['expires_at']))TextButton(onPressed:guarded(view,()async{if(await confirm(t('Inspect and publish this approved token to the test source? Current access will be rechecked. This does not start charging. An uncertain result requires inspection and is never retried automatically.','فحص ونشر الرمز المعتمد إلى مصدر الاختبار؟ ستتم إعادة التحقق من الوصول الحالي. لا يبدأ هذا الشحن. النتيجة غير المؤكدة تحتاج فحصاً ولا تعاد المحاولة تلقائياً.'))&&mounted&&riderExpiryCurrent(row['token_expires_at'])&&riderExpiryCurrent(row['expires_at']))await mutate('vendor-ops/companies/${widget.companyId}/rider-tokens/${row['token_id']}/provision','POST',{});}),child:Text(t('Provision test-source authorization','إعداد تفويض مصدر الاختبار'))),
+        if(sourceEnabled && (row['token_revoked_at']!=null || riderExpiryElapsed(row['token_expires_at']))) ...[
           Text(t('Only globally revoked or expired tokens can retire a shared source registration. This records a snapshot and does not stop active sessions or process payment.','يمكن فقط إنهاء تسجيل المصدر المشترك للرموز المبطلة عالمياً أو المنتهية. يسجل ذلك لقطة ولا يوقف الجلسات النشطة ولا يعالج دفعاً.')),
-          TextButton(onPressed:busy?null:()async{if(await confirm(t('Inspect and block this inactive token at the test source? An uncertain result requires inspection and is never retried automatically.','فحص وحظر الرمز غير النشط بمصدر الاختبار؟ النتيجة غير المؤكدة تحتاج فحصاً ولا تعاد المحاولة تلقائياً.'))&&mounted)await mutate('vendor-ops/companies/${widget.companyId}/rider-tokens/${row['token_id']}/retire-source','POST',{});},child:Text(t('Retire inactive test-source registration','إنهاء تسجيل الرمز غير النشط بمصدر الاختبار'))),
+          TextButton(onPressed:guarded(view,()async{if(await confirm(t('Inspect and block this inactive token at the test source? An uncertain result requires inspection and is never retried automatically.','فحص وحظر الرمز غير النشط بمصدر الاختبار؟ النتيجة غير المؤكدة تحتاج فحصاً ولا تعاد المحاولة تلقائياً.'))&&mounted&&(row['token_revoked_at']!=null||riderExpiryElapsed(row['token_expires_at'])))await mutate('vendor-ops/companies/${widget.companyId}/rider-tokens/${row['token_id']}/retire-source','POST',{});}),child:Text(t('Retire inactive test-source registration','إنهاء تسجيل الرمز غير النشط بمصدر الاختبار'))),
         ],
-      ]else TextButton(onPressed:busy?null:()=>Navigator.pop(context,row['id'] as int),child:Text(t('Request station approval','طلب موافقة المحطة'))),
+      ]else TextButton(onPressed:guarded(view,()=>Navigator.pop(context,row['id'] as int)),child:Text(t('Request station approval','طلب موافقة المحطة'))),
     ]))),
-    if(sessionAlive&&!privatePaused&&(data?.current??1)>1)TextButton(onPressed:busy?null:()=>load(page:data!.current-1),child:Text(t('Previous','السابق'))),if(sessionAlive&&!privatePaused&&(data?.current??1)<(data?.last??1))TextButton(onPressed:busy?null:()=>load(page:data!.current+1),child:Text(t('Next','التالي'))),
+    if(sessionAlive&&!privatePaused&&(data?.current??1)>1)TextButton(onPressed:guarded(view,()=>load(page:data!.current-1)),child:Text(t('Previous','السابق'))),if(sessionAlive&&!privatePaused&&(data?.current??1)<(data?.last??1))TextButton(onPressed:guarded(view,()=>load(page:data!.current+1)),child:Text(t('Next','التالي'))),
   ]));
+  }
 }
 class _RiderField {
   final String key,label,initial;final bool required,secret;final int min,max;final Map<String,String>? choices;
