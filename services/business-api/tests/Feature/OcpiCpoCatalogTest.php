@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\OcpiCpoCatalogController;
 use App\Models\ChargingSession;
 use App\Models\OcpiProvider;
 use App\Models\User;
@@ -212,6 +213,7 @@ class OcpiCpoCatalogTest extends TestCase
             ->assertOk()->assertJsonPath('delivery', 'reconciled');
         $withdrawn = $this->publication($url, 'withdraw', $stamp)->assertOk()
             ->assertJsonPath('withdrawn', true)->json('published_at');
+        $this->getJson($operations)->assertOk()->assertJsonPath('history.data.0.withdrawn', true);
         $this->postJson($url.'/push', ['confirmed' => true, 'published_at' => $withdrawn,
             'operation_key' => (string) Str::uuid()])->assertOk()->assertJsonPath('delivery', 'acknowledged');
         Http::assertSentCount(3);
@@ -295,7 +297,7 @@ class OcpiCpoCatalogTest extends TestCase
             $request = \Illuminate\Http\Request::create(self::SENDER.'/tariffs?'.$wire, 'GET');
             $request->headers->set('Authorization', $token['Authorization']);
             $request->server->set('QUERY_STRING', $wire);
-            $response = app(\App\Http\Controllers\OcpiCpoCatalogController::class)->protocol(
+            $response = app(OcpiCpoCatalogController::class)->protocol(
                 $request, app(CredentialExchange::class), app(CpoCatalogPublisher::class), 'tariffs');
             $this->assertSame(400, $response->getStatusCode());
             $this->assertNull($response->getData(true)['data']);

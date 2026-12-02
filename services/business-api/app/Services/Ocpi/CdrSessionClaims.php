@@ -82,8 +82,7 @@ final class CdrSessionClaims
         if ($candidates->count() > 1) {
             $findings[] = 'multiple_cdrs_for_session';
         }
-        if ($candidates->isEmpty() || $candidates->contains(fn (OcpiRecord $row) =>
-            ! $this->integrity->consistent($row)
+        if ($candidates->isEmpty() || $candidates->contains(fn (OcpiRecord $row) => ! $this->integrity->consistent($row)
             || $row->cdr_session_claim_key !== $claimKey
             || ($row->normalized['session_id'] ?? null) !== $sessionId)) {
             $findings[] = 'history_contains_unverified_cdr_claims';
