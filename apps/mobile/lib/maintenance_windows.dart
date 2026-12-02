@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'api.dart';
+import 'reservation_times.dart';
 import 'strings.dart';
 
 String maintenanceTitle(BuildContext c) => Localizations.localeOf(c).languageCode == 'ar' ? 'الصيانة المجدولة' : 'Scheduled maintenance';
@@ -90,7 +91,10 @@ class _MaintenanceState extends State<MaintenanceWindowsView> {
         FilledButton(onPressed:busy?null:save,child:Text(pending==null?tr('Schedule maintenance','جدولة الصيانة'):tr('Retry saved request','إعادة الطلب المحفوظ'))),
       ])),
       for(final row in data?.items??<Map<String,dynamic>>[])Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(children:[
-        Text('${row['starts_at']} → ${row['ends_at']} UTC'),Text('${row['reason']}'),
+        Text(tr('Start', 'البداية')),
+        Text(serverEventTime(context, row['starts_at'])),
+        Text(tr('End', 'النهاية')),
+        Text(serverEventTime(context, row['ends_at'])),Text('${row['reason']}'),
         if(row['cancelled_at']!=null)Text(tr('Maintenance cancelled','أُلغيت الصيانة'))
         else if(widget.canManage && widget.operational)TextButton(onPressed:busy?null:()=>cancel(row['id'] as int),child:Text(tr('Cancel maintenance','إلغاء الصيانة'))),
       ]))),

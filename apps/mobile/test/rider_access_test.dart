@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:creabiz_ev/api.dart';
 import 'package:creabiz_ev/rider_access.dart';
@@ -33,6 +34,7 @@ class PrivateRiderApi extends FixtureApi {
   int readCount=0;
   int mutationCount=0;
   String tokenLabel='Private test card';
+  String expiry = '2026-12-01T00:00:00Z';
 
   @override
   bool Function() sessionFence() {
@@ -47,7 +49,7 @@ class PrivateRiderApi extends FixtureApi {
         'label': tokenLabel,
         'token_type': 'Central',
         'suffix': '7777',
-        'expires_at': '2026-12-01T00:00:00Z',
+        'expires_at': expiry,
         'provisioning_state': 'test',
         'revoked_at': null,
       },
@@ -81,6 +83,30 @@ class PrivateRiderApi extends FixtureApi {
 }
 
 void main() {
+  for (final language in ['en', 'ar']) {
+    testWidgets('rider expiry uses localized UTC and hides malformed dates ($language)',
+        (tester) async {
+      final api = PrivateRiderApi()..expiry = '2026-12-01T04:00:00+04:00';
+      await tester.pumpWidget(MaterialApp(
+        locale: Locale(language),
+        supportedLocales: const [Locale('en'), Locale('ar')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: RiderAccessView(api: api, onExpired: () {}),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('· \u2068UTC\u2069'), findsOneWidget);
+      expect(find.text(api.expiry), findsNothing);
+
+      api.expiry = '2026-02-30T00:00:00Z';
+      await tester.tap(find.text(language == 'ar' ? 'تحديث' : 'Refresh'));
+      await tester.pumpAndSettle();
+      expect(find.text(language == 'ar' ? 'وقت الحدث غير متاح' : 'Event time unavailable'),
+          findsOneWidget);
+      expect(find.text(api.expiry), findsNothing);
+      expect(api.mutationCount, 0);
+    });
+  }
+
   testWidgets('uncertain registration waits for explicit retry and keeps its original request identity', (tester) async {
     final api = RiderApi();
     await tester.pumpWidget(MaterialApp(home: RiderAccessView(api: api, onExpired: () {})));
