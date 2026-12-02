@@ -17,9 +17,15 @@ class CommercialFinanceController extends Controller
     private const MAX_EXACT_MINOR = 9_007_199_254_740_991;
 
     /** Never serialize >2^53-1 integers that native/browser reports round. */
-    private static function exactAggregate(mixed $value): int
+    private static function exactAggregate(mixed $value, bool $sqlite = false): int
     {
-        $number = filter_var($value, FILTER_VALIDATE_INT);
+        if ($sqlite && is_float($value)) {
+            abort_unless(is_finite($value) && $value >= 0 && $value <= self::MAX_EXACT_MINOR
+                && floor($value) === $value, 409, 'Financial aggregate exceeds supported exact integer bounds; narrow the period.');
+
+            return (int) $value;
+        }
+        $number = (is_int($value) || is_string($value)) ? filter_var($value, FILTER_VALIDATE_INT) : false;
         abort_if($number === false || $number < 0 ||
             $number > self::MAX_EXACT_MINOR,
             409, 'Financial aggregate exceeds supported exact integer bounds; narrow the period.');
@@ -150,7 +156,7 @@ class CommercialFinanceController extends Controller
             ->select('i.currency', 'i.minor_units')->selectRaw($projection)
             ->selectRaw("MIN(CASE WHEN {$valid} THEN 1 ELSE 0 END) AS source_valid")
             ->groupBy('i.currency', 'i.minor_units')->orderBy('i.currency')->orderBy('i.minor_units')->get();
-        $groups = $rows->map(function ($row) use ($r) {
+        $groups = $rows->map(function ($row) use ($r, $sqlite) {
             abort_unless((int) $row->source_valid === 1 && preg_match('/\A[A-Z]{3}\z/', $row->currency) === 1,
                 409, 'Financial report source requires reconciliation.');
             $result = ['currency' => $row->currency, 'minor_units' => (int) $row->minor_units, 'evidence' => 'SIMULATED'];
@@ -159,7 +165,7 @@ class CommercialFinanceController extends Controller
                 $fields = array_merge($fields, ['commission_minor', 'vendor_allocated_minor', 'commission_refunded_minor', 'vendor_refunded_minor', 'commission_credited_minor', 'vendor_credited_minor']);
             }
             foreach ($fields as $field) {
-                $result[$field] = self::exactAggregate($row->$field);
+                $result[$field] = self::exactAggregate($row->$field, $sqlite);
             }
             $result['net_collected_minor'] = self::netAllocation($result['paid_minor'], $result['refunded_minor']);
             if (isset($result['commission_minor'])) {
