@@ -175,6 +175,7 @@ class SubscriptionService
             $hash = $this->hash('subscribe', [$planId]);
             if ($old = $this->prior($k, $hash)) {
                 $this->access($user, (int) $old->subscription_id, true);
+
                 return $this->operationSummary((int) $old->subscription_id, $user->id, $key, $hash, 'enroll', $planId);
             }
             $p = $this->availablePlan($planId, $user, true);
