@@ -167,6 +167,19 @@ test('a delayed audit reply cannot restore records after logout or actor replace
     assert.equal(ui.root.children.length, 0);
 });
 
+test('a detached audit form cannot query using a replacement Admin session', async () => {
+    const ui = fixture();
+    ui.setActor({role:'admin',id:1}, async () => page());
+    await tick();
+    const oldForm = nodes(ui.root,'form')[0];
+    let calls = 0;
+    ui.setActor({role:'admin',id:2}, async () => { calls++; return page(); });
+    await tick();
+    await oldForm.onsubmit({preventDefault() {}});
+    assert.equal(calls, 1);
+    assert.equal(nodes(ui.root,'article').length, 1);
+});
+
 test('invalid server responses do not inject records and show safe retry controls', async () => {
     const ui = fixture();
     ui.setActor({role:'admin'}, async () => { throw Error('private connection detail'); });

@@ -268,6 +268,7 @@ window.EvAdminAuditTrail = (() => {
         if (user?.role !== "admin") return;
 
         request = api;
+        const actorGeneration = generation;
         const filters = node("form");
         filters.setAttribute("aria-label", "Admin audit trail filters");
         prefix = node("input");
@@ -290,7 +291,7 @@ window.EvAdminAuditTrail = (() => {
             field("Exact record / السجل المطابق", subject), apply);
         filters.onsubmit = event => {
             event.preventDefault();
-            load(true);
+            if (generation === actorGeneration) return load(true);
         };
         message = node("p");
         message.setAttribute("role", "status");
