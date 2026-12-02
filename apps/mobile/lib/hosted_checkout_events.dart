@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'api.dart';
+import 'reservation_times.dart';
 
 class HostedCheckoutEventsView extends StatefulWidget {
   const HostedCheckoutEventsView({
@@ -150,21 +151,9 @@ class _HostedCheckoutEventsState extends State<HostedCheckoutEventsView>
 
   bool current(int epoch) => active && generation == epoch;
 
-  DateTime? utcInstant(dynamic value) {
-    if (value is! String) return null;
-    final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})(?:\.\d{1,6})?Z?$').firstMatch(value);
-    if (match == null) return null;
-    final fields = [for (var i=1; i<=6; i++) int.parse(match.group(i)!)];
-    final utc = DateTime.utc(fields[0], fields[1], fields[2], fields[3], fields[4], fields[5]);
-    if (fields[0] < 1 || utc.year != fields[0] || utc.month != fields[1] ||
-        utc.day != fields[2] || utc.hour != fields[3] ||
-        utc.minute != fields[4] || utc.second != fields[5]) return null;
-    return DateTime.tryParse(value.endsWith('Z') ? value : '${value}Z')?.toUtc();
-  }
-
   (String, DateTime) parse(Map<String, dynamic> row) {
     final identity = widget.corporate ? 'checkout_id' : 'hosted_checkout_id';
-    final instant = utcInstant(row['created_at']);
+    final instant = serverEventInstant(row['created_at']);
     if (row[identity] is! int || row[identity] != widget.checkoutId ||
         row['id'] is! int ||
         (row['id'] as int) < 1 ||
