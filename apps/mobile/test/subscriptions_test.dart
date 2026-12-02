@@ -524,6 +524,21 @@ void main() {
         'data': [], 'current_page': 1, 'last_page': 1,
         'total': 9007199254740992,
       },
+      for (final ids in [[27, 27], [26, 27]])
+        {
+          'data': [
+            for (final id in ids)
+              {'id': id, 'kind': 'enrolled',
+                'created_at': '2026-10-28T12:00:00Z'},
+          ],
+          'current_page': 1, 'last_page': 1, 'total': 2,
+        },
+      {
+        'data': [
+          {'id': 27, 'kind': 'enrolled', 'created_at': 'invalid-time'},
+        ],
+        'current_page': 1, 'last_page': 1, 'total': 1,
+      },
     ];
     for (var i = 0; i < wrong.length; i++) {
       final api = SubscriptionApi()..historyOverride = wrong[i];
