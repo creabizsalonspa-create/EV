@@ -126,6 +126,13 @@ window.mountChargerSourceRegistration = ({
                 !Number.isFinite(Date.parse(data.verified_at)))
         )
             throw Error("Invalid source timestamp");
+        if (
+            Object.hasOwn(data, "retained_mutation_receipt_pending") &&
+            (typeof data.retained_mutation_receipt_pending !== "boolean" ||
+                (data.retained_mutation_receipt_pending &&
+                    data.state !== "requires_inspection"))
+        )
+            throw Error("Conflicting retained mutation evidence");
         return data;
     }
     // A POST response can be lost after the source receipt commits. Only
@@ -190,6 +197,14 @@ window.mountChargerSourceRegistration = ({
                     "p",
                     "Inventory or source configuration requires review. This historical receipt grants no current operational authority.",
                     "يلزم مراجعة المخزون أو إعداد المصدر. هذا الإيصال التاريخي لا يمنح صلاحية تشغيلية حالية.",
+                ),
+            );
+        if (data.retained_mutation_receipt_pending === true)
+            root.append(
+                node(
+                    "p",
+                    "A source creation acknowledgement is retained; registration is not verified. Authorized web administration can inspect the original record without repeating creation.",
+                    "تم حفظ إقرار إنشاء المصدر؛ التسجيل غير متحقق منه. يمكن لإدارة الويب المصرح لها فحص السجل الأصلي دون تكرار الإنشاء.",
                 ),
             );
         button(root, "Refresh registration", "تحديث التسجيل", load);

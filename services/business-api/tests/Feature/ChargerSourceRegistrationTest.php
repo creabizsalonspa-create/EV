@@ -374,8 +374,12 @@ class ChargerSourceRegistrationTest extends TestCase
         $this->assertSame('requires_inspection', $row->state);
         $this->assertSame(401, $row->mutation_station_id);
         $this->assertNull($row->source_station_id);
-        $this->getJson($f['path'])->assertOk()->assertJsonPath('can_recover_readback', true);
-        $this->actingAs($f['owner'])->getJson($f['path'])->assertOk()->assertJsonPath('can_recover_readback', false);
+        $this->getJson($f['path'])->assertOk()
+            ->assertJsonPath('retained_mutation_receipt_pending', true)->assertJsonPath('can_recover_readback', true);
+        $this->actingAs($f['owner'])->getJson($f['path'])->assertOk()
+            ->assertJsonPath('retained_mutation_receipt_pending', true)->assertJsonPath('can_recover_readback', false)
+            ->assertJsonMissingPath('mutation_receipt_hash')->assertJsonMissingPath('mutation_authority_fingerprint')
+            ->assertJsonMissingPath('mutation_station_id');
         $path = $f['path'].'/'.$id.'/recover-readback';
         $this->postJson($path)->assertForbidden();
         $this->actingAs($f['admin']);
@@ -393,6 +397,8 @@ class ChargerSourceRegistrationTest extends TestCase
         $this->postJson($path)->assertOk()->assertJsonPath('state', 'registered');
         $this->assertSame($count, Http::recorded()->count());
         $this->assertSame(1, $this->writes);
+        $this->getJson($f['path'])->assertOk()->assertJsonPath('retained_mutation_receipt_pending', false)
+            ->assertJsonPath('can_recover_readback', false);
         $this->assertFalse(AdmissionProfile::firstOrFail()->enabled);
         $this->assertDatabaseCount('charger_commands', 0);
         $this->assertDatabaseCount('finance_journals', 0);

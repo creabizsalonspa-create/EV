@@ -224,6 +224,31 @@ for (const [operation, initial, action, post, receipt, refresh] of [
     }
   });
 }
+test("vendor sees retained acknowledgement without any registration recovery action", async () => {
+  const page = await pageWith([
+    { data: snapshot("requires_inspection", {
+      retained_mutation_receipt_pending: true,
+      can_recover_readback: false,
+    }) },
+    { data: snapshot("requires_inspection", {
+      retained_mutation_receipt_pending: false,
+      can_recover_readback: false,
+    }) },
+  ], "vendor");
+  try {
+    const notice = page.getByText("A source creation acknowledgement is retained;", { exact: false });
+    await notice.waitFor();
+    assert.equal(await page.getByText("Source record observed", { exact: true }).count(), 0);
+    assert.equal(await page.getByRole("button", {
+      name: "Verify acknowledged source record (read only)", exact: true,
+    }).count(), 0);
+    await page.getByRole("button", { name: "Refresh registration", exact: true }).click();
+    await notice.waitFor({ state: "detached" });
+    assert.deepEqual(await page.evaluate(() => calls.map(c => c.method)), ["GET", "GET"]);
+  } finally {
+    await page.close();
+  }
+});
 test("preparation payload freezes before asynchronous work and duplicate submit is blocked", async () => {
   const page = await pageWith([
     { data: snapshot("not_prepared") },
