@@ -5,6 +5,8 @@ namespace App\Services\Charging;
 use App\Models\ChargerCommand;
 use App\Models\Charging\SessionLink;
 use App\Models\ChargingSession;
+use App\Models\Reservation;
+use App\Models\Station;
 use Illuminate\Support\Facades\DB;
 
 /** Observe already authenticated, applied source evidence. Never send commands. */
@@ -42,12 +44,25 @@ class CommandReconciler
                 return false;
             }
             $session = ChargingSession::findOrFail($link->charging_session_id);
+            $reservation = Reservation::find($session->reservation_id);
+            $station = Station::find($binding->station_id);
+            if (! $reservation || ! $station || $station->source !== 'simulator'
+                || $session->roaming_order_id !== null || $reservation->station_id !== $station->id
+                || $reservation->connector_mapping_id !== $link->connector_mapping_id
+                || $reservation->charging_evse_id !== $session->charging_evse_id) {
+                return false;
+            }
             $end = $command->action === 'stop';
+            if ($end && ! OcppTransactionId::matchesStop(
+                $link->protocol, $command->payload['transaction_id'] ?? null, $link->transaction_id
+            )) {
+                return false;
+            }
             if ($end && ($link->ended_at === null || $session->status !== 'stopped' || $session->stopped_at === null)) {
                 return false;
             }
             $event = DB::table('csms_inbox_events')->where('link_id', $link->id)->where('outcome', 'applied')->where('type', $end ? 'ended' : 'started')->orderBy('id')->first();
-            if (! $event || (! $end && $event->sequence !== 0)) {
+            if (! $event || ! AppliedCommandReceipt::matches($event, $link, $session, $end)) {
                 return false;
             }
             if (DB::table('command_source_observations')->where('command_id', $command->id)->exists()) {

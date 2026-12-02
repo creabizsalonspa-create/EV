@@ -421,7 +421,7 @@ class LoyaltyController extends Controller
         $input = $r->validate(['idempotency_key' => 'required|string|max:100']);
         $claim = $service->claimPartnerReward($r->user()->id, $review, $input['idempotency_key']);
 
-        return response()->json(['claim' => $this->partnerRewardReceipt($claim) + $governance->sandboxEvidence()], 201)
+        return response()->json(['claim' => $this->partnerRewardReceipt($claim, $governance) + $governance->sandboxEvidence()], 201)
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -429,11 +429,10 @@ class LoyaltyController extends Controller
     {
         abort_unless($r->user()->role === 'customer', 403);
         $values = $r->validate(['page' => 'sometimes|integer|between:1,100000']);
-        $claims = DB::table('partner_reward_claims as claim')
-            ->join('loyalty_redemptions as redemption', 'redemption.id', '=', 'claim.redemption_id')
+        $claims = $governance->claimEvidenceQuery()
             ->where('claim.user_id', $r->user()->id)->orderByDesc('claim.id')
-            ->paginate(25, ['claim.id', 'claim.review_id', 'claim.redemption_id', 'claim.created_at', 'redemption.status'], 'page', (int) ($values['page'] ?? 1))
-            ->through(fn ($claim) => (array) $claim + $governance->sandboxEvidence());
+            ->paginate(25, ['*'], 'page', (int) ($values['page'] ?? 1))
+            ->through(fn ($claim) => $this->validatedPartnerRewardReceipt($claim, $governance) + $governance->sandboxEvidence());
 
         return response()->json($claims)->header('Cache-Control', 'private, no-store');
     }
@@ -444,7 +443,7 @@ class LoyaltyController extends Controller
         $input = $r->validate(['idempotency_key' => 'required|string|max:100']);
         $claim = $service->findPartnerRewardClaim($r->user()->id, $input['idempotency_key']);
 
-        return response()->json(['claim' => $claim ? $this->partnerRewardReceipt($claim) + $governance->sandboxEvidence() : null])
+        return response()->json(['claim' => $claim ? $this->partnerRewardReceipt($claim, $governance) + $governance->sandboxEvidence() : null])
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -463,15 +462,25 @@ class LoyaltyController extends Controller
             'state' => $result['state'],
             'review_id' => $review,
             'request_binding' => hash('sha256', 'partner-reward-cancel-v1:'.$review.':'.$request),
-            'claim' => $result['claim'] ? $this->partnerRewardReceipt($result['claim']) + $governance->sandboxEvidence() : null,
+            'claim' => $result['claim'] ? $this->partnerRewardReceipt($result['claim'], $governance) + $governance->sandboxEvidence() : null,
         ])->header('Cache-Control', 'private, no-store');
     }
 
-    private function partnerRewardReceipt(object $claim): array
+    private function validatedPartnerRewardReceipt(?object $claim, PartnerRewardGovernance $governance): array
     {
+        $governance->requireClaimEvidence($claim);
+
         return ['id' => (int) $claim->id, 'review_id' => (int) $claim->review_id,
             'redemption_id' => (int) $claim->redemption_id, 'created_at' => $claim->created_at,
-            'status' => DB::table('loyalty_redemptions')->where('id', $claim->redemption_id)->value('status')];
+            'status' => $claim->status];
+    }
+
+    private function partnerRewardReceipt(object $claim, PartnerRewardGovernance $governance): array
+    {
+        $source = $governance->claimEvidenceQuery()->where('claim.id', $claim->id)
+            ->where('claim.user_id', $claim->user_id)->first();
+
+        return $this->validatedPartnerRewardReceipt($source, $governance);
     }
 
     public function show(Request $r, int $redemption)

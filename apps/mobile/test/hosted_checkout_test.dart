@@ -42,6 +42,11 @@ Map<String, dynamic> hostedFixture({String status = 'open', bool own = true}) =>
     };
 
 class HostedApi extends FixtureApi {
+  int epoch = 0;
+  final changes = StreamController<int>.broadcast(sync:true);
+  @override Stream<int> get sessionEvents => changes.stream;
+  @override bool Function() sessionFence() { final captured=epoch; return () => captured==epoch; }
+  void rotate() { epoch++; changes.add(epoch); }
   Map<String, dynamic>? row;
   bool lose = false, deny = false;
   final requests = <Map<String, dynamic>>[];
@@ -190,6 +195,45 @@ void main() {
       }
     },
   );
+  test('checkout expiry accepts authoritative UTC/offset and rejects malformed clocks', () {
+    final utc = DateTime.utc(2026, 11, 28, 8, 0, 0, 123, 456);
+    for (final value in [
+      '2026-11-28T08:00:00.123456Z',
+      '2026-11-28 08:00:00.123456',
+      '2026-11-28T12:00:00.123456+04:00',
+    ]) {
+      expect(HostedCheckoutRecord({...hostedFixture(), 'expires_at': value}).expiry, utc);
+    }
+    for (final value in [
+      '2026-02-30T08:00:00Z',
+      '2026-11-28T08:00:00',
+      '2026-11-28T08:00:00+14:30',
+      '2026-11-28T08:00:00Z\n',
+      '0000-11-28T08:00:00Z',
+      42,
+    ]) {
+      expect(() => HostedCheckoutRecord({...hostedFixture(), 'expires_at': value}), throwsFormatException);
+    }
+    expect(HostedCheckoutRecord({...hostedFixture(), 'expires_at': null}).expiry, isNull);
+  });
+  test('checkout immutable identity includes canonical payment and subscription', () {
+    final row = hostedFixture()
+      ..['scope'] = 'subscription'
+      ..['subscription_id'] = 17;
+    final original = HostedCheckoutRecord(row);
+    final statusChanged = {...row, 'status':'authorized', 'canonical_status':'authorized'};
+    expect(original.sameFinancialSource(HostedCheckoutRecord(statusChanged)),isTrue);
+    for (final change in [
+      {'canonical_checkout_id': 99},
+      {'subscription_id': 18},
+      {'user_id':2},
+      {'amount_minor':1235},
+      {'invoice_id':4},
+    ]) {
+      expect(original.sameFinancialSource(HostedCheckoutRecord({...row,...change})),isFalse);
+    }
+  });
+
   testWidgets(
     'creation requires explicit consent and privately stores exact intent before any POST',
     (tester) async {
@@ -340,6 +384,22 @@ void main() {
       expect(api.requests.where((r) => r['method'] == 'POST').length, 1);
     },
   );
+  testWidgets('terminal retry rejects a different canonical payment and retains durable intent', (tester) async {
+    final api=HostedApi()..row=hostedFixture(status:'cancelled');
+    final store=VendorOperationStore();
+    final scope='${api.base.origin}:1:hosted:create:charging:3';
+    final saved={'key':'original-payment-request','body':{'scope':'charging','invoice_id':3,'consent':true}};
+    await store.write(scope,saved);
+    await mount(tester,api,store:store);
+    await tap(tester,'hosted-retry');
+    api.row={...api.row!,'canonical_checkout_id':99};
+    await tester.tap(find.text('Confirm'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('hosted-error')),findsOneWidget);
+    expect(find.byKey(const Key('hosted-create')),findsNothing);
+    expect(api.requests.where((r)=>r['method']=='POST'),isEmpty);
+    expect(await store.read(scope),saved);
+  });
   testWidgets(
     'unknown preparation resumes only on explicit same-record action after foreground GET',
     (tester) async {
@@ -387,6 +447,49 @@ void main() {
     await mount(tester, api, onExpired: () => expired++);
     expect(expired, 1);
     expect(find.textContaining('private-payment-diagnostic'), findsNothing);
+  });
+  testWidgets('revoked checkout immediately redacts rows and retained callbacks cannot POST or read', (tester) async {
+    final api=HostedApi()..row=hostedFixture(status:'authorized');
+    await mount(tester,api);
+    final stale=tester.widget<OutlinedButton>(find.byKey(const Key('hosted-capture'))).onPressed!;
+    final reads=api.requests.length;
+    api.rotate();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('KWD'),findsNothing);
+    expect(find.byKey(const Key('hosted-capture')),findsNothing);
+    stale();
+    HostedPaymentReturnBridge.changes.signal();
+    await tester.pumpAndSettle();
+    expect(api.requests.length,reads);
+    expect(tester.takeException(),isNull);
+  });
+  testWidgets('backgrounded capture confirmation cannot dispatch after foreground reload', (tester) async {
+    final api=HostedApi()..row=hostedFixture(status:'authorized');
+    await mount(tester,api);
+    await tap(tester,'hosted-capture');
+    expect(find.byType(AlertDialog),findsOneWidget);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirm'));
+    await tester.pumpAndSettle();
+    expect(api.requests.where((r)=>r['method']=='POST'),isEmpty);
+    expect(tester.takeException(),isNull);
+  });
+  testWidgets('initial inactive checkout does not fetch private history or process wake-up', (tester) async {
+    final api=HostedApi()..row=hostedFixture();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    addTearDown(()=>tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed));
+    await mount(tester,api);
+    HostedPaymentReturnBridge.changes.signal();
+    await tester.pumpAndSettle();
+    expect(api.requests,isEmpty);
+    expect(find.textContaining('KWD'),findsNothing);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(api.requests,isNotEmpty);
+    expect(api.requests.every((r)=>r['method']=='GET'),isTrue);
   });
   testWidgets('Arabic dark payment state is responsive and RTL at390px', (
     tester,
