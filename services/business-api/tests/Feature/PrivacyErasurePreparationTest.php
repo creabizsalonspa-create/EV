@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
@@ -74,7 +75,19 @@ class PrivacyErasurePreparationTest extends TestCase
         $this->actingAs($third)->postJson($url, $confirmation + ['evidence_receipt' => $evidence])->assertConflict();
         $this->assertDatabaseCount('privacy_erasure_preparation_approvals', 0);
         $confirmation['evidence_receipt'] = $evidence;
-        $response = $this->actingAs($second)->postJson($url, $confirmation)->assertOk()
+        $this->actingAs($second);
+        $original = DB::table('privacy_erasure_preparations')->where('id', $plan)->value('reason_encrypted');
+        DB::table('privacy_erasure_preparations')->where('id', $plan)->update([
+            'reason_encrypted' => Crypt::encryptString('A different private proposal explanation'),
+        ]);
+        $this->postJson($url, $confirmation)->assertConflict();
+        DB::table('privacy_erasure_preparations')->where('id', $plan)->update(['reason_encrypted' => $original]);
+        DB::table('users')->where('id', $first->id)->update(['account_status' => 'suspended']);
+        $this->getJson($url.'/evidence')->assertConflict();
+        $this->postJson($url, $confirmation)->assertConflict();
+        $this->assertDatabaseCount('privacy_erasure_preparation_approvals', 0);
+        DB::table('users')->where('id', $first->id)->update(['account_status' => 'active']);
+        $response = $this->postJson($url, $confirmation)->assertOk()
             ->assertHeader('Cache-Control', 'no-store, private')
             ->assertJsonPath('stage', 'assisted_review_prepared')
             ->assertJsonPath('execution_authorized', false)->assertJsonPath('legal_retention_verified', false)
