@@ -1605,6 +1605,66 @@ function regionalRolloutReview(region, epoch) {
             open.disabled = false;
         }
     }
+    const configHistory = node("button", ["Configuration history", "سجل إعدادات المنطقة"]);
+    configHistory.type = "button";
+    const configOutput = document.createElement("div");
+    let configSequence = 0, configPending = false;
+    async function loadConfigurationHistory(before = null) {
+        if (!current() || configPending) return;
+        const sequence = ++configSequence;
+        configPending = true;
+        configHistory.disabled = true;
+        configOutput.replaceChildren();
+        const active = () => current() && sequence === configSequence;
+        const query = new URLSearchParams({expected_revision: String(region.configuration_revision)});
+        if (before !== null) query.set("before_revision", String(before));
+        try {
+            const result = await api("admin/regions/" + encodeURIComponent(region.country) + "/configuration-history?" + query.toString());
+            if (!active()) return;
+            if (result?.country !== region.country || result.current_configuration_revision !== region.configuration_revision ||
+                result.before_revision !== before || result.rollout_authorized !== false ||
+                typeof result.history_complete !== "boolean" || !Array.isArray(result.entries) || result.entries.length > 25 ||
+                (result.first_recorded_revision !== null && (!Number.isSafeInteger(result.first_recorded_revision) ||
+                    result.first_recorded_revision < 1 || result.first_recorded_revision > region.configuration_revision)) ||
+                (result.history_complete && result.first_recorded_revision !== 1)) throw Error("Invalid configuration history");
+            let previous = before ?? region.configuration_revision + 1;
+            for (const item of result.entries) {
+                if (!item || !Number.isSafeInteger(item.configuration_revision) || item.configuration_revision < 1 ||
+                    item.configuration_revision >= previous || item.configuration_revision < result.first_recorded_revision ||
+                    result.first_recorded_revision === null || !/^[A-Z]{3}$/.test(item.currency) ||
+                    !Number.isInteger(item.minor_units) || item.minor_units < 0 || item.minor_units > 3 ||
+                    typeof item.timezone !== "string" || !/^[A-Za-z0-9_+\\/-]{1,100}$/.test(item.timezone) ||
+                    (item.tax_bps !== null && (!Number.isInteger(item.tax_bps) || item.tax_bps < 0 || item.tax_bps > 10000)) ||
+                    typeof item.recorded_at !== "string" || item.recorded_at.length > 64) throw Error("Invalid configuration revision");
+                previous = item.configuration_revision;
+            }
+            if (result.next_before_revision !== null && (result.entries.length !== 25 || result.next_before_revision !== previous))
+                throw Error("Invalid configuration history cursor");
+            if (!result.history_complete) configOutput.append(node("p", ["Earlier configuration evidence is incomplete.", "أدلة الإعدادات السابقة غير مكتملة."]));
+            const list = document.createElement("ul");
+            for (const item of result.entries) {
+                const tax = item.tax_bps === null ? node("span", ["Not set", "غير محدد"]).textContent : String(item.tax_bps / 100) + "%";
+                list.append(node("li", ["Revision ", "الإصدار "]));
+                list.children[list.children.length - 1].textContent += item.configuration_revision + " · " + item.currency +
+                    " · " + item.minor_units + " · " + item.timezone + " · " + tax + " · " + item.recorded_at;
+            }
+            if (!result.entries.length) list.append(node("li", ["No recorded configuration revisions", "لا توجد إصدارات إعدادات مسجلة"]));
+            configOutput.append(list);
+            if (result.next_before_revision !== null) {
+                const next = node("button", ["Older configurations", "الإعدادات الأقدم"]);
+                next.type = "button";
+                next.onclick = () => { if (next.isConnected && active()) return loadConfigurationHistory(result.next_before_revision); };
+                configOutput.append(next);
+            }
+        } catch {
+            if (active()) configOutput.replaceChildren(node("p", ["Configuration history unavailable. Refresh regional settings.", "سجل الإعدادات غير متاح. حدّث إعدادات المنطقة."]));
+        } finally {
+            configPending = false;
+            configHistory.disabled = false;
+        }
+    }
+    configHistory.onclick = () => loadConfigurationHistory();
+    panel.append(configHistory, configOutput);
     open.onclick = () => request("GET");
     return panel;
 }

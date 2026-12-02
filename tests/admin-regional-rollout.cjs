@@ -158,3 +158,23 @@ test('unchanged review does not issue redundant mutation; genuine revision advan
     assert.equal(calls[1][2].expected_review_id,7);
     assert.equal(find(panel,'input')[0].value,'LEGAL-NEW');
 });
+
+test('configuration history displays exact revisions, distinguishes missing evidence and rejects a foreign receipt',async()=>{
+    let foreign=false;
+    const calls=[];
+    const {panel}=fixture(async(...args)=>{
+        calls.push(args);
+        return {country:foreign?'US':'AE',current_configuration_revision:1,before_revision:null,
+            first_recorded_revision:1,history_complete:false,rollout_authorized:false,next_before_revision:null,
+            entries:[{configuration_revision:1,currency:'AED',minor_units:2,timezone:'Asia/Dubai',tax_bps:500,recorded_at:'2026-12-02T00:00:00Z'}]};
+    });
+    const button=find(panel,'button').find(x=>x.textContent==='Configuration history');
+    await button.onclick();
+    assert.equal(calls[0][0],'admin/regions/AE/configuration-history?expected_revision=1');
+    assert.match(find(panel,'li')[0].textContent,/Revision 1 · AED · 2 · Asia\/Dubai · 5%/);
+    assert.ok(find(panel,'p').some(x=>x.textContent.includes('Earlier configuration evidence is incomplete')));
+    foreign=true;
+    await button.onclick();
+    assert.equal(find(panel,'li').length,0);
+    assert.ok(find(panel,'p').some(x=>x.textContent.includes('Configuration history unavailable')));
+});
