@@ -4,7 +4,9 @@ namespace Tests\Feature;
 
 use App\Models\Station;
 use App\Models\User;
+use App\Models\VendorOps\VendorCharger;
 use App\Models\VendorOps\VendorCompany;
+use App\Models\VendorOps\VendorConnector;
 use App\Models\VendorOps\VendorSite;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -29,7 +31,10 @@ final class AdminProvisioningReviewTest extends TestCase
         $url = '/api/admin/operations/provisioning/'.$station->id;
         $this->getJson($url)->assertUnauthorized();
         $this->actingAs($owner)->getJson($url)->assertForbidden();
-        $this->actingAs($admin)->getJson($url)->assertOk()
+        $this->actingAs($admin)->getJson('/api/admin/operations/provisioning/0'.$station->id)->assertNotFound();
+        $this->getJson('/api/admin/operations/provisioning/9007199254740992')->assertUnprocessable();
+        $this->getJson('/api/admin/operations/provisioning/1234567890123456789')->assertNotFound();
+        $this->getJson($url)->assertOk()
             ->assertHeader('Cache-Control', 'no-store, private')
             ->assertJsonPath('state', 'association_review_required')
             ->assertJsonPath('owned_site_count', 0)
@@ -79,11 +84,11 @@ final class AdminProvisioningReviewTest extends TestCase
             'country' => 'AE', 'timezone' => 'Asia/Dubai', 'address' => 'PRIVATE-ADDRESS',
             'latitude' => 25, 'longitude' => 55,
         ]);
-        $charger = \App\Models\VendorOps\VendorCharger::create([
+        $charger = VendorCharger::create([
             'company_id' => $company->id, 'site_id' => $site->id, 'asset_reference' => 'PRIVATE-ASSET',
             'manufacturer' => 'Synthetic', 'model' => 'Fixture', 'source' => 'simulator',
         ]);
-        $connector = \App\Models\VendorOps\VendorConnector::create([
+        $connector = VendorConnector::create([
             'charger_id' => $charger->id, 'connector_number' => 1, 'connector_type' => 'CCS2', 'max_power_kw' => 50,
         ]);
         $base = '/api/vendor-ops/companies/'.$company->id.'/chargers/'.$charger->id;
@@ -102,8 +107,7 @@ final class AdminProvisioningReviewTest extends TestCase
                 ->assertJsonPath('connector_count', 1)->assertJsonPath('consistent_mapping_count', 1)
                 ->assertJsonPath('inconsistent_site_count', 0)->assertJsonPath('inconsistent_charger_count', 0)
                 ->assertJsonPath('production_provisioning_verified', false)->assertDontSee('PRIVATE');
-            $inventoryQueries = collect(DB::getQueryLog())->filter(fn ($entry) =>
-                str_contains($entry['query'], 'vendor_sites') || str_contains($entry['query'], 'charging_connector_mappings'));
+            $inventoryQueries = collect(DB::getQueryLog())->filter(fn ($entry) => str_contains($entry['query'], 'vendor_sites') || str_contains($entry['query'], 'charging_connector_mappings'));
             $this->assertCount(1, $inventoryQueries);
         } finally {
             DB::disableQueryLog();
@@ -119,5 +123,4 @@ final class AdminProvisioningReviewTest extends TestCase
         $this->assertDatabaseCount('charger_commands', 0);
         Http::assertNothingSent();
     }
-
 }

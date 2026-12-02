@@ -16,6 +16,8 @@ final class AdminProvisioningReviewController extends Controller
             $actor = $request->user();
             abort_unless($actor instanceof User, 403);
             AdminTransactionAuthority::requireCurrent($actor);
+            // Keep canonical positive browser-safe identifiers even with the shared bounded integer route grammar.
+            abort_unless(preg_match('/\A[1-9][0-9]{0,15}\z/', (string) $request->route('station')) === 1, 404);
             abort_unless($station > 0 && $station <= 9_007_199_254_740_991, 422);
             // Correlated aggregate subqueries share one database statement and
             // snapshot. A mixed set of old/new ownership counts must not imply

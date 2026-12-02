@@ -110,9 +110,13 @@ final class IncidentAlertRouting
                     if (! DB::table('operational_incident_alert_receipts')->insertOrIgnore($identity + ['user_id' => $user->id, 'created_at' => now('UTC')])) {
                         continue;
                     }
-                    InboxNotification::create(['user_id' => $user->id, 'kind' => 'operations.incident.review',
+                    $notice = InboxNotification::create(['user_id' => $user->id, 'kind' => 'operations.incident.review',
                         'metadata' => ['condition_key' => $state->condition_key, 'transition_revision' => (int) $state->transitions,
                             'consent_epoch' => (string) $user->auth_epoch, 'source' => 'local_operational_observation']]);
+                    $bound = DB::table('operational_incident_alert_receipts')->where($identity + ['user_id' => $user->id])
+                        ->whereNull('notification_id')->whereNull('consent_epoch')
+                        ->update(['notification_id' => $notice->id, 'consent_epoch' => $user->auth_epoch]);
+                    abort_unless($bound === 1, 409, 'Incident routing receipt could not be bound.');
                     $count++;
                 }
 
