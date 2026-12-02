@@ -9,6 +9,8 @@ class AvailabilityApi extends FixtureApi {
       'vendor-ops/companies/1/chargers/2/availability-operations';
   final requests = <Map<String, dynamic>>[];
   bool admitted = false, confirmed = false, fail = true, write = true;
+  bool duplicate = false;
+  int reads = 0, observations = 0;
 
   @override
   Future<dynamic> request(
@@ -19,6 +21,7 @@ class AvailabilityApi extends FixtureApi {
   }) async {
     if (path == '$endpoint/1/observe') {
       expect(method, 'POST');
+      observations++;
       confirmed = true;
       return {};
     }
@@ -29,6 +32,7 @@ class AvailabilityApi extends FixtureApi {
       admitted = true;
       return {};
     }
+    reads++;
     return {
       'data': [
         if (admitted)
@@ -47,12 +51,73 @@ class AvailabilityApi extends FixtureApi {
       'can_request': write,
       'connectors': [
         {'id': 18, 'connector_number': 2},
+        if (duplicate) {'id': 18, 'connector_number': 3},
       ],
     };
   }
 }
 
+Widget screen(AvailabilityApi api) => MaterialApp(
+  home: ChargerAvailabilityView(api: api, companyId: 1, chargerId: 2, onExpired: () {}),
+);
+
 void main() {
+  testWidgets('background resume preserves exact uncertain request without automatic I/O', (tester) async {
+    final api = AvailabilityApi();
+    await tester.pumpWidget(screen(api));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Review simulator settings');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Request simulated availability change'));
+    await tester.pumpAndSettle();
+    final saved = Map<String, dynamic>.from(api.requests.single);
+    final reads = api.reads;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(api.reads, reads);
+    expect(api.requests, hasLength(1));
+    expect(find.text('Retry saved request'), findsNothing);
+    await tester.tap(find.text('Refresh'));
+    await tester.pumpAndSettle();
+    api.fail = false;
+    await tester.ensureVisible(find.text('Retry saved request'));
+    await tester.tap(find.text('Retry saved request'));
+    await tester.pumpAndSettle();
+    expect(api.requests, hasLength(2));
+    expect(api.requests.last, saved);
+  });
+
+  testWidgets('retained observation callback cannot survive refreshed scope or session revocation', (tester) async {
+    final api = AvailabilityApi()..admitted = true..write = false;
+    await tester.pumpWidget(screen(api));
+    await tester.pumpAndSettle();
+    final observe = tester.widget<TextButton>(find.widgetWithText(TextButton, 'Check response')).onPressed!;
+    await tester.tap(find.text('Refresh'));
+    await tester.pumpAndSettle();
+    observe();
+    await tester.pumpAndSettle();
+    expect(api.observations, 0);
+    final current = tester.widget<TextButton>(find.widgetWithText(TextButton, 'Check response')).onPressed!;
+    await api.forgetSession();
+    await tester.pumpAndSettle();
+    current();
+    await tester.pumpAndSettle();
+    expect(api.observations, 0);
+    expect(find.text('Check response'), findsNothing);
+  });
+
+  testWidgets('duplicate connector evidence fails closed without command controls', (tester) async {
+    final api = AvailabilityApi()..duplicate = true;
+    await tester.pumpWidget(screen(api));
+    await tester.pumpAndSettle();
+    expect(find.byType(DropdownButton<int>), findsNothing);
+    expect(find.text('Request simulated availability change'), findsNothing);
+    expect(api.requests, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'lost simulator response requires explicit retry with the same target and identity',
     (tester) async {
