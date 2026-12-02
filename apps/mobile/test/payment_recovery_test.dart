@@ -146,6 +146,45 @@ Widget app(RecoveryApi api, {VoidCallback? expired, bool ar = false}) =>
     );
 
 void main() {
+  for (final arabic in [false, true]) {
+    testWidgets('recovery renders the correct localized UTC instant ($arabic)',
+        (tester) async {
+      final api = RecoveryApi();
+      addTearDown(api.close);
+      await tester.pumpWidget(app(api, ar: arabic));
+      await tester.pumpAndSettle();
+      final context = tester.element(find.byType(PaymentRecoveryView));
+      final clock = MaterialLocalizations.of(context);
+      final date = clock.formatCompactDate(DateTime.utc(2026, 11, 14));
+      final time = clock.formatTimeOfDay(
+        const TimeOfDay(hour: 4, minute: 0),
+        alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+      );
+      expect(find.text('$date · $time · \u2068UTC\u2069'), findsOneWidget);
+      expect(find.text('2026-11-14T08:00:00+04:00'), findsNothing);
+      expect(api.posts, 0);
+    });
+  }
+
+  testWidgets('an expired history response signs out after the original fence is revoked',
+      (tester) async {
+    final pending = Completer<dynamic>();
+    final api = RecoveryApi()..pending = pending;
+    addTearDown(api.close);
+    var expirations = 0;
+    await tester.pumpWidget(app(api, expired: () => expirations++));
+    await tester.pump();
+    api.revoke();
+    final epoch = api.epoch;
+    pending.completeError(ApiException(401, 'expired',
+      expirationIsCurrent: () => api.epoch == epoch,
+    ));
+    await tester.pumpAndSettle();
+    expect(expirations, 1);
+    expect(find.textContaining('9.99 AED'), findsNothing);
+    expect(api.posts, 0);
+  });
+
   testWidgets(
     'subscription reminder opens its scoped subscription without collection or mutation',
     (t) async {

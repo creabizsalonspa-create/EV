@@ -212,8 +212,16 @@ class _RecoveryState extends State<PaymentRecoveryView>
     if (e is ApiException && [401, 419].contains(e.status)) widget.onExpired();
   }
 
+  bool reportsCurrentExpiry(Object error, EvApi api) =>
+      mounted &&
+      foreground &&
+      identical(api, widget.api) &&
+      error is ApiException &&
+      error.endsCurrentSession;
+
   Future<void> load({int page = 1}) async {
     if (!canAct(generation)) return;
+    final api = widget.api;
     final epoch = ++generation;
     target = page;
     setState(() {
@@ -223,7 +231,7 @@ class _RecoveryState extends State<PaymentRecoveryView>
     });
     try {
       final result = ApiPage.fromJson(
-        await widget.api.request(endpoint, query: {'page': '$page'}),
+        await api.request(endpoint, query: {'page': '$page'}),
         (v) => v,
       );
       if (!current(epoch)) return;
@@ -248,7 +256,11 @@ class _RecoveryState extends State<PaymentRecoveryView>
         uncertain = false;
       });
     } catch (e) {
-      if (current(epoch)) setState(() => fail(e));
+      if (reportsCurrentExpiry(e, api)) {
+        widget.onExpired();
+      } else if (current(epoch)) {
+        setState(() => fail(e));
+      }
     } finally {
       if (current(epoch)) setState(() => busy = false);
     }
@@ -298,7 +310,9 @@ class _RecoveryState extends State<PaymentRecoveryView>
     } catch (e) {
       // Lost responses and holds never cause automatic POST replay. A refresh
       // is a GET and cannot create another financial operation.
-      if (current(operation)) {
+      if (reportsCurrentExpiry(e, api)) {
+        widget.onExpired();
+      } else if (current(operation)) {
         setState(() {
           uncertain = true;
           fail(e);
