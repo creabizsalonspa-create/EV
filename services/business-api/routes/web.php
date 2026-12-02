@@ -12,6 +12,7 @@ use App\Http\Controllers\AdminOperationalHealthController;
 use App\Http\Controllers\AdminOperationsMapController;
 use App\Http\Controllers\AdminOperatorRoleHistoryController;
 use App\Http\Controllers\AdminOverviewController;
+use App\Http\Controllers\AdminProvisioningReviewController;
 use App\Http\Controllers\AdminSecondFactorController;
 use App\Http\Controllers\AdminSecurityDenialSummaryController;
 use App\Http\Controllers\AdminSessionController;
@@ -92,6 +93,7 @@ Route::middleware(['auth', 'throttle:platform-api'])->group(function () {
 });
 
 Route::get('/api/admin/operations/map', [AdminOperationsMapController::class, 'index'])->middleware(['auth', RejectAdminPersonalAccessToken::class, 'throttle:platform-api']);
+Route::get('/api/admin/operations/provisioning/{station}', [AdminProvisioningReviewController::class, 'show'])->where('station', '[1-9][0-9]{0,15}')->middleware(['auth', RejectAdminPersonalAccessToken::class, 'throttle:platform-api']);
 Route::get('/api/admin/operational-health', [AdminOperationalHealthController::class, 'show'])->middleware(['auth', RejectAdminPersonalAccessToken::class, 'throttle:platform-api']);
 Route::post('/api/admin/operational-health/acknowledge', [AdminOperationalHealthController::class, 'acknowledge'])->middleware(['auth', RejectAdminPersonalAccessToken::class, 'throttle:platform-api']);
 Route::put('/api/admin/operational-health/alert-preference', [AdminOperationalHealthController::class, 'alertPreference'])->middleware(['auth', RejectAdminPersonalAccessToken::class, 'throttle:platform-api']);
