@@ -11,9 +11,11 @@ use App\Models\User;
 use App\Models\Vehicle;
 use App\Security\AdminTransactionAuthority;
 use App\Security\CurrentFinanceReader;
+use DateTimeZone;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class EnterpriseController extends Controller
 {
@@ -58,6 +60,18 @@ class EnterpriseController extends Controller
                 'commerce_enabled' => false,
             ];
             $row = DB::table('regions')->where('country', $country)->lockForUpdate()->first();
+            // Reject stale decisions before evaluating the proposed change.
+            abort_unless($expected === (int) ($row->configuration_revision ?? 0), 409, 'Regional configuration changed. Refresh before saving.');
+            // Historical assignments remain editable, but a new or changed
+            // zone requires an actual IANA country assignment.
+            if ($row?->timezone !== $values['timezone']) {
+                $zones = DateTimeZone::listIdentifiers(DateTimeZone::PER_COUNTRY, $country);
+                if (! in_array($values['timezone'], $zones, true)) {
+                    throw ValidationException::withMessages([
+                        'timezone' => 'Choose a time zone assigned to this country in the IANA time zone database.',
+                    ]);
+                }
+            }
             if (! $row) {
                 abort_unless($expected === 0, 409, 'Regional configuration changed. Refresh before saving.');
                 // A concurrent first writer cannot be overwritten by another
