@@ -6,7 +6,7 @@ use App\Models\InboxNotification;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
-/** Local notices only; generic email handoff explicitly excludes this notice kind. */
+/** Emits local notices only; any generic email handoff requires separate explicit incident scope consent. */
 final class IncidentAlertRouting
 {
     private function eligible(User $user, ?object $preference): bool
