@@ -423,7 +423,7 @@ test('cancelled and replaced permission forms cannot submit detached actions',as
 });
 test('private history rejects duplicate events and detached page controls',async()=>{
   const ui=fixture(),calls=[];
-  const row={id:3,action:'revoked',created_at:'2026-11-07',reason:'Private reason',replaced_version:4};
+  const row={id:3,action:'revoked',created_at:'2026-11-07',reason:'PRIVATE-HISTORY-DUPLICATE-MARKER',replaced_version:4};
   let duplicate=false;
   ui.setActor({role:'admin'},async url=>{
     calls.push(url);
@@ -442,5 +442,5 @@ test('private history rejects duplicate events and detached page controls',async
   assert.equal(calls.length,before);
   duplicate=true;await open.onclick();
   assert.match(card.textContent,/Private history unavailable/);
-  assert.doesNotMatch(card.textContent,/Private reason/);
+  assert.doesNotMatch(card.textContent,/PRIVATE-HISTORY-DUPLICATE-MARKER/);
 });
