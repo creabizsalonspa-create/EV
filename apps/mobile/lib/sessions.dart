@@ -183,14 +183,26 @@ class _SessionsViewState extends State<SessionsView> with WidgetsBindingObserver
             },
           ),
         ],
-        submit:(v) {
+        submit:(v) async {
           final n=int.tryParse(v['energy_wh'] as String);
           if (!current() || dispatched || n == null || n < initial || n > 1000000) {
             throw const ApiException(409,'Refresh session before another write');
           }
           dispatched=true;
+          final reviewedPage=data;
           setState(() { data=null; });
-          return api.request('simulations/$id/meter',method:'PUT',body:{'energy_wh':n});
+          try {
+            return await api.request('simulations/$id/meter',method:'PUT',body:{'energy_wh':n});
+          } on ApiException catch(e) {
+            // An explicit conflict/validation rejection did not accept the
+            // operation. Keep the reviewed input available for manual retry;
+            // a transport failure or ambiguous server failure stays retired.
+            if (current() && [409,422].contains(e.status)) {
+              dispatched=false;
+              setState(() => data=reviewedPage);
+            }
+            rethrow;
+          }
         },
         onExpired:() { if (current()) widget.onExpired(); },
       );
