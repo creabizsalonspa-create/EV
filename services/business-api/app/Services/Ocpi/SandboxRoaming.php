@@ -85,7 +85,19 @@ class SandboxRoaming
         abort_unless($integrity->consistent($location) && $this->currentReceipt($location), 409, 'Partner location source requires review.');
         abort_unless(User::whereKey($p->owner_id)->where('role', 'vendor')->where('account_status', 'active')->exists(), 409, 'Partner owner is unavailable for new charging.');
         abort_unless($location->module === 'locations' && $location->country_code === $c['party_country'] && $location->party_id === $c['party_id'] && ($location->normalized['publish'] ?? false) === true && $location->source_updated_at->betweenIncluded(now()->subMinutes(5), now()), 409, 'Refresh the approved partner location before requesting a test session.');
-        abort_if(OcpiRecord::where('ocpi_provider_id', $p->id)->where('module', 'sessions')->where('normalized->location_id', $location->external_id)->where('normalized->evse_uid', $evseUid)->where('normalized->status', 'ACTIVE')->exists(), 409, 'An active source session contradicts new availability.');
+        // Validate the bounded source set before filtering by its projection.
+        // A damaged status or target could otherwise hide an occupied EVSE.
+        $sessions = OcpiRecord::where('ocpi_provider_id', $p->id)->where('module', 'sessions')
+            ->orderBy('id')->limit(1001)->get();
+        abort_if($sessions->count() > 1000, 409, 'Partner session history requires bounded review.');
+        foreach ($sessions as $session) {
+            abort_unless($integrity->consistent($session), 409, 'Partner session source requires review.');
+            $n = $session->normalized;
+            abort_if(($n['location_id'] ?? null) === $location->external_id
+                && ($n['evse_uid'] ?? null) === $evseUid
+                && in_array($n['status'] ?? null, ['ACTIVE', 'PENDING', 'RESERVATION'], true),
+                409, 'An occupied or reserved source session contradicts new availability.');
+        }
         $closed = DB::table('ocpi_roaming_orders')->where('provider_id', $p->id)->where('reservation_target_key', hash('sha256', json_encode([$p->id, $location->country_code, $location->party_id, strtoupper($location->external_id), strtoupper($evseUid)], JSON_THROW_ON_ERROR)))->whereNotNull('reservation_closed_at')->orderByDesc('reservation_closed_at')->first();
         if ($closed) {
             $oldTarget = json_decode(Crypt::decryptString($closed->target_ciphertext), true, flags: JSON_THROW_ON_ERROR);

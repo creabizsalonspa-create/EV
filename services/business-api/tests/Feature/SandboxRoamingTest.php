@@ -168,6 +168,43 @@ class SandboxRoamingTest extends TestCase
         $this->assertDatabaseCount('charging_sessions', 0);
     }
 
+    public function test_new_offer_and_consent_respect_pending_reserved_and_damaged_session_sources(): void
+    {
+        [, $driver, , $provider, $location] = $this->fixture();
+        $url = '/api/roaming/locations/'.$location->id;
+        $offer = $this->actingAs($driver)->getJson($url.'/sandbox-offers')->assertOk()->json('offers.0');
+        $body = ['request_key' => (string) Str::uuid(), 'evse_uid' => 'E1',
+            'connector_id' => '1', 'tariff_id' => 'T1', 'offer_hash' => $offer['offer_hash'],
+            'terms_version' => SandboxRoaming::TERMS, 'consent' => true];
+        $raw = ['country_code' => 'NL', 'party_id' => 'ABC', 'id' => 'S-other',
+            'start_date_time' => now()->subMinute()->toISOString(), 'last_updated' => now()->subMinute()->toISOString(),
+            'status' => 'PENDING', 'kwh' => '0', 'currency' => 'EUR',
+            'location_id' => 'L1', 'evse_uid' => 'E1', 'connector_id' => '1'];
+        app(RecordSynchronizer::class)->ingest($provider, 'sessions', [$raw]);
+        foreach (['PENDING', 'RESERVATION', 'ACTIVE'] as $index => $status) {
+            if ($index > 0) {
+                $raw['status'] = $status;
+                $raw['last_updated'] = now()->subSeconds(60 - $index)->toISOString();
+                app(RecordSynchronizer::class)->ingest($provider, 'sessions', [$raw]);
+            }
+            $record = OcpiRecord::where('module', 'sessions')->firstOrFail();
+            $this->getJson($url.'/sandbox-offers')->assertOk()->assertJsonCount(0, 'offers');
+            $this->postJson($url.'/sandbox-orders', $body)->assertConflict();
+            DB::table('ocpi_records')->where('id', $record->id)->update([
+                'normalized' => json_encode(array_replace($record->normalized, ['location_id' => 'HIDDEN']), JSON_THROW_ON_ERROR),
+            ]);
+            $this->getJson($url.'/sandbox-offers')->assertOk()->assertJsonCount(0, 'offers');
+            $this->postJson($url.'/sandbox-orders', $body)->assertConflict();
+            DB::table('ocpi_records')->where('id', $record->id)->update([
+                'normalized' => $record->getRawOriginal('normalized'),
+            ]);
+        }
+        $this->assertCount(0, $this->writes);
+        $this->assertDatabaseCount('ocpi_roaming_orders', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('charging_sessions', 0);
+    }
+
     public function test_corrupted_roaming_offer_projection_never_exposes_nested_private_source_or_decryption_error(): void
     {
         [, $driver, , , $location] = $this->fixture();
