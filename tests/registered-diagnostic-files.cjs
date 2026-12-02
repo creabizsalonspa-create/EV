@@ -149,10 +149,12 @@ async function login(base, email, password) {
           };
         // A provisioned authority is not a reconciled registration. Prove
         // the negative path before explicitly recording the owned fixture.
+        const beforeAuthorityReview = runtime.counts();
         await assert.rejects(
           owner.request(endpoint, "POST", intent),
-          /failed \(409\)/,
+          /failed \(409\): Direct registration requires explicit reconciliation for the current source authority\./,
         );
+        assert.deepEqual(runtime.counts(), beforeAuthorityReview);
         const reviewed = runtime.fixture(
           "reconcile-diagnostic",
           run,

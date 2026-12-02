@@ -52,11 +52,16 @@ if ($mode === 'reconcile-diagnostic') {
         ->where('registration.id', (int) $id)
         ->where('registration.state', 'registered')
         ->where('owner.email', 'source-owner-'.$run.'@example.test')
-        ->where('company.trade_license_number', 'SOURCE-FIXTURE-'.$run)
         ->whereIn('binding.identifier', ['ev-test-diag-'.$run.'-16', 'ev-test-diag-'.$run.'-201'])
-        ->first(['registration.id', 'registration.source_receipt_hash']);
+        ->first(['registration.id', 'registration.source_receipt_hash', 'company.id as company_id']);
     if (! $row || ! is_string($row->source_receipt_hash)) {
         throw new RuntimeException('Original owned fixture receipt required.');
+    }
+    // The license is encrypted at rest. Read it through the model cast
+    // after identifying the owned fixture; it cannot be compared in SQL.
+    $company = VendorCompany::find($row->company_id);
+    if ($company?->trade_license_number !== 'SOURCE-FIXTURE-'.$run) {
+        throw new RuntimeException('Original owned fixture company required.');
     }
     $authority = app(DirectSourceAuthority::class)->requireCurrent();
     $service = app(DirectSourceRegistrationEpoch::class);
