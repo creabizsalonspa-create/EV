@@ -40,6 +40,25 @@ class InboxNotification extends Model
                 ."THEN CAST(json_extract(inbox_notifications.metadata, '$.{$key}') AS TEXT) "
                 .'ELSE NULL END';
         };
+        // Bind the full four-field local notice. Unknown metadata must not
+        // appear in private inboxes, counters or read-state mutations.
+        $incidentShape = $driver === 'pgsql'
+            ? "json_typeof(inbox_notifications.metadata::json) = 'object' "
+                ."AND json_typeof(inbox_notifications.metadata::json->'condition_key') = 'string' "
+                ."AND json_typeof(inbox_notifications.metadata::json->'transition_revision') = 'number' "
+                ."AND json_typeof(inbox_notifications.metadata::json->'consent_epoch') = 'string' "
+                ."AND json_typeof(inbox_notifications.metadata::json->'source') = 'string' "
+                .'AND (SELECT COUNT(*) = 4 AND COUNT(DISTINCT key) = 4 FROM json_each('
+                ."CASE WHEN json_typeof(inbox_notifications.metadata::json) = 'object' "
+                ."THEN inbox_notifications.metadata::json ELSE '{}'::json END))"
+            : 'CASE WHEN json_valid(inbox_notifications.metadata) THEN '
+                ."json_type(inbox_notifications.metadata) = 'object' "
+                ."AND json_type(inbox_notifications.metadata, '$.condition_key') = 'text' "
+                ."AND json_type(inbox_notifications.metadata, '$.transition_revision') = 'integer' "
+                ."AND json_type(inbox_notifications.metadata, '$.consent_epoch') = 'text' "
+                ."AND json_type(inbox_notifications.metadata, '$.source') = 'text' "
+                .'AND (SELECT COUNT(*) = 4 AND COUNT(DISTINCT key) = 4 FROM json_each(inbox_notifications.metadata)) '
+                .'ELSE 0 END';
         $station = $field('station_id');
         $company = $field('company_id');
         $charger = $field('charger_id');
@@ -161,11 +180,12 @@ class InboxNotification extends Model
                         });
                     });
             })
-            ->where(function (Builder $visible) use ($field): void {
+            ->where(function (Builder $visible) use ($field, $incidentShape): void {
                 $visible->where('kind', '!=', 'operations.incident.review')
-                    ->orWhereExists(function ($active) use ($field): void {
+                    ->orWhereExists(function ($active) use ($field, $incidentShape): void {
                         $active->selectRaw('1')->from('users as alert_admin')
                             ->whereColumn('alert_admin.id', 'inbox_notifications.user_id')
+                            ->whereRaw('('.$incidentShape.')')
                             ->where('alert_admin.role', 'admin')
                             ->where('alert_admin.account_status', 'active')
                             ->whereRaw('CAST(alert_admin.auth_epoch AS TEXT) = '.$field('consent_epoch'))

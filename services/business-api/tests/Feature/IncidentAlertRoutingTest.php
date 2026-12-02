@@ -197,6 +197,7 @@ class IncidentAlertRoutingTest extends TestCase
         $scanner->scan($health);
         $this->assertSame(1, $routing->run()['notices_created']);
     }
+
     public function test_incident_visibility_requires_exact_persisted_notification_receipt(): void
     {
         config(['operational_health.enabled' => true]);
@@ -215,10 +216,35 @@ class IncidentAlertRoutingTest extends TestCase
         $metadata = $notice->metadata;
         $notice->update(['metadata' => array_replace($metadata, ['transition_revision' => 999])]);
         $this->assertSame(0, InboxNotification::visibleTo($admin)->where('kind', $notice->kind)->count());
+        foreach ([
+            array_replace($metadata, ['transition_revision' => (string) $metadata['transition_revision']]),
+            array_replace($metadata, ['consent_epoch' => (int) $metadata['consent_epoch']]),
+            $metadata + ['private_payload' => 'PRIVATE-UNBOUND-DATA'],
+            ['source' => $metadata['source']],
+            [],
+        ] as $invalid) {
+            $notice->update(['metadata' => $invalid]);
+            $this->assertSame(0, InboxNotification::visibleTo($admin)->where('kind', $notice->kind)->count());
+            $this->getJson('/api/notifications/summary')->assertOk()->assertJsonPath('unread_count', 0);
+            $this->postJson('/api/notifications/read-through', ['through_id' => $notice->id])
+                ->assertOk()->assertJsonPath('marked_read', 0);
+            $this->postJson('/api/notifications/'.$notice->id.'/unread')->assertNotFound();
+        }
+        if (DB::getDriverName() === 'sqlite') {
+            DB::table('inbox_notifications')->where('id', $notice->id)->update([
+                'metadata' => '{"condition_key":"scheduler_stale","transition_revision":1,"consent_epoch":"0","source":"local_operational_observation","source":"other"}',
+            ]);
+            $this->assertSame(0, InboxNotification::visibleTo($admin)->where('kind', $notice->kind)->count());
+            DB::table('inbox_notifications')->where('id', $notice->id)->update(['metadata' => '{']);
+            $this->assertSame(0, InboxNotification::visibleTo($admin)->where('kind', $notice->kind)->count());
+        }
         $notice->update(['metadata' => $metadata]);
         $this->assertSame(1, InboxNotification::visibleTo($admin)->where('kind', $notice->kind)->count());
+        $this->getJson('/api/notifications/summary')->assertOk()->assertJsonPath('unread_count', 1);
+        $this->postJson('/api/notifications/read-through', ['through_id' => $notice->id])
+            ->assertOk()->assertJsonPath('marked_read', 1);
+        $this->postJson('/api/notifications/'.$notice->id.'/unread')->assertOk();
         DB::table('operational_incident_alert_receipts')->where('user_id', $admin->id)->update(['notification_id' => null]);
         $this->assertSame(0, InboxNotification::visibleTo($admin)->where('kind', $notice->kind)->count());
     }
-
 }
