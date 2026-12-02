@@ -31,7 +31,10 @@ final class AdminProvisioningReviewTest extends TestCase
         $url = '/api/admin/operations/provisioning/'.$station->id;
         $this->getJson($url)->assertUnauthorized();
         $this->actingAs($owner)->getJson($url)->assertForbidden();
-        $this->actingAs($admin)->getJson($url)->assertOk()
+        $this->actingAs($admin)->getJson('/api/admin/operations/provisioning/0'.$station->id)->assertNotFound();
+        $this->getJson('/api/admin/operations/provisioning/9007199254740992')->assertUnprocessable();
+        $this->getJson('/api/admin/operations/provisioning/1234567890123456789')->assertNotFound();
+        $this->getJson($url)->assertOk()
             ->assertHeader('Cache-Control', 'no-store, private')
             ->assertJsonPath('state', 'association_review_required')
             ->assertJsonPath('owned_site_count', 0)

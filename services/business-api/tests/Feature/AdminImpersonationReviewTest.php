@@ -62,6 +62,10 @@ final class AdminImpersonationReviewTest extends TestCase
             ->assertJsonMissingPath('reason')->assertJsonPath('reason_available', true);
         $id = $created->json('id');
         $this->verify($reviewer);
+        $this->getJson($url.'/0'.$id.'/reason')->assertNotFound();
+        $this->getJson($url.'/9007199254740992/reason')->assertUnprocessable();
+        $this->postJson($url.'/0'.$id.'/decision', ['decision' => 'deny'])->assertNotFound();
+        $this->assertDatabaseHas('admin_impersonation_reviews', ['id' => $id, 'state' => 'pending']);
         $list = $this->getJson($url)->assertOk()->assertJsonMissingPath('data.0.reason')
             ->assertJsonPath('data.0.reason_available', true);
         $this->assertStringNotContainsString($reason, $list->getContent());
