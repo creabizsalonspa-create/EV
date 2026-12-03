@@ -146,7 +146,7 @@ class CommercialFinanceController extends Controller
         $valid .= ' AND COALESCE(p.source_valid,1) = 1 AND COALESCE(r.source_valid,1) = 1 AND COALESCE(c.source_valid,1) = 1';
         // Invoice issuance must itself be represented by exactly one matching
         // journal, not merely by an imported invoice with plausible totals.
-        $issuanceValid = "source_invoice.currency = i.currency AND source_invoice.amount_minor = i.total_minor";
+        $issuanceValid = 'source_invoice.currency = i.currency AND source_invoice.amount_minor = i.total_minor';
         if ($sqlite) {
             $issuanceValid .= " AND typeof(source_invoice.amount_minor) = 'integer'";
         }
