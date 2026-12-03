@@ -283,7 +283,7 @@ class OcpiRoamingProtocolController extends Controller
                 $time = CarbonImmutable::instance($date)->utc();
                 abort_unless((int) $time->format('Y') >= 1 && (int) $time->format('Y') <= 9999, 422);
 
-                return $time->format($time->format('u') === '000000' ? 'Y-m-d H:i:s' : 'Y-m-d H:i:s.u');
+                return $time->format('Y-m-d H:i:s.u');
             };
             $from = isset($v['date_from']) ? $utc($v['date_from']) : null;
             $to = isset($v['date_to']) ? $utc($v['date_to']) : null;
@@ -293,7 +293,15 @@ class OcpiRoamingProtocolController extends Controller
                 DB::table('ocpi_credential_links')->where('id', $link->id)->lockForUpdate()->firstOrFail();
                 [$current, $active] = $this->peer($r);
                 abort_unless($current->id === $p->id && $active->id === $link->id && $active->generation === $link->generation, 401);
-                $query = DB::table('ocpi_roaming_orders')->where('provider_id', $current->id)->where('provider_owner_id', $current->owner_id)->where('counterparty_hash', $active->configuration_hash)->when($from !== null, fn ($q) => $q->where('updated_at', '>=', $from))->when($to !== null, fn ($q) => $q->where('updated_at', '<', $to));
+                $query = DB::table('ocpi_roaming_orders')->where('provider_id', $current->id)
+                    ->where('provider_owner_id', $current->owner_id)->where('counterparty_hash', $active->configuration_hash);
+                // SQLite retains either whole seconds or explicitly written
+                // fractions. Pad for exact comparison without rounding via strftime.
+                $clock = DB::connection()->getDriverName() === 'sqlite'
+                    ? DB::raw("substr(updated_at, 1, 19) || '.' || substr(substr(updated_at, 21) || '000000', 1, 6)")
+                    : 'updated_at';
+                $query->when($from !== null, fn ($q) => $q->where($clock, '>=', $from))
+                    ->when($to !== null, fn ($q) => $q->where($clock, '<', $to));
                 $total = (clone $query)->count();
                 $rows = $query->orderBy('id')->offset($v['offset'] ?? 0)->limit($v['limit'] ?? 25)->lockForUpdate()->get();
                 $service = app(SandboxRoaming::class);

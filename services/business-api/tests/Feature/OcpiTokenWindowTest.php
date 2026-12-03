@@ -282,6 +282,10 @@ class OcpiTokenWindowTest extends TestCase
         $read(['date_from' => $at, 'date_to' => $later])
             ->assertOk()->assertHeader('X-Total-Count', '1')->assertJsonCount(1, 'data');
         $read(['date_from' => $later])->assertOk()->assertHeader('X-Total-Count', '0')->assertJsonCount(0, 'data');
+        DB::table('ocpi_roaming_orders')->update(['updated_at' => $second->format('Y-m-d H:i:s.u')]);
+        $read(['date_from' => $at])->assertOk()->assertHeader('X-Total-Count', '1');
+        $read(['date_to' => $at])->assertOk()->assertHeader('X-Total-Count', '0');
+        $read(['date_to' => $later])->assertOk()->assertHeader('X-Total-Count', '1');
         $this->assertCount($originalWrites, $this->writes, 'Date-window reads must not dispatch any OCPI commands.');
     }
 
