@@ -49,6 +49,42 @@ class LoyaltyEconomicsTest extends TestCase
         return app(LoyaltyService::class)->publish('loyalty_rewards', $f['maker']->id, array_replace(['currency' => 'AED', 'name' => 'Reusable bottle TEST', 'name_ar' => 'زجاجة قابلة لإعادة الاستخدام', 'description' => 'Manual test reward; no verified partner delivery.', 'description_ar' => 'مكافأة اختبار يدوية', 'points_cost' => 80, 'stock' => 2, 'per_user_limit' => 1, 'starts_at' => now()->subHour()->format('Y-m-d H:i:s'), 'ends_at' => now()->addDays(10)->format('Y-m-d H:i:s')], $extra), 'reward-'.bin2hex(random_bytes(5)));
     }
 
+    public function test_private_reward_review_filters_are_bounded_and_never_widen_owner_scope(): void
+    {
+        $f = $this->fixture();
+        $this->policy($f);
+        $reward = $this->reward($f);
+        $service = app(LoyaltyService::class);
+        $service->earn($f['invoice']->id, $f['customer']->id);
+        $redemption = $service->redeem($f['customer']->id, $reward->id, $f['customer']->id, 'bounded-private-review');
+        $url = $this->path('redemptions');
+        $before = DB::table('loyalty_ledger')->count();
+        $this->actingAs($f['maker'])->getJson($url.'?status=pending&user_id='.$f['customer']->id.'&reward_id='.$reward->id)
+            ->assertOk()->assertHeader('Cache-Control', 'no-store, private')
+            ->assertJsonPath('scope.user_id', $f['customer']->id)
+            ->assertJsonPath('scope.reward_id', $reward->id)
+            ->assertJsonPath('scope.status', 'pending')
+            ->assertJsonPath('total', 1)->assertJsonPath('data.0.id', $redemption->id)
+            ->assertJsonMissingPath('data.0.request_key');
+        $this->getJson($url.'?status=fulfilled')->assertOk()->assertJsonPath('total', 0);
+        $this->getJson($url.'?page=2&status=pending')->assertOk()
+            ->assertJsonPath('current_page', 2)->assertJsonCount(0, 'data');
+        $this->actingAs(User::factory()->create())->getJson($url.'?user_id='.$f['customer']->id)
+            ->assertOk()->assertJsonPath('total', 0);
+        $this->getJson($url.'/'.$redemption->id)->assertNotFound();
+        $this->actingAs($f['customer'])->getJson($url.'/'.$redemption->id)
+            ->assertOk()->assertHeader('Cache-Control', 'no-store, private');
+        foreach (['status=unknown', 'user_id=0001', 'reward_id=9007199254740992', 'user_id[]=1'] as $invalid) {
+            $this->getJson($url.'?'.$invalid)->assertUnprocessable();
+        }
+        foreach (['ledger', 'policies', 'rewards', 'redemptions'] as $part) {
+            $this->getJson($this->path($part).'?page=100001')->assertUnprocessable();
+            $this->getJson($this->path($part).'?page=0')->assertUnprocessable();
+        }
+        $this->assertSame($before, DB::table('loyalty_ledger')->count());
+        $this->assertDatabaseHas('loyalty_redemptions', ['id' => $redemption->id, 'status' => 'pending']);
+    }
+
     public function test_coupon_discovery_excludes_private_revoked_expired_and_exhausted_offers(): void
     {
         $fixture = $this->fixture();

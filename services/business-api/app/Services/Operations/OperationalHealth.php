@@ -80,18 +80,30 @@ final class OperationalHealth
                     ->selectRaw('COUNT(CASE WHEN reserved_at > ? THEN 1 END) AS reserved', [$expired])
                     ->selectRaw('COUNT(CASE WHEN reserved_at IS NULL AND available_at > ? THEN 1 END) AS delayed', [$timestamp])
                     ->selectRaw("MIN(CASE WHEN {$ready} THEN created_at END) AS oldest_ready", [$timestamp, $expired])
+                    ->selectRaw("MAX(CASE WHEN {$ready} THEN created_at END) AS newest_ready", [$timestamp, $expired])
                     ->first();
                 $created = $counts->oldest_ready;
+                // A future ready-row creation time makes the oldest-ready
+                // observation ambiguous, even if another row has a valid age.
+                $newest = $counts->newest_ready;
+                // A separate failed-job store may be unavailable while
+                // the active queue remains observable. Keep its count unknown
+                // instead of discarding verified ready/reserved/delayed counts.
                 $failed = null;
                 if (in_array(config('queue.failed.driver'), ['database', 'database-uuids'], true)) {
-                    $failedDatabase = DB::connection(config('queue.failed.database'));
-                    $failed = $failedDatabase->transaction(fn () => $failedDatabase->table(config('queue.failed.table', 'failed_jobs'))
-                        ->where('connection', $connection)->where('queue', $this->queueName())->count());
+                    try {
+                        $failedDatabase = DB::connection(config('queue.failed.database'));
+                        $failed = $failedDatabase->transaction(fn () => $failedDatabase->table(config('queue.failed.table', 'failed_jobs'))
+                            ->where('connection', $connection)->where('queue', $this->queueName())->count());
+                    } catch (\Throwable) {
+                        // The nested transaction rolls back its savepoint on
+                        // PostgreSQL, including when both stores share a connection.
+                    }
                 }
 
                 return ['state' => 'available', 'ready' => (int) $counts->ready, 'reserved' => (int) $counts->reserved,
                     'delayed' => (int) $counts->delayed, 'failed' => $failed,
-                    'oldest_ready_age_seconds' => $created !== null && (int) $created <= $now->getTimestamp() ? $now->getTimestamp() - (int) $created : null];
+                    'oldest_ready_age_seconds' => $created !== null && $newest !== null && (int) $created >= 0 && (int) $newest <= $now->getTimestamp() ? $now->getTimestamp() - (int) $created : null];
             });
         } catch (\Throwable) {
             return $unknown;
@@ -118,8 +130,8 @@ final class OperationalHealth
             $row = $rows->get($name);
             if ($readable && $row && hash_equals($this->scope($name), $row->scope_hash)) {
                 try {
-                    $observed = CarbonImmutable::parse($row->observed_at, 'UTC');
-                    if ($observed->lte($now)) {
+                    $observed = ObservationClock::parse($row->observed_at);
+                    if ($observed && $observed->lte($now)) {
                         $at = $observed->toISOString();
                         $state = $observed->gt($now->subSeconds(150)) ? 'recent' : 'stale';
                     }

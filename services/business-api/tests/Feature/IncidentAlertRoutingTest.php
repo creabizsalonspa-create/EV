@@ -105,4 +105,66 @@ class IncidentAlertRoutingTest extends TestCase
         $this->assertSame(0, app(IncidentAlertRouting::class)->run()['notices_created']);
         $this->assertDatabaseCount('operational_incident_alert_receipts', 0);
     }
+
+    public function test_fresh_scan_with_missing_condition_evidence_does_not_route_old_open_occurrence(): void
+    {
+        config(['operational_health.enabled' => true]);
+        Mail::fake();
+        $admin = User::factory()->create(['role' => 'admin']);
+        $this->actingAs($admin)->putJson('/api/admin/operational-health/alert-preference', ['enabled' => true])->assertOk();
+        $health = app(OperationalHealth::class);
+        $scanner = app(OperationalIncidents::class);
+        $routing = app(IncidentAlertRouting::class);
+        $health->record('scheduler');
+        $this->travel(180)->seconds();
+        $scanner->scan($health);
+        $this->assertDatabaseHas('operational_incident_states', [
+            'condition_key' => 'scheduler_stale', 'state' => 'open', 'transitions' => 1,
+        ]);
+        $this->assertSame(['scheduler_stale' => 1], $scanner->observedOpenConditions(
+            DB::table('operational_incident_scan_locks')->where('id', 1)->first()
+        ));
+
+        DB::table('operational_heartbeats')->delete();
+        $scanner->scan($health);
+        $this->assertSame('recent', $scanner->summary()['scanner']['state']);
+        $this->assertSame([], $scanner->observedOpenConditions(
+            DB::table('operational_incident_scan_locks')->where('id', 1)->first()
+        ));
+        $this->assertSame(0, $routing->run()['notices_created']);
+        $this->assertDatabaseHas('operational_incident_states', [
+            'condition_key' => 'scheduler_stale', 'state' => 'open', 'transitions' => 1,
+        ]);
+        $this->assertDatabaseCount('operational_incident_alert_receipts', 0);
+
+        $health->record('scheduler');
+        $this->travel(180)->seconds();
+        $scanner->scan($health);
+        $this->assertSame(1, $routing->run()['notices_created']);
+        $this->assertSame(0, $routing->run()['notices_created']);
+        $this->assertDatabaseCount('operational_incident_alert_receipts', 1);
+        Mail::assertNothingSent();
+    }
+
+    public function test_legacy_malformed_or_wrong_revision_scan_evidence_cannot_authorize_alert(): void
+    {
+        config(['operational_health.enabled' => true]);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $this->actingAs($admin)->putJson('/api/admin/operational-health/alert-preference', ['enabled' => true])->assertOk();
+        $health = app(OperationalHealth::class);
+        $scanner = app(OperationalIncidents::class);
+        $routing = app(IncidentAlertRouting::class);
+        $health->record('scheduler');
+        $this->travel(180)->seconds();
+        $scanner->scan($health);
+        foreach ([null, 'invalid', '{"scheduler_stale":2}', '{"scheduler_stale":"1"}',
+            '{"scheduler_stale":1,"scheduler_stale":1}', '{"unknown":1}', '{"scheduler_stale":0}'] as $invalid) {
+            DB::table('operational_incident_scan_locks')->where('id', 1)
+                ->update(['observed_open_conditions' => $invalid]);
+            $this->assertSame(0, $routing->run()['notices_created']);
+        }
+        $this->assertDatabaseCount('operational_incident_alert_receipts', 0);
+        $scanner->scan($health);
+        $this->assertSame(1, $routing->run()['notices_created']);
+    }
 }
