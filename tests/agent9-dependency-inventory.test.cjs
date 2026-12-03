@@ -26,9 +26,15 @@ test('repository inventory covers every current language lock and never infers a
   ['infra/staging/Dockerfile', 'container_build'],
   ['infra/staging/compose.yaml', 'container_deployment'],
   ['apps/mobile/android/gradle/wrapper/gradle-wrapper.properties', 'android_toolchain'],
+  ['apps/mobile/android/gradle.properties', 'android_build_properties'],
   ['apps/mobile/ios/Podfile', 'ios_dependencies'],
+  ['apps/mobile/ios/Runner.xcodeproj/project.pbxproj', 'xcode_project'],
+  ['apps/mobile/ios/Flutter/Release.xcconfig', 'xcode_build_configuration'],
+  ['apps/mobile/pubspec.yaml', 'flutter_manifest'],
+  ['apps/hasone-customer/pubspec.yaml', 'flutter_manifest'],
   ['THIRD_PARTY_NOTICES.md', 'third_party_notices'],
   ['docs/evidence/composer-licenses.json', 'composer_license_declarations'],
+  ['services/business-api/composer.json', 'composer_manifest'],
   ['services/business-api/package.json', 'web_build_manifest'],
   ['services/business-api/vite.config.js', 'web_build_configuration'],
   ['apps/mobile/third_party/pdfium_flutter/CREABIZ_PATCH.md', 'native_dependency_provenance'],
@@ -64,6 +70,26 @@ test('nonstandard NaN and Infinity in ignored lockfile metadata fail closed',t=>
  assert.equal(composer.stdout,'');
  assert.doesNotMatch(composer.stderr,/Traceback|DO-NOT-EMIT/);
 });
+test('overflowed numeric values and excessive JSON depth in ignored metadata fail closed',t=>{
+ const root=fixture(t);
+ const npm=opaque=>'{"lockfileVersion":3,"packages":{"node_modules/demo":{"version":"1.0.0","opaque":'+opaque+'}}}';
+ const composer=opaque=>'{"packages":[{"name":"vendor/demo","version":"1.0.0","opaque":'+opaque+'}]}';
+ const cases=['1e999','-1e999','['.repeat(65)+'0'+']'.repeat(65),'{"a":'.repeat(65)+'0'+'}'.repeat(65)];
+ for(const [file,build] of [['package-lock.json',npm],['service/composer.lock',composer]]){
+  for(const opaque of cases){
+   write(root,file,build(opaque));
+   const result=run(root);assert.equal(result.status,2,result.stderr);assert.equal(result.stdout,'');
+   assert.doesNotMatch(result.stderr,/Traceback|DO-NOT-EMIT/);
+  }
+  for(const opaque of ['1e100',JSON.stringify('DO-NOT-EMIT "'+'['.repeat(100)+'\\'+'}'.repeat(100))]){
+   write(root,file,build(opaque));
+   const result=run(root);assert.equal(result.status,0,result.stderr);
+   assert.equal(JSON.parse(result.stdout).component_count,1);
+   assert.doesNotMatch(result.stdout,/DO-NOT-EMIT/);
+  }
+  fs.unlinkSync(path.join(root,file));
+ }
+});
 test('missing versions and unresolved workspace links cannot masquerade as complete inventories',t=>{
  const root=fixture(t);for(const entry of [{name:'demo'},{link:true,resolved:'../private'}]){write(root,'package-lock.json',{lockfileVersion:3,packages:{'node_modules/demo':entry}});const result=run(root);assert.equal(result.status,2);assert.equal(result.stdout,'');}
 });
@@ -80,6 +106,20 @@ test('changed checkout locks stay distinct from the recorded source commit',t=>{
  write(root,'package-lock.json',{lockfileVersion:3,packages:{'node_modules/demo':{version:'2.0.0',license:'MIT'}}});write(root,'untracked/pubspec.lock','DO-NOT-PARSE');
  const result=run(root);assert.equal(result.status,0,result.stderr);data=JSON.parse(result.stdout);assert.equal(data.lockfiles_match_source_commit,false);assert.equal(data.tracked_checkout_dirty,true);assert.equal(data.lockfiles.length,1);assert.equal(data.components[0].version,'2.0.0');assert.equal(data.production_accepted,false);
  const rejected=run(root,'--require-source-match');assert.equal(rejected.status,2);assert.equal(rejected.stdout,'');assert.match(rejected.stderr,/clean Git checkout/);
+});
+test('hard-linked lock or release manifest is not independent source evidence',t=>{
+ const root=fixture(t),outside=fixture(t);
+ write(outside,'private.json',{lockfileVersion:3,packages:{'node_modules/demo':{version:'1.0.0'}}});
+ const lock=path.join(root,'package-lock.json');
+ fs.linkSync(path.join(outside,'private.json'),lock);
+ let result=run(root);
+ assert.equal(result.status,2);assert.equal(result.stdout,'');assert.doesNotMatch(result.stderr,/Traceback|private.json/);
+ fs.unlinkSync(lock);
+ write(root,'package-lock.json',{lockfileVersion:3,packages:{'node_modules/demo':{version:'1.0.0'}}});
+ write(outside,'private-manifest.json','DO-NOT-EMIT');
+ fs.linkSync(path.join(outside,'private-manifest.json'),path.join(root,'package.json'));
+ result=run(root);
+ assert.equal(result.status,2);assert.equal(result.stdout,'');assert.doesNotMatch(result.stderr,/Traceback|DO-NOT-EMIT/);
 });
 test('oversized source locks fail before parsing and never return a partial inventory',t=>{
  const root=fixture(t),file=path.join(root,'package-lock.json');fs.writeFileSync(file,'');fs.truncateSync(file,21*1024*1024);const result=run(root);assert.equal(result.status,2);assert.equal(result.stdout,'');assert.doesNotMatch(result.stderr,/Traceback/);
@@ -125,6 +165,30 @@ test('release input hashes detect changes independently of language locks withou
  assert.equal(symlink.status, 2);
  assert.equal(symlink.stdout, '');
  assert.doesNotMatch(symlink.stderr, /DO-NOT-EMIT/);
+});
+
+test('dependency manifests remain source-bound when their adjacent lock stays unchanged', t => {
+ const root = fixture(t);
+ inputs(root);
+ const manifest = 'service/composer.json';
+ write(root, manifest, {require:{'vendor/runtime':'v1.2.3'}});
+ const git = (...args) => {
+  const result = spawnSync('git', args, {cwd: root, encoding: 'utf8', timeout: 10000});
+  assert.equal(result.status, 0, result.stderr);
+ };
+ git('init', '-q');
+ git('add', '.');
+ git('-c', 'user.name=Inventory fixture', '-c', 'user.email=fixture@example.test',
+  '-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Fixture inputs');
+ const clean = run(root, '--require-source-match');
+ assert.equal(clean.status, 0, clean.stderr);
+ assert.equal(JSON.parse(clean.stdout).release_inputs.find(row => row.path === manifest).matches_source_commit, true);
+ write(root, manifest, {require:{'vendor/runtime':'v2.0.0'}});
+ const changed = JSON.parse(run(root).stdout);
+ assert.equal(changed.lockfiles_match_source_commit, true);
+ assert.equal(changed.release_inputs_match_source_commit, false);
+ assert.equal(changed.release_inputs.find(row => row.path === manifest).matches_source_commit, false);
+ assert.equal(run(root, '--require-source-match').status, 2);
 });
 
 test('npm lock inventory rejects invented package paths, versioned links and malformed scope flags',t=>{

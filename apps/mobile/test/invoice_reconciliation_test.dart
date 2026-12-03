@@ -23,6 +23,7 @@ Map<String, dynamic> auditPage({int page = 1, int total = 1, int? vendorId = 3,
   'current_page': page, 'last_page': total == 0 ? 1 : ((total - 1) ~/ 20) + 1,
   'per_page': 20, 'total': total,
   'evidence': 'SIMULATED_INTERNAL_RECONCILIATION', 'external_psp_or_bank_verified': false,
+  'snapshot_id': 'a' * 64,
 };
 PrivateDocument csvFor({String number = 'TEST-INVOICE-1', int net = 900}) =>
     PrivateDocument(Uint8List.fromList(utf8.encode(
@@ -35,11 +36,21 @@ class AuditApi extends ScopedVendorApi {
   bool forgedCsv = false;
   void Function(Map<String, dynamic>)? changeScope;
   Map<String, String>? exportQuery;
+  Completer<PrivateDocument>? heldCsv;
   @override
   Future<PrivateDocument> downloadInvoiceAuditPage(Map<String, String> query) async {
     exports++;
     exportQuery = Map.of(query);
+    if (heldCsv != null) return heldCsv!.future;
     return csvFor(net: forgedCsv ? 901 : 900);
+  }
+  Completer<PrivateDocument>? heldPdf;
+  Map<String, String>? pdfQuery;
+  @override
+  Future<PrivateDocument> downloadInvoiceAuditPdf(Map<String, String> query) async {
+    pdfQuery = Map.of(query);
+    if (heldPdf != null) return heldPdf!.future;
+    return PrivateDocument(Uint8List.fromList(utf8.encode('not a PDF')), 'application/pdf');
   }
   Completer<dynamic>? held;
   @override
@@ -73,6 +84,7 @@ void main() {
     for (final change in <void Function(Map<String, dynamic>)>[
       (r) => r['external_psp_or_bank_verified'] = true,
       (r) => r['current_page'] = 2,
+      (r) => r['snapshot_id'] = 'malformed',
       (r) => r['data'][0]['currency'] = 'AED',
       (r) => r['data'][0]['net_collected_minor'] = 901,
       (r) => r['data'][0]['amount_due_minor'] = 1,
@@ -111,6 +123,109 @@ void main() {
     expect(InvoiceAuditPage.parse(auditPage(vendorId: null), 'KWD', 1).total, 1);
     expect(() => InvoiceAuditPage.parse(auditPage(), 'KWD', 1), throwsFormatException);
   });
+  testWidgets('private PDF uses exact reviewed snapshot and rejects malformed bytes', (t) async {
+    final api = AuditApi();
+    addTearDown(api.close);
+    await t.pumpWidget(screen(api));
+    await t.pumpAndSettle();
+    final pdf = find.byKey(const Key('invoice-audit-pdf'));
+    await t.ensureVisible(pdf);
+    await t.tap(pdf);
+    await t.pumpAndSettle();
+    expect(api.pdfQuery, {...api.queries.last, 'locale': 'en', 'expected_snapshot_id': 'a' * 64});
+    expect(find.text('Private audit unavailable. Check dates and access.'), findsOneWidget);
+    expect(pdf, findsNothing);
+  });
+  testWidgets('private PDF cannot open after account invalidation', (t) async {
+    final api = AuditApi()..heldPdf = Completer<PrivateDocument>();
+    addTearDown(api.close);
+    await t.pumpWidget(screen(api));
+    await t.pumpAndSettle();
+    final pdf = find.byKey(const Key('invoice-audit-pdf'));
+    await t.ensureVisible(pdf);
+    await t.tap(pdf);
+    await t.pump();
+    expect(api.pdfQuery, isNotNull);
+    await api.forgetSession();
+    api.heldPdf!.complete(PrivateDocument(Uint8List.fromList(utf8.encode('%PDF-1.4\n%%EOF')), 'application/pdf'));
+    await t.pumpAndSettle();
+    expect(find.text('Internal ledger PDF'), findsNothing);
+    expect(pdf, findsNothing);
+  });
+  testWidgets('retained CSV action cannot export a replacement reviewed page', (t) async {
+    final api = AuditApi();
+    addTearDown(api.close);
+    await t.pumpWidget(screen(api));
+    await t.pumpAndSettle();
+    final csv = find.widgetWithText(OutlinedButton, 'View verified current-page CSV');
+    await t.ensureVisible(csv);
+    final old = t.widget<OutlinedButton>(csv).onPressed!;
+    final refresh = find.text('Refresh audit');
+    await t.ensureVisible(refresh);
+    await t.tap(refresh);
+    await t.pumpAndSettle();
+    expect(api.auditReads, 2);
+    old();
+    await t.pumpAndSettle();
+    expect(api.exports, 0);
+    await t.ensureVisible(csv);
+    await t.tap(csv);
+    await t.pumpAndSettle();
+    expect(api.exports, 1);
+  });
+  testWidgets('PDF reply cannot cross a replacement currency scope', (t) async {
+    final api = AuditApi()..heldPdf = Completer<PrivateDocument>();
+    addTearDown(api.close);
+    await t.pumpWidget(screen(api));
+    await t.pumpAndSettle();
+    final pdf = find.byKey(const Key('invoice-audit-pdf'));
+    await t.ensureVisible(pdf);
+    await t.tap(pdf);
+    await t.pump();
+    expect(api.pdfQuery, isNotNull);
+    await t.pumpWidget(vendorApp(InvoiceReconciliationView(
+      api: api, onExpired: () {}, currency: 'AED')));
+    api.heldPdf!.complete(PrivateDocument(Uint8List.fromList(
+      utf8.encode('%PDF-1.4\n%%EOF')), 'application/pdf'));
+    await t.pumpAndSettle();
+    expect(find.text('Internal ledger PDF'), findsNothing);
+    expect(pdf, findsNothing);
+  });
+  testWidgets('same-session role loss during CSV download revokes private audit', (t) async {
+    final api = AuditApi()..heldCsv = Completer<PrivateDocument>();
+    addTearDown(api.close);
+    await t.pumpWidget(screen(api));
+    await t.pumpAndSettle();
+    final csv = find.text('View verified current-page CSV');
+    await t.ensureVisible(csv);
+    await t.tap(csv);
+    await t.pump();
+    expect(api.exports, 1);
+    api.manager = false;
+    api.heldCsv!.complete(csvFor());
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('invoice-audit-csv-preview')), findsNothing);
+    expect(find.text('Internally reconciled'), findsNothing);
+    expect(find.text('Refresh audit'), findsNothing);
+  });
+  testWidgets('same-session owner replacement during PDF download cannot open preview', (t) async {
+    final api = AuditApi()..heldPdf = Completer<PrivateDocument>();
+    addTearDown(api.close);
+    await t.pumpWidget(screen(api));
+    await t.pumpAndSettle();
+    final pdf = find.byKey(const Key('invoice-audit-pdf'));
+    await t.ensureVisible(pdf);
+    await t.tap(pdf);
+    await t.pump();
+    expect(api.pdfQuery, isNotNull);
+    api.vendor = 4;
+    api.heldPdf!.complete(PrivateDocument(Uint8List.fromList(
+      utf8.encode('%PDF-1.4\n%%EOF')), 'application/pdf'));
+    await t.pumpAndSettle();
+    expect(find.text('Internal ledger PDF'), findsNothing);
+    expect(find.text('Internally reconciled'), findsNothing);
+    expect(pdf, findsNothing);
+  });
   testWidgets('foreign audit scope clears rows and blocks CSV even with valid amounts', (t) async {
     final api = AuditApi();
     addTearDown(api.close);
@@ -146,7 +261,7 @@ void main() {
     await t.tap(export);
     await t.pumpAndSettle();
     expect(api.exports, 1);
-    expect(api.exportQuery, api.queries.last);
+    expect(api.exportQuery, {...api.queries.last, 'expected_snapshot_id': 'a' * 64});
     expect(find.byKey(const Key('invoice-audit-csv-preview')), findsOneWidget);
     t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     await t.pump();
