@@ -291,8 +291,21 @@ function verifyRevenueCohortParser() {
     await auditFile.saveAs(dir + "/vendor-integrity.csv");
     assert.match(fs.readFileSync(dir + "/vendor-integrity.csv", "utf8"),
       new RegExp("^" + f.invoice + ",", "m"));
+    const auditPdfLink = integrityPane.getByRole("link", { name: "Download integrity PDF", exact: true });
+    const scopedPdf = new URL(await auditPdfLink.getAttribute("href"), base);
+    scopedAudit.searchParams.set("locale", "en");
+    assert.equal(scopedPdf.search, scopedAudit.search);
+    const auditPdfDownload = vendor.waitForEvent("download");
+    await auditPdfLink.click();
+    const auditPdfFile = await auditPdfDownload;
+    assert.equal(auditPdfFile.suggestedFilename(), "simulated-finance-reconciliation-page.pdf");
+    await auditPdfFile.saveAs(dir + "/vendor-integrity.pdf");
+    const integrityPdf = fs.readFileSync(dir + "/vendor-integrity.pdf");
+    assert.equal(integrityPdf.subarray(0, 5).toString(), "%PDF-");
+    assert.match(integrityPdf.subarray(-64).toString(), /%%EOF/);
     await vendor.locator("[data-audit-to]").fill("1900-01-01");
     assert.equal(await auditLink.count(), 0);
+    assert.equal(await auditPdfLink.count(), 0);
     assert.equal(await integrityPane.locator("[data-audit-invoice-id]").count(), 0);
     await vendor.getByRole("button", {
       name: "Inspect accessible ledger integrity", exact: true,
