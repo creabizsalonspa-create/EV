@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Http\Controllers\CommercialFinanceController;
 use App\Models\ChargingSession;
+use App\Models\Finance\TariffVersion;
 use App\Models\Reservation;
 use App\Models\Station;
 use App\Models\User;
@@ -17,7 +18,7 @@ class CommercialFinanceTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function fixture(): array
+    private function fixture(int $taxBps = 0): array
     {
         $v = User::factory()->create(['role' => 'vendor']);
         $u = User::factory()->create();
@@ -25,8 +26,13 @@ class CommercialFinanceTest extends TestCase
         $r = Reservation::create(['user_id' => $u->id, 'station_id' => $s->id, 'starts_at' => now(), 'idempotency_key' => 'refund-fixture']);
         $session = ChargingSession::create(['reservation_id' => $r->id, 'status' => 'stopped', 'energy_wh' => 1000, 'rate_minor_per_kwh' => 100, 'currency' => 'AED', 'total_minor' => 100, 'stopped_at' => now()]);
         $f = app(FinanceService::class);
+        if ($taxBps > 0) {
+            $admin = User::factory()->create(['role' => 'admin']);
+            $tariff = TariffVersion::create(['station_id' => $s->id, 'created_by' => $admin->id, 'rate_minor_per_kwh' => 100, 'tax_bps' => $taxBps, 'commission_bps' => 0, 'currency' => 'AED', 'minor_units' => 2, 'effective_from' => now()->subMinute()]);
+            $f->snapshotSession($session, $tariff);
+        }
         $i = $f->issue($session, $u->id);
-        $f->pay($i, $u->id, 100, 'paid');
+        $f->pay($i, $u->id, $i->total_minor, 'paid');
 
         return [$u, $v, $i];
     }
@@ -197,6 +203,157 @@ class CommercialFinanceTest extends TestCase
                 $this->assertSame(409, $error->getStatusCode());
             }
         }
+    }
+
+    public function test_net_invoice_allocations_reject_over_reversals_even_when_components_are_exact(): void
+    {
+        $method = new \ReflectionMethod(CommercialFinanceController::class, 'netAllocation');
+        $max = 9_007_199_254_740_991;
+        $this->assertSame($max, $method->invoke(null, $max, 0, 0));
+        $this->assertSame(0, $method->invoke(null, $max, $max - 1, 1));
+        $this->assertSame(20, $method->invoke(null, 100, 40, 40));
+
+        foreach ([[0, 1, 0], [100, 50, 51], [$max, $max, 1], [0, $max, $max]] as $amounts) {
+            try {
+                $method->invoke(null, ...$amounts);
+                $this->fail('Over-reversed invoice allocation was accepted.');
+            } catch (HttpException $error) {
+                $this->assertSame(409, $error->getStatusCode());
+            }
+        }
+    }
+
+    public function test_matching_group_total_cannot_hide_wrong_denomination_or_offsetting_postings(): void
+    {
+        [$customer, $vendor, $invoice] = $this->fixture();
+        $this->actingAs($customer)->getJson('/api/finance/report')->assertOk()
+            ->assertJsonPath('groups.0.paid_minor', 100);
+
+        foreach ([50, -50] as $index => $amount) {
+            $journal = DB::table('finance_journals')->insertGetId([
+                'invoice_id' => $invoice->id, 'kind' => 'payment',
+                'idempotency_key' => 'report-bad-import-'.$index,
+                'fingerprint' => hash('sha256', 'report-bad-import-'.$index),
+                'currency' => $index === 0 ? 'USD' : 'AED',
+                'amount_minor' => $amount, 'created_at' => now(),
+            ]);
+            DB::table('finance_payments')->insert([
+                'invoice_id' => $invoice->id, 'journal_id' => $journal,
+                'actor_id' => $customer->id, 'amount_minor' => $amount,
+                'evidence' => 'SIMULATED', 'created_at' => now(),
+            ]);
+        }
+
+        $before = DB::table('finance_journals')->count();
+        foreach ([$customer, $vendor, User::factory()->create(['role' => 'admin'])] as $reader) {
+            $this->actingAs($reader)->getJson('/api/finance/report?currency=AED')
+                ->assertConflict()->assertJsonMissingPath('groups');
+            $this->getJson('/api/finance/report?currency=USD')->assertOk()->assertJsonCount(0, 'groups');
+        }
+        $this->actingAs(User::factory()->create())->getJson('/api/finance/report')
+            ->assertOk()->assertJsonCount(0, 'groups');
+        $this->assertSame($before, DB::table('finance_journals')->count());
+    }
+
+    public function test_per_invoice_tax_reversals_cannot_exceed_original_tax(): void
+    {
+        [$customer, $vendor, $invoice] = $this->fixture(500);
+        $this->assertSame(5, $invoice->tax_minor);
+        $this->actingAs($vendor)->getJson('/api/finance/report')->assertOk()
+            ->assertJsonPath('groups.0.paid_minor', 105);
+        foreach ([1, 2] as $index) {
+            $journal = DB::table('finance_journals')->insertGetId([
+                'invoice_id' => $invoice->id, 'kind' => 'refund',
+                'idempotency_key' => 'tax-ceiling-'.$index,
+                'fingerprint' => hash('sha256', 'tax-ceiling-'.$index),
+                'currency' => 'AED', 'amount_minor' => 5, 'created_at' => now(),
+            ]);
+            DB::table('finance_refunds')->insert([
+                'invoice_id' => $invoice->id, 'journal_id' => $journal, 'actor_id' => $vendor->id,
+                'credit_note_number' => 'SIM-CN-TAX-CEILING-'.$index, 'amount_minor' => 5,
+                'tax_minor' => 5, 'commission_minor' => 0, 'vendor_minor' => 0,
+                'reason' => 'Synthetic contradictory tax allocation', 'evidence' => 'SIMULATED', 'created_at' => now(),
+            ]);
+        }
+        $before = DB::table('finance_journals')->count();
+        foreach ([$customer, $vendor, User::factory()->create(['role' => 'admin'])] as $reader) {
+            $this->actingAs($reader)->getJson('/api/finance/report')
+                ->assertConflict()->assertJsonMissingPath('groups');
+        }
+        $this->assertSame($before, DB::table('finance_journals')->count());
+    }
+
+    public function test_report_rejects_unlinked_financial_journal_without_leaking_other_vendor_data(): void
+    {
+        [$customer, $vendor, $invoice] = $this->fixture();
+        $this->actingAs($vendor)->getJson('/api/finance/report')->assertOk()
+            ->assertJsonPath('groups.0.paid_minor', 100);
+        DB::table('finance_journals')->insert([
+            'invoice_id' => $invoice->id, 'kind' => 'refund',
+            'idempotency_key' => 'report-orphan-refund',
+            'fingerprint' => hash('sha256', 'report-orphan-refund'),
+            'currency' => 'AED', 'amount_minor' => 10, 'created_at' => now(),
+        ]);
+        $before = DB::table('finance_journals')->count();
+        foreach ([$customer, $vendor, User::factory()->create(['role' => 'admin'])] as $reader) {
+            $this->actingAs($reader)->getJson('/api/finance/report')
+                ->assertConflict()->assertJsonMissingPath('groups');
+        }
+        $this->actingAs(User::factory()->create(['role' => 'vendor']))
+            ->getJson('/api/finance/report')->assertOk()->assertJsonCount(0, 'groups');
+        $this->assertSame($before, DB::table('finance_journals')->count());
+    }
+
+    public function test_report_rejects_duplicate_or_inconsistent_issuance_journal(): void
+    {
+        [$customer, $vendor, $invoice] = $this->fixture();
+        $this->actingAs($vendor)->getJson('/api/finance/report')->assertOk()
+            ->assertJsonPath('groups.0.invoiced_minor', 100);
+        // Append an inconsistent imported issuance without mutating the
+        // original immutable journal (including on PostgreSQL).
+        DB::table('finance_journals')->insert([
+            'invoice_id' => $invoice->id, 'kind' => 'invoice',
+            'idempotency_key' => 'report-duplicate-issuance',
+            'fingerprint' => hash('sha256', 'report-duplicate-issuance'),
+            'currency' => 'USD', 'amount_minor' => 100, 'created_at' => now(),
+        ]);
+        $before = DB::table('finance_journals')->count();
+        foreach ([$customer, $vendor, User::factory()->create(['role' => 'admin'])] as $reader) {
+            $this->actingAs($reader)->getJson('/api/finance/report')
+                ->assertConflict()->assertJsonMissingPath('groups');
+        }
+        $this->assertSame($before, DB::table('finance_journals')->count());
+    }
+
+    public function test_sqlite_total_accepts_exact_integer_boundary_only(): void
+    {
+        $method = new \ReflectionMethod(CommercialFinanceController::class, 'exactAggregate');
+        $this->assertSame(9_007_199_254_740_991, $method->invoke(null, 9_007_199_254_740_991.0, true));
+        $this->assertSame(0, $method->invoke(null, 0.0, true));
+        foreach ([9_007_199_254_740_992.0, 0.5, INF, NAN, true] as $invalid) {
+            try {
+                $method->invoke(null, $invalid, true);
+                $this->fail('Inexact aggregate was accepted.');
+            } catch (HttpException $error) {
+                $this->assertSame(409, $error->getStatusCode());
+            }
+        }
+    }
+
+    public function test_full_refund_report_retains_exact_zero_net_allocations(): void
+    {
+        [$customer, $vendor, $invoice] = $this->fixture();
+        app(FinanceService::class)->refund($invoice, $vendor->id, 100, 'report-full-refund', 'Full simulated reversal');
+        $before = DB::table('finance_journals')->count();
+
+        $this->actingAs($vendor)->getJson('/api/finance/report')
+            ->assertOk()->assertJsonPath('groups.0.net_collected_minor', 0)
+            ->assertJsonPath('groups.0.net_commission_allocated_minor', 0)
+            ->assertJsonPath('groups.0.net_vendor_allocated_minor', 0);
+        $this->actingAs($customer)->getJson('/api/finance/report')
+            ->assertOk()->assertJsonPath('groups.0.net_collected_minor', 0)
+            ->assertJsonMissingPath('groups.0.net_vendor_allocated_minor');
+        $this->assertSame($before, DB::table('finance_journals')->count());
     }
 
     public function test_rejection_releases_reserved_amount_and_validation(): void
