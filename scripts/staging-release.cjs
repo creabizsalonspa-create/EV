@@ -5,6 +5,7 @@
 // persistent volumes, migrations, physical chargers, payments or external partner networks.
 // An operator must separately authorize execution after backup/CI checks.
 const fs = require('node:fs');
+const {createHash}=require('node:crypto');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { parseSnapshot, checkSnapshot, localDockerSnapshot } = require('./staging-runtime-gate.cjs');
@@ -178,18 +179,77 @@ function outputJournal(file) {
   return target;
 }
 
-function createJournal(file, plan) {
-  const target=outputJournal(file);
-  const fd=fs.openSync(target,'wx',0o600);
-  try { fs.writeSync(fd,JSON.stringify({event:'PREPARED',at:new Date().toISOString(),plan})+'\n');fs.fsyncSync(fd); }
-  catch(e){fs.closeSync(fd);fs.unlinkSync(target);throw e;}
-  fs.closeSync(fd);
-  return target;
+class ReleaseJournalIntegrityError extends Error {
+  constructor() {
+    super('Staging release journal identity uncertain; operator reconciliation required');
+    this.name='ReleaseJournalIntegrityError';
+  }
 }
+function createReviewedJournal(file,plan) {
+  const target=outputJournal(file);
+  const ancestors=ancestorSnapshot(target);
+  const bytes=Buffer.from(JSON.stringify({event:'PREPARED',at:new Date().toISOString(),plan})+'\n');
+  const fd=fs.openSync(target,'wx',0o600);
+  let original;
+  try {
+    original=fs.fstatSync(fd);
+    if(!original.isFile() || original.nlink!==1 || (original.mode&0o077)!==0 ||
+      fs.writeSync(fd,bytes)!==bytes.length) throw new ReleaseJournalIntegrityError();
+    fs.fsyncSync(fd);
+    assertAncestorsUnchanged(ancestors);
+  }finally{fs.closeSync(fd);}
+  const baseline=privateEnv.capture(target);
+  if(baseline.dev!==original.dev || baseline.ino!==original.ino ||
+    baseline.size!==bytes.length || baseline.digest!==createHash('sha256').update(bytes).digest('hex'))
+    throw new ReleaseJournalIntegrityError();
+  return {file:target,baseline,ancestors};
+}
+function assertJournal(record) {
+  try {
+    assertAncestorsUnchanged(record.ancestors);
+    privateEnv.assertUnchanged(record.file,record.baseline);
+  }catch{throw new ReleaseJournalIntegrityError();}
+}
+function appendReleaseJournal(record,event,details={}) {
+  try {
+    assertJournal(record);
+    const b=record.baseline;
+    const suffix=Buffer.from(JSON.stringify({event,at:new Date().toISOString(),...details})+'\n');
+    if(b.size+suffix.length>128*1024)throw new ReleaseJournalIntegrityError();
+    const fd=fs.openSync(record.file,fs.constants.O_RDWR|fs.constants.O_APPEND|
+      fs.constants.O_NOFOLLOW|fs.constants.O_NONBLOCK);
+    let digest;
+    try {
+      const st=fs.fstatSync(fd);
+      if(!st.isFile() || st.nlink!==1 || (st.mode&0o077)!==0 ||
+        st.dev!==b.dev || st.ino!==b.ino || st.size!==b.size)throw new ReleaseJournalIntegrityError();
+      const bytes=Buffer.alloc(b.size);
+      let count=0;
+      while(count<bytes.length){
+        const n=fs.readSync(fd,bytes,count,bytes.length-count,count);
+        if(n===0)break;
+        count+=n;
+      }
+      if(count!==b.size || createHash('sha256').update(bytes).digest('hex')!==b.digest)
+        throw new ReleaseJournalIntegrityError();
+      assertJournal(record);
+      if(fs.writeSync(fd,suffix)!==suffix.length)throw new ReleaseJournalIntegrityError();
+      fs.fsyncSync(fd);
+      digest=createHash('sha256').update(bytes).update(suffix).digest('hex');
+    }finally{fs.closeSync(fd);}
+    const after=privateEnv.capture(record.file);
+    if(after.dev!==b.dev || after.ino!==b.ino || after.ancestorDigest!==b.ancestorDigest ||
+      after.size!==b.size+suffix.length || after.digest!==digest)throw new ReleaseJournalIntegrityError();
+    record.baseline=after;
+  }catch{throw new ReleaseJournalIntegrityError();}
+}
+// Retain fixture helpers for existing synthetic journal construction.
+// Actual release authorization exclusively uses the reviewed record above.
+function createJournal(file,plan) {return createReviewedJournal(file,plan).file;}
 function journal(file,event,details={}) {
-  const fd=fs.openSync(file,'a',0o600);
-  try {fs.writeSync(fd,JSON.stringify({event,at:new Date().toISOString(),...details})+'\n');fs.fsyncSync(fd);}
-  finally {fs.closeSync(fd);}
+  const record={file:path.resolve(file),ancestors:ancestorSnapshot(path.resolve(file)),
+    baseline:privateEnv.capture(path.resolve(file))};
+  appendReleaseJournal(record,event,details);
 }
 
 function composeUp(tag, deps={}) {
@@ -336,7 +396,7 @@ function acquireLock(deps={}) {
     throw error;
   }
   let attempted=false;
-  return ()=>{
+  const unlock=()=>{
     if(attempted)throw Error('Staging release lock cleanup already attempted');
     attempted=true;
     try {
@@ -346,6 +406,11 @@ function acquireLock(deps={}) {
       fs.closeSync(fd);
     }
   };
+  // Check during the operation, not only after a possible mutation.
+  unlock.assertOwned=()=>{
+    try {return checkOwned();} catch {throw new ReleaseLockIntegrityError();}
+  };
+  return unlock;
 }
 function apply(config,deps={}) {
   // Acquire a shared release lock before inspecting the local deployment.
@@ -357,7 +422,7 @@ function apply(config,deps={}) {
     const reviewedCompose=deps.composeFile||composePath;
     const composeBaseline=composeIntegrity.capture(reviewedCompose);
     const plan=inspectPlan(config,{...deps,stagingEnvSnapshot:baseline,stagingComposeSnapshot:composeBaseline});
-    const saved=createJournal(target,plan);
+    const saved=createReviewedJournal(target,plan);
     // Even when the checked-out source was clean during plan review, a
     // concurrent checkout/commit change must stop before Compose mutation.
     // Retain the PREPARED-only private journal for operator reconciliation.
@@ -375,11 +440,15 @@ function apply(config,deps={}) {
     verifyCheckoutSource(config,deps);
     privateEnv.assertUnchanged(envFile,baseline);
     composeIntegrity.assertUnchanged(reviewedCompose,composeBaseline);
-    journal(saved,'RELEASE_STARTED');
+    unlock.assertOwned();
+    appendReleaseJournal(saved,'RELEASE_STARTED');
     try {
       privateEnv.assertUnchanged(envFile,baseline);
       composeIntegrity.assertUnchanged(reviewedCompose,composeBaseline);
+      unlock.assertOwned();
+      assertJournal(saved);
       composeUp(config.tag,deps);
+      unlock.assertOwned();
       verifyRunning(plan.candidate_ref,plan.candidate_id,deps);
       verifyProtectedServices(plan,deps);
       verifyFormerTag(plan,deps);
@@ -396,10 +465,15 @@ function apply(config,deps={}) {
       verifyCandidateTag(plan,deps);
       privateEnv.assertUnchanged(envFile,baseline);
       composeIntegrity.assertUnchanged(reviewedCompose,composeBaseline);
-      journal(saved,'RELEASE_VERIFIED',{service_count:3,private_http_routes_checked:true,production_accepted:false});
+      unlock.assertOwned();
+      appendReleaseJournal(saved,'RELEASE_VERIFIED',{service_count:3,private_http_routes_checked:true,production_accepted:false});
       return {ok:true,rollback_verified:false,plan};
-    } catch {
-      journal(saved,'RELEASE_UNCERTAIN_ROLLBACK_STARTED');
+    } catch(error) {
+      // A lost lock means a competing operator may now own staging.
+      // Do not initiate automatic recovery or publish terminal evidence.
+      if(error instanceof ReleaseLockIntegrityError || error instanceof ReleaseJournalIntegrityError)throw error;
+      unlock.assertOwned();
+      appendReleaseJournal(saved,'RELEASE_UNCERTAIN_ROLLBACK_STARTED');
       // A changed .env can redirect a rollback to live integrations.
       // Preserve operator-reconciliation evidence instead of running Compose.
       try {
@@ -408,7 +482,10 @@ function apply(config,deps={}) {
         verifyFormerTag(plan,deps);
         privateEnv.assertUnchanged(envFile,baseline);
         composeIntegrity.assertUnchanged(reviewedCompose,composeBaseline);
+        unlock.assertOwned();
+        assertJournal(saved);
         composeUp(plan.old_ref.split(':').slice(1).join(':'),deps);
+        unlock.assertOwned();
         verifyRunning(plan.old_ref,plan.old_id,deps);
         verifyProtectedServices(plan,deps);
         probePostDeploy(plan,deps);
@@ -417,10 +494,13 @@ function apply(config,deps={}) {
         verifyFormerTag(plan,deps);
         privateEnv.assertUnchanged(envFile,baseline);
         composeIntegrity.assertUnchanged(reviewedCompose,composeBaseline);
-        journal(saved,'ROLLBACK_VERIFIED',{private_http_routes_checked:true,production_accepted:false});
+        unlock.assertOwned();
+        appendReleaseJournal(saved,'ROLLBACK_VERIFIED',{private_http_routes_checked:true,production_accepted:false});
         return {ok:false,rollback_verified:true,plan};
-      } catch {
-        journal(saved,'OPERATOR_RECONCILIATION_REQUIRED',{production_accepted:false});
+      } catch(error) {
+        if(error instanceof ReleaseLockIntegrityError || error instanceof ReleaseJournalIntegrityError)throw error;
+        unlock.assertOwned();
+        appendReleaseJournal(saved,'OPERATOR_RECONCILIATION_REQUIRED',{production_accepted:false});
         return {ok:false,rollback_verified:false,plan};
       }
     }
@@ -449,6 +529,10 @@ function main(args=process.argv.slice(2),deps={}) {
         'FAIL: staging release uncertain; operator reconciliation required. Inspect private journal, do not touch database or issue real commands.\n');
     return outcome.ok?0:outcome.rollback_verified?1:3;
   }catch(error){
+    if(error instanceof ReleaseJournalIntegrityError){
+      process.stderr.write('FAIL: staging release journal identity uncertain; operator reconciliation required. Preserve the original journal before further action.\n');
+      return 3;
+    }
     if(error instanceof ReleaseLockIntegrityError){
       process.stderr.write('FAIL: staging release lock identity uncertain after possible container changes; operator reconciliation required. Inspect private journal before any further release or rollback.\n');
       return 3;
@@ -458,4 +542,4 @@ function main(args=process.argv.slice(2),deps={}) {
   }
 }
 if(require.main===module)process.exitCode=main();
-module.exports={parseArgs,assertLocalSafety,verifyCheckoutSource,inspectImage,inspectPlan,outputJournal,createJournal,journal,acquireLock,reviewIsolatedConfig,reviewEffectiveCompose,composeUp,verifyRunning,verifyProtectedServices,verifyCandidateTag,verifyFormerTag,probePostDeploy,apply,main};
+module.exports={ReleaseLockIntegrityError,parseArgs,assertLocalSafety,verifyCheckoutSource,inspectImage,inspectPlan,outputJournal,createJournal,journal,acquireLock,reviewIsolatedConfig,reviewEffectiveCompose,composeUp,verifyRunning,verifyProtectedServices,verifyCandidateTag,verifyFormerTag,probePostDeploy,apply,main};

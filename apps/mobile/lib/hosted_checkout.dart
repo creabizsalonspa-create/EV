@@ -10,6 +10,7 @@ import 'subscriptions.dart';
 import 'corporate_billing.dart';
 import 'financial_operation_store.dart';
 import 'vendor_finance.dart' show nativeFinancialAmount;
+import 'reservation_times.dart' show serverEventInstant, serverEventTime;
 
 const hostedEn = {
   'title': 'Hosted checkout',
@@ -256,9 +257,7 @@ class HostedCheckoutRecord {
         source['currency'] is! String ||
         !RegExp(r'^[A-Z]{3}$').hasMatch(source['currency']))
       throw const FormatException('Invalid server amount.');
-    if (source['expires_at'] != null &&
-        (source['expires_at'] is! String ||
-            DateTime.tryParse(source['expires_at']) == null))
+    if (source['expires_at'] != null && expiry == null)
       throw const FormatException('Invalid checkout expiry.');
     if (source['allowed_actions'] is! List ||
         (source['allowed_actions'] as List).any(
@@ -299,6 +298,7 @@ class HostedCheckoutRecord {
       : action == 'retry'
       ? source['can_retry'] == true && ['expired', 'cancelled'].contains(status)
       : (source['allowed_actions'] as List).contains(action);
+  DateTime? get expiry => serverEventInstant(source['expires_at']);
   Uri? get hosted =>
       source['hosted_url'] == null ? null : Uri.parse(source['hosted_url']);
 }
@@ -551,10 +551,26 @@ class _HostedState extends State<HostedCheckoutView>
     }
   }
 
+  ApiPage<HostedCheckoutRecord> readHistory(dynamic raw, int requestedPage) {
+    final history = ApiPage.fromJson(raw, parse);
+    final ids = <int>{};
+    if (history.current != requestedPage ||
+        history.last < requestedPage ||
+        history.total < history.items.length ||
+        history.items.any((row) => !ids.add(row.id) || !contextMatches(row))) {
+      throw const FormatException('Invalid checkout history page.');
+    }
+    for (final row in history.items) {
+      verifyStatement(row);
+    }
+    return history;
+  }
+
   Future<void> load({int? number}) async {
     if (!current || !initialized || owner == 0) return;
     final epoch = ++generation;
     if (number != null) page = number;
+    final requestedPage = page;
     setState(() {
       busy = true;
       error = null;
@@ -574,14 +590,9 @@ class _HostedState extends State<HostedCheckoutView>
         if (selected != null) {
           final raw = await widget.api.request(
             endpoint,
-            query: {'statement_id': '${widget.statementId}', 'page': '$page'},
+            query: {'statement_id': '${widget.statementId}', 'page': '$requestedPage'},
           );
-          final history = ApiPage.fromJson(raw, (r) => parse(r));
-          for (final row in history.items) {
-            if (!contextMatches(row))
-              throw const FormatException('Statement history mismatch.');
-            verifyStatement(row);
-          }
+          final history = readHistory(raw, requestedPage);
           if (!current || epoch != generation) return;
           records = history.items;
           last = history.last;
@@ -600,19 +611,14 @@ class _HostedState extends State<HostedCheckoutView>
         final raw = await widget.api.request(
           endpoint,
           query: {
-            'page': '$page',
+            'page': '$requestedPage',
             if (!widget.corporate && widget.scope != null)
               'scope': widget.scope!,
             if (widget.corporate) 'statement_id': '${widget.statementId}',
             if (widget.invoiceId != null) 'invoice_id': '${widget.invoiceId}',
           },
         );
-        final p = ApiPage.fromJson(raw, (r) => parse(r));
-        if (p.items.any((r) => !contextMatches(r)))
-          throw const FormatException('Checkout filter mismatch.');
-        for (final row in p.items) {
-          verifyStatement(row);
-        }
+        final p = readHistory(raw, requestedPage);
         if (!current || epoch != generation) return;
         records = p.items;
         last = p.last;
@@ -809,7 +815,7 @@ class _HostedState extends State<HostedCheckoutView>
         u == null ||
         !approvedHostedPaymentUrl(u))
       return;
-    final expiry = DateTime.tryParse('${before.source['expires_at']}');
+    final expiry = before.expiry;
     if (before.status != 'open' ||
         expiry == null ||
         !expiry.isAfter(DateTime.now().toUtc())) {
@@ -986,7 +992,7 @@ class _HostedState extends State<HostedCheckoutView>
                             },
                       child: Text(t('sourceDetails')),
                     ),
-                    Text('${t('expires')}: ${r.source['expires_at'] ?? '—'}'),
+                    Text('${t('expires')}: ${serverEventTime(c, r.source['expires_at'])}'),
                     OutlinedButton(
                       onPressed: busy
                           ? null

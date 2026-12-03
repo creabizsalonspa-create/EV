@@ -56,7 +56,9 @@ export function mountHostedCheckout({
     function button(parent, en, ar, action) {
         const b = t("button", en, ar);
         b.type = "button";
-        b.onclick = () => perform(action);
+        b.onclick = () => {
+            if (b.isConnected && parent.contains(b)) return perform(action);
+        };
         parent.append(b);
         return b;
     }
@@ -234,19 +236,12 @@ export function mountHostedCheckout({
         provider_case_requires_review: ["Provider case requires review", "تتطلب حالة المزود المراجعة"],
     };
     function eventInstant(value) {
-        const parts = typeof value === "string" &&
-            /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})(?:\.\d{1,6})?Z?$/.exec(value);
-        if (!parts) return null;
-        const [year, month, day, hour, minute, second] = parts.slice(1, 7).map(Number);
-        const calendar = new Date(0);
-        calendar.setUTCFullYear(year, month - 1, day);
-        calendar.setUTCHours(hour, minute, second, 0);
-        if (year < 1 || calendar.getUTCFullYear() !== year ||
-            calendar.getUTCMonth() + 1 !== month || calendar.getUTCDate() !== day ||
-            calendar.getUTCHours() !== hour || calendar.getUTCMinutes() !== minute ||
-            calendar.getUTCSeconds() !== second) return null;
-        const utc = new Date(value.replace(" ", "T").replace(/Z?$/, "Z"));
-        return Number.isFinite(utc.getTime()) ? utc : null;
+        if (typeof value !== "string" || value !== value.trim() || value.startsWith("0000-")) return null;
+        const sql = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d{1,6})?$/.test(value);
+        const iso = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(value);
+        if ((!sql && !iso) || !window.EvStationTime.displayStationTime(value, "UTC", "en")) return null;
+        const utc = new Date(sql ? value.replace(" ", "T") + "Z" : value);
+        return Number.isFinite(utc.getTime()) && utc.getUTCFullYear() >= 1 && utc.getUTCFullYear() <= 9999 ? utc : null;
     }
     const eventRequests = new WeakMap();
     async function loadEvents(area, id, number) {
@@ -294,7 +289,7 @@ export function mountHostedCheckout({
                     ? eventLabels[row.kind]
                     : ["Checkout event recorded", "تم تسجيل حدث لعملية الدفع"];
                 const item = n("li", "");
-                const time = n("time", utc.toISOString().slice(0, 16).replace("T", " ") + " UTC");
+                const time = window.EvStationTime.bindServerEventTime(n("time", ""), row.created_at);
                 time.dateTime = utc.toISOString();
                 item.append(t("span", ...name), document.createTextNode(" · "), time);
                 return item;
@@ -332,8 +327,18 @@ export function mountHostedCheckout({
                 "p",
                 `${row.currency} ${EvMoney.format(row.amount_minor, row.minor_units)}`,
             ),
-            n("p", `${row.evidence} · ${row.expires_at || "—"}`),
+            n("p", row.evidence),
         );
+        const expiry = n("p", "");
+        expiry.dataset.hostedExpiry = "";
+        for (const language of ["en", "ar"]) {
+            const label = language === "ar" ? "انتهاء جلسة المزود" : "Provider session expiry";
+            const clock = window.EvStationTime?.serverEventTime(row.expires_at, language) ??
+                (language === "ar" ? "وقت الحدث غير متاح" : "Event time unavailable");
+            expiry.dataset[language] = label + ": " + clock;
+        }
+        expiry.textContent = document.documentElement.lang === "ar" ? expiry.dataset.ar : expiry.dataset.en;
+        card.append(expiry);
         const activity = n("section", "");
         activity.dataset.checkoutActivity = "";
         activityButton(card, "View checkout activity", "عرض نشاط عملية الدفع", () => loadEvents(activity, row.id, 1));
@@ -550,44 +555,53 @@ export function mountHostedCheckout({
     }
     async function list(number = 1) {
         const version = ++epoch;
-        const data = await api(
-            `${endpoint}?page=${number}${corporate && sourceContext ? `&statement_id=${sourceContext.statement_id}` : ""}`,
-            "GET",
-            undefined,
-            abort.signal,
-        );
-        if (!alive() || version !== epoch) return;
-        page = number;
-        history.replaceChildren(
-            t("h4", "Hosted checkout history", "سجل الدفع المستضاف"),
-        );
-        for (const raw of data.data) {
-            const row = validate(raw);
-            button(
-                history,
-                `#${row.id} · ${row.currency} · ${row.status}`,
-                `#${row.id} · ${row.currency} · ${row.status}`,
-                async () =>
-                    draw(
-                        validate(
-                            await api(
-                                `${endpoint}/${row.id}`,
-                                "GET",
-                                undefined,
-                                abort.signal,
-                            ),
-                        ),
-                    ),
+        const current = () => alive() && version === epoch;
+        history.replaceChildren(t("h4", "Hosted checkout history", "سجل الدفع المستضاف"));
+        try {
+            const data = await api(
+                `${endpoint}?page=${number}${corporate && sourceContext ? `&statement_id=${sourceContext.statement_id}` : ""}`,
+                "GET",
+                undefined,
+                abort.signal,
             );
+            if (!current()) return;
+            if (!Array.isArray(data?.data) || data.current_page !== number ||
+                !Number.isSafeInteger(data.last_page) || data.last_page < number ||
+                !Number.isSafeInteger(data.total) || data.total < data.data.length) {
+                throw Error("Invalid checkout history page.");
+            }
+            const rows = data.data.map(validate);
+            if (new Set(rows.map(row => row.id)).size !== rows.length ||
+                (corporate && sourceContext && rows.some(row => row.statement_id !== sourceContext.statement_id))) {
+                throw Error("Invalid checkout history records.");
+            }
+            page = number;
+            for (const row of rows) {
+                const label = `#${row.id} · ${row.currency} · ${row.status}`;
+                button(history, label, label, async () => {
+                    const selectedRow = validate(await api(
+                        `${endpoint}/${row.id}`, "GET", undefined, abort.signal,
+                    ));
+                    if (!current()) return;
+                    if (selectedRow.id !== row.id || selectedRow.scope !== row.scope ||
+                        (corporate && selectedRow.statement_id !== row.statement_id)) {
+                        throw Error("Wrong checkout history record.");
+                    }
+                    draw(selectedRow);
+                });
+            }
+            if (!rows.length)
+                history.append(t("p", "No hosted checkouts.", "لا توجد عمليات دفع مستضافة."));
+            if (page > 1)
+                button(history, "Previous", "السابق", () => list(page - 1));
+            if (page < data.last_page)
+                button(history, "Next", "التالي", () => list(page + 1));
+        } catch (error) {
+            if (!current()) return;
+            button(history, "Reload checkout history", "إعادة تحميل سجل الدفع",
+                () => list(number));
+            throw error;
         }
-        if (!data.data.length)
-            history.append(
-                t("p", "No hosted checkouts.", "لا توجد عمليات دفع مستضافة."),
-            );
-        if (page > 1)
-            button(history, "Previous", "السابق", () => list(page - 1));
-        if (page < data.last_page)
-            button(history, "Next", "التالي", () => list(page + 1));
     }
     async function open(context) {
         if (

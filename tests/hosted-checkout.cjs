@@ -357,6 +357,17 @@ const { chromium } = require("playwright"),
     const vh = (await (await vendorCreation).json()).checkout;
     assert.equal(vh.scope, "subscription");
     assert.equal(vh.subscription_id, f.vendor_subscription);
+    // Actual provider expiry is rendered from the canonical source, in both
+    // languages, rather than exposing the raw timestamp or device timezone.
+    const expiry = vendorPanel.locator("[data-hosted-expiry]");
+    await expiry.waitFor();
+    const expectedExpiry = await vendor.evaluate(value =>
+      "Provider session expiry: " + window.EvStationTime.serverEventTime(value, "en"), vh.expires_at);
+    assert.equal(await expiry.textContent(), expectedExpiry);
+    await vendor.locator("#language").click();
+    assert.equal(await expiry.textContent(), await vendor.evaluate(value =>
+      "انتهاء جلسة المزود: " + window.EvStationTime.serverEventTime(value, "ar"), vh.expires_at));
+    await vendor.locator("#language").click();
     // Creating a checkout refreshes the history list. That independent read
     // must not retire the current detail or require a second selection.
     await vendor.waitForFunction(() => {
@@ -403,10 +414,16 @@ const { chromium } = require("playwright"),
     await activity.getByText("Test capture recorded", { exact: true }).waitFor();
     // Malformed event pages cannot fabricate a timestamp or duplicate activity.
     const eventRoute = "**/api/commercial/hosted-checkouts/" + vh.id + "/events*";
-    for (const defect of ["invalid-date", "duplicate", "short-page", "wrong-page-size", "wrong-last-page", "ascending"]) {
+    for (const defect of ["invalid-date", "missing-offset", "newline", "invalid-offset", "year-zero", "duplicate", "short-page", "wrong-page-size", "wrong-last-page", "ascending"]) {
       await vendor.route(eventRoute, (route) => {
         const row = {id: 1, hosted_checkout_id: vh.id, kind: "capture_observed",
-          created_at: defect === "invalid-date" ? "2026-02-30T04:30:00Z" : "2026-02-28 04:30:00.123456"};
+          created_at: ({
+            "invalid-date": "2026-02-30T04:30:00Z",
+            "missing-offset": "2026-02-28T04:30:00",
+            "newline": "2026-02-28T04:30:00Z\n",
+            "invalid-offset": "2026-02-28T04:30:00+14:01",
+            "year-zero": "0000-02-28T04:30:00Z",
+          })[defect] ?? "2026-02-28 04:30:00.123456"};
         const data = defect === "duplicate" ? [row,row] : defect === "ascending" ? [row,{...row,id:2}] : [row];
         const total = defect === "short-page" ? 26 : data.length;
         return route.fulfill({json:{current_page:1,last_page:defect === "wrong-last-page" ? 2 : Math.max(1,Math.ceil(total/25)),per_page:defect === "wrong-page-size" ? 24 : 25,total,data}});
@@ -418,6 +435,22 @@ const { chromium } = require("playwright"),
     }
     await activity.getByRole("button",{name:"Refresh activity",exact:true}).click();
     await activity.getByText("Test capture recorded",{exact:true}).waitFor();
+    // Explicit offsets and SQL UTC must describe the same localized event.
+    for (const wire of ["2026-02-28T04:30:00.123456Z", "2026-02-28 04:30:00.123456",
+      "2026-02-28T08:30:00.123456+04:00", "2026-02-27T23:30:00.123456-05:00"]) {
+      await vendor.route(eventRoute, route => route.fulfill({json:{current_page:1,last_page:1,per_page:25,total:1,
+        data:[{id:1,hosted_checkout_id:vh.id,kind:"capture_observed",created_at:wire}]}}));
+      await activity.getByRole("button",{name:"Refresh activity",exact:true}).click();
+      const clock = activity.locator("time");
+      await clock.waitFor();
+      assert.equal(await clock.getAttribute("datetime"), "2026-02-28T04:30:00.123Z");
+      for (const lang of ["en","ar","en"]) {
+        await vendor.evaluate(language => window.EvLocale.set(language),lang);
+        const expected = await vendor.evaluate(({wire,lang})=>window.EvStationTime.serverEventTime(wire,lang),{wire,lang});
+        assert.equal(await clock.textContent(),expected);
+      }
+      await vendor.unroute(eventRoute);
+    }
     const held = [];
     await vendor.route(eventRoute, (route) => new Promise((resolve) => {
       held.push({route,resolve});
@@ -468,6 +501,22 @@ const { chromium } = require("playwright"),
       ).status,
       404,
     );
+    const listRoute = "**/api/commercial/hosted-checkouts?page=*";
+    await vendor.route(listRoute, async route => {
+      const response = await route.fetch();
+      const original = await response.json();
+      const existing = original.data.find(row => row.id === vh.id);
+      assert.ok(existing);
+      await route.fulfill({response, json:{...original, total:2, data:[existing, existing]}});
+    }, {times:1});
+    await vendor.getByRole("button", {name:"Hosted subscription payment", exact:true}).click();
+    const reloadHistory = vendorPanel.getByRole("button", {name:"Reload checkout history", exact:true});
+    await reloadHistory.waitFor();
+    const checkoutRow = vendorPanel.getByRole("button", {name:new RegExp("^#" + vh.id + " ·")});
+    assert.equal(await checkoutRow.count(), 0);
+    await reloadHistory.click();
+    await checkoutRow.waitFor();
+
     const foreign = await login("foreign", false);
     assert.equal(
       (await api(foreign, `commercial/hosted-checkouts/${h.id}`)).status,

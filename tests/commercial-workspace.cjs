@@ -7,6 +7,7 @@ const assert = require("node:assert/strict");
 const { waitForFreshWindow } = require("./helpers/auth-batches.cjs");
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 (async () => {
+  await require('./payment-recovery-scope.cjs')();
   const base = process.env.EV_TEST_URL || "http://127.0.0.1:8000";
   assert(["127.0.0.1", "localhost"].includes(new URL(base).hostname));
   const run = randomBytes(4).toString("hex"),
@@ -676,6 +677,33 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       });
     }
 
+    const settlementHistory = rootAdmin.locator("[data-settlement-history]");
+    await settlementHistory.locator("[name=currency]").fill("AED");
+    await settlementHistory.locator("[name=state]").selectOption("simulated_paid");
+    await settlementHistory.getByRole("button", { name: "Filter settlements", exact: true }).click();
+    const settlementExport = settlementHistory.getByRole("link", { name: "Download settlement page CSV", exact: true });
+    await settlementHistory.locator('a[href="/api/commercial/settlements/export?currency=AED&state=simulated_paid"]').waitFor();
+    await settlementHistory.getByRole("heading", { name: settlement.number, exact: true }).waitFor();
+    const pendingSettlementCsv = admin.waitForEvent("download");
+    await settlementExport.click();
+    const settlementCsv = await pendingSettlementCsv;
+    assert.equal(settlementCsv.suggestedFilename(), "vendor-settlements-page.csv");
+    const exportedSettlementRows = fs.readFileSync(await settlementCsv.path(), "utf8");
+    assert(exportedSettlementRows.includes(settlement.number));
+    assert(!exportedSettlementRows.includes("request_key"));
+
+    // A previously rendered export must not initiate a download after a
+    // new filter replaces the report, even if a stale event reaches its link.
+    const staleSettlementExport = await settlementExport.elementHandle();
+    await settlementHistory.locator("[name=state]").selectOption("pending");
+    await settlementHistory.getByRole("button", { name: "Filter settlements", exact: true }).click();
+    await settlementHistory.locator('a[href="/api/commercial/settlements/export?currency=AED&state=pending"]').waitFor();
+    assert.equal(await staleSettlementExport.evaluate(link => ({
+      detached: !link.isConnected,
+      blocked: !link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })),
+    })).then(result => result.detached && result.blocked), true);
+    await staleSettlementExport.dispose();
+
     await customer.locator("#logout").click();
     await customer.waitForFunction(
       () => document.querySelector("#commercial-finance").hidden,
@@ -683,7 +711,7 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     assert.equal(await root.textContent(), "");
     assert.deepEqual(errors, []);
     console.log(
-      "PASS actual Laravel financial workspace: checkout authorization/capture, refund request/review, vendor invoice-cohort analytics, nonbinding next-cycle preview/zero due, subscription gateway capture/entitlement, immutable subscription credit/refund and entitlement revocation, recovery queue privacy, dispute resolution, settlement approval/test payout, CSV download, both themes three widths RTL and logout privacy. MOCK payments only.",
+      "PASS actual Laravel financial workspace: checkout authorization/capture, refund request/review, vendor invoice-cohort analytics, nonbinding next-cycle preview/zero due, subscription gateway capture/entitlement, immutable subscription credit/refund and entitlement revocation, recovery queue privacy, dispute resolution, settlement approval/test payout, filtered settlement history and private CSV download, both themes three widths RTL and logout privacy. MOCK payments only.",
     );
   } finally {
     await browser.close();

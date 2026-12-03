@@ -142,9 +142,33 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Provider setup outcome uncertain'),findsNothing);
     expect(find.text('Could not load checkout activity.'),findsOneWidget);
-    api.wire='2026-02-28T04:30:00.123456Z';
-    await press(tester,'Refresh activity');
-    expect(find.text('Provider setup outcome uncertain'),findsOneWidget);
+    for (final invalid in [
+      '2026-02-28T04:30:00',
+      '2026-02-28T04:30:00Z\n',
+      '2026-02-28T04:30:00+14:01',
+      '0000-02-28T04:30:00Z',
+    ]) {
+      api.wire = invalid;
+      await press(tester, 'Refresh activity');
+      expect(find.text('Could not load checkout activity.'), findsOneWidget);
+      expect(find.text('Provider setup outcome uncertain'), findsNothing);
+    }
+    String? reference;
+    for (final valid in [
+      '2026-02-28T04:30:00.123456Z',
+      '2026-02-28 04:30:00.123456',
+      '2026-02-28T08:30:00.123456+04:00',
+      '2026-02-27T23:30:00.123456-05:00',
+    ]) {
+      api.wire = valid;
+      await press(tester, 'Refresh activity');
+      final label = find.text('Provider setup outcome uncertain');
+      expect(label, findsOneWidget);
+      final tile = tester.widget<ListTile>(find.ancestor(of: label, matching: find.byType(ListTile)));
+      final clock = (tile.subtitle as Text).data;
+      reference ??= clock;
+      expect(clock, reference);
+    }
   });
 
   testWidgets(

@@ -10,8 +10,22 @@ import 'subscriptions_test.dart' show SubscriptionApi;
 class RecoveryApi extends FixtureApi {
   bool lost = false, deny = false, invalidPrecision = false;
   int posts = 0;
+  int eventIntent = 9;
+  int? reportedPage;
   final pages = <int>[];
   Completer<dynamic>? pending;
+  final epochs = StreamController<int>.broadcast(sync: true);
+  int epoch = 0;
+  @override
+  Stream<int> get sessionEvents => epochs.stream;
+  @override
+  bool Function() sessionFence() {
+    final captured = epoch;
+    return () => captured == epoch;
+  }
+
+  void revoke() => epochs.add(++epoch);
+
   @override
   Future<dynamic> request(
     String path, {
@@ -33,7 +47,12 @@ class RecoveryApi extends FixtureApi {
     return {
       'data': [
         path.endsWith('events')
-            ? {'id': 5, 'status': 'uncertain'}
+            ? {
+                'id': 5,
+                'intent_id': eventIntent,
+                'status': 'uncertain',
+                'created_at': '2026-11-14T08:00:00+04:00',
+              }
             : {
                 'id': 9,
                 'status': 'uncertain',
@@ -43,10 +62,11 @@ class RecoveryApi extends FixtureApi {
                 'amount_minor': 999,
                 'minor_units': invalidPrecision ? 7 : 2,
                 'currency': 'AED',
+                'created_at': '2026-11-14T08:00:00+04:00',
                 'identity': 'private secret diagnostic',
               },
       ],
-      'current_page': page,
+      'current_page': reportedPage ?? page,
       'last_page': 2,
       'total': 26,
     };
@@ -129,6 +149,66 @@ Widget app(RecoveryApi api, {VoidCallback? expired, bool ar = false}) =>
     );
 
 void main() {
+  testWidgets('recovery history rejects foreign events and mismatched pages',
+      (tester) async {
+    final api = RecoveryApi()..eventIntent = 10;
+    addTearDown(api.close);
+    await tester.pumpWidget(MaterialApp(home: PaymentRecoveryView(
+      api: api, intent: 9, onExpired: () {},
+    )));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('· \u2068UTC\u2069'), findsNothing);
+    api.eventIntent = 9;
+    api.reportedPage = 2;
+    await tester.tap(find.text('Refresh status'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('· \u2068UTC\u2069'), findsNothing);
+    api.reportedPage = null;
+    await tester.tap(find.text('Refresh status'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('· \u2068UTC\u2069'), findsOneWidget);
+    expect(api.posts, 0);
+  });
+
+  for (final arabic in [false, true]) {
+    testWidgets('recovery renders the correct localized UTC instant ($arabic)',
+        (tester) async {
+      final api = RecoveryApi();
+      addTearDown(api.close);
+      await tester.pumpWidget(app(api, ar: arabic));
+      await tester.pumpAndSettle();
+      final context = tester.element(find.byType(PaymentRecoveryView));
+      final clock = MaterialLocalizations.of(context);
+      final date = clock.formatCompactDate(DateTime.utc(2026, 11, 14));
+      final time = clock.formatTimeOfDay(
+        const TimeOfDay(hour: 4, minute: 0),
+        alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+      );
+      expect(find.text('$date · $time · \u2068UTC\u2069'), findsOneWidget);
+      expect(find.text('2026-11-14T08:00:00+04:00'), findsNothing);
+      expect(api.posts, 0);
+    });
+  }
+
+  testWidgets('an expired history response signs out after the original fence is revoked',
+      (tester) async {
+    final pending = Completer<dynamic>();
+    final api = RecoveryApi()..pending = pending;
+    addTearDown(api.close);
+    var expirations = 0;
+    await tester.pumpWidget(app(api, expired: () => expirations++));
+    await tester.pump();
+    api.revoke();
+    final epoch = api.epoch;
+    pending.completeError(ApiException(401, 'expired',
+      expirationIsCurrent: () => api.epoch == epoch,
+    ));
+    await tester.pumpAndSettle();
+    expect(expirations, 1);
+    expect(find.textContaining('9.99 AED'), findsNothing);
+    expect(api.posts, 0);
+  });
+
   testWidgets(
     'subscription reminder opens its scoped subscription without collection or mutation',
     (t) async {
@@ -279,6 +359,80 @@ void main() {
     expect(find.textContaining(recoveryAr['subscription']!), findsOneWidget);
     expect(t.takeException(), isNull);
   });
+  testWidgets('retained recovery actions and consent expire with the account', (
+    t,
+  ) async {
+    final api = RecoveryApi();
+    addTearDown(api.epochs.close);
+    await t.pumpWidget(app(api));
+    await t.pumpAndSettle();
+    final retainedHistory = t
+        .widget<TextButton>(find.widgetWithText(TextButton, 'Recovery history'))
+        .onPressed!;
+    await t.tap(find.text('Inspect provider status'));
+    await t.pumpAndSettle();
+    api.revoke();
+    await t.pumpAndSettle();
+    await t.tap(find.widgetWithText(FilledButton, 'Inspect provider status'));
+    await t.pumpAndSettle();
+    retainedHistory();
+    await t.pumpAndSettle();
+    expect(find.textContaining('9.99 AED'), findsNothing);
+    expect(
+      find.text('Private payment recovery details were cleared.'),
+      findsOneWidget,
+    );
+    expect(api.pages, [1]);
+    expect(api.posts, 0);
+  });
+
+  testWidgets(
+    'a backgrounded status confirmation cannot act after explicit refresh',
+    (t) async {
+      final api = RecoveryApi();
+      addTearDown(api.epochs.close);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await t.pumpWidget(app(api, ar: true));
+      await t.pumpAndSettle();
+      expect(find.textContaining('UTC'), findsOneWidget);
+      expect(find.textContaining('2026-11-14T08:00:00+04:00'), findsNothing);
+      await t.tap(find.text(recoveryAr['inspect']!));
+      await t.pumpAndSettle();
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await t.pump();
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await t.pumpAndSettle();
+      await t.tap(find.widgetWithText(FilledButton, recoveryAr['inspect']!));
+      await t.pumpAndSettle();
+      expect(api.pages, [1]);
+      expect(api.posts, 0);
+      expect(find.textContaining('UTC'), findsNothing);
+      await t.tap(find.text(recoveryAr['refresh']!));
+      await t.pumpAndSettle();
+      expect(api.pages, [1, 1]);
+      expect(find.textContaining('UTC'), findsOneWidget);
+    },
+  );
+
+  testWidgets('retired recovery status cannot expire the replacement account', (
+    t,
+  ) async {
+    final api = RecoveryApi()..pending = Completer<dynamic>();
+    addTearDown(api.epochs.close);
+    var expired = 0;
+    await t.pumpWidget(app(api, expired: () => expired++));
+    await t.pump();
+    api.revoke();
+    api.pending!.completeError(const ApiException(401, 'private old account'));
+    await t.pumpAndSettle();
+    expect(expired, 0);
+    expect(
+      find.text('Private payment recovery details were cleared.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('private old account'), findsNothing);
+  });
+
   testWidgets('late responses after route disposal are ignored', (t) async {
     final api = RecoveryApi()..pending = Completer();
     await t.pumpWidget(app(api));
