@@ -309,17 +309,13 @@ class CommercialFinanceTest extends TestCase
         [$customer, $vendor, $invoice] = $this->fixture();
         $this->actingAs($vendor)->getJson('/api/finance/report')->assertOk()
             ->assertJsonPath('groups.0.invoiced_minor', 100);
-        $issuance = DB::table('finance_journals')->where('invoice_id', $invoice->id)
-            ->where('kind', 'invoice')->first();
-        DB::table('finance_journals')->where('id', $issuance->id)->update(['currency' => 'USD']);
-        $this->getJson('/api/finance/report')->assertConflict()->assertJsonMissingPath('groups');
-        DB::table('finance_journals')->where('id', $issuance->id)->update(['currency' => 'AED']);
-        $this->getJson('/api/finance/report')->assertOk();
+        // Append an inconsistent imported issuance without mutating the
+        // original immutable journal (including on PostgreSQL).
         DB::table('finance_journals')->insert([
             'invoice_id' => $invoice->id, 'kind' => 'invoice',
             'idempotency_key' => 'report-duplicate-issuance',
             'fingerprint' => hash('sha256', 'report-duplicate-issuance'),
-            'currency' => 'AED', 'amount_minor' => 100, 'created_at' => now(),
+            'currency' => 'USD', 'amount_minor' => 100, 'created_at' => now(),
         ]);
         $before = DB::table('finance_journals')->count();
         foreach ([$customer, $vendor, User::factory()->create(['role' => 'admin'])] as $reader) {
