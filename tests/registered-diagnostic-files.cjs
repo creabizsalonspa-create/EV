@@ -57,13 +57,13 @@ async function login(base, email, password) {
     });
     const verified = [];
     for (const item of fixture.chargers) {
+      const model = { manufacturer: "Synthetic", model: "Fixture" };
       const charger = await owner.request(
         company + "/sites/" + site.id + "/chargers",
         "POST",
         {
           asset_reference: item.asset,
-          manufacturer: "Synthetic",
-          model: "Fixture",
+          ...model,
           ocpp_protocol: item.protocol,
           source: "direct_unverified",
           idempotency_key: randomUUID(),
@@ -140,8 +140,23 @@ async function login(base, email, password) {
       };
       try {
         await device.connect();
-        await device.boot();
+        await device.boot(model);
         await device.status("Available");
+        await poll(async () => {
+          const data = await graph(
+            "query($name:String!){ChargingStations(where:{tenantId:{_eq:1},ocppConnectionName:{_eq:$name}},limit:2){id tenantId ocppConnectionName protocol isOnline chargePointVendor chargePointModel}}",
+            { name: item.identity },
+          );
+          const rows = data.ChargingStations;
+          return Array.isArray(rows) && rows.length === 1 &&
+            rows[0].id === registered.source_station_id &&
+            rows[0].tenantId === 1 &&
+            rows[0].ocppConnectionName === item.identity &&
+            [item.protocol, "ocpp" + item.protocol].includes(rows[0].protocol) &&
+            rows[0].isOnline === true &&
+            rows[0].chargePointVendor === model.manufacturer &&
+            rows[0].chargePointModel === model.model;
+        }, "exact registered diagnostic station is online");
         const endpoint = base + "/diagnostic-logs",
           intent = {
             request_key: randomUUID(),
