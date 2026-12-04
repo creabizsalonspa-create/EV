@@ -7,6 +7,7 @@ window.EvAdminOperationalHealth = (() => {
     const plain = (tag, value) => {const e=document.createElement(tag);e.textContent=String(value);return e;};
     const states = {recent:['Recent observation at snapshot','ملاحظة حديثة عند القراءة'],stale:['Observation expired','انتهت صلاحية الملاحظة'],unknown:['Unknown','غير معروف'],disabled:['Monitoring disabled','المراقبة متوقفة']};
     const exact = x => Number.isSafeInteger(x) && x >= 0;
+    const preferenceRevision = x => typeof x === 'string' && /^(0|[1-9][0-9]{0,17})$/.test(x);
     const incidentNames = {queue_worker_stale:['Queue worker observation expired','انتهت صلاحية ملاحظة عامل قائمة الانتظار'],scheduler_stale:['Scheduler observation expired','انتهت صلاحية ملاحظة المجدول'],queue_backlog:['Ready queue is backed up','تراكم المهام الجاهزة'],queue_failed_jobs:['Recorded queue failures','إخفاقات مسجلة في قائمة الانتظار'],email_handoff_uncertain:['Uncertain email handoff needs operator review','تسليم البريد الإلكتروني غير المؤكد يحتاج إلى مراجعة المشغل'],email_queue_backlog:['Email notices still queued past review threshold','تنبيهات البريد ما زالت قيد الانتظار بعد مهلة المراجعة']};
     function erase() {sequence++;request?.abort();request=null;output?.replaceChildren();if(refresh)refresh.disabled=false;}
     function clear() {revision++;erase();api=null;root.replaceChildren();}
@@ -20,7 +21,7 @@ window.EvAdminOperationalHealth = (() => {
         const validQueue=q.state==='available' ? keys.every(k=>q[k]===null||exact(q[k]))&&['ready','reserved','delayed'].every(k=>exact(q[k])) : keys.every(k=>q[k]===null);
         const pref=d.alert_preferences;
         if(pref!==undefined&&(!pref||typeof pref.enabled!=='boolean'||typeof pref.consent_current!=='boolean'||
-            (pref.consent_current&&!pref.enabled)||pref.scope!=='current_admin_local_inbox'||pref.external_delivery_confirmed!==false))return false;
+            !preferenceRevision(pref.revision)||(pref.consent_current&&!pref.enabled)||pref.scope!=='current_admin_local_inbox'||pref.external_delivery_confirmed!==false))return false;
         const i=d.incidents;
         if(i!==undefined) {
             if(!i || typeof i.store_readable!=='boolean' || typeof i.monitoring_enabled!=='boolean' || i.automatic_retry!==false || i.external_alert_delivery!==false || i.production_recovery_verified!==false || !Array.isArray(i.open) || !Array.isArray(i.recent_events) || i.open.length>6 || i.recent_events.length>20) return false;
@@ -62,14 +63,15 @@ window.EvAdminOperationalHealth = (() => {
         if(e!==undefined && e.overdue_queued!==undefined && (e.state==='available'?!exact(e.overdue_queued):e.overdue_queued!==null))return false;
         return validQueue;
     }
-    async function setAlertPreference(enabled, own, run) {
+    async function setAlertPreference(enabled, expectedRevision, own, run) {
         if(!api||document.hidden||own!==revision||run!==sequence)return;
         erase();const attempt=sequence,controller=new AbortController();request=controller;refresh.disabled=true;
         status.replaceChildren(n('span','Saving incident alert preference…','جارٍ حفظ تفضيل تنبيهات الحوادث…'));
         try{
-            const d=await api('admin/operational-health/alert-preference','PUT',{enabled},controller.signal);
+            const d=await api('admin/operational-health/alert-preference','PUT',{enabled,expected_revision:expectedRevision},controller.signal);
             if(own!==revision||attempt!==sequence||controller.signal.aborted||document.hidden)return;
-            if(d?.enabled!==enabled||d.consent_current!==enabled||d.scope!=='current_admin_local_inbox'||
+            if(d?.enabled!==enabled||d.consent_current!==enabled||!preferenceRevision(d.revision)||
+                BigInt(d.revision)!==BigInt(expectedRevision)+1n||d.scope!=='current_admin_local_inbox'||
                 d.external_delivery_confirmed!==false)throw Error('Unexpected preference receipt');
             await load();
         }catch(error){
@@ -128,7 +130,7 @@ window.EvAdminOperationalHealth = (() => {
                     n('p','Incident alerts not enabled for current account authority','تنبيهات الحوادث غير مفعلة لصلاحية الحساب الحالية'));
                 const button=pref.consent_current?n('button','Disable incident alerts','إيقاف تنبيهات الحوادث'):
                     n('button','Enable incident alerts','تفعيل تنبيهات الحوادث');
-                button.type='button';button.onclick=()=>setAlertPreference(!pref.consent_current,own,run);output.append(button);
+                button.type='button';button.onclick=()=>setAlertPreference(!pref.consent_current,pref.revision,own,run);output.append(button);
             }
             if(d.incidents) {
                 const i=d.incidents;output.append(n('h4','Operational incident timeline (read-only)','السجل الزمني للحوادث التشغيلية (للقراءة فقط)'));

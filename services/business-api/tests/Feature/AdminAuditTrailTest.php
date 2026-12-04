@@ -102,6 +102,18 @@ class AdminAuditTrailTest extends TestCase
         $this->postJson('/api/admin/audit-events', ['action' => 'admin.fake'])->assertStatus(405);
     }
 
+    public function test_exact_subject_filter_distinguishes_regional_revisions(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $matching = $this->event($admin, 'region.rollout_review_summary_viewed', 'AE:2');
+        $this->event($admin, 'region.rollout_review_summary_viewed', 'AE:20');
+        $this->event($admin, 'region.rollout_review_summary_viewed', 'US:2');
+        $this->event($admin, 'region.rollout_review_history_viewed', 'AE:2:legal');
+
+        $this->actingAs($admin)->getJson('/api/admin/audit-events?action_prefix=region.&subject=AE%3A2')
+            ->assertOk()->assertJsonCount(1, 'events')->assertJsonPath('events.0.id', $matching);
+    }
+
     public function test_private_audit_explorer_rejects_revoked_admin_authority(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);

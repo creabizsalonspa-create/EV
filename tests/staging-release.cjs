@@ -552,7 +552,7 @@ test('database replacement during staging rollout is detected and not counted as
   deps.state.replaceDatabase=true;
   const file=path.join(dir,'database-changed.jsonl');
   assert.equal(release.main(argv('apply',file),deps),3);
-  assert.equal(deps.state.mutations,2);
+  assert.equal(deps.state.mutations,1);
   const events=fs.readFileSync(file,'utf8');
   assert.ok(events.includes('OPERATOR_RECONCILIATION_REQUIRED'));
   assert.ok(!events.includes('"event":"RELEASE_VERIFIED"'));
@@ -563,6 +563,7 @@ test('gateway replacement during staging rollout is detected as unverified recov
   deps.state.replaceGateway=true;
   const file=path.join(dir,'gateway-changed.jsonl');
   assert.equal(release.main(argv('apply',file),deps),3);
+  assert.equal(deps.state.mutations,1);
   assert.ok(fs.readFileSync(file,'utf8').includes('OPERATOR_RECONCILIATION_REQUIRED'));
 }));
 
@@ -588,7 +589,7 @@ test('gateway replaced during successful HTTPS smoke blocks release acceptance',
   assert.equal(release.main(argv('apply',file),deps),3);
   // Gateway drift is detected before a second, now unsafe HTTPS probe.
   assert.equal(probes,1);
-  assert.equal(deps.state.mutations,2);
+  assert.equal(deps.state.mutations,1);
   const history=fs.readFileSync(file,'utf8');
   assert.ok(history.includes('OPERATOR_RECONCILIATION_REQUIRED'));
   assert.ok(!history.includes('"event":"RELEASE_VERIFIED"'));

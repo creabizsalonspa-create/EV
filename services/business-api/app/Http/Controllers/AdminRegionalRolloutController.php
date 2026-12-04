@@ -15,8 +15,14 @@ final class AdminRegionalRolloutController extends Controller
     public function show(Request $request, string $country): JsonResponse
     {
         return DB::transaction(function () use ($request, $country) {
-            AdminTransactionAuthority::requireCurrent($request->user());
+            $actor = AdminTransactionAuthority::requireCurrent($request->user());
             $region = $this->region($country);
+            DB::table('audit_events')->insert([
+                'actor_id' => $actor->id,
+                'action' => 'region.rollout_review_summary_viewed',
+                'subject' => $country.':'.$region->configuration_revision,
+                'created_at' => now('UTC'),
+            ]);
 
             return response()->json($this->report($region))->header('Cache-Control', 'private, no-store');
         });

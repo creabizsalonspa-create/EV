@@ -308,10 +308,10 @@ function verifyCandidateTag(plan,deps={}) {
   }
   return true;
 }
-function verifyProtectedServices(plan,deps={}) {
+function verifyProtectedServices(plan,deps={},options={}) {
   const run=deps.run||execFileSync;
   const rows=parseSnapshot(localDockerSnapshot(deps.env||process.env,run));
-  if(!checkSnapshot(rows).ok)throw Error('Private staging health or gateway exposure changed');
+  if(!checkSnapshot(rows,options).ok)throw Error('Private staging health or gateway exposure changed');
   for(const name of ['database','gateway']){
     if(rows.find(row=>row.Service===name)?.ID!==plan.protected_services?.[name]) {
       throw Error('Protected staging database or gateway container was replaced');
@@ -479,6 +479,9 @@ function apply(config,deps={}) {
       try {
         privateEnv.assertUnchanged(envFile,baseline);
         composeIntegrity.assertUnchanged(reviewedCompose,composeBaseline);
+        // A replacement database or gateway invalidates the reviewed
+        // recovery target before another application mutation is attempted.
+        verifyProtectedServices(plan,deps,{allowUnreadyApplication:true});
         verifyFormerTag(plan,deps);
         privateEnv.assertUnchanged(envFile,baseline);
         composeIntegrity.assertUnchanged(reviewedCompose,composeBaseline);

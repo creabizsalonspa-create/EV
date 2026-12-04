@@ -31,7 +31,7 @@ function parseSnapshot(text) {
   return records;
 }
 
-function checkSnapshot(records) {
+function checkSnapshot(records, {allowUnreadyApplication = false} = {}) {
   const problems = [];
   const services = new Map();
   for (const container of records) {
@@ -46,11 +46,14 @@ function checkSnapshot(records) {
     }
     services.set(name, container);
     if (container.Project !== PROJECT) problems.push(`${name}: unexpected Docker Compose project`);
-    if (container.State !== 'running') problems.push(`${name}: container is not running`);
-    if (['application', 'database'].includes(name)) {
-      if (container.Health !== 'healthy') problems.push(`${name}: healthy container status required`);
-    } else if (container.Health === 'unhealthy' || container.Health === 'starting') {
-      problems.push(`${name}: container not ready`);
+    const mayBeUnready = allowUnreadyApplication && ['application', 'worker', 'scheduler'].includes(name);
+    if (!mayBeUnready) {
+      if (container.State !== 'running') problems.push(`${name}: container is not running`);
+      if (['application', 'database'].includes(name)) {
+        if (container.Health !== 'healthy') problems.push(`${name}: healthy container status required`);
+      } else if (container.Health === 'unhealthy' || container.Health === 'starting') {
+        problems.push(`${name}: container not ready`);
+      }
     }
     if (typeof container.Image !== 'string' || !container.Image.trim()) {
       problems.push(`${name}: missing container image identity`);
@@ -85,7 +88,7 @@ function checkSnapshot(records) {
       problems.push('application: unrecognized staging image tag');
     }
     for (const service of ['worker', 'scheduler']) {
-      if (services.get(service)?.Image !== app) problems.push(`${service}: application image differs from HTTP service`);
+      if (!allowUnreadyApplication && services.get(service)?.Image !== app) problems.push(`${service}: application image differs from HTTP service`);
     }
   }
   if (services.has('database') &&
