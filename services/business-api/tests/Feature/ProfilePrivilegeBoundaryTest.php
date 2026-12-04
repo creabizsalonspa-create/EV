@@ -12,6 +12,7 @@ class ProfilePrivilegeBoundaryTest extends TestCase
 
     public function test_web_registration_does_not_accept_admin_role_or_security_field_injection(): void
     {
+        $this->enableArabicFixture();
         $response = $this->postJson('/api/register', [
             'name' => 'Synthetic driver',
             'email' => 'synthetic-profile-user@example.test',
@@ -34,6 +35,7 @@ class ProfilePrivilegeBoundaryTest extends TestCase
 
     public function test_authenticated_web_profile_update_cannot_promote_role_or_replace_identity(): void
     {
+        $this->enableArabicFixture();
         $account = User::factory()->create(['role' => 'customer', 'email_verified_at' => null]);
         $other = User::factory()->create(['role' => 'vendor']);
         $password = $account->getAuthPassword();

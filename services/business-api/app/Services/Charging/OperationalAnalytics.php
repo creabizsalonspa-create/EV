@@ -208,10 +208,19 @@ class OperationalAnalytics
             }
             $timeline = [];
             foreach ($component['events'] as $e) {
-                $t = $this->seconds($e->occurred_at);
-                $timeline[$t] = SourceStatusDurations::mergeObservation(
-                    $timeline[$t] ?? null, $component['protocol'], $e->status, $e->error_code
+                $instant = CarbonImmutable::parse($e->occurred_at, 'UTC');
+                $t = $instant->getTimestamp();
+                $prior = $timeline[$t] ?? null;
+                $observation = SourceStatusDurations::mergeObservation(
+                    $prior, $component['protocol'], $e->status, $e->error_code
                 );
+                // Report only full seconds supported by source evidence. A
+                // fractional observation cannot prove the earlier portion of
+                // its first second, while an observation retained from before
+                // the report window can support the whole window boundary.
+                $observation['whole_second_start'] = $prior['whole_second_start']
+                    ?? ($t + ((int) $instant->format('u') > 0 ? 1 : 0));
+                $timeline[$t] = $observation;
             }
             $times = array_keys($timeline);
             $known = 0;
@@ -219,7 +228,7 @@ class OperationalAnalytics
             $unavailable = 0;
             foreach ($times as $i => $t) {
                 $e = $timeline[$t];
-                $seconds = max(0, min($z, $t + 300, $times[$i + 1] ?? $z) - max($a, $t));
+                $seconds = max(0, min($z, $t + 300, $times[$i + 1] ?? $z) - max($a, $e['whole_second_start']));
                 if ($e['ambiguous'] || $e['status'] === null) {
                     continue;
                 } $known += $seconds;
