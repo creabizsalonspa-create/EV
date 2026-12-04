@@ -33,6 +33,10 @@ class ChargerCertificates
         }
         $cert = DB::table('charger_certificates')->find($profile->managed_certificate_id);
         abort_unless($cert && $cert->profile_id === $profile->id && $cert->identity === $profile->identity && hash_equals($cert->fingerprint, $profile->certificate_sha256 ?? ''), 409, 'Managed charger certificate is not currently usable.');
+        $before = FaultRecoveryEvidence::timestamp($cert->not_before ?? null);
+        $after = FaultRecoveryEvidence::timestamp($cert->not_after ?? null);
+        $now = now()->toImmutable();
+        abort_unless($before !== null && $after !== null && $before <= $now && $after > $now, 409, 'Managed charger certificate is not currently usable.');
         abort_if(DB::table('charger_certificate_actions')->where('certificate_id', $cert->id)->where('action', 'revoke')->where('state', 'completed')->exists(), 409, 'Managed charger certificate is revoked.');
         $chain = $cert->issuer_chain === null ? '' : Crypt::decryptString($cert->issuer_chain);
         abort_unless(($cert->chain_sha256 === null && $chain === '') || ($cert->chain_sha256 !== null && hash_equals($cert->chain_sha256, hash('sha256', $chain))), 409, 'Certificate issuer chain changed.');
