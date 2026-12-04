@@ -104,7 +104,17 @@ final class StoredSourceIntegrity
         }
 
         try {
-            $expected = $this->normalizer->normalize($module, $raw);
+            $stored = $row->normalized;
+        } catch (Throwable) {
+            $stored = null;
+        }
+
+        try {
+            // Historical locations were normalized before connector ratings were projected.
+            $includeElectricalRatings = $module !== 'locations'
+                || ! is_array($stored)
+                || array_key_exists('connector_ratings_projection', $stored);
+            $expected = $this->normalizer->normalize($module, $raw, $includeElectricalRatings);
         } catch (Throwable) {
             $findings[] = 'current_subset_validation_failed';
 
@@ -126,7 +136,6 @@ final class StoredSourceIntegrity
         }
 
         try {
-            $stored = $row->normalized;
             if (! is_array($stored) || ! hash_equals($this->normalizer->hash($expected), $this->normalizer->hash($stored))) {
                 $findings[] = 'projection_mismatch';
             }

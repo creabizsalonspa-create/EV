@@ -106,6 +106,39 @@ class _RoamingViewState extends State<RoamingView> {
   Map<String, String> filters = {};
   String tr(String en, String ar) =>
       Localizations.localeOf(context).languageCode == 'ar' ? ar : en;
+  List<Widget> connectorDetails(Map connector) {
+    final format = connector['format'];
+    final powerType = connector['power_type'];
+    final ratings = <String>[
+      if (format == 'SOCKET') tr('Socket', 'مقبس'),
+      if (format == 'CABLE') tr('Cable', 'كابل'),
+      if (powerType is String &&
+          const ['AC_1_PHASE', 'AC_2_PHASE', 'AC_2_PHASE_SPLIT', 'AC_3_PHASE', 'DC']
+              .contains(powerType))
+        powerType,
+    ];
+    final units = {
+      'max_voltage': tr('V', 'فولت'),
+      'max_amperage': tr('A', 'أمبير'),
+      'max_electric_power': tr('W', 'واط'),
+    };
+    for (final entry in units.entries) {
+      final value = connector[entry.key];
+      if (value is int && value > 0 && value <= 2147483647) {
+        ratings.add('$value ${entry.value}');
+      }
+    }
+
+    return [
+      Text('${connector['id']} · ${connector['standard']}'),
+      if (ratings.isNotEmpty)
+        Text(
+          tr('Partner-reported ratings: ', 'مواصفات الشريك المعلنة: ') +
+              ratings.join(' · '),
+        ),
+    ];
+  }
+
   @override
   void initState() {
     super.initState();
@@ -663,9 +696,7 @@ class _RoamingViewState extends State<RoamingView> {
                               }),
                             ),
                             for (final connector in evse['connectors'] as List)
-                              Text(
-                                '${connector['id']} · ${connector['standard']}',
-                              ),
+                              ...connectorDetails(connector),
                           ],
                           Text(s.t('roamingUnknown')),
                         ],

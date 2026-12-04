@@ -99,6 +99,25 @@ window.createRoamingWorkspace = ({
         ])
             button(parent, label, () => load(target)).disabled = !enabled;
     }
+    function connectorRatings(connector, ar) {
+        const ratings = [];
+        if (connector.format === "SOCKET") ratings.push(ar ? "مقبس" : "Socket");
+        if (connector.format === "CABLE") ratings.push(ar ? "كابل" : "Cable");
+        if (["AC_1_PHASE", "AC_2_PHASE", "AC_2_PHASE_SPLIT", "AC_3_PHASE", "DC"].includes(connector.power_type))
+            ratings.push(connector.power_type);
+        for (const [field, unit] of [
+            ["max_voltage", ar ? "فولت" : "V"],
+            ["max_amperage", ar ? "أمبير" : "A"],
+            ["max_electric_power", ar ? "واط" : "W"],
+        ]) {
+            const value = connector[field];
+            if (Number.isInteger(value) && value > 0 && value <= 2147483647)
+                ratings.push(`${value} ${unit}`);
+        }
+        return ratings.length
+            ? (ar ? "مواصفات الشريك المعلنة: " : "Partner-reported ratings: ") + ratings.join(" · ")
+            : null;
+    }
     function location(parent, item, metadata = null) {
         const card = document.createElement("article");
         card.className = "station-card";
@@ -142,12 +161,17 @@ window.createRoamingWorkspace = ({
             const group = document.createElement("div");
             line(group, "Roaming EVSE", evse.uid);
             line(group, "Roaming reported status", evse.reported_status);
-            for (const connector of evse.connectors || [])
-                line(
-                    group,
-                    "Roaming connector",
-                    `${connector.id} · ${connector.standard}`,
-                );
+            for (const connector of evse.connectors || []) {
+                line(group, "Roaming connector", `${connector.id} · ${connector.standard}`);
+                const en = connectorRatings(connector, false);
+                if (en) {
+                    const ar = connectorRatings(connector, true);
+                    const rating = raw("p", document.documentElement.lang === "ar" ? ar : en);
+                    rating.dataset.en = en;
+                    rating.dataset.ar = ar;
+                    group.append(rating);
+                }
+            }
             card.append(group);
         }
         card.append(ui("p", "Roaming unknown availability"));

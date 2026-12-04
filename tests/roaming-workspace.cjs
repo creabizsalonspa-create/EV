@@ -129,6 +129,10 @@ const assert = require("node:assert/strict");
     await pub
       .getByText("Page 1 of 2 · 26 records", { exact: true })
       .waitFor();
+    await pub
+      .getByText("Partner-reported ratings: Cable · DC · 800 V · 125 A · 95000 W", { exact: true })
+      .first()
+      .waitFor();
     // Assert the actual HTTP and pagination contract before waiting on the DOM.
     // This distinguishes a throttled/failed catalog read from a render regression
     // without relaxing the original visible second-page assertion.
@@ -252,6 +256,10 @@ const assert = require("node:assert/strict");
       .getByRole("heading", { name: "مواقع شبكات التجوال", exact: true })
       .waitFor();
     assert.equal(await page.locator("html").getAttribute("dir"), "rtl");
+    await pub
+      .getByText("مواصفات الشريك المعلنة: كابل · DC · 800 فولت · 125 أمبير · 95000 واط", { exact: true })
+      .first()
+      .waitFor();
     assert.equal(
       await ops.getByText(`Synthetic owner ${run}`, { exact: true }).count(),
       1,

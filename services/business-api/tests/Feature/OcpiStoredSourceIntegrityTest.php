@@ -81,6 +81,35 @@ final class OcpiStoredSourceIntegrityTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_connector_ratings_preserve_legacy_source_verification_and_detect_mutated_projection(): void
+    {
+        $provider = $this->provider('legacy-ratings');
+        $raw = $this->location('ratings');
+        $raw['evses'] = [[
+            'uid' => 'evse-1', 'status' => 'AVAILABLE',
+            'connectors' => [['id' => 'dc', 'standard' => 'IEC_62196_T2_COMBO', 'max_electric_power' => 50000]],
+        ]];
+        app(RecordSynchronizer::class)->ingest($provider, 'locations', [$raw]);
+        $row = OcpiRecord::where('external_id', 'ratings')->firstOrFail();
+        $integrity = app(StoredSourceIntegrity::class);
+        $this->assertTrue($integrity->consistent($row));
+        $this->assertSame(50000, $row->normalized['evses'][0]['connectors'][0]['max_electric_power']);
+
+        $changed = $row->normalized;
+        $changed['evses'][0]['connectors'][0]['max_electric_power'] = 100000;
+        $row->normalized = $changed;
+        $this->assertFalse($integrity->consistent($row));
+
+        // Recreate a historic projection from the same genuine raw payload.
+        unset($changed['connector_ratings_projection']);
+        unset($changed['evses'][0]['connectors'][0]['max_electric_power']);
+        $row->normalized = $changed;
+        $this->assertTrue($integrity->consistent($row));
+        $changed['evses'][0]['reported_status'] = 'RESERVED';
+        $row->normalized = $changed;
+        $this->assertFalse($integrity->consistent($row));
+    }
+
     public function test_inconsistent_and_unreadable_stored_rows_are_reported_without_repair_or_leakage(): void
     {
         Http::fake();

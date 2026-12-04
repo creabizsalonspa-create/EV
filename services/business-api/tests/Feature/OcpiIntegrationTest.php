@@ -306,6 +306,41 @@ class OcpiIntegrationTest extends TestCase
         $this->getJson('/api/roaming/locations')->assertOk()->assertJsonPath('data.0.evidence', 'PARTNER_REPORTED_UNVERIFIED')->assertJsonPath('data.0.remote_control', false)->assertJsonMissingPath('data.0.payload');
     }
 
+    public function test_connector_nameplate_ratings_are_bounded_source_only_public_metadata(): void
+    {
+        $provider = $this->provider();
+        $provider->update(['version' => '2.2.1']);
+        $record = $this->location();
+        $record['evses'][0]['connectors'] = [
+            [
+                'id' => 'dc', 'standard' => 'IEC_62196_T2_COMBO',
+                'format' => 'CABLE', 'power_type' => 'DC', 'max_voltage' => 800,
+                'max_amperage' => 125, 'max_electric_power' => 95000, 'private' => 'PRIVATE-RATING',
+            ],
+            [
+                'id' => 'ac', 'standard' => 'IEC_62196_T2',
+                'format' => ['private' => 'PRIVATE-RATING'], 'power_type' => 'invalid',
+                'max_voltage' => '400', 'max_amperage' => -1, 'max_electric_power' => 2147483648,
+            ],
+        ];
+        app(RecordSynchronizer::class)->ingest($provider, 'locations', [$record]);
+
+        $public = $this->getJson('/api/roaming/locations')->assertOk()
+            ->assertJsonPath('data.0.availability', 'unknown')
+            ->assertJsonPath('data.0.remote_control', false)
+            ->assertJsonPath('data.0.reservable', false)
+            ->assertJsonMissingPath('data.0.location.connector_ratings_projection')
+            ->assertDontSee('PRIVATE-RATING');
+        $this->assertEquals([
+            [
+                'id' => 'dc', 'standard' => 'IEC_62196_T2_COMBO',
+                'format' => 'CABLE', 'power_type' => 'DC', 'max_voltage' => 800,
+                'max_amperage' => 125, 'max_electric_power' => 95000,
+            ],
+            ['id' => 'ac', 'standard' => 'IEC_62196_T2'],
+        ], $public->json('data.0.location.evses.0.connectors'));
+    }
+
     public function test_same_timestamp_conflict_rolls_back_whole_batch_and_stale_updates_are_ignored(): void
     {
         $p = $this->provider();
