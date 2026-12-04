@@ -31,6 +31,46 @@ final class StoredSourceTimestampTest extends TestCase
         ];
     }
 
+    public static function validityCases(): array
+    {
+        return [
+            ['0001-01-01 00:00:00', true],
+            ['9999-12-31 23:59:59.999999+00:00', true],
+            ['2024-02-29T00:00:00Z', true],
+            ['2026-11-29T01:02:03.000001Z', true],
+            ['1900-02-29T00:00:00Z', false],
+            ['2026-11-29T23:59:60Z', false],
+            ['2026-11-29T24:00:00Z', false],
+            ['0000-01-01T00:00:00Z', false],
+            ['10000-01-01T00:00:00Z', false],
+            ['2026-11-29T01:02:03-00:00', false],
+            ['2026-11-29T01:02:03+00', false],
+            [null, false],
+            [false, false],
+            [[], false],
+            [123, false],
+        ];
+    }
+
+    #[DataProvider('validityCases')]
+    public function test_public_parser_and_validity_predicate_require_a_real_utc_instant(mixed $stored, bool $valid): void
+    {
+        $previous = date_default_timezone_get();
+        try {
+            foreach (['UTC', 'Asia/Dubai', 'America/New_York'] as $zone) {
+                date_default_timezone_set($zone);
+                $this->assertSame($valid, StoredSourceTimestamp::valid($stored));
+                $parsed = StoredSourceTimestamp::parse($stored);
+                $this->assertSame($valid, $parsed !== null);
+                if ($valid) {
+                    $this->assertSame('UTC', $parsed->getTimezone()->getName());
+                }
+            }
+        } finally {
+            date_default_timezone_set($previous);
+        }
+    }
+
     #[DataProvider('cases')]
     public function test_exact_source_timestamp_is_independent_of_host_timezone(mixed $stored, string $expected, bool $valid): void
     {
@@ -39,6 +79,7 @@ final class StoredSourceTimestampTest extends TestCase
             foreach (['UTC', 'Asia/Dubai', 'America/New_York'] as $zone) {
                 date_default_timezone_set($zone);
                 $this->assertSame($valid, StoredSourceTimestamp::matches($stored, $expected));
+                $this->assertSame($valid, StoredSourceTimestamp::matches($expected, $stored));
             }
         } finally {
             date_default_timezone_set($previous);
