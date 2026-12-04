@@ -59,8 +59,11 @@ class CdrReconciler
         if ($session) {
             if (! $integrity->consistent($session)) {
                 $issues[] = 'session_source_integrity_requires_review';
-            } elseif (app(SessionMeterHistory::class)->requiresReview($session)) {
-                $issues[] = 'session_meter_history_requires_review';
+            } else {
+                if (app(SessionMeterHistory::class)->requiresReview($session)) {
+                    $issues[] = 'session_meter_history_requires_review';
+                }
+                $issues = [...$issues, ...$this->authorizationFindings($raw, $session->payload)];
             }
             $s = $session->normalized;
             if (($s['status'] ?? null) !== 'COMPLETED') {
@@ -136,6 +139,7 @@ class CdrReconciler
                 $identity = ['session_id', 'currency', 'location_id', 'evse_uid', 'connector_id'];
                 $state = collect($identity)->every(fn ($field) => is_string($credit[$field] ?? null)
                     && $credit[$field] !== '' && $credit[$field] === ($source[$field] ?? null))
+                    && $this->authorizationFindings($raw, $original->payload) === []
                     ? 'matched' : 'identity_mismatch';
             }
         }
@@ -143,6 +147,48 @@ class CdrReconciler
         // A same-party source reference is not consent to change an invoice,
         // approve a refund, settle a partner or release a financial hold.
         return ['reference_state' => $state, 'financial_authority' => false, 'automatic_refund' => false];
+    }
+
+    /** Compare optional source authorization evidence without exposing its values.
+     * Legacy subset records may omit it; contradictory or malformed supplied
+     * evidence must never produce a clean reconciliation verdict. */
+    private function authorizationFindings(array $left, array $right): array
+    {
+        $issues = [];
+        foreach (['authorization_reference', 'auth_method'] as $field) {
+            if ($this->contradictoryEvidence($left, $right, $field)) {
+                $issues[] = $field.'_mismatch';
+            }
+        }
+        $a = $left['cdr_token'] ?? null;
+        $b = $right['cdr_token'] ?? null;
+        if ((array_key_exists('cdr_token', $left) && (! is_array($a) || array_is_list($a)))
+            || (array_key_exists('cdr_token', $right) && (! is_array($b) || array_is_list($b)))) {
+            $issues[] = 'cdr_token_identity_mismatch';
+        } else {
+            foreach (['uid', 'type', 'country_code', 'party_id', 'contract_id'] as $field) {
+                if ($this->contradictoryEvidence($a ?? [], $b ?? [], $field)) {
+                    $issues[] = 'cdr_token_identity_mismatch';
+
+                    break;
+                }
+            }
+        }
+
+        return $issues;
+    }
+
+    private function contradictoryEvidence(array $left, array $right, string $field): bool
+    {
+        foreach ([$left, $right] as $source) {
+            if (array_key_exists($field, $source)
+                && (! is_string($source[$field]) || trim($source[$field]) === '' || strlen($source[$field]) > 64)) {
+                return true;
+            }
+        }
+
+        return array_key_exists($field, $left) && array_key_exists($field, $right)
+            && ! hash_equals($left[$field], $right[$field]);
     }
 
     private function strictUtcInstant(mixed $value): ?string
