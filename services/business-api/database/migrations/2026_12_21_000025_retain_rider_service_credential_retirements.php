@@ -20,7 +20,7 @@ return new class extends Migration
         });
         if ($driver === 'sqlite') {
             // SQLite REPLACE can bypass DELETE triggers when recursive_triggers is off.
-            DB::unprepared("CREATE TRIGGER rider_secret_retirement_retain_original BEFORE INSERT ON rider_service_credential_retirements WHEN EXISTS (SELECT 1 FROM rider_service_credential_retirements WHERE fingerprint = NEW.fingerprint) BEGIN SELECT RAISE(IGNORE); END");
+            DB::unprepared('CREATE TRIGGER rider_secret_retirement_retain_original BEFORE INSERT ON rider_service_credential_retirements WHEN EXISTS (SELECT 1 FROM rider_service_credential_retirements WHERE fingerprint = NEW.fingerprint) BEGIN SELECT RAISE(IGNORE); END');
             DB::unprepared("CREATE TRIGGER rider_secret_retirement_no_update BEFORE UPDATE ON rider_service_credential_retirements BEGIN SELECT RAISE(ABORT, 'Immutable rider retirement'); END");
             DB::unprepared("CREATE TRIGGER rider_secret_retirement_no_delete BEFORE DELETE ON rider_service_credential_retirements BEGIN SELECT RAISE(ABORT, 'Immutable rider retirement'); END");
         } else {
