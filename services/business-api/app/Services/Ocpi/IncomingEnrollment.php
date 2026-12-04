@@ -4,13 +4,21 @@ namespace App\Services\Ocpi;
 
 use App\Models\OcpiProvider;
 use App\Models\User;
-use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 
 /** Preapproved, expiring bootstrap A -> independently validated peer B -> local C. */
 class IncomingEnrollment
 {
+    /** The stored bootstrap deadline is a UTC instant, never a relative
+     * date. At the exact deadline no enrollment authority remains. */
+    public static function bootstrapCurrent(object $link): bool
+    {
+        $deadline = StoredSourceTimestamp::parse($link->bootstrap_expires_at ?? null);
+
+        return $deadline !== null && $deadline > now('UTC');
+    }
+
     public function prepare(OcpiProvider $p, int $actor, array $v, ?User $requestActor = null): array
     {
         $approval = clone ($requestActor ?? User::findOrFail($actor));
@@ -61,7 +69,7 @@ class IncomingEnrollment
         // independently issued remote token B or survive in the active link.
         abort_unless(! hash_equals($link->bootstrap_hash, hash('sha256', base64_encode($peer['token']))), 409,
             'Peer enrollment requires an independently issued credential.');
-        abort_unless($link->state === 'awaiting_registration' && $link->bootstrap_expires_at && CarbonImmutable::parse($link->bootstrap_expires_at)->isFuture(), 401);
+        abort_unless($link->state === 'awaiting_registration' && self::bootstrapCurrent($link), 401);
         // Read-only discovery with the peer's newly offered token B. It cannot
         // modify the peer and is fenced again before local activation.
         $prepared = $this->preparedOperation($p, $link);
@@ -84,7 +92,7 @@ class IncomingEnrollment
             $active = DB::table('ocpi_credential_links')->where('id', $link->id)->lockForUpdate()->firstOrFail();
             abort_unless($active->owner_id === $owner->id && hash_equals($link->configuration_hash, $active->configuration_hash)
                 && $active->state === 'awaiting_registration' && $exchange->sameLink($link, $active)
-                && $active->bootstrap_expires_at && CarbonImmutable::parse($active->bootstrap_expires_at)->isFuture(), 401);
+                && self::bootstrapCurrent($active), 401);
             $latest = $this->preparedOperation($current, $active, true);
             abort_unless($latest->id === $prepared->id
                 && hash_equals($prepared->source_payload_hash, $latest->source_payload_hash)
