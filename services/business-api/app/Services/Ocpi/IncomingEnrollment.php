@@ -131,13 +131,22 @@ class IncomingEnrollment
             && is_string($link->local_token_digest) && hash_equals($link->local_token_digest, hash('sha256', $raw))
             && $link->local_token_ciphertext === null && $link->remote_token_ciphertext === null, 409,
             'Enrollment bootstrap evidence requires reconciliation.');
+        abort_unless($prepared->attempted_at === null && $prepared->completed_at === null
+            && $prepared->actor_id !== null, 409, 'Enrollment preparation requires reconciliation.');
+        $reason = Crypt::decryptString($prepared->reason);
+        abort_unless(is_string($prepared->payload_hash) && hash_equals($prepared->payload_hash,
+            hash('sha256', json_encode(['prepare_incoming', $reason], JSON_THROW_ON_ERROR))), 409,
+            'Enrollment approval evidence requires reconciliation.');
         $proof = Crypt::decryptString($prepared->source_payload_ciphertext);
         abort_unless(hash_equals($prepared->source_payload_hash, hash('sha256', $proof)), 409);
         $evidence = json_decode($proof, true, flags: JSON_THROW_ON_ERROR);
+        $expires = StoredSourceTimestamp::parse($evidence['expires_at'] ?? null);
+        $created = StoredSourceTimestamp::parse($prepared->created_at);
         abort_unless(is_array($evidence) && ($evidence['configuration_hash'] ?? null) === $link->configuration_hash
-            && isset($evidence['expires_at']) && is_string($evidence['expires_at'])
-            && CarbonImmutable::parse($evidence['expires_at'])->isFuture()
-            && CarbonImmutable::parse($evidence['expires_at'])->equalTo(CarbonImmutable::parse($link->bootstrap_expires_at)), 409);
+            && $expires !== null && $created !== null && $created <= now('UTC')
+            && $expires > now('UTC') && $expires > $created
+            && $expires <= $created->modify('+30 minutes')
+            && StoredSourceTimestamp::matches($evidence['expires_at'], $link->bootstrap_expires_at), 409);
         $expected = $evidence['review_authority'] ?? null;
         abort_unless($expected === null || (is_string($expected) && preg_match('/^[a-f0-9]{64}$/D', $expected)), 409);
         ContractAuthorizationGate::assertCredentialAuthority($provider, 'prepare_incoming', $expected);
