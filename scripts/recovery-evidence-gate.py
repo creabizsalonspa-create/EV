@@ -88,6 +88,8 @@ def read_proof(path):
         require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1
                 and 0 < info.st_size <= 65536,
                 'Recovery evidence must be a bounded single-link regular file')
+        require(info.st_uid == os.geteuid() and not info.st_mode & (stat.S_IWGRP | stat.S_IWOTH),
+                'Recovery evidence must belong to the current user and prohibit writes by others')
         payload = proof.read(info.st_size + 1)
         require(len(payload) == info.st_size,
                 'Recovery evidence changed size while reading')
@@ -240,11 +242,21 @@ def main(argv=None):
     parser.add_argument('--attempt', required=True)
     parser.add_argument('--output', required=True, type=Path)
     args = parser.parse_args(argv)
-    args.output.unlink(missing_ok=True)
     try:
+        # A misconfigured output must never destroy an input proof before
+        # validation. Compare resolved paths and existing inode identities.
+        for source in (args.business, args.csms):
+            require(args.output.resolve() != source.resolve(),
+                    'Recovery output must be distinct from input proofs')
+            try:
+                require(not args.output.samefile(source),
+                        'Recovery output must be distinct from input proofs')
+            except FileNotFoundError:
+                pass
+        args.output.unlink(missing_ok=True)
         result = inspect_proofs(read_proof(args.business), read_proof(args.csms),
                                 args.sha, args.run_id, args.attempt)
-    except (OSError, EvidenceError) as exc:
+    except (OSError, RuntimeError, EvidenceError) as exc:
         print(f'FAIL: {exc}', file=sys.stderr)
         return 1
     publish(args.output, result)

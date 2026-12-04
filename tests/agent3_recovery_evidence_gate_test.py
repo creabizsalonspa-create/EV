@@ -286,6 +286,21 @@ class GateTest(unittest.TestCase):
             with self.assertRaises(gate.EvidenceError):
                 gate.read_proof(proof)
 
+    def test_recovery_proof_rejects_non_owner_and_shared_write_permissions(self):
+        with tempfile.TemporaryDirectory() as d:
+            proof = Path(d) / 'proof.json'
+            proof.write_text('{"status":"PASS"}')
+            for mode in (0o664, 0o646):
+                with self.subTest(mode=mode):
+                    proof.chmod(mode)
+                    with self.assertRaisesRegex(gate.EvidenceError, 'prohibit writes by others'):
+                        gate.read_proof(proof)
+            proof.chmod(0o644)
+            with patch.object(gate.os, 'geteuid', return_value=proof.stat().st_uid + 1):
+                with self.assertRaisesRegex(gate.EvidenceError, 'current user'):
+                    gate.read_proof(proof)
+            self.assertEqual(gate.read_proof(proof)['status'], 'PASS')
+
     def test_recovery_proof_rejects_same_size_edits_and_path_replacement(self):
         import os
         for change in ('edit', 'replace', 'link', 'mode'):
@@ -335,6 +350,28 @@ class GateTest(unittest.TestCase):
                             '--attempt','1','--output',str(output)])
             self.assertEqual(code,1)
             self.assertFalse(output.exists())
+
+    def test_output_alias_cannot_remove_input_proof(self):
+        import os
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            business, csms = evidence()
+            b, c = root / 'b.json', root / 'c.json'
+            b.write_text(json.dumps(business))
+            c.write_text(json.dumps(csms))
+            expected = b.read_bytes(), c.read_bytes()
+            link = root / 'linked.json'
+            link.symlink_to(b)
+            hardlink = root / 'hardlinked.json'
+            os.link(c, hardlink)
+            for output in (b, c, link, hardlink):
+                with self.subTest(output=output):
+                    code = gate.main(['--business', str(b), '--csms', str(c),
+                                      '--sha', SHA, '--run-id', '1234567',
+                                      '--attempt', '1', '--output', str(output)])
+                    self.assertEqual(code, 1)
+                    self.assertEqual((b.read_bytes(), c.read_bytes()), expected)
+                    self.assertTrue(output.exists())
 
     def test_pass_file_generation(self):
         with tempfile.TemporaryDirectory() as d:
