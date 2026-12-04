@@ -721,6 +721,7 @@ class SourceConsumerTest extends TestCase
         $map = ConnectorMapping::create([
             'station_id' => $station->id, 'evse_id' => $evse->id,
             'connector_id' => $connector->id, 'source_connector_number' => 7,
+            'source_target_key' => hash('sha256', $link->binding_id.':'.$evse->source_evse_number.':7'),
         ]);
         $booking->update(['connector_mapping_id' => $map->id, 'charging_evse_id' => $evse->id]);
         $session->update(['charging_evse_id' => $evse->id]);
