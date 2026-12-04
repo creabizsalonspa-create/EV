@@ -20,6 +20,9 @@ window.createVendorWorkspace = ({
         n.textContent = value;
         return n;
     };
+    function eventClock(value) {
+        return window.EvStationTime.bindServerEventTime(document.createElement("p"), value);
+    }
     const documentKind = (kind) =>
         ({
             trade_license: "Trade license",
@@ -2340,7 +2343,8 @@ window.createVendorWorkspace = ({
                         states[row.dispatch_state] ||
                             "Diagnostic source review required",
                     ),
-                    raw("p", row.expires_at),
+                    ui("p", "Diagnostic upload expiration"),
+                    eventClock(row.expires_at),
                 );
                 if (row.repair_order_id)
                     card.append(
@@ -2366,7 +2370,10 @@ window.createVendorWorkspace = ({
                 if (row.file_received_at)
                     card.append(
                         ui("p", "Diagnostic file received"),
-                        raw("p", row.file_size + " B · " + row.file_expires_at),
+                        eventClock(row.file_received_at),
+                        raw("p", row.file_size + " B"),
+                        ui("p", "Diagnostic file retention expires"),
+                        eventClock(row.file_expires_at),
                         raw("p", row.file_sha256),
                     );
                 if (row.can_download)

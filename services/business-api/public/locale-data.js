@@ -3159,6 +3159,14 @@ window.EV_MESSAGES = {
         en: "Canonical diagnostic acceptance observed",
         ar: "تم رصد قبول التشخيص من المصدر",
     },
+    "Diagnostic upload expiration": {
+        en: "Diagnostic upload expiration",
+        ar: "انتهاء صلاحية رفع ملف التشخيص",
+    },
+    "Diagnostic file retention expires": {
+        en: "Diagnostic file retention expires",
+        ar: "تنتهي مدة الاحتفاظ بملف التشخيص",
+    },
     "Diagnostic file received": {
         en: "Diagnostic file received",
         ar: "تم استلام ملف التشخيص",

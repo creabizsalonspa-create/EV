@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'api.dart';
 import 'rider_access.dart';
+import 'reservation_times.dart';
 import 'vendor_agreements.dart';
 import 'strings.dart';
 import 'vendor_forms.dart';
@@ -720,7 +721,7 @@ class _VendorRecordsState extends State<VendorRecordsView> with WidgetsBindingOb
                         if (widget.kind == 'documents') ...[
                           Text(t('${row['kind']}')),
                           Text('${row['mime_type']} · ${row['size_bytes']} B'),
-                          Text('${row['created_at']}'),
+                          Text(serverEventTime(context, row['created_at'])),
                           TextButton(
                             onPressed: busy || confirming ? null : guard(() => preview(row)),
                             child: Text(t('preview')),
@@ -730,7 +731,7 @@ class _VendorRecordsState extends State<VendorRecordsView> with WidgetsBindingOb
                             '${t('${row['from_status']}')} → ${t('${row['to_status']}')}',
                           ),
                           Text('${row['reason']}'),
-                          Text('${row['created_at']}'),
+                          Text(serverEventTime(context, row['created_at'])),
                         ] else ...[
                           Text(
                             widget.kind == 'invitations'
