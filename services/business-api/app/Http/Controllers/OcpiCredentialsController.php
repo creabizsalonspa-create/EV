@@ -10,7 +10,6 @@ use App\Services\Ocpi\IncomingEnrollment;
 use App\Services\Ocpi\OcpiException;
 use App\Services\Ocpi\PartnerCapabilityMatrix;
 use App\Services\Ocpi\PartnerClient;
-use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -70,7 +69,7 @@ class OcpiCredentialsController extends Controller
             if ($link && $link->owner_id !== $provider->owner_id) {
                 $state = 'ownership_changed';
             }
-            if ($link && $state === 'awaiting_registration' && (! $link->bootstrap_expires_at || CarbonImmutable::parse($link->bootstrap_expires_at)->isPast())) {
+            if ($link && $state === 'awaiting_registration' && ! IncomingEnrollment::bootstrapCurrent($link)) {
                 $state = 'enrollment_expired';
             }
             $actions = [];
