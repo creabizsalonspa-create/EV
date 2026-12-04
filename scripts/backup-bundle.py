@@ -129,6 +129,8 @@ def verify(directory, identity_fields, key):
     expected = canonical(signed(record(directory, identity_fields), key)) + b'\n'
     actual = read_private(directory / 'bundle.json', 65536, lambda s, n: s.read(n))
     require(hmac.compare_digest(expected, actual), 'Bundle identity or encrypted archive integrity rejected')
+    require(expected == canonical(signed(record(directory, identity_fields), key)) + b'\n',
+            'Backup set changed during verification')
     return {'status': 'PASS', **identity_fields, 'ciphertext_manifest_verified': True,
             'production_ready': False}
 
@@ -145,8 +147,9 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         directory = private_directory(args.directory)
-        require(args.manifest_key.parent != directory, 'Manifest key must be held separately from backup set')
-        private_directory(args.manifest_key.parent)
+        key_directory = private_directory(args.manifest_key.parent)
+        require(key_directory != directory and directory not in key_directory.parents,
+                'Manifest key must be held separately from backup set')
         fields = metadata(args.backup_id, args.source_sha, args.key_id, args.snapshot_epoch)
         key = key_bytes(args.manifest_key)
         result = seal(directory, fields, key) if args.action == 'seal' else verify(directory, fields, key)

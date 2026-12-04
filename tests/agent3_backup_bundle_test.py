@@ -2,6 +2,7 @@ import importlib.util
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('bundle', ROOT / 'scripts/backup-bundle.py')
@@ -81,8 +82,25 @@ class BackupBundleTest(unittest.TestCase):
         with self.assertRaises(bundle.BundleError):
             bundle.verify(self.directory, self.fields, key)
 
+    def test_verification_detects_change_while_manifest_is_read(self):
+        key = bundle.key_bytes(self.key)
+        bundle.seal(self.directory, self.fields, key)
+        original = bundle.read_private
+
+        def change_after_manifest(path, maximum, consume):
+            result = original(path, maximum, consume)
+            if path.name == 'bundle.json':
+                (self.directory / bundle.ARCHIVES[0]).write_bytes(bundle.MAGIC + b'z' * 64)
+            return result
+
+        with patch.object(bundle, 'read_private', side_effect=change_after_manifest):
+            with self.assertRaisesRegex(bundle.BundleError, 'changed during verification'):
+                bundle.verify(self.directory, self.fields, key)
+
     def test_cli_key_must_be_outside_backup_set(self):
-        key = self.directory / 'manifest.key'
+        nested = self.directory / 'nested'
+        nested.mkdir(mode=0o700)
+        key = nested / 'manifest.key'
         key.write_bytes(b'k' * 32)
         key.chmod(0o600)
         args = ['seal', '--directory', str(self.directory), '--manifest-key', str(key),
