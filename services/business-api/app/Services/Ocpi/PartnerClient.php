@@ -54,15 +54,7 @@ class PartnerClient
                 if ($link->state !== 'active' || $link->owner_id !== $provider->owner_id || ! hash_equals($link->configuration_hash, app(CredentialExchange::class)->configurationHash($provider)) || ! $link->remote_token_ciphertext) {
                     throw new OcpiException('Managed partner credentials require reconciliation.');
                 }
-                $remote = $this->remoteCredential($link);
-                // A stored local/remote secret collision cannot be a valid
-                // reciprocal exchange. Do not send our own inbound secret
-                // to a partner even if both encrypted values decrypt.
-                if (is_string($link->local_token_digest)
-                    && hash_equals($link->local_token_digest, hash('sha256', $remote))) {
-                    throw new OcpiException('Managed partner credentials require reconciliation.');
-                }
-                $c['authorization_token'] = base64_encode($remote);
+                $c['authorization_token'] = base64_encode($this->remoteCredential($link));
             }
         }
 
@@ -78,7 +70,10 @@ class PartnerClient
         } catch (\Throwable) {
             throw new OcpiException('Managed partner credentials require reconciliation.');
         }
-        if (! preg_match('/^[\x21-\x7e]{1,64}$/D', $token)) {
+        // A stored reciprocal secret collision is invalid for both
+        // outbound transport and incoming protocol authorization.
+        if (! preg_match('/^[\x21-\x7e]{1,64}$/D', $token)
+            || (is_string($link->local_token_digest) && hash_equals($link->local_token_digest, hash('sha256', $token)))) {
             throw new OcpiException('Managed partner credentials require reconciliation.');
         }
 
