@@ -114,7 +114,7 @@ class RemoteSessionAuthorizationTest extends TestCase
             ];
             switch ($kind) {
                 case 'missing_list':
-                    return Http::response(['data' => []]);
+                    return Http::response(['data' => (object) []]);
                 case 'object_list':
                     return Http::response(['data' => ['Authorizations' => ['row' => $row]]]);
                 case 'empty_object_list':
@@ -160,6 +160,57 @@ class RemoteSessionAuthorizationTest extends TestCase
         $this->assertNull($link->fresh()->remote_authorization_id);
         $this->assertDatabaseCount('charger_commands', 1);
         $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
+    public static function ambiguousRemoteReceipts(): array
+    {
+        return [
+            ['{"data":{"Authorizations":[{}],"Authorizations":[]}}'],
+            ['{"data":{"Authorizations":[{}],"\\u0041uthorizations":[]}}'],
+            ['{"data":{"Authorizations":[{"id":1,"id":7}]}}'],
+            ['{"data":{"Authorizations":[]},"errors":null}'],
+            ['{"data":[]}'],
+            ['{"data":{"Authorizations":[]},"padding":"'.str_repeat('x', 65536).'"}'],
+        ];
+    }
+
+    #[DataProvider('ambiguousRemoteReceipts')]
+    public function test_ambiguous_remote_receipt_does_not_establish_identity(string $body): void
+    {
+        [, , , $command, $link] = $this->fixture();
+        config(['csms.graphql_secret' => str_repeat('g', 64), 'csms.graphql_url' => 'https://source.test/graphql']);
+        Http::fake(fn () => Http::response($body, 200, ['Content-Type' => 'application/json']));
+        try {
+            app(RemoteSessionAuthorization::class)->verified($link, $command->payload['id_token']);
+            $this->fail('Ambiguous source receipt was accepted.');
+        } catch (HttpException $error) {
+            $this->assertSame(503, $error->getStatusCode());
+        }
+        Http::assertSentCount(1);
+        $this->assertNull($link->fresh()->remote_authorization_id);
+        $this->assertSame('pending', $command->fresh()->status);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
+    public function test_duplicate_capability_cannot_authorize_remote_publication(): void
+    {
+        [, , , $command, $link] = $this->fixture();
+        Http::fake(function ($request) {
+            parse_str(parse_url($request->url(), PHP_URL_QUERY), $query);
+            $proof = hash_hmac('sha256', "creabiz-rider-v1\n".$query['nonce'], str_repeat('s', 64));
+            $body = '{"ready":false,"ready":true,"remote_session_authorization":true,"tenant_id":1,"offline_fallback":false,"cache_seconds":0,"proof":"'.$proof.'"}';
+
+            return Http::response($body, 200, ['Content-Type' => 'application/json']);
+        });
+        try {
+            app(RemoteSessionAuthorization::class)->publish($command);
+            $this->fail('Ambiguous capability was accepted.');
+        } catch (HttpException $error) {
+            $this->assertSame(503, $error->getStatusCode());
+        }
+        Http::assertSentCount(1);
+        $this->assertNull($link->fresh()->remote_authorization_id);
+        $this->assertSame('pending', $command->fresh()->status);
     }
 
     public function test_unverified_source_cannot_receive_an_accepted_remote_authorization(): void
