@@ -478,6 +478,11 @@ class OcpiCredentialsTest extends TestCase
         $original = $link->value('remote_token_ciphertext');
         $link->update(['remote_token_ciphertext' => Crypt::encryptString($local)]);
         $this->source();
+        $this->getJson($url)->assertOk()
+            ->assertJsonPath('capability_matrix.credentials_current', false)
+            ->assertJsonPath('active_receiver_modules', [])
+            ->assertJsonPath('available_actions', ['unregister']);
+        $this->getJson('/api/roaming-protocol/versions', $this->protocol($local))->assertUnauthorized();
         $this->postJson($url, $this->intent('rotate', 'reflected-stored-credential'))->assertConflict();
         try {
             app(PartnerClient::class)->connection($provider->fresh());
@@ -489,6 +494,8 @@ class OcpiCredentialsTest extends TestCase
         Http::assertNothingSent();
         $this->assertDatabaseCount('ocpi_credential_operations', 1);
         $link->update(['remote_token_ciphertext' => $original]);
+        $this->getJson($url)->assertOk()->assertJsonPath('capability_matrix.credentials_current', true);
+        $this->getJson('/api/roaming-protocol/versions', $this->protocol($local))->assertOk();
         $this->assertSame(base64_encode('REMOTE-C-SYNTHETIC'), app(PartnerClient::class)->connection($provider->fresh())['authorization_token']);
         Http::assertNothingSent();
     }
