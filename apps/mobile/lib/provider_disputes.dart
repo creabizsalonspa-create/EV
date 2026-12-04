@@ -40,12 +40,8 @@ String _receiptLabel(BuildContext context, Map<String, List<String>> labels, dyn
       : providerDisputeText(context, text[0], text[1]);
 }
 
-String _receiptClock(BuildContext context, dynamic raw) {
-  final value = reservationTime(context, {'instant': raw}, 'instant');
-  return value == '—'
-      ? providerDisputeText(context, 'Event time unavailable', 'وقت الحدث غير متاح')
-      : value;
-}
+String _receiptClock(BuildContext context, dynamic raw) =>
+    serverEventTime(context, raw);
 
 /// Provider receipts remain distinct from internal complaints and ledger entries.
 Map<String, dynamic> providerDispute(dynamic value, {int? expectedId}) {
@@ -56,6 +52,11 @@ Map<String, dynamic> providerDispute(dynamic value, {int? expectedId}) {
       (expectedId != null && row['id'] != expectedId) ||
       row['evidence'] != 'STRIPE_TEST_CONTRACT' ||
       row['real_money_moved'] != false ||
+      !_providerId(row['amount_minor']) ||
+      row['minor_units'] is! int ||
+      row['minor_units'] < 0 || row['minor_units'] > 3 ||
+      row['currency'] is! String ||
+      !RegExp(r'^[A-Z]{3}$').hasMatch(row['currency']) ||
       row['settlement_hold'] is! bool ||
       row['deadline_passed'] is! bool ||
       row['requires_financial_resolution'] is! bool ||
@@ -71,9 +72,9 @@ Map<String, dynamic> providerDispute(dynamic value, {int? expectedId}) {
 /// inconsistent page must not expose receipt actions or navigation.
 ApiPage<Map<String, dynamic>> providerDisputePage(dynamic raw, int requested) {
   final result = ApiPage.fromJson(raw, (row) => providerDispute(row));
-  if (requested < 1 || requested > 100000 ||
+  if (requested < 1 || requested > 10000 ||
       result.current != requested || result.last < 1 ||
-      result.total < 0 || result.total > 2500000 ||
+      result.total < 0 || result.total > 250000 ||
       result.last != (result.total == 0 ? 1 : (result.total + 24) ~/ 25) ||
       requested > result.last ||
       (raw is Map && raw.containsKey('per_page') && raw['per_page'] != 25)) {
@@ -195,7 +196,7 @@ class _ProviderDisputesState extends State<ProviderDisputesView>
 
   Future<void> load({int number = 1, int? id}) async {
     if (!mounted || !foreground || !authorized() ||
-        (id != null && !_providerId(id)) || number < 1 || number > 100000) return;
+        (id != null && !_providerId(id)) || number < 1 || number > 10000) return;
     final source = widget.api;
     final fence = authorized;
     final request = ++generation;
@@ -206,17 +207,28 @@ class _ProviderDisputesState extends State<ProviderDisputesView>
       page = null;
     });
     try {
+      final requestedAttention = attention;
       final raw = await source.request(
         id == null
             ? 'commercial/external-disputes'
             : 'commercial/external-disputes/$id',
         query: id == null
-            ? {'page': '$number', 'attention': attention ? '1' : '0'}
+            ? {'page': '$number', 'attention': requestedAttention ? '1' : '0'}
             : const {},
       );
+      if (!mounted || !foreground || !fence() ||
+          !identical(source, widget.api) || request != generation) return;
       ApiPage<Map<String, dynamic>>? result;
       Map<String, dynamic>? receipt;
       if (id == null) {
+        final scope = raw is Map ? raw['scope'] : null;
+        if (scope is! Map || scope['attention'] != requestedAttention ||
+            scope['invoice_id'] != null || scope['currency'] != null ||
+            scope['status'] != null ||
+            raw['evidence'] != 'STRIPE_TEST_CONTRACT' ||
+            raw['real_money_moved'] != false) {
+          throw const FormatException('Inconsistent provider receipt scope.');
+        }
         result = providerDisputePage(raw, number);
       } else {
         receipt = providerDispute((raw as Map)['dispute'], expectedId: id);
@@ -289,8 +301,7 @@ class _ProviderDisputesState extends State<ProviderDisputesView>
         children: [
           Text('${t('Invoice', 'الفاتورة')} #${row['invoice_id']}'),
           Text('${t('Provider status', 'حالة المزود')}: ${_receiptLabel(context, _disputeStatuses, row['status'])}'),
-          if (row['amount_minor'] is int && row['minor_units'] is int)
-            Text(nativeFinancialAmount(context, row, 'amount_minor')),
+          Text(nativeFinancialAmount(context, row, 'amount_minor')),
           if (expanded) ...[
             Text(t('Provider event history (UTC)', 'سجل أحداث المزود (UTC)')),
             for (final event in (row['history'] as List? ?? const []))
@@ -363,12 +374,19 @@ class _ProviderDisputesState extends State<ProviderDisputesView>
             onPressed: busy || !visible ? null : () { if (activeView()) load(number: target); },
             child: Text(t('Refresh list', 'تحديث القائمة')),
           ),
-          if (busy) const LinearProgressIndicator(),
-          if (visible && error != null) Text(error!),
+          if (!visible) Semantics(liveRegion: true, child: Text(t(
+            'Private receipts hidden. Return to the authorized account.',
+            'إيصالات خاصة مخفية. عُد إلى الحساب المصرح به.',
+          ))),
+          if (busy && visible) Semantics(liveRegion: true,
+            child: LinearProgressIndicator(
+              semanticsLabel: t('Loading provider receipts', 'جارٍ تحميل إيصالات المزود'),
+            )),
+          if (visible && error != null) Semantics(liveRegion: true, child: Text(error!)),
           if (currentDetail != null) receipt(currentDetail, expanded: true, activeView: activeView),
           if (currentPage != null) ...[
             if (currentPage.items.isEmpty)
-              Text(t('No provider disputes.', 'لا توجد نزاعات لدى المزود.')),
+              Semantics(liveRegion: true, child: Text(t('No provider disputes.', 'لا توجد نزاعات لدى المزود.'))),
             ...currentPage.items.map((row) => receipt(row, activeView: activeView)),
             Row(
               children: [
