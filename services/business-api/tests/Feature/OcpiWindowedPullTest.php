@@ -414,6 +414,53 @@ class OcpiWindowedPullTest extends TestCase
         $this->assertDatabaseCount('charger_commands', 0);
     }
 
+    public function test_negotiated_fixed_source_window_applies_to_all_pages_even_without_caller_bounds(): void
+    {
+        $provider = $this->provider('https://partner.example/locations?country=NL&date_from=2025-03-10T08%3A00%3A00Z&date_to=2025-03-10T08%3A30%3A00Z');
+        $last = '2025-03-10T08:29:59.999999Z';
+        Http::fake(function ($request) use (&$last) {
+            if (str_contains($request->url(), 'offset=1')) {
+                return Http::response($this->envelope([['id' => 'last', 'last_updated' => $last]]));
+            }
+
+            return Http::response($this->envelope([['id' => 'first', 'last_updated' => '2025-03-10T08:00:00Z']]), 200,
+                ['Link' => '<'.$request->url().'&offset=1>; rel="next"']);
+        });
+        $client = app(PartnerClient::class);
+        $this->assertSame(['first', 'last'], array_column($client->pull($provider, 'locations'), 'id'));
+        foreach (['2025-03-10T08:30:00Z', '2025-03-10T07:59:59.999999Z', null] as $last) {
+            try {
+                $client->pull($provider, 'locations');
+                $this->fail('Fixed negotiated window returned unverified records.');
+            } catch (OcpiException $error) {
+                $this->assertStringContainsString('window', $error->getMessage());
+            }
+        }
+        Http::assertSentCount(8);
+        $this->assertDatabaseCount('ocpi_records', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
+    public function test_invalid_fixed_endpoint_windows_fail_before_transport(): void
+    {
+        $provider = $this->provider();
+        Http::fake();
+        foreach ([
+            'date_from=0000-01-01T00%3A00%3A00Z',
+            'DATE_FROM=2025-03-10T08%3A00%3A00Z',
+            'date_from=2025-03-10T09%3A00%3A00Z&date_to=2025-03-10T08%3A00%3A00Z',
+        ] as $query) {
+            $provider->update(['endpoints' => ['locations' => 'https://partner.example/locations?'.$query]]);
+            try {
+                app(PartnerClient::class)->pull($provider, 'locations');
+                $this->fail('Malformed negotiated source bound was accepted.');
+            } catch (OcpiException $error) {
+                $this->assertStringContainsString('window', $error->getMessage());
+            }
+        }
+        Http::assertNothingSent();
+    }
+
     public function test_negotiated_endpoint_with_existing_date_window_cannot_be_overwritten(): void
     {
         $provider = $this->provider('https://partner.example/locations?date_from=2024-01-01T00%3A00%3A00Z');
