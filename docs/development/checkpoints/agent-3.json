@@ -1,0 +1,63 @@
+{
+  "agent_id": 3,
+  "observed_on": "2026-12-04",
+  "observed_canonical_sha": "7a9a310ce98a92b4bd25922f1834e44d090ed421",
+  "current_original_requirement_ids": [
+    "7.1.6",
+    "7.2.5",
+    "7.2.6"
+  ],
+  "current_branch": "agent3/mandate-consent-source-validity-20261204",
+  "last_pushed_source_sha": "e7c76c1c8046a6ab2e5afce53f5428cb313eac62",
+  "completed_implementation": [
+    "Shared payment mandate source guard checks consent clocks, card expiry, and detach state in synthetic fixtures."
+  ],
+  "remaining_implementation": [
+    "Finance audit failed on the previous lock. Refresh against canonical Laravel v12.75.0 and rerun exact lock audit and applicable gates."
+  ],
+  "current_test_status": [
+    {
+      "pull_request": 820,
+      "branch": "agent3/mandate-consent-source-validity-20261204",
+      "source_sha": "e7c76c1c8046a6ab2e5afce53f5428cb313eac62",
+      "hosted_checks": [
+        {
+          "id": 47266483775,
+          "name": "Platform validation",
+          "status": "queued",
+          "conclusion": null
+        },
+        {
+          "id": 47266483836,
+          "name": "Finance commercial validation",
+          "status": "completed",
+          "conclusion": "failure"
+        }
+      ]
+    }
+  ],
+  "pending_ci": [
+    {
+      "pull_request": 820,
+      "id": 47266483775,
+      "name": "Platform validation",
+      "status": "queued",
+      "conclusion": null
+    },
+    {
+      "pull_request": 820,
+      "id": 47266483836,
+      "name": "Finance commercial validation",
+      "status": "completed",
+      "conclusion": "failure"
+    }
+  ],
+  "pending_integration": [
+    820
+  ],
+  "genuine_blockers": [
+    "Provider and legal acceptance need the applicable merchant sandbox and approvals."
+  ],
+  "next_executable_action": "Refresh this candidate against canonical v12.75.0 without duplicating #792. Continue the next executable payment or enterprise gap.",
+  "resume_status": "All five existing agent automations were verified enabled with their original schedules and the final directive path. Reload current canonical, queue and checkpoint at the next execution."
+}

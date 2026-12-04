@@ -1,0 +1,120 @@
+{
+  "agent_id": 4,
+  "observed_on": "2026-12-04",
+  "observed_canonical_sha": "7a9a310ce98a92b4bd25922f1834e44d090ed421",
+  "current_original_requirement_ids": [
+    "2.6.6",
+    "2.8.7",
+    "2.10.5",
+    "2.10.8"
+  ],
+  "current_branch": "agent4/centralized-language-activation-20261204",
+  "last_pushed_source_sha": "4e3c114dbc0c21acae9ed8d573282e34661cc62a",
+  "completed_implementation": [
+    "#795 exact Platform and Native passed. #818 local Laravel/Chromium activation, PostgreSQL language tests, and SQLite regression evidence passed.",
+    "#583 passed exact Platform and Native checks. The separate incremental recovery receipt identity validation at b2e9db154c9bcdf9fa455a80cc195d7bba27a25d passed Dart syntax parsing and the diff check; Flutter widget validation remains pending.",
+    "#818 refreshed against secure canonical package state at 4e3c114dbc0c21acae9ed8d573282e34661cc62a. Exact staged diff and 41 Node tests passed."
+  ],
+  "remaining_implementation": [
+    "Submit #795 through protected integration and verify #818 exact hosted runs. Run the independent 2.8.7 receipt regression in Flutter."
+  ],
+  "current_test_status": [
+    {
+      "pull_request": 818,
+      "branch": "agent4/centralized-language-activation-20261204",
+      "source_sha": "4e3c114dbc0c21acae9ed8d573282e34661cc62a",
+      "hosted_checks": [
+        {
+          "id": 47274441758,
+          "name": "Finance commercial validation",
+          "status": "queued",
+          "conclusion": null
+        },
+        {
+          "id": 47274441749,
+          "name": "Native client validation",
+          "status": "queued",
+          "conclusion": null
+        },
+        {
+          "id": 47274441745,
+          "name": "Platform validation",
+          "status": "queued",
+          "conclusion": null
+        }
+      ]
+    },
+    {
+      "pull_request": 795,
+      "branch": "agent4/reservation-viewer-capabilities-20261204",
+      "source_sha": "ba400b24e7dd767c30d90f9222ccde391207848f",
+      "hosted_checks": [
+        {
+          "id": 47236482748,
+          "name": "Native client validation",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 47236482766,
+          "name": "Platform validation",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "pull_request": 583,
+      "source_sha": "4b92cfd86407ececfaa9cf0746cef36471cbab41",
+      "hosted_checks": [
+        {
+          "id": 46836563919,
+          "name": "Native client validation",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 46836564031,
+          "name": "Platform validation",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    }
+  ],
+  "pending_ci": [
+    {
+      "pull_request": 818,
+      "id": 47274441758,
+      "name": "Finance commercial validation",
+      "status": "queued",
+      "conclusion": null
+    },
+    {
+      "pull_request": 818,
+      "id": 47274441749,
+      "name": "Native client validation",
+      "status": "queued",
+      "conclusion": null
+    },
+    {
+      "pull_request": 818,
+      "id": 47274441745,
+      "name": "Platform validation",
+      "status": "queued",
+      "conclusion": null
+    }
+  ],
+  "pending_integration": [
+    818,
+    795,
+    583
+  ],
+  "genuine_blockers": [
+    "Consumer self-reported arrival does not satisfy physical occupancy acceptance. The previous #818 Finance audit used the old lock. All three refreshed exact checks are queued."
+  ],
+  "next_executable_action": "Run the receipt validation Flutter widget regression. Reuse #583 and #575, then finish the first remaining independent 2.8.7 native refund or dispute action.",
+  "resume_status": "All five existing agent automations were verified enabled with their original schedules and the final directive path. Reload current canonical, queue and checkpoint at the next execution.",
+  "additional_active_branch": "agent4/native-payment-recovery-receipt-20261204",
+  "additional_pushed_source_sha": "b2e9db154c9bcdf9fa455a80cc195d7bba27a25d"
+}
