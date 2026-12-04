@@ -105,6 +105,40 @@ class OcpiSessionMeterHistoryTest extends TestCase
         $this->assertDatabaseCount('finance_journals', 0);
     }
 
+    public function test_missing_or_corrupted_current_meter_observation_requires_review_without_hiding_safe_stop(): void
+    {
+        [, , , $p, $order, $raw] = $this->active();
+        $this->travel(1)->seconds();
+        $raw['last_updated'] = now()->toISOString();
+        $raw['kwh'] = '0.030';
+        app(RecordSynchronizer::class)->ingest($p, 'sessions', [$raw]);
+        $source = OcpiRecord::findOrFail($order->source_session_record_id);
+        $service = app(SessionMeterHistory::class);
+        $this->assertFalse($service->requiresReview($source));
+        $current = DB::table('ocpi_session_meter_history')->where('record_id', $source->id)
+            ->where('content_hash', $source->content_hash)->firstOrFail();
+        $url = '/api/roaming/sandbox-orders/'.$order->id.'/reconcile';
+        foreach ([
+            'content_hash' => str_repeat('a', 64),
+            'lineage_hash' => str_repeat('b', 64),
+            'energy_wh' => 999,
+            'status' => 'COMPLETED',
+        ] as $field => $invalid) {
+            DB::table('ocpi_session_meter_history')->where('id', $current->id)->update([$field => $invalid]);
+            $this->assertTrue($service->requiresReview($source));
+            $this->postJson($url)->assertOk()->assertJsonPath('reconciliation_state', 'requires_review')
+                ->assertJsonPath('can_stop', true);
+            DB::table('ocpi_session_meter_history')->where('id', $current->id)->update([$field => $current->$field]);
+        }
+        $this->assertFalse($service->requiresReview($source));
+        $this->postJson($url)->assertOk()->assertJsonPath('reconciliation_state', 'awaiting_cdr')
+            ->assertJsonPath('can_stop', true);
+        $this->assertDatabaseCount('ocpi_session_meter_history', 2);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('finance_journals', 0);
+        $this->assertCount(2, $this->writes);
+    }
+
     public function test_existing_source_is_not_backfilled_but_a_new_decrease_keeps_its_known_baseline(): void
     {
         [, , , $p, $order, $raw] = $this->active();
