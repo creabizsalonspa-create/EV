@@ -10,6 +10,8 @@ const assert = require('node:assert/strict');
             await page.evaluate(async () => {
                 window.writes = 0;
                 window.unsafeCredentials = false;
+                window.extendedCredentials = false;
+                window.forgedReviewReadiness = false;
                 window.currentActor = {id:1,role:'vendor'};
                 window.EvLocale = {text:value=>value,attribute:(n,k,v)=>n.setAttribute(k,v)};
                 const paged = data => ({data,current_page:1,last_page:1,total:data.length});
@@ -19,7 +21,22 @@ const assert = require('node:assert/strict');
                     ui:(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n;},
                     api:async (path,method='GET')=>{
                         if (method!=='GET') { window.writes++; throw Error('Unexpected write'); }
-                        if (path.includes('/credentials')) return {configured:true,state:'active',charging_commands_enabled:window.unsafeCredentials, billing_eligible:false,configured_receiver_modules:['locations','tariffs'],active_receiver_modules:[],available_actions:[],operations:paged([])};
+                        if (path.includes('/credentials')) return {
+                            configured:true,state:'active',charging_commands_enabled:window.unsafeCredentials,billing_eligible:false,
+                            configured_receiver_modules:['locations','tariffs'],active_receiver_modules:[],available_actions:[],operations:paged([]),
+                            ...(window.extendedCredentials ? {capability_matrix:{
+                                evidence:'NEGOTIATED_AND_CONFIGURED_SOFTWARE_ONLY',peer_role:'CPO',local_role:'EMSP',credentials_current:true,
+                                live_roaming_verified:false,physical_availability_verified:false,partner_conformance_verified:false,payment_authority:false,
+                                contract_review_required:true,contract_review_permits_new_work:false,local_token_sender_configured:true,
+                                local_token_sender_credential_ready:true,partner_token_receiver_negotiated:true,partner_command_receiver_negotiated:true,
+                                sandbox_command_policy_ready:false,sandbox_reservation_policy_ready:false,
+                                modules:['locations','tariffs','sessions','cdrs'].map(module=>({
+                                    module,partner_sender_negotiated:true,partner_read_request_ready:window.forgedReviewReadiness||['sessions','cdrs'].includes(module),
+                                    local_receiver_configured:true,local_receiver_active:true,local_sender_configured:false,
+                                    local_sender_active:false,sandbox_delivery_software_enabled:false
+                                }))
+                            }} : {})
+                        };
                         if (path.includes('/records/tariffs')) return paged([{id:4,external_id:'retired-1',catalog_retired:true,normalized:{currency:'EUR',elements:[]},payload:{token:'PRIVATE-PARTNER-TOKEN'}}]);
                         if (path.startsWith('ocpi/providers')) return paged([{id:7,name:'Approved partner',authorized:true,version:'2.2.1'}]);
                         return paged([]);
@@ -36,7 +53,16 @@ const assert = require('node:assert/strict');
             await page.getByRole('button',{name:'Roaming credentials',exact:true}).click();
             assert.equal(await page.getByText('Roaming credentials unavailable',{exact:true}).count(),1);
             assert.equal(await page.getByText(ar?'استقبال الشريك المهيأ: locations, tariffs':'Configured partner reception: locations, tariffs',{exact:true}).count(),0);
-            await page.evaluate(() => { window.unsafeCredentials = false; });
+            await page.evaluate(() => { window.unsafeCredentials = false; window.extendedCredentials = true; });
+            await page.getByRole('button',{name:'Roaming credentials',exact:true}).click();
+            await page.getByText(ar?'مراجعة العقد للعمل الجديد: لا':'Contract review permits new work: no',{exact:false}).waitFor();
+            assert.equal(await page.getByText(ar?'locations: قراءة الشريك نعم · جاهزية طلب القراءة لا':'locations: Partner read yes · Read request ready no',{exact:false}).count(),1);
+            assert.equal(await page.getByText(ar?'sessions: قراءة الشريك نعم · جاهزية طلب القراءة نعم':'sessions: Partner read yes · Read request ready yes',{exact:false}).count(),1);
+            await page.evaluate(() => { window.forgedReviewReadiness = true; });
+            await page.getByRole('button',{name:'Roaming credentials',exact:true}).click();
+            await page.getByText('Roaming credentials unavailable',{exact:true}).waitFor();
+            assert.equal(await page.getByText(ar?'مراجعة العقد للعمل الجديد: لا':'Contract review permits new work: no',{exact:false}).count(),0);
+            await page.evaluate(() => { window.extendedCredentials = false; window.forgedReviewReadiness = false; });
             await page.getByRole('button',{name:'Roaming tariffs',exact:true}).click();
             assert.equal(await page.getByText(ar?'تعرفة مسحوبة من الشريك. محفوظة للسجل فقط وليست عرضاً حالياً.':'Withdrawn partner tariff. Historical source only; not a current offer.',{exact:true}).count(),1);
             assert.equal(await page.getByText('PRIVATE-PARTNER-TOKEN').count(),0);
