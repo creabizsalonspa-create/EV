@@ -1,9 +1,6 @@
 (() => {
     const messages = window.EV_MESSAGES;
     let language = "en";
-    try {
-        if (localStorage.getItem("creabiz.locale") === "ar") language = "ar";
-    } catch {}
     function text(key, values = {}) {
         const template = Object.hasOwn(messages, key)
             ? messages[key][language]
@@ -57,36 +54,42 @@
         update(node);
         return node;
     }
-    function set(value) {
-        language = value === "ar" ? "ar" : "en";
-        try {
-            localStorage.setItem("creabiz.locale", language);
-        } catch {}
+    function applyLanguage() {
+        language = EvLanguages.language;
         document.documentElement.lang = language;
         document.documentElement.dir = language === "ar" ? "rtl" : "ltr";
         apply();
         const toggle = document.getElementById("language");
+        EvLanguages.updateSelector(toggle);
         if (toggle)
             toggle.textContent = language === "ar" ? "English" : "العربية";
+        const profile = document.querySelector('#profile-form [name="locale"]');
+        if (profile) {
+            const previous = profile.dataset.arabicEnabled === "true";
+            EvLanguages.updateSelector(profile, previous ? profile.value : profile.dataset.savedLocale);
+            profile.dataset.arabicEnabled = String(EvLanguages.arabicEnabled);
+        }
         window.dispatchEvent(new Event("ev:locale"));
     }
     window.EvLocale = {
         text,
         bind,
         attribute,
-        set,
+        set: value => EvLanguages.select(value),
+        refreshLanguages: () => EvLanguages.refresh({ force: true }),
         get language() {
             return language;
         },
     };
     document.documentElement.lang = language;
     document.documentElement.dir = language === "ar" ? "rtl" : "ltr";
+    window.addEventListener("ev:language-activation", applyLanguage);
     document.addEventListener("DOMContentLoaded", () => {
-        set(language);
+        applyLanguage();
         document
             .getElementById("language")
             ?.addEventListener("click", () =>
-                set(language === "ar" ? "en" : "ar"),
+                EvLanguages.select(language === "ar" ? "en" : "ar"),
             );
         new MutationObserver((changes) => {
             for (const change of changes)

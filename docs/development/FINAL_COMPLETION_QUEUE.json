@@ -1,5 +1,5 @@
 {
-  "canonical_sha": "7a9a310ce98a92b4bd25922f1834e44d090ed421",
+  "canonical_sha": "0a4672579f83e2c8f15960f647c8377908c39f50",
   "inventory": "docs/evidence/requirements/inventory.json",
   "coverage": {
     "original_requirements": 312,
@@ -19,7 +19,9 @@
     "dependency_version": "Laravel 12.75.0",
     "language_candidate": 818,
     "framework_floor_candidate": 792,
-    "framework_floor_validation": "Strict Composer validation and locked audit passed locally on #792. Fresh hosted checks pending."
+    "framework_floor_validation": "#792 merged after Platform and Finance passed.",
+    "language_merge_sha": "0a4672579f83e2c8f15960f647c8377908c39f50",
+    "language_validation": "Platform, Native, Finance and offline QA passed on the merge commit. Original scope remains subject to acceptance."
   },
   "requirements": [
     {
@@ -84,7 +86,7 @@
       "latest_source_sha": "e295e8233dd0b038cf8a1f1128d5ca362bf32412",
       "applicable_tests": "Laravel ReservationLifecycleTest passed (7 tests, 81 assertions), 13 station-time Node tests passed, and targeted Pint passed.",
       "external_dependency": null,
-      "next_action": "Verify current-head Platform and Native workflows on #795."
+      "next_action": "Verify original acceptance scope and recorded integration review before credit."
     },
     {
       "id": "2.7.7",
@@ -164,7 +166,7 @@
       "latest_source_sha": "84c270285170f4f63f55c34da31930413d2c54c1",
       "applicable_tests": "102 Laravel tests and 1,390 assertions passed independently on SQLite and PostgreSQL 17.12. Repository-wide Pint passed.",
       "external_dependency": null,
-      "next_action": "Check fresh hosted #575 validation and continue the Vendor revenue reporting gap for 3.6.2."
+      "next_action": "Verify original acceptance scope and recorded integration review before credit."
     },
     {
       "id": "2.8.9",
@@ -244,7 +246,7 @@
       "latest_source_sha": "f66bdf3b477b3e2fdbd057794cb84c5b2e37bcc6",
       "applicable_tests": "Chromium validated stale response fencing and Arabic restore on re-enable. Hosted Platform, Finance and Native checks queued. Laravel PlatformLanguageSettingsTest and AccountTest passed (11 tests, 100 assertions).",
       "external_dependency": null,
-      "next_action": "Verify all hosted language activation surfaces for Arabic disable/re-enable, then complete vendor reservation parity on #795."
+      "next_action": "Check remaining original acceptance on the verified canonical language activation merge before credit."
     },
     {
       "id": "2.10.6",
@@ -292,7 +294,7 @@
       "latest_source_sha": "f66bdf3b477b3e2fdbd057794cb84c5b2e37bcc6",
       "applicable_tests": "Chromium validated stale response fencing and Arabic restore on re-enable. Hosted Platform, Finance and Native checks queued. Laravel PlatformLanguageSettingsTest and AccountTest passed (11 tests, 100 assertions).",
       "external_dependency": null,
-      "next_action": "Verify all hosted language activation surfaces for Arabic disable/re-enable, then complete vendor reservation parity on #795."
+      "next_action": "Check remaining original acceptance on the verified canonical language activation merge before credit."
     },
     {
       "id": "3.1.8",
@@ -676,7 +678,7 @@
       "latest_source_sha": "15037209ea2aefd4f742cf99530355cc6e2ac1f0",
       "applicable_tests": "20 Node tests, 20 Laravel tests with 233 assertions independently on SQLite and PostgreSQL 17.12, and targeted Pint passed. Locked audit reported zero advisories.",
       "external_dependency": null,
-      "next_action": "Check hosted PR #709 validation and reconcile overlapping staff edits in #726 after #709 is integrated."
+      "next_action": "Verify original acceptance scope and recorded integration review before credit."
     },
     {
       "id": "4.1.6",
@@ -916,7 +918,7 @@
       "latest_source_sha": "f66bdf3b477b3e2fdbd057794cb84c5b2e37bcc6",
       "applicable_tests": "Chromium validated stale response fencing and Arabic restore on re-enable. Hosted Platform, Finance and Native checks queued. Laravel PlatformLanguageSettingsTest and AccountTest passed (11 tests, 100 assertions).",
       "external_dependency": null,
-      "next_action": "Verify all hosted language activation surfaces for Arabic disable/re-enable, then complete vendor reservation parity on #795."
+      "next_action": "Check remaining original acceptance on the verified canonical language activation merge before credit."
     },
     {
       "id": "4.6.6",
@@ -1108,7 +1110,7 @@
       "latest_source_sha": "719fabe29e416bab83ca9bdbf016d937513fe99b",
       "applicable_tests": "64 focused Node tests passed, including loopback TLS and HTTP header deadlines.",
       "external_dependency": null,
-      "next_action": "Run the connected Laravel and CitrineOS TLS admission fixture in an isolated stack while #830 runs hosted checks."
+      "next_action": "Verify original acceptance scope and recorded integration review before credit."
     },
     {
       "id": "5.4.4",
@@ -1124,7 +1126,7 @@
       "latest_source_sha": "719fabe29e416bab83ca9bdbf016d937513fe99b",
       "applicable_tests": "64 focused Node tests passed, including loopback TLS and HTTP header deadlines.",
       "external_dependency": null,
-      "next_action": "Run the connected Laravel and CitrineOS TLS admission fixture in an isolated stack while #830 runs hosted checks."
+      "next_action": "Verify original acceptance scope and recorded integration review before credit."
     },
     {
       "id": "5.4.5",
@@ -1153,10 +1155,10 @@
       "remaining_functionality": "Verify negotiated role mapping and the contracted exchange across Laravel and Flutter on the hosted candidate.",
       "active_branch": "agent2/network-next-20261204",
       "active_pr": 831,
-      "latest_source_sha": "3e903a4bb9e5fca21fd4850634911148b21fcca0",
+      "latest_source_sha": "94c9b155a89f2a1d381e45ff240b846ade98f1f3",
       "applicable_tests": "Chromium passed in English and Arabic. Laravel CPO and catalog capability: 33 tests and 713 assertions passed independently on SQLite and PostgreSQL 17.12. Pint passed.",
       "external_dependency": null,
-      "next_action": "Verify negotiated role mapping and the contracted exchange across Laravel and Flutter on the hosted candidate."
+      "next_action": "Verify original acceptance scope and recorded integration review before credit."
     },
     {
       "id": "6.3.4",

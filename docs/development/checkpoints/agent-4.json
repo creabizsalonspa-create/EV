@@ -1,39 +1,20 @@
 {
   "agent": 4,
   "requirement_ids": [
-    "2.10.5",
-    "2.10.8",
-    "4.6.5",
     "2.6.6"
   ],
-  "canonical_sha": "7a9a310ce98a92b4bd25922f1834e44d090ed421",
-  "branch": "agent4/centralized-language-activation-20261204",
-  "pr": 818,
-  "last_pushed_source_sha": "f66bdf3b477b3e2fdbd057794cb84c5b2e37bcc6",
-  "completed_implementation": "Centralized English/Arabic language configuration and added revision fencing on web and Flutter.",
-  "remaining_implementation": "Verify all hosted language activation surfaces for Arabic disable/re-enable, then complete vendor reservation parity on #795.",
-  "test_status": "Chromium validated stale response fencing and Arabic restore on re-enable. Hosted Platform, Finance and Native checks queued. Laravel PlatformLanguageSettingsTest and AccountTest passed (11 tests, 100 assertions).",
-  "pending_ci": [
-    {
-      "id": 47274770583,
-      "name": "Platform validation",
-      "status": "queued"
-    },
-    {
-      "id": 47274770586,
-      "name": "Native client validation",
-      "status": "queued"
-    },
-    {
-      "id": 47274770635,
-      "name": "Finance commercial validation",
-      "status": "queued"
-    }
-  ],
+  "canonical_sha": "0a4672579f83e2c8f15960f647c8377908c39f50",
+  "branch": "agent4/reservation-viewer-capabilities-20261204",
+  "pr": 795,
+  "last_pushed_source_sha": "e295e8233dd0b038cf8a1f1128d5ca362bf32412",
+  "completed_implementation": "Vendor reservation history and customer check-in authority candidate.",
+  "remaining_implementation": "Verify the complete original reservation acceptance after integration.",
+  "test_status": "Hosted Platform and Native passed on the candidate head.",
+  "pending_ci": [],
   "pending_integration": true,
   "blockers": [],
-  "next_action": "Verify all hosted language activation surfaces for Arabic disable/re-enable, then complete vendor reservation parity on #795.",
-  "resume_status": "Resume from the repository checkpoint in the next authorized session.",
+  "next_action": "Obtain recorded integration review and verify applicability on the current base before merge.",
+  "resume_status": "Candidate CI complete. Protected integration remains pending.",
   "secondary_candidate": {
     "pr": 795,
     "branch": "agent4/reservation-viewer-capabilities-20261204",
@@ -43,5 +24,43 @@
       47275014434
     ],
     "test_status": "Laravel ReservationLifecycleTest passed (7 tests, 81 assertions), 13 station-time Node tests passed, and targeted Pint passed."
+  },
+  "hosted_evidence": [
+    {
+      "id": 47275014440,
+      "name": "Platform validation",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 47275014434,
+      "name": "Native client validation",
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "language_integration": {
+    "pr": 818,
+    "merge_sha": "0a4672579f83e2c8f15960f647c8377908c39f50",
+    "hosted_result": "Platform, Native, Finance and offline QA passed on canonical. Original requirement credit remains subject to complete acceptance."
+  },
+  "native_payment_candidate": {
+    "pr": 583,
+    "sha": "53b2a11d8aa4d6d86bfd9529c828654bebbb2bf9",
+    "branch": "development/native-payment-recovery-session-scope",
+    "runs": [
+      {
+        "id": 47275374188,
+        "name": "Platform validation",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 47275374161,
+        "name": "Native client validation",
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ]
   }
 }

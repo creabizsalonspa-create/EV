@@ -4,22 +4,24 @@
     "5.3.8",
     "5.4.4"
   ],
-  "canonical_sha": "7a9a310ce98a92b4bd25922f1834e44d090ed421",
+  "canonical_sha": "0a4672579f83e2c8f15960f647c8377908c39f50",
   "branch": "agent1/charging-continuation-20261204",
   "pr": 830,
   "last_pushed_source_sha": "719fabe29e416bab83ca9bdbf016d937513fe99b",
   "completed_implementation": "Bounded pending charger admission with load shedding and recovery for OCPP 1.6 and 2.0.1. Bounded the pre-authentication TLS and HTTP header phase.",
   "remaining_implementation": "Verify full-stack mixed protocol load, failure and recovery with the pinned CSMS and durable stores.",
   "test_status": "64 focused Node tests passed, including loopback TLS and HTTP header deadlines.",
-  "pending_ci": [
+  "pending_ci": [],
+  "pending_integration": true,
+  "blockers": [],
+  "next_action": "Obtain recorded integration review and verify applicability on the current base before merge.",
+  "resume_status": "Candidate CI complete. Protected integration remains pending.",
+  "hosted_evidence": [
     {
       "id": 47274812789,
       "name": "Platform validation",
-      "status": "queued"
+      "status": "completed",
+      "conclusion": "success"
     }
-  ],
-  "pending_integration": true,
-  "blockers": [],
-  "next_action": "Run the connected Laravel and CitrineOS TLS admission fixture in an isolated stack while #830 runs hosted checks.",
-  "resume_status": "Resume from the repository checkpoint in the next authorized session."
+  ]
 }

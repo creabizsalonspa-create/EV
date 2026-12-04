@@ -133,6 +133,8 @@ jobs:
           node-version: "24"
           cache: npm
       - run: ./scripts/setup
+      - name: Enable Arabic for disposable finance browser fixtures
+        run: ./scripts/php tests/Fixtures/enable-browser-arabic.php --synthetic-ci-browser
       - run: ./scripts/php /usr/bin/composer validate --strict
       - run: ./scripts/php /usr/bin/composer audit --no-interaction
       - run: npm ci
