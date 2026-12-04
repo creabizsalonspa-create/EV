@@ -24,7 +24,7 @@ return new class extends Migration
             DB::unprepared("CREATE TRIGGER charger_ca_revocations_no_update BEFORE UPDATE ON charger_ca_revocations BEGIN SELECT RAISE(ABORT, 'Immutable CA revocation'); END");
             DB::unprepared("CREATE TRIGGER charger_ca_revocations_no_delete BEFORE DELETE ON charger_ca_revocations BEGIN SELECT RAISE(ABORT, 'Immutable CA revocation'); END");
         } else {
-            DB::unprepared("CREATE FUNCTION prevent_charger_ca_revocation_mutation() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Immutable CA revocation'; END; $$");
+            DB::unprepared("CREATE OR REPLACE FUNCTION prevent_charger_ca_revocation_mutation() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Immutable CA revocation'; END; $$");
             DB::unprepared('CREATE TRIGGER charger_ca_revocations_immutable BEFORE UPDATE OR DELETE OR TRUNCATE ON charger_ca_revocations FOR EACH STATEMENT EXECUTE FUNCTION prevent_charger_ca_revocation_mutation()');
         }
     }
