@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Services\Identity\AccountSecondFactor;
+use App\Services\Localization\PlatformLanguages;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -54,8 +55,10 @@ class MobileAuthController extends Controller
 
     public function register(Request $r)
     {
-        $v = $r->validate(['name' => 'required|string|max:100', 'email' => 'required|email|max:254|unique:users', 'password' => 'required|string|min:12|max:128']);
-        $u = User::create(['name' => $v['name'], 'email' => $v['email'], 'password' => Hash::make($v['password'])]);
+        $v = $r->validate(['name' => 'required|string|max:100', 'email' => 'required|email|max:254|unique:users', 'password' => 'required|string|min:12|max:128', 'locale' => 'sometimes|in:en,ar']);
+        app(PlatformLanguages::class)->requireEnabled($v['locale'] ?? 'en');
+        $u = (new User(['name' => $v['name'], 'email' => $v['email'], 'password' => Hash::make($v['password'])]))->forceFill(['locale' => $v['locale'] ?? 'en']);
+        $u->save();
 
         return $this->issue($u)->setStatusCode(201);
     }

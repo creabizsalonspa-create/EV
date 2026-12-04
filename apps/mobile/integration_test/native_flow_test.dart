@@ -221,7 +221,9 @@ void main() {
         request.response.headers.contentType = ContentType.json;
         final path = request.uri.path;
         dynamic result;
-        if (path == '/api/csrf') {
+        if (path == '/api/v1/config') {
+          result = {'default_language': 'en', 'enabled_languages': ['en', 'ar']};
+        } else if (path == '/api/csrf') {
           request.response.cookies.add(
             Cookie('session', 'synthetic-device-session')
               ..secure = true

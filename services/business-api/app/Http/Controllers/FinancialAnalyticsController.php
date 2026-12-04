@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Security\CurrentFinanceReader;
 use App\Services\Commercial\Analytics\AnalyticsPresentation;
 use App\Services\Commercial\Analytics\FinancialAnalytics;
+use App\Services\Localization\PlatformLanguages;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -43,6 +44,6 @@ class FinancialAnalyticsController extends Controller
             return $analytics->report($current, $v, 'pdf');
         }, 3);
 
-        return response($presentation->pdf($report, $v['locale'] ?? 'en'))->header('Content-Type', 'application/pdf')->header('Content-Disposition', 'attachment; filename="financial-analytics.pdf"')->header('Cache-Control', 'private, no-store')->header('X-Content-Type-Options', 'nosniff');
+        return response($presentation->pdf($report, app(PlatformLanguages::class)->effective($v['locale'] ?? null)))->header('Content-Type', 'application/pdf')->header('Content-Disposition', 'attachment; filename="financial-analytics.pdf"')->header('Cache-Control', 'private, no-store')->header('X-Content-Type-Options', 'nosniff');
     }
 }

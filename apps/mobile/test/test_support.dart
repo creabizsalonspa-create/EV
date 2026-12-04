@@ -34,6 +34,9 @@ class FixtureApi extends EvApi {
     Map<String, dynamic>? body,
     Map<String, String> query = const {},
   }) async {
+    if (path == 'v1/config') {
+      return {'default_language': 'en', 'enabled_languages': ['en', 'ar']};
+    }
     calls.add('$method $path');
     if (expired) throw const ApiException(401, 'expired');
     if (path == 'csrf') return {'token': 'fixture'};

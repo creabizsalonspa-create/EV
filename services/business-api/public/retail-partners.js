@@ -113,9 +113,6 @@
         refresh: ["Refresh records", "تحديث السجلات"],
     };
     let lang = "en";
-    try {
-        if (localStorage.getItem("creabiz.locale") === "ar") lang = "ar";
-    } catch {}
     const t = (key) => messages[key]?.[lang === "ar" ? 1 : 0] || key;
     let page = 1,
         last = 1,
@@ -643,27 +640,18 @@
             load();
         }
     });
-    $("language").addEventListener("change", () => {
-        lang = $("language").value;
-        try {
-            localStorage.setItem("creabiz.locale", lang);
-        } catch {}
+    window.addEventListener("ev:locale", () => {
+        const current = window.EvLocale.language;
+        if (lang === current) return;
+        lang = current;
         applyLanguage();
-        if (!busy) load();
+        if (!busy && !document.hidden) load();
     });
     document.addEventListener("visibilitychange", () => {
         if (document.hidden) clearPrivate();
         else load();
     });
     window.addEventListener("pagehide", clearPrivate);
-    window.addEventListener("storage", (e) => {
-        if (e.key === null || e.key === "creabiz.locale") {
-            lang = e.newValue === "ar" ? "ar" : "en";
-            applyLanguage();
-            clearPrivate();
-            if (!document.hidden) load();
-        }
-    });
     window.addEventListener("pageshow", (event) => {
         if (event.persisted) {
             clearPrivate();

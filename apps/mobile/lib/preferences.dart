@@ -24,7 +24,23 @@ class DevicePreferenceStore implements PreferenceStore {
 class AppPreferences extends ChangeNotifier {
   final PreferenceStore store;
   ThemeMode theme = ThemeMode.system;
-  Locale locale = const Locale('en');
+  Locale _preferredLocale = const Locale('en');
+  bool _arabicEnabled = false;
+  Locale get locale =>
+      _arabicEnabled ? _preferredLocale : const Locale('en');
+  List<Locale> get enabledLocales => [
+    const Locale('en'),
+    if (_arabicEnabled) const Locale('ar'),
+  ];
+
+  void applyLanguageConfig(Object? config) {
+    final choices = config is Map ? config['enabled_languages'] : null;
+    final enabled = choices is List &&
+        choices.contains('en') && choices.contains('ar');
+    if (enabled == _arabicEnabled) return;
+    _arabicEnabled = enabled;
+    _notify();
+  }
   bool _disposed = false;
   void _notify() {
     if (!_disposed) notifyListeners();
@@ -47,7 +63,7 @@ class AppPreferences extends ChangeNotifier {
                     .where((v) => v.name == data['theme'])
                     .firstOrNull ??
                 ThemeMode.system;
-            locale = Locale(data['locale'] == 'ar' ? 'ar' : 'en');
+            _preferredLocale = Locale(data['locale'] == 'ar' ? 'ar' : 'en');
           }
         } on FormatException {
           /* Corrupt preferences fall back without blocking sign in. */
@@ -63,9 +79,10 @@ class AppPreferences extends ChangeNotifier {
   Future<void> update({ThemeMode? theme, Locale? locale}) async {
     if (saving) return;
     final nextTheme = theme ?? this.theme;
-    final nextLocale = locale ?? this.locale;
+    final nextLocale = locale ?? _preferredLocale;
     if (!['en', 'ar'].contains(nextLocale.languageCode))
       throw ArgumentError('Unsupported locale');
+    if (locale?.languageCode == 'ar' && !_arabicEnabled) return;
     saving = true;
     _notify();
     try {
@@ -76,7 +93,7 @@ class AppPreferences extends ChangeNotifier {
         }),
       );
       this.theme = nextTheme;
-      this.locale = nextLocale;
+      _preferredLocale = nextLocale;
       storageError = false;
     } catch (_) {
       storageError = true;

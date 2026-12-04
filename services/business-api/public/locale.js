@@ -1,8 +1,11 @@
 (() => {
     const messages = window.EV_MESSAGES;
     let language = "en";
+    let arabicEnabled = false;
+    let preferred = "en";
+    let request = 0;
     try {
-        if (localStorage.getItem("creabiz.locale") === "ar") language = "ar";
+        if (localStorage.getItem("creabiz.locale") === "ar") preferred = "ar";
     } catch {}
     function text(key, values = {}) {
         const template = Object.hasOwn(messages, key)
@@ -57,24 +60,65 @@
         update(node);
         return node;
     }
-    function set(value) {
-        language = value === "ar" ? "ar" : "en";
-        try {
-            localStorage.setItem("creabiz.locale", language);
-        } catch {}
+    function render() {
+        language = arabicEnabled && preferred === "ar" ? "ar" : "en";
         document.documentElement.lang = language;
         document.documentElement.dir = language === "ar" ? "rtl" : "ltr";
         apply();
         const toggle = document.getElementById("language");
-        if (toggle)
-            toggle.textContent = language === "ar" ? "English" : "العربية";
+        if (toggle) {
+            if (toggle.tagName === "SELECT") {
+                toggle.value = language;
+                const arabic = toggle.querySelector('option[value="ar"]');
+                arabic.hidden = arabic.disabled = !arabicEnabled;
+            } else {
+                toggle.hidden = !arabicEnabled;
+                toggle.textContent = language === "ar" ? "English" : "العربية";
+            }
+        }
+        const profileLocale = document.querySelector?.("#profile-form select[name=locale]");
+        if (profileLocale) {
+            profileLocale.value = language;
+            profileLocale.disabled = !arabicEnabled;
+            const arabic = profileLocale.querySelector('option[value="ar"]');
+            arabic.hidden = arabic.disabled = !arabicEnabled;
+        }
         window.dispatchEvent(new Event("ev:locale"));
+    }
+    function set(value) {
+        if (value === "ar" && !arabicEnabled) return;
+        preferred = value === "ar" ? "ar" : "en";
+        try {
+            localStorage.setItem("creabiz.locale", preferred);
+        } catch {}
+        render();
+    }
+    async function refreshLanguages() {
+        const epoch = ++request;
+        let enabled = false;
+        try {
+            const response = await fetch("/api/config", {
+                headers: { Accept: "application/json" },
+                cache: "no-store",
+            });
+            if (response.ok) {
+                const config = await response.json();
+                const choices = config?.enabled_languages;
+                enabled = Array.isArray(choices) && choices.includes("en") && choices.includes("ar");
+            }
+        } catch {}
+        if (epoch !== request) return;
+        arabicEnabled = enabled;
+        render();
     }
     window.EvLocale = {
         text,
         bind,
         attribute,
         set,
+        get arabicEnabled() {
+            return arabicEnabled;
+        },
         get language() {
             return language;
         },
@@ -82,12 +126,23 @@
     document.documentElement.lang = language;
     document.documentElement.dir = language === "ar" ? "rtl" : "ltr";
     document.addEventListener("DOMContentLoaded", () => {
-        set(language);
-        document
-            .getElementById("language")
-            ?.addEventListener("click", () =>
-                set(language === "ar" ? "en" : "ar"),
-            );
+        render();
+        refreshLanguages();
+        document.addEventListener("visibilitychange", () => {
+            if (document.visibilityState === "visible") refreshLanguages();
+        });
+        const selector = document.getElementById("language");
+        if (selector?.tagName === "SELECT") {
+            selector.addEventListener("change", () => set(selector.value));
+        } else {
+            selector?.addEventListener("click", () => set(language === "ar" ? "en" : "ar"));
+        }
+        window.addEventListener("storage", (event) => {
+            if (event.key === null || event.key === "creabiz.locale") {
+                preferred = event.newValue === "ar" ? "ar" : "en";
+                render();
+            }
+        });
         new MutationObserver((changes) => {
             for (const change of changes)
                 for (const node of change.addedNodes)

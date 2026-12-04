@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\Localization\PlatformLanguages;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Auth\Events\Verified;
 use Illuminate\Foundation\Auth\EmailVerificationRequest;
@@ -99,7 +100,10 @@ class AccountController extends Controller
 
     public function profile(Request $r)
     {
-        $v = $r->validate(['name' => 'required|string|max:100', 'locale' => 'required|in:en,ar']);
+        $v = $r->validate(['name' => 'required|string|max:100', 'locale' => 'sometimes|in:en,ar']);
+        if (isset($v['locale'])) {
+            app(PlatformLanguages::class)->requireEnabled($v['locale']);
+        }
         $r->user()->forceFill($v)->save();
 
         return response()->json($r->user());

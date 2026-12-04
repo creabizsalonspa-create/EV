@@ -86,9 +86,6 @@
         ],
     };
     let lang = "en";
-    try {
-        if (localStorage.getItem("creabiz.locale") === "ar") lang = "ar";
-    } catch {}
     const t = (k) => messages[k]?.[lang === "ar" ? 1 : 0] || k;
     let generation = 0,
         actor = null,
@@ -456,13 +453,12 @@
             rewards();
         }
     });
-    $("language").addEventListener("change", () => {
-        lang = $("language").value;
-        try {
-            localStorage.setItem("creabiz.locale", lang);
-        } catch {}
+    window.addEventListener("ev:locale", () => {
+        const current = window.EvLocale.language;
+        if (lang === current) return;
+        lang = current;
         translate();
-        if (!busy) load();
+        if (!busy && !document.hidden) load();
     });
     document.addEventListener("visibilitychange", () => {
         if (document.hidden) clear();

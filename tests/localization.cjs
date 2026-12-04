@@ -96,6 +96,7 @@ const fs = require("node:fs"),
     );
     await page.goto(base);
     await page.locator("#stations h3").waitFor();
+    await page.locator("#language").waitFor();
     // Contrast is checked against computed styles on the real rendered page,
     // not just the palette constants. Pending reads must not dim live status.
     for (const theme of ["light", "dark"]) {
@@ -192,6 +193,7 @@ const fs = require("node:fs"),
     await page.locator("#account input[name=name]").fill("Unchanged draft");
     await page.locator("#language").click();
     await page.waitForFunction(() => document.documentElement.lang === "ar");
+    await page.waitForFunction(() => document.documentElement.dir === "rtl");
     assert.equal(await page.locator("html").getAttribute("dir"), "rtl");
     await verifyInterpolation('ar');
     await checkPrivacyCaptions('ar');

@@ -33,6 +33,7 @@ void main() {
 
     final prefs = AppPreferences(TestStore());
     await prefs.load();
+    prefs.applyLanguageConfig(const {'enabled_languages': ['en', 'ar']});
     await prefs.update(locale: const Locale('ar'));
     final api = FixtureApi();
     addTearDown(api.close);

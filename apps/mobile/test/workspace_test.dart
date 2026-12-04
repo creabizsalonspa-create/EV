@@ -167,6 +167,7 @@ void main() {
       addTearDown(api.close);
       final prefs = AppPreferences(TestStore());
       await prefs.load();
+      prefs.applyLanguageConfig(const {'enabled_languages': ['en', 'ar']});
       await prefs.update(locale: const Locale('ar'));
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetDevicePixelRatio);

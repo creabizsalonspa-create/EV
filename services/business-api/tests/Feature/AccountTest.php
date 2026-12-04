@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Services\Localization\PlatformLanguages;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -14,6 +15,12 @@ use Tests\TestCase;
 class AccountTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        app(PlatformLanguages::class)->settings()->update(['enabled' => true]);
+    }
 
     public function test_recovery_is_non_enumerating_and_reset_token_is_single_use(): void
     {
