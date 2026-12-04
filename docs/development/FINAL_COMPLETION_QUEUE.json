@@ -1,5 +1,5 @@
 {
-  "observed_canonical_sha": "54d61fd0a8a1fc415aa9b183853ffb5022063a04",
+  "observed_canonical_sha": "7a9a310ce98a92b4bd25922f1834e44d090ed421",
   "observed_on": "2026-12-04",
   "inventory_source": "docs/evidence/requirements/inventory.json",
   "historical_coordination": "https://github.com/creabizsalonspa-create/EV/issues/141",
@@ -230,7 +230,7 @@
       "original_requirement_id": "5.2.9",
       "primary_developer": 1,
       "supporting_developer": null,
-      "status": "READY_TO_MERGE",
+      "status": "MERGED_PENDING_EVIDENCE",
       "existing_implementation_reference": "https://github.com/creabizsalonspa-create/EV/pull/783",
       "remaining_functionality": "Diagnostics",
       "active_branch": "development/agent1-pilot-source-identity-20261129",
@@ -242,7 +242,7 @@
         "OCPP 1.6 and 2.0.1 registered diagnostic contract"
       ],
       "external_dependency": "Approved physical charger and named operating environment for hardware acceptance.",
-      "next_executable_action": "Review the cumulative diagnostic candidate on current canonical and integrate through the protected queue. Keep approved physical charger acceptance separate."
+      "next_executable_action": "Verify resulting canonical #783 diagnostic behavior and applicable post-merge evidence. Preserve the distinct external charger acceptance and proceed to the next independent charging gap."
     },
     {
       "original_requirement_id": "5.2.10",
@@ -828,7 +828,7 @@
         "Synthetic mandate consent and card-expiry regression"
       ],
       "external_dependency": "Approved merchant sandbox for provider acceptance.",
-      "next_executable_action": "Keep the mandate-clock candidate frozen; after #792 integrates, rerun locked audit and provider-contract tests before adding verified adapter coverage."
+      "next_executable_action": "Keep the mandate-clock candidate frozen; refresh against canonical Laravel v12.75.0 and rerun locked audit and provider-contract tests before adding verified adapter coverage."
     },
     {
       "original_requirement_id": "7.2.6",
@@ -1038,19 +1038,19 @@
       "original_requirement_id": "2.8.7",
       "primary_developer": 4,
       "supporting_developer": 3,
-      "status": "READY",
-      "existing_implementation_reference": "docs/evidence/requirements/inventory.json (category 2.8)",
+      "status": "TESTING",
+      "existing_implementation_reference": "PR #583 at 4b92cfd86407ececfaa9cf0746cef36471cbab41; incremental receipt identity validation b2e9db154c9bcdf9fa455a80cc195d7bba27a25d",
       "remaining_functionality": "Full native checkout/refund/dispute actions",
-      "active_branch": null,
+      "active_branch": "agent4/native-payment-recovery-receipt-20261204",
       "active_pr": null,
-      "latest_source_sha": null,
+      "latest_source_sha": "b2e9db154c9bcdf9fa455a80cc195d7bba27a25d",
       "applicable_tests": [
         "Flutter analysis",
         "Flutter widget and connected native finance tests",
         "Existing payment recovery contract"
       ],
       "external_dependency": null,
-      "next_executable_action": "Review native refund and dispute entry points against the existing #575 payment recovery work. Complete one scoped missing native action using the existing backend contract."
+      "next_executable_action": "Run the Flutter widget regression for the incremental recovery receipt identity validation. Reuse green #583 and existing #575 backend contracts to complete the scoped native refund and dispute action."
     },
     {
       "original_requirement_id": "2.10.5",
@@ -1061,7 +1061,7 @@
       "remaining_functionality": "Full workflow translation audit",
       "active_branch": "agent4/centralized-language-activation-20261204",
       "active_pr": 818,
-      "latest_source_sha": "8cdbd552df88664bc60c3c96c4f902e338ac3abf",
+      "latest_source_sha": "4e3c114dbc0c21acae9ed8d573282e34661cc62a",
       "applicable_tests": [
         "Platform validation",
         "Finance commercial validation",
@@ -1069,7 +1069,7 @@
         "Connected English/Arabic activation and reset-password coverage"
       ],
       "external_dependency": null,
-      "next_executable_action": "After #792 integrates, refresh #818 against the secure dependency state and rerun applicable gates. Continue the distinct full workflow translation audit without crediting activation as complete translation."
+      "next_executable_action": "Verify the refreshed v12.75.0 language candidate through exact hosted Platform, Finance and Native runs before protected integration. Keep the original full workflow translation and rollout criteria separate."
     },
     {
       "original_requirement_id": "2.10.6",
@@ -1108,14 +1108,14 @@
       "remaining_functionality": "Additional language rollout",
       "active_branch": "agent4/centralized-language-activation-20261204",
       "active_pr": 818,
-      "latest_source_sha": "8cdbd552df88664bc60c3c96c4f902e338ac3abf",
+      "latest_source_sha": "4e3c114dbc0c21acae9ed8d573282e34661cc62a",
       "applicable_tests": [
         "Platform validation",
         "Finance commercial validation",
         "Native client validation"
       ],
       "external_dependency": null,
-      "next_executable_action": "Revalidate the consolidated activation controller after #792, preserve all existing Arabic functionality, and leave additional language rollout pending its original acceptance criteria."
+      "next_executable_action": "Verify the refreshed v12.75.0 language candidate through exact hosted Platform, Finance and Native runs before protected integration. Keep the original full workflow translation and rollout criteria separate."
     },
     {
       "original_requirement_id": "9.2.6",
@@ -1578,6 +1578,41 @@
       "applicable_tests": [],
       "external_dependency": null,
       "next_executable_action": "Inspect current source and the original acceptance criteria for this atom. Resume any existing candidate and implement the first remaining independently executable gap."
+    }
+  ],
+  "observed_canonical_validation": {
+    "source_sha": "7a9a310ce98a92b4bd25922f1834e44d090ed421",
+    "hosted_checks": [
+      {
+        "id": 47274142217,
+        "name": "Agent 10 fast offline QA",
+        "status": "queued",
+        "conclusion": null
+      },
+      {
+        "id": 47274142239,
+        "name": "Platform validation",
+        "status": "queued",
+        "conclusion": null
+      },
+      {
+        "id": 47274142279,
+        "name": "Native client validation",
+        "status": "queued",
+        "conclusion": null
+      }
+    ]
+  },
+  "observed_merged_candidates": [
+    {
+      "pull_request": 794,
+      "merge_sha": "9bbe2d9d",
+      "scope": "Canonical lock pins Laravel v12.75.0; #792 still proposes the stricter framework floor."
+    },
+    {
+      "pull_request": 783,
+      "merge_sha": "7a9a310ce98a92b4bd25922f1834e44d090ed421",
+      "scope": "Charging consolidation merged. Confirm exact canonical checks and map genuine requirement evidence before crediting atoms."
     }
   ]
 }
