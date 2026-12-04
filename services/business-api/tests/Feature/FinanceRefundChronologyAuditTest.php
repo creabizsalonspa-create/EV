@@ -2,12 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Services\Commercial\SettlementService;
 use App\Services\Finance\FinanceService;
 use App\Services\Finance\InvoiceReconciliationAudit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\Support\FinancialDocumentFixtures;
 use Tests\TestCase;
 
@@ -53,6 +55,15 @@ class FinanceRefundChronologyAuditTest extends TestCase
         $csv = $this->get($url.'/export')->assertOk()->streamedContent();
         $this->assertStringContainsString('attention_required,refund_precedes_capture', $csv);
         $this->get($url.'/pdf')->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        // The same audit is a settlement preflight. A fully balanced
+        // but chronologically impossible history cannot fund payables.
+        try {
+            app(SettlementService::class)->balances($f['vendor']->id, 'AED');
+            $this->fail('An impossible refund history passed settlement reconciliation.');
+        } catch (HttpException $error) {
+            $this->assertSame(409, $error->getStatusCode());
+        }
+        $this->assertDatabaseCount('commercial_settlements', 0);
         $this->assertDatabaseCount('finance_journals', $before);
         $this->assertDatabaseCount('finance_payments', 2);
         $this->assertDatabaseCount('finance_refunds', 2);
