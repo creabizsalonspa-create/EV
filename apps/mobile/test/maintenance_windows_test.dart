@@ -8,6 +8,7 @@ import 'test_support.dart';
 
 class MaintenanceApi extends FixtureApi {
   int creates=0;
+  int connectorId = 3;
   Completer<dynamic>? pendingRead;
   Map<String,dynamic>? original;
   @override
@@ -25,12 +26,37 @@ class MaintenanceApi extends FixtureApi {
     expect(method,'GET');
     if (pendingRead case final pending?) return pending.future;
     return {'current_page':1,'last_page':1,'total':original==null?0:1,'data':[
-      if(original!=null){'id':7,'starts_at':original!['starts_at'],'ends_at':original!['ends_at'],'reason':original!['reason'],'cancelled_at':null},
+      if(original!=null){'id':7,'connector_id':connectorId,'evidence':'SIMULATED_ADMISSION_POLICY','commands_sent':false,'starts_at':original!['starts_at'],'ends_at':original!['ends_at'],'reason':original!['reason'],'cancelled_at':null},
     ]};
   }
 }
 
 void main() {
+  testWidgets('maintenance cannot display or cancel a row for another connector', (tester) async {
+    final api = MaintenanceApi()
+      ..connectorId = 4
+      ..original = {
+        'starts_at': '2027-01-15T09:00:00Z',
+        'ends_at': '2027-01-15T10:00:00Z',
+        'reason': 'Planned connector inspection',
+      };
+    addTearDown(api.close);
+    await tester.pumpWidget(MaterialApp(home: MaintenanceWindowsView(
+      api: api, companyId: 1, chargerId: 2, connectorId: 3,
+      canManage: true, operational: true, onExpired: () {},
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('Planned connector inspection'), findsNothing);
+    expect(find.text('Cancel maintenance'), findsNothing);
+    api.connectorId = 3;
+    await tester.tap(find.text('Refresh'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Planned connector inspection'), 150,
+        scrollable: find.byType(Scrollable).first);
+    expect(find.text('Planned connector inspection'), findsOneWidget);
+    expect(api.creates, 0);
+  });
+
   testWidgets('maintenance announces loading and a confirmed empty history', (tester) async {
     final pending = Completer<dynamic>();
     final api = MaintenanceApi()..pendingRead = pending;

@@ -40,7 +40,23 @@ class _MaintenanceState extends State<MaintenanceWindowsView> {
     setState(()=>busy=true);
     try {
       final response=await widget.api.request(path,query:{'page':'$page'});
-      if(mounted && epoch==generation) setState((){data=ApiPage.fromJson(response,(v)=>v);error=null;});
+      if (!mounted || epoch != generation) return;
+      final history = ApiPage.fromJson(response, (row) => row);
+      final identities = <int>{};
+      if (history.current != page ||
+          history.last < 1 ||
+          history.total < history.items.length ||
+          (page > history.last && history.items.isNotEmpty) ||
+          history.items.any((row) {
+            final id = row['id'];
+            return id is! int || id < 1 || !identities.add(id) ||
+                row['connector_id'] != widget.connectorId ||
+                row['evidence'] != 'SIMULATED_ADMISSION_POLICY' ||
+                row['commands_sent'] != false;
+          })) {
+        throw const FormatException('Invalid maintenance history.');
+      }
+      setState(() { data = history; error = null; });
     } catch(e) {if(mounted && epoch==generation){setState(()=>data=null);fail(e);}}
     finally {if(mounted && epoch==generation)setState(()=>busy=false);}
   }
