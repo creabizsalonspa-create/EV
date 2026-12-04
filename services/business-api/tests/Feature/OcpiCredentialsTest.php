@@ -398,6 +398,37 @@ class OcpiCredentialsTest extends TestCase
         $this->assertCount(1, $this->writes);
     }
 
+    #[TestWith(['empty'])]
+    #[TestWith(['whitespace'])]
+    #[TestWith(['oversized'])]
+    #[TestWith(['invalid_ciphertext'])]
+    public function test_corrupt_remote_credential_blocks_transport_and_module_authority_but_allows_peer_revocation(string $kind): void
+    {
+        [$provider, $admin, , $url] = $this->fixture();
+        $this->source();
+        $this->actingAs($admin)->postJson($url, $this->intent())->assertOk()->assertJsonPath('state', 'acknowledged');
+        $local = $this->writes[0]['body']['token'];
+        $link = DB::table('ocpi_credential_links')->where('provider_id', $provider->id);
+        $link->update(['remote_token_ciphertext' => match ($kind) {
+            'empty' => Crypt::encryptString(''),
+            'whitespace' => Crypt::encryptString('INVALID TOKEN'),
+            'oversized' => Crypt::encryptString(str_repeat('X', 65)),
+            'invalid_ciphertext' => 'invalid-private-ciphertext',
+        }]);
+        $this->source();
+        $this->getJson($url)->assertOk()->assertJsonPath('capability_matrix.credentials_current', false);
+        $this->postJson($url, $this->intent('rotate', 'invalid-remote'))->assertConflict();
+        $this->getJson('/api/roaming-protocol/versions', $this->protocol($local))->assertUnauthorized();
+        $this->putJson('/api/roaming-protocol/2.2.1/credentials', $this->peer('NEW-SYNTHETIC-REMOTE'), $this->protocol($local))->assertUnauthorized();
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('ocpi_credential_operations', 1);
+        $this->deleteJson('/api/roaming-protocol/2.2.1/credentials', [], $this->protocol($local))->assertOk();
+        $this->assertFalse($provider->fresh()->authorized);
+        $this->assertDatabaseHas('ocpi_credential_links', ['provider_id' => $provider->id, 'state' => 'revoked', 'remote_token_ciphertext' => null]);
+        $this->assertCount(1, $this->writes);
+        Http::assertNothingSent();
+    }
+
     public function test_rotation_replaces_both_tokens_and_unregister_prevents_fallback(): void
     {
         [$p, $admin, , $url] = $this->fixture();
