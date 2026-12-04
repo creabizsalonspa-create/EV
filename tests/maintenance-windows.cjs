@@ -78,6 +78,18 @@ const { BusinessClient } = require("./helpers/business-client.cjs");
     const expectedClock = await page.evaluate(value =>
       window.EvStationTime.serverEventTime(value, "en"), iso(start));
     await scheduled.getByText(expectedClock, { exact: true }).waitFor();
+    await page.route("**/maintenance-windows?page=*", async route => {
+      const response = await route.fetch();
+      const body = await response.json();
+      assert.equal(body.data.length, 1);
+      body.data[0].connector_id += 1000;
+      await route.fulfill({ response, json: body });
+    }, { times: 1 });
+    await pane.getByRole("button", { name: "Refresh", exact: true }).click();
+    await pane.getByRole("status").filter({ hasText: "Maintenance windows are unavailable." }).waitFor();
+    assert.equal(await pane.getByRole("button", { name: "Cancel maintenance", exact: true }).count(), 0);
+    await pane.getByRole("button", { name: "Refresh", exact: true }).click();
+    await scheduled.getByText(expectedClock, { exact: true }).waitFor();
     assert.equal(await pane.locator("literal").count(), 0);
     const customer = new BusinessClient();
     customer.csrf = (await customer.request("csrf")).token;

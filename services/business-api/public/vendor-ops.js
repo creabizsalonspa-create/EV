@@ -3570,7 +3570,15 @@ window.createVendorWorkspace = ({
             result = await api(
                 path + `?page=${page}`, "GET", undefined, controller?.signal,
             );
-            if (!Array.isArray(result?.data)) throw Error("Invalid maintenance response.");
+            if (!Array.isArray(result?.data) || result.current_page !== page ||
+                !Number.isSafeInteger(result.last_page) || result.last_page < 1 ||
+                (page > result.last_page && result.data.length !== 0) ||
+                result.data.some(row => !row || row.connector_id !== connector.id ||
+                    !Number.isSafeInteger(row.id) || row.id < 1 ||
+                    row.evidence !== "SIMULATED_ADMISSION_POLICY" || row.commands_sent !== false) ||
+                new Set(result.data.map(row => row.id)).size !== result.data.length) {
+                throw Error("Invalid maintenance response.");
+            }
         } catch {
             if (!valid(epoch) || !pane.isConnected) return;
             status.replaceChildren(ui("span", "Maintenance windows unavailable"));
