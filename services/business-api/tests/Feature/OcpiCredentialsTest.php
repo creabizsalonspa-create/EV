@@ -468,6 +468,31 @@ class OcpiCredentialsTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_reflected_stored_remote_credential_cannot_be_used_for_outbound_transport(): void
+    {
+        [$provider, $admin, , $url] = $this->fixture();
+        $this->source();
+        $this->actingAs($admin)->postJson($url, $this->intent())->assertOk()->assertJsonPath('state', 'acknowledged');
+        $local = $this->writes[0]['body']['token'];
+        $link = DB::table('ocpi_credential_links')->where('provider_id', $provider->id);
+        $original = $link->value('remote_token_ciphertext');
+        $link->update(['remote_token_ciphertext' => Crypt::encryptString($local)]);
+        $this->source();
+        $this->postJson($url, $this->intent('rotate', 'reflected-stored-credential'))->assertConflict();
+        try {
+            app(PartnerClient::class)->connection($provider->fresh());
+            $this->fail('Reflected inbound secret was accepted for outbound transport.');
+        } catch (OcpiException $error) {
+            $this->assertSame('Managed partner credentials require reconciliation.', $error->getMessage());
+            $this->assertStringNotContainsString($local, $error->getMessage());
+        }
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('ocpi_credential_operations', 1);
+        $link->update(['remote_token_ciphertext' => $original]);
+        $this->assertSame(base64_encode('REMOTE-C-SYNTHETIC'), app(PartnerClient::class)->connection($provider->fresh())['authorization_token']);
+        Http::assertNothingSent();
+    }
+
     public function test_rotation_replaces_both_tokens_and_unregister_prevents_fallback(): void
     {
         [$p, $admin, , $url] = $this->fixture();
