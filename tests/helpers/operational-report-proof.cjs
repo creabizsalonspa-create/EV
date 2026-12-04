@@ -164,6 +164,28 @@ module.exports = async function (fixture, clients) {
       data.sites[0].possible_connector_seconds++;
       data.sites[0].status_unknown_seconds++;
     });
+    const legacyStatus = async (route) => {
+      const response = await route.fetch();
+      assert.equal(response.status(), 200);
+      const data = await response.json();
+      for (const site of data.sites) {
+        site.reported_downtime_seconds = site.reported_fault_seconds;
+        site.other_known_status_seconds = site.status_known_seconds - site.reported_fault_seconds;
+        delete site.reported_non_fault_unavailable_seconds;
+      }
+      await route.fulfill({ response, json: data });
+    };
+    await page.route(reportUrl, legacyStatus);
+    try {
+      await apply.click();
+      await panel.getByText(/Reported unavailable seconds without a fault — Unknown/).first().waitFor();
+      assert.equal(await csvLink.count(), 1);
+    } finally {
+      await page.unroute(reportUrl, legacyStatus);
+    }
+    await forge((data) => {
+      data.sites[0].reported_non_fault_unavailable_seconds = null;
+    });
     await panel.locator("[name=operational_site_id]").fill(String(report.sites[0].site_id));
     // A real response for the selected site must not be replaced with another site.
     await forge((data) => { data.sites[0].site_id = report.sites[1].site_id; });

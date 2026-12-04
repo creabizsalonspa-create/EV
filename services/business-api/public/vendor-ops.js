@@ -1946,7 +1946,10 @@ window.createVendorWorkspace = ({
                         row.demand_observed_seconds > data.window_seconds ||
                         (row.maximum_observed_site_interval_average_w === null && row.demand_observed_seconds !== 0))
                         throw Error("Inconsistent source coverage.");
-                    if (row.reported_downtime_seconds !== row.reported_fault_seconds + row.reported_non_fault_unavailable_seconds ||
+                    const unavailableSeconds = Object.hasOwn(row, "reported_non_fault_unavailable_seconds")
+                        ? row.reported_non_fault_unavailable_seconds
+                        : 0;
+                    if (row.reported_downtime_seconds !== row.reported_fault_seconds + unavailableSeconds ||
                         row.other_known_status_seconds + row.reported_downtime_seconds !== row.status_known_seconds ||
                         row.status_known_seconds + row.status_unknown_seconds !== row.possible_connector_seconds)
                         throw Error("Inconsistent source coverage.");
