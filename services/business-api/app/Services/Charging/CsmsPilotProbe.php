@@ -83,7 +83,9 @@ final class CsmsPilotProbe
     /** Validate JSON container types before converting to associative arrays. */
     private function decodeProjection(string $body): array
     {
-        $envelope = json_decode($body, false, 32, JSON_THROW_ON_ERROR);
+        // Bound the full 1,001-event source projection and refuse conflicting
+        // members before any observation can establish a healthy source.
+        $envelope = SourceJson::decode($body, 2 * 1024 * 1024, 32);
         abort_unless($envelope instanceof stdClass && ! property_exists($envelope, 'errors')
             && ($envelope->data ?? null) instanceof stdClass, 503, 'Pilot source evidence is unavailable.');
         foreach (get_object_vars($envelope->data) as $rows) {

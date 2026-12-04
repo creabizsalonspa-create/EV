@@ -481,7 +481,7 @@ class CsmsPilotProbeTest extends TestCase
     {
         foreach (['1.6', '2.0.1'] as $protocol) {
             foreach ([1, 2, 3] as $changeAt) {
-                foreach (['null_errors', 'empty_errors', 'false_errors', 'object_collection', 'array_row'] as $kind) {
+                foreach (['null_errors', 'empty_errors', 'false_errors', 'object_collection', 'array_row', 'duplicate_collection', 'duplicate_data', 'oversized'] as $kind) {
                     $f = $this->fixture($protocol);
                     $reads = 0;
                     Http::swap(new Factory);
@@ -504,6 +504,16 @@ class CsmsPilotProbeTest extends TestCase
                         $body = ['data' => $data];
                         if (++$reads === $changeAt) {
                             $field = $stationRead ? 'ChargingStations' : 'Transactions';
+                            $encoded = json_encode($data, JSON_THROW_ON_ERROR);
+                            if ($kind === 'duplicate_collection') {
+                                return Http::response('{"data":{"'.$field.'":[{}],'.substr($encoded, 1).'}', 200, ['Content-Type' => 'application/json']);
+                            }
+                            if ($kind === 'duplicate_data') {
+                                return Http::response('{"data":{},"\u0064ata":'.$encoded.'}', 200, ['Content-Type' => 'application/json']);
+                            }
+                            if ($kind === 'oversized') {
+                                return Http::response('{"data":'.$encoded.',"padding":"'.str_repeat('x', 2 * 1024 * 1024).'"}', 200, ['Content-Type' => 'application/json']);
+                            }
                             match ($kind) {
                                 'null_errors' => $body['errors'] = null,
                                 'empty_errors' => $body['errors'] = [],
