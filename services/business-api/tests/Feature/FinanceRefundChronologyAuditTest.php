@@ -1,0 +1,61 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Services\Finance\FinanceService;
+use App\Services\Finance\InvoiceReconciliationAudit;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Route;
+use Tests\Support\FinancialDocumentFixtures;
+use Tests\TestCase;
+
+class FinanceRefundChronologyAuditTest extends TestCase
+{
+    use FinancialDocumentFixtures, RefreshDatabase;
+
+    public function test_final_balanced_amounts_do_not_certify_refunds_funded_by_later_capture(): void
+    {
+        Http::preventStrayRequests();
+        Route::middleware(['web', 'auth', 'throttle:platform-api'])->prefix('chronology-audit-test')
+            ->group(base_path('routes/commercial_finance.php'));
+        $start = now()->startOfSecond();
+        $this->travelTo($start);
+        $f = $this->documentFixture();
+        $invoice = $f['invoice'];
+        $finance = app(FinanceService::class);
+        $audit = app(InvoiceReconciliationAudit::class);
+
+        $this->travelTo($start->copy()->addSecond());
+        $finance->pay($invoice, $f['customer']->id, 500, 'chronology-first-capture');
+        $finance->refund($invoice, $f['vendor']->id, 200, 'chronology-valid-refund', 'Valid same-second refund');
+        $this->assertSame('reconciled', $audit->inspect($invoice)['status']);
+
+        $this->travelTo($start->copy()->addSeconds(3));
+        $finance->pay($invoice, $f['customer']->id, 500, 'chronology-later-capture');
+        $this->assertSame('reconciled', $audit->inspect($invoice)['status']);
+
+        // Synthetic contradictory import chronology: the final receipt
+        // amounts balance, but this reversal predates its funding capture.
+        $this->travelTo($start->copy()->addSeconds(2));
+        $finance->refund($invoice, $f['vendor']->id, 500, 'chronology-invalid-refund', 'Synthetic backdated reversal');
+        $this->travelTo($start->copy()->addSeconds(4));
+
+        $before = DB::table('finance_journals')->count();
+        $url = '/chronology-audit-test/finance/reconciliation-audit';
+        $this->actingAs($f['vendor'])->getJson($url)->assertOk()
+            ->assertJsonPath('data.0.paid_minor', 1000)
+            ->assertJsonPath('data.0.refunded_minor', 700)
+            ->assertJsonPath('data.0.net_collected_minor', 300)
+            ->assertJsonPath('data.0.status', 'attention_required')
+            ->assertJsonPath('data.0.issues', ['refund_precedes_capture']);
+        $csv = $this->get($url.'/export')->assertOk()->streamedContent();
+        $this->assertStringContainsString('attention_required,refund_precedes_capture', $csv);
+        $this->get($url.'/pdf')->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertDatabaseCount('finance_journals', $before);
+        $this->assertDatabaseCount('finance_payments', 2);
+        $this->assertDatabaseCount('finance_refunds', 2);
+        Http::assertNothingSent();
+    }
+}
