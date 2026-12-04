@@ -5,6 +5,7 @@ const https = require("node:https"),
 const { readFileSync } = require("node:fs");
 const { createHmac, createHash, randomUUID } = require("node:crypto");
 const MAX_CONNECTIONS = 512;
+const FRONTEND_TIMEOUT_MS = 10000;
 
 function createIngress(config) {
   const auth = new URL(config.authUrl),
@@ -49,6 +50,10 @@ function createIngress(config) {
       minVersion: "TLSv1.2",
       requestCert: !!config.clientCa,
       rejectUnauthorized: !!config.clientCa,
+      handshakeTimeout: FRONTEND_TIMEOUT_MS,
+      headersTimeout: FRONTEND_TIMEOUT_MS,
+      requestTimeout: 15000,
+      connectionsCheckingInterval: 1000,
     },
     (_, res) => {
       res.writeHead(404);
@@ -56,8 +61,6 @@ function createIngress(config) {
     },
   );
   server.maxConnections = MAX_CONNECTIONS;
-  server.headersTimeout = 10000;
-  server.requestTimeout = 15000;
   const activeIdentities = new Map();
   let pendingAdmissions = 0;
   server.on("upgrade", async (request, socket, head) => {

@@ -5,6 +5,7 @@ const { createHash, randomBytes } = require("node:crypto");
 const { once } = require("node:events");
 const { mkdtempSync, readFileSync, rmSync } = require("node:fs");
 const http = require("node:http");
+const net = require("node:net");
 const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 const { after, before, test } = require("node:test");
@@ -274,4 +275,27 @@ test("mixed OCPP admissions shed load during backend stalls and recover", { time
   assert.equal(await status(retry), 101);
   active.destroy();
   retry.destroy();
+});
+
+test("the ingress closes incomplete TLS and WebSocket handshakes", { timeout: 17000 }, async (t) => {
+  let authCalls = 0;
+  const auth = http.createServer((_, response) => {
+    authCalls++;
+    response.writeHead(401).end();
+  });
+  const upstream = http.createServer();
+  const port = await ingress(t, auth, upstream);
+
+  const transport = net.connect({ host: "127.0.0.1", port });
+  const transportClosed = once(transport, "close");
+  transport.resume();
+  const upgrading = tls.connect({ host: "127.0.0.1", port, ca: cert });
+  await once(upgrading, "secureConnect");
+  upgrading.write("GET /SyntheticCharger HTTP/1.1\r\n");
+
+  const [headerStatus] = await Promise.all([status(upgrading), transportClosed]);
+  assert.equal(headerStatus, 408);
+  assert.equal(authCalls, 0);
+  assert.equal(await status(await connect(port, "2.0.1")), 401);
+  assert.equal(authCalls, 1);
 });
