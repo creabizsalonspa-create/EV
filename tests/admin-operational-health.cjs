@@ -197,3 +197,17 @@ test('retained incidents distinguish fresh positive evidence from unknown observ
         assert(f.root.textContent.includes(ar?'لا يوجد دليل رصد إيجابي':'no current positive condition evidence'));
     }
 });
+
+test('positive condition evidence cannot predate the open occurrence or rely on unreadable storage',async()=>{
+    const f=fixture(false),d=report();
+    const item={condition_key:'scheduler_stale',state:'open',opened_at:'2026-11-14T00:00:01Z',
+        transition_revision:1,acknowledged_at:null,condition_observation:'observed_open'};
+    d.incidents={store_readable:true,monitoring_enabled:true,automatic_retry:false,external_alert_delivery:false,
+        production_recovery_verified:false,scanner:{state:'recent',last_completed_at:'2026-11-14T00:00:00Z',max_age_seconds:150},open:[item],recent_events:[]};
+    f.setActor({role:'admin'},async()=>d);click(f);await flush();
+    assert(f.root.textContent.includes('could not load'));
+    item.opened_at='2026-11-14T00:00:00Z';d.incidents.store_readable=false;
+    click(f);await flush();assert(f.root.textContent.includes('could not load'));
+    d.incidents.store_readable=true;
+    click(f);await flush();assert(f.root.textContent.includes('Condition observed open'));
+});

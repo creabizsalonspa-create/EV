@@ -43,6 +43,9 @@ class RecordSynchronizer
                     ->where('account_status', 'active')->exists()) {
                 throw new OcpiException('Inactive operator owner cannot publish catalog source records.');
             }
+            if (in_array($module, ['locations', 'tariffs'], true)) {
+                ContractAuthorizationGate::negotiationAuthority($locked);
+            }
             // A bilateral managed connection approves one peer identity.
             // Apply the same party boundary to pulls and pushes, regardless
             // of which application entry point supplies the normalized batch.
@@ -105,7 +108,12 @@ class RecordSynchronizer
                     $existing->update(['payload' => $raw, 'normalized' => $n, 'content_hash' => $hash, 'source_updated_at' => $updated, 'received_at' => now()]);
                     $counts['updated']++;
                 } else {
-                    $existing = OcpiRecord::create($identity + ['payload' => $raw, 'normalized' => $n, 'content_hash' => $hash, 'source_updated_at' => $updated, 'received_at' => now()]);
+                    $source = ['payload' => $raw, 'normalized' => $n, 'content_hash' => $hash,
+                        'source_updated_at' => $updated, 'received_at' => now()];
+                    if ($module === 'cdrs') {
+                        $source += CdrSessionClaims::metadata($n['session_id'], $hash);
+                    }
+                    $existing = OcpiRecord::create($identity + $source);
                     $counts['created']++;
                 }
                 if ($module === 'sessions') {

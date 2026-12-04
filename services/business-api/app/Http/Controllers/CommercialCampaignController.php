@@ -233,7 +233,7 @@ class CommercialCampaignController extends Controller
                 })->exists();
             abort_if($invalidLineage, 409, 'Campaign delivery lineage cannot be verified.');
             $duplicateClick = DB::table('commercial_campaign_deliveries')->where('campaign_id', $campaign)
-                ->where('kind', 'click')->groupBy('parent_delivery_id')->havingRaw('COUNT(*) > 1')->exists();
+                ->where('kind', 'click')->select('parent_delivery_id')->groupBy('parent_delivery_id')->havingRaw('COUNT(*) > 1')->exists();
             abort_if($duplicateClick, 409, 'Campaign click attribution cannot be verified.');
 
             $deliveries = DB::table('commercial_campaign_deliveries as d')

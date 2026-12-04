@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -28,7 +29,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        if (\Illuminate\Support\Facades\DB::table('admin_impersonation_reviews')->exists()) {
+        if (DB::table('admin_impersonation_reviews')->exists()) {
             throw new RuntimeException('Retained support-access governance evidence requires a data-preserving rollback.');
         }
         Schema::dropIfExists('admin_impersonation_reviews');

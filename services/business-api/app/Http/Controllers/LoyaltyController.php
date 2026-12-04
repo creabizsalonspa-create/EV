@@ -368,11 +368,11 @@ class LoyaltyController extends Controller
 
         return response()->json(DB::table('loyalty_rewards')->when($r->user()->role !== 'admin', fn ($q) => $q->where('starts_at', '<=', now())->where('ends_at', '>', now()))
             ->orderByDesc('id')->paginate(25, ['*'], 'page', (int) ($v['page'] ?? 1))->through(function ($row) {
-            $safe = $this->safe($row);
-            $used = DB::table('loyalty_redemptions')->where('reward_id', $row->id)->whereIn('status', ['pending', 'fulfilled'])->count();
+                $safe = $this->safe($row);
+                $used = DB::table('loyalty_redemptions')->where('reward_id', $row->id)->whereIn('status', ['pending', 'fulfilled'])->count();
 
-            return $safe + ['available_stock' => max(0, (int) $row->stock - $used), 'fulfillment' => 'MANUAL_NON_MONETARY', 'cash_value' => false];
-        }))->header('Cache-Control', 'private, no-store');
+                return $safe + ['available_stock' => max(0, (int) $row->stock - $used), 'fulfillment' => 'MANUAL_NON_MONETARY', 'cash_value' => false];
+            }))->header('Cache-Control', 'private, no-store');
     }
 
     public function publishReward(Request $r, LoyaltyService $service)

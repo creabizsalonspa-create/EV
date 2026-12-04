@@ -52,7 +52,9 @@ window.EvAdminOperationalHealth = (() => {
                 new Set([...i.open, ...resolved].map(v => v.condition_key)).size !== i.open.length + resolved.length) return false;
             if(!i.open.every(v=>v.condition_observation===undefined ||
                 (['observed_open','not_currently_observed'].includes(v.condition_observation)&&
-                    (v.condition_observation!=='observed_open'||(i.monitoring_enabled&&i.scanner?.state==='recent'&&v.transition_revision!==undefined)))))return false;
+                    (v.condition_observation!=='observed_open'||(i.store_readable&&i.monitoring_enabled&&i.scanner?.state==='recent'&&v.transition_revision!==undefined&&
+                        Number.isFinite(Date.parse(v.opened_at))&&Number.isFinite(Date.parse(i.scanner.last_completed_at))&&
+                        Date.parse(v.opened_at)<=Date.parse(i.scanner.last_completed_at))))))return false;
             if(!i.recent_events.every(v=>exact(v.id)&&Object.hasOwn(incidentNames,v.condition_key)&&['opened','resolved'].includes(v.transition)&&typeof v.observed_at==='string'))return false;
             if(i.scanner!==undefined && (!i.scanner || !['recent','stale','unknown'].includes(i.scanner.state) || i.scanner.max_age_seconds!==150 ||
                 (i.scanner.state==='unknown')!==(i.scanner.last_completed_at===null) ||

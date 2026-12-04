@@ -241,13 +241,13 @@ class AdminAccountDirectoryController extends Controller
                 ->paginate(25, ['*'], 'page', (int) ($page['page'] ?? 1));
             abort_if($history->currentPage() > $history->lastPage(), 422, 'Review history page is outside the available range.');
             $history->through(fn ($event) => [
-                    'id' => $event->id,
-                    'actor_user_id' => $event->actor_user_id,
-                    'from_status' => $event->from_status,
-                    'to_status' => $event->to_status,
-                    'reason' => Crypt::decryptString($event->reason_encrypted),
-                    'created_at' => $event->created_at,
-                ]);
+                'id' => $event->id,
+                'actor_user_id' => $event->actor_user_id,
+                'from_status' => $event->from_status,
+                'to_status' => $event->to_status,
+                'reason' => Crypt::decryptString($event->reason_encrypted),
+                'created_at' => $event->created_at,
+            ]);
 
             // The private reason is for authorized reviewers, not audit logs.
             DB::table('audit_events')->insert([

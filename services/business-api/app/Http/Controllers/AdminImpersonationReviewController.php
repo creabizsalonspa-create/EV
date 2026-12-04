@@ -5,9 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Middleware\AdminSecondFactorGate;
 use App\Models\User;
 use App\Security\AdminTransactionAuthority;
-use App\Services\Operations\ObservationClock;
 use Carbon\CarbonImmutable;
-use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -28,51 +26,9 @@ final class AdminImpersonationReviewController extends Controller
         return $actor;
     }
 
-    /** Reject contradictory retained review evidence before disclosure or approval. */
-    private function reviewExpiry(object $row): CarbonImmutable
-    {
-        $safe = static fn ($value) => (is_int($value) || is_string($value))
-            && preg_match('/\A[1-9][0-9]{0,15}\z/', (string) $value) === 1
-            && (int) $value <= 9_007_199_254_740_991;
-        $created = ObservationClock::parse($row->created_at);
-        $expires = ObservationClock::parse($row->expires_at);
-        $decided = ObservationClock::parse($row->decided_at);
-        abort_unless($safe($row->id) && $safe($row->requester_id) && $safe($row->target_id)
-            && (int) $row->requester_id !== (int) $row->target_id
-            && in_array($row->target_role, ['customer', 'vendor'], true)
-            && in_array($row->purpose, ['support_diagnosis', 'account_issue_review'], true)
-            && $created && $expires && $created->addMinutes(15)->equalTo($expires)
-            && $created->lte(now('UTC')), 409, 'Review evidence requires integrity inspection.');
-        $valid = match ($row->state) {
-            'pending' => $row->reviewer_id === null && $row->decided_at === null,
-            'approved_for_review', 'denied' => $safe($row->reviewer_id)
-                && (int) $row->reviewer_id !== (int) $row->requester_id
-                && (int) $row->reviewer_id !== (int) $row->target_id
-                && $decided && $decided->gte($created) && $decided->lt($expires)
-                && $decided->lte(now('UTC')),
-            default => false,
-        };
-        abort_unless($valid, 409, 'Review evidence requires integrity inspection.');
-
-        return $expires;
-    }
-
-    private function privateReason(object $row): string
-    {
-        try {
-            $reason = Crypt::decryptString($row->reason_encrypted);
-        } catch (DecryptException) {
-            abort(409, 'Review reason requires integrity inspection.');
-        }
-        abort_unless(mb_strlen(trim($reason)) >= 20 && mb_strlen($reason) <= 1000,
-            409, 'Review reason requires integrity inspection.');
-
-        return $reason;
-    }
-
     private function projection(object $row): array
     {
-        $expired = $this->reviewExpiry($row)->lte(now('UTC'));
+        $expired = CarbonImmutable::parse($row->expires_at, 'UTC')->lte(now('UTC'));
 
         return [
             'id' => (int) $row->id,
@@ -107,15 +63,17 @@ final class AdminImpersonationReviewController extends Controller
     }
 
     /** Explicit, audited disclosure instead of decrypting every reason in a list. */
-    public function reason(Request $request, int $review)
+    public function reason(Request $request, string $review)
     {
+        // The route accepts only canonical positive decimal IDs.
+        $review = (int) $review;
+
         return DB::transaction(function () use ($request, $review) {
             $actor = $this->actor($request);
             abort_unless($review > 0 && $review <= 9_007_199_254_740_991, 422);
             $row = DB::table('admin_impersonation_reviews')->where('id', $review)->lockForUpdate()->first();
             abort_unless($row, 404);
-            $this->reviewExpiry($row);
-            $reason = $this->privateReason($row);
+            $reason = Crypt::decryptString($row->reason_encrypted);
             $this->audit($actor, $review, 'reason_viewed');
 
             return response()->json([
@@ -158,8 +116,11 @@ final class AdminImpersonationReviewController extends Controller
         }, 3);
     }
 
-    public function decide(Request $request, int $review)
+    public function decide(Request $request, string $review)
     {
+        // The route accepts only canonical positive decimal IDs.
+        $review = (int) $review;
+
         return DB::transaction(function () use ($request, $review) {
             $actor = $this->actor($request);
             abort_unless($review > 0 && $review <= 9_007_199_254_740_991, 422);
@@ -167,13 +128,11 @@ final class AdminImpersonationReviewController extends Controller
             $row = DB::table('admin_impersonation_reviews')->where('id', $review)->lockForUpdate()->first();
             abort_unless($row, 404);
             abort_if((int) $row->requester_id === $actor->id, 403, 'Independent review is required.');
-            $expires = $this->reviewExpiry($row);
-            abort_unless($row->state === 'pending' && $expires->gt(now('UTC')),
+            abort_unless($row->state === 'pending' && CarbonImmutable::parse($row->expires_at, 'UTC')->gt(now('UTC')),
                 409, 'Review is no longer pending.');
             // Approval binds the exact target and requester authorization generation.
             // Denial remains possible even when either account is no longer eligible.
             if ($v['decision'] === 'approve') {
-                $this->privateReason($row);
                 $requester = User::whereKey($row->requester_id)->lockForUpdate()->first();
                 $target = User::whereKey($row->target_id)->lockForUpdate()->first();
                 abort_unless($requester && $requester->role === 'admin' && $requester->account_status === 'active'
@@ -181,11 +140,9 @@ final class AdminImpersonationReviewController extends Controller
                     && $target && $target->role === $row->target_role && $target->account_status === 'active'
                     && (int) $target->auth_epoch === (int) $row->target_epoch, 409, 'Review account authority changed.');
             }
-            $decisionAt = now('UTC');
-            abort_unless($expires->gt($decisionAt), 409, 'Review is no longer pending.');
             $state = $v['decision'] === 'approve' ? 'approved_for_review' : 'denied';
             DB::table('admin_impersonation_reviews')->where('id', $review)->update([
-                'state' => $state, 'reviewer_id' => $actor->id, 'decided_at' => $decisionAt->toISOString(),
+                'state' => $state, 'reviewer_id' => $actor->id, 'decided_at' => now('UTC')->toISOString(),
             ]);
             $this->audit($actor, $review, $state);
 

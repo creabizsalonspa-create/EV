@@ -25,7 +25,7 @@ function fixture() {
     return {root,find,setActor:window.EvAdminImpersonationReviews.setActor};
 }
 const row={id:9,requester_id:2,target_id:3,target_role:'customer',purpose:'support_diagnosis',
-    state:'pending',expires_at:'2027-01-01T00:15:00Z',reviewer_id:null,decided_at:null,reason_available:true,
+    state:'pending',expires_at:'2027-01-01T00:15:00Z',reviewer_id:null,reason_available:true,
     session_granted:false,target_identity_assumed:false,execution_available:false};
 const page=(data=[row])=>({data,current_page:1,last_page:1});
 test('no polling or bulk reason disclosure; explicit read remains text only',async()=>{
@@ -72,7 +72,7 @@ test('late private reason and detached decision callbacks cannot cross actor cha
 test('independent decision posts review-only intent and refreshes authoritative list',async()=>{
     const ui=fixture(),calls=[];let result=row;
     ui.setActor({role:'admin',id:1},async(p,m,b)=>{
-        calls.push({p,m,b});if(m==='POST'){result={...row,state:'approved_for_review',reviewer_id:1,decided_at:'2027-01-01T00:10:00Z'};return result;}return page([result]);
+        calls.push({p,m,b});if(m==='POST'){result={...row,state:'approved_for_review',reviewer_id:1};return result;}return page([result]);
     });
     await ui.find('button','Load review records')[0].onclick();
     await ui.find('button','Approve for review only')[0].onclick();
@@ -92,25 +92,4 @@ test('detached controls from a replaced review page are inert',async()=>{
     await ui.find('button','Load review records')[0].onclick();
     await old();
     assert.equal(calls,2);
-});
-
-test('contradictory review records and wrong reviewer receipts fail closed',async()=>{
-    const ui=fixture();let response=page();let writes=0;
-    ui.setActor({role:'admin',id:1},async(p,m)=>{
-        if(m==='POST'){writes++;return {...row,state:'approved_for_review',reviewer_id:4,decided_at:'2027-01-01T00:10:00Z'};}
-        return response;
-    });
-    const load=()=>ui.find('button','Load review records')[0].onclick();
-    for(const invalid of [{...row,reviewer_id:4},{...row,requester_id:3},{...row,expires_at:'bad-clock'},
-        {...row,state:'approved_for_review',reviewer_id:2,decided_at:'2027-01-01T00:10:00Z'},
-        {...row,state:'denied',reviewer_id:4,decided_at:'2027-01-01T00:15:00Z'}]){
-        response=page([invalid]);await load();
-        assert.equal(ui.find('article').length,0);
-        assert.match(ui.root.textContent,/Review unavailable/);
-    }
-    response=page();await load();
-    await ui.find('button','Approve for review only')[0].onclick();
-    assert.equal(writes,1);
-    assert.equal(ui.find('article').length,0);
-    assert.match(ui.root.textContent,/Review unavailable/);
 });

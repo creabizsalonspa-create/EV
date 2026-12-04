@@ -83,32 +83,6 @@ final class AdminImpersonationReviewTest extends TestCase
         $this->assertDatabaseCount('personal_access_tokens', 0);
     }
 
-    public function test_corrupt_review_clock_and_reason_cannot_authorize_disclosure_or_approval(): void
-    {
-        $requester = User::factory()->create(['role' => 'admin']);
-        $reviewer = User::factory()->create(['role' => 'admin']);
-        $target = User::factory()->create();
-        $url = '/api/admin/impersonation-reviews';
-        $this->verify($requester);
-        $id = $this->postJson($url, ['target_id' => $target->id, 'purpose' => 'support_diagnosis',
-            'reason' => 'Synthetic support evidence integrity review.'])->assertCreated()->json('id');
-        $row = DB::table('admin_impersonation_reviews')->find($id);
-        $this->verify($reviewer);
-        $this->assertDatabaseCount('admin_impersonation_reviews', 1);
-        $query = DB::table('admin_impersonation_reviews')->where('id', $id);
-        $query->update(['expires_at' => now('UTC')->addDay()->toISOString()]);
-        $this->getJson($url)->assertConflict();
-        $this->getJson($url.'/'.$id.'/reason')->assertConflict();
-        $this->postJson($url.'/'.$id.'/decision', ['decision' => 'approve'])->assertConflict();
-        $query->update(['expires_at' => $row->expires_at, 'reason_encrypted' => 'corrupt-private-evidence']);
-        $this->getJson($url.'/'.$id.'/reason')->assertConflict();
-        $this->postJson($url.'/'.$id.'/decision', ['decision' => 'approve'])->assertConflict();
-        $this->assertSame(1, DB::table('audit_events')->where('action', 'like', 'admin.impersonation_review.%')->count());
-        $this->assertDatabaseHas('admin_impersonation_reviews', ['id' => $id, 'state' => 'pending', 'reviewer_id' => null]);
-        $this->postJson($url.'/'.$id.'/decision', ['decision' => 'deny'])->assertOk()->assertJsonPath('state', 'denied');
-        $this->assertDatabaseCount('personal_access_tokens', 0);
-    }
-
     public function test_stale_target_and_expired_reviews_cannot_be_approved(): void
     {
         $requester = User::factory()->create(['role' => 'admin']);

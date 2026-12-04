@@ -126,6 +126,12 @@ class IncidentAlertRoutingTest extends TestCase
         ));
 
         $this->assertSame('observed_open', $scanner->summary()['open'][0]->condition_observation);
+        $originalOpenedAt = DB::table('operational_incident_states')->where('condition_key', 'scheduler_stale')->value('opened_at');
+        DB::table('operational_incident_states')->where('condition_key', 'scheduler_stale')
+            ->update(['opened_at' => now('UTC')->addSecond()->toISOString()]);
+        $this->assertSame('not_currently_observed', $scanner->summary()['open'][0]->condition_observation);
+        DB::table('operational_incident_states')->where('condition_key', 'scheduler_stale')
+            ->update(['opened_at' => $originalOpenedAt]);
         $this->travel(151)->seconds();
         $this->assertSame('not_currently_observed', $scanner->summary()['open'][0]->condition_observation);
         DB::table('operational_heartbeats')->delete();

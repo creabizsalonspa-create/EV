@@ -28,3 +28,16 @@ for (const digits of [0, 1, 2, 3])
 console.log(
   "PASS: exact EN/Arabic/Persian monetary input, 0–3 currency digits, no silent rounding or ambiguous separators, bounded integer round trips.",
 );
+
+for (const value of [null, undefined, 100, ["100"], {toString:()=> "100"}, true])
+  assert.equal(money.parse(value,0),null);
+for (const maximum of [-1,NaN,Infinity,1.5,"100",Number.MAX_SAFE_INTEGER+1])
+  assert.equal(money.parse("1",0,maximum),null);
+assert.equal(money.parse("9007199254740991",0,Number.MAX_SAFE_INTEGER),Number.MAX_SAFE_INTEGER);
+assert.equal(money.parse("9007199254740992",0,Number.MAX_SAFE_INTEGER),null);
+assert.equal(money.parse("9007199254740.991",3,Number.MAX_SAFE_INTEGER),Number.MAX_SAFE_INTEGER);
+assert.equal(money.parse("9007199254740.992",3,Number.MAX_SAFE_INTEGER),null);
+assert.equal(money.parse("  ٢٫٥٠  ",2),250);
+assert.equal(money.parse("1\n2",0),null);
+assert.equal(money.parse("0",0,0),0);
+assert.equal(money.parse("1",0,0),null);

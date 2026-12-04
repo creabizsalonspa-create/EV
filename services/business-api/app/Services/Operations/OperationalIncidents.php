@@ -240,7 +240,8 @@ final class OperationalIncidents
                 // Bind the displayed occurrence evidence to the same committed
                 // scanner cycle. The scanner takes this lock before changing states.
                 $scan = DB::table('operational_incident_scan_locks')->where('id', 1)->lockForUpdate()->first();
-                $scanner = $this->scannerSnapshot($scan);
+                $observedAt = CarbonImmutable::now('UTC');
+                $scanner = $this->scannerSnapshot($scan, $observedAt);
                 $observed = config('operational_health.enabled') && $scanner['state'] === 'recent'
                     ? $this->observedOpenConditions($scan) : [];
                 // Partition one result so a concurrent scan cannot make a
@@ -261,9 +262,11 @@ final class OperationalIncidents
                     });
 
                 $target = $this->reviewTarget();
-                $observedAt = CarbonImmutable::now('UTC');
-                $open = $states->where('state', 'open')->values()->map(function ($state) use ($target, $observedAt, $observed) {
+                $completed = ObservationClock::parse($scanner['last_completed_at']);
+                $open = $states->where('state', 'open')->values()->map(function ($state) use ($target, $observedAt, $observed, $completed) {
+                    $opened = ObservationClock::parse($state->opened_at);
                     $state->condition_observation = ($observed[$state->condition_key] ?? null) === $state->transition_revision
+                        && $opened && $completed && $opened->lte($completed)
                         ? 'observed_open' : 'not_currently_observed';
                     $state->review_escalation = $this->reviewProjection($state, $observedAt, $target);
 
@@ -306,14 +309,13 @@ final class OperationalIncidents
     }
 
     /** Liveness of committed scan cycles, never proof that every metric was known. */
-    private function scannerSnapshot(?object $row): array
+    private function scannerSnapshot(?object $row, CarbonImmutable $now): array
     {
         if (! $row || $row->last_completed_at === null) {
             return $this->unknownScanner();
         }
         try {
             $observed = ObservationClock::parse($row->last_completed_at);
-            $now = CarbonImmutable::now('UTC');
             if ($observed && $observed->lte($now)) {
                 return ['state' => $observed->gt($now->subSeconds(self::SCANNER_MAX_AGE_SECONDS)) ? 'recent' : 'stale',
                     'last_completed_at' => $observed->toISOString(),

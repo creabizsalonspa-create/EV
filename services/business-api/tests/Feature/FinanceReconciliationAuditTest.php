@@ -69,7 +69,7 @@ class FinanceReconciliationAuditTest extends TestCase
         foreach ([
             100.0, -100.0, true, false, 0.1, '1.0', '1e2',
             '9007199254740992', '-9007199254740992',
-            'not-a-minor-unit',
+            'not-a-minor-unit', '01', '+1', '-0', ' 1', '1 ',
         ] as $invalid) {
             try {
                 $exact->invoke(null, $invalid);
@@ -102,6 +102,8 @@ class FinanceReconciliationAuditTest extends TestCase
             ['minor_units' => 2.5],
             ['minor_units' => 4],
             ['total_minor' => '9007199254740992'],
+            ['evidence' => 'UNVERIFIED_IMPORT'],
+            ['created_at' => '2026-02-30 00:00:00'],
         ] as $change) {
             // Hydrate the malformed snapshot in memory; never disable the
             // immutable database triggers to fabricate historical damage.
@@ -116,6 +118,56 @@ class FinanceReconciliationAuditTest extends TestCase
         $this->assertSame('reconciled', $audit->inspect($invoice)['status']);
         $this->assertSame($before, DB::table('finance_journals')->count());
         $this->assertDatabaseCount('finance_invoices', 1);
+    }
+
+    public function test_receipt_predating_its_balanced_journal_requires_attention(): void
+    {
+        [$vendor, $customer, $invoice] = $this->fixture();
+        $journal = DB::table('finance_journals')->insertGetId([
+            'invoice_id' => $invoice->id, 'kind' => 'payment',
+            'idempotency_key' => 'audit-inverted-clock-'.$invoice->id,
+            'fingerprint' => hash('sha256', 'audit-inverted-clock'),
+            'currency' => $invoice->currency, 'amount_minor' => 50, 'created_at' => now(),
+        ]);
+        DB::table('finance_entries')->insert([
+            ['journal_id' => $journal, 'account' => 'cash:simulator', 'debit_minor' => 50, 'credit_minor' => 0, 'created_at' => now()],
+            ['journal_id' => $journal, 'account' => 'receivable:user:'.$customer->id, 'debit_minor' => 0, 'credit_minor' => 50, 'created_at' => now()],
+        ]);
+        DB::table('finance_payments')->insert([
+            'invoice_id' => $invoice->id, 'journal_id' => $journal, 'actor_id' => $customer->id,
+            'amount_minor' => 50, 'evidence' => 'SIMULATED', 'created_at' => now()->subMinute(),
+        ]);
+        $this->actingAs($vendor)->getJson($this->url())->assertOk()
+            ->assertJsonPath('data.0.status', 'attention_required')
+            ->assertJsonPath('data.0.issues', ['payment_journal_mismatch']);
+        $this->assertDatabaseCount('finance_journals', 2);
+        $this->assertDatabaseCount('finance_payments', 1);
+    }
+
+    public function test_payment_without_simulated_provenance_cannot_be_reported_as_reconciled(): void
+    {
+        [$vendor, $customer, $invoice] = $this->fixture();
+        $journal = DB::table('finance_journals')->insertGetId([
+            'invoice_id' => $invoice->id, 'kind' => 'payment',
+            'idempotency_key' => 'audit-unverified-payment-'.$invoice->id,
+            'fingerprint' => hash('sha256', 'audit-unverified-payment'),
+            'currency' => $invoice->currency, 'amount_minor' => 50, 'created_at' => now(),
+        ]);
+        DB::table('finance_entries')->insert([
+            ['journal_id' => $journal, 'account' => 'cash:simulator', 'debit_minor' => 50, 'credit_minor' => 0, 'created_at' => now()],
+            ['journal_id' => $journal, 'account' => 'receivable:user:'.$customer->id, 'debit_minor' => 0, 'credit_minor' => 50, 'created_at' => now()],
+        ]);
+        DB::table('finance_payments')->insert([
+            'invoice_id' => $invoice->id, 'journal_id' => $journal, 'actor_id' => $customer->id,
+            'amount_minor' => 50, 'evidence' => 'UNVERIFIED_IMPORT', 'created_at' => now(),
+        ]);
+        $this->actingAs($vendor)->getJson($this->url())->assertOk()
+            ->assertJsonPath('data.0.status', 'attention_required')
+            ->assertJsonPath('data.0.issues', ['payment_journal_mismatch']);
+        $csv = $this->get($this->url().'/export')->assertOk()->streamedContent();
+        $this->assertStringContainsString('attention_required,payment_journal_mismatch', $csv);
+        $this->assertDatabaseCount('finance_journals', 2);
+        $this->assertDatabaseCount('finance_payments', 1);
     }
 
     public function test_zero_payment_source_is_flagged_even_when_journal_totals_balance(): void
@@ -162,6 +214,74 @@ class FinanceReconciliationAuditTest extends TestCase
             ->assertJsonPath('data.0.journal_count', 3)
             ->assertJsonPath('external_psp_or_bank_verified', false);
         $this->assertSame($before, DB::table('finance_journals')->count());
+    }
+
+    public function test_private_reconciliation_pdf_uses_the_same_page_and_access_as_the_audit(): void
+    {
+        [$vendor, $customer, $invoice] = $this->fixture();
+        [$foreignVendor] = $this->fixture();
+        $pdf = $this->url().'/pdf';
+        $scope = '?currency=AED&vendor_id='.$vendor->id.'&per_page=1&page=1';
+        $before = DB::table('finance_journals')->count();
+
+        $this->actingAs($customer)->get($pdf.$scope)->assertForbidden();
+        $this->actingAs($vendor)->get($pdf.'?vendor_id='.$foreignVendor->id)->assertNotFound();
+        $this->get($pdf.'?page=0')->assertUnprocessable()->assertJsonValidationErrors('page');
+        $this->get($pdf.'?locale=fr')->assertUnprocessable()->assertJsonValidationErrors('locale');
+        $snapshot = $this->getJson($this->url().$scope)->assertOk()
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.invoice_id', $invoice->id)
+            ->json('snapshot_id');
+        $this->assertMatchesRegularExpression('/^[a-f0-9]{64}$/D', $snapshot);
+        $this->get($pdf.$scope.'&expected_snapshot_id=bad')->assertUnprocessable();
+        $this->get($pdf.$scope.'&expected_snapshot_id='.str_repeat('0', 64))
+            ->assertConflict()->assertHeader('Cache-Control', 'no-store, private');
+        $this->get($pdf.'?per_page=1&page=2&expected_snapshot_id='.$snapshot)->assertConflict();
+
+        foreach (['en', 'ar'] as $locale) {
+            $body = $this->get($pdf.$scope.'&locale='.$locale.'&expected_snapshot_id='.$snapshot)
+                ->assertOk()
+                ->assertHeader('Content-Type', 'application/pdf')
+                ->assertHeader('Content-Disposition', 'attachment; filename="simulated-finance-reconciliation-page.pdf"')
+                ->assertHeader('Cache-Control', 'no-store, private')
+                ->assertHeader('X-Content-Type-Options', 'nosniff')
+                ->getContent();
+            $this->assertStringStartsWith('%PDF-', $body);
+            $this->assertStringContainsString('%%EOF', substr($body, -64));
+        }
+        $this->get($pdf.'?per_page=1&page=2')->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertSame($before, DB::table('finance_journals')->count());
+        $this->assertDatabaseCount('finance_payments', 0);
+        $this->assertDatabaseCount('finance_refunds', 0);
+    }
+
+    public function test_reviewed_csv_and_pdf_reject_a_changed_ledger_snapshot(): void
+    {
+        [$vendor, $customer, $invoice] = $this->fixture();
+        $scope = '?currency=AED&per_page=1&page=1';
+        $this->actingAs($vendor);
+        $snapshot = $this->getJson($this->url().$scope)->assertOk()
+            ->assertJsonPath('data.0.paid_minor', 0)->json('snapshot_id');
+        $csv = $this->url().'/export';
+        $pdf = $this->url().'/pdf';
+        $this->get($csv.$scope.'&expected_snapshot_id=invalid')->assertUnprocessable();
+        $this->get($csv.$scope.'&expected_snapshot_id='.$snapshot)->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private');
+        app(FinanceService::class)->pay($invoice, $customer->id, 100, 'audit-snapshot-payment');
+        $before = DB::table('finance_journals')->count();
+        foreach ([$csv, $pdf] as $path) {
+            $this->get($path.$scope.'&expected_snapshot_id='.$snapshot)->assertConflict()
+                ->assertHeader('Cache-Control', 'no-store, private')
+                ->assertJsonMissingPath('data');
+        }
+        $fresh = $this->getJson($this->url().$scope)->assertOk()
+            ->assertJsonPath('data.0.paid_minor', 100)->json('snapshot_id');
+        $this->assertNotSame($snapshot, $fresh);
+        $this->get($csv.$scope.'&expected_snapshot_id='.$fresh)->assertOk()
+            ->assertHeader('Content-Type', 'text/csv; charset=utf-8');
+        $this->get($pdf.$scope.'&expected_snapshot_id='.$fresh)->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf');
+        $this->assertSame($before, DB::table('finance_journals')->count());
+        $this->assertDatabaseCount('finance_payments', 1);
     }
 
     public function test_role_tenant_filters_and_scoped_csv_export(): void
