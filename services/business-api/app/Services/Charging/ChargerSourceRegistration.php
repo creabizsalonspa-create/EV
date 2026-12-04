@@ -124,8 +124,7 @@ final class ChargerSourceRegistration
             abort_unless(is_int($row->source_station_id) && $row->source_station_id > 0
                 && $row->source_station_id <= 2147483647
                 && is_string($row->source_receipt_hash)
-                && FaultRecoveryEvidence::timestamp($row->verified_at) !== null
-                && FaultRecoveryEvidence::timestamp($row->verified_at) <= now()->toImmutable()
+                && DirectRegistrationReceipt::validTimestamp($row->verified_at, now()->toImmutable())
                 && DirectRegistrationReceipt::matches($row->source_receipt_hash, $row->source_station_id,
                     $binding->identifier, $binding->protocol, $charger->manufacturer, $charger->model), 409,
                 'Original registered source receipt requires inspection.');
