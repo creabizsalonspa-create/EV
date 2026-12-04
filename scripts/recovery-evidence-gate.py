@@ -132,8 +132,11 @@ def timing_metrics(record, label):
 def inspect_proofs(business, csms, sha, run_id, attempt):
     require(re.fullmatch(r'[a-f0-9]{40}', sha) is not None,
             'Expected Git source SHA invalid')
-    require(re.fullmatch(r'[0-9]+', str(run_id)) is not None and
-            re.fullmatch(r'[0-9]+', str(attempt)) is not None,
+    # GitHub workflow run and attempt identifiers are canonical positive
+    # decimal values. Reject fabricated zero/leading-zero or unbounded IDs
+    # even if both input records repeat the same invalid provenance.
+    require(re.fullmatch(r'[1-9][0-9]{0,19}', str(run_id)) is not None and
+            re.fullmatch(r'[1-9][0-9]{0,9}', str(attempt)) is not None,
             'Expected workflow provenance invalid')
     provenance = {
         'source_sha': sha, 'workflow_run_id': str(run_id),
@@ -256,10 +259,13 @@ def main(argv=None):
         args.output.unlink(missing_ok=True)
         result = inspect_proofs(read_proof(args.business), read_proof(args.csms),
                                 args.sha, args.run_id, args.attempt)
-    except (OSError, RuntimeError, EvidenceError) as exc:
+        # Publication is part of the gate, not a best-effort follow-up.
+        # The atomic writer removes stale evidence and temporary candidates
+        # on failure; do not emit a PASS if publication fails.
+        publish(args.output, result)
+    except (OSError, ValueError, RuntimeError, EvidenceError) as exc:
         print(f'FAIL: {exc}', file=sys.stderr)
         return 1
-    publish(args.output, result)
     print('PASS: same-run dual synthetic recovery evidence; NOT production acceptance')
     return 0
 
