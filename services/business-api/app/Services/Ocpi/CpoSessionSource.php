@@ -43,11 +43,20 @@ final class CpoSessionSource
             409, 'Final charging meter evidence is required.');
         $start = CarbonImmutable::parse($session->started_at, 'UTC')->utc();
         $end = CarbonImmutable::parse($session->ended_at, 'UTC')->utc();
-        abort_unless($start->lt($end) && $end->equalTo(CarbonImmutable::parse($session->stopped_at, 'UTC')), 409);
+        abort_unless($start->lt($end) && $end->equalTo(CarbonImmutable::parse($session->stopped_at, 'UTC'))
+            && $end->lte(CarbonImmutable::now('UTC')->addSeconds(2)), 409, 'Final event timestamps require review.');
         $applied = DB::table('csms_inbox_events')->where('link_id', $session->link_id)->where('outcome', 'applied');
-        abort_unless((clone $applied)->where(['type' => 'started', 'occurred_at' => $session->started_at, 'meter_wh' => $session->meter_start_wh])->exists()
-            && (clone $applied)->where(['type' => 'ended', 'occurred_at' => $session->ended_at, 'meter_wh' => $session->last_meter_wh,
-                'sequence' => $session->last_sequence])->exists(), 409, 'Final event timestamps require review.');
+        // A matching event alone is insufficient when a second applied
+        // start/end contradicts the same supposedly immutable source.
+        $started = (clone $applied)->where('type', 'started');
+        $ended = (clone $applied)->where('type', 'ended');
+        abort_unless((clone $started)->count() === 1 && (clone $ended)->count() === 1
+            && (clone $started)->where(['occurred_at' => $session->started_at, 'meter_wh' => $session->meter_start_wh])
+                ->where('sequence', '<', $session->last_sequence)->exists()
+            && (clone $ended)->where(['occurred_at' => $session->ended_at, 'meter_wh' => $session->last_meter_wh,
+                'sequence' => $session->last_sequence])->exists()
+            && ! (clone $applied)->where('sequence', '>', $session->last_sequence)->exists(),
+            409, 'Final event sequence requires review.');
 
         $evseId = 'E'.$session->evse_id;
         $connectorId = 'C'.$session->connector_id;

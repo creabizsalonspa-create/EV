@@ -950,6 +950,31 @@ class OcpiCpoCatalogTest extends TestCase
                 'meter_wh' => 1010, 'occurred_at' => $end, 'outcome' => 'applied', 'created_at' => $end],
         ]);
         $this->publication($cdrPath)->assertConflict();
+        // A second applied terminal event (even with a different event ID)
+        // contradicts the final source sequence and cannot be exported.
+        foreach (['started', 'ended'] as $type) {
+            $extra = DB::table('csms_inbox_events')->insertGetId([
+                'link_id' => $link, 'event_id' => 'cpo-conflicting-'.$type,
+                'fingerprint' => str_repeat('3', 64), 'sequence' => 3, 'type' => $type,
+                'meter_wh' => $type === 'started' ? 10 : 1010,
+                'occurred_at' => $type === 'started' ? $start : $end,
+                'outcome' => 'applied', 'created_at' => $end,
+            ]);
+            $this->publication($sessionPath)->assertConflict();
+            $this->assertDatabaseCount('ocpi_cpo_catalog', 2);
+            DB::table('csms_inbox_events')->where('id', $extra)->delete();
+        }
+        // A terminal event cannot be final before it occurs, even if all
+        // three stored clocks agree and the meter totals are unchanged.
+        $future = now()->addHour()->startOfSecond();
+        DB::table('csms_inbox_events')->where('link_id', $link)->where('type', 'ended')->update(['occurred_at' => $future]);
+        DB::table('csms_session_links')->where('id', $link)->update(['ended_at' => $future]);
+        DB::table('charging_sessions')->where('id', $session->id)->update(['stopped_at' => $future]);
+        $this->publication($sessionPath)->assertConflict();
+        $this->assertDatabaseCount('ocpi_cpo_catalog', 2);
+        DB::table('csms_inbox_events')->where('link_id', $link)->where('type', 'ended')->update(['occurred_at' => $end]);
+        DB::table('csms_session_links')->where('id', $link)->update(['ended_at' => $end]);
+        DB::table('charging_sessions')->where('id', $session->id)->update(['stopped_at' => $end]);
         // An immutable invoice must not be exported against subsequently changed
         // session prices even if the meter and energy evidence still match.
         DB::table('charging_sessions')->where('id', $session->id)->update(['total_minor' => 130]);
