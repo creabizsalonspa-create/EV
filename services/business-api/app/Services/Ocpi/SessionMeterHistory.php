@@ -90,8 +90,31 @@ final class SessionMeterHistory
             return true;
         }
 
-        return (clone $query)->where('meter_regressed', true)->exists()
-            || $query->where('precision_requires_review', true)->exists();
+        // Recompute the observed progression, rather than treating stored
+        // review flags as the sole authority. A cleared regression flag or
+        // contradictory historical reading must not certify reconciliation.
+        // Retain explicit flags too, including a decrease from a legacy
+        // baseline which predates this observation ledger.
+        $maximum = null;
+        $previousClock = null;
+        foreach ($query->lazyById(250) as $entry) {
+            [$energy, $readingWh] = $this->reading($entry->reported_energy_kwh);
+            $sourceClock = StoredSourceTimestamp::parse($entry->source_updated_at);
+            $receiptClock = StoredSourceTimestamp::parse($entry->received_at);
+            if ($entry->meter_regressed || $entry->precision_requires_review
+                || $energy === null || $readingWh === null
+                || $entry->energy_wh === null || (int) $entry->energy_wh !== $readingWh
+                || $sourceClock === null || $receiptClock === null
+                || ($previousClock !== null && $sourceClock <= $previousClock)
+                || (bool) $entry->source_clock_ahead !== ($sourceClock > $receiptClock)
+                || ($maximum !== null && $readingWh < $maximum)) {
+                return true;
+            }
+            $maximum = $readingWh;
+            $previousClock = $sourceClock;
+        }
+
+        return false;
     }
 
     public function orderLineage(object $order): ?string
