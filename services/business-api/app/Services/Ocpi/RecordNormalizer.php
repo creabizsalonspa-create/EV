@@ -36,7 +36,8 @@ class RecordNormalizer
                 continue;
             }
             if (! is_string($record[$field])
-                || ! preg_match('/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,6})?Z?$/D', $record[$field])) {
+                || ! preg_match('/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,6})?Z?$/D', $record[$field])
+                || str_starts_with($record[$field], '0000-')) {
                 throw new OcpiException('Invalid '.$module.' record fields: '.$field);
             }
             $format = '!Y-m-d\\TH:i:s'
