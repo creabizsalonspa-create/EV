@@ -58,7 +58,11 @@ final class SourceStatusDurations
         };
         foreach ($rows as $row) {
             $key = $row->evse_number.':'.$row->connector_number;
-            $time = CarbonImmutable::parse($row->occurred_at, 'UTC')->getTimestamp();
+            $at = FaultRecoveryEvidence::timestamp($row->occurred_at);
+            if ($at === null || $at > $asOf) {
+                return $base + ['state' => 'requires_review', 'reason' => 'invalid_observation_time'];
+            }
+            $time = ObservedStatusTimeline::instant($at);
             $status = in_array($row->status, $statuses, true) ? $row->status : 'Unknown';
             if ($status !== 'Unknown' && ! in_array($row->error_code, [null, '', 'NoError'], true)) {
                 $status = 'Faulted';
@@ -76,16 +80,8 @@ final class SourceStatusDurations
             return $base + ['state' => 'requires_review', 'reason' => 'component_budget_exceeded'];
         }
         foreach ($components as $key => $timeline) {
-            ksort($timeline, SORT_NUMERIC);
-            $times = array_keys($timeline);
-            $durations = [];
-            foreach ($times as $index => $time) {
-                $until = min($times[$index + 1] ?? $end->getTimestamp(), $time + self::MAX_HOLD_SECONDS, $end->getTimestamp());
-                $seconds = max(0, $until - max($time, $start->getTimestamp()));
-                if ($timeline[$time] !== 'Unknown' && $seconds > 0) {
-                    $durations[$timeline[$time]] = ($durations[$timeline[$time]] ?? 0) + $seconds;
-                }
-            }
+            $durations = ObservedStatusTimeline::durations($timeline,
+                ObservedStatusTimeline::instant($start), ObservedStatusTimeline::instant($end), self::MAX_HOLD_SECONDS);
             [$evse, $connector] = array_map('intval', explode(':', $key));
             $base['components'][] = ['evse_number' => $evse, 'connector_number' => $connector,
                 'observed_status_seconds' => (object) $durations, 'unknown_seconds' => self::WINDOW_SECONDS - array_sum($durations)];
