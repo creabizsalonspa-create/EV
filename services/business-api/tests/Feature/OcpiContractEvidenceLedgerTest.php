@@ -133,6 +133,33 @@ final class OcpiContractEvidenceLedgerTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_contract_history_and_idempotent_replay_reject_changed_audit_evidence(): void
+    {
+        [$owner, $admin, $provider, $path] = $this->fixture();
+        $review = $this->review();
+        $this->actingAs($admin)->postJson($path, $review)->assertCreated();
+        $row = DB::table('ocpi_partner_contract_reviews')->where('provider_id', $provider->id);
+        $original = $row->first();
+        foreach ([
+            'reference_id' => 'UNAPPROVED-REPLACEMENT',
+            'reason_ciphertext' => Crypt::encryptString('Replacement synthetic audit note.'),
+        ] as $field => $replacement) {
+            $row->update([$field => $replacement]);
+            $this->actingAs($admin)->getJson($path.'/history')->assertConflict()
+                ->assertDontSee('UNAPPROVED-REPLACEMENT')->assertDontSee('Replacement synthetic audit note.');
+            $this->postJson($path, $review)->assertConflict();
+            $this->actingAs($owner)->getJson($path.'/history')->assertConflict()
+                ->assertDontSee('UNAPPROVED-REPLACEMENT')->assertDontSee('Replacement synthetic audit note.');
+            $row->update([$field => $original->$field]);
+        }
+        $this->actingAs($admin)->postJson($path, $review)->assertOk()->assertJsonPath('idempotent_replay', true);
+        $this->getJson($path.'/history')->assertOk()->assertJsonPath('history.data.0.reference_id', $review['reference_id']);
+        $this->actingAs($owner)->getJson($path.'/history')->assertOk()
+            ->assertJsonMissingPath('history.data.0.reason')->assertJsonMissingPath('history.data.0.evidence_sha256');
+        $this->assertDatabaseCount('ocpi_partner_contract_reviews', 1);
+        Http::assertNothingSent();
+    }
+
     public function test_valid_looking_modified_contract_evidence_cannot_grant_new_authority(): void
     {
         [, $admin, $provider, $path] = $this->fixture();
