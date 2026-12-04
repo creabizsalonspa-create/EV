@@ -92,6 +92,21 @@ class SubscriptionCollections
         });
     }
 
+    private function matchesSource(object $job, object $subscription, object $invoice, ?object $checkout): bool
+    {
+        return (int) $job->invoice_id === (int) $invoice->id
+            && (int) $invoice->subscription_id === (int) $subscription->id
+            && (int) $job->subscription_id === (int) $subscription->id
+            && (int) $job->user_id === (int) $subscription->user_id
+            && ($job->checkout_id === null || ($checkout
+                && (int) $checkout->id === (int) $job->checkout_id
+                && (int) $checkout->invoice_id === (int) $invoice->id
+                && (int) $checkout->subscription_id === (int) $subscription->id
+                && (int) $checkout->user_id === (int) $subscription->user_id
+                && $checkout->currency === $invoice->currency
+                && (string) $checkout->amount_minor === (string) $invoice->total_minor));
+    }
+
     public function collect(int $invoice): void
     {
         $lease = Str::random(48);
@@ -102,6 +117,23 @@ class SubscriptionCollections
             }
             $owner = User::whereKey(DB::table('commercial_subscriptions')->where('id', $i->subscription_id)->value('user_id'))->lockForUpdate()->firstOrFail();
             $s = DB::table('commercial_subscriptions')->where('id', $i->subscription_id)->lockForUpdate()->first();
+            $j = DB::table('subscription_collections')->where('invoice_id', $invoice)->lockForUpdate()->first();
+            if ($j) {
+                $linked = $j->checkout_id === null ? null : DB::table('subscription_gateway_checkouts')->find($j->checkout_id);
+                if (! $this->matchesSource($j, $s, $i, $linked)) {
+                    // Preserve imported references for investigation. Do not
+                    // reconcile, cancel, replace, or mark a foreign checkout
+                    // collected; even provider GET recovery can post facts.
+                    if (! $j->lease_until || ! CarbonImmutable::parse($j->lease_until)->isFuture()) {
+                        DB::table('subscription_collections')->where('id', $j->id)->update([
+                            'state' => 'recovery_required', 'failure_code' => 'source_scope_mismatch',
+                            'lease' => null, 'lease_until' => null, 'updated_at' => now(),
+                        ]);
+                    }
+
+                    return null;
+                }
+            }
             if (DB::table('commercial_subscription_receipts')->where('invoice_id', $invoice)->exists()) {
                 DB::table('subscription_collections')->where('invoice_id', $invoice)->update(['state' => 'collected', 'lease' => null, 'lease_until' => null, 'next_attempt_at' => null, 'updated_at' => now()]);
 
@@ -113,7 +145,6 @@ class SubscriptionCollections
             if ($owner->account_status !== 'active' || ! in_array($owner->role, ['customer', 'vendor'], true)) {
                 return null;
             }
-            $j = DB::table('subscription_collections')->where('invoice_id', $invoice)->lockForUpdate()->first();
             if ($j && (($j->lease_until && CarbonImmutable::parse($j->lease_until)->isFuture()) || ($j->next_attempt_at && CarbonImmutable::parse($j->next_attempt_at)->isFuture()) || in_array($j->state, ['permanent_failure', 'collected', 'cancelled'], true))) {
                 return null;
             }
@@ -169,12 +200,22 @@ class SubscriptionCollections
                 && (int) $invoiceRow->cycle_number === (int) $s->cycle_number + 1
                 && (int) $invoiceRow->total_minor > 0 && ! CarbonImmutable::parse($invoiceRow->period_start)->isFuture();
             $c = $job->checkout_id ? DB::table('subscription_gateway_checkouts')->find($job->checkout_id) : null;
+            if (! $this->matchesSource($job, $s, $invoiceRow, $c)) {
+                $this->finish($job->id, $lease, 'recovery_required', 'source_scope_mismatch');
+
+                return;
+            }
             if ($c) {
                 $unresolved = DB::table('payment_recovery_intents')->where('scope', 'subscription')->where('checkout_id', $c->id)->whereIn('status', ['executing', 'uncertain', 'needs_review'])->get();
                 foreach ($unresolved as $intent) {
                     app(PaymentRecovery::class)->reconcileProvider($intent->id);
                 }
                 $c = DB::table('subscription_gateway_checkouts')->find($c->id);
+                if (! $this->matchesSource($job, $s, $invoiceRow, $c)) {
+                    $this->finish($job->id, $lease, 'recovery_required', 'source_scope_mismatch');
+
+                    return;
+                }
                 if ($c->status === 'captured') {
                     $this->finish($job->id, $lease, 'collected');
 
