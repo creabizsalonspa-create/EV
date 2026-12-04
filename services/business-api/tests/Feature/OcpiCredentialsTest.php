@@ -369,6 +369,9 @@ class OcpiCredentialsTest extends TestCase
                 [$operation, 'attempted_at', now()->addMinute()],
                 [$operation, 'attempted_at', now()->subMinutes(2)],
                 [$operation, 'source_payload_hash', str_repeat('a', 64)],
+                [$operation, 'completed_at', now()],
+                [$operation, 'payload_hash', str_repeat('b', 64)],
+                [$operation, 'reason', Crypt::encryptString('Changed synthetic approval reason')],
                 [$link, 'local_token_ciphertext', Crypt::encryptString('DIFFERENT-SYNTHETIC')],
             ] as [$query, $field, $replacement]) {
                 $original = $query->value($field);
