@@ -480,6 +480,12 @@ final class ReservationRoaming
             if ($sessions->count() > 1) {
                 return $row;
             }
+            // A terminal receipt cannot close a reservation whose previously
+            // adopted source lineage has disappeared or changed identity.
+            if ($row->source_session_record_id !== null && ($sessions->count() !== 1
+                || (int) $sessions->first()->id !== (int) $row->source_session_record_id)) {
+                return $row;
+            }
             foreach ($sessions as $session) {
                 $received = $this->receiptInstant($session->getRawOriginal('received_at'));
                 // Closure is an independent capacity-release path, so apply
