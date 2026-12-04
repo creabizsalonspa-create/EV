@@ -125,6 +125,37 @@ class _OcpiCredentialsState extends State<OcpiCredentialsView>
             throw const FormatException('Invalid sandbox policy evidence');
           }
         }
+        final extended = [
+          'contract_review_required', 'contract_review_permits_new_work',
+          'local_role', 'local_token_sender_configured',
+          'local_token_sender_credential_ready',
+          'partner_token_receiver_negotiated',
+          'partner_command_receiver_negotiated',
+          'local_token_sender_request_ready',
+        ].any(matrix.containsKey);
+        if (extended && ([
+          'contract_review_required', 'contract_review_permits_new_work',
+          'local_token_sender_configured', 'local_token_sender_credential_ready',
+          'partner_token_receiver_negotiated', 'partner_command_receiver_negotiated',
+        ].any((key) => matrix[key] is! bool) ||
+            !matrix.containsKey('local_role') ||
+            !(matrix['local_role'] == null || ['CPO', 'EMSP'].contains(matrix['local_role'])) ||
+            (matrix['contract_review_required'] == false && matrix['contract_review_permits_new_work'] != true) ||
+            (matrix['local_token_sender_configured'] == true &&
+                (matrix['local_role'] != 'EMSP' || matrix['peer_role'] != 'CPO')) ||
+            (matrix['local_token_sender_credential_ready'] == true &&
+                (matrix['local_token_sender_configured'] != true || matrix['credentials_current'] != true)) ||
+            (matrix.containsKey('local_token_sender_request_ready') &&
+                (matrix['local_token_sender_request_ready'] is! bool ||
+                    (matrix['local_token_sender_request_ready'] == true &&
+                        (matrix['local_token_sender_credential_ready'] != true ||
+                            matrix['partner_token_receiver_negotiated'] != true ||
+                            matrix['partner_command_receiver_negotiated'] != true)))) ||
+            ((matrix['partner_token_receiver_negotiated'] == true ||
+                matrix['partner_command_receiver_negotiated'] == true) && matrix['credentials_current'] != true) ||
+            (matrix['contract_review_permits_new_work'] == false && matrix['sandbox_command_policy_ready'] == true))) {
+          throw const FormatException('Invalid extended capability evidence');
+        }
         final seen = <String>{};
         for (final item in matrix['modules'] as List) {
           if (item is! Map ||
@@ -141,10 +172,25 @@ class _OcpiCredentialsState extends State<OcpiCredentialsView>
               ].any((key) => item[key] is! bool) ||
               (item['local_receiver_active'] == true &&
                   item['local_receiver_configured'] != true) ||
+              (item.containsKey('local_receiver_request_ready') &&
+                  (item['local_receiver_request_ready'] is! bool ||
+                      (item['local_receiver_request_ready'] == true &&
+                          item['local_receiver_active'] != true))) ||
               (item['local_sender_active'] == true &&
                   item['local_sender_configured'] != true) ||
               (item['sandbox_delivery_software_enabled'] == true &&
-                  item['local_sender_active'] != true)) {
+                  item['local_sender_active'] != true) ||
+              (extended && matrix['contract_review_permits_new_work'] == false &&
+                  !['sessions', 'cdrs'].contains(item['module']) &&
+                  (item['local_receiver_request_ready'] == true ||
+                      item['local_sender_active'] == true)) ||
+              (extended && (item['partner_read_request_ready'] is! bool ||
+                  (item['partner_read_request_ready'] == true &&
+                      (item['partner_sender_negotiated'] != true ||
+                          (matrix['contract_review_permits_new_work'] == false &&
+                              !['sessions', 'cdrs'].contains(item['module'])))) ||
+                  (matrix['contract_review_permits_new_work'] == false &&
+                      item['sandbox_delivery_software_enabled'] == true)))) {
             throw const FormatException('Invalid module capability evidence');
           }
         }
@@ -317,25 +363,6 @@ class _OcpiCredentialsState extends State<OcpiCredentialsView>
                   '${entry[1]}: ${(status![entry[0]] as List).where((m) => ['locations', 'tariffs', 'sessions', 'cdrs'].contains(m)).join(', ')}',
                 ),
 
-            if (status!['capability_matrix'] is Map) ...[
-              Text(tr(
-                'Configured/negotiated source modules only. No live roaming, charging or payment approval.',
-                'وحدات المصدر المهيأة أو المتفاوض عليها فقط، دون موافقة على التجوال أو الشحن أو الدفع الفعلي.',
-              )),
-              if (status!['capability_matrix']['sandbox_command_policy_ready']
-                  is bool)
-                Text(
-                  '${tr('Sandbox command policy', 'سياسة أوامر الاختبار')}: ${status!['capability_matrix']['sandbox_command_policy_ready'] == true ? tr('yes', 'نعم') : tr('no', 'لا')} · '
-                  '${tr('Sandbox reservation policy', 'سياسة الحجز التجريبي')}: ${status!['capability_matrix']['sandbox_reservation_policy_ready'] == true ? tr('yes', 'نعم') : tr('no', 'لا')}',
-                ),
-              for (final row in status!['capability_matrix']['modules'] as List)
-                Text(
-                  '${row['module']}: ${tr('Partner read', 'قراءة الشريك')} ${row['partner_sender_negotiated'] == true ? tr('yes', 'نعم') : tr('no', 'لا')} · '
-                  '${tr('Local receive', 'استقبال محلي')} ${row['local_receiver_active'] == true ? tr('yes', 'نعم') : tr('no', 'لا')} · '
-                  '${tr('Local send', 'إرسال محلي')} ${row['local_sender_active'] == true ? tr('yes', 'نعم') : tr('no', 'لا')} · '
-                  '${tr('Sandbox delivery', 'إرسال تجريبي')} ${row['sandbox_delivery_software_enabled'] == true ? tr('yes', 'نعم') : tr('no', 'لا')}',
-                ),
-            ],
             if (status!['configured'] != true)
               Text(
                 tr(
@@ -362,6 +389,47 @@ class _OcpiCredentialsState extends State<OcpiCredentialsView>
                       : () => exchange(action as String),
                   child: Text(actionTitle(action as String)),
                 ),
+
+            if (status!['capability_matrix'] is Map) ...[
+              Text(tr(
+                'Configured/negotiated source modules only. No live roaming, charging or payment approval.',
+                'وحدات المصدر المهيأة أو المتفاوض عليها فقط، دون موافقة على التجوال أو الشحن أو الدفع الفعلي.',
+              )),
+              if (status!['capability_matrix']['sandbox_command_policy_ready']
+                  is bool)
+                Text(
+                  '${tr('Sandbox command policy', 'سياسة أوامر الاختبار')}: ${status!['capability_matrix']['sandbox_command_policy_ready'] == true ? tr('yes', 'نعم') : tr('no', 'لا')} · '
+                  '${tr('Sandbox reservation policy', 'سياسة الحجز التجريبي')}: ${status!['capability_matrix']['sandbox_reservation_policy_ready'] == true ? tr('yes', 'نعم') : tr('no', 'لا')}',
+                ),
+              if (status!['capability_matrix']['contract_review_permits_new_work'] is bool) ...[
+                Text(
+                  tr('Local role: ', 'الدور المحلي: ') +
+                      (status!['capability_matrix']['local_role'] ?? '—').toString(),
+                ),
+                Text(tr('Contract review permits new work: ', 'مراجعة العقد للعمل الجديد: ') +
+                    (status!['capability_matrix']['contract_review_permits_new_work'] == true ? tr('yes', 'نعم') : tr('no', 'لا'))),
+                for (final entry in [
+                  ['local_token_sender_configured', tr('Sandbox token sender configured', 'مرسل رموز الاختبار مهيأ')],
+                  ['local_token_sender_credential_ready', tr('Token sender credential readiness', 'جاهزية بيانات اعتماد مرسل الرموز')],
+                  ['partner_token_receiver_negotiated', tr('Peer token receiver negotiated', 'مستقبل الرموز المتفاوض عليه')],
+                  ['partner_command_receiver_negotiated', tr('Peer command receiver negotiated', 'مستقبل الأوامر المتفاوض عليه')],
+                ])
+                  Text(entry[1] + ': ' + (status!['capability_matrix'][entry[0]] == true ? tr('yes', 'نعم') : tr('no', 'لا'))),
+              ],
+              if (status!['capability_matrix']['local_token_sender_request_ready'] is bool)
+                Text(tr('Sandbox token protocol readiness: ', 'جاهزية بروتوكول الرموز التجريبي: ') +
+                    (status!['capability_matrix']['local_token_sender_request_ready'] == true ? tr('yes', 'نعم') : tr('no', 'لا'))),
+              for (final row in status!['capability_matrix']['modules'] as List)
+                Text(
+                  '${row['module']}: ${tr('Partner read', 'قراءة الشريك')} ${row['partner_sender_negotiated'] == true ? tr('yes', 'نعم') : tr('no', 'لا')} · '
+                  '${row['partner_read_request_ready'] is bool ? tr('Read request ready', 'جاهزية طلب القراءة') + ' ' + (row['partner_read_request_ready'] == true ? tr('yes', 'نعم') : tr('no', 'لا')) + ' · ' : ''}'
+                  '${tr('Local receive', 'استقبال محلي')} ${row['local_receiver_active'] == true ? tr('yes', 'نعم') : tr('no', 'لا')} · '
+                  '${row['local_receiver_request_ready'] is bool ? tr('Receive requests ready', 'جاهزية طلب الاستقبال') + ' ' + (row['local_receiver_request_ready'] == true ? tr('yes', 'نعم') : tr('no', 'لا')) + ' · ' : ''}'
+                  '${tr('Local send', 'إرسال محلي')} ${row['local_sender_active'] == true ? tr('yes', 'نعم') : tr('no', 'لا')} · '
+                  '${tr('Sandbox delivery', 'إرسال تجريبي')} ${row['sandbox_delivery_software_enabled'] == true ? tr('yes', 'نعم') : tr('no', 'لا')}',
+                ),
+            ],
+
           ],
           if (operations != null) ...[
             for (final op in operations!.items)

@@ -9,6 +9,7 @@ use App\Services\Ocpi\RecordNormalizer;
 use App\Services\Ocpi\RecordSynchronizer;
 use App\Services\Ocpi\StoredSourceIntegrity;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -167,6 +168,37 @@ final class OcpiStoredSourceIntegrityTest extends TestCase
         $this->assertSame(0, $report['findings']['digest_mismatch']);
         $this->assertEquals($before, DB::table('ocpi_records')->orderBy('id')->get()->toArray());
         $this->assertDatabaseCount('finance_invoices', 0);
+        Http::assertNothingSent();
+    }
+
+    public function test_malformed_stored_clock_cannot_normalize_into_valid_source_evidence(): void
+    {
+        if (DB::getDriverName() !== 'sqlite') {
+            $this->markTestSkipped('PostgreSQL timestamp storage already rejects malformed calendar values.');
+        }
+        Http::fake();
+        $provider = $this->provider('clock');
+        $location = $this->location('clock');
+        $location['last_updated'] = '2026-03-02T01:02:03.123456Z';
+        $this->travelTo(Carbon::parse('2026-03-03T00:00:00Z'));
+        app(RecordSynchronizer::class)->ingest($provider, 'locations', [$location]);
+        $record = OcpiRecord::where('external_id', 'clock')->firstOrFail();
+        $service = app(StoredSourceIntegrity::class);
+        $this->assertTrue($service->consistent($record));
+        foreach (['2026-02-30 01:02:03.123456', '2026-03-01 25:02:03.123456',
+            '2026-03-02 05:02:03.123456+04:00'] as $invalid) {
+            DB::table('ocpi_records')->where('id', $record->id)->update(['source_updated_at' => $invalid]);
+            $before = DB::table('ocpi_records')->where('id', $record->id)->first();
+            $this->assertFalse($service->consistent($record->fresh()));
+            $report = $service->inspect($provider->id, 'locations');
+            $this->assertSame('review_required', $report['status']);
+            $this->assertSame(1, $report['findings']['source_timestamp_mismatch']);
+            $this->assertEquals($before, DB::table('ocpi_records')->where('id', $record->id)->first());
+        }
+        DB::table('ocpi_records')->where('id', $record->id)->update(['source_updated_at' => '2026-03-02 01:02:03.123456']);
+        $this->assertTrue($service->consistent($record->fresh()));
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('charger_commands', 0);
         Http::assertNothingSent();
     }
 

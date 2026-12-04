@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +8,7 @@ import 'test_support.dart';
 
 class MandatesApi extends FixtureApi {
   bool revoked = false, lost = false, denied = false;
+  String consentExpiry = '2030-01-01 00:00:00';
   final mutations = <Map<String, dynamic>>[];
   @override
   Future<dynamic> request(
@@ -42,7 +44,7 @@ class MandatesApi extends FixtureApi {
               'status': revoked ? 'revoked' : 'active',
               'version': revoked ? 2 : 1,
               'detach_status': 'pending',
-              'consent_expires_at': '2030-01-01',
+              'consent_expires_at': consentExpiry,
             },
           ],
           'current_page': 1,
@@ -79,7 +81,147 @@ Widget host(
     openProvider: opener,
   ),
 );
+class DelayedMandatesApi extends MandatesApi {
+  final pending = Completer<dynamic>();
+  @override
+  Future<dynamic> request(String path, {
+    String method = 'GET', Map<String, dynamic>? body,
+    Map<String, String> query = const {},
+  }) async {
+    if (method != 'GET') {
+      mutations.add({'path': path, 'method': method, ...?body});
+      return pending.future;
+    }
+    return super.request(path, method: method, body: body, query: query);
+  }
+}
+
+class MandateHistoryApi extends MandatesApi {
+  bool foreign = false;
+  final history = <String, dynamic>{
+    'subscription': {'id': 4, 'user_id': 1},
+    'ledger_balanced': true, 'real_payment_processed': false,
+    'invoices': [
+      {'id': 11, 'subscription_id': 4, 'number': 'Private billing history',
+        'total_minor': 125, 'minor_units': 2, 'currency': 'AED', 'paid': true},
+    ],
+    'receipts': [{'id': 8, 'invoice_id': 11, 'amount_minor': 125}],
+    'credits': [],
+  };
+  @override
+  Future<dynamic> request(String path, {
+    String method = 'GET', Map<String, dynamic>? body,
+    Map<String, String> query = const {},
+  }) async {
+    if (path == 'me') return {'id': 1, 'role': 'customer'};
+    if (path == 'commercial/subscriptions/4') return {
+      ...history,
+      if (foreign) 'subscription': {'id': 4, 'user_id': 2},
+    };
+    return super.request(path, method: method, body: body, query: query);
+  }
+}
+
 void main() {
+  testWidgets('saved authorization expiry uses explicit source UTC and localized fallback', (tester) async {
+    final api = MandatesApi()..consentExpiry = '2030-01-01T04:00:00+04:00';
+    await tester.pumpWidget(host(api));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Consent expires:'), findsOneWidget);
+    expect(find.textContaining('UTC'), findsOneWidget);
+    expect(find.textContaining('2030-01-01T04:00:00+04:00'), findsNothing);
+    api.consentExpiry = '2030-02-30T00:00:00Z';
+    await tester.pumpWidget(host(api, arabic: true));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text(recurringAr['refresh']!));
+    await tester.tap(find.text(recurringAr['refresh']!));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.textContaining('وقت الحدث غير متاح'), -150,
+      scrollable: find.byType(Scrollable).first);
+    expect(find.textContaining('وقت الحدث غير متاح'), findsOneWidget);
+    expect(api.mutations, isEmpty);
+  });
+
+  testWidgets('payment history rejects foreign owner and clears on revocation',
+      (tester) async {
+    final api = MandateHistoryApi()..foreign = true;
+    await tester.pumpWidget(MaterialApp(home: SubscriptionPaymentHistory(
+      api: api, subscription: 4, onExpired: () {},
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('Private billing history'), findsNothing);
+    api.foreign = false;
+    await tester.tap(find.text('Refresh status'));
+    await tester.pumpAndSettle();
+    expect(find.text('Private billing history'), findsOneWidget);
+    await api.forgetSession();
+    await tester.pumpAndSettle();
+    expect(find.text('Private billing history'), findsNothing);
+    expect(find.text('Refresh status'), findsNothing);
+    expect(api.mutations, isEmpty);
+  });
+
+  testWidgets('mounted replacement cannot invoke retained recurring mutation',
+      (tester) async {
+    final old = MandatesApi(), next = MandatesApi();
+    await tester.pumpWidget(host(old));
+    await tester.pumpAndSettle();
+    final stale = tester.widget<TextButton>(
+      find.widgetWithText(TextButton, 'Revoke authorization')).onPressed!;
+    await tester.pumpWidget(host(next));
+    await tester.pumpAndSettle();
+    stale();
+    await tester.pumpAndSettle();
+    expect(find.text('visa •••• 4242'), findsNothing);
+    expect(old.mutations, isEmpty);
+    expect(next.mutations, isEmpty);
+    expect(next.calls, isEmpty);
+  });
+
+  testWidgets('revocation during mutation suppresses stale hosted link and 401',
+      (tester) async {
+    final api = DelayedMandatesApi();
+    var expired = 0;
+    await tester.pumpWidget(host(api, expired: () => expired++));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Revoke authorization'));
+    await tester.tap(find.text('Revoke authorization'));
+    await tester.pump();
+    expect(api.mutations.length, 1);
+    await api.forgetSession();
+    api.pending.completeError(const ApiException(401, 'old session'));
+    await tester.pumpAndSettle();
+    expect(expired, 0);
+    expect(find.text('visa •••• 4242'), findsNothing);
+    expect(find.text('Continue securely with provider'), findsNothing);
+    expect(api.mutations.length, 1);
+  });
+
+  testWidgets('backgrounded enrollment response cannot launch provider or replay',
+      (tester) async {
+    final api = DelayedMandatesApi();
+    addTearDown(() => tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed));
+    await tester.pumpWidget(host(api));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(Checkbox));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add with hosted provider'));
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    api.pending.complete({
+      'id': 8, 'hosted_url': 'https://checkout.stripe.com/c/pay/test',
+    });
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('Continue securely with provider'), findsNothing);
+    expect(find.text(recurringEn['unknown']!), findsOneWidget);
+    expect(api.mutations.length, 1);
+    await tester.tap(find.text('Refresh status'));
+    await tester.pumpAndSettle();
+    expect(api.mutations.length, 1);
+  });
+
   test('provider URLs reject alternate hosts, credentials and non HTTPS', () {
     expect(
       trustedPaymentUrl(Uri.parse('https://checkout.stripe.com/c/pay/test')),

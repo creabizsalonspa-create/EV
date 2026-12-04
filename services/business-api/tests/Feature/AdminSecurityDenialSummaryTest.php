@@ -102,7 +102,31 @@ class AdminSecurityDenialSummaryTest extends TestCase
         $this->postJson('/api/admin/security-denials', [])->assertStatus(405);
     }
 
-    public function test_denial_attribution_accounts_for_missing_actors_and_bounded_actor_projection(): void
+    public function test_truncated_sample_prioritizes_event_time_over_later_inserted_older_records(): void
+    {
+        $this->freezeTime();
+        $admin = User::factory()->create(['role' => 'admin']);
+        $recent = 'admin.second_factor.verify_denied';
+        $older = 'admin.second_factor.recovery_denied';
+        $rows = array_fill(0, 500, [
+            'actor_id' => $admin->id, 'action' => $recent,
+            'subject' => 'synthetic recent denial', 'created_at' => now()->subMinute(),
+        ]);
+        foreach (array_chunk($rows, 100) as $batch) {
+            DB::table('audit_events')->insert($batch);
+        }
+        // A late import is inside the selected window but not one of its
+        // most recent 500 events, despite having the highest row ID.
+        $this->denial($admin, $older, 'synthetic late import', now()->subMinutes(45)->toDateTimeString());
+        $response = $this->actingAs($admin)->getJson('/api/admin/security-denials?window=1h')
+            ->assertOk()->assertJsonPath('observed_denials', 500)
+            ->assertJsonPath('sample_truncated', true);
+        $this->assertSame(500, $response->json('per_action')[$recent]);
+        $this->assertSame(0, $response->json('per_action')[$older]);
+        $this->assertFalse($response->json('suspicious_activity_verified'));
+    }
+
+    public function test_denial_attribution_accounts_for_browser_unsafe_actors_and_bounded_actor_projection(): void
     {
         $viewer = User::factory()->create(['role' => 'admin']);
         $actors = User::factory()->count(26)->create(['role' => 'admin']);
@@ -110,10 +134,10 @@ class AdminSecurityDenialSummaryTest extends TestCase
         foreach ($actors as $actor) {
             $this->denial($actor, $action, 'synthetic', now()->toDateTimeString());
         }
-        DB::table('audit_events')->insert([
-            'actor_id' => null, 'action' => $action,
-            'subject' => 'PRIVATE-UNATTRIBUTED', 'created_at' => now(),
-        ]);
+        // Preserve the required audit foreign key and exercise the same
+        // unattributed projection with a real ID outside JavaScript's safe range.
+        $unsafeActor = User::factory()->create(['id' => 9_007_199_254_740_992, 'role' => 'admin']);
+        $this->denial($unsafeActor, $action, 'PRIVATE-UNATTRIBUTED', now()->toDateTimeString());
         $response = $this->actingAs($viewer)->getJson('/api/admin/security-denials')
             ->assertOk()->assertJsonPath('observed_denials', 27)
             ->assertJsonPath('unattributed_denials', 1)

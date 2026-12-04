@@ -45,6 +45,47 @@ class AdminStaffPermissionTest extends TestCase
         return ['expected_version' => $version, 'reason' => $reason];
     }
 
+    public function test_admin_can_restrict_an_active_grant_without_regranting_or_exposing_private_history(): void
+    {
+        [$admin, $owner, $staff, $company, $member] = $this->fixture();
+        $url = '/api/admin/permission-grants/'.$member->id.'/restrict';
+        $payload = $this->payload() + ['permissions' => ['company.read']];
+
+        $this->actingAs($owner)->postJson($url, $payload)->assertForbidden();
+        $this->actingAs($admin)->postJson($url, $this->payload() + ['permissions' => ['inventory.write']])->assertUnprocessable();
+        $this->postJson($url, $this->payload() + ['permissions' => ['company.read', 'company.read']])->assertUnprocessable();
+        $this->postJson($url, $this->payload() + ['permissions' => ['company.read', 'inventory.read']])->assertUnprocessable();
+
+        $this->postJson($url, $payload)->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private')
+            ->assertJsonPath('id', $member->id)
+            ->assertJsonPath('status', 'active')
+            ->assertJsonPath('invitation_version', 2)
+            ->assertJsonPath('permissions', ['company.read'])
+            ->assertJsonMissingPath('reason');
+        $this->assertSame(['company.read'], $member->fresh()->permissions);
+        $this->assertEquals($member->accepted_at, $member->fresh()->accepted_at);
+        $this->postJson($url, $payload)->assertConflict();
+        $record = DB::table('admin_permission_revocations')->where('membership_id', $member->id)->sole();
+        $this->assertSame('restricted', $record->action);
+        $this->assertSame($payload['reason'], Crypt::decryptString($record->reason_encrypted));
+        $this->assertDatabaseHas('audit_events', ['action' => 'admin.permission.restricted', 'subject' => (string) $member->id]);
+        $history = '/api/admin/permission-grants/'.$member->id.'/revocations';
+        $this->getJson($history)->assertOk()->assertJsonPath('data.0.action', 'restricted');
+        $this->actingAs($staff)->getJson($history)->assertForbidden();
+    }
+
+    public function test_admin_cannot_restrict_held_or_invited_grants(): void
+    {
+        [$admin, $owner, $staff, $company, $member] = $this->fixture('invited');
+        $url = '/api/admin/permission-grants/'.$member->id.'/restrict';
+        $payload = $this->payload() + ['permissions' => ['company.read']];
+        $this->actingAs($admin)->postJson($url, $payload)->assertConflict();
+        $member->forceFill(['status' => 'active', 'admin_revoked_at' => now()])->save();
+        $this->postJson($url, $payload)->assertConflict();
+        $this->assertDatabaseCount('admin_permission_revocations', 0);
+    }
+
     public function test_only_active_administrators_can_list_or_revoke_staff_grants(): void
     {
         [$admin, $owner, $staff, $company, $member] = $this->fixture();
