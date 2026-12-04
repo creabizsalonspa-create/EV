@@ -125,9 +125,19 @@ class IncidentAlertRoutingTest extends TestCase
             DB::table('operational_incident_scan_locks')->where('id', 1)->first()
         ));
 
+        $this->assertSame('observed_open', $scanner->summary()['open'][0]->condition_observation);
+        $originalOpenedAt = DB::table('operational_incident_states')->where('condition_key', 'scheduler_stale')->value('opened_at');
+        DB::table('operational_incident_states')->where('condition_key', 'scheduler_stale')
+            ->update(['opened_at' => now('UTC')->addSecond()->toISOString()]);
+        $this->assertSame('not_currently_observed', $scanner->summary()['open'][0]->condition_observation);
+        DB::table('operational_incident_states')->where('condition_key', 'scheduler_stale')
+            ->update(['opened_at' => $originalOpenedAt]);
+        $this->travel(151)->seconds();
+        $this->assertSame('not_currently_observed', $scanner->summary()['open'][0]->condition_observation);
         DB::table('operational_heartbeats')->delete();
         $scanner->scan($health);
         $this->assertSame('recent', $scanner->summary()['scanner']['state']);
+        $this->assertSame('not_currently_observed', $scanner->summary()['open'][0]->condition_observation);
         $this->assertSame([], $scanner->observedOpenConditions(
             DB::table('operational_incident_scan_locks')->where('id', 1)->first()
         ));
@@ -143,6 +153,7 @@ class IncidentAlertRoutingTest extends TestCase
         $this->assertSame(1, $routing->run()['notices_created']);
         $this->assertSame(0, $routing->run()['notices_created']);
         $this->assertDatabaseCount('operational_incident_alert_receipts', 1);
+        $this->assertSame('observed_open', $scanner->summary()['open'][0]->condition_observation);
         Mail::assertNothingSent();
     }
 

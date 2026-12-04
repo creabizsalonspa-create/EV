@@ -50,6 +50,11 @@ window.EvAdminOperationalHealth = (() => {
             if (!Array.isArray(resolved) || i.open.length + resolved.length > 6 ||
                 !resolved.every(v => v && Object.hasOwn(incidentNames, v.condition_key) && v.state === 'resolved' && typeof v.opened_at === 'string' && typeof v.resolved_at === 'string') ||
                 new Set([...i.open, ...resolved].map(v => v.condition_key)).size !== i.open.length + resolved.length) return false;
+            if(!i.open.every(v=>v.condition_observation===undefined ||
+                (['observed_open','not_currently_observed'].includes(v.condition_observation)&&
+                    (v.condition_observation!=='observed_open'||(i.store_readable&&i.monitoring_enabled&&i.scanner?.state==='recent'&&v.transition_revision!==undefined&&
+                        Number.isFinite(Date.parse(v.opened_at))&&Number.isFinite(Date.parse(i.scanner.last_completed_at))&&
+                        Date.parse(v.opened_at)<=Date.parse(i.scanner.last_completed_at))))))return false;
             if(!i.recent_events.every(v=>exact(v.id)&&Object.hasOwn(incidentNames,v.condition_key)&&['opened','resolved'].includes(v.transition)&&typeof v.observed_at==='string'))return false;
             if(i.scanner!==undefined && (!i.scanner || !['recent','stale','unknown'].includes(i.scanner.state) || i.scanner.max_age_seconds!==150 ||
                 (i.scanner.state==='unknown')!==(i.scanner.last_completed_at===null) ||
@@ -153,6 +158,11 @@ window.EvAdminOperationalHealth = (() => {
                     for(const item of i.open){
                         const a=document.createElement('article');
                         a.append(n('h5',...incidentNames[item.condition_key]),n('p','Open / مفتوح','مفتوح / Open'),plain('p',item.opened_at));
+                        if(item.condition_observation!==undefined){
+                            a.append(item.condition_observation==='observed_open'
+                                ?n('p','Condition observed open in the latest recent committed scan.','تم رصد الحالة مفتوحة في أحدث فحص مكتمل وحديث.')
+                                :n('p','Retained open record; no current positive condition evidence. This is not proof of recovery.','سجل مفتوح محفوظ؛ لا يوجد دليل رصد إيجابي حالي للحالة. هذا لا يثبت التعافي.'));
+                        }
                         if(item.review_escalation){
                             const escalationLabels={unknown:['Review urgency unknown','أولوية المراجعة غير معروفة'],pending:['Review due within target','المراجعة ضمن المهلة'],overdue:['Escalate: operator review overdue','تصعيد: مراجعة المشغل متأخرة'],acknowledged:['Review recorded; not resolved','تم تسجيل المراجعة؛ لم يتم الحل']};
                             a.append(n('p',...escalationLabels[item.review_escalation.state]));
