@@ -1917,15 +1917,32 @@ window.createCommercialWorkspace = ({ root, api: clientApi, ui }) => {
                 totals.dataset.revenueTotals = "true";
                 renderMetrics(totals, report.totals);
                 results.append(totals);
+                const largestIssued = Math.max(0, ...report.data.map(row => row.invoiced_minor));
+                const daily = document.createElement("section");
+                daily.append(translated("h5", "Daily invoices issued (UTC)", "الفواتير الصادرة يومياً (UTC)"));
                 for (const row of report.data) {
+                    const day = document.createElement("article");
+                    day.className = "finance-row";
+                    day.dataset.revenueDate = row.date_utc;
+                    const issued = money(row.invoiced_minor, currency, report.minor_units);
+                    const dateAndAmount = row.date_utc + " · " + issued;
+                    day.append(text("p", dateAndAmount));
+                    if (largestIssued > 0) {
+                        const meter = document.createElement("meter");
+                        meter.className = "revenue-cohort-meter";
+                        meter.max = largestIssued;
+                        meter.value = row.invoiced_minor;
+                        meter.setAttribute("aria-label", row.date_utc);
+                        meter.setAttribute("aria-valuetext", issued);
+                        day.append(meter);
+                    }
                     const entry = document.createElement("details");
-                    entry.className = "finance-row";
-                    entry.dataset.revenueDate = row.date_utc;
-                    entry.append(text("summary", row.date_utc + " · " +
-                        money(row.net_collected_minor, currency, report.minor_units)));
+                    entry.append(translated("summary", "Daily financial breakdown", "التفصيل المالي اليومي"));
                     renderMetrics(entry, row);
-                    results.append(entry);
+                    day.append(entry);
+                    daily.append(day);
                 }
+                results.append(daily);
                 const link = translated("a", "Download private CSV", "تنزيل CSV خاص");
                 link.href = "/api/commercial/vendors/" + vendor +
                     "/revenue-cohorts/export?" + query;

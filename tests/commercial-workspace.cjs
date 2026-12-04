@@ -275,6 +275,24 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       getByRole("heading", { name: "Invoice-cohort totals (simulated)" }).waitFor();
     const invoiceDays = await vr.locator("[data-vendor-revenue-results] [data-revenue-date]").count();
     assert(invoiceDays > 0 && invoiceDays <= 93);
+    const dailyRows = vr.locator("[data-vendor-revenue-results] [data-revenue-date]");
+    await vr.getByRole("heading", { name: "Daily invoices issued (UTC)", exact: true }).waitFor();
+    const dailyChart = await dailyRows.evaluateAll(rows => rows.map(row => {
+      const meter = row.querySelector("meter");
+      return { date: row.dataset.revenueDate, amount: meter.value, max: meter.max,
+        label: meter.getAttribute("aria-label"), textValue: meter.getAttribute("aria-valuetext") };
+    }));
+    const maxIssued = Math.max(...cohorts.data.map(row => row.invoiced_minor));
+    assert(maxIssued > 0, "Fixture must produce a nonempty daily invoice chart");
+    assert.deepEqual(dailyChart.map(({ date, amount, max }) => ({ date, amount, max })),
+      cohorts.data.map(row => ({ date: row.date_utc, amount: row.invoiced_minor, max: maxIssued })));
+    for (const row of dailyChart) {
+      assert(row.label.startsWith(row.date));
+      assert(row.textValue.includes("AED"));
+    }
+    const dailyBreakdown = dailyRows.last().locator("details");
+    await dailyBreakdown.locator("summary").click();
+    assert(await dailyBreakdown.locator("[data-revenue-metric='net_collected_minor']").isVisible());
     const exportLink = vr.locator("[data-vendor-revenue-results]")
       .getByRole("link", { name: "Download private CSV", exact: true });
     assert.match(await exportLink.getAttribute("href"), /\/api\/commercial\/vendors\/\d+\/revenue-cohorts\/export\?/);

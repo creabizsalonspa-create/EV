@@ -717,6 +717,11 @@ form label {
     border-block-end: 1px solid var(--border);
     overflow-wrap: anywhere;
 }
+.revenue-cohort-meter {
+    display: block;
+    inline-size: min(100%, 24rem);
+    margin-block-end: 0.5rem;
+}
 .finance-form {
     display: flex;
     flex-wrap: wrap;
