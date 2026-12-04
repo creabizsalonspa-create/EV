@@ -452,6 +452,41 @@ class OcpiCredentialsTest extends TestCase
         app(PartnerClient::class)->connection($p->fresh());
     }
 
+    #[TestWith(['bootstrap'])]
+    #[TestWith(['local'])]
+    public function test_outbound_registration_rejects_reflected_credentials_without_replay(string $reflection): void
+    {
+        [$p, $admin, , $url] = $this->fixture();
+        $this->source();
+        // Replace the fixture's mutation receipt only; discovery and its
+        // provisional local-token probe use the same normal test behavior.
+        Http::swap(new Factory);
+        Http::preventStrayRequests();
+        Http::fake(function ($request) use ($reflection) {
+            if (str_ends_with($request->url(), '/ocpi/versions')) {
+                return Http::response($this->envelope([['version' => '2.2.1', 'url' => 'https://partner.example/ocpi/2.2.1']]));
+            }
+            if (str_ends_with($request->url(), '/ocpi/2.2.1')) {
+                return Http::response($this->envelope(['version' => '2.2.1', 'endpoints' => [['identifier' => 'credentials', 'role' => 'RECEIVER', 'url' => 'https://partner.example/ocpi/2.2.1/credentials']]]));
+            }
+            $this->writes[] = ['method' => $request->method(), 'body' => $request->data()];
+            $reflected = $reflection === 'bootstrap' ? 'BOOTSTRAP-A-SYNTHETIC' : $request->data()['token'];
+
+            return Http::response($this->envelope($this->peer($reflected)));
+        });
+        $intent = $this->intent();
+        $this->actingAs($admin)->postJson($url, $intent)->assertOk()->assertJsonPath('state', 'outcome_unknown');
+        $this->assertDatabaseHas('ocpi_credential_links', [
+            'provider_id' => $p->id, 'state' => 'outcome_unknown', 'local_token_digest' => null,
+            'remote_token_ciphertext' => null,
+        ]);
+        $this->getJson('/api/roaming-protocol/versions', $this->protocol($this->writes[0]['body']['token']))->assertUnauthorized();
+        $this->postJson($url, $intent)->assertOk()->assertJsonPath('state', 'outcome_unknown');
+        $this->assertCount(1, $this->writes);
+        Http::assertSentCount(3);
+        $this->assertDatabaseCount('ocpi_credential_operations', 1);
+    }
+
     public function test_outbound_rotation_reusing_remote_token_is_quarantined_without_replay(): void
     {
         [$p, $admin, , $url] = $this->fixture();
