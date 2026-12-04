@@ -85,6 +85,7 @@ class OperationalAnalyticsTest extends TestCase
 
     public function test_non_fault_unavailable_is_reported_separately_and_stops_at_freshness_limit(): void
     {
+        $this->enableArabicFixture();
         [$owner, , , $binding, , , $url] = $this->setupReport();
         app(FaultMonitor::class)->ingest($binding, [
             'source_generation' => FaultMonitor::generation($binding),
@@ -359,6 +360,7 @@ class OperationalAnalyticsTest extends TestCase
 
     public function test_ambiguous_same_time_status_is_unknown_instead_of_invented_uptime(): void
     {
+        $this->enableArabicFixture();
         [$owner, , , $b, , , $url] = $this->setupReport();
         app(FaultMonitor::class)->ingest($b, ['source_generation' => FaultMonitor::generation($b), 'events' => [
             ['id' => 1, 'evseId' => 0, 'connectorId' => 1, 'connectorStatus' => 'Faulted', 'errorCode' => 'GroundFailure', 'timestamp' => '2026-11-06T10:00:00Z'],

@@ -222,6 +222,7 @@ function clearPrivateViews() {
     window.EvAdminOperatorRoleHistory?.clear();
     tariffWorkspace.clear();
     window.EvAdminSessions?.clear();
+    window.EvAdminLanguageSettings?.clear();
     window.EvAccountSessions?.clear();
     window.EvUnifiedDiscovery?.active?.clear();
     window.EvPhoneVerification?.clear();
@@ -334,6 +335,7 @@ function renderIdentity() {
     });
     window.EvPrivacyRequests?.setAdminActor(user, api);
     window.EvAdminSessions?.setActor(user, api);
+    window.EvAdminLanguageSettings?.setActor(user, api);
     window.EvAccountSessions?.setActor(user, api, () => {
         clearIdentity();
         signalSessionRevocation();

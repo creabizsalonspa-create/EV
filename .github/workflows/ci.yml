@@ -69,6 +69,8 @@ jobs:
           python3 scripts/requirement-coverage --check
           python3 -B -m unittest discover -s tests -p requirement_coverage_test.py
       - run: ./scripts/php artisan test --compact
+      - name: Enable Arabic for disposable connected browser fixtures
+        run: ./scripts/php tests/Fixtures/enable-browser-arabic.php --synthetic-ci-browser
       - run: npm ci
       - name: Verify exact-source OCPP connector receipt and fault safety
         run: node --test integrations/hasone-express/tests/ocppConnectorObservation.test.mjs

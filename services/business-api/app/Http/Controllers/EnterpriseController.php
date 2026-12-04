@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Models\Vehicle;
 use App\Security\AdminTransactionAuthority;
 use App\Security\CurrentFinanceReader;
+use App\Services\Configuration\PlatformLanguages;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -32,9 +33,18 @@ class EnterpriseController extends Controller
         DB::table('audit_events')->insert(['actor_id' => $r->user()->id, 'action' => $action, 'subject' => $subject, 'created_at' => now()]);
     }
 
-    public function regions()
+    public function regions(Request $request)
     {
-        return DB::table('regions')->orderBy('country')->get();
+        $regions = DB::table('regions')->orderBy('country')->get();
+        if ($request->query('include') !== 'languages') {
+            return $regions;
+        }
+
+        return response()->json([
+            'regions' => $regions,
+            'default_language' => 'en',
+            'enabled_languages' => PlatformLanguages::enabled(),
+        ])->header('Cache-Control', 'no-store');
     }
 
     public function configureRegion(Request $r, string $country)
