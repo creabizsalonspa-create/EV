@@ -11,6 +11,7 @@ use App\Services\Ocpi\IncomingEnrollment;
 use App\Services\Ocpi\OcpiMessageHeaders;
 use App\Services\Ocpi\PartnerClient;
 use App\Services\Ocpi\SandboxRoaming;
+use App\Services\Ocpi\StoredSourceTimestamp;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
@@ -35,7 +36,7 @@ class OcpiProtocolCredentialsController extends Controller
         // acknowledging token C. That provisional token grants only bounded
         // read-only discovery, never credentials reads/updates or any modules.
         $provisional = $link->state === 'dispatching' && $r->isMethod('GET') && in_array($resource, ['versions', 'details'], true)
-            && DB::table('ocpi_credential_operations')->where('provider_id', $link->provider_id)->where('generation', $link->generation)->where('state', 'dispatching')->whereIn('action', ['register', 'rotate'])->where('attempted_at', '>=', now()->subSeconds(60))->exists();
+            && $this->provisionalDiscovery($link, $raw);
         $enrolling = $link->state === 'awaiting_registration' && $link->bootstrap_expires_at && CarbonImmutable::parse($link->bootstrap_expires_at)->isFuture() && (($r->isMethod('GET') && in_array($resource, ['versions', 'details'], true)) || ($r->isMethod('POST') && $resource === 'credentials'));
         abort_unless($link->state === 'active' || $provisional || $enrolling, 401);
         // All module requests share this authentication boundary. A digest
@@ -64,6 +65,41 @@ class OcpiProtocolCredentialsController extends Controller
         }
 
         return [$p, $link];
+    }
+
+    /** A provisional token grants discovery only while its exact durable
+     * exchange is in flight. A future clock, changed payload or ambiguous
+     * operation cannot extend or recreate this narrow authority. */
+    private function provisionalDiscovery(object $link, string $raw): bool
+    {
+        try {
+            if (! hash_equals($raw, $this->activeToken($link))) {
+                return false;
+            }
+            $claims = DB::table('ocpi_credential_operations')
+                ->where('provider_id', $link->provider_id)->where('generation', $link->generation)
+                ->where('state', 'dispatching')->whereIn('action', ['register', 'rotate'])->limit(2)->get();
+            if ($claims->count() !== 1) {
+                return false;
+            }
+            $claim = $claims->first();
+            $attempt = StoredSourceTimestamp::parse($claim->attempted_at);
+            $now = CarbonImmutable::now('UTC');
+            if ($attempt === null || $attempt > $now || $attempt < $now->subSeconds(60)) {
+                return false;
+            }
+            $capsule = Crypt::decryptString($claim->source_payload_ciphertext);
+            if (! is_string($claim->source_payload_hash) || ! hash_equals($claim->source_payload_hash, hash('sha256', $capsule))) {
+                return false;
+            }
+            $payload = json_decode($capsule, true, flags: JSON_THROW_ON_ERROR);
+
+            return ($payload['method'] ?? null) === ($claim->action === 'register' ? 'POST' : 'PUT')
+                && is_string($payload['body']['token'] ?? null)
+                && hash_equals($raw, $payload['body']['token']);
+        } catch (Throwable) {
+            return false;
+        }
     }
 
     private function revoking(Request $request, string $resource): bool
