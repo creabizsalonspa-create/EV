@@ -201,6 +201,43 @@ class OcpiProviderCapabilityMatrixTest extends TestCase
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 
+    public function test_incomplete_local_generation_cannot_dispatch_outbound_source_requests(): void
+    {
+        [$owner, , $provider, $path] = $this->fixture();
+        Http::fake();
+        $link = DB::table('ocpi_credential_links')->where('provider_id', $provider->id);
+        $original = $link->first();
+        foreach ([
+            ['local_token_ciphertext' => null],
+            ['local_token_ciphertext' => 'unreadable-fixture'],
+            ['local_token_ciphertext' => Crypt::encryptString('DIFFERENT-LOCAL-TOKEN')],
+            ['local_token_digest' => hash('sha256', 'different-token')],
+            ['generation' => 0],
+        ] as $change) {
+            $link->update($change);
+            $this->actingAs($owner)->getJson($path)->assertOk()
+                ->assertJsonPath('capability_matrix.credentials_current', false)
+                ->assertJsonPath('capability_matrix.modules.0.partner_read_request_ready', false);
+            foreach (['negotiate', 'pull'] as $operation) {
+                try {
+                    $client = app(PartnerClient::class);
+                    $operation === 'negotiate' ? $client->negotiate($provider->fresh())
+                        : $client->pull($provider->fresh(), 'locations');
+                    $this->fail('Incomplete local credentials granted outbound authority.');
+                } catch (OcpiException $error) {
+                    $this->assertStringContainsString('require reconciliation', $error->getMessage());
+                }
+            }
+            $link->update(['local_token_ciphertext' => $original->local_token_ciphertext,
+                'local_token_digest' => $original->local_token_digest, 'generation' => $original->generation]);
+        }
+        $this->getJson($path)->assertOk()
+            ->assertJsonPath('capability_matrix.modules.0.partner_read_request_ready', true);
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('ocpi_records', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
     public function test_network_read_scope_restricts_sender_evidence_without_granting_receiver_authority(): void
     {
         [$owner, $admin, $provider, $path] = $this->fixture();

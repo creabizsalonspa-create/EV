@@ -20,7 +20,7 @@ class PartnerClient
 
     public const MODULES = ['locations', 'tariffs', 'sessions', 'cdrs'];
 
-    public function connection(OcpiProvider $provider, bool $bootstrap = false): array
+    public function connection(OcpiProvider $provider, bool $bootstrap = false, bool $retirementOnly = false): array
     {
         if (! $provider->authorized) {
             throw new OcpiException('Operator authorization is required.');
@@ -59,6 +59,14 @@ class PartnerClient
                 // produce an outbound Authorization header or readiness claim.
                 try {
                     $remote = Crypt::decryptString($link->remote_token_ciphertext);
+                    if (! $retirementOnly) {
+                        $local = Crypt::decryptString($link->local_token_ciphertext);
+                        if ($link->generation < 1 || ! is_string($link->local_token_digest)
+                            || ! preg_match('/^[\x21-\x7e]{1,64}$/D', $local)
+                            || ! hash_equals($link->local_token_digest, hash('sha256', $local))) {
+                            throw new OcpiException('Managed partner credentials require reconciliation.');
+                        }
+                    }
                 } catch (\Throwable) {
                     throw new OcpiException('Managed partner credentials require reconciliation.');
                 }

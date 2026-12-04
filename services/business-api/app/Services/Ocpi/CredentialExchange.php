@@ -291,7 +291,9 @@ class CredentialExchange
                     && hash_equals($link->local_token_digest, hash('sha256', $local)), 409,
                     'Active local credential requires reconciliation.');
             }
-            $token = $client->connection($p)['authorization_token'];
+            // Only explicit deregistration may use the still-valid remote
+            // token to retire a damaged local generation.
+            $token = $client->connection($p, retirementOnly: $v['action'] === 'unregister')['authorization_token'];
         }
         // Read-only discovery also transmits a credential. Do not issue a
         // second request after a changed approval, peer or source generation.
