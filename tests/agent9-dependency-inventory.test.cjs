@@ -24,6 +24,10 @@ test('repository inventory covers every current language lock and never infers a
  assert(!data.manifests_without_inventory_lock.includes('services/business-api/package.json'));
  for (const [file, kind] of [
   ['infra/staging/Dockerfile', 'container_build'],
+  ['.dockerignore', 'container_build_context'],
+  ['infra/staging/Caddyfile', 'staging_edge_configuration'],
+  ['.github/workflows/ci.yml', 'github_workflow'],
+  ['.github/workflows/mobile.yml', 'github_workflow'],
   ['infra/staging/compose.yaml', 'container_deployment'],
   ['apps/mobile/android/gradle/wrapper/gradle-wrapper.properties', 'android_toolchain'],
   ['apps/mobile/android/gradle.properties', 'android_build_properties'],
@@ -128,8 +132,8 @@ test('oversized source locks fail before parsing and never return a partial inve
 test('release input hashes detect changes independently of language locks without emitting contents', t => {
  const root = fixture(t);
  inputs(root);
- const compose = 'infra/compose.yaml';
- write(root, compose, 'internal release configuration DO-NOT-EMIT');
+ const workflow = '.github/workflows/build.yaml';
+ write(root, workflow, 'internal release configuration DO-NOT-EMIT');
  const archive = JSON.parse(run(root).stdout);
  assert.equal(archive.release_inputs_match_source_commit, null);
  assert.equal(archive.release_inputs[0].matches_source_commit, null);
@@ -148,7 +152,7 @@ test('release input hashes detect changes independently of language locks withou
  const original = JSON.parse(clean.stdout);
  assert.equal(original.release_inputs_match_source_commit, true);
 
- write(root, compose, 'changed DO-NOT-EMIT');
+ write(root, workflow, 'changed DO-NOT-EMIT');
  write(root, 'untracked/Dockerfile', 'untracked DO-NOT-EMIT');
  const changed = JSON.parse(run(root).stdout);
  assert.equal(changed.lockfiles_match_source_commit, true);
@@ -159,8 +163,8 @@ test('release input hashes detect changes independently of language locks withou
 
  const outside = fixture(t);
  write(outside, 'external', 'outside DO-NOT-EMIT');
- fs.unlinkSync(path.join(root, compose));
- fs.symlinkSync(path.join(outside, 'external'), path.join(root, compose));
+ fs.unlinkSync(path.join(root, workflow));
+ fs.symlinkSync(path.join(outside, 'external'), path.join(root, workflow));
  const symlink = run(root);
  assert.equal(symlink.status, 2);
  assert.equal(symlink.stdout, '');

@@ -34,6 +34,7 @@ RELEASE_INPUTS = {
     'THIRD_PARTY_NOTICES.md': 'third_party_notices',
 }
 EXACT_RELEASE_INPUTS = {
+    'infra/staging/Caddyfile': 'staging_edge_configuration',
     'docs/evidence/composer-licenses.json': 'composer_license_declarations',
     'services/business-api/package.json': 'web_build_manifest',
     'services/business-api/vite.config.js': 'web_build_configuration',
@@ -50,6 +51,12 @@ EXACT_RELEASE_INPUTS = {
 
 
 def release_input_kind(relative):
+    if relative.parent.as_posix() == '.github/workflows' and relative.suffix in {'.yml', '.yaml'}:
+        return 'github_workflow'
+    if relative.parts[:2] == ('.github', 'actions') and relative.name in {'action.yml', 'action.yaml'}:
+        return 'github_action'
+    if relative.name.endswith('.dockerignore'):
+        return 'container_build_context'
     if relative.suffix == '.xcconfig':
         return 'xcode_build_configuration'
     return EXACT_RELEASE_INPUTS.get(relative.as_posix(), RELEASE_INPUTS.get(relative.name))
