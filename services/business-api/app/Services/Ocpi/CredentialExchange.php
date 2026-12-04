@@ -109,6 +109,11 @@ class CredentialExchange
         $role = $body['roles'][0];
         abort_unless(is_array($role) && $url === rtrim($c['origin'], '/').($c['versions_path'] ?? '/ocpi/versions') && ($role['country_code'] ?? null) === $c['party_country'] && ($role['party_id'] ?? null) === $c['party_id'] && ($role['role'] ?? null) === $c['party_role'], 409, 'Peer credentials escaped the approved source identity.');
 
+        $name = $role['business_details']['name'] ?? null;
+        abort_unless(is_array($role['business_details'] ?? null) && is_string($name)
+            && trim($name) !== '' && strlen($name) <= 100 && ! preg_match('/[\\x00-\\x1f\\x7f]/', $name),
+            409, 'Peer business identity is invalid.');
+
         return ['token' => $body['token']];
     }
 
@@ -196,7 +201,7 @@ class CredentialExchange
         if ($guard !== null) {
             $guard();
         }
-        abort_unless(is_array($details) && ($details['version'] ?? null) === '2.2.1' && is_array($details['endpoints'] ?? null) && count($details['endpoints']) <= 30, 409);
+        abort_unless(is_array($details) && ($details['version'] ?? null) === '2.2.1' && is_array($details['endpoints'] ?? null) && array_is_list($details['endpoints']) && count($details['endpoints']) <= 30, 409);
         $endpoints = array_values(array_filter($details['endpoints'], fn ($e) => is_array($e) && ($e['identifier'] ?? null) === 'credentials' && ($e['role'] ?? null) === 'RECEIVER'));
         abort_unless(count($endpoints) === 1 && is_string($endpoints[0]['url'] ?? null), 409, 'Unique peer credentials receiver is required.');
 
