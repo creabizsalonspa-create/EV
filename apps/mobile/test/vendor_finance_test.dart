@@ -236,7 +236,56 @@ class PayableApi extends FixtureApi {
   }
 }
 
+class VendorFinanceClockApi extends FixtureApi {
+  @override
+  Future<dynamic> request(
+    String path, {
+    String method = 'GET',
+    Map<String, dynamic>? body,
+    Map<String, String> query = const {},
+  }) async {
+    expect(path, 'commercial/settlements/4');
+    expect(method, 'GET');
+    return {
+      'settlement': {
+        'id': 4,
+        'state': 'approved',
+        'currency': 'AED',
+        'minor_units': 2,
+        'amount_minor': 1500,
+      },
+      'real_payout_enabled': false,
+      'events': [
+        {'action': 'approved', 'created_at': '2026-12-01T12:00:00+04:00'},
+        {'action': 'approved', 'created_at': '2026-02-30T08:00:00Z'},
+      ],
+    };
+  }
+}
+
 void main() {
+  for (final language in ['en', 'ar']) {
+    testWidgets('settlement audit uses source UTC in $language', (tester) async {
+      final api = VendorFinanceClockApi();
+      addTearDown(api.close);
+      await tester.pumpWidget(MaterialApp(
+        locale: Locale(language),
+        supportedLocales: const [Locale('en'), Locale('ar')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: VendorFinanceDetailView(
+          api: api,
+          onExpired: () {},
+          id: 4,
+          payout: false,
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('UTC'), findsOneWidget);
+      expect(find.textContaining('2026-12-01T12:00:00+04:00'), findsNothing);
+      expect(find.textContaining('2026-02-30T08:00:00Z'), findsNothing);
+    });
+  }
+
   testWidgets('recipient consent cannot dispatch after logout during durable prepare', (t) async {
     final api = VendorFinancialApi(), store = PausedVendorStore();
     addTearDown(api.close);

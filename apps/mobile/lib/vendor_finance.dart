@@ -9,6 +9,7 @@ import 'vendor_earnings_csv.dart';
 import 'vendor_settlement_csv.dart';
 import 'vendor_revenue_cohorts.dart';
 import 'invoice_reconciliation.dart';
+import 'reservation_times.dart';
 
 const vendorFinanceEn = {
   'title': 'Vendor finance',
@@ -1254,7 +1255,7 @@ class _FinanceDetailState extends State<VendorFinanceDetailView> {
             for (final event in value!['events'] as List? ?? [])
               ListTile(
                 title: Text(t('${event['action']}')),
-                subtitle: Text('${event['created_at'] ?? ''}'),
+                subtitle: Text(serverEventTime(c, event['created_at'])),
               ),
           ],
         ],
