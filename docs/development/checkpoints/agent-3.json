@@ -1,0 +1,63 @@
+{
+  "agent_id": 3,
+  "observed_on": "2026-12-04",
+  "observed_canonical_sha": "54d61fd0a8a1fc415aa9b183853ffb5022063a04",
+  "current_original_requirement_ids": [
+    "7.1.6",
+    "7.2.5",
+    "7.2.6"
+  ],
+  "current_branch": "agent3/mandate-consent-source-validity-20261204",
+  "last_pushed_source_sha": "e7c76c1c8046a6ab2e5afce53f5428cb313eac62",
+  "completed_implementation": [
+    "Shared payment mandate source guard checks consent clocks, card expiry, and detach state in synthetic fixtures."
+  ],
+  "remaining_implementation": [
+    "Finance audit failed on the current lock before browser verification. Revalidate after #792 and continue owned independent enterprise or commercial implementation."
+  ],
+  "current_test_status": [
+    {
+      "pull_request": 820,
+      "branch": "agent3/mandate-consent-source-validity-20261204",
+      "source_sha": "e7c76c1c8046a6ab2e5afce53f5428cb313eac62",
+      "hosted_checks": [
+        {
+          "id": 47266483775,
+          "name": "Platform validation",
+          "status": "queued",
+          "conclusion": null
+        },
+        {
+          "id": 47266483836,
+          "name": "Finance commercial validation",
+          "status": "completed",
+          "conclusion": "failure"
+        }
+      ]
+    }
+  ],
+  "pending_ci": [
+    {
+      "pull_request": 820,
+      "id": 47266483775,
+      "name": "Platform validation",
+      "status": "queued",
+      "conclusion": null
+    },
+    {
+      "pull_request": 820,
+      "id": 47266483836,
+      "name": "Finance commercial validation",
+      "status": "completed",
+      "conclusion": "failure"
+    }
+  ],
+  "pending_integration": [
+    820
+  ],
+  "genuine_blockers": [
+    "Provider and legal acceptance need the applicable merchant sandbox and approvals."
+  ],
+  "next_executable_action": "Continue authorized existing payment and enterprise work while #792 is verified. Re-run exact candidate tests after the secure canonical dependency is available.",
+  "resume_status": "Resume from this dated checkpoint after verifying current branch, pull request, and CI state. Use the existing authorized agent schedule where available."
+}

@@ -1,0 +1,97 @@
+{
+  "agent_id": 4,
+  "observed_on": "2026-12-04",
+  "observed_canonical_sha": "54d61fd0a8a1fc415aa9b183853ffb5022063a04",
+  "current_original_requirement_ids": [
+    "2.6.6",
+    "2.8.7",
+    "2.10.5",
+    "2.10.8"
+  ],
+  "current_branch": "agent4/centralized-language-activation-20261204",
+  "last_pushed_source_sha": "8cdbd552df88664bc60c3c96c4f902e338ac3abf",
+  "completed_implementation": [
+    "#795 exact Platform and Native passed. #818 local Laravel/Chromium activation, PostgreSQL language tests, and SQLite regression evidence passed."
+  ],
+  "remaining_implementation": [
+    "Submit #795 for protected integration. Refresh #818 after #792 and preserve existing Arabic translation and RTL coverage. Continue the next native finance workflow against existing API contracts."
+  ],
+  "current_test_status": [
+    {
+      "pull_request": 818,
+      "branch": "agent4/centralized-language-activation-20261204",
+      "source_sha": "8cdbd552df88664bc60c3c96c4f902e338ac3abf",
+      "hosted_checks": [
+        {
+          "id": 47267497443,
+          "name": "Native client validation",
+          "status": "queued",
+          "conclusion": null
+        },
+        {
+          "id": 47267497438,
+          "name": "Platform validation",
+          "status": "queued",
+          "conclusion": null
+        },
+        {
+          "id": 47267497442,
+          "name": "Finance commercial validation",
+          "status": "completed",
+          "conclusion": "failure"
+        }
+      ]
+    },
+    {
+      "pull_request": 795,
+      "branch": "agent4/reservation-viewer-capabilities-20261204",
+      "source_sha": "ba400b24e7dd767c30d90f9222ccde391207848f",
+      "hosted_checks": [
+        {
+          "id": 47236482748,
+          "name": "Native client validation",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 47236482766,
+          "name": "Platform validation",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    }
+  ],
+  "pending_ci": [
+    {
+      "pull_request": 818,
+      "id": 47267497443,
+      "name": "Native client validation",
+      "status": "queued",
+      "conclusion": null
+    },
+    {
+      "pull_request": 818,
+      "id": 47267497438,
+      "name": "Platform validation",
+      "status": "queued",
+      "conclusion": null
+    },
+    {
+      "pull_request": 818,
+      "id": 47267497442,
+      "name": "Finance commercial validation",
+      "status": "completed",
+      "conclusion": "failure"
+    }
+  ],
+  "pending_integration": [
+    818,
+    795
+  ],
+  "genuine_blockers": [
+    "Consumer self-reported arrival does not satisfy physical occupancy acceptance. #818 Finance CI stopped at the Composer audit before browser tests."
+  ],
+  "next_executable_action": "Trace an unfinished native refund or dispute action in 2.8.7 against the existing #575 API, then implement and verify the scoped native acceptance gap.",
+  "resume_status": "Resume from this dated checkpoint after verifying current branch, pull request, and CI state. Use the existing authorized agent schedule where available."
+}

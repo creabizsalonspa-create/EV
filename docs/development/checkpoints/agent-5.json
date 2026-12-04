@@ -1,0 +1,111 @@
+{
+  "agent_id": 5,
+  "observed_on": "2026-12-04",
+  "observed_canonical_sha": "54d61fd0a8a1fc415aa9b183853ffb5022063a04",
+  "current_original_requirement_ids": [
+    "4.6.5",
+    "9.1.9",
+    "9.1.10",
+    "9.1.11"
+  ],
+  "current_branch": "agent3/laravel-security-20261204",
+  "last_pushed_source_sha": "674809d2bde3fd1a52ff264927fe4e586342583c",
+  "completed_implementation": [
+    "Prepare the controlled repository-instruction update. Existing #792 supplies the shared Laravel dependency correction. #818 contains centralized language settings, authorization and audit."
+  ],
+  "remaining_implementation": [
+    "Verify #792 exact current protected integration gates, then rerun dependent candidates. Keep overlapping upgrades and language implementations out of canonical until consolidated. Continue Admin MFA and governance work."
+  ],
+  "current_test_status": [
+    {
+      "pull_request": 792,
+      "branch": "agent3/laravel-security-20261204",
+      "source_sha": "674809d2bde3fd1a52ff264927fe4e586342583c",
+      "hosted_checks": [
+        {
+          "id": 47270980144,
+          "name": "Finance commercial validation",
+          "status": "queued",
+          "conclusion": null
+        },
+        {
+          "id": 47270980177,
+          "name": "Platform validation",
+          "status": "queued",
+          "conclusion": null
+        }
+      ]
+    },
+    {
+      "pull_request": 818,
+      "branch": "agent4/centralized-language-activation-20261204",
+      "source_sha": "8cdbd552df88664bc60c3c96c4f902e338ac3abf",
+      "hosted_checks": [
+        {
+          "id": 47267497443,
+          "name": "Native client validation",
+          "status": "queued",
+          "conclusion": null
+        },
+        {
+          "id": 47267497438,
+          "name": "Platform validation",
+          "status": "queued",
+          "conclusion": null
+        },
+        {
+          "id": 47267497442,
+          "name": "Finance commercial validation",
+          "status": "completed",
+          "conclusion": "failure"
+        }
+      ]
+    }
+  ],
+  "pending_ci": [
+    {
+      "pull_request": 792,
+      "id": 47270980144,
+      "name": "Finance commercial validation",
+      "status": "queued",
+      "conclusion": null
+    },
+    {
+      "pull_request": 792,
+      "id": 47270980177,
+      "name": "Platform validation",
+      "status": "queued",
+      "conclusion": null
+    },
+    {
+      "pull_request": 818,
+      "id": 47267497443,
+      "name": "Native client validation",
+      "status": "queued",
+      "conclusion": null
+    },
+    {
+      "pull_request": 818,
+      "id": 47267497438,
+      "name": "Platform validation",
+      "status": "queued",
+      "conclusion": null
+    },
+    {
+      "pull_request": 818,
+      "id": 47267497442,
+      "name": "Finance commercial validation",
+      "status": "completed",
+      "conclusion": "failure"
+    }
+  ],
+  "pending_integration": [
+    792,
+    818
+  ],
+  "genuine_blockers": [
+    "Current exact #792 Platform and Finance runs are queued. External production and operational acceptance are separate."
+  ],
+  "next_executable_action": "Check #792 exact-head hosted Platform and Finance checks and review eligibility. While queued, resume a scoped executable Admin/security defect in the existing governance candidates.",
+  "resume_status": "Resume from this dated checkpoint after verifying current branch, pull request, and CI state. Use the existing authorized agent schedule where available."
+}
