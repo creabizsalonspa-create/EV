@@ -418,8 +418,8 @@ class ChargerSourceRegistrationTest extends TestCase
                 [1, '{"data":{"ChargingStations":[{}],"ChargingStations":[]}}'],
                 [1, '{"data":{"ChargingStations":[{}],"\u0043hargingStations":[]}}'],
                 [1, '{"data":{"ChargingStations":[{}]},"\u0064ata":{"ChargingStations":[]}}'],
-                [2, '{"data":{"insert_ChargingStations_one":null,"insert_ChargingStations_one":{"id":401}}}'],
-                [3, '{"data":{"ChargingStations":[],"\u0043hargingStations":[{"id":401}]}}'],
+                [2, '{"data":{"insert_ChargingStations_one":null,"insert_ChargingStations_one":__VALID_ROW__}}'],
+                [3, '{"data":{"ChargingStations":[],"\u0043hargingStations":[__VALID_ROW__]}}'],
                 [2, '{"data":{"insert_ChargingStations_one":[]}}'],
                 [3, '{"data":{"ChargingStations":{}}}'],
                 [3, '{"data":{"ChargingStations":[]}, "errors":[]}'],
@@ -444,7 +444,7 @@ class ChargerSourceRegistrationTest extends TestCase
                 $this->remote = $request['variables']['object'] + ['id' => 401];
             }
             if ($calls === $phase) {
-                return Http::response($body, 200, ['Content-Type' => 'application/json']);
+                return Http::response(str_replace('__VALID_ROW__', json_encode($this->remote, JSON_THROW_ON_ERROR), $body), 200, ['Content-Type' => 'application/json']);
             }
             if ($calls === 2) {
                 return Http::response(['data' => ['insert_ChargingStations_one' => $this->remote]]);
