@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Security\AdminTransactionAuthority;
 use App\Services\Commercial\Loyalty\NoncashActivation;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 final class PartnerRewardGovernance
@@ -92,35 +93,10 @@ final class PartnerRewardGovernance
             DB::table('retail_partners')->where('id', $partner)->lockForUpdate()->firstOrFail();
             $row = $this->forPartner($partner, $review);
 
-            $claims = DB::table('partner_reward_claims as claim')
-                ->leftJoin('loyalty_redemptions as redemption', 'redemption.id', '=', 'claim.redemption_id')
-                ->join('partner_reward_reviews as review', 'review.id', '=', 'claim.review_id')
-                ->leftJoin('partner_reward_review_events as approval', 'approval.id', '=', 'claim.approval_event_id')
+            $claims = $this->claimEvidenceQuery()
                 ->where('claim.review_id', $review)->orderByDesc('claim.id')
-                ->select([
-                    'claim.id', 'claim.review_id', 'claim.redemption_id', 'claim.approval_event_id',
-                    'claim.created_at', 'claim.user_id', 'claim.request_key', 'redemption.user_id as redemption_user_id',
-                    'redemption.request_key as redemption_request_key', 'redemption.created_at as redemption_created_at',
-                    'redemption.reward_id', 'redemption.points_cost', 'redemption.status',
-                    'approval.review_id as approval_review_id', 'approval.decision as approval_decision',
-                    'approval.created_at as approval_created_at', 'approval.revision as approval_revision',
-                    'approval.actor_id as approval_actor_id',
-                ])->selectSub(self::priorRevocationQuery(), 'revoked_before_claim')
-                ->selectSub(self::originalProposalQuery(), 'original_proposal_count')
-                ->paginate(25, ['*'], 'claims_page', $claimsPage)->through(function ($claim) use ($row, $review) {
-                    abort_unless((int) $claim->review_id === $review
-                        && $claim->redemption_user_id !== null && (int) $claim->user_id === (int) $claim->redemption_user_id
-                        && is_string($claim->request_key) && is_string($claim->redemption_request_key)
-                        && hash_equals($claim->request_key, $claim->redemption_request_key)
-                        && (int) $claim->revoked_before_claim === 0
-                        && (int) $claim->original_proposal_count === 1
-                        && self::independentApproval($claim->approval_revision, $claim->approval_actor_id, $row->proposed_by)
-                        && $claim->approval_created_at !== null && $claim->redemption_created_at !== null
-                        && $claim->approval_created_at <= $claim->redemption_created_at && $claim->redemption_created_at <= $claim->created_at
-                        && (int) $claim->reward_id === (int) $row->reward_id
-                        && $claim->points_cost !== null && (string) $claim->points_cost === '0'
-                        && (int) $claim->approval_review_id === $review && $claim->approval_decision === 'approve'
-                        && in_array($claim->status, ['pending', 'fulfilled', 'rejected'], true), 409, 'Partner claim evidence is inconsistent.');
+                ->paginate(25, ['*'], 'claims_page', $claimsPage)->through(function ($claim) use ($review) {
+                    $this->requireClaimEvidence($claim);
 
                     return [
                         'id' => (int) $claim->id, 'review_id' => $review,
@@ -136,6 +112,47 @@ final class PartnerRewardGovernance
                     ->orderByDesc('revision')->paginate(25, ['actor_id', 'decision', 'reason', 'revision', 'created_at']),
             ];
         }, 3);
+    }
+
+    public function claimEvidenceQuery(): Builder
+    {
+        return DB::table('partner_reward_claims as claim')
+            ->leftJoin('loyalty_redemptions as redemption', 'redemption.id', '=', 'claim.redemption_id')
+            ->leftJoin('partner_reward_reviews as review', 'review.id', '=', 'claim.review_id')
+            ->leftJoin('partner_reward_review_events as approval', 'approval.id', '=', 'claim.approval_event_id')
+            ->select([
+                'claim.id', 'claim.review_id', 'claim.redemption_id', 'claim.approval_event_id', 'claim.created_at', 'claim.user_id', 'claim.request_key',
+                'redemption.request_key as redemption_request_key', 'redemption.created_at as redemption_created_at',
+                'approval.created_at as approval_created_at',
+                'redemption.user_id as redemption_user_id', 'redemption.reward_id', 'redemption.points_cost',
+                'redemption.status', 'review.reward_id as reviewed_reward_id',
+                'approval.review_id as approval_review_id', 'approval.decision as approval_decision',
+                'approval.revision as approval_revision', 'approval.actor_id as approval_actor_id',
+                'review.proposed_by as review_proposed_by',
+            ])->selectSub(self::priorRevocationQuery(), 'revoked_before_claim')
+            ->selectSub(self::originalProposalQuery(), 'original_proposal_count');
+    }
+
+    public function requireClaimEvidence(?object $claim): void
+    {
+        // Historical approval remains valid evidence after revocation, but a
+        // contradictory linkage must never disclose another member's receipt.
+        abort_unless($claim && $claim->redemption_user_id !== null
+            && (int) $claim->user_id === (int) $claim->redemption_user_id
+            && is_string($claim->request_key) && is_string($claim->redemption_request_key)
+            && hash_equals($claim->request_key, $claim->redemption_request_key)
+            && is_string($claim->approval_created_at) && is_string($claim->redemption_created_at) && is_string($claim->created_at)
+            && $claim->approval_created_at <= $claim->redemption_created_at && $claim->redemption_created_at <= $claim->created_at
+            && $claim->reviewed_reward_id !== null
+            && (int) $claim->reviewed_reward_id === (int) $claim->reward_id
+            && $claim->points_cost !== null && (string) $claim->points_cost === '0'
+            && (int) $claim->approval_review_id === (int) $claim->review_id
+            && $claim->approval_decision === 'approve'
+            && (int) $claim->revoked_before_claim === 0
+            && (int) $claim->original_proposal_count === 1
+            && self::independentApproval($claim->approval_revision, $claim->approval_actor_id, $claim->review_proposed_by)
+            && in_array($claim->status, ['pending', 'fulfilled', 'rejected'], true),
+            409, 'Partner claim evidence is inconsistent.');
     }
 
     /** Verify the actual registry approval, not merely its imported active label. */
