@@ -2701,8 +2701,6 @@ window.createVendorWorkspace = ({
                     );
                     if (!current()) return;
                     history.replaceChildren();
-                    const tr = (en, ar) =>
-                        document.documentElement.lang === "ar" ? ar : en;
                     for (const item of events.data) {
                         history.append(
                             ui(
@@ -2716,9 +2714,9 @@ window.createVendorWorkspace = ({
                         if (item.state !== "closed") continue;
                         const receipt = item.closure_evidence;
                         const labels = [
-                            ["fault", tr("Fault", "العطل")],
-                            ["recovery", tr("Recovery", "التعافي")],
-                            ["latest", tr("Latest observation", "آخر رصد")],
+                            ["fault", "Fault #{id} · {at}"],
+                            ["recovery", "Recovery #{id} · {at}"],
+                            ["latest", "Latest observation #{id} · {at}"],
                         ];
                         const absoluteTime = (value) =>
                             typeof value === "string" &&
@@ -2738,22 +2736,25 @@ window.createVendorWorkspace = ({
                             });
                         if (!complete) {
                             history.append(
-                                raw("p", tr("Closure evidence requires review", "دليل إغلاق المراجعة يتطلب التحقق")),
+                                ui("p", "Closure evidence requires review"),
                             );
                             continue;
                         }
                         history.append(
-                            raw("p", tr("Historical source recovery recorded", "تم تسجيل تعافي المصدر تاريخياً")),
+                            ui("p", "Historical source recovery recorded"),
                             raw("p", receipt.reviewed_at),
                         );
                         for (const [key, label] of labels) {
                             const row = receipt[key];
                             history.append(
-                                raw("p", `${label} #${row.source_event_id} · ${row.occurred_at}`),
+                                ui("p", label, {
+                                    id: row.source_event_id,
+                                    at: row.occurred_at,
+                                }),
                             );
                         }
                         history.append(
-                            raw("p", tr("Physical repair not verified", "الإصلاح الفعلي غير متحقق")),
+                            ui("p", "Physical repair not verified"),
                         );
                     }
                     pager(history, events, loadHistory);
