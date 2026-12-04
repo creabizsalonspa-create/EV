@@ -183,6 +183,16 @@ class ExternalDisputes
         }, 3);
     }
 
+    /** A final provider receipt requires exact TEST submission evidence, never coerced JSON. */
+    private static function confirmsFinalSubmission(array $body): bool
+    {
+        $details = $body['evidence_details'] ?? null;
+        $count = is_array($details) ? ($details['submission_count'] ?? null) : null;
+
+        return is_int($count) && $count > 0 && $count <= 9_007_199_254_740_991
+            && in_array($body['status'] ?? null, ['under_review', 'warning_under_review', 'won', 'lost', 'warning_closed'], true);
+    }
+
     private function recoverEvidence(int $id, array $body): void
     {
         $providerEvidence = $body['evidence'] ?? [];
@@ -199,7 +209,7 @@ class ExternalDisputes
                 $matches = $matches && ($providerEvidence[$key] ?? null) === $value;
             }
             if ($operation->submit) {
-                $matches = $matches && (int) ($body['evidence_details']['submission_count'] ?? 0) > 0 && ! in_array($body['status'] ?? '', ['needs_response', 'warning_needs_response'], true);
+                $matches = $matches && self::confirmsFinalSubmission($body);
             }
             if ($matches) {
                 DB::table('external_dispute_evidence')->where('id', $operation->id)->whereIn('status', ['uncertain', 'sending'])->update(['status' => 'confirmed', 'lease_until' => null, 'updated_at' => now()]);
@@ -307,7 +317,7 @@ class ExternalDisputes
                 abort_unless(($body['evidence'][$field] ?? null) === $value, 502, 'Provider did not confirm submitted evidence.');
             }
             if ($submit) {
-                abort_unless((int) ($body['evidence_details']['submission_count'] ?? 0) > 0 && ! in_array($body['status'] ?? '', ['needs_response', 'warning_needs_response'], true), 502, 'Provider has not confirmed final evidence submission.');
+                abort_unless(self::confirmsFinalSubmission($body), 502, 'Provider has not confirmed final evidence submission.');
             }
             $this->apply($body, 'evidence:'.$operation->id, hash('sha256', json_encode($body)), 'evidence.confirmed');
             DB::table('external_dispute_evidence')->where('id', $operation->id)->update(['status' => 'confirmed', 'lease_until' => null, 'updated_at' => now()]);
