@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Tests\TestCase;
 
 class RegisteredDiagnosticLogsTest extends TestCase
@@ -233,6 +234,33 @@ class RegisteredDiagnosticLogsTest extends TestCase
         $this->upload($new, 'new authorized diagnostic bytes')->assertCreated();
         $this->postJson($f['path'].'/'.$new.'/observe')->assertOk()->assertJsonPath('can_download', true);
         $this->assertSame(2, $this->reportingAttempts);
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_journals', 0);
+    }
+
+    #[DataProvider('protocols')]
+    public function test_authority_reconciliation_refuses_future_registration_time(string $protocol): void
+    {
+        $f = $this->fixture($protocol);
+        $query = DB::table('charger_source_registrations')->where('id', $f['receipt']->id);
+        $count = Http::recorded()->count();
+        config(['csms.registered_source_authority_epoch' => 2]);
+        app(DirectSourceAuthority::class)->provision('diagnostics-test-time-epoch-2');
+        $query->update(['verified_at' => now()->addHour()->format('Y-m-d H:i:s.u')]);
+        try {
+            app(DirectSourceRegistrationEpoch::class)->reconcile($f['receipt']->id,
+                $f['receipt']->source_receipt_hash, 'diagnostics-test-future-receipt');
+            $this->fail('Future registration evidence cannot be reconciled.');
+        } catch (HttpExceptionInterface $error) {
+            $this->assertSame(409, $error->getStatusCode());
+        }
+        $this->assertDatabaseMissing('direct_source_registration_epochs', [
+            'registration_id' => $f['receipt']->id, 'epoch' => 2,
+        ]);
+        $query->update(['verified_at' => $f['receipt']->verified_at]);
+        $this->assertTrue(app(DirectSourceRegistrationEpoch::class)->reconcile($f['receipt']->id,
+            $f['receipt']->source_receipt_hash, 'diagnostics-test-restored-receipt'));
+        $this->assertSame($count, Http::recorded()->count());
         $this->assertDatabaseCount('charger_commands', 0);
         $this->assertDatabaseCount('finance_journals', 0);
     }
