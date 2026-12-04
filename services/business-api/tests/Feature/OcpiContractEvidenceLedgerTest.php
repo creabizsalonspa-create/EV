@@ -133,6 +133,39 @@ final class OcpiContractEvidenceLedgerTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_valid_looking_modified_contract_evidence_cannot_grant_new_authority(): void
+    {
+        [, $admin, $provider, $path] = $this->fixture();
+        config(['ocpi.contract_review_authorization_required' => true,
+            'ocpi.connections.contract-evidence-test' => ['origin' => 'https://partner.example',
+                'authorization_token' => 'synthetic-token']]);
+        $this->actingAs($admin)->postJson($path, $this->review())->assertCreated();
+        $authorization = '/api/ocpi/providers/'.$provider->id.'/authorization';
+        $row = DB::table('ocpi_partner_contract_reviews')->where('provider_id', $provider->id);
+        $original = $row->first();
+        foreach ([
+            'reference_id' => 'UNAPPROVED-REPLACEMENT',
+            'evidence_sha256' => str_repeat('b', 64),
+            'valid_until' => now('UTC')->addMonths(18)->toDateString(),
+            'reason_ciphertext' => Crypt::encryptString('Different synthetic private review note.'),
+            'payload_hash' => str_repeat('c', 64),
+            'revision' => 2,
+        ] as $field => $replacement) {
+            $row->update([$field => $replacement]);
+            $this->getJson($path)->assertOk()->assertJsonPath('review_valid_for_current_owner', false)
+                ->assertJsonMissingPath('reason')->assertJsonMissingPath('evidence_sha256');
+            $this->patchJson($authorization, ['authorized' => true])->assertConflict();
+            $this->assertFalse($provider->fresh()->authorized);
+            $row->update([$field => $original->$field]);
+        }
+        $this->getJson($path)->assertOk()->assertJsonPath('review_valid_for_current_owner', true);
+        $this->patchJson($authorization, ['authorized' => true])->assertOk();
+        $this->assertDatabaseCount('ocpi_partner_contract_reviews', 1);
+        $this->assertDatabaseCount('ocpi_roaming_commands', 0);
+        $this->assertDatabaseCount('finance_payments', 0);
+        Http::assertNothingSent();
+    }
+
     public function test_negotiation_fails_closed_before_dispatch_and_after_review_changes(): void
     {
         foreach (['missing', 'expiry', 'replacement', 'policy-toggle', 'final-expiry', 'stable'] as $scenario) {
