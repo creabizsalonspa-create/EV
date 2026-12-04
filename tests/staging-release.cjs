@@ -522,7 +522,7 @@ test('lock substitution after actual staging mutation reports uncertain release 
   assert.equal(fs.readFileSync(deps.lockPath,'utf8'),'SECOND_OPERATOR_STAGING_LOCK\n');
   assert.ok(fs.existsSync(retained));
   const events=fs.readFileSync(journalFile,'utf8').trim().split('\n').map(JSON.parse).map(e=>e.event);
-  assert.deepEqual(events,['PREPARED','RELEASE_STARTED','RELEASE_VERIFIED']);
+  assert.deepEqual(events,['PREPARED','RELEASE_STARTED']);
 }));
 test('staging lock removed after verified release or automatic rollback',()=>sandbox((dir,envFile)=>{
   const deps=mock(envFile);deps.state.failCandidate=true;
@@ -728,4 +728,93 @@ test('former rollback tag replaced after successful candidate startup prevents f
   assert.equal(release.main(argv('apply',file),deps),3);
   assert.ok(fs.readFileSync(file,'utf8').includes('OPERATOR_RECONCILIATION_REQUIRED'));
   assert.ok(!fs.readFileSync(file,'utf8').includes('"event":"RELEASE_VERIFIED"'));
+}));
+
+test('lost release lock before candidate mutation prevents Compose up',()=>sandbox((dir,envFile)=>{
+  const deps=mock(envFile),file=path.join(dir,'lock-before-up.jsonl');
+  const getHead=deps.getHead;let calls=0;
+  deps.getHead=()=>{
+    if(++calls===3){
+      fs.renameSync(deps.lockPath,path.join(dir,'retained-lock'));
+      fs.writeFileSync(deps.lockPath,'OTHER_OPERATOR\n',{mode:0o600});
+    }
+    return getHead();
+  };
+  assert.equal(release.main(argv('apply',file),deps),3);
+  assert.equal(deps.state.mutations,0);
+  assert.deepEqual(fs.readFileSync(file,'utf8').trim().split('\n').map(JSON.parse).map(x=>x.event),['PREPARED']);
+  assert.equal(fs.readFileSync(deps.lockPath,'utf8'),'OTHER_OPERATOR\n');
+}));
+
+test('lost release lock during failed candidate prevents automatic rollback',()=>sandbox((dir,envFile)=>{
+  const deps=mock(envFile),file=path.join(dir,'lock-failed-candidate.jsonl'),run=deps.run;
+  deps.state.failCandidate=true;
+  deps.run=(cmd,args,opts)=>{
+    const result=run(cmd,args,opts);
+    if(args.includes('up')){
+      fs.renameSync(deps.lockPath,path.join(dir,'retained-lock'));
+      fs.writeFileSync(deps.lockPath,'OTHER_OPERATOR\n',{mode:0o600});
+      throw Error('Candidate interrupted');
+    }
+    return result;
+  };
+  assert.equal(release.main(argv('apply',file),deps),3);
+  assert.equal(deps.state.mutations,1);
+  assert.deepEqual(fs.readFileSync(file,'utf8').trim().split('\n').map(JSON.parse).map(x=>x.event),['PREPARED','RELEASE_STARTED']);
+  assert.equal(fs.readFileSync(deps.lockPath,'utf8'),'OTHER_OPERATOR\n');
+}));
+
+test('replaced prepared journal cannot authorize candidate mutation',()=>sandbox((dir,envFile)=>{
+  const deps=mock(envFile),file=path.join(dir,'journal-swap.jsonl');
+  const head=deps.getHead;let calls=0;
+  deps.getHead=()=>{
+    if(++calls===2){
+      const retained=path.join(dir,'retained-journal.jsonl');
+      fs.renameSync(file,retained);
+      fs.writeFileSync(file,fs.readFileSync(retained),{mode:0o600});
+    }
+    return head();
+  };
+  assert.equal(release.main(argv('apply',file),deps),3);
+  assert.equal(deps.state.mutations,0);
+  assert.deepEqual(fs.readFileSync(file,'utf8').trim().split('\n').map(JSON.parse).map(x=>x.event),['PREPARED']);
+}));
+
+test('journal modification during candidate up prevents recovery and false success',()=>sandbox((dir,envFile)=>{
+  const deps=mock(envFile),file=path.join(dir,'journal-edit.jsonl'),run=deps.run;
+  deps.run=(cmd,args,opts)=>{
+    const result=run(cmd,args,opts);
+    if(args.includes('up'))fs.appendFileSync(file,'{"event":"EXTERNAL_EDIT"}\n');
+    return result;
+  };
+  assert.equal(release.main(argv('apply',file),deps),3);
+  assert.equal(deps.state.mutations,1);
+  assert.deepEqual(fs.readFileSync(file,'utf8').trim().split('\n').map(JSON.parse).map(x=>x.event),['PREPARED','RELEASE_STARTED','EXTERNAL_EDIT']);
+}));
+
+test('journal replacement during rollback readiness cannot certify restoration',()=>sandbox((dir,envFile)=>{
+  const deps=mock(envFile),file=path.join(dir,'rollback-journal-swap.jsonl');
+  deps.state.failCandidate=true;
+  deps.checkHttp=()=>{
+    const retained=path.join(dir,'retained-journal.jsonl');
+    fs.renameSync(file,retained);
+    fs.writeFileSync(file,fs.readFileSync(retained),{mode:0o600});
+    return true;
+  };
+  assert.equal(release.main(argv('apply',file),deps),3);
+  assert.equal(deps.state.mutations,2);
+  assert.deepEqual(fs.readFileSync(file,'utf8').trim().split('\n').map(JSON.parse).map(x=>x.event),['PREPARED','RELEASE_STARTED','RELEASE_UNCERTAIN_ROLLBACK_STARTED']);
+}));
+
+test('hard-linking a prepared journal blocks release without changing its contents',()=>sandbox((dir,envFile)=>{
+  const deps=mock(envFile),file=path.join(dir,'linked-journal.jsonl'),head=deps.getHead;
+  let calls=0;
+  deps.getHead=()=>{
+    if(++calls===2)fs.linkSync(file,path.join(dir,'journal-alias.jsonl'));
+    return head();
+  };
+  assert.equal(release.main(argv('apply',file),deps),3);
+  assert.equal(deps.state.mutations,0);
+  assert.equal(fs.lstatSync(file).nlink,2);
+  assert.deepEqual(fs.readFileSync(file,'utf8').trim().split('\n').map(JSON.parse).map(x=>x.event),['PREPARED']);
 }));

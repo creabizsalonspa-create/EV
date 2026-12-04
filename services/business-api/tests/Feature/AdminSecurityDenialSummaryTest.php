@@ -44,6 +44,7 @@ class AdminSecurityDenialSummaryTest extends TestCase
         $response = $this->actingAs($admin)->getJson('/api/admin/security-denials')
             ->assertOk()->assertHeader('Cache-Control', 'no-store, private')
             ->assertJsonPath('window', '24h')
+            ->assertJsonPath('actor_id', null)
             ->assertJsonPath('observed_denials', 3)
             ->assertJsonPath('top_actors.0.actor_id', $other->id)
             ->assertJsonPath('top_actors.0.observed_denials', 2)
@@ -81,7 +82,7 @@ class AdminSecurityDenialSummaryTest extends TestCase
         }
 
         $response = $this->actingAs($admin)->getJson('/api/admin/security-denials?window=1h&actor_id='.$admin->id)
-            ->assertOk()->assertJsonPath('observed_denials', 500)
+            ->assertOk()->assertJsonPath('actor_id', $admin->id)->assertJsonPath('observed_denials', 500)
             ->assertJsonPath('sample_truncated', true)
             ->assertJsonPath('complete_for_selected_actions', false)
             ->assertJsonPath('sample_limit', 500)
@@ -95,7 +96,69 @@ class AdminSecurityDenialSummaryTest extends TestCase
         $this->getJson('/api/admin/security-denials?window=1d')->assertUnprocessable();
         $this->getJson('/api/admin/security-denials?actor_id=0')->assertUnprocessable();
         $this->getJson('/api/admin/security-denials?actor_id=abc')->assertUnprocessable();
+        foreach (['9007199254740992', '01', '+1', '1.5'] as $invalid) {
+            $this->getJson('/api/admin/security-denials?actor_id='.rawurlencode($invalid))->assertUnprocessable();
+        }
         $this->postJson('/api/admin/security-denials', [])->assertStatus(405);
+    }
+
+    public function test_denial_attribution_accounts_for_browser_unsafe_actors_and_bounded_actor_projection(): void
+    {
+        $viewer = User::factory()->create(['role' => 'admin']);
+        $actors = User::factory()->count(26)->create(['role' => 'admin']);
+        $action = 'admin.second_factor.verify_denied';
+        foreach ($actors as $actor) {
+            $this->denial($actor, $action, 'synthetic', now()->toDateTimeString());
+        }
+        // Preserve the required audit foreign key and exercise the same
+        // unattributed projection with a real ID outside JavaScript's safe range.
+        $unsafeActor = User::factory()->create(['id' => 9_007_199_254_740_992, 'role' => 'admin']);
+        $this->denial($unsafeActor, $action, 'PRIVATE-UNATTRIBUTED', now()->toDateTimeString());
+        $response = $this->actingAs($viewer)->getJson('/api/admin/security-denials')
+            ->assertOk()->assertJsonPath('observed_denials', 27)
+            ->assertJsonPath('unattributed_denials', 1)
+            ->assertJsonPath('other_attributed_denials', 1)
+            ->assertJsonCount(25, 'top_actors')
+            ->assertJsonPath('top_actors.0.actor_id', $actors->first()->id)
+            ->assertJsonPath('top_actors.24.actor_id', $actors[24]->id);
+        $this->assertStringNotContainsString('PRIVATE-UNATTRIBUTED', $response->getContent());
+        $this->getJson('/api/admin/security-denials?actor_id='.$actors->last()->id)
+            ->assertOk()->assertJsonPath('observed_denials', 1)
+            ->assertJsonPath('unattributed_denials', 0)
+            ->assertJsonPath('other_attributed_denials', 0);
+    }
+
+    public function test_customer_vendor_signin_denials_have_separate_explicit_observation_scope(): void
+    {
+        $viewer = User::factory()->create(['role' => 'admin']);
+        $customer = User::factory()->create(['role' => 'customer']);
+        $vendor = User::factory()->create(['role' => 'vendor']);
+        $action = 'account.second_factor.signin_denied';
+        $this->denial($customer, $action, 'PRIVATE-ACCOUNT-DETAIL', now()->toDateTimeString());
+        $this->denial($vendor, $action, 'synthetic', now()->toDateTimeString());
+        $this->denial($viewer, 'admin.second_factor.verify_denied', 'synthetic', now()->toDateTimeString());
+        $url = '/api/admin/security-denials';
+        $this->actingAs($customer)->getJson($url.'?scope=account')->assertForbidden();
+        $this->actingAs($viewer)->getJson($url)->assertOk()
+            ->assertJsonPath('scope', 'admin')->assertJsonPath('observed_denials', 1);
+        $response = $this->getJson($url.'?scope=account')->assertOk()
+            ->assertJsonPath('scope', 'account')
+            ->assertJsonPath('source', 'account_mfa_signin_denial_audit_only')
+            ->assertJsonPath('observed_denials', 2)
+            ->assertJsonPath('per_action', [$action => 2])
+            ->assertJsonPath('automated_action_taken', false);
+        $this->assertStringNotContainsString('PRIVATE-ACCOUNT-DETAIL', $response->getContent());
+        $this->getJson($url.'?scope=account&actor_id='.$vendor->id)->assertOk()
+            ->assertJsonPath('observed_denials', 1)
+            ->assertJsonPath('top_actors.0.actor_id', $vendor->id);
+        $this->getJson($url.'?scope=admin&actor_id='.$vendor->id)->assertOk()
+            ->assertJsonPath('observed_denials', 0);
+        $this->getJson($url.'?scope=all')->assertUnprocessable();
+        $this->assertDatabaseHas('audit_events', [
+            'actor_id' => $viewer->id,
+            'action' => 'admin.private_list.security_denials_viewed',
+            'subject' => 'account:24h:all',
+        ]);
     }
 
     public function test_stale_admin_cannot_read_or_audit_security_denials(): void
