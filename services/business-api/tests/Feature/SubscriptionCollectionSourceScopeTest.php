@@ -15,6 +15,43 @@ class SubscriptionCollectionSourceScopeTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_collection_worker_cannot_cancel_a_manual_checkout_for_the_same_invoice(): void
+    {
+        config(['payments.provider' => 'mock']);
+        Http::preventStrayRequests();
+        $admin = User::factory()->create(['role' => 'admin']);
+        $owner = User::factory()->create();
+        $subscriptions = app(SubscriptionService::class);
+        $plan = $subscriptions->publish($admin, [
+            'code' => 'manual-source', 'name' => 'Manual checkout plan', 'audience' => 'customer',
+            'currency' => 'AED', 'minor_units' => 2, 'price_minor' => 1000,
+            'tax_bps' => 500, 'interval' => 'month', 'entitlements' => json_encode(['priority_support' => true]),
+        ]);
+        $summary = $subscriptions->subscribe($owner, $plan->id, 'manual-owner');
+        $subscription = $summary['subscription']->id;
+        $invoice = $summary['invoices']->first()->id;
+        $checkout = app(SubscriptionGateway::class)->checkout($owner, $subscription, $invoice, 'manual-checkout');
+        $this->assertNull($checkout->mandate_id);
+        $job = DB::table('subscription_collections')->insertGetId([
+            'invoice_id' => $invoice, 'subscription_id' => $subscription,
+            'user_id' => $owner->id, 'checkout_id' => $checkout->id,
+            'state' => 'queued', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        app(SubscriptionCollections::class)->collect($invoice);
+
+        $this->assertDatabaseHas('subscription_collections', [
+            'id' => $job, 'state' => 'recovery_required', 'failure_code' => 'source_scope_mismatch',
+            'checkout_id' => $checkout->id, 'lease' => null,
+        ]);
+        $this->assertDatabaseHas('subscription_gateway_checkouts', [
+            'id' => $checkout->id, 'status' => 'pending',
+        ]);
+        $this->assertDatabaseCount('subscription_gateway_operations', 0);
+        $this->assertDatabaseCount('commercial_subscription_receipts', 0);
+        Http::assertNothingSent();
+    }
+
     public function test_imported_collection_job_cannot_reconcile_or_cancel_another_customers_checkout(): void
     {
         config(['payments.provider' => 'mock']);

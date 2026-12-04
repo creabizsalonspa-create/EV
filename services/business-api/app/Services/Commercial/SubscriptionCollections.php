@@ -103,6 +103,11 @@ class SubscriptionCollections
                 && (int) $checkout->invoice_id === (int) $invoice->id
                 && (int) $checkout->subscription_id === (int) $subscription->id
                 && (int) $checkout->user_id === (int) $subscription->user_id
+                // A recurring worker has no authority over a customer's
+                // ordinary one-time checkout, even for the same invoice.
+                && (int) $checkout->mandate_id > 0
+                && (int) $checkout->mandate_version > 0
+                && (int) $checkout->policy_version > 0
                 && $checkout->currency === $invoice->currency
                 && (string) $checkout->amount_minor === (string) $invoice->total_minor));
     }
