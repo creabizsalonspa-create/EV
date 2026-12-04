@@ -21,13 +21,18 @@ class RiderSourceProvisioner
     private function sourceAuthority(?array $expected = null): array
     {
         abort_unless(config('csms.rider_enabled') && config('csms.session_bridge_enabled') && app()->environment(['local', 'testing']), 503, 'Local rider source adapter is not configured.');
-        RiderServiceCredential::requireActive((string) config('csms.rider_client_secret'));
+        $client = (string) config('csms.rider_client_id');
+        $secret = (string) config('csms.rider_client_secret');
+        $credential = RiderServiceCredential::fingerprint($client, $secret);
+        abort_unless($credential !== null, 503, 'Rider service credential is unavailable.');
+        RiderServiceCredential::requireActive($secret);
         $url = app(CsmsGraphqlTransport::class)->requireApproved();
         $authority = [
             $url, (string) config('csms.graphql_secret'),
             (string) config('csms.rider_source_api_url'),
-            (string) config('csms.rider_client_secret'),
+            $secret,
             (string) config('csms.rider_callback_url'),
+            $credential,
         ];
         abort_unless($expected === null || $authority === $expected, 409, 'Rider source changed during inspection.');
 
