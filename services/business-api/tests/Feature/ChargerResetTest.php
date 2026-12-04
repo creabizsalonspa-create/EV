@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\ChargerCommand;
+use App\Models\ChargingSession;
+use App\Models\Reservation;
 use App\Models\Station;
 use App\Models\User;
 use App\Models\VendorOps\VendorCharger;
@@ -633,6 +635,52 @@ class ChargerResetTest extends TestCase
         $this->assertDatabaseCount('charger_reset_operations', 1);
         $this->assertDatabaseCount('charger_commands', 0);
         $this->assertDatabaseCount('charging_sessions', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
+    #[DataProvider('malformedResetReceiptCases')]
+    public function test_unlinked_local_session_blocks_reset_and_hold_review(string $protocol): void
+    {
+        $f = $this->fixture($protocol);
+        $this->source($f);
+        $reservation = Reservation::create([
+            'user_id' => User::factory()->create(['role' => 'customer'])->id,
+            'station_id' => $f['station']->id,
+            'starts_at' => now()->subHour()->format('Y-m-d H:i:s'),
+            'idempotency_key' => 'reset-unlinked-'.$f['binding'],
+        ]);
+        $session = ChargingSession::create([
+            'reservation_id' => $reservation->id,
+            'status' => 'pending_start',
+            'rate_minor_per_kwh' => 100,
+            'currency' => 'AED',
+        ]);
+        $body = ['reason' => 'Preserve unlinked local charging session capacity',
+            'idempotency_key' => 'reset-unlinked-'.$protocol];
+
+        foreach (['pending_start', 'charging', 'stopping'] as $status) {
+            $session->update(['status' => $status]);
+            $this->actingAs($f['owner'])->postJson($f['path'], $body)->assertConflict();
+            $this->assertDatabaseCount('charger_reset_operations', 0);
+            Http::assertNothingSent();
+        }
+
+        $session->update(['status' => 'stopped', 'stopped_at' => now()]);
+        $id = $this->postJson($f['path'], $body)->assertCreated()
+            ->assertJsonPath('status', 'transport_submitted')->json('id');
+        $this->travel(21)->seconds();
+        $this->source($f);
+        $session->update(['status' => 'charging', 'stopped_at' => null]);
+        $review = ['note' => 'Retain hold while local charging remains unresolved'];
+        $this->postJson($f['path'].'/'.$id.'/review', $review)->assertConflict();
+        Http::assertNothingSent();
+        $this->assertDatabaseHas('charger_reset_operations', ['id' => $id, 'reviewed_at' => null]);
+
+        $session->update(['status' => 'stopped', 'stopped_at' => now()]);
+        $this->postJson($f['path'].'/'.$id.'/review', $review)->assertOk()
+            ->assertJsonPath('physical_execution_verified', false);
+        $this->assertDatabaseCount('csms_session_links', 0);
+        $this->assertDatabaseCount('charger_commands', 0);
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 
