@@ -499,8 +499,14 @@ final class ReservationRoaming
                 if (($session->normalized['status'] ?? null) === 'COMPLETED') {
                     $start = $this->sourceUtcInstant($session->normalized['start_date_time'] ?? null);
                     $end = $this->sourceUtcInstant($session->normalized['end_date_time'] ?? null);
-                    if ($start === null || $end === null || $end->lt($start)
-                        || $end->gt($received->addSeconds(2))) {
+                    $consented = $this->receiptInstant($row->consented_at);
+                    // Match the primary reconciler's consent chronology:
+                    // an unrelated historical or post-expiry charging event
+                    // cannot prove completion of this reservation.
+                    if ($start === null || $end === null || $consented === null
+                        || ! $start->betweenIncluded($consented->subSeconds(2), $expiry)
+                        || $start->gt($received->addSeconds(2))
+                        || $end->lt($start) || $end->gt($received->addSeconds(2))) {
                         return $row;
                     }
                 }
