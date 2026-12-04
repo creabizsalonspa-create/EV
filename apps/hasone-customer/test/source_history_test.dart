@@ -7,6 +7,7 @@ import 'package:evcharg/feature/Booking/history/source_history.dart';
 import 'package:evcharg/feature/Booking/history/source_history_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 const newest = '000000000000000000000030';
 const older = '000000000000000000000020';
@@ -84,6 +85,65 @@ class RecordingAdapter implements HttpClientAdapter {
 }
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets('stored Arabic stays English until centrally activated', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'hasone.source_history.locale': 'ar',
+    });
+    final config = Completer<Object?>();
+    final controller = SourceHistoryController(
+      identity: () => 'A',
+      load: (_) async => page(),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SourceHistoryScreen(
+          controller: controller,
+          loadLanguageConfig: () => config.future,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Charging history'), findsOneWidget);
+    expect(find.text('العربية'), findsNothing);
+    config.complete({
+      'enabled_languages': ['en', 'ar'],
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('سجل الشحن'), findsOneWidget);
+    expect(find.text('English'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('disabled Arabic retains the stored preference', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'hasone.source_history.locale': 'ar',
+    });
+    final controller = SourceHistoryController(
+      identity: () => 'A',
+      load: (_) async => page(),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SourceHistoryScreen(
+          controller: controller,
+          loadLanguageConfig: () async => {
+            'enabled_languages': ['en'],
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Charging history'), findsOneWidget);
+    expect(find.text('العربية'), findsNothing);
+    final preferences = await SharedPreferences.getInstance();
+    expect(preferences.getString('hasone.source_history.locale'), 'ar');
+    await tester.pumpWidget(const SizedBox());
+  });
+
   test(
     'source-verified history supports both protocols and exact zero amounts',
     () {
@@ -411,7 +471,14 @@ void main() {
       ),
     );
     await tester.pumpWidget(
-      MaterialApp(home: SourceHistoryScreen(controller: controller)),
+      MaterialApp(
+        home: SourceHistoryScreen(
+          controller: controller,
+          loadLanguageConfig: () async => {
+            'enabled_languages': ['en', 'ar'],
+          },
+        ),
+      ),
     );
     await tester.pumpAndSettle();
     expect(find.text('EVSE 3 · Connector 2'), findsOneWidget);
@@ -433,7 +500,14 @@ void main() {
         load: (_) async => page(),
       );
       await tester.pumpWidget(
-        MaterialApp(home: SourceHistoryScreen(controller: controller)),
+        MaterialApp(
+          home: SourceHistoryScreen(
+            controller: controller,
+            loadLanguageConfig: () async => {
+              'enabled_languages': ['en', 'ar'],
+            },
+          ),
+        ),
       );
       await tester.pumpAndSettle();
       expect(find.text('Private station'), findsOneWidget);
@@ -478,7 +552,14 @@ void main() {
         },
       );
       await tester.pumpWidget(
-        MaterialApp(home: SourceHistoryScreen(controller: controller)),
+        MaterialApp(
+          home: SourceHistoryScreen(
+            controller: controller,
+            loadLanguageConfig: () async => {
+              'enabled_languages': ['en', 'ar'],
+            },
+          ),
+        ),
       );
       await tester.pumpAndSettle();
       expect(find.text('Records requiring review: 1'), findsOneWidget);

@@ -64,4 +64,31 @@ class PlatformLanguagesTest extends TestCase
         }
         $this->assertDatabaseMissing('users', ['email' => 'new@example.test']);
     }
+
+    public function test_language_settings_require_admin_mfa_when_enforced(): void
+    {
+        config(['admin_security.enforce_in_local_tests' => true]);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $this->actingAs($admin)->putJson('/admin/settings/languages', [
+            'arabic_enabled' => true, 'language_revision' => 1,
+        ])->assertForbidden()->assertJsonPath('admin_second_factor_required', true);
+
+        $this->assertDatabaseHas('platform_configuration', [
+            'key' => 'language.ar', 'enabled' => false, 'revision' => 1,
+        ]);
+    }
+
+    public function test_native_registration_stores_arabic_only_when_enabled(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'admin']))
+            ->putJson('/admin/settings/languages', ['arabic_enabled' => true, 'language_revision' => 1])
+            ->assertOk();
+        auth()->forgetGuards();
+
+        $this->postJson('/api/v1/register', [
+            'name' => 'Native account', 'email' => 'native-language@example.test',
+            'password' => 'synthetic-password-123', 'locale' => 'ar',
+        ])->assertCreated();
+        $this->assertDatabaseHas('users', ['email' => 'native-language@example.test', 'locale' => 'ar']);
+    }
 }
