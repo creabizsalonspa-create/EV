@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\ChargerCommand;
+use App\Models\Charging\ConnectorMapping;
+use App\Models\Charging\Evse;
 use App\Models\ChargingSession;
 use App\Models\Finance\Invoice;
 use App\Models\Finance\TariffVersion;
@@ -369,6 +371,69 @@ class CsmsSessionBridgeTest extends TestCase
         $this->send($event)->assertOk()->assertJsonPath('outcome', 'applied');
         $this->assertSame(1000, (int) $session->fresh()->energy_wh);
         $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
+    #[TestWith(['1.6'])]
+    #[TestWith(['2.0.1'])]
+    public function test_terminal_receipt_requires_canonical_connector_digest_before_billing(string $protocol): void
+    {
+        [$owner, $customer, $station, $reservation] = $this->fixture($protocol);
+        $company = VendorCompany::create([
+            'owner_id' => $owner->id, 'legal_name' => 'Mapped source fixture',
+            'country' => 'AE', 'trade_license_number' => 'SIMULATOR-ONLY',
+            'license_expires_on' => now()->addYear()->toDateString(), 'status' => 'approved',
+        ]);
+        $site = VendorSite::create([
+            'company_id' => $company->id, 'station_id' => $station->id,
+            'name' => 'Mapped source site', 'country' => 'AE',
+            'timezone' => 'Asia/Dubai', 'address' => 'Synthetic',
+            'latitude' => 25, 'longitude' => 55,
+        ]);
+        $charger = VendorCharger::create([
+            'company_id' => $company->id, 'site_id' => $site->id,
+            'asset_reference' => 'MAPPED-EVENT', 'manufacturer' => 'Synthetic',
+            'model' => 'CSMS receipt fixture', 'source' => 'simulator',
+            'ocpp_protocol' => $protocol,
+        ]);
+        $connector = VendorConnector::create([
+            'charger_id' => $charger->id, 'connector_number' => 1,
+            'connector_type' => 'CCS2', 'max_power_kw' => 50,
+        ]);
+        $binding = DB::table('csms_bindings')->where('station_id', $station->id)->firstOrFail();
+        DB::table('csms_bindings')->where('id', $binding->id)->update(['vendor_charger_id' => $charger->id]);
+        $number = $protocol === '1.6' ? 0 : 1;
+        $evse = Evse::create([
+            'charger_id' => $charger->id, 'number' => 1, 'mode' => 'csms',
+            'binding_id' => $binding->id, 'source_evse_number' => $number,
+        ]);
+        $digest = hash('sha256', $binding->id.':'.$number.':1');
+        $map = ConnectorMapping::create([
+            'station_id' => $station->id, 'evse_id' => $evse->id,
+            'connector_id' => $connector->id, 'source_connector_number' => 1,
+            'source_target_key' => $digest,
+        ]);
+        $reservation->update(['charging_evse_id' => $evse->id, 'connector_mapping_id' => $map->id]);
+        $this->actingAs($customer)->postJson('/api/reservations/'.$reservation->id.'/csms-start')->assertAccepted();
+        $session = ChargingSession::firstOrFail();
+        $target = ['source_evse_number' => $number, 'source_connector_number' => 1];
+        $start = $this->event($session->id, 'started', 0, 1000, $target);
+        $this->send($start)->assertOk();
+        $end = $this->event($session->id, 'ended', 1, 3500, $target);
+        foreach ([null, str_repeat('f', 64)] as $invalid) {
+            $map->update(['source_target_key' => $invalid]);
+            $this->send($end)->assertConflict();
+            $this->send($start)->assertConflict();
+            $this->assertDatabaseCount('csms_inbox_events', 1);
+            $this->assertDatabaseCount('finance_invoices', 0);
+            $this->assertSame('charging', $session->fresh()->status);
+            $this->assertSame(0, (int) $session->fresh()->energy_wh);
+        }
+        $map->update(['source_target_key' => $digest]);
+        $this->send($end)->assertOk()->assertJsonPath('outcome', 'applied');
+        $this->send($end)->assertOk()->assertJsonPath('outcome', 'duplicate');
+        $this->assertDatabaseCount('finance_invoices', 1);
+        $this->assertDatabaseCount('csms_inbox_events', 2);
+        $this->assertSame(2500, (int) $session->fresh()->energy_wh);
     }
 
     #[TestWith(['1.6', 'expire'])]
