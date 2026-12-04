@@ -577,6 +577,40 @@ class CsmsSessionBridgeTest extends TestCase
         $this->assertSame(2500, (int) $first->fresh()->energy_wh);
     }
 
+    #[TestWith(['1.6'])]
+    #[TestWith(['2.0.1'])]
+    public function test_unseen_historical_terminal_and_contradictory_meter_receipts_require_review(string $protocol): void
+    {
+        [, $customer, , $reservation] = $this->fixture($protocol);
+        $this->actingAs($customer)->postJson('/api/reservations/'.$reservation->id.'/csms-start')->assertAccepted();
+        $session = ChargingSession::firstOrFail();
+        $this->send($this->event($session->id, 'started', 0, 1000))->assertOk();
+        $this->send($this->event($session->id, 'meter', 3, 3000))->assertOk();
+        $historical = $this->event($session->id, 'meter', 1, 1500);
+        foreach ([
+            ['type' => 'ended'], ['type' => 'started'],
+            ['meter_wh' => 999], ['meter_wh' => 3001],
+            ['occurred_at' => now()->subSecond()->toIso8601String()],
+            ['occurred_at' => now()->addSeconds(4)->toIso8601String()],
+        ] as $patch) {
+            $this->send(array_replace($historical, $patch))->assertConflict();
+            $this->assertDatabaseCount('csms_inbox_events', 2);
+            $this->assertDatabaseCount('finance_invoices', 0);
+            $this->assertSame('charging', $session->fresh()->status);
+            $this->assertSame(2000, (int) $session->fresh()->energy_wh);
+        }
+        $this->send($historical)->assertOk()->assertJsonPath('outcome', 'stale');
+        $this->send($historical)->assertOk()->assertJsonPath('outcome', 'duplicate');
+        $end = $this->event($session->id, 'ended', 4, 3500);
+        $this->send($end)->assertOk()->assertJsonPath('outcome', 'applied');
+        $this->send($end)->assertOk()->assertJsonPath('outcome', 'duplicate');
+        $this->send($this->event($session->id, 'ended', 2, 2500))->assertConflict();
+        $this->assertDatabaseCount('csms_inbox_events', 4);
+        $this->assertDatabaseCount('finance_invoices', 1);
+        $this->assertSame('stopped', $session->fresh()->status);
+        $this->assertSame(2500, (int) $session->fresh()->energy_wh);
+    }
+
     public function test_disabled_or_production_bridge_never_accepts_events(): void
     {
         config(['csms.session_bridge_enabled' => false]);
