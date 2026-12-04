@@ -251,6 +251,7 @@ record = {
     'archive_tamper_rejected': True,
     'run_local_manifest_hmac_verified': True,
     'single_transaction_restore': True,
+    'digest_bound_database_restore_stream': True,
     'isolated_runtime_verified': True,
     'distinct_cluster_system_ids_verified': True,
     'restore_target_previously_empty': True,

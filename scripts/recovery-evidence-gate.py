@@ -176,6 +176,8 @@ def inspect_proofs(business, csms, sha, run_id, attempt):
             business.get('archive_tamper_rejected') is True and
             business.get('run_local_manifest_hmac_verified') is True and
             business.get('single_transaction_restore') is True and
+            business.get('digest_bound_database_restore_stream') is True and
+            business.get('digest_bound_private_restore_stream') is True and
             business.get('isolated_runtime_verified') is True and
             business.get('distinct_cluster_system_ids_verified') is True and
             business.get('restore_target_previously_empty') is True and
@@ -206,6 +208,7 @@ def inspect_proofs(business, csms, sha, run_id, attempt):
             csms.get('wrong_encryption_key_rejected') is True and
             csms.get('run_local_manifest_hmac_verified') is True and
             csms.get('single_transaction_restore') is True and
+            csms.get('digest_bound_database_restore_stream') is True and
             csms.get('isolated_runtime_verified') is True and
             csms.get('distinct_cluster_system_ids_verified') is True and
             csms.get('restore_target_previously_empty') is True,
@@ -224,6 +227,9 @@ def inspect_proofs(business, csms, sha, run_id, attempt):
         'laravel_migrations_restored': business['laravel_migration_rows'],
         'canonical_domain_fingerprint': domain,
         'canonical_domain_restored': True,
+        'business_digest_bound_database_restore_stream': True,
+        'business_digest_bound_private_restore_stream': True,
+        'csms_digest_bound_database_restore_stream': True,
         'synthetic_postgis_rows_restored': csms['recovered_rows'],
         **business_timing,
         **csms_timing,

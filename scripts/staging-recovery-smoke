@@ -571,6 +571,8 @@ record = {
     'authenticated_backup_encryption_roundtrip': True,
     'wrong_backup_decryption_key_rejected': True,
     'single_transaction_restore': True,
+    'digest_bound_database_restore_stream': True,
+    'digest_bound_private_restore_stream': True,
     'isolated_runtime_verified': True,
     'distinct_cluster_system_ids_verified': True,
     'restore_target_previously_empty': True,

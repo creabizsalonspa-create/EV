@@ -248,6 +248,8 @@ class Agent3RecoveryPolicyTest(unittest.TestCase):
         self.assertIn('archive_hash="$reviewed_dump_sha"', code)
         self.assertIn('stream_reviewed "$scratch/private-probe.tar.gz" "$reviewed_private_sha" |', code)
         self.assertIn('private_archive_hash="$reviewed_private_sha"', code)
+        self.assertIn("'digest_bound_database_restore_stream': True", code)
+        self.assertIn("'digest_bound_private_restore_stream': True", code)
 
     def test_success_evidence_is_written_atomically_through_shared_publisher(self):
         code = self.source

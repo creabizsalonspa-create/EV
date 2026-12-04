@@ -164,6 +164,7 @@ class CsmsRecoveryPolicyTest(unittest.TestCase):
         self.assertIn('stream_reviewed "$archive" "$reviewed_dump_sha" | docker exec -i "$target_db" pg_restore', code)
         self.assertNotIn('--single-transaction < "$archive"', code)
         self.assertIn('dump_hash="$reviewed_dump_sha"', code)
+        self.assertIn("'digest_bound_database_restore_stream': True", code)
 
     def test_success_evidence_is_written_atomically(self):
         code = self.source

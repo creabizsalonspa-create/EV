@@ -40,6 +40,8 @@ def evidence():
         'archive_tamper_rejected': True,
         'run_local_manifest_hmac_verified': True,
         'single_transaction_restore': True,
+        'digest_bound_database_restore_stream': True,
+        'digest_bound_private_restore_stream': True,
         'isolated_runtime_verified': True,
         'distinct_cluster_system_ids_verified': True,
         'restore_target_previously_empty': True,
@@ -73,6 +75,7 @@ def evidence():
         'archive_tamper_rejected': True,
         'run_local_manifest_hmac_verified': True,
         'single_transaction_restore': True,
+        'digest_bound_database_restore_stream': True,
         'isolated_runtime_verified': True,
         'distinct_cluster_system_ids_verified': True,
         'restore_target_previously_empty': True,
@@ -104,6 +107,28 @@ class GateTest(unittest.TestCase):
                 business[field] = value
                 with self.assertRaises(gate.EvidenceError):
                     gate.inspect_proofs(business, csms, SHA, '1234567', '1')
+
+    def test_restore_stream_markers_must_be_explicit_boolean_true(self):
+        for label, field in (
+            ('business', 'digest_bound_database_restore_stream'),
+            ('business', 'digest_bound_private_restore_stream'),
+            ('csms', 'digest_bound_database_restore_stream'),
+        ):
+            for value in (None, False, 1, 'true'):
+                with self.subTest(label=label, field=field, value=value):
+                    b, c = evidence()
+                    selected = b if label == 'business' else c
+                    if value is None:
+                        selected.pop(field)
+                    else:
+                        selected[field] = value
+                    with self.assertRaises(gate.EvidenceError):
+                        gate.inspect_proofs(b, c, SHA, '1234567', '1')
+        result = gate.inspect_proofs(*evidence(), SHA, '1234567', '1')
+        for field in ('business_digest_bound_database_restore_stream',
+                      'business_digest_bound_private_restore_stream',
+                      'csms_digest_bound_database_restore_stream'):
+            self.assertIs(result[field], True)
 
     def test_success_is_never_production_acceptance(self):
         result=gate.inspect_proofs(*evidence(),SHA,'1234567','1')
