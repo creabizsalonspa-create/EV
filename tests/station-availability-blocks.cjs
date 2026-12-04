@@ -10,6 +10,7 @@ class Element {
 }
 function find(root,match){return [...(match(root)?[root]:[]),...root.children.flatMap(n=>find(n,match))];}
 function fixture(ar=false){const root=new Element('section'),window={},document={visibilityState:'visible',addEventListener:(name,fn)=>{window[name]=fn},documentElement:{lang:ar?'ar':'en'},getElementById:()=>root,createElement:tag=>new Element(tag)};
+ vm.runInNewContext(fs.readFileSync('services/business-api/public/station-time.js','utf8'),{window,document});
  vm.runInNewContext(fs.readFileSync('services/business-api/public/station-availability-blocks.js','utf8'),{window,document,crypto:{randomUUID:()=> 'unique-request-identity'}});
  return {root,document,window,...window.EvStationBlocks};}
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
@@ -30,6 +31,22 @@ test('public blocks are plain text and preserve unknown live status in both lang
    assert.equal(find(ui.root, node => node.tag === 'script').length, 0);
  }
 });
+test('block windows render localized UTC and hide malformed timestamps', () => {
+ for (const language of ['en', 'ar']) {
+  const ui = fixture(language === 'ar');
+  const starts = '2026-11-17T13:00:00+04:00';
+  const ends = '2026-02-30T10:00:00Z';
+  ui.show(ui.root, [{
+   scope: 'STATION_WIDE_OPERATOR_POLICY', physical_availability_verified: false,
+   starts_at: starts, ends_at: ends, reason_en: 'Maintenance', reason_ar: 'صيانة',
+  }]);
+  assert.ok(ui.root.textContent.includes(ui.window.EvStationTime.serverEventTime('2026-11-17T09:00:00Z', language)));
+  assert.ok(ui.root.textContent.includes(language === 'ar' ? 'وقت الحدث غير متاح' : 'Event time unavailable'));
+  assert.ok(!ui.root.textContent.includes(starts));
+  assert.ok(!ui.root.textContent.includes(ends));
+ }
+});
+
 test('uncertain publication retries the same frozen station request; refresh only reads',async()=>{
  const ui=fixture(),calls=[];let writes=0;
  ui.mount(ui.root,{stationId:7,current:()=>true,api:async(path,method,body)=>{calls.push({path,method,body});if(method){if(++writes===1)throw Error('uncertain');return {...body,station_id:7,id:'11111111-1111-4111-8111-111111111111',revision:1,scope:'STATION_WIDE_OPERATOR_POLICY',cancelled:false,physical_availability_verified:false}}return {station_id:7,data:[]}}});await tick();
