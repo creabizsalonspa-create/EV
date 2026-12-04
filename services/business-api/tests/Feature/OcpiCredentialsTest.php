@@ -180,6 +180,45 @@ class OcpiCredentialsTest extends TestCase
         $this->assertSame($link->generation, DB::table('ocpi_credential_links')->where('id', $link->id)->value('generation'));
     }
 
+    public function test_credential_discovery_requires_complete_unambiguous_peer_endpoint_advertisements(): void
+    {
+        [$provider, $admin, , $path] = $this->fixture();
+        $this->actingAs($admin);
+        $valid = ['identifier' => 'credentials', 'role' => 'RECEIVER',
+            'url' => 'https://partner.example/ocpi/2.2.1/credentials'];
+        $cases = [
+            ['versions-link', [$valid]],
+            ['details-link', [$valid]],
+            ['associative', ['credential' => $valid]],
+            ['malformed', [$valid, ['identifier' => 'locations']]],
+            ['foreign', [$valid, ['identifier' => 'locations', 'role' => 'SENDER', 'url' => 'https://foreign.example/locations']]],
+            ['query', [array_replace($valid, ['url' => $valid['url'].'?scope=other'])]],
+        ];
+        foreach ($cases as [$kind, $entries]) {
+            Http::swap(new Factory);
+            Http::preventStrayRequests();
+            Http::fake(function ($request) use ($kind, $entries) {
+                $this->assertSame('GET', $request->method());
+                $link = ['Link' => '<https://partner.example/next>; rel="next"'];
+                if (str_ends_with($request->url(), '/ocpi/versions')) {
+                    return Http::response($this->envelope([['version' => '2.2.1', 'url' => 'https://partner.example/ocpi/2.2.1']]), 200,
+                        $kind === 'versions-link' ? $link : []);
+                }
+
+                return Http::response($this->envelope(['version' => '2.2.1', 'endpoints' => $entries]), 200,
+                    $kind === 'details-link' ? $link : []);
+            });
+            $this->postJson($path, $this->intent('register', $kind))->assertStatus(409);
+            Http::assertSentCount($kind === 'versions-link' ? 1 : 2);
+            $this->assertDatabaseCount('ocpi_credential_links', 0);
+            $this->assertDatabaseCount('ocpi_credential_operations', 0);
+        }
+        $this->source();
+        $this->postJson($path, $this->intent('register', 'complete-peer'))->assertOk();
+        $this->assertDatabaseHas('ocpi_credential_links', ['provider_id' => $provider->id, 'state' => 'active']);
+        Http::assertSentCount(3);
+    }
+
     public function test_bootstrap_configuration_change_during_discovery_requires_fresh_approval(): void
     {
         [, $admin, , $url] = $this->fixture();

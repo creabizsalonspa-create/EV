@@ -170,6 +170,9 @@ class CredentialExchange
             }
             $text = BoundedPartnerBody::read($stream, 65536);
             $this->verifyCredentialTrace($response, $trace);
+            // Credentials and version resources are not paginated. A
+            // continuation cannot constitute a complete peer identity proof.
+            abort_unless(! $response->toPsrResponse()->hasHeader('Link'), 503);
             $reply = json_decode($text, true, flags: JSON_THROW_ON_ERROR);
             abort_unless(is_array($reply) && ($reply['status_code'] ?? null) === 1000 && $this->validPeerTimestamp($reply['timestamp'] ?? null) && ($method === 'DELETE' || array_key_exists('data', $reply)), 503);
 
@@ -196,11 +199,22 @@ class CredentialExchange
         if ($guard !== null) {
             $guard();
         }
-        abort_unless(is_array($details) && ($details['version'] ?? null) === '2.2.1' && is_array($details['endpoints'] ?? null) && count($details['endpoints']) <= 30, 409);
-        $endpoints = array_values(array_filter($details['endpoints'], fn ($e) => is_array($e) && ($e['identifier'] ?? null) === 'credentials' && ($e['role'] ?? null) === 'RECEIVER'));
+        abort_unless(is_array($details) && ($details['version'] ?? null) === '2.2.1'
+            && is_array($details['endpoints'] ?? null) && array_is_list($details['endpoints'])
+            && count($details['endpoints']) <= 30, 409);
+        foreach ($details['endpoints'] as $entry) {
+            abort_unless(is_array($entry) && is_string($entry['identifier'] ?? null)
+                && in_array($entry['role'] ?? null, ['SENDER', 'RECEIVER'], true)
+                && is_string($entry['url'] ?? null), 409, 'Invalid peer module advertisement.');
+            app(PartnerClient::class)->guardedUrl($p, $entry['url']);
+        }
+        $endpoints = array_values(array_filter($details['endpoints'], fn ($e) => ($e['identifier'] ?? null) === 'credentials' && ($e['role'] ?? null) === 'RECEIVER'));
         abort_unless(count($endpoints) === 1 && is_string($endpoints[0]['url'] ?? null), 409, 'Unique peer credentials receiver is required.');
 
-        return app(PartnerClient::class)->guardedUrl($p, $endpoints[0]['url']);
+        $endpoint = app(PartnerClient::class)->guardedUrl($p, $endpoints[0]['url']);
+        abort_unless(parse_url($endpoint, PHP_URL_QUERY) === null, 409, 'Credential receiver must not contain a query.');
+
+        return $endpoint;
     }
 
     /** Compare the source generation and all credential authority bytes, never only its state label. */
