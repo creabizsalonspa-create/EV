@@ -32,7 +32,7 @@ class BackupEncryptionTest(unittest.TestCase):
                    '--mount', f'type=bind,source={self.root},target=/backup',
                    '--mount', f'type=bind,source={ROOT / "scripts/backup-secretstream.php"},target=/tool.php,readonly',
                    '--entrypoint', 'php', IMAGE, '/tool.php', action,
-                   '/backup/' + source, '/backup/' + output, '/backup/' + key]
+                   '/backup/' + source, '-' if output == '-' else '/backup/' + output, '/backup/' + key]
         result = subprocess.run(command, capture_output=True, timeout=30)
         self.assertEqual(expected, result.returncode, result.stderr.decode())
         self.assertNotIn(b'synthetic-private-backup', result.stdout + result.stderr)
@@ -48,6 +48,19 @@ class BackupEncryptionTest(unittest.TestCase):
         self.assertEqual((self.root/'plain').read_bytes(), (self.root/'restored').read_bytes())
         self.assertEqual(0o600, (self.root/'restored').stat().st_mode & 0o777)
         self.assertEqual(1, (self.root/'restored').stat().st_nlink)
+
+    def test_verify_only_authenticates_without_plaintext_output(self):
+        self.run_tool('encrypt', 'plain', 'encrypted')
+        before = {p.name: p.read_bytes() for p in self.root.iterdir()}
+        self.run_tool('verify', 'encrypted', '-')
+        self.assertEqual(before, {p.name: p.read_bytes() for p in self.root.iterdir()})
+        self.run_tool('verify', 'encrypted', 'forbidden-output', expected=1)
+        self.assertFalse((self.root/'forbidden-output').exists())
+        self.write('wrong-key', os.urandom(32))
+        self.run_tool('verify', 'encrypted', '-', 'wrong-key', expected=1)
+        self.write('truncated', (self.root/'encrypted').read_bytes()[:-1])
+        self.run_tool('verify', 'truncated', '-', expected=1)
+        self.assertFalse(list(self.root.glob('.backup-*.pending')))
 
     def test_empty_backup_roundtrip_requires_authenticated_final_record(self):
         self.write('empty', b'')

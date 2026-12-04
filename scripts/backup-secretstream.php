@@ -71,13 +71,15 @@ $candidate = null;
 $key = null;
 try {
     if (PHP_SAPI !== 'cli' || count($argv) !== 5 || !extension_loaded('sodium')
-        || !function_exists('posix_geteuid') || !in_array($argv[1], ['encrypt', 'decrypt'], true)) throw new RuntimeException();
+        || !function_exists('posix_geteuid') || !in_array($argv[1], ['encrypt', 'decrypt', 'verify'], true)) throw new RuntimeException();
     [, $action, $source, $destination, $keyPath] = $argv;
+    $verifyOnly = $action === 'verify';
+    if ($verifyOnly && $destination !== '-') throw new RuntimeException();
     $folder = dirname($destination);
     $parent = @lstat($folder);
-    if (!$parent || realpath($folder) !== $folder || ($parent['mode'] & 0170000) !== 0040000
+    if (!$verifyOnly && (!$parent || realpath($folder) !== $folder || ($parent['mode'] & 0170000) !== 0040000
         || ($parent['mode'] & 0077) !== 0 || $parent['uid'] !== posix_geteuid()
-        || @lstat($destination) !== false) throw new RuntimeException();
+        || @lstat($destination) !== false)) throw new RuntimeException();
     $keyStream = privateInput($keyPath);
     $keyStat = fstat($keyStream);
     if (!$keyStat || $keyStat['size'] !== SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_KEYBYTES) throw new RuntimeException();
@@ -90,10 +92,12 @@ try {
     if (!$initial || $initial['size'] < 0) throw new RuntimeException();
     requireStableInput($input, $source, $initial);
     $total = $initial['size'];
-    $candidate = $folder.'/.backup-'.bin2hex(random_bytes(16)).'.pending';
-    $previousMask = umask(0077);
-    try { $output = @fopen($candidate, 'x+b'); } finally { umask($previousMask); }
-    if (!$output || !@chmod($candidate, 0600)) throw new RuntimeException();
+    if (!$verifyOnly) {
+        $candidate = $folder.'/.backup-'.bin2hex(random_bytes(16)).'.pending';
+        $previousMask = umask(0077);
+        try { $output = @fopen($candidate, 'x+b'); } finally { umask($previousMask); }
+        if (!$output || !@chmod($candidate, 0600)) throw new RuntimeException();
+    }
     if ($action === 'encrypt') {
         [$state, $header] = sodium_crypto_secretstream_xchacha20poly1305_init_push($key);
         writeBytes($output, BACKUP_MAGIC.$header);
@@ -125,16 +129,21 @@ try {
                 break;
             }
             if ($tag !== SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_TAG_MESSAGE || $plain === '') throw new RuntimeException();
-            writeBytes($output, $plain);
+            if (!$verifyOnly) writeBytes($output, $plain);
+            sodium_memzero($plain);
         }
     }
-    if (!fflush($output) || !fsync($output)) throw new RuntimeException();
-    fclose($output); $output = null;
+    if (!$verifyOnly) {
+        if (!fflush($output) || !fsync($output)) throw new RuntimeException();
+        fclose($output); $output = null;
+    }
     requireStableInput($input, $source, $initial);
     fclose($input); $input = null;
     // Atomic publish without replacing another operation's destination.
-    if (!@link($candidate, $destination)) throw new RuntimeException();
-    unlink($candidate); $candidate = null;
+    if (!$verifyOnly) {
+        if (!@link($candidate, $destination)) throw new RuntimeException();
+        unlink($candidate); $candidate = null;
+    }
     echo "PASS: offline authenticated backup stream; key custody and production restore acceptance remain separate.\n";
 } catch (Throwable) {
     fwrite(STDERR, "FAIL: backup encryption input, private storage or stream integrity rejected; details withheld.\n");
