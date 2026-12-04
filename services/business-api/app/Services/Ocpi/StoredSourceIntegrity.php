@@ -21,6 +21,7 @@ final class StoredSourceIntegrity
         'current_subset_validation_failed',
         'identity_mismatch',
         'source_timestamp_mismatch',
+        'receipt_timestamp_invalid',
         'projection_mismatch',
     ];
 
@@ -123,6 +124,13 @@ final class StoredSourceIntegrity
             }
         } catch (Throwable) {
             $findings[] = 'source_timestamp_mismatch';
+        }
+
+        // Receipt timestamps are local evidence, distinct from the partner's
+        // source clock. Never accept malformed historical values via a model
+        // cast that can normalize relative or impossible dates.
+        if (! StoredSourceTimestamp::valid($row->getRawOriginal('received_at'))) {
+            $findings[] = 'receipt_timestamp_invalid';
         }
 
         try {
