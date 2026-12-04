@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Http\Controllers\CommercialFinanceController;
 use App\Models\ChargingSession;
+use App\Models\Finance\SessionQuote;
 use App\Models\Finance\TariffVersion;
 use App\Models\Reservation;
 use App\Models\Station;
@@ -18,7 +19,7 @@ class CommercialFinanceTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function fixture(int $taxBps = 0): array
+    private function fixture(int $taxBps = 0, bool $delayCapture = false): array
     {
         $v = User::factory()->create(['role' => 'vendor']);
         $u = User::factory()->create();
@@ -32,6 +33,9 @@ class CommercialFinanceTest extends TestCase
             $f->snapshotSession($session, $tariff);
         }
         $i = $f->issue($session, $u->id);
+        if ($delayCapture) {
+            $this->travel(2)->minutes();
+        }
         $f->pay($i, $u->id, $i->total_minor, 'paid');
 
         return [$u, $v, $i];
@@ -323,6 +327,99 @@ class CommercialFinanceTest extends TestCase
                 ->assertConflict()->assertJsonMissingPath('groups');
         }
         $this->assertSame($before, DB::table('finance_journals')->count());
+    }
+
+    public function test_report_rejects_receipt_recorded_before_its_immutable_journal(): void
+    {
+        [$customer, $vendor, $invoice] = $this->fixture(500);
+        $this->actingAs($vendor)->getJson('/api/finance/report')->assertOk()
+            ->assertJsonPath('groups.0.paid_minor', 105);
+        $journal = DB::table('finance_journals')->insertGetId([
+            'invoice_id' => $invoice->id, 'kind' => 'refund',
+            'idempotency_key' => 'report-before-journal',
+            'fingerprint' => hash('sha256', 'report-before-journal'),
+            'currency' => 'AED', 'amount_minor' => 5, 'created_at' => now()->addMinute(),
+        ]);
+        DB::table('finance_refunds')->insert([
+            'invoice_id' => $invoice->id, 'journal_id' => $journal, 'actor_id' => $vendor->id,
+            'credit_note_number' => 'SIM-CN-BEFORE-JOURNAL', 'amount_minor' => 5,
+            'tax_minor' => 5, 'commission_minor' => 0, 'vendor_minor' => 0,
+            'reason' => 'Synthetic receipt predates its posting', 'evidence' => 'SIMULATED', 'created_at' => now(),
+        ]);
+        $before = DB::table('finance_journals')->count();
+        foreach ([$customer, $vendor, User::factory()->create(['role' => 'admin'])] as $reader) {
+            $this->actingAs($reader)->getJson('/api/finance/report')
+                ->assertConflict()->assertJsonMissingPath('groups');
+        }
+        $this->actingAs(User::factory()->create(['role' => 'vendor']))
+            ->getJson('/api/finance/report')->assertOk()->assertJsonCount(0, 'groups');
+        $this->assertSame($before, DB::table('finance_journals')->count());
+        $this->assertDatabaseCount('finance_refunds', 1);
+    }
+
+    public function test_report_rejects_refund_before_capture_even_when_lifetime_totals_reconcile(): void
+    {
+        $this->freezeTime();
+        [$customer, $vendor, $invoice] = $this->fixture(500, true);
+        // Import a refund between invoice issuance and the later capture,
+        // without changing any existing immutable financial record.
+        $issued = $invoice->created_at;
+        $this->travel(2)->minutes();
+        $journal = DB::table('finance_journals')->insertGetId([
+            'invoice_id' => $invoice->id, 'kind' => 'refund',
+            'idempotency_key' => 'report-before-capture',
+            'fingerprint' => hash('sha256', 'report-before-capture'),
+            'currency' => 'AED', 'amount_minor' => 5, 'created_at' => $issued->copy()->addMinute(),
+        ]);
+        DB::table('finance_refunds')->insert([
+            'invoice_id' => $invoice->id, 'journal_id' => $journal, 'actor_id' => $vendor->id,
+            'credit_note_number' => 'SIM-CN-BEFORE-CAPTURE', 'amount_minor' => 5,
+            'tax_minor' => 5, 'commission_minor' => 0, 'vendor_minor' => 0,
+            'reason' => 'Synthetic invalid cash chronology', 'evidence' => 'SIMULATED',
+            'created_at' => $issued->copy()->addMinute(),
+        ]);
+        $before = DB::table('finance_journals')->count();
+        foreach ([$customer, $vendor, User::factory()->create(['role' => 'admin'])] as $reader) {
+            $this->actingAs($reader)->getJson('/api/finance/report')
+                ->assertConflict()->assertJsonMissingPath('groups');
+        }
+        $this->assertSame($before, DB::table('finance_journals')->count());
+    }
+
+    public function test_report_rejects_invoice_linked_to_foreign_vendor_quote(): void
+    {
+        [$customer, $vendor, $invoice] = $this->fixture();
+        $this->actingAs($vendor)->getJson('/api/finance/report')->assertOk()
+            ->assertJsonPath('groups.0.invoiced_minor', 100);
+        $reservation = Reservation::whereKey(ChargingSession::findOrFail($invoice->charging_session_id)->reservation_id)->firstOrFail();
+        $second = Reservation::create(['user_id' => $customer->id, 'station_id' => $reservation->station_id,
+            'starts_at' => now(), 'idempotency_key' => 'report-foreign-quote']);
+        $session = ChargingSession::create(['reservation_id' => $second->id, 'status' => 'stopped',
+            'energy_wh' => 1000, 'rate_minor_per_kwh' => 100, 'currency' => 'AED', 'total_minor' => 100, 'stopped_at' => now()]);
+        $foreign = User::factory()->create(['role' => 'vendor']);
+        $quote = SessionQuote::create([
+            'charging_session_id' => $session->id, 'user_id' => $customer->id, 'vendor_id' => $foreign->id,
+            'country' => 'AE', 'currency' => 'AED', 'minor_units' => 2, 'rate_minor_per_kwh' => 100,
+            'tax_bps' => 0, 'commission_bps' => 0, 'evidence' => 'SIMULATED',
+        ]);
+        $record = $invoice->getAttributes();
+        unset($record['id']);
+        $imported = DB::table('finance_invoices')->insertGetId(array_replace($record, [
+            'number' => 'SIM-report-foreign-quote', 'charging_session_id' => $session->id, 'quote_id' => $quote->id,
+            'created_at' => now(),
+        ]));
+        DB::table('finance_journals')->insert([
+            'invoice_id' => $imported, 'kind' => 'invoice', 'idempotency_key' => 'report-foreign-quote',
+            'fingerprint' => hash('sha256', 'report-foreign-quote'), 'currency' => 'AED',
+            'amount_minor' => 100, 'created_at' => now(),
+        ]);
+        $before = DB::table('finance_journals')->count();
+        foreach ([$customer, $vendor, User::factory()->create(['role' => 'admin'])] as $reader) {
+            $this->actingAs($reader)->getJson('/api/finance/report')->assertConflict()->assertJsonMissingPath('groups');
+        }
+        $this->actingAs($foreign)->getJson('/api/finance/report')->assertOk()->assertJsonCount(0, 'groups');
+        $this->assertSame($before, DB::table('finance_journals')->count());
+        $this->assertDatabaseCount('finance_invoices', 2);
     }
 
     public function test_sqlite_total_accepts_exact_integer_boundary_only(): void
