@@ -34,7 +34,7 @@ class RemoteSessionAuthorization
         abort_unless($this->sourceAuthority() === $expected, 503, 'Remote source authority changed during inspection.');
     }
 
-    public function graph(string $query, array $variables, ?array $authority = null, bool $connectorInventory = false): array
+    public function graph(string $query, array $variables, ?array $authority = null, bool $connectorInventory = false, bool $firmwareEvidence = false): array
     {
         abort_unless(! $connectorInventory || str_starts_with($query, 'query('), 503, 'Connector inventory is read-only.');
         $url = app(CsmsGraphqlTransport::class)->requireApproved();
@@ -63,6 +63,8 @@ class RemoteSessionAuthorization
         $raw = SourceJson::decode($body, 65536, 32);
         abort_unless($r->successful() && $raw instanceof \stdClass && ! property_exists($raw, 'errors')
             && ($raw->data ?? null) instanceof \stdClass, 503, 'Authenticated source outcome requires inspection.');
+        abort_unless(! $firmwareEvidence || FirmwareReviewEvidence::valid($raw->data), 409,
+            'Malformed firmware source evidence requires reconciliation.');
         $data = json_decode($body, true, 32, JSON_THROW_ON_ERROR)['data'];
         if (property_exists($raw->data, 'Authorizations')) {
             $rows = $raw->data->Authorizations;
