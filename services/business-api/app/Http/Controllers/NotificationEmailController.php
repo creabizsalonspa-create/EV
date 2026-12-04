@@ -33,7 +33,10 @@ class NotificationEmailController extends Controller
             $page = DB::table('notification_email_outbox')->where('user_id', $user->id)->orderByDesc('created_at')->orderByDesc('id')
                 ->paginate(25, ['id', 'state', 'failure_code', 'evidence', 'created_at', 'claimed_at', 'completed_at']);
 
-            $page->through(fn ($row) => EmailNoticeHistory::project($row));
+            // Capture once after fetching the page, so every receipt is
+            // judged against the same observation instant.
+            $observedAt = now('UTC')->toDateTimeImmutable();
+            $page->through(fn ($row) => EmailNoticeHistory::project($row, $observedAt));
 
             return response()->json(['receipts' => $page->toArray(), 'delivery_confirmed' => false, 'automatic_retry' => false])->header('Cache-Control', 'private, no-store');
         });
