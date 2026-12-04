@@ -55,10 +55,19 @@ class ContinuousFaultObserver
         $this->requireSource($url, $key);
         $reply = Http::connectTimeout(5)->timeout(10)->withoutRedirecting()->withHeaders(['x-hasura-admin-secret' => $key])->post($url, compact('query', 'variables'));
         $this->requireSource($url, $key);
-        $data = $reply->json('data');
-        abort_unless($reply->successful() && ! $reply->json('errors') && is_array($data), 503);
+        abort_unless($reply->successful(), 503, 'Authenticated fault source is unavailable.');
+        $body = $reply->body();
+        $envelope = SourceJson::decode($body, 2 * 1024 * 1024, 32);
+        abort_unless($envelope instanceof \stdClass && ! property_exists($envelope, 'errors')
+            && ($envelope->data ?? null) instanceof \stdClass, 503, 'Malformed fault source projection.');
+        foreach (get_object_vars($envelope->data) as $rows) {
+            abort_unless(is_array($rows), 503, 'Malformed fault source projection.');
+            foreach ($rows as $row) {
+                abort_unless($row instanceof \stdClass, 503, 'Malformed fault source projection.');
+            }
+        }
 
-        return $data;
+        return json_decode($body, true, 32, JSON_THROW_ON_ERROR)['data'];
     }
 
     public function observe(int $id): array

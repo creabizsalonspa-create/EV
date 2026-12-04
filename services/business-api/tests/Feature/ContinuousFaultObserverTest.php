@@ -348,6 +348,64 @@ class ContinuousFaultObserverTest extends TestCase
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 
+    public static function ambiguousFaultEnvelopeCases(): array
+    {
+        $cases = [];
+        foreach (['1.6', '2.0.1'] as $protocol) {
+            foreach (['object_station', 'object_page', 'object_newest', 'duplicate_station', 'duplicate_page', 'duplicate_status', 'explicit_errors', 'oversized'] as $kind) {
+                $cases[$protocol.'_'.$kind] = [$protocol, $kind];
+            }
+        }
+
+        return $cases;
+    }
+
+    #[DataProvider('ambiguousFaultEnvelopeCases')]
+    public function test_ambiguous_fault_source_never_advances_cursor_or_loses_original_fault(string $protocol, string $kind): void
+    {
+        $f = $this->fixture($protocol);
+        $station = json_encode([['id' => 42, 'protocol' => $protocol]], JSON_THROW_ON_ERROR);
+        $events = $this->events(1, 2);
+        $page = json_encode($events, JSON_THROW_ON_ERROR);
+        $row = json_encode($events[0], JSON_THROW_ON_ERROR);
+        $stationBody = match ($kind) {
+            'object_station' => '{"data":{"ChargingStations":{}}}',
+            'duplicate_station' => '{"data":{"ChargingStations":[{"id":99}],"\\u0043hargingStations":'.$station.'}}',
+            default => '{"data":{"ChargingStations":'.$station.'}}',
+        };
+        $pageBody = match ($kind) {
+            'object_page' => '{"data":{"StatusNotifications":{},"newest":[]}}',
+            'object_newest' => '{"data":{"StatusNotifications":[],"newest":{}}}',
+            'duplicate_page' => '{"data":{"StatusNotifications":'.$page.',"\\u0053tatusNotifications":[],"newest":[]}}',
+            'duplicate_status' => '{"data":{"StatusNotifications":[{"connectorStatus":"Available",'.substr($row, 1).'],"newest":[{"id":1}]}}',
+            'explicit_errors' => '{"data":{"StatusNotifications":[],"newest":[]},"errors":null}',
+            'oversized' => '{"data":{"StatusNotifications":[],"newest":[]},"padding":"'.str_repeat('x', 2 * 1024 * 1024).'"}',
+            default => '{"data":{"StatusNotifications":'.$page.',"newest":[{"id":2}]}}',
+        };
+        Http::fakeSequence()
+            ->push($stationBody, 200, ['Content-Type' => 'application/json'])
+            ->push($pageBody, 200, ['Content-Type' => 'application/json']);
+
+        try {
+            app(ContinuousFaultObserver::class)->observe($f['binding']);
+            $this->fail('An ambiguous fault source advanced the cursor.');
+        } catch (HttpException $error) {
+            $this->assertSame(503, $error->getStatusCode());
+        }
+        $this->assertDatabaseHas('charging_fault_cursors', ['last_event_id' => 0, 'state' => 'requires_review']);
+        $this->assertDatabaseCount('charging_status_observations', 0);
+        $this->assertDatabaseCount('charging_fault_alerts', 0);
+
+        $this->source($f, $events, newest: 2);
+        $result = app(ContinuousFaultObserver::class)->observe($f['binding']);
+        $this->assertSame('caught_up', $result['state']);
+        $this->assertSame(2, $result['events']);
+        $this->assertDatabaseCount('charging_status_observations', 2);
+        $this->assertDatabaseCount('charging_fault_alerts', 1);
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
     public static function invalidOcppObservations(): array
     {
         return [
