@@ -242,8 +242,21 @@ class OcpiReservationTest extends TestCase
         $this->assertNotNull($service->review($order)->active_target_key);
         $this->assertNotNull(DB::table('ocpi_roaming_orders')->find($order->id)->active_target_key);
 
+        // Even with a credible end time and newer connector evidence,
+        // a session started outside the original reservation is not ours.
+        foreach ([CarbonImmutable::parse($order->consented_at, 'UTC')->subMinute(),
+            CarbonImmutable::parse($order->reservation_expires_at, 'UTC')->addSecond()] as $invalidStart) {
+            $this->travel(3)->seconds();
+            $raw['last_updated'] = now()->toISOString();
+            $raw['start_date_time'] = $invalidStart->toISOString();
+            $raw['end_date_time'] = now()->toISOString();
+            app(RecordSynchronizer::class)->ingest($f[3], 'sessions', [$raw]);
+            $this->freshAvailable($f);
+            $this->assertNotNull($service->review($order)->active_target_key);
+        }
         $this->travel(3)->seconds();
         $raw['last_updated'] = now()->toISOString();
+        $raw['start_date_time'] = CarbonImmutable::parse($order->consented_at, 'UTC')->toISOString();
         $raw['end_date_time'] = now()->toISOString();
         app(RecordSynchronizer::class)->ingest($f[3], 'sessions', [$raw]);
         $this->freshAvailable($f);
