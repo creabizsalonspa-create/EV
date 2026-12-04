@@ -504,25 +504,11 @@ class LoyaltyService
             DB::table('loyalty_rewards')->where('id', $hint->reward_id)->lockForUpdate()->first();
             $row = DB::table('loyalty_redemptions')->where('id', $id)->lockForUpdate()->first();
             if ($partnerClaim) {
-                // Historical approval is immutable and remains evidence for a
-                // valid release after revocation, not authority for new fulfillment.
-                $review = DB::table('partner_reward_reviews')->find($partnerClaim->review_id);
-                $approval = DB::table('partner_reward_review_events')->find($partnerClaim->approval_event_id);
-                abort_unless($row && $review && $approval
-                    && (int) $partnerClaim->user_id === (int) $row->user_id
-                    && is_string($partnerClaim->request_key) && is_string($row->request_key)
-                    && hash_equals($partnerClaim->request_key, $row->request_key)
-                    && $approval->created_at !== null && $row->created_at !== null
-                    && $approval->created_at <= $row->created_at && $row->created_at <= $partnerClaim->created_at
-                    && (int) $review->reward_id === (int) $row->reward_id
-                    && $row->points_cost !== null && (string) $row->points_cost === '0'
-                    && (int) $approval->review_id === (int) $review->id
-                    && $approval->decision === 'approve'
-                    && is_string($partnerClaim->created_at)
-                    && ! PartnerRewardGovernance::revokedBeforeClaim((int) $review->id, $partnerClaim->created_at)
-                    && PartnerRewardGovernance::hasOriginalProposal($review, $approval)
-                    && PartnerRewardGovernance::independentApproval($approval->revision, $approval->actor_id, $review->proposed_by),
-                    409, 'Partner claim evidence is inconsistent.');
+                // Historical approval permits valid release after revocation,
+                // but never replaces current authority for new fulfillment.
+                $governance = app(PartnerRewardGovernance::class);
+                $governance->requireClaimEvidence($governance->claimEvidenceQuery()
+                    ->where('claim.id', $partnerClaim->id)->where('claim.redemption_id', $id)->first());
             }
             $target = ['fulfill' => 'fulfilled', 'reject' => 'rejected'][$action] ?? null;
             abort_unless($target, 422);
