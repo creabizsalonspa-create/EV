@@ -98,14 +98,30 @@ final class ContractAuthorizationGate
                     ->whereColumn('newer.revision', '>', 'candidate.revision');
             })
             ->select('candidate.*');
+        // Bind the final SQL selection to the exact verified review, not
+        // merely its provider. A concurrent replacement or same-row edit
+        // must not inherit the preceding review's application-level proof.
+        $fields = ['id', 'provider_id', 'owner_id', 'reviewer_id', 'connection_key',
+            'revision', 'decision', 'reference_id', 'evidence_sha256', 'valid_until',
+            'payload_hash', 'reason_ciphertext'];
         $eligible = [];
         foreach ($candidates->lazyById(250, 'candidate.id', 'id') as $candidate) {
             if (self::intactReviewPayload($candidate)) {
-                $eligible[] = (int) $candidate->provider_id;
+                $snapshot = [];
+                foreach ($fields as $field) {
+                    $snapshot[$field] = (string) $candidate->{$field};
+                }
+                $eligible[] = $snapshot;
             }
         }
+        if ($eligible === [] || ! in_array($driver, ['sqlite', 'pgsql'], true)) {
+            return $providers->whereRaw('1 = 0');
+        }
+        // One bound JSON parameter avoids a variable-count limit or a deep
+        // OR expression for large provider sets. No decrypted note is sent.
+        $snapshots = json_encode($eligible, JSON_THROW_ON_ERROR);
 
-        return $providers->whereIntegerInRaw('ocpi_providers.id', $eligible)->whereExists(function ($review) use ($at, $driver) {
+        return $providers->whereExists(function ($review) use ($at, $driver, $fields, $snapshots) {
             $review->selectRaw('1')->from('ocpi_partner_contract_reviews as review')
                 ->whereColumn('review.provider_id', 'ocpi_providers.id')
                 ->whereColumn('review.owner_id', 'ocpi_providers.owner_id')
@@ -117,6 +133,12 @@ final class ContractAuthorizationGate
                         ->whereColumn('newer.provider_id', 'review.provider_id')
                         ->whereColumn('newer.revision', '>', 'review.revision');
                 });
+            $predicates = array_map(static fn ($field) => 'CAST(review.'.$field.' AS TEXT) = '.
+                ($driver === 'pgsql' ? "(verified.value->>'".$field."')" : "json_extract(verified.value, '$.".$field."')"), $fields);
+            $verifiedRows = $driver === 'pgsql'
+                ? 'jsonb_array_elements(CAST(? AS jsonb)) AS verified(value)'
+                : 'json_each(?) AS verified';
+            $review->whereRaw('EXISTS (SELECT 1 FROM '.$verifiedRows.' WHERE '.implode(' AND ', $predicates).')', [$snapshots]);
             if ($driver === 'pgsql') {
                 $review->whereRaw('review.reference_id ~ ?', ['^[A-Za-z0-9][A-Za-z0-9_.-]{5,119}$'])
                     ->whereRaw('review.evidence_sha256 ~ ?', ['^[a-f0-9]{64}$']);
