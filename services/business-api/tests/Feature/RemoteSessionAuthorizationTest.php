@@ -192,6 +192,32 @@ class RemoteSessionAuthorizationTest extends TestCase
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 
+    public static function malformedMutationReceipts(): array
+    {
+        return [
+            ['{"data":{"insert_Authorizations_one":[]}}', 409],
+            ['{"data":{"update_Authorizations":null}}', 409],
+            ['{"data":{"insert_Authorizations_one":{"id":8,"id":7}}}', 503],
+            ['{"data":{"update_Authorizations":{"affected_rows":0,"affected_rows":1}}}', 503],
+        ];
+    }
+
+    #[DataProvider('malformedMutationReceipts')]
+    public function test_ambiguous_remote_mutation_receipt_cannot_establish_success(string $body, int $status): void
+    {
+        $this->fixture();
+        config(['csms.graphql_secret' => str_repeat('g', 64), 'csms.graphql_url' => 'https://source.test/graphql']);
+        Http::fake(fn () => Http::response($body, 200, ['Content-Type' => 'application/json']));
+        try {
+            app(RemoteSessionAuthorization::class)->graph('query{Authorizations(limit:1){id}}', []);
+            $this->fail('Ambiguous mutation receipt was accepted.');
+        } catch (HttpException $error) {
+            $this->assertSame($status, $error->getStatusCode());
+        }
+        Http::assertSentCount(1);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
     public function test_duplicate_capability_cannot_authorize_remote_publication(): void
     {
         [, , , $command, $link] = $this->fixture();
