@@ -188,12 +188,22 @@ class RoamingDispatch
             OcpiProvider::whereKey($order->provider_id)->lockForUpdate()->firstOrFail();
             $row = DB::table('ocpi_roaming_orders')->where('id', $order->id)->lockForUpdate()->firstOrFail();
             $cmd = DB::table('ocpi_roaming_commands')->where('id', $command->id)->lockForUpdate()->firstOrFail();
-            abort_unless($this->sameClaim($row, $command, $cmd, $command->action) && $cmd->attempted_at !== null, 409);
+            $attempt = StoredSourceTimestamp::parse($cmd->attempted_at);
+            $consent = StoredSourceTimestamp::parse($row->consented_at);
+            $expiry = StoredSourceTimestamp::parse($row->expires_at);
+            abort_unless($this->sameClaim($row, $command, $cmd, $command->action)
+                && $attempt !== null && $consent !== null && $attempt >= $consent
+                && $attempt <= now('UTC')
+                && ($command->action !== 'START_SESSION' || ($expiry !== null && $attempt <= $expiry)), 409);
             if ($cmd->transport_result !== null) {
-                abort_unless($cmd->transport_result === $result, 409);
+                abort_unless($cmd->transport_result === $result
+                    && in_array($cmd->state, ['transport_accepted', 'partner_rejected', 'outcome_unknown'], true), 409);
 
                 return;
             }
+            // A receipt is not authority to resurrect a prepared or retired
+            // claim. Leave the command and connector fenced for review.
+            abort_unless($cmd->state === 'dispatching', 409);
             // An asynchronous receipt or prior token authorization may arrive
             // before a synchronous rejection. Preserve both facts and capacity
             // until source reconciliation; rejection alone no longer proves no start.
