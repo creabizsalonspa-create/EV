@@ -21,11 +21,25 @@ class RecordSynchronizer
             throw new OcpiException('Record batch exceeds the configured limit.');
         }
         $validated = [];
+        $revisions = [];
         foreach ($records as $record) {
             if (! is_array($record)) {
                 throw new OcpiException('Malformed OCPI record.');
             }
-            $validated[] = [$record, $this->normalizer->normalize($module, $record), $this->normalizer->hash($record)];
+            $normalized = $this->normalizer->normalize($module, $record);
+            $hash = $this->normalizer->hash($record);
+            // Detect conflicting revisions across the entire bounded batch,
+            // even when a newer revision would make both older entries stale.
+            // Identity and timestamp are canonical, not page-order dependent.
+            $revision = json_encode([
+                $normalized['country_code'], $normalized['party_id'], $normalized['id'],
+                CarbonImmutable::parse($normalized['last_updated'])->utc()->format('Y-m-d\\TH:i:s.u\\Z'),
+            ], JSON_THROW_ON_ERROR);
+            if (isset($revisions[$revision]) && ! hash_equals($revisions[$revision], $hash)) {
+                throw new OcpiException('Conflicting OCPI replay at the same source timestamp.');
+            }
+            $revisions[$revision] = $hash;
+            $validated[] = [$record, $normalized, $hash];
         }
 
         return DB::transaction(function () use ($provider, $module, $validated) {
