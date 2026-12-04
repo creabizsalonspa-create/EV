@@ -6,6 +6,7 @@ use App\Models\OcpiProvider;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 
 /** Opt-in administrative authorization gate, not a runtime protocol gate. */
@@ -119,6 +120,30 @@ final class ContractAuthorizationGate
             && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $date, $parts) === 1
             && checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1])
             && $date >= $at->toDateString()
-            && $date <= $at->addYears(3)->toDateString();
+            && $date <= $at->addYears(3)->toDateString()
+            && self::intactReviewPayload($row);
+    }
+
+    /** The append-only decision digest binds the recorded review fields and
+     * original encrypted note. A syntactically valid replacement is not an
+     * approved review. The SQL discovery filter remains a preliminary filter;
+     * all new operational grants must pass this application-level check. */
+    private static function intactReviewPayload(object $row): bool
+    {
+        if ((int) $row->revision < 1 || ! is_string($row->payload_hash)
+            || ! preg_match('/^[a-f0-9]{64}$/D', $row->payload_hash)) {
+            return false;
+        }
+        try {
+            $reason = Crypt::decryptString($row->reason_ciphertext);
+            $expected = hash('sha256', json_encode([
+                $row->decision, $row->reference_id, $row->evidence_sha256,
+                $row->valid_until, (int) $row->revision - 1, $reason,
+            ], JSON_THROW_ON_ERROR));
+
+            return hash_equals($row->payload_hash, $expected);
+        } catch (\Throwable) {
+            return false;
+        }
     }
 }
