@@ -42,6 +42,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
+    Route::get('/config', [\App\Http\Controllers\PlatformLanguageController::class, 'configuration'])->middleware('throttle:catalog');
     Route::middleware('throttle:authentication')->group(function () {
         Route::post('/login', [M::class, 'login'])->middleware('throttle:signin-account');
         Route::post('/register', [M::class, 'register']);

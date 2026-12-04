@@ -119,7 +119,7 @@ class AdminSecondFactorGate
         }
 
         if ($request->is('api/login', 'api/logout', 'api/me', 'api/csrf',
-            'api/admin/second-factor/*', 'admin/second-factor')) {
+            'api/admin/second-factor/*', 'admin/second-factor', 'api/config', 'api/regions')) {
             return $next($request);
         }
 
