@@ -520,6 +520,30 @@ class OcpiCredentialsTest extends TestCase
         $this->assertCount(1, $this->writes);
     }
 
+    public function test_incoming_rotation_cannot_reflect_local_credential_as_remote_secret(): void
+    {
+        [$p, $admin, , $url] = $this->fixture();
+        $this->source();
+        $this->actingAs($admin)->postJson($url, $this->intent())->assertOk()->assertJsonPath('state', 'acknowledged');
+        $local = $this->writes[0]['body']['token'];
+        $link = DB::table('ocpi_credential_links')->where('provider_id', $p->id);
+        $before = $link->first();
+        $this->source();
+        $this->putJson('/api/roaming-protocol/2.2.1/credentials', $this->peer($local), $this->protocol($local))
+            ->assertStatus(400)->assertJsonPath('data', null)->assertDontSee($local);
+        Http::assertNothingSent();
+        $this->assertEquals($before, $link->first());
+        $this->assertDatabaseMissing('ocpi_credential_operations', ['provider_id' => $p->id, 'action' => 'peer_rotate']);
+        $this->getJson('/api/roaming-protocol/versions', $this->protocol($local))->assertOk();
+        $reply = $this->putJson('/api/roaming-protocol/2.2.1/credentials',
+            $this->peer('INDEPENDENT-ROTATED-PEER'), $this->protocol($local))->assertOk();
+        Http::assertSentCount(2);
+        $this->assertNotSame($local, $reply->json('data.token'));
+        $this->getJson('/api/roaming-protocol/versions', $this->protocol($local))->assertUnauthorized();
+        $this->getJson('/api/roaming-protocol/versions', $this->protocol($reply->json('data.token')))->assertOk();
+        $this->assertSame(base64_encode('INDEPENDENT-ROTATED-PEER'), app(PartnerClient::class)->connection($p->fresh())['authorization_token']);
+    }
+
     public function test_authenticated_peer_rotation_and_revocation_fence_old_credentials(): void
     {
         [$p, $admin, , $url] = $this->fixture();
