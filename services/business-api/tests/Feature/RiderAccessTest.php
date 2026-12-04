@@ -155,6 +155,7 @@ class RiderAccessTest extends TestCase
         config([
             'csms.rider_enabled' => true,
             'csms.session_bridge_enabled' => true,
+            'csms.rider_client_id' => 'creabiz-csms-rider',
             'csms.rider_client_secret' => str_repeat('s', 64),
             'csms.rider_callback_url' => 'http://ev-business-api:8000/api/internal/rider-authorize',
             'csms.rider_source_api_url' => 'http://citrine:8080',
@@ -254,7 +255,7 @@ class RiderAccessTest extends TestCase
     {
         $cases = [];
         foreach (['publish', 'retire'] as $operation) {
-            foreach (['csms.graphql_secret', 'csms.rider_client_secret', 'csms.rider_source_api_url', 'csms.rider_callback_url'] as $field) {
+            foreach (['csms.graphql_secret', 'csms.rider_client_secret', 'csms.rider_client_id', 'csms.rider_source_api_url', 'csms.rider_callback_url'] as $field) {
                 $cases[] = [$operation, $field];
             }
         }
@@ -430,7 +431,7 @@ class RiderAccessTest extends TestCase
 
     public static function publicationSourceCases(): array
     {
-        return [['valid'], ['lookup_origin'], ['insert_origin'], ['update_disabled'], ['changed_insert_id'], ['changed_update_id'], ['relative_expiry'], ['lookup_key'], ['insert_client'], ['update_callback'], ['lookup_capability_url'], ['duplicate_insert_receipt'], ['duplicate_update_receipt'], ['null_insert_receipt'], ['null_update_receipt']];
+        return [['valid'], ['lookup_origin'], ['insert_origin'], ['update_disabled'], ['changed_insert_id'], ['changed_update_id'], ['relative_expiry'], ['lookup_key'], ['insert_client'], ['update_callback'], ['lookup_capability_url'], ['lookup_client_id'], ['insert_client_id'], ['update_client_id'], ['duplicate_insert_receipt'], ['duplicate_update_receipt'], ['null_insert_receipt'], ['null_update_receipt']];
     }
 
     #[DataProvider('publicationSourceCases')]
@@ -456,6 +457,8 @@ class RiderAccessTest extends TestCase
                     config(['csms.graphql_url' => 'https://other.example.test/v1/graphql']);
                 } elseif ($kind === 'insert_client') {
                     config(['csms.rider_client_secret' => str_repeat('r', 64)]);
+                } elseif ($kind === 'insert_client_id') {
+                    config(['csms.rider_client_id' => 'replacement-client']);
                 }
                 if ($kind === 'changed_insert_id') {
                     $row['id'] = 72;
@@ -478,6 +481,8 @@ class RiderAccessTest extends TestCase
                     $row['id'] = 72;
                 } elseif ($kind === 'relative_expiry') {
                     $row['cacheExpiryDateTime'] = 'next month';
+                } elseif ($kind === 'update_client_id') {
+                    config(['csms.rider_client_id' => 'replacement-client']);
                 } elseif ($kind === 'update_callback') {
                     config(['csms.rider_callback_url' => 'https://other.example.test/authorize']);
                 }
@@ -494,6 +499,7 @@ class RiderAccessTest extends TestCase
                 match ($kind) {
                     'lookup_origin' => config(['csms.graphql_url' => 'https://other.example.test/v1/graphql']),
                     'lookup_key' => config(['csms.graphql_secret' => str_repeat('h', 64)]),
+                    'lookup_client_id' => config(['csms.rider_client_id' => 'replacement-client']),
                     'lookup_capability_url' => config(['csms.rider_source_api_url' => 'https://other.example.test']),
                     default => null,
                 };
@@ -519,8 +525,8 @@ class RiderAccessTest extends TestCase
             $this->assertNull($token->source_authorization_id);
         }
         $this->assertSame(match ($kind) {
-            'lookup_origin', 'lookup_key', 'lookup_capability_url' => 0,
-            'insert_origin', 'insert_client', 'changed_insert_id', 'duplicate_insert_receipt', 'null_insert_receipt' => 1,
+            'lookup_origin', 'lookup_key', 'lookup_capability_url', 'lookup_client_id' => 0,
+            'insert_origin', 'insert_client', 'insert_client_id', 'changed_insert_id', 'duplicate_insert_receipt', 'null_insert_receipt' => 1,
             default => 2,
         }, $writes);
         Http::assertNotSent(fn ($request) => str_contains($request->url(), 'other.example.test') || str_contains($request->url(), '/ocpp/'));
@@ -531,7 +537,7 @@ class RiderAccessTest extends TestCase
 
     public static function retirementSourceCases(): array
     {
-        return [['valid'], ['lookup_origin'], ['changed_readback_id'], ['update_disabled'], ['lookup_key'], ['update_client'], ['duplicate_update_receipt'], ['null_update_receipt']];
+        return [['valid'], ['lookup_origin'], ['changed_readback_id'], ['update_disabled'], ['lookup_key'], ['update_client'], ['lookup_client_id'], ['update_client_id'], ['duplicate_update_receipt'], ['null_update_receipt']];
     }
 
     #[DataProvider('retirementSourceCases')]
@@ -565,6 +571,8 @@ class RiderAccessTest extends TestCase
                     config(['csms.rider_enabled' => false]);
                 } elseif ($kind === 'update_client') {
                     config(['csms.rider_client_secret' => str_repeat('r', 64)]);
+                } elseif ($kind === 'update_client_id') {
+                    config(['csms.rider_client_id' => 'replacement-client']);
                 }
                 if ($kind === 'duplicate_update_receipt') {
                     return Http::response('{"data":{"update_Authorizations":{"affected_rows":0,"affected_rows":1}}}', 200);
@@ -579,6 +587,7 @@ class RiderAccessTest extends TestCase
                 match ($kind) {
                     'lookup_origin' => config(['csms.graphql_url' => 'https://other.example.test/v1/graphql']),
                     'lookup_key' => config(['csms.graphql_secret' => str_repeat('h', 64)]),
+                    'lookup_client_id' => config(['csms.rider_client_id' => 'replacement-client']),
                     default => null,
                 };
             }
@@ -598,7 +607,7 @@ class RiderAccessTest extends TestCase
         $this->assertSame($kind === 'valid' ? 'retired' : 'requires_inspection', $token->provisioning_state);
         $this->assertNotNull($token->revoked_at);
         $this->assertNull($token->provisioned_at);
-        $this->assertSame(in_array($kind, ['lookup_origin', 'lookup_key'], true) ? 0 : 1, $writes);
+        $this->assertSame(in_array($kind, ['lookup_origin', 'lookup_key', 'lookup_client_id'], true) ? 0 : 1, $writes);
         Http::assertNotSent(fn ($request) => str_contains($request->url(), 'other.example.test') || str_contains($request->url(), '/ocpp/'));
         $this->assertDatabaseCount('csms_session_links', 0);
         $this->assertDatabaseCount('charger_commands', 0);
