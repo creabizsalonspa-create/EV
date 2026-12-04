@@ -67,6 +67,21 @@ class EnterpriseTest extends TestCase
         $this->assertSame(1, collect($regions)->firstWhere('country', 'AE')['configuration_revision']);
     }
 
+    public function test_review_intake_rejects_unsafe_revision_and_preserves_noop_and_commerce_boundary(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $url = '/api/regions/AE/review-intake';
+        $this->putJson($url, ['enabled' => false, 'expected_revision' => 9_007_199_254_740_992])
+            ->assertUnprocessable();
+        $this->putJson($url, ['enabled' => false, 'expected_revision' => 0])
+            ->assertOk()->assertJsonPath('review_intake_revision', 1)->assertJsonPath('review_intake_enabled', false);
+        $this->putJson($url, ['enabled' => false, 'expected_revision' => 1])
+            ->assertOk()->assertJsonPath('review_intake_revision', 1);
+        $this->putJson($url, ['enabled' => true, 'expected_revision' => 0])->assertConflict();
+        $this->assertDatabaseHas('regions', ['country' => 'AE', 'review_intake_revision' => 1,
+            'review_intake_enabled' => false, 'commerce_enabled' => false]);
+    }
+
     public function test_new_or_changed_region_time_zones_match_the_country_and_existing_rows_remain_editable(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);

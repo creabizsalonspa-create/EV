@@ -111,15 +111,17 @@ class EnterpriseController extends Controller
     public function configureRegionalReviewIntake(Request $r, string $country)
     {
         abort_unless($r->user()->role === 'admin', 403);
-        $values = $r->validate(['enabled' => 'required|boolean', 'expected_revision' => 'required|integer|min:0']);
+        $values = $r->validate(['enabled' => 'required|boolean', 'expected_revision' => 'required|integer|between:0,9007199254740991']);
 
         return DB::transaction(function () use ($r, $country, $values) {
             AdminTransactionAuthority::requireCurrent($r->user());
             $row = DB::table('regions')->where('country', $country)->lockForUpdate()->firstOrFail();
             $enabled = (bool) $values['enabled'];
             $revision = (int) $row->review_intake_revision;
+            abort_unless($revision >= 0 && $revision <= 9_007_199_254_740_991, 409, 'Invalid regional review revision.');
             abort_unless($revision === (int) $values['expected_revision'], 409, 'Regional review settings changed. Refresh before deciding.');
             if ($enabled !== (bool) $row->review_intake_enabled) {
+                abort_if($revision >= 9_007_199_254_740_991, 409, 'Regional review revision exhausted.');
                 $revision++;
                 DB::table('regions')->where('country', $country)->update([
                     'review_intake_enabled' => $enabled, 'review_intake_revision' => $revision, 'updated_at' => now(),

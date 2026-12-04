@@ -1816,7 +1816,11 @@ async function regions() {
             };
             root.append(edit, regionalRolloutReview(region, epoch));
         }
-        const enabled = Boolean(region.review_intake_enabled);
+        if (user?.role !== "admin" || !/^[A-Z]{2}$/.test(region.country) ||
+            ![true, false, 0, 1].includes(region.review_intake_enabled) ||
+            !Number.isSafeInteger(region.review_intake_revision) ||
+            region.review_intake_revision < 0 || region.review_intake_revision >= Number.MAX_SAFE_INTEGER) continue;
+        const enabled = region.review_intake_enabled === true || region.review_intake_enabled === 1;
         const button = enabled
             ? batteryNode("button", "Pause new charging feedback", "إيقاف استقبال ملاحظات الشحن الجديدة")
             : batteryNode("button", "Allow new charging feedback", "السماح باستقبال ملاحظات الشحن الجديدة");
@@ -1825,20 +1829,27 @@ async function regions() {
         button.dataset.regionReviewIntake = region.country;
         button.hidden = user?.role !== "admin";
         button.onclick = async () => {
-            if (!button.isConnected || button.disabled || epoch !== client.sessionEpoch || user?.role !== "admin") return;
+            if (!button.isConnected || button.disabled || !current() || user?.role !== "admin") return;
             button.disabled = true;
             try {
-                await api("regions/" + encodeURIComponent(region.country) + "/review-intake", "PUT", {
+                const receipt = await api("regions/" + encodeURIComponent(region.country) + "/review-intake", "PUT", {
                     enabled: !enabled,
                     expected_revision: region.review_intake_revision,
                 });
-                if (epoch === client.sessionEpoch) await regions();
+                if (!current() || user?.role !== "admin") return;
+                if (receipt?.country !== region.country || receipt.review_intake_enabled !== !enabled ||
+                    receipt.review_intake_revision !== region.review_intake_revision + 1)
+                    throw Error("Regional review intake receipt could not be confirmed");
+                await regions();
             } catch (error) {
-                if (epoch !== client.sessionEpoch) return;
+                if (!current() || user?.role !== "admin") return;
                 notice(error);
-                if (error.status === 409) await regions().catch(notice);
+                // A lost or malformed response may follow a committed change.
+                // Never retry the mutation using the old revision.
+                await regions().catch(failure => { if (epoch === client.sessionEpoch) notice(failure); });
             } finally {
-                button.disabled = false;
+                // Retire the old control even when the refresh fails.
+                button.disabled = true;
             }
         };
         root.append(button);

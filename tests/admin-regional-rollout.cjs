@@ -300,3 +300,38 @@ test('new review reads invalidate rendered and in-flight independent packets', a
     assert.equal(find(panel, 'button').filter(x => x.textContent === 'Record independent review').length, 0);
     assert.equal(calls.length, 4);
 });
+
+
+test('review intake rejects malformed authority, stale callbacks and unconfirmed receipts', async () => {
+    const root = new Element('div');
+    const calls = [], notices = [];
+    let state = {country:'AE', review_intake_enabled:true, review_intake_revision:4};
+    let receipt = {country:'US', review_intake_enabled:false, review_intake_revision:5};
+    const sandbox = {el:()=>root, ui:tag=>new Element(tag), batteryNode:(tag,en)=>new Element(tag,en),
+        regionalRolloutReview:()=>new Element('section'), client:{sessionEpoch:1}, user:{role:'admin'},
+        notice:e=>notices.push(String(e)),
+        api:async (...args)=>{calls.push(args); return args[1]==='PUT'?receipt:[state];}};
+    const start = source.indexOf('async function regions()');
+    const end = source.indexOf('// The server owns tenant scope', start);
+    const load = vm.runInNewContext('let regionsGeneration = 0;\n'+source.slice(start,end)+'\nregions',sandbox);
+    await load();
+    const old = find(root,'button')[0];
+    await old.onclick();
+    assert.equal(calls.filter(x=>x[1]==='PUT').length,1);
+    assert.equal(notices.length,1);
+    assert.equal(old.disabled,true);
+    await old.onclick();
+    assert.equal(calls.filter(x=>x[1]==='PUT').length,1);
+    state = {...state, review_intake_enabled:'false'};
+    await load();
+    assert.equal(find(root,'button').length,0);
+    state = {...state,review_intake_enabled:1,review_intake_revision:5};
+    await load();
+    const fresh = find(root,'button')[0];
+    receipt = {country:'AE',review_intake_enabled:false,review_intake_revision:6};
+    state = {...state,review_intake_enabled:false,review_intake_revision:6};
+    await fresh.onclick();
+    assert.equal(notices.length,1);
+    assert.equal(calls.filter(x=>x[1]==='PUT').length,2);
+    assert.equal(find(root,'button')[0].textContent,'Allow new charging feedback');
+});
