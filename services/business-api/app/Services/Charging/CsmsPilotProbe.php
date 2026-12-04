@@ -318,6 +318,10 @@ final class CsmsPilotProbe
         // A source-only snapshot cannot override durable local uncertainty.
         $localHold = DB::table('csms_session_links')->where('binding_id', $bindingId)
             ->whereNull('ended_at')->whereNull('closed_without_dispatch_at')->exists() ||
+            DB::table('charging_sessions as session')
+                ->join('reservations as reservation', 'reservation.id', '=', 'session.reservation_id')
+                ->where('reservation.station_id', $binding->station_id)
+                ->whereIn('session.status', ['pending_start', 'charging', 'stopping'])->exists() ||
             DB::table('charger_reset_operations')->where('binding_id', $bindingId)
                 ->whereNull('reviewed_at')->exists() ||
             DB::table('charger_firmware_operations')->where('binding_id', $bindingId)
