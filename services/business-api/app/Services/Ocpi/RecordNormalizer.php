@@ -14,8 +14,7 @@ class RecordNormalizer
         array $record,
         bool $includeElectricalRatings = true,
         bool $includeEvseCapabilities = true,
-    ): array
-    {
+    ): array {
         $common = ['country_code' => 'required|string|regex:/^[A-Z]{2}$/', 'party_id' => 'required|string|regex:/^[A-Z0-9]{3}$/', 'id' => 'required|string|max:64', 'last_updated' => 'required|date'];
         $rules = match ($module) {
             'locations' => ['publish' => 'required|boolean', 'name' => 'sometimes|string|max:255', 'address' => 'required|string|max:255', 'city' => 'required|string|max:255', 'country' => 'required|string|regex:/^[A-Z]{3}$/', 'coordinates' => 'required|array', 'coordinates.latitude' => 'required|numeric|between:-90,90', 'coordinates.longitude' => 'required|numeric|between:-180,180', 'evses' => 'sometimes|array|list|max:100', 'evses.*.uid' => 'required|string|max:64', 'evses.*.status' => 'required|in:AVAILABLE,BLOCKED,CHARGING,INOPERATIVE,OUTOFORDER,PLANNED,REMOVED,RESERVED,UNKNOWN', 'evses.*.connectors' => 'required|array|list|min:1|max:20', 'evses.*.connectors.*.id' => 'required|string|max:64', 'evses.*.connectors.*.standard' => 'required|string|max:64'],
