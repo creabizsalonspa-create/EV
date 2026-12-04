@@ -308,7 +308,8 @@ class SubscriptionGateway
                     return ['accepted' => true, 'duplicate' => true, 'evidence' => 'STRIPE_TEST_CONTRACT'];
                 }
                 $hosted = HostedCheckout::bindEvidence('subscription', $c, $object);
-                abort_unless(($object['currency'] ?? null) === strtolower($c->currency) && (int) ($object['amount'] ?? -1) === (int) $c->amount_minor, 409, 'Subscription provider amount or currency mismatch.');
+                abort_unless(($object['currency'] ?? null) === strtolower($c->currency)
+                    && ($object['amount'] ?? null) === (int) $c->amount_minor, 409, 'Subscription provider amount or currency mismatch.');
                 if ($c->mandate_id) {
                     $account = DB::table('payment_customer_accounts')->where('user_id', $c->user_id)->first();
                     abort_unless($account && ($object['customer'] ?? null) === Crypt::decryptString($account->provider_customer), 409, 'Provider customer does not match this invoice owner.');
@@ -316,7 +317,6 @@ class SubscriptionGateway
                 $i = $this->invoice($s->id, $c->invoice_id);
                 if ($type === 'payment_intent.succeeded') {
                     abort_unless(($object['status'] ?? null) === 'succeeded'
-                        && ($object['amount'] ?? null) === (int) $c->amount_minor
                         && ($object['amount_received'] ?? null) === (int) $c->amount_minor, 409, 'Subscription provider capture is not final.');
                     $operationRef = $reference.':capture';
                     $post = fn () => $this->subscriptions->recordProviderReceipt($s->id, $i->id, $operationRef, (int) $c->amount_minor, $c->currency, 'STRIPE_TEST_CONTRACT', null);
@@ -329,7 +329,8 @@ class SubscriptionGateway
                     $this->requireCapturePosting($c, $operationRef);
                     DB::table('subscription_gateway_checkouts')->where('id', $c->id)->update(['provider_reference' => $reference, 'status' => 'captured', 'updated_at' => now()]);
                 } elseif ($type === 'payment_intent.amount_capturable_updated') {
-                    abort_unless(($object['status'] ?? null) === 'requires_capture' && (int) ($object['amount_capturable'] ?? -1) === (int) $c->amount_minor, 409);
+                    abort_unless(($object['status'] ?? null) === 'requires_capture'
+                        && ($object['amount_capturable'] ?? null) === (int) $c->amount_minor, 409);
                     if (in_array($c->status, ['pending', 'action_required', 'authorized'], true)) {
                         DB::table('subscription_gateway_checkouts')->where('id', $c->id)->update(['provider_reference' => $reference, 'status' => 'authorized', 'authorization_expires_at' => $c->authorization_expires_at ?? now()->addMinutes(30), 'updated_at' => now()]);
                     }

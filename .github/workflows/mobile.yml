@@ -31,6 +31,19 @@ on:
         "tests/native-subscription-dunning.cjs",
         "tests/native-connected.cjs",
         "tests/native-source-registration.cjs",
+        "tests/charger-source-registration.cjs",
+        "tests/registered-diagnostic-files.cjs",
+        "tests/helpers/registered-diagnostic-runtime.cjs",
+        "tests/helpers/diagnostic-source-ready.cjs",
+        "tests/helpers/csms-local.cjs",
+        "services/business-api/app/Http/Controllers/ChargerDiagnosticLogController.php",
+        "services/business-api/tests/Fixtures/charger-source-registration.php",
+        "services/business-api/app/Http/Controllers/ChargerSourceRegistrationController.php",
+        "scripts/charger-source-registration-setup",
+        "scripts/csms-setup",
+        "scripts/csms-start",
+        "scripts/charging-setup",
+        "scripts/charging-bridge-setup",
         "services/business-api/tests/Fixtures/native-source-registration.php",
         "tests/native-privacy.cjs",
         "tests/native-operating-calendar.cjs",
@@ -89,6 +102,8 @@ on:
         "services/business-api/app/Services/Commercial/Payments/StripeSandboxProvider.php",
         "services/business-api/app/Http/Controllers/HostedCheckoutController.php",
         "tests/native-financial-analytics.cjs",
+        "services/business-api/app/Http/Controllers/VendorRevenueCohortController.php",
+        "services/business-api/routes/commercial_finance.php",
         "services/business-api/tests/Fixtures/native-financial-analytics.php",
         "services/business-api/tests/Fixtures/payment-case-evidence.php",
         "services/business-api/app/Http/Controllers/PaymentCaseEvidenceController.php",
@@ -152,6 +167,19 @@ on:
         "tests/native-subscription-dunning.cjs",
         "tests/native-connected.cjs",
         "tests/native-source-registration.cjs",
+        "tests/charger-source-registration.cjs",
+        "tests/registered-diagnostic-files.cjs",
+        "tests/helpers/registered-diagnostic-runtime.cjs",
+        "tests/helpers/diagnostic-source-ready.cjs",
+        "tests/helpers/csms-local.cjs",
+        "services/business-api/app/Http/Controllers/ChargerDiagnosticLogController.php",
+        "services/business-api/tests/Fixtures/charger-source-registration.php",
+        "services/business-api/app/Http/Controllers/ChargerSourceRegistrationController.php",
+        "scripts/charger-source-registration-setup",
+        "scripts/csms-setup",
+        "scripts/csms-start",
+        "scripts/charging-setup",
+        "scripts/charging-bridge-setup",
         "services/business-api/tests/Fixtures/native-source-registration.php",
         "tests/native-privacy.cjs",
         "tests/native-operating-calendar.cjs",
@@ -210,6 +238,8 @@ on:
         "services/business-api/app/Services/Commercial/Payments/StripeSandboxProvider.php",
         "services/business-api/app/Http/Controllers/HostedCheckoutController.php",
         "tests/native-financial-analytics.cjs",
+        "services/business-api/app/Http/Controllers/VendorRevenueCohortController.php",
+        "services/business-api/routes/commercial_finance.php",
         "services/business-api/tests/Fixtures/native-financial-analytics.php",
         "services/business-api/tests/Fixtures/payment-case-evidence.php",
         "services/business-api/app/Http/Controllers/PaymentCaseEvidenceController.php",
@@ -344,6 +374,17 @@ jobs:
           ./scripts/loyalty-test-setup
           ./scripts/start
           node tests/native-connected.cjs
+      - name: Verify registered diagnostic files with Flutter and both OCPP protocols
+        if: runner.os == 'Linux'
+        timeout-minutes: 20
+        env:
+          EV_RUN_REGISTERED_DIAGNOSTICS_TESTS: "1"
+          EV_RUN_REGISTERED_NATIVE_DIAGNOSTICS: "1"
+        run: |
+          ./scripts/csms-setup
+          ./scripts/csms-start
+          ./scripts/charging-setup
+          node tests/registered-diagnostic-files.cjs
       - run: flutter build ios --simulator --no-codesign --debug --dart-define=EV_API_BASE_URL=http://127.0.0.1:8000 --dart-define=EV_LOCAL_DEMO=true
         if: runner.os == 'macOS'
         working-directory: apps/mobile

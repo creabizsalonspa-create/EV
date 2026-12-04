@@ -27,7 +27,25 @@ class ReservationPolicyPanel extends StatelessWidget {
   final Map<String, dynamic> terms;
   final Object? status;
 
-  const ReservationPolicyPanel({super.key, required this.terms, this.status});
+  final bool hasReportedArrival;
+
+  const ReservationPolicyPanel({
+    super.key,
+    required this.terms,
+    this.status,
+    this.hasReportedArrival = false,
+  });
+
+  String _unusedOutcome(bool arabic) {
+    if (hasReportedArrival) {
+      return arabic
+          ? 'انتهت مدة الحجز دون جلسة شحن مرتبطة بعد الإبلاغ الذاتي عن الوصول. لم تُفرض رسوم. الحضور الفعلي غير مؤكد.'
+          : 'The slot expired without a linked charging session after a self-reported arrival. No fee was charged. Physical attendance remains unverified.';
+    }
+    return arabic
+        ? 'انتهت مدة الحجز دون جلسة شحن مرتبطة. رسوم عدم الحضور صفر ولا يثبت السجل الحضور الفعلي.'
+        : 'The slot expired without a linked charging session. The no-show fee is zero, and the record does not verify physical attendance.';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -36,9 +54,7 @@ class ReservationPolicyPanel extends StatelessWidget {
     final outcome = status == 'expired_unused'
         ? Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Text(arabic
-                ? 'انتهت مدة الحجز دون جلسة شحن مرتبطة. رسوم عدم الحضور صفر ولا يثبت السجل الحضور الفعلي.'
-                : 'The slot expired without a linked charging session. The no-show fee is zero, and the record does not verify physical attendance.'),
+            child: Text(_unusedOutcome(arabic)),
           )
         : null;
     final policy = ExpansionTile(

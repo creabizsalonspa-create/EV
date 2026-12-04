@@ -112,6 +112,7 @@ class CsmsPilotProbeTest extends TestCase
                 }
                 $row = [
                     'id' => 91, 'isOnline' => true, 'protocol' => $fixture['protocol'],
+                    'tenantId' => 1, 'ocppConnectionName' => 'ev-test-pilot-'.$fixture['station']->id,
                     'chargePointVendor' => $state === 'wrong_vendor' ? 'Other' : 'Synthetic',
                     'chargePointModel' => $state === 'wrong_model' ? 'Other' : 'Fixture',
                     'firmwareVersion' => $state === 'no_firmware' ? null : 'sim-fw-v1',
@@ -132,6 +133,25 @@ class CsmsPilotProbeTest extends TestCase
                     if ($state === 'station_identity_replaced') {
                         $row['id'] = 92;
                     }
+                }
+
+                if ($stationReads === 1 && $state === 'foreign_tenant') {
+                    $row['tenantId'] = 2;
+                }
+                if ($stationReads === 1 && $state === 'untyped_tenant') {
+                    $row['tenantId'] = '1';
+                }
+                if ($stationReads === 1 && $state === 'missing_connection') {
+                    unset($row['ocppConnectionName']);
+                }
+                if ($stationReads === 1 && $state === 'overflow_station') {
+                    $row['id'] = 2147483648;
+                }
+                if ($stationReads === 2 && $state === 'late_foreign_tenant') {
+                    $row['tenantId'] = 2;
+                }
+                if ($stationReads === 2 && $state === 'late_foreign_connection') {
+                    $row['ocppConnectionName'] = 'ev-test-foreign';
                 }
 
                 $projection = $state === 'ambiguous' ? [$row, $row]
@@ -255,6 +275,12 @@ class CsmsPilotProbeTest extends TestCase
             if ($state === 'reversed_clock') {
                 $rows[0]['timestamp'] = now()->subSeconds(30)->toISOString();
                 $rows[1]['timestamp'] = now()->subSeconds(5)->toISOString();
+            }
+            if ($state === 'overflow_event') {
+                $rows[0]['id'] = 2147483648;
+            }
+            if ($state === 'overflow_connector_number') {
+                $rows[0]['connectorId'] = 2147483648;
             }
             if ($state === 'duplicate_event') {
                 $rows[1]['id'] = $rows[0]['id'];
@@ -451,6 +477,55 @@ class CsmsPilotProbeTest extends TestCase
         $this->assertDatabaseCount('csms_inbox_events', 0);
     }
 
+    public function test_pilot_rejects_malformed_json_envelopes_at_each_read_boundary(): void
+    {
+        foreach (['1.6', '2.0.1'] as $protocol) {
+            foreach ([1, 2, 3] as $changeAt) {
+                foreach (['null_errors', 'empty_errors', 'false_errors', 'object_collection', 'array_row'] as $kind) {
+                    $f = $this->fixture($protocol);
+                    $reads = 0;
+                    Http::swap(new Factory);
+                    Http::preventStrayRequests();
+                    Http::fake(function ($request) use ($protocol, $f, $changeAt, $kind, &$reads) {
+                        $this->assertSame('http://127.0.0.1:8095/v1/graphql', $request->url());
+                        $stationRead = str_contains($request['query'], 'ChargingStations');
+                        $data = $stationRead ? ['ChargingStations' => [[
+                            'id' => 91, 'isOnline' => true, 'protocol' => $protocol,
+                            'tenantId' => 1, 'ocppConnectionName' => 'ev-test-pilot-'.$f['station']->id,
+                            'chargePointVendor' => 'Synthetic', 'chargePointModel' => 'Fixture',
+                            'firmwareVersion' => 'sim-fw-v1', 'latestOcppMessageTimestamp' => now()->toISOString(),
+                        ]]] : ['Transactions' => [], 'Connectors' => [['id' => 7], ['id' => 8]],
+                            'StatusNotifications' => array_map(fn ($id) => [
+                                'id' => 20 + $id, 'connectorDatabaseId' => 6 + $id,
+                                'evseId' => $protocol === '1.6' ? 0 : 1, 'connectorId' => $id,
+                                'connectorStatus' => 'Available', 'errorCode' => $protocol === '1.6' ? 'NoError' : null,
+                                'timestamp' => now()->subSeconds(2 - $id)->toISOString(),
+                            ], [2, 1])];
+                        $body = ['data' => $data];
+                        if (++$reads === $changeAt) {
+                            $field = $stationRead ? 'ChargingStations' : 'Transactions';
+                            match ($kind) {
+                                'null_errors' => $body['errors'] = null,
+                                'empty_errors' => $body['errors'] = [],
+                                'false_errors' => $body['errors'] = false,
+                                'object_collection' => $body['data'][$field] = (object) $data[$field],
+                                'array_row' => $body['data'][$field] = [[]],
+                            };
+                        }
+
+                        return Http::response(json_encode($body, JSON_THROW_ON_ERROR), 200, ['Content-Type' => 'application/json']);
+                    });
+                    $this->assertSame(1, Artisan::call('csms:pilot-probe', ['binding' => $f['binding']]));
+                    $this->assertStringContainsString('Source pilot probe blocked', Artisan::output());
+                    Http::assertSentCount($changeAt);
+                }
+            }
+        }
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('csms_inbox_events', 0);
+    }
+
     public function test_stale_source_requires_review_without_creating_hardware_authority(): void
     {
         $f = $this->fixture();
@@ -583,6 +658,32 @@ class CsmsPilotProbeTest extends TestCase
         $this->assertFalse($report['source_connector_count_matches_local_topology']);
         $this->assertFalse($report['software_source_observed']);
         $this->assertDatabaseCount('charger_commands', 0);
+    }
+
+    public function test_pilot_requires_exact_tenant_connection_and_graphql_identity_bounds(): void
+    {
+        foreach (['1.6', '2.0.1'] as $protocol) {
+            $f = $this->fixture($protocol);
+            foreach (['foreign_tenant' => 1, 'untyped_tenant' => 1, 'missing_connection' => 1,
+                'overflow_station' => 1, 'late_foreign_tenant' => 3, 'late_foreign_connection' => 3,
+                'overflow_event' => 2, 'overflow_connector_number' => 2] as $state => $calls) {
+                $this->source($f, $state);
+                $this->assertSame(1, Artisan::call('csms:pilot-probe', ['binding' => $f['binding']]));
+                $this->assertStringContainsString('Source pilot probe blocked', Artisan::output());
+                Http::assertSentCount($calls);
+                Http::assertNotSent(fn ($request) => str_contains($request->url(), '/ocpp/')
+                    || str_contains($request->url(), '/dev/token'));
+            }
+            $this->source($f);
+            $this->assertSame(0, Artisan::call('csms:pilot-probe', ['binding' => $f['binding']]));
+            $report = json_decode(trim(Artisan::output()), true, 32, JSON_THROW_ON_ERROR);
+            $this->assertTrue($report['software_source_observed']);
+            $this->assertFalse($report['physical_hardware_accepted']);
+            $this->assertFalse($report['production_accepted']);
+        }
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('charging_status_observations', 0);
     }
 
     public function test_invalid_source_identity_clocks_and_connector_events_fail_closed(): void

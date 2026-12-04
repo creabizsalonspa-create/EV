@@ -190,7 +190,11 @@ require("./vendor-invitation-verification.test.cjs");
         invoiceReads++;
         body = {
           invoice: {
-            number: "SIM-BROWSER",
+            number: "SIM-01ARZ3NDEKTSV4RRFFQ69G5FAV",
+            charging_session_id: 7,
+            user_id: 1,
+            vendor_id: 2,
+            evidence: "SIMULATED",
             subtotal_minor: 313,
             tax_minor: 16,
             total_minor: 329,
@@ -310,7 +314,7 @@ require("./vendor-invitation-verification.test.cjs");
       .click();
     await admin
       .locator("#simulation-list")
-      .getByText("SIM-BROWSER", { exact: true })
+      .getByText("SIM-01ARZ3NDEKTSV4RRFFQ69G5FAV", { exact: true })
       .waitFor();
     assert.match(
       await admin.locator("#simulation-list").textContent(),
