@@ -8,6 +8,19 @@ import 'test_support.dart';
 
 class MaintenanceApi extends FixtureApi {
   int creates=0;
+  int epoch = 0;
+  final changes = StreamController<int>.broadcast(sync: true);
+
+  @override
+  Stream<int> get sessionEvents => changes.stream;
+
+  @override
+  bool Function() sessionFence() {
+    final captured = epoch;
+    return () => captured == epoch;
+  }
+
+  void retire() => changes.add(++epoch);
   int deletes = 0;
   int connectorId = 3;
   Completer<dynamic>? pendingRead;
@@ -34,6 +47,29 @@ class MaintenanceApi extends FixtureApi {
 }
 
 void main() {
+  testWidgets('same API session rotation clears maintenance data and controls', (tester) async {
+    final api = MaintenanceApi()..original = {
+      'starts_at': '2027-01-15T09:00:00Z',
+      'ends_at': '2027-01-15T10:00:00Z',
+      'reason': 'Private maintenance record',
+    };
+    addTearDown(api.close);
+    addTearDown(api.changes.close);
+    await tester.pumpWidget(MaterialApp(home: MaintenanceWindowsView(
+      api: api, companyId: 1, chargerId: 2, connectorId: 3,
+      canManage: true, operational: true, onExpired: () {},
+    )));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Private maintenance record'), 150,
+        scrollable: find.byType(Scrollable).first);
+    expect(find.text('Private maintenance record'), findsOneWidget);
+    api.retire();
+    await tester.pumpAndSettle();
+    expect(find.text('Private maintenance record'), findsNothing);
+    expect(find.text('Cancel maintenance'), findsNothing);
+    expect(api.deletes, 0);
+  });
+
   testWidgets('replacing the maintenance API retires an open confirmation', (tester) async {
     final original = MaintenanceApi()..original = {
       'starts_at': '2027-01-15T09:00:00Z',
