@@ -123,6 +123,8 @@ class OcpiSessionMeterHistoryTest extends TestCase
             'lineage_hash' => str_repeat('b', 64),
             'energy_wh' => 999,
             'status' => 'COMPLETED',
+            'source_updated_at' => now()->subDay()->format('Y-m-d H:i:s.u'),
+            'received_at' => now()->addDay()->format('Y-m-d H:i:s.u'),
         ] as $field => $invalid) {
             DB::table('ocpi_session_meter_history')->where('id', $current->id)->update([$field => $invalid]);
             $this->assertTrue($service->requiresReview($source));
