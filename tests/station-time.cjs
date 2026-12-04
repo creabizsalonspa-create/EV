@@ -163,11 +163,11 @@ test("mounted event labels switch through the actual locale engine without sourc
         querySelectorAll:()=>nodes, getElementById:()=>toggle,
         addEventListener:(name,callback)=>{listeners[name]=callback;},
     };
-    const window = {EV_MESSAGES:{},dispatchEvent:()=>{},addEventListener:()=>{}};
+    const window = {EV_MESSAGES:{},dispatchEvent:()=>{},addEventListener:(name,callback)=>{listeners[name]=callback;}};
     let enabled = ["en", "ar"];
     let preference = "ar";
     const env = {
-        document,window,Element:class{},Event:class{},
+        document,window,Element:class{},Event:class{},AbortController,setTimeout,clearTimeout,
         MutationObserver:class{observe(){}},
         localStorage:{getItem:()=>preference,setItem:(_,value)=>{preference=value;}},
         fetch: async (path) => {
@@ -200,6 +200,19 @@ test("mounted event labels switch through the actual locale engine without sourc
     window.EvLocale.set("en");
     assert.equal(nodes[0].textContent,nodes[0].dataset.en);
     assert.equal(nodes[1].textContent,"Event time unavailable");
+    enabled = ["en", "ar"];
+    window.EvLocale.set("ar");
+    assert.equal(window.EvLocale.language,"en");
+    listeners.pageshow({persisted:true});
+    await settle();
+    assert.equal(toggle.hidden,false);
+    window.EvLocale.set("ar");
+    enabled = ["en"];
+    listeners.pageshow({persisted:true});
+    await settle();
+    assert.equal(toggle.hidden,true);
+    assert.equal(window.EvLocale.language,"en");
+    assert.equal(preference,"ar");
 });
 
 test("station region must be named rather than a fixed offset or abbreviated local clock", () => {

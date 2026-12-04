@@ -4,6 +4,7 @@
     let arabicEnabled = false;
     let preferred = "en";
     let request = 0;
+    let languageRequest;
     try {
         if (localStorage.getItem("creabiz.locale") === "ar") preferred = "ar";
     } catch {}
@@ -95,20 +96,30 @@
     }
     async function refreshLanguages() {
         const epoch = ++request;
+        languageRequest?.abort();
+        const controller = new AbortController();
+        languageRequest = controller;
+        const timeout = setTimeout(() => controller.abort(), 5000);
         let enabled = false;
         try {
             const response = await fetch("/api/config", {
                 headers: { Accept: "application/json" },
                 cache: "no-store",
+                signal: controller.signal,
             });
             if (response.ok) {
                 const config = await response.json();
                 const choices = config?.enabled_languages;
                 enabled = Array.isArray(choices) && choices.includes("en") && choices.includes("ar");
             }
-        } catch {}
+        } catch {
+            // An unavailable policy falls back to English.
+        } finally {
+            clearTimeout(timeout);
+        }
         if (epoch !== request) return;
-        arabicEnabled = enabled;
+        languageRequest = undefined;
+        arabicEnabled = !controller.signal.aborted && enabled;
         render();
     }
     window.EvLocale = {
@@ -137,6 +148,9 @@
         } else {
             selector?.addEventListener("click", () => set(language === "ar" ? "en" : "ar"));
         }
+        window.addEventListener("pageshow", (event) => {
+            if (event.persisted) refreshLanguages();
+        });
         window.addEventListener("storage", (event) => {
             if (event.key === null || event.key === "creabiz.locale") {
                 preferred = event.newValue === "ar" ? "ar" : "en";
