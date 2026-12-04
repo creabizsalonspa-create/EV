@@ -279,6 +279,55 @@ class OcpiCredentialTraceTest extends TestCase
         $this->assertDatabaseCount('ocpi_records', 0);
     }
 
+    #[TestWith(['2026-01-01T00:00:00Z', true])]
+    #[TestWith(['2025-12-31T23:59:59Z', false])]
+    #[TestWith(['2026-02-01T00:00:00Z', false])]
+    public function test_negotiated_endpoint_bounds_constrain_returned_records(string $timestamp, bool $accepted): void
+    {
+        $provider = $this->fixture();
+        config(['ocpi.connections.trace-contract.managed_credentials' => false]);
+        $url = 'https://partner.example/ocpi/2.2.1/sessions?date_from=2026-01-01T00%3A00%3A00Z&date_to=2026-02-01T00%3A00%3A00Z';
+        $provider->update(['version' => '2.2.1', 'endpoints' => ['sessions' => $url]]);
+        Http::fake(fn () => Http::response([
+            'status_code' => 1000, 'timestamp' => now()->toISOString(),
+            'data' => [['id' => 'synthetic-session', 'last_updated' => $timestamp]],
+        ]));
+        if ($accepted) {
+            $records = app(PartnerClient::class)->pull($provider, 'sessions');
+            $this->assertSame($timestamp, $records[0]['last_updated']);
+        } else {
+            try {
+                app(PartnerClient::class)->pull($provider, 'sessions');
+                $this->fail('A source record escaped its negotiated date window.');
+            } catch (OcpiException $error) {
+                $this->assertSame('Partner source record violated the requested OCPI date window.', $error->getMessage());
+            }
+        }
+        Http::assertSentCount(1);
+        $this->assertDatabaseCount('ocpi_records', 0);
+    }
+
+    #[TestWith(['date_from=0000-01-01T00%3A00%3A00Z', 'Invalid OCPI source window timestamp.'])]
+    #[TestWith(['DATE_FROM=2026-01-01T00%3A00%3A00Z', 'Negotiated endpoint contains an ambiguous source-window bound.'])]
+    #[TestWith(['date_from=2026-02-01T00%3A00%3A00Z&date_to=2026-01-01T00%3A00%3A00Z', 'OCPI source window must have a later exclusive end.'])]
+    public function test_invalid_negotiated_bounds_are_rejected_before_network_io(string $query, string $message): void
+    {
+        $provider = $this->fixture();
+        config(['ocpi.connections.trace-contract.managed_credentials' => false]);
+        $provider->update(['version' => '2.2.1', 'endpoints' => [
+            'sessions' => 'https://partner.example/ocpi/2.2.1/sessions?'.$query,
+        ]]);
+        Http::fake();
+        try {
+            app(PartnerClient::class)->pull($provider, 'sessions');
+            $this->fail('An invalid negotiated source window was accepted.');
+        } catch (OcpiException $error) {
+            $this->assertSame($message, $error->getMessage());
+        }
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('ocpi_records', 0);
+    }
+
     public function test_production_mode_requires_both_peer_credential_trace_echoes(): void
     {
         $provider = $this->fixture();
