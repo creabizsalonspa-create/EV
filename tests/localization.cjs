@@ -223,6 +223,8 @@ const fs = require("node:fs"),
     await page.reload();
     await page.locator("#stations h3").waitFor();
     assert.equal(await page.locator("html").getAttribute("lang"), "ar");
+    // Catalog can render before session initialization enables account controls.
+    await page.locator('#account input[name=email]:enabled').waitFor();
     // Test the actual account keyboard path at narrow reflow widths, in
     // both directions. A wrapping sticky header must not cover focused inputs.
     for (const width of [320, 390]) {
