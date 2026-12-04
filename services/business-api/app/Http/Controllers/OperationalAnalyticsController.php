@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\VendorOps\VendorCompany;
 use App\Security\CurrentFinanceReader;
 use App\Services\Charging\OperationalAnalytics;
+use App\Services\Configuration\PlatformLanguages;
 use App\Services\VendorOps\VendorAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -20,7 +21,7 @@ class OperationalAnalyticsController extends Controller
         $company = VendorCompany::whereKey($company->id)->lockForUpdate()->firstOrFail();
         $access = app(VendorAccess::class);
         $access->require($actor, $company, 'inventory.read');
-        $v = $r->validate(['from' => 'sometimes|date_format:Y-m-d', 'to' => 'sometimes|date_format:Y-m-d', 'site_id' => 'sometimes|integer|min:1', 'locale' => 'sometimes|in:en,ar', 'vendor_id' => 'prohibited', 'user_id' => 'prohibited']);
+        $v = $r->validate(['from' => 'sometimes|date_format:Y-m-d', 'to' => 'sometimes|date_format:Y-m-d', 'site_id' => 'sometimes|integer|min:1', 'locale' => ['sometimes', PlatformLanguages::selectionRule()], 'vendor_id' => 'prohibited', 'user_id' => 'prohibited']);
         $financial = $actor->role === 'admin' || $actor->id === $company->owner_id;
         $report = app(OperationalAnalytics::class)->report($company, $v, $financial);
         // Recheck the live staff grant before the response is released.
