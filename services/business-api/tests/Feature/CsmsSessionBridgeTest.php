@@ -532,6 +532,51 @@ class CsmsSessionBridgeTest extends TestCase
         $this->assertDatabaseCount('finance_invoices', 1);
     }
 
+    #[TestWith(['1.6'])]
+    #[TestWith(['2.0.1'])]
+    public function test_historical_transaction_identity_cannot_be_reassigned_to_new_session(string $protocol): void
+    {
+        [, $customer, $station, $reservation] = $this->fixture($protocol);
+        $this->actingAs($customer)->postJson('/api/reservations/'.$reservation->id.'/csms-start')->assertAccepted();
+        $first = ChargingSession::where('reservation_id', $reservation->id)->firstOrFail();
+        $this->send($this->event($first->id, 'started', 0, 1000))->assertOk();
+        $end = $this->event($first->id, 'ended', 1, 3500);
+        $this->send($end)->assertOk();
+        $this->assertDatabaseCount('finance_invoices', 1);
+        $reservation->update(['starts_at' => now()->subHours(2)]);
+
+        $secondReservation = Reservation::create([
+            'station_id' => $station->id, 'user_id' => $customer->id,
+            'starts_at' => now()->subMinutes(5), 'idempotency_key' => 'next-source-transaction',
+        ]);
+        $this->postJson('/api/reservations/'.$secondReservation->id.'/csms-start')->assertAccepted();
+        $second = ChargingSession::where('reservation_id', $secondReservation->id)->firstOrFail();
+        $conflict = $this->event($second->id, 'started', 0, 4000);
+        $this->send($conflict)->assertConflict()
+            ->assertJsonPath('message', 'Source transaction is already linked to another charging session.');
+        $this->assertDatabaseCount('csms_inbox_events', 2);
+        $this->assertDatabaseCount('finance_invoices', 1);
+        $this->assertDatabaseHas('csms_session_links', [
+            'charging_session_id' => $first->id, 'transaction_id' => '123',
+        ]);
+        $this->assertDatabaseHas('csms_session_links', [
+            'charging_session_id' => $second->id, 'transaction_id' => null, 'last_sequence' => -1,
+        ]);
+        $this->assertSame('pending_start', $second->fresh()->status);
+        $this->assertSame(0, (int) $second->fresh()->energy_wh);
+
+        // Rejected evidence has not consumed the second session's event ID.
+        $this->send(array_replace($conflict, ['transaction_id' => '456']))->assertOk()
+            ->assertJsonPath('outcome', 'applied');
+        $secondEnd = $this->event($second->id, 'ended', 1, 5000, ['transaction_id' => '456']);
+        $this->send($secondEnd)->assertOk()->assertJsonPath('energy_wh', 1000);
+        $this->send($secondEnd)->assertOk()->assertJsonPath('outcome', 'duplicate');
+        $this->send($end)->assertOk()->assertJsonPath('outcome', 'duplicate');
+        $this->assertDatabaseCount('finance_invoices', 2);
+        $this->assertDatabaseCount('csms_inbox_events', 4);
+        $this->assertSame(2500, (int) $first->fresh()->energy_wh);
+    }
+
     public function test_disabled_or_production_bridge_never_accepts_events(): void
     {
         config(['csms.session_bridge_enabled' => false]);
