@@ -4,9 +4,19 @@ const https = require("node:https"),
   http = require("node:http");
 const { readFileSync } = require("node:fs");
 const { createHmac, createHash, randomUUID } = require("node:crypto");
+const MAX_CONNECTIONS = 512;
+
 function createIngress(config) {
   const auth = new URL(config.authUrl),
     upstream = new URL(config.upstreamUrl);
+  const admissionLimit = config.admissionLimit ?? 32;
+  if (
+    !Number.isInteger(admissionLimit) ||
+    admissionLimit < 1 ||
+    admissionLimit > MAX_CONNECTIONS
+  ) {
+    throw Error("Invalid ingress admission limit");
+  }
   const loopback = (u) =>
     ["127.0.0.1", "localhost", "[::1]"].includes(u.hostname);
   if (
@@ -45,20 +55,28 @@ function createIngress(config) {
       res.end();
     },
   );
-  server.maxConnections = 512;
+  server.maxConnections = MAX_CONNECTIONS;
   server.headersTimeout = 10000;
   server.requestTimeout = 15000;
   const activeIdentities = new Map();
+  let pendingAdmissions = 0;
   server.on("upgrade", async (request, socket, head) => {
     let proxy,
       remote,
       timer,
       upstreamDeadline,
       identityLease,
+      admissionPending = false,
       authPending = false;
     const disconnected = new AbortController();
+    const finishAdmission = () => {
+      if (!admissionPending) return;
+      admissionPending = false;
+      pendingAdmissions--;
+    };
     const release = () => {
       disconnected.abort();
+      finishAdmission();
       clearInterval(timer);
       clearTimeout(upstreamDeadline);
       proxy?.destroy();
@@ -74,6 +92,7 @@ function createIngress(config) {
     socket.on("error", close);
     socket.on("close", release);
     const deny = (code = 401) => {
+      finishAdmission();
       if (!socket.destroyed)
         socket.end(
           `HTTP/1.1 ${code} Rejected\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`,
@@ -93,6 +112,11 @@ function createIngress(config) {
       !/^[A-Za-z0-9+/]{22}==$/.test(request.headers["sec-websocket-key"] || "")
     )
       return deny();
+    // Leave room for established chargers and credential rechecks during an
+    // authentication or CSMS outage. Saturated handshakes can retry later.
+    if (pendingAdmissions >= admissionLimit) return deny(503);
+    pendingAdmissions++;
+    admissionPending = true;
     const identity = path.slice(1);
     async function admitted() {
       if (disconnected.signal.aborted) return false;
@@ -193,6 +217,7 @@ function createIngress(config) {
         return;
       }
       identityLease.established = true;
+      finishAdmission();
       socket.write(
         "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " +
           response.headers["sec-websocket-accept"] +
@@ -236,6 +261,7 @@ if (require.main === module) {
       ? readFileSync(process.env.EV_INGRESS_CLIENT_CA_FILE)
       : undefined,
     localTest: process.env.EV_INGRESS_LOCAL_TEST === "1",
+    admissionLimit: Number(process.env.EV_INGRESS_ADMISSION_LIMIT ?? 32),
   });
   server.listen(
     Number(process.env.EV_INGRESS_PORT || 8443),
