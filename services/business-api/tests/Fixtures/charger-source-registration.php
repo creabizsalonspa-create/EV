@@ -86,4 +86,10 @@ $chargers = [];
 foreach (['1.6' => '16', '2.0.1' => '201'] as $protocol => $suffix) {
     $chargers[] = ['protocol' => $protocol, 'asset' => 'SOURCE-'.$suffix.'-'.$run, 'identity' => (($argv[4] ?? '') === 'diagnostic' ? 'ev-test-diag-' : 'CB-REG-').$run.'-'.$suffix];
 }
-echo json_encode(['fixture_only' => true, 'admin_email' => $admin->email, 'owner_email' => $owner->email, 'company_id' => $company->id, 'company_name' => $company->legal_name, 'chargers' => $chargers], JSON_THROW_ON_ERROR);
+$result = ['fixture_only' => true, 'admin_email' => $admin->email, 'owner_email' => $owner->email, 'company_id' => $company->id, 'company_name' => $company->legal_name, 'chargers' => $chargers];
+if (($argv[4] ?? '') === 'diagnostic') {
+    $customer = User::create(['name' => 'Synthetic diagnostic customer', 'email' => 'source-customer-'.$run.'@example.test', 'password' => Hash::make($password)]);
+    $customer->forceFill(['role' => 'customer', 'email_verified_at' => now()])->save();
+    $result['customer_email'] = $customer->email;
+}
+echo json_encode($result, JSON_THROW_ON_ERROR);
