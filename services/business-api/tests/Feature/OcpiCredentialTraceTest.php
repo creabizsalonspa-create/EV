@@ -6,6 +6,7 @@ use App\Models\OcpiProvider;
 use App\Models\User;
 use App\Services\Ocpi\CredentialExchange;
 use App\Services\Ocpi\OcpiException;
+use App\Services\Ocpi\PartnerClient;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -210,6 +211,47 @@ class OcpiCredentialTraceTest extends TestCase
         $this->assertSame('https://partner.example/ocpi/2.2.1/credentials', $url);
         Http::assertSentCount(2);
         $this->assertDatabaseCount('ocpi_credential_operations', 0);
+    }
+
+    #[TestWith([1])]
+    #[TestWith([2])]
+    public function test_catalog_negotiation_rejects_year_zero_without_publishing_endpoints(int $invalidPage): void
+    {
+        $provider = $this->fixture();
+        config([
+            'ocpi.connections.trace-contract.managed_credentials' => false,
+            'ocpi.contract_review_authorization_required' => false,
+        ]);
+        $page = 0;
+        Http::fake(function ($request) use (&$page, $invalidPage) {
+            $reply = $this->reply($request->url());
+            if (++$page === $invalidPage) {
+                $reply['timestamp'] = '0000-01-01T00:00:00Z';
+            }
+            if ($page === 2) {
+                $reply['data']['endpoints'] = [[
+                    'identifier' => 'locations', 'role' => 'SENDER',
+                    'url' => 'https://partner.example/ocpi/2.2.1/locations',
+                ]];
+            }
+
+            return Http::response($reply, 200, [
+                'X-Request-ID' => $request->header('X-Request-ID')[0],
+                'X-Correlation-ID' => $request->header('X-Correlation-ID')[0],
+            ]);
+        });
+        try {
+            app(PartnerClient::class)->negotiate($provider);
+            $this->fail('A year-zero peer envelope was accepted.');
+        } catch (OcpiException $error) {
+            $this->assertSame('Operator OCPI response was unsuccessful or malformed.', $error->getMessage());
+        }
+        Http::assertSentCount($invalidPage);
+        $provider->refresh();
+        $this->assertNull($provider->version);
+        $this->assertNull($provider->negotiated_at);
+        $this->assertSame(0, $provider->authorization_revision);
+        $this->assertDatabaseCount('ocpi_records', 0);
     }
 
     public function test_production_mode_requires_both_peer_credential_trace_echoes(): void
