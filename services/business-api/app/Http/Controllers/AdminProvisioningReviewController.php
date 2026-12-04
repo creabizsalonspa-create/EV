@@ -38,6 +38,11 @@ final class AdminProvisioningReviewController extends Controller
                 ->join('charging_evses as evse', 'evse.id', '=', 'mapping.evse_id')
                 ->whereColumn('mapping.station_id', 'station.id')->whereColumn('evse.charger_id', 'charger.id');
             $stationMappings = DB::table('charging_connector_mappings as station_mapping')->whereColumn('station_mapping.station_id', 'station.id');
+            // Inspect the inverse association too: an owned connector mapped
+            // to a different station must not look merely unconfigured.
+            $foreignStationMappings = (clone $connectors)
+                ->join('charging_connector_mappings as outbound_mapping', 'outbound_mapping.connector_id', '=', 'connector.id')
+                ->whereColumn('outbound_mapping.station_id', '<>', 'station.id');
 
             $record = DB::table('stations as station')->where('station.id', $station)
                 ->select(['station.id', 'station.source'])
@@ -47,7 +52,8 @@ final class AdminProvisioningReviewController extends Controller
                 ->selectSub($chargers->selectRaw('COUNT(*)'), 'owned_chargers')
                 ->selectSub($connectors->selectRaw('COUNT(*)'), 'owned_connectors')
                 ->selectSub($validMappings->selectRaw('COUNT(*)'), 'valid_mappings')
-                ->selectSub($stationMappings->selectRaw('COUNT(*)'), 'station_mappings')->first();
+                ->selectSub($stationMappings->selectRaw('COUNT(*)'), 'station_mappings')
+                ->selectSub($foreignStationMappings->selectRaw('COUNT(*)'), 'foreign_station_mappings')->first();
             abort_unless($record, 404);
 
             $siteCount = (int) $record->owned_sites;
@@ -55,12 +61,13 @@ final class AdminProvisioningReviewController extends Controller
             $connectorCount = (int) $record->owned_connectors;
             $validMappings = (int) $record->valid_mappings;
             $stationMappings = (int) $record->station_mappings;
+            $foreignStationMappings = (int) $record->foreign_station_mappings;
             $foreignSites = (int) $record->all_sites - $siteCount;
             $foreignChargers = (int) $record->all_chargers - $chargerCount;
             abort_unless($validMappings <= $connectorCount && $validMappings <= $stationMappings
                 && $foreignSites >= 0 && $foreignChargers >= 0, 409, 'Provisioning inventory is inconsistent; refresh review.');
             $state = match (true) {
-                $siteCount !== 1 || $foreignSites !== 0 || $foreignChargers !== 0 || $stationMappings !== $validMappings => 'association_review_required',
+                $siteCount !== 1 || $foreignSites !== 0 || $foreignChargers !== 0 || $stationMappings !== $validMappings || $foreignStationMappings !== 0 => 'association_review_required',
                 $connectorCount === 0 || $chargerCount === 0 || $validMappings !== $connectorCount => 'incomplete',
                 default => 'inventory_mapped',
             };
@@ -77,6 +84,7 @@ final class AdminProvisioningReviewController extends Controller
                 'consistent_mapping_count' => $validMappings,
                 'unmapped_connector_count' => $connectorCount - $validMappings,
                 'inconsistent_station_mapping_count' => $stationMappings - $validMappings,
+                'foreign_station_mapping_count' => $foreignStationMappings,
                 'as_of' => now('UTC')->toISOString(),
                 'evidence' => 'LOCAL_INVENTORY_ASSOCIATIONS_ONLY',
                 'physical_connectivity_verified' => false,

@@ -110,6 +110,23 @@ final class AdminProvisioningReviewTest extends TestCase
             DB::disableQueryLog();
             DB::flushQueryLog();
         }
+        $otherStation = Station::create([
+            'vendor_id' => $foreign->id, 'name' => 'Synthetic foreign station', 'country' => 'AE',
+            'currency' => 'AED', 'timezone' => 'Asia/Dubai', 'latitude' => 25, 'longitude' => 55,
+            'source' => 'simulator', 'connector_type' => 'CCS2', 'power_kw' => 50,
+        ]);
+        DB::table('charging_connector_mappings')->where('connector_id', $connector->id)
+            ->update(['station_id' => $otherStation->id]);
+        $this->getJson($url)->assertOk()->assertJsonPath('state', 'association_review_required')
+            ->assertJsonPath('foreign_station_mapping_count', 1)
+            ->assertJsonPath('inconsistent_station_mapping_count', 0)
+            ->assertJsonPath('unmapped_connector_count', 1)
+            ->assertJsonPath('consistent_mapping_count', 0);
+        DB::table('charging_connector_mappings')->where('connector_id', $connector->id)
+            ->update(['station_id' => $station->id]);
+        $this->getJson($url)->assertOk()->assertJsonPath('state', 'inventory_mapped')
+            ->assertJsonPath('foreign_station_mapping_count', 0);
+
         DB::table('vendor_sites')->where('id', $site->id)->update(['country' => 'US']);
         $this->getJson($url)->assertOk()->assertJsonPath('state', 'association_review_required')
             ->assertJsonPath('inconsistent_site_count', 1)->assertJsonPath('consistent_mapping_count', 0);
