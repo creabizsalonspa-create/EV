@@ -379,6 +379,16 @@ final class ReservationRoaming
         }
     }
 
+    /** Database receipt clocks are UTC, not relative or local date expressions. */
+    private function receiptInstant(mixed $value): ?CarbonImmutable
+    {
+        if (! is_string($value) || ! preg_match('/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z?$/D', $value)) {
+            return null;
+        }
+
+        return $this->sourceUtcInstant(str_replace(' ', 'T', $value));
+    }
+
     /** A partial or impossible source cancellation receipt cannot release capacity. */
     private function validSourceCancellation(object $row): bool
     {
@@ -397,14 +407,11 @@ final class ReservationRoaming
             return false;
         }
 
-        try {
-            $cancelled = CarbonImmutable::parse($row->reservation_cancelled_at, 'UTC');
+        $cancelled = $this->receiptInstant($row->reservation_cancelled_at);
+        $attempted = $this->receiptInstant($attempt->attempted_at);
 
-            return $cancelled->gte(CarbonImmutable::parse($attempt->attempted_at, 'UTC'))
-                && $cancelled->lte(now());
-        } catch (Throwable) {
-            return false;
-        }
+        return $cancelled !== null && $attempted !== null
+            && $cancelled->gte($attempted) && $cancelled->lte(now());
     }
 
     public function review(object $order): object
@@ -425,17 +432,24 @@ final class ReservationRoaming
                 ->where('actor_id', $row->user_id)->where('action', 'CANCEL_RESERVATION')
                 ->whereNotNull('attempted_at')->whereNotNull('callback_hash')->whereNotNull('callback_at')
                 ->where('callback_result', 'ACCEPTED')->orderByDesc('callback_at')->orderByDesc('id')->first();
+            $callbackAt = $this->receiptInstant($cancel?->callback_at);
+            $cancelAttemptedAt = $this->receiptInstant($cancel?->attempted_at);
             // A callback must not turn a contradictory synchronous rejection
             // into an independently proven cancellation.
             if ($cancel && ($cancel->transport_result !== 'ACCEPTED' && $cancel->transport_result !== null
                 || ! in_array($cancel->state, ['dispatching', 'transport_accepted', 'outcome_unknown'], true)
                 || ! is_string($cancel->callback_hash) || preg_match('/^[a-f0-9]{64}$/D', $cancel->callback_hash) !== 1
-                || CarbonImmutable::parse($cancel->callback_at, 'UTC')->gt(now())
-                || CarbonImmutable::parse($cancel->callback_at, 'UTC')->lt(CarbonImmutable::parse($cancel->attempted_at, 'UTC'))
+                || $callbackAt === null || $cancelAttemptedAt === null
+                || $callbackAt->gt(now()) || $callbackAt->lt($cancelAttemptedAt)
                 || ! $this->receiptPayload($row, $cancel, 'CANCEL_RESERVATION', $this->payload($row, 'CANCEL_RESERVATION', $cancel->callback_key, $local, $service)))) {
                 $cancel = null;
             }
-            $expired = CarbonImmutable::parse($row->reservation_expires_at, 'UTC')->lte(now());
+            $expiry = $this->receiptInstant($row->reservation_expires_at);
+            $revokedAt = $this->receiptInstant($row->token_revoked_at);
+            if ($expiry === null || $revokedAt === null || $revokedAt->gt(now())) {
+                return $row;
+            }
+            $expired = $expiry->lte(now());
             if (! $cancel && ! $expired && $row->reservation_cancelled_at === null) {
                 return $row;
             }
@@ -443,18 +457,23 @@ final class ReservationRoaming
                 ->where('actor_id', $row->user_id)->where('action', 'TOKEN_REVOKE')
                 ->where('state', 'transport_accepted')->whereNotNull('attempted_at')
                 ->where('transport_result', 'ACCEPTED')->first();
+            $deactivatedAt = $this->receiptInstant($deactivation?->updated_at);
+            $deactivationAttemptedAt = $this->receiptInstant($deactivation?->attempted_at);
             if (! $deactivation || $row->token_state !== 'partner_revoked'
                 || ! $this->receiptPayload($row, $deactivation, 'TOKEN_REVOKE', $service->token($row, false))
-                || CarbonImmutable::parse($deactivation->updated_at, 'UTC')->lt(CarbonImmutable::parse($deactivation->attempted_at, 'UTC'))) {
+                || $deactivatedAt === null || $deactivationAttemptedAt === null
+                || $deactivatedAt->lt($deactivationAttemptedAt) || $deactivatedAt->lt($revokedAt)
+                || $deactivatedAt->gt(now())) {
                 return $row;
             }
-            $cutoff = CarbonImmutable::parse($cancel?->callback_at ?? $row->reservation_cancelled_at ?? $row->reservation_expires_at, 'UTC');
+            $cancelledAt = $this->receiptInstant($row->reservation_cancelled_at);
+            $cutoff = ($cancel ? $callbackAt : null) ?? $cancelledAt ?? $expiry;
             // Source availability must follow both the final cancellation
             // evidence and acknowledged token deactivation. Never release
             // capacity using an earlier snapshot while authority still existed.
-            foreach ([$row->reservation_cancelled_at, $row->token_revoked_at, $deactivation->updated_at] as $boundary) {
+            foreach ([$cancelledAt, $revokedAt, $deactivatedAt] as $boundary) {
                 if ($boundary !== null) {
-                    $cutoff = $cutoff->max(CarbonImmutable::parse($boundary, 'UTC'));
+                    $cutoff = $cutoff->max($boundary);
                 }
             }
             $sessions = $this->sessions($row);
@@ -488,7 +507,7 @@ final class ReservationRoaming
                 return $row;
             }
             $evses = array_values(array_filter($location->normalized['evses'] ?? [], fn ($e) => ($e['uid'] ?? null) === $target['evse_uid']));
-            if (! $location->received_at->gt($cutoff) || ! $location->source_updated_at->gt($cutoff) || $location->source_updated_at->gt(now()) || $location->source_updated_at->lt(now()->subMinutes(5)) || ($expired && ! $cancel && $location->source_updated_at->lte(CarbonImmutable::parse($row->reservation_expires_at, 'UTC'))) || hash_equals($target['location_hash'], $location->content_hash) || count($evses) !== 1 || ($evses[0]['reported_status'] ?? null) !== 'AVAILABLE' || ! $this->hasPostClosureConnectorEvidence($location, $target, $cutoff)) {
+            if (! $location->received_at->gt($cutoff) || ! $location->source_updated_at->gt($cutoff) || $location->source_updated_at->gt(now()) || $location->source_updated_at->lt(now()->subMinutes(5)) || ($expired && ! $cancel && $location->source_updated_at->lte($expiry)) || hash_equals($target['location_hash'], $location->content_hash) || count($evses) !== 1 || ($evses[0]['reported_status'] ?? null) !== 'AVAILABLE' || ! $this->hasPostClosureConnectorEvidence($location, $target, $cutoff)) {
                 return $row;
             }
             DB::table('ocpi_roaming_orders')->where('id', $row->id)->update(['state' => 'reservation_closed', 'active_target_key' => null, 'reservation_closed_at' => $location->received_at, 'updated_at' => now()]);
