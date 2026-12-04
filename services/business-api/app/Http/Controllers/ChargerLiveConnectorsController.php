@@ -12,6 +12,7 @@ use App\Services\Charging\DirectConnectorIdentity;
 use App\Services\Charging\DirectConnectorReviewCoverage;
 use App\Services\Charging\DirectSourceAuthority;
 use App\Services\Charging\DirectSourceRegistrationEpoch;
+use App\Services\Charging\LiveObservationWindow;
 use App\Services\Charging\MaintenanceActor;
 use App\Services\Charging\RemoteSessionAuthorization;
 use App\Services\Charging\SourceStatusTime;
@@ -366,8 +367,7 @@ final class ChargerLiveConnectorsController extends Controller
         $reviewSources = [];
         foreach ($local as $row) {
             $event = $latest[$row['target']] ?? null;
-            $eventRecent = $event && $event['observed_at']->gte($cutoff)
-                && $event['observed_at']->lte($after['heartbeat']);
+            $eventRecent = $event && LiveObservationWindow::covers($event['observed_at'], $cutoff, $after['heartbeat']);
             // An OCPP1.6 Available status without an explicit NoError
             // receipt cannot establish a healthy charger; stale/missing
             // fault evidence remains unknown, not a green source status.
