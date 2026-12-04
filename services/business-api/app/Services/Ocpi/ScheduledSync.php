@@ -47,12 +47,23 @@ final class ScheduledSync
         // A legacy consent digest cannot be upgraded silently. Operators must
         // explicitly renew plans after this exact-source consent format changes.
         // Persist only the combined digest, never credential or password bytes.
-        return hash('sha256', json_encode(['poll-consent-v2', $provider->id, $provider->connection_key,
+        $consent = ['poll-consent-v2', $provider->id, $provider->connection_key,
             $provider->authorization_revision, $provider->owner_id, $provider->version, $provider->endpoints,
             $module, $interval, $actor->id, $actor->role, $actor->auth_epoch, $actor->password, $configuration,
             $link ? [$link->id, $link->owner_id, $link->generation, $link->state, $link->configuration_hash,
                 $link->bootstrap_hash, $link->local_token_digest, $link->local_token_ciphertext, $link->remote_token_ciphertext] : null,
-        ], JSON_THROW_ON_ERROR));
+        ];
+        // A catalog poll is new work. Bind the original internal review
+        // across the entire plan lifetime, not just an individual HTTP pull.
+        // Historical session/CDR consent and policy-off digests stay unchanged.
+        if (in_array($module, ['locations', 'tariffs'], true)) {
+            $review = ContractAuthorizationGate::negotiationAuthority($provider);
+            if ($review !== null) {
+                $consent[] = ['contract-review-v1', $review];
+            }
+        }
+
+        return hash('sha256', json_encode($consent, JSON_THROW_ON_ERROR));
     }
 
     private function currentConsent(object $plan, OcpiProvider $provider): bool
