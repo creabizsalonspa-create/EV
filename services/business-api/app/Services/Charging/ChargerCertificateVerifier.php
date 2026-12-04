@@ -80,6 +80,20 @@ class ChargerCertificateVerifier
         return $trusted;
     }
 
+    /** Credential lifetime must come from the verified certificate, not editable metadata. */
+    public static function matchesValidity(object $stored, array $verified): bool
+    {
+        $before = FaultRecoveryEvidence::timestamp($stored->not_before ?? null);
+        $after = FaultRecoveryEvidence::timestamp($stored->not_after ?? null);
+        $verifiedBefore = $verified['not_before'] ?? null;
+        $verifiedAfter = $verified['not_after'] ?? null;
+
+        return $before !== null && $after !== null && $before < $after
+            && $verifiedBefore instanceof \DateTimeInterface
+            && $verifiedAfter instanceof \DateTimeInterface
+            && $before == $verifiedBefore && $after == $verifiedAfter;
+    }
+
     public function verify(string $pem, string $identity, ?string $issuerChain = null): array
     {
         $leafBlocks = $this->certificates($pem, 1, 16384, 422);
