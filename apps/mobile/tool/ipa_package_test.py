@@ -20,11 +20,11 @@ class IpaPackageTest(unittest.TestCase):
                      'CFBundleSupportedPlatforms': ['iPhoneOS'], 'DTPlatformName': 'iphoneos',
                      'MinimumOSVersion': '15.0', 'CFBundleExecutable': 'Runner'}
 
-    def make(self, changes=None, omit=None, extra=None):
+    def make(self, changes=None, omit=None, extra=None, resources=b'fixture not a valid signature'):
         root = 'Payload/Runner.app/'
         files = {root + 'Info.plist': plistlib.dumps({**self.info, **(changes or {})}),
                  root + 'Runner': b'\xcf\xfa\xed\xfe' + b'fixture',
-                 root + '_CodeSignature/CodeResources': b'fixture not a valid signature'}
+                 root + '_CodeSignature/CodeResources': resources}
         if omit:
             del files[root + omit]
         with zipfile.ZipFile(self.path, 'w') as archive:
@@ -64,6 +64,11 @@ class IpaPackageTest(unittest.TestCase):
                 self.make(omit=name)
                 with self.assertRaises(AuditError):
                     self.verify()
+
+    def test_empty_signature_resource_file_is_rejected(self):
+        self.make(resources=b'')
+        with self.assertRaisesRegex(AuditError, 'empty code signature resources'):
+            self.verify()
 
     def test_unsafe_archive_paths_duplicate_apps_and_special_entries(self):
         symlink = zipfile.ZipInfo('Payload/Runner.app/link')

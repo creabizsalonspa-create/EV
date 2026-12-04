@@ -73,7 +73,9 @@ def audit(path, expected_id, version, build):
         require(binary is not None and binary.file_size >= 4, 'Missing application executable')
         with archive.open(binary) as stream:
             require(stream.read(4) in (b'\xcf\xfa\xed\xfe', b'\xfe\xed\xfa\xcf', b'\xca\xfe\xba\xbe', b'\xca\xfe\xba\xbf'), 'Unexpected executable format')
-        require(app + '/_CodeSignature/CodeResources' in entries, 'Missing code signature resources')
+        resources = entries.get(app + '/_CodeSignature/CodeResources')
+        require(resources is not None and resources.file_size > 0,
+                'Missing or empty code signature resources')
     require(before == digest(path), 'Artifact changed during inspection')
     return {'bundle_id': expected_id, 'version': version, 'build': build,
             'minimum_ios': minimum, 'sha256': before, 'package_structure_verified': True,
