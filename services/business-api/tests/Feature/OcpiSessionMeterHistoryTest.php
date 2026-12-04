@@ -145,6 +145,56 @@ class OcpiSessionMeterHistoryTest extends TestCase
         $this->assertDatabaseCount('finance_journals', 0);
     }
 
+    public function test_historical_meter_regression_cannot_be_cleared_by_editing_review_flags(): void
+    {
+        [, , , $provider, $order, $raw] = $this->active();
+        $service = app(SessionMeterHistory::class);
+        foreach (['0.009', '0.030'] as $energy) {
+            $this->travel(1)->seconds();
+            $raw['last_updated'] = now()->toISOString();
+            $raw['kwh'] = $energy;
+            app(RecordSynchronizer::class)->ingest($provider, 'sessions', [$raw]);
+        }
+        $source = OcpiRecord::findOrFail($order->source_session_record_id);
+        $history = DB::table('ocpi_session_meter_history')->where('record_id', $source->id);
+        $this->assertTrue($service->requiresReview($source));
+        $this->assertSame(1, (clone $history)->where('meter_regressed', true)->update(['meter_regressed' => false]));
+        $this->assertSame(0, (clone $history)->where('meter_regressed', true)->count());
+        $this->assertTrue($service->requiresReview($source));
+        $this->postJson('/api/roaming/sandbox-orders/'.$order->id.'/reconcile')->assertOk()
+            ->assertJsonPath('reconciliation_state', 'requires_review')->assertJsonPath('can_stop', true);
+        $this->assertDatabaseCount('ocpi_session_meter_history', 3);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertCount(2, $this->writes);
+    }
+
+    public function test_corrupted_historical_meter_projection_cannot_certify_current_reading(): void
+    {
+        [, , , $provider, $order, $raw] = $this->active();
+        $this->travel(1)->seconds();
+        $raw['last_updated'] = now()->toISOString();
+        $raw['kwh'] = '0.030';
+        app(RecordSynchronizer::class)->ingest($provider, 'sessions', [$raw]);
+        $source = OcpiRecord::findOrFail($order->source_session_record_id);
+        $service = app(SessionMeterHistory::class);
+        $history = DB::table('ocpi_session_meter_history')->where('record_id', $source->id);
+        $previous = (clone $history)->orderBy('id')->firstOrFail();
+        $row = (clone $history)->where('id', $previous->id);
+        $this->assertFalse($service->requiresReview($source));
+        foreach ([
+            'energy_wh' => 11,
+            'source_clock_ahead' => ! (bool) $previous->source_clock_ahead,
+            'source_updated_at' => $source->getRawOriginal('source_updated_at'),
+        ] as $field => $replacement) {
+            $row->update([$field => $replacement]);
+            $this->assertTrue($service->requiresReview($source));
+            $row->update([$field => $previous->{$field}]);
+        }
+        $this->assertFalse($service->requiresReview($source));
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertCount(2, $this->writes);
+    }
+
     public function test_missing_or_corrupted_current_meter_observation_requires_review_without_hiding_safe_stop(): void
     {
         [, , , $p, $order, $raw] = $this->active();
