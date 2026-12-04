@@ -35,27 +35,45 @@ class PayoutRecipientVerificationRaceTest extends TestCase
         Http::assertNothingSent();
         DB::table('users')->where('id', $vendor)->update(['account_status' => 'active']);
 
-        foreach (['vendor', 'consent'] as $change) {
-            Http::fake(function ($request) use ($vendor, $change) {
-                if (str_ends_with($request->url(), '/accounts/acct_Payout')) {
-                    return Http::response(['id' => 'acct_Payout', 'object' => 'account',
-                        'type' => 'custom', 'payouts_enabled' => true, 'details_submitted' => true,
-                        'metadata' => ['creabiz_vendor_id' => (string) $vendor]]);
-                }
-                if ($change === 'vendor') {
-                    DB::table('users')->where('id', $vendor)->update(['account_status' => 'suspended']);
-                } else {
-                    config(['payouts.consent_version' => 'changed-during-verification']);
-                }
+        // Register one stub. Repeated Http::fake calls merge Laravel
+        // callbacks and could accidentally exercise the first case twice.
+        $change = null;
+        $bankReads = 0;
+        Http::fake(function ($request) use ($vendor, &$change, &$bankReads) {
+            $this->assertSame('GET', $request->method());
+            if (str_ends_with($request->url(), '/accounts/acct_Payout')) {
+                return Http::response(['id' => 'acct_Payout', 'object' => 'account',
+                    'type' => 'custom', 'payouts_enabled' => true, 'details_submitted' => true,
+                    'metadata' => ['creabiz_vendor_id' => (string) $vendor]]);
+            }
+            $this->assertStringEndsWith('/accounts/acct_Payout/external_accounts/ba_Payout', $request->url());
+            $bankReads++;
+            if ($change === 'vendor') {
+                DB::table('users')->where('id', $vendor)->update(['account_status' => 'suspended']);
+            } elseif ($change === 'consent') {
+                config(['payouts.consent_version' => 'changed-during-verification']);
+            }
 
-                return Http::response(['id' => 'ba_Payout', 'object' => 'bank_account',
-                    'currency' => 'aed', 'status' => 'verified']);
-            });
+            return Http::response(['id' => 'ba_Payout', 'object' => 'bank_account',
+                'currency' => 'aed', 'status' => 'verified']);
+        });
+
+        foreach (['vendor', 'consent'] as $case) {
+            $change = $case;
+            $readsBefore = $bankReads;
             try {
                 $service->verify($id, $admin);
                 $this->fail('Stale provider verification activated the recipient.');
             } catch (HttpException $error) {
                 $this->assertSame(409, $error->getStatusCode());
+            }
+            $this->assertSame($readsBefore + 1, $bankReads);
+            if ($case === 'vendor') {
+                $this->assertDatabaseHas('users', ['id' => $vendor, 'account_status' => 'suspended']);
+                $this->assertSame($originalConsent, config('payouts.consent_version'));
+            } else {
+                $this->assertDatabaseHas('users', ['id' => $vendor, 'account_status' => 'active']);
+                $this->assertSame('changed-during-verification', config('payouts.consent_version'));
             }
             $this->assertDatabaseHas('commercial_payout_accounts', [
                 'id' => $id, 'status' => 'pending_verification', 'verified_by' => null,
@@ -64,6 +82,14 @@ class PayoutRecipientVerificationRaceTest extends TestCase
             DB::table('users')->where('id', $vendor)->update(['account_status' => 'active']);
             config(['payouts.consent_version' => $originalConsent]);
         }
+        $change = null;
+        $this->assertSame('active', $service->verify($id, $admin)->status);
+        $this->assertSame(3, $bankReads);
+        $this->assertDatabaseHas('commercial_payout_accounts', [
+            'id' => $id, 'status' => 'active', 'verified_by' => $admin,
+        ]);
+        $this->assertDatabaseCount('commercial_payout_events', $before + 1);
+        Http::assertSentCount(6);
         Http::assertNotSent(fn ($request) => $request->method() === 'POST');
         $this->assertDatabaseCount('commercial_payouts', 0);
         $this->assertDatabaseCount('commercial_payout_attempts', 0);
