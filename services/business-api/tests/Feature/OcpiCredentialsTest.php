@@ -262,6 +262,34 @@ class OcpiCredentialsTest extends TestCase
         $this->assertDatabaseCount('ocpi_credential_operations', 1);
     }
 
+    #[TestWith(['past'])]
+    #[TestWith(['future'])]
+    public function test_changed_credential_attempt_clock_cannot_activate_partner_receipt(string $change): void
+    {
+        [$provider, $admin, , $url] = $this->fixture();
+        Http::swap(new Factory);
+        Http::preventStrayRequests();
+        Http::fake(function ($request) use ($provider, $change) {
+            if (str_ends_with($request->url(), '/ocpi/versions')) {
+                return Http::response($this->envelope([['version' => '2.2.1', 'url' => 'https://partner.example/ocpi/2.2.1']]));
+            }
+            if (str_ends_with($request->url(), '/ocpi/2.2.1')) {
+                return Http::response($this->envelope(['version' => '2.2.1', 'endpoints' => [['identifier' => 'credentials', 'role' => 'RECEIVER', 'url' => 'https://partner.example/ocpi/2.2.1/credentials']]]));
+            }
+            $this->assertSame('POST', $request->method());
+            DB::table('ocpi_credential_operations')->where('provider_id', $provider->id)->update([
+                'attempted_at' => $change === 'past' ? now()->subMinute() : now()->addMinute(),
+            ]);
+
+            return Http::response($this->envelope($this->peer('REMOTE-VALID-SYNTHETIC')));
+        });
+        $this->actingAs($admin)->postJson($url, $this->intent())->assertOk()->assertJsonPath('state', 'outcome_unknown');
+        $this->assertNull(DB::table('ocpi_credential_links')->where('provider_id', $provider->id)->value('local_token_digest'));
+        $this->postJson($url, $this->intent())->assertOk()->assertJsonPath('state', 'outcome_unknown');
+        Http::assertSentCount(3);
+        $this->assertDatabaseCount('ocpi_credential_operations', 1);
+    }
+
     public function test_incoming_preparation_cannot_borrow_a_new_admin_epoch_from_a_stale_request(): void
     {
         [$provider, $admin] = $this->fixture();
