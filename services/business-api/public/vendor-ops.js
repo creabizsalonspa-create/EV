@@ -2379,6 +2379,28 @@ window.createVendorWorkspace = ({
                 not_dispatched: "Diagnostic not dispatched",
                 device_rejected: "Diagnostic device rejected",
             };
+            const failureLabels = {
+    "source_preflight": [
+        "Source identity or connection requires review",
+        "تتطلب هوية المصدر أو الاتصال مراجعة"
+    ],
+    "service_credentials": [
+        "Service credentials require review",
+        "تتطلب بيانات اعتماد الخدمة مراجعة"
+    ],
+    "source_recheck": [
+        "Source changed before dispatch; inspect registration and connection",
+        "تغير المصدر قبل الإرسال؛ افحص التسجيل والاتصال"
+    ],
+    "local_consent": [
+        "Current local authorization or request requires review",
+        "يتطلب التفويض المحلي أو الطلب الحالي مراجعة"
+    ],
+    "transport_unconfirmed": [
+        "Transport outcome unconfirmed; inspect the original request before any new request",
+        "نتيجة النقل غير مؤكدة؛ افحص الطلب الأصلي قبل أي طلب جديد"
+    ]
+};
             const statusLabels = {
                 Uploading: "Diagnostic device uploading",
                 Uploaded: "Diagnostic source uploaded",
@@ -2407,6 +2429,10 @@ window.createVendorWorkspace = ({
                     ),
                     raw("p", row.expires_at),
                 );
+                if (Object.hasOwn(failureLabels, row.dispatch_failure_stage)) {
+                    const label = failureLabels[row.dispatch_failure_stage];
+                    card.append(raw("p", label[document.documentElement.lang === "ar" ? 1 : 0]));
+                }
                 if (row.repair_order_id)
                     card.append(
                         ui("p", "Repair work order #{id}", {

@@ -303,6 +303,14 @@ class _LogState extends State<ChargerLogsView> with WidgetsBindingObserver {
     }
   }
 
+  String? failureLabel(dynamic value) => switch (value) {
+    'source_preflight' => tr('Source identity or connection requires review', 'تتطلب هوية المصدر أو الاتصال مراجعة'),
+    'service_credentials' => tr('Service credentials require review', 'تتطلب بيانات اعتماد الخدمة مراجعة'),
+    'source_recheck' => tr('Source changed before dispatch; inspect registration and connection', 'تغير المصدر قبل الإرسال؛ افحص التسجيل والاتصال'),
+    'local_consent' => tr('Current local authorization or request requires review', 'يتطلب التفويض المحلي أو الطلب الحالي مراجعة'),
+    'transport_unconfirmed' => tr('Transport outcome unconfirmed; inspect the original request before any new request', 'نتيجة النقل غير مؤكدة؛ افحص الطلب الأصلي قبل أي طلب جديد'),
+    _ => null,
+  };
   String stateLabel(dynamic value) => switch (value) {
     'requested' => tr('Request recorded', 'تم تسجيل الطلب'),
     'dispatching' => tr('Delivery outcome pending', 'بانتظار نتيجة الإرسال'),
@@ -390,6 +398,8 @@ class _LogState extends State<ChargerLogsView> with WidgetsBindingObserver {
                           : tr('Simulated source record', 'سجل مصدر محاكى'),
                     ),
                     Text(stateLabel(row['dispatch_state'])),
+                    if (failureLabel(row['dispatch_failure_stage']) != null)
+                      Text(failureLabel(row['dispatch_failure_stage'])!),
                     Text(
                       '${tr('Upload expires', 'تنتهي صلاحية الرفع')}: ${row['expires_at']}',
                     ),
