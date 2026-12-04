@@ -21,7 +21,7 @@ final class StoredSourceTimestamp
         return $actual !== null && $source !== null && $actual == $source;
     }
 
-    private static function parse(mixed $value): ?DateTimeImmutable
+    public static function parse(mixed $value): ?DateTimeImmutable
     {
         if (! is_string($value) || ! preg_match('/^([0-9]{4}-[0-9]{2}-[0-9]{2})[T ]([0-9]{2}:[0-9]{2}:[0-9]{2})(?:\.([0-9]{1,6}))?(?:Z|\+00:00)?$/D', $value, $parts)
             || substr($parts[1], 0, 4) === '0000') {
