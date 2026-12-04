@@ -12,7 +12,7 @@ class VendorCompany extends Model
 
     protected $attributes = ['status' => 'draft'];
 
-    protected $hidden = ['trade_license_number', 'review_reason'];
+    protected $hidden = ['trade_license_number', 'review_reason', 'trade_license_evidence_floor'];
 
     protected function casts(): array
     {

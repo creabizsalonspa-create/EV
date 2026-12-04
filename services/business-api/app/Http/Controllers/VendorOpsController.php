@@ -107,7 +107,8 @@ class VendorOpsController extends Controller
                 $editable = in_array($company->status, ['draft', 'changes_requested', 'rejected'], true);
                 $licenseValid = $this->access->licenseValid($company);
                 $licenseEvidence = VendorKycDocument::where('company_id', $company->id)
-                    ->where('kind', 'trade_license')->orderByDesc('id')->first();
+                    ->where('kind', 'trade_license')->where('id', '>', $company->trade_license_evidence_floor ?? 0)
+                    ->orderByDesc('id')->first();
 
                 // Presence alone is not evidence of a usable encrypted file.
                 // Show owners a reliable readiness hint without disclosing
@@ -140,6 +141,24 @@ class VendorOpsController extends Controller
         return DB::transaction(function () use ($r, $company, $v) {
             $c = $this->currentOwnedCompany($r, $company);
             abort_unless(in_array($c->status, ['draft', 'changes_requested', 'rejected']), 409, 'Submitted or approved company details cannot change.');
+            // A previously uploaded license cannot establish a newly edited
+            // legal identity or renewal. Retain historical encrypted files,
+            // but fence them out of new submissions and approval decisions.
+            $currentIdentity = [
+                'legal_name' => $c->legal_name,
+                'country' => $c->country,
+                'trade_license_number' => $c->trade_license_number,
+                'license_expires_on' => $c->license_expires_on->format('Y-m-d'),
+            ];
+            foreach ($v as $field => $value) {
+                if ($currentIdentity[$field] !== $value) {
+                    $v['trade_license_evidence_floor'] = max(
+                        (int) $c->trade_license_evidence_floor,
+                        (int) VendorKycDocument::where('company_id', $c->id)->where('kind', 'trade_license')->max('id')
+                    );
+                    break;
+                }
+            }
             $c->update($v);
             $this->access->audit($r->user(), 'company.updated', $c->id);
 
@@ -336,7 +355,8 @@ class VendorOpsController extends Controller
                 abort_unless($this->access->licenseValid($c), 422, 'Trade license has expired.');
             }
             $licenseEvidence = VendorKycDocument::where('company_id', $c->id)
-                ->where('kind', 'trade_license')->orderByDesc('id')->lockForUpdate()->first();
+                ->where('kind', 'trade_license')->where('id', '>', $c->trade_license_evidence_floor ?? 0)
+                ->orderByDesc('id')->lockForUpdate()->first();
             abort_unless($licenseEvidence, 422, 'Upload a trade-license document before submitting.');
 
             if ($this->verifiedEvidenceContents($licenseEvidence) === null) {
@@ -418,7 +438,8 @@ class VendorOpsController extends Controller
                     'Owner email must be verified before company approval.');
                 abort_unless($this->access->licenseValid($c), 422, 'Trade license has expired.');
                 $licenseEvidence = VendorKycDocument::where('company_id', $c->id)
-                    ->where('kind', 'trade_license')->orderByDesc('id')->lockForUpdate()->first();
+                    ->where('kind', 'trade_license')->where('id', '>', $c->trade_license_evidence_floor ?? 0)
+                    ->orderByDesc('id')->lockForUpdate()->first();
                 abort_unless($licenseEvidence, 422, 'Trade-license evidence is required for approval.');
 
                 if ($this->verifiedEvidenceContents($licenseEvidence) === null) {
