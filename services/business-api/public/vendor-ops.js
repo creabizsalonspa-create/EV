@@ -2701,7 +2701,9 @@ window.createVendorWorkspace = ({
                     );
                     if (!current()) return;
                     history.replaceChildren();
-                    for (const item of events.data)
+                    const tr = (en, ar) =>
+                        document.documentElement.lang === "ar" ? ar : en;
+                    for (const item of events.data) {
                         history.append(
                             ui(
                                 "p",
@@ -2711,6 +2713,49 @@ window.createVendorWorkspace = ({
                             raw("p", item.note),
                             raw("p", item.created_at),
                         );
+                        if (item.state !== "closed") continue;
+                        const receipt = item.closure_evidence;
+                        const labels = [
+                            ["fault", tr("Fault", "العطل")],
+                            ["recovery", tr("Recovery", "التعافي")],
+                            ["latest", tr("Latest observation", "آخر رصد")],
+                        ];
+                        const absoluteTime = (value) =>
+                            typeof value === "string" &&
+                            Number.isFinite(Date.parse(value));
+                        const complete =
+                            receipt?.status === "source_recovery_recorded" &&
+                            receipt.physical_repair_verified === false &&
+                            absoluteTime(receipt.reviewed_at) &&
+                            labels.every(([key]) => {
+                                const row = receipt[key];
+                                return (
+                                    Number.isInteger(row?.source_event_id) &&
+                                    row.source_event_id > 0 &&
+                                    row.source_event_id <= 2147483647 &&
+                                    absoluteTime(row.occurred_at)
+                                );
+                            });
+                        if (!complete) {
+                            history.append(
+                                raw("p", tr("Closure evidence requires review", "دليل إغلاق المراجعة يتطلب التحقق")),
+                            );
+                            continue;
+                        }
+                        history.append(
+                            raw("p", tr("Historical source recovery recorded", "تم تسجيل تعافي المصدر تاريخياً")),
+                            raw("p", receipt.reviewed_at),
+                        );
+                        for (const [key, label] of labels) {
+                            const row = receipt[key];
+                            history.append(
+                                raw("p", `${label} #${row.source_event_id} · ${row.occurred_at}`),
+                            );
+                        }
+                        history.append(
+                            raw("p", tr("Physical repair not verified", "الإصلاح الفعلي غير متحقق")),
+                        );
+                    }
                     pager(history, events, loadHistory);
                 }
                 button(card, "Diagnostic files", () =>
