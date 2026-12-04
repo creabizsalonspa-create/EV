@@ -73,6 +73,10 @@ class RemoteSessionAuthorizationTest extends TestCase
         return [
             'missing_list' => ['missing_list'],
             'object_list' => ['object_list'],
+            'empty_object_list' => ['empty_object_list'],
+            'numeric_object_list' => ['numeric_object_list'],
+            'numeric_object_marker' => ['numeric_object_marker'],
+            'overflow_id' => ['overflow_id'],
             'null_row' => ['null_row'],
             'string_row_id' => ['string_row_id'],
             'missing_row_id' => ['missing_row_id'],
@@ -113,6 +117,16 @@ class RemoteSessionAuthorizationTest extends TestCase
                     return Http::response(['data' => []]);
                 case 'object_list':
                     return Http::response(['data' => ['Authorizations' => ['row' => $row]]]);
+                case 'empty_object_list':
+                    return Http::response(['data' => ['Authorizations' => (object) []]]);
+                case 'numeric_object_list':
+                    return Http::response(['data' => ['Authorizations' => (object) [$row]]]);
+                case 'numeric_object_marker':
+                    $row['additionalInfo'] = (object) $row['additionalInfo'];
+                    break;
+                case 'overflow_id':
+                    $row['id'] = 2147483648;
+                    break;
                 case 'null_row':
                     return Http::response(['data' => ['Authorizations' => [null]]]);
                 case 'string_row_id':
