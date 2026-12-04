@@ -208,6 +208,31 @@ class AdminAccountDirectoryTest extends TestCase
             ->assertJsonPath('target_user_id', $target->id);
     }
 
+    public function test_account_moderation_rejects_stale_generation_even_after_status_returns(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $target = User::factory()->create(['role' => 'vendor', 'auth_epoch' => 0]);
+        $this->actingAs($admin);
+        $url = '/api/admin/accounts/'.$target->id.'/moderate';
+        $directory = '/api/admin/accounts?q='.rawurlencode($target->email);
+        $this->getJson($directory)->assertOk()->assertJsonPath('data.0.moderation_revision', '0')
+            ->assertJsonMissingPath('data.0.auth_epoch');
+        $decision = ['expected_status' => 'active', 'account_status' => 'suspended',
+            'expected_revision' => '0', 'reason' => 'Synthetic generation-bound moderation'];
+        $this->patchJson($url, $decision)->assertOk()->assertJsonPath('moderation_revision', '1');
+        $this->patchJson($url, array_replace($decision, [
+            'expected_status' => 'suspended', 'account_status' => 'active', 'expected_revision' => '1',
+        ]))->assertOk()->assertJsonPath('moderation_revision', '2');
+        $before = DB::table('audit_events')->count();
+        $this->patchJson($url, $decision)->assertConflict();
+        $this->patchJson($url, array_replace($decision, ['expected_revision' => '02']))->assertUnprocessable();
+        $this->getJson('/api/admin/accounts/'.$target->id.'/moderations?page=2')->assertUnprocessable();
+        $this->assertSame($before, DB::table('audit_events')->count());
+        $this->assertDatabaseCount('admin_account_moderations', 2);
+        $this->assertDatabaseHas('users', ['id' => $target->id, 'account_status' => 'active', 'auth_epoch' => 2]);
+        $this->getJson($directory)->assertOk()->assertJsonPath('data.0.moderation_revision', '2');
+    }
+
     public function test_business_name_search_is_case_insensitive_and_escapes_like_wildcards(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);

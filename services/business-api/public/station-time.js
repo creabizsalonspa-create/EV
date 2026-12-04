@@ -9,9 +9,13 @@
     // datetime-local has no timezone. Resolve a station wall clock to one real UTC instant.
     // Reject gaps and repeated DST minutes rather than guessing the wrong slot.
     function validZone(value) {
-        if (typeof value !== "string" || !value.trim() || value.length > 100) return null;
+        // Modern Intl accepts fixed-offset strings such as "+04:00".
+        // They are not a named station region and cannot establish its DST policy.
+        if (typeof value !== "string" || value.length > 100 ||
+            !/^(?:UTC|[A-Za-z][A-Za-z0-9_+-]*(?:\/[A-Za-z0-9_+-]+)+)$/.test(value) ||
+            value !== value.trim()) return null;
         try {
-            return new Intl.DateTimeFormat("en-GB", { timeZone: value.trim() })
+            return new Intl.DateTimeFormat("en-GB", { timeZone: value })
                 .resolvedOptions().timeZone || null;
         } catch { return null; }
     }

@@ -5,7 +5,7 @@ final _wireLocal = RegExp(
 );
 final _zone = RegExp(r'^(?:UTC|[A-Za-z][A-Za-z0-9_+-]*(?:/[A-Za-z0-9_+-]+)+)$');
 final _wireUtc = RegExp(
-  r'^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|\+00:00)?$',
+  r'^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|\+00:00)| \d{2}:\d{2}:\d{2}(?:\.\d{1,6})?)$',
 );
 
 final _calendarClock = RegExp(
@@ -48,15 +48,21 @@ String reservationTime(
   BuildContext context,
   Map<String, dynamic> row,
   String field,
+) => knownReservationTime(context, row, field) ?? '—';
+
+String? knownReservationTime(
+  BuildContext context,
+  Map<String, dynamic> row,
+  String field,
 ) {
   final raw = row[field];
   if (raw is! String ||
       !_wireUtc.hasMatch(raw) ||
-      !_validCalendarClock(raw)) return '—';
+      !_validCalendarClock(raw)) return null;
   final instant = DateTime.tryParse(
     raw.endsWith('Z') || raw.endsWith('+00:00') ? raw : '${raw}Z',
   );
-  if (instant == null) return '—';
+  if (instant == null) return null;
 
   var display = instant;
   var zoneLabel = 'UTC';
@@ -67,8 +73,13 @@ String reservationTime(
       local is String && _validStationClock(local)) {
     final match = _wireLocal.firstMatch(local);
     final sourceInstant = DateTime.tryParse(local);
-    if (sourceInstant != null &&
-        sourceInstant.difference(instant).abs() < const Duration(seconds: 1)) {
+    // The server's station wall clock is serialized to whole seconds.
+    // An absolute one-second tolerance could accept the following minute
+    // when the authoritative UTC instant ends in :59.999999.
+    final utcSecond = DateTime.utc(instant.year, instant.month, instant.day,
+        instant.hour, instant.minute, instant.second);
+    if (sourceInstant != null && sourceInstant == utcSecond &&
+        (zone != 'UTC' || match![2] == '+00:00')) {
       // Interpret only the station wall-clock components after independently
       // checking that the complete offset timestamp describes the same instant.
       display = DateTime.parse('${match![1]}Z');
@@ -88,8 +99,8 @@ String reservationTime(
 /// Server event timestamps carry an explicit offset, or use Laravel's UTC SQL
 /// serialization. A timezone-less ISO wall clock is not an authoritative instant.
 /// Normalize before display; never interpret source data in the device timezone.
-String serverUtcTime(BuildContext context, dynamic raw) {
-  if (raw is! String || !_validCalendarClock(raw)) return '—';
+DateTime? serverEventInstant(dynamic raw) {
+  if (raw is! String || !_validCalendarClock(raw) || raw.startsWith('0000-')) return null;
   final sql = RegExp(r'^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d{1,6})?$').firstMatch(raw);
   final iso = RegExp(r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(Z|[+-]\d{2}:\d{2})$').firstMatch(raw);
   String wire;
@@ -101,16 +112,20 @@ String serverUtcTime(BuildContext context, dynamic raw) {
       final hours = int.parse(offset.substring(1, 3));
       final minutes = int.parse(offset.substring(4, 6));
       if (hours > 14 || minutes > 59 || (hours == 14 && minutes != 0)) {
-        return '—';
+        return null;
       }
     }
     wire = raw;
   } else {
-    return '—';
+    return null;
   }
-  final instant = DateTime.tryParse(wire);
+  return DateTime.tryParse(wire)?.toUtc();
+}
+
+String serverUtcTime(BuildContext context, dynamic raw) {
+  final instant = serverEventInstant(raw);
   if (instant == null) return '—';
-  return reservationTime(context, {'event': instant.toUtc().toIso8601String()}, 'event');
+  return reservationTime(context, {'event': instant.toIso8601String()}, 'event');
 }
 
 /// Localized event clock with explicit source UTC, never raw malformed data.
