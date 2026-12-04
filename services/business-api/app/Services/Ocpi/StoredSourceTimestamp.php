@@ -8,7 +8,12 @@ use DateTimeZone;
 /** Compare stored UTC source instants without accepting PHP's relative date syntax. */
 final class StoredSourceTimestamp
 {
-    public static function matches(mixed $stored, string $expected): bool
+    public static function valid(mixed $value): bool
+    {
+        return self::parse($value) !== null;
+    }
+
+    public static function matches(mixed $stored, mixed $expected): bool
     {
         $actual = self::parse($stored);
         $source = self::parse($expected);
