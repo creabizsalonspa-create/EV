@@ -195,6 +195,34 @@ class OcpiCredentialTraceTest extends TestCase
         $this->assertDatabaseCount('charger_commands', 0);
     }
 
+    #[TestWith([1])]
+    #[TestWith([2])]
+    public function test_credentials_discovery_rejects_continuation_without_following_it(int $page): void
+    {
+        $provider = $this->fixture();
+        $count = 0;
+        Http::fake(function ($request) use (&$count, $page) {
+            $headers = [
+                'X-Request-ID' => $request->header('X-Request-ID')[0],
+                'X-Correlation-ID' => $request->header('X-Correlation-ID')[0],
+            ];
+            if (++$count === $page) {
+                $headers['Link'] = '<https://partner.example/ocpi/continuation>; rel="next"';
+            }
+
+            return Http::response($this->reply($request->url()), 200, $headers);
+        });
+        try {
+            app(CredentialExchange::class)->endpoint($provider, base64_encode('SYNTHETIC-NON-LIVE-BOOTSTRAP'));
+            $this->fail('Incomplete credential discovery was accepted.');
+        } catch (OcpiException $error) {
+            $this->assertSame('Partner credentials request failed; private transport details are withheld.', $error->getMessage());
+        }
+        Http::assertSentCount($page);
+        $this->assertDatabaseCount('ocpi_credential_links', 0);
+        $this->assertDatabaseCount('ocpi_credential_operations', 0);
+    }
+
     public function test_credentials_discovery_accepts_ocpi_implicit_utc_envelope(): void
     {
         $provider = $this->fixture();
