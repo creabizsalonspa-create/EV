@@ -243,10 +243,14 @@ class CredentialExchange
     private function assertClaim(object $row, array $expected, bool $operation = false): void
     {
         foreach ($expected as $field => $value) {
-            abort_unless($value === $row->$field, 409, 'Credential claim changed; manual source reconciliation is required.');
+            $matches = $field === 'attempted_at'
+                ? StoredSourceTimestamp::matches($row->$field, $value)
+                : $value === $row->$field;
+            abort_unless($matches, 409, 'Credential claim changed; manual source reconciliation is required.');
         }
         if ($operation) {
-            abort_unless($row->attempted_at !== null && $row->completed_at === null, 409);
+            $attempt = StoredSourceTimestamp::parse($row->attempted_at);
+            abort_unless($attempt !== null && $attempt <= now('UTC') && $row->completed_at === null, 409);
         }
     }
 
@@ -317,6 +321,7 @@ class CredentialExchange
             'action' => $v['action'], 'idempotency_key' => $v['idempotency_key'], 'payload_hash' => $hash,
             'reason' => Crypt::encryptString($v['reason']), 'source_payload_ciphertext' => Crypt::encryptString($capsule),
             'source_payload_hash' => hash('sha256', $capsule), 'state' => 'dispatching',
+            'attempted_at' => now('UTC')->format('Y-m-d H:i:s'),
         ];
         $expectedLink = [
             'provider_id' => $p->id, 'owner_id' => $p->owner_id, 'generation' => $version,
@@ -335,7 +340,7 @@ class CredentialExchange
             abort_unless($this->sameLink($link, $existing), 409, 'Credential state changed before dispatch.');
             abort_if(DB::table('ocpi_credential_operations')->where('provider_id', $p->id)->where('idempotency_key', $v['idempotency_key'])->exists(), 409);
             $id = DB::table('ocpi_credential_operations')->insertGetId($expectedOperation + [
-                'attempted_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+                'created_at' => now(), 'updated_at' => now(),
             ]);
             DB::table('ocpi_credential_links')->updateOrInsert(['provider_id' => $p->id], $expectedLink + [
                 'created_at' => $link->created_at ?? now(), 'updated_at' => now(),
