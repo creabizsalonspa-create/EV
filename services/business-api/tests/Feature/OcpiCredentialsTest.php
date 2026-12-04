@@ -724,6 +724,47 @@ class OcpiCredentialsTest extends TestCase
         $this->postJson($url, $this->intent('prepare_incoming', 'cannot-reuse'))->assertConflict();
     }
 
+    public function test_incoming_enrollment_cannot_promote_bootstrap_to_remote_credential(): void
+    {
+        [$p, $admin, , $url] = $this->incomingFixture();
+        $this->actingAs($admin)->postJson($url, $this->intent('prepare_incoming'))->assertOk();
+        $headers = $this->protocol('INCOMING-A-SYNTHETIC');
+        $this->source();
+        $this->postJson('/api/roaming-protocol/2.2.1/credentials',
+            $this->peer('INCOMING-A-SYNTHETIC'), $headers)->assertStatus(400)->assertJsonPath('data', null);
+        Http::assertNothingSent();
+        $this->assertDatabaseMissing('ocpi_credential_operations', ['action' => 'peer_register']);
+        $this->assertDatabaseHas('ocpi_credential_links', ['provider_id' => $p->id, 'state' => 'awaiting_registration']);
+        $this->postJson('/api/roaming-protocol/2.2.1/credentials',
+            $this->peer('INDEPENDENT-PEER-B'), $headers)->assertCreated();
+        Http::assertSentCount(2);
+        $this->assertSame(base64_encode('INDEPENDENT-PEER-B'), app(PartnerClient::class)->connection($p->fresh())['authorization_token']);
+    }
+
+    #[TestWith(['bootstrap_hash'])]
+    #[TestWith(['local_token_digest'])]
+    #[TestWith(['remote_token_ciphertext'])]
+    public function test_changed_incoming_bootstrap_evidence_denies_discovery_and_enrollment(string $field): void
+    {
+        [$p, $admin, , $url] = $this->incomingFixture();
+        $this->actingAs($admin)->postJson($url, $this->intent('prepare_incoming'))->assertOk();
+        $link = DB::table('ocpi_credential_links')->where('provider_id', $p->id);
+        $original = $link->first();
+        $link->update([$field => $field === 'remote_token_ciphertext'
+            ? Crypt::encryptString('UNAPPROVED-PEER-TOKEN') : str_repeat('a', 64)]);
+        $headers = $this->protocol('INCOMING-A-SYNTHETIC');
+        $this->source();
+        $this->getJson('/api/roaming-protocol/versions', $headers)->assertUnauthorized();
+        $reply = $this->postJson('/api/roaming-protocol/2.2.1/credentials', $this->peer('INDEPENDENT-PEER-B'), $headers);
+        $this->assertContains($reply->status(), [400, 401]);
+        Http::assertNothingSent();
+        $this->assertDatabaseMissing('ocpi_credential_operations', ['action' => 'peer_register']);
+        $link->update([$field => $original->$field]);
+        $this->getJson('/api/roaming-protocol/versions', $headers)->assertOk();
+        $this->postJson('/api/roaming-protocol/2.2.1/credentials', $this->peer('INDEPENDENT-PEER-B'), $headers)->assertCreated();
+        Http::assertSentCount(2);
+    }
+
     public function test_suspended_vendor_cannot_start_incoming_enrollment_proof(): void
     {
         [$provider, $admin, $owner, $url] = $this->incomingFixture();
