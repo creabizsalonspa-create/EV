@@ -612,6 +612,30 @@ class OcpiReservationTest extends TestCase
         $this->assertDatabaseCount('charging_sessions', 0);
     }
 
+    public function test_reservation_closure_requires_connector_evidence_after_terminal_session_receipt(): void
+    {
+        $f = $this->setupReservation();
+        [$order] = $this->reserve($f);
+        $url = '/api/roaming/sandbox-orders/'.$order->id;
+        $this->postJson($url.'/cancel-reservation', ['request_key' => (string) Str::uuid(), 'consent' => true])->assertOk();
+        $this->partnerCallback($order, 'CANCEL_RESERVATION', 'ACCEPTED');
+        $this->freshAvailable($f);
+        $this->travel(2)->seconds();
+        $raw = $this->sourceSessionFixture($f[3], $order, $this->writes[0]['body']['token'], 'INVALID');
+        app(RecordSynchronizer::class)->ingest($f[3], 'sessions', [$raw]);
+        $service = app(ReservationRoaming::class);
+        $held = $service->review($order);
+        $this->assertNotNull($held->active_target_key);
+        $this->assertNull($held->reservation_closed_at);
+        $this->freshAvailable($f);
+        $closed = $service->review($order);
+        $this->assertNull($closed->active_target_key);
+        $this->assertNotNull($closed->reservation_closed_at);
+        $this->assertCount(3, $this->writes);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('charging_sessions', 0);
+    }
+
     public function test_reservation_closure_requires_acknowledged_deactivation_and_later_connector_evidence(): void
     {
         $f = $this->setupReservation();
