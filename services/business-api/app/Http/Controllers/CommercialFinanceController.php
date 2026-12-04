@@ -114,6 +114,26 @@ class CommercialFinanceController extends Controller
         return $q;
     }
 
+    /** Group same-second receipts before checking historical captured balance. */
+    private function cashChronology($scope, bool $sqlite)
+    {
+        $sum = $sqlite ? 'TOTAL' : 'SUM';
+        $max = self::MAX_EXACT_MINOR;
+        $events = function (string $table, string $sign) use ($scope, $max) {
+            return DB::table($table)->whereIn('invoice_id', (clone $scope)->select('id'))
+                ->select(['invoice_id', 'created_at'])
+                ->selectRaw("CASE WHEN amount_minor BETWEEN 1 AND {$max} THEN {$sign}amount_minor ELSE 0 END AS cash_delta");
+        };
+        $buckets = DB::query()->fromSub($events('finance_payments', '')->unionAll($events('finance_refunds', '-')), 'cash_events')
+            ->select(['invoice_id', 'created_at'])->selectRaw("{$sum}(cash_delta) AS delta")
+            ->groupBy('invoice_id', 'created_at');
+        $running = DB::query()->fromSub($buckets, 'cash_buckets')->select('invoice_id')
+            ->selectRaw("{$sum}(delta) OVER (PARTITION BY invoice_id ORDER BY created_at ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS cash_balance");
+
+        return DB::query()->fromSub($running, 'running_cash')->select('invoice_id')
+            ->selectRaw('MIN(cash_balance) AS minimum_balance')->groupBy('invoice_id');
+    }
+
     private function currentReport(Request $r)
     {
         app(CurrentFinanceReader::class)->requireCurrent($r);
@@ -131,6 +151,7 @@ class CommercialFinanceController extends Controller
         $payments = $this->receiptAggregate($q, 'finance_payments', 'payment', 'paid', $sqlite);
         $refunds = $this->receiptAggregate($q, 'finance_refunds', 'refund', 'refunded', $sqlite);
         $credits = $this->receiptAggregate($q, 'finance_unpaid_credits', 'unpaid_credit', 'credited', $sqlite);
+        $cashChronology = $this->cashChronology($q, $sqlite);
         $max = self::MAX_EXACT_MINOR;
         $valid = "i.minor_units BETWEEN 0 AND 3 AND i.evidence = 'SIMULATED'";
         foreach (['total_minor', 'subtotal_minor', 'tax_minor', 'commission_minor', 'vendor_minor'] as $field) {
@@ -161,6 +182,7 @@ class CommercialFinanceController extends Controller
         // A captured or refunded invoice cannot also carry an unpaid credit.
         $valid .= ' AND (COALESCE(c.receipt_count,0) = 0 OR (c.receipt_count = 1 AND COALESCE(p.receipt_count,0) = 0 AND COALESCE(r.receipt_count,0) = 0))';
         $valid .= ' AND COALESCE(p.paid,0) + COALESCE(c.credited,0) <= i.total_minor AND COALESCE(r.refunded,0) <= COALESCE(p.paid,0)';
+        $valid .= ' AND COALESCE(clock.minimum_balance,0) >= 0';
         $valid .= ' AND COALESCE(r.commission_refunded,0) + COALESCE(c.commission_credited,0) <= i.commission_minor AND COALESCE(r.vendor_refunded,0) + COALESCE(c.vendor_credited,0) <= i.vendor_minor';
         $valid .= ' AND COALESCE(r.tax_refunded,0) + COALESCE(c.tax_credited,0) <= i.tax_minor';
         $projection = 'COUNT(*) AS invoice_count, SUM(i.total_minor) AS invoiced_minor, SUM(COALESCE(p.paid,0)) AS paid_minor, SUM(COALESCE(r.refunded,0)) AS refunded_minor, SUM(COALESCE(c.credited,0)) AS unpaid_credited_minor, SUM(CASE WHEN i.total_minor > COALESCE(p.paid,0) + COALESCE(c.credited,0) THEN i.total_minor - COALESCE(p.paid,0) - COALESCE(c.credited,0) ELSE 0 END) AS outstanding_minor, SUM(i.commission_minor) AS commission_minor, SUM(i.vendor_minor) AS vendor_allocated_minor, SUM(COALESCE(r.commission_refunded,0)) AS commission_refunded_minor, SUM(COALESCE(r.vendor_refunded,0)) AS vendor_refunded_minor, SUM(COALESCE(c.commission_credited,0)) AS commission_credited_minor, SUM(COALESCE(c.vendor_credited,0)) AS vendor_credited_minor';
@@ -171,6 +193,7 @@ class CommercialFinanceController extends Controller
         }
         $rows = DB::query()->fromSub($q->select('id', 'currency', 'minor_units', 'total_minor', 'subtotal_minor', 'tax_minor', 'commission_minor', 'vendor_minor', 'evidence', 'created_at'), 'i')
             ->leftJoinSub($payments, 'p', 'p.invoice_id', '=', 'i.id')->leftJoinSub($refunds, 'r', 'r.invoice_id', '=', 'i.id')->leftJoinSub($credits, 'c', 'c.invoice_id', '=', 'i.id')
+            ->leftJoinSub($cashChronology, 'clock', 'clock.invoice_id', '=', 'i.id')
             ->select('i.currency', 'i.minor_units')->selectRaw($projection)
             ->selectRaw("MIN(CASE WHEN {$valid} THEN 1 ELSE 0 END) AS source_valid")
             ->groupBy('i.currency', 'i.minor_units')->orderBy('i.currency')->orderBy('i.minor_units')->get();
