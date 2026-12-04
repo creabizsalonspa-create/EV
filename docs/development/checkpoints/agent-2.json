@@ -1,0 +1,32 @@
+{
+  "agent": 2,
+  "requirement_ids": [
+    "6.1.6"
+  ],
+  "canonical_sha": "0a4672579f83e2c8f15960f647c8377908c39f50",
+  "branch": "agent2/network-next-20261204",
+  "pr": 831,
+  "last_pushed_source_sha": "94c9b155a89f2a1d381e45ff240b846ade98f1f3",
+  "completed_implementation": "Mapped peer receiver negotiation for Locations, Tariffs, Sessions and CDRs in Laravel, web and Flutter.",
+  "remaining_implementation": "Verify negotiated role mapping and the contracted exchange across Laravel and Flutter on the hosted candidate.",
+  "test_status": "Chromium passed in English and Arabic. Laravel CPO and catalog capability: 33 tests and 713 assertions passed independently on SQLite and PostgreSQL 17.12. Pint passed.",
+  "pending_ci": [],
+  "pending_integration": true,
+  "blockers": [],
+  "next_action": "Obtain recorded integration review and verify applicability on the current base before merge.",
+  "resume_status": "Candidate CI complete. Protected integration remains pending.",
+  "hosted_evidence": [
+    {
+      "id": 47400809039,
+      "name": "Platform validation",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 47400808619,
+      "name": "Native client validation",
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ]
+}
