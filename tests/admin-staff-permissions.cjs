@@ -133,7 +133,7 @@ test('cancel reverts confirmation without revoking access', async () => {
   const cancel=nodes(ui.root,'button').find(n=>n.textContent.includes('Cancel'));
   assert.ok(cancel);
   cancel.onclick();
-  assert.equal(nodes(ui.root,'textarea').length,0);
+  assert.equal(nodes(ui.root,'form').filter(form => form.attributes['aria-label'] === 'Revoke permission grant 17').length,0);
   assert.ok(nodes(ui.root,'button').some(n=>n.textContent.includes('Emergency revoke')));
   assert.equal(calls.length,1);
 });
@@ -368,4 +368,102 @@ test('contradictory delegated review cannot expose private controls', async () =
   await tick();
   assert.match(ui.root.textContent,/Staff permission records unavailable/);
   assert.doesNotMatch(ui.root.textContent,/private-staff@example.test|Release Admin hold/);
+});
+
+test('scope reduction posts a strict subset and exposes its private history', async () => {
+  const ui=fixture(), calls=[];
+  let restricted=false;
+  ui.setActor({role:'admin'}, async (url, method='GET', body) => {
+    if (url.endsWith('/restrict')) {
+      calls.push({url,method,body});
+      restricted=true;
+      return {id:17,status:'active',invitation_version:5,permissions:['company.read']};
+    }
+    if (url.includes('/revocations?')) return historyPage([
+      {id:2,action:'restricted',created_at:'2026-12-02',reason:'Confirmed limited access',replaced_version:4},
+    ]);
+    return page([restricted ? {...grant,invitation_version:5,permissions:['company.read']} : grant], url);
+  });
+  await tick();
+  const form=nodes(ui.root,'form').find(element=>element.attributes['aria-label'] === 'Restrict permission grant 17');
+  const inputs=nodes(form,'input');
+  nodes(form,'textarea')[0].value='Confirmed limited access';
+  await form.onsubmit({preventDefault(){}});
+  assert.equal(calls.length,0);
+  inputs[1].checked=false;
+  await form.onsubmit({preventDefault(){}});
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].method,'POST');
+  assert.equal(calls[0].body.expected_version,4);
+  assert.deepEqual(Array.from(calls[0].body.permissions),['company.read']);
+  assert.equal(calls[0].body.reason,'Confirmed limited access');
+  assert.match(ui.root.textContent,/Staff permission scopes restricted/);
+  assert.equal(nodes(ui.root,'form').some(element=>element.attributes['aria-label'] === 'Restrict permission grant 17'),false);
+
+  await nodes(ui.root,'button').find(x=>x.textContent.includes('Private revocation history')).onclick();
+  assert.match(ui.root.textContent,/Admin restricted scopes/);
+  assert.match(ui.root.textContent,/Confirmed limited access/);
+});
+
+
+test('cancelled and replaced permission forms cannot submit detached actions',async()=>{
+  const ui=fixture(),calls=[];
+  ui.setActor({role:'admin'},async(p,method='GET')=>{calls.push({p,method});return page();});
+  await tick();
+  const trigger=nodes(ui.root,'button').find(n=>n.textContent.includes('Emergency revoke'));
+  trigger.onclick();
+  const old=nodes(ui.root,'form').find(f=>nodes(f,'textarea').length);
+  nodes(old,'textarea')[0].value='Detached confirmed security investigation';
+  nodes(old,'button').find(b=>b.textContent.includes('Cancel')).onclick();
+  await old.onsubmit({preventDefault(){}});
+  trigger.onclick();
+  const current=nodes(ui.root,'form').find(f=>nodes(f,'textarea').length);
+  await old.onsubmit({preventDefault(){}});
+  assert.equal(calls.filter(c=>c.method==='POST').length,0);
+  assert.equal(nodes(ui.root,'form').includes(current),true);
+});
+test('private history rejects duplicate events and detached page controls',async()=>{
+  const ui=fixture(),calls=[];
+  const row={id:3,action:'revoked',created_at:'2026-11-07',reason:'Private reason',replaced_version:4};
+  let duplicate=false;
+  ui.setActor({role:'admin'},async url=>{
+    calls.push(url);
+    if(url.endsWith('/revocations?page=1'))return historyPage(duplicate?[row,row]:[row]);
+    if(url.endsWith('/revocations?page=2'))return historyPage([{...row,id:2}],2);
+    return page();
+  });
+  await tick();
+  const card=nodes(ui.root,'article')[0];
+  const open=nodes(card,'button').find(b=>b.textContent.includes('Private revocation history'));
+  await open.onclick();
+  const old=nodes(card,'button').find(b=>b.textContent.includes('Next'));
+  await old.onclick();
+  const before=calls.length;
+  await old.onclick();
+  assert.equal(calls.length,before);
+  duplicate=true;await open.onclick();
+  assert.match(card.textContent,/Private history unavailable/);
+  assert.doesNotMatch(card.textContent,/Private reason/);
+});
+
+test('one grant cannot submit concurrent restriction and emergency hold decisions', async () => {
+  const ui=fixture(), calls=[];
+  let finish;
+  ui.setActor({role:'admin'},async (url,method='GET')=>{
+    if(method==='POST') {calls.push(url);return new Promise(resolve=>{finish=resolve;});}
+    return page([grant],url);
+  });
+  await tick();
+  nodes(ui.root,'button').find(n=>n.textContent.includes('Emergency revoke')).onclick();
+  const revoke=nodes(ui.root,'form').find(f=>f.attributes['aria-label']==='Revoke permission grant 17');
+  const restrict=nodes(ui.root,'form').find(f=>f.attributes['aria-label']==='Restrict permission grant 17');
+  nodes(revoke,'textarea')[0].value='Documented emergency access review';
+  nodes(restrict,'textarea')[0].value='Documented scope restriction review';
+  nodes(restrict,'input')[1].checked=false;
+  const pending=revoke.onsubmit({preventDefault(){}});
+  await restrict.onsubmit({preventDefault(){}});
+  assert.equal(calls.length,1);
+  finish({id:17,status:'revoked',invitation_version:5,admin_emergency_hold:true});
+  await pending;
+  assert.equal(calls.length,1);
 });

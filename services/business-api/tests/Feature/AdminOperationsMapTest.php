@@ -133,6 +133,28 @@ class AdminOperationsMapTest extends TestCase
         $this->getJson($path.'&q=Partner_%25')->assertOk()
             ->assertJsonPath('data.0.source_clock_evidence', 'PARTNER_CLOCK_AHEAD')
             ->assertJsonPath('data.0.reported_source_age_minutes', null);
+        config(['ocpi.contract_review_authorization_required' => true]);
+        $this->getJson($path)->assertOk()->assertJsonPath('total', 0);
+        $this->getJson('/api/admin/operations/map')->assertOk()->assertJsonPath('total', 1);
+        $review = ['decision' => 'review', 'reference_id' => 'MAP-REVIEW-001',
+            'evidence_sha256' => str_repeat('a', 64), 'valid_until' => now('UTC')->addYear()->toDateString(),
+            'expected_revision' => 0, 'idempotency_key' => 'map-review-fixture-001',
+            'reason' => 'Synthetic internal map visibility review.'];
+        $this->postJson('/api/ocpi/providers/'.$provider->id.'/contract-review', $review)->assertCreated();
+        $this->getJson($path.'&country=ARE&south=0&north=2&west=170&east=-170')
+            ->assertOk()->assertJsonPath('total', 2);
+        DB::table('ocpi_partner_contract_reviews')->where('provider_id', $provider->id)
+            ->update(['valid_until' => now('UTC')->subDay()->toDateString()]);
+        $this->getJson($path)->assertOk()->assertJsonPath('total', 0);
+        config(['ocpi.contract_review_authorization_required' => false]);
+        $this->getJson($path.'&q=Partner_%25')->assertOk()->assertJsonPath('total', 1);
+        if (DB::getDriverName() === 'sqlite') {
+            DB::table('ocpi_records')->where('id', $record->id)
+                ->update(['source_updated_at' => 'malformed-legacy-time', 'received_at' => 'tomorrow']);
+            $this->getJson($path.'&q=Partner_%25')->assertOk()
+                ->assertJsonPath('data.0.source_clock_evidence', 'SOURCE_TIMESTAMP_UNKNOWN')
+                ->assertJsonPath('data.0.reported_source_age_minutes', null);
+        }
         $vendor->forceFill(['account_status' => 'suspended'])->save();
         $this->getJson($path)->assertOk()->assertJsonPath('total', 0);
         $vendor->forceFill(['account_status' => 'active'])->save();
@@ -200,5 +222,52 @@ class AdminOperationsMapTest extends TestCase
             $this->assertSame($admin->id, (int) $event->actor_id);
         }
         $this->assertStringNotContainsString('PRIVATE-PLATFORM-MAP-SECRET', $audit->toJson());
+    }
+
+    public function test_partner_address_and_city_filters_apply_before_pagination_and_reject_malformed_fields(): void
+    {
+        Http::fake();
+        $vendor = User::factory()->create(['role' => 'vendor', 'account_status' => 'active']);
+        $provider = OcpiProvider::create(['owner_id' => $vendor->id, 'name' => 'Synthetic operator',
+            'connection_key' => 'map-address-city', 'authorized' => true]);
+        $record = OcpiRecord::create([
+            'ocpi_provider_id' => $provider->id, 'module' => 'locations', 'country_code' => 'NL', 'party_id' => 'ZZZ',
+            'external_id' => 'address-city-0', 'payload' => ['secret' => 'PRIVATE-RAW'], 'content_hash' => str_repeat('b', 64),
+            'normalized' => ['publish' => true, 'name' => 'Map pin', 'country' => 'ARE', 'latitude' => 1, 'longitude' => 179,
+                'address' => 'Literal_% Avenue', 'city' => 'Test_% City'],
+            'source_updated_at' => now()->subMinute(), 'received_at' => now(),
+        ]);
+        $variants = array_merge(array_fill(0, 26, []), [
+            ['address' => 'LiteralXY Avenue', 'city' => 'TestXY City'],
+            ['address' => ['value' => 'Literal_% Avenue'], 'city' => ['value' => 'Test_% City']],
+            ['address' => "Literal_% Avenue\n", 'city' => "Test_% City\n"],
+            ['country' => 'USA'],
+            ['publish' => false],
+            ['publish' => 1],
+            ['publish' => 'true'],
+            ['publish' => '1'],
+            ['longitude' => 0],
+        ]);
+        foreach ($variants as $i => $variant) {
+            $copy = $record->replicate();
+            $copy->external_id = 'address-city-'.($i + 1);
+            $copy->normalized = array_replace($record->normalized, $variant);
+            $copy->save();
+        }
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $path = '/api/admin/operations/map?scope=partner&country=ARE&south=0&north=2&west=170&east=-170';
+        foreach (['Literal_%25', 'Test_%25'] as $query) {
+            $this->getJson($path.'&q='.$query)->assertOk()->assertJsonPath('total', 27)
+                ->assertJsonCount(25, 'data')->assertJsonPath('data.0.availability', 'unknown')
+                ->assertJsonPath('data.0.remote_control', false)->assertJsonMissingPath('data.0.address')
+                ->assertJsonMissingPath('data.0.city')->assertDontSee('PRIVATE-RAW');
+            $this->getJson($path.'&q='.$query.'&page=2')->assertOk()->assertJsonCount(2, 'data');
+        }
+        $vendor->forceFill(['account_status' => 'suspended'])->save();
+        $this->getJson($path.'&q=Literal_%25')->assertOk()->assertJsonPath('total', 0);
+        $vendor->forceFill(['account_status' => 'active'])->save();
+        $provider->update(['authorized' => false]);
+        $this->getJson($path.'&q=Test_%25')->assertOk()->assertJsonPath('total', 0);
+        Http::assertNothingSent();
     }
 }
