@@ -261,5 +261,4 @@ class CorporateBillingController extends Controller
             'created_at' => now(),
         ]);
     }
-
 }
