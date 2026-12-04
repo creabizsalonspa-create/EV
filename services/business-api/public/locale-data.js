@@ -2955,6 +2955,9 @@ window.EV_MESSAGES = {
         en: "UTC intervals block new bookings and starts only. Existing reservations must be resolved first. Active sessions are not stopped, and physical maintenance readiness is not verified.",
         ar: "فترات UTC تمنع الحجوزات والبدء الجديد فقط. يجب معالجة الحجوزات الحالية أولاً. لا تتوقف الجلسات النشطة ولا يُتحقق من جاهزية الصيانة الفعلية.",
     },
+    "Charger credential expiry": { en: "Charger credential expiry", ar: "انتهاء بيانات اعتماد الشاحن" },
+    "Maintenance window starts": { en: "Maintenance starts", ar: "بدء الصيانة" },
+    "Maintenance window ends": { en: "Maintenance ends", ar: "انتهاء الصيانة" },
     "Maintenance starts (UTC ISO)": {
         en: "Starts UTC (YYYY-MM-DDTHH:mm:ssZ)",
         ar: "البداية UTC (YYYY-MM-DDTHH:mm:ssZ)",

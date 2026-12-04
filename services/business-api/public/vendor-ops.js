@@ -3101,7 +3101,7 @@ window.createVendorWorkspace = ({
             ),
         );
         if (profile.expires_at)
-            pane.append(raw("p", profile.expires_at + " UTC"));
+            pane.append(ui("p", "Charger credential expiry"), eventClock(profile.expires_at));
         const stateKey = "admission.state." + result.credential_state;
         if (result.credential_state) pane.append(ui("p", stateKey));
         if (result.certificate_management_available === true)
@@ -3592,14 +3592,17 @@ window.createVendorWorkspace = ({
                     if (valid(epoch) && pane.isConnected) await refresh();
                 },
             );
-        for (const window of result.data) {
+        for (const maintenance of result.data) {
             const row = document.createElement("article");
-            row.dataset.maintenanceWindow = window.id;
+            row.dataset.maintenanceWindow = maintenance.id;
             row.append(
-                raw("p", `${window.starts_at} → ${window.ends_at} UTC`),
-                raw("p", window.reason),
+                ui("p", "Maintenance window starts"),
+                eventClock(maintenance.starts_at),
+                ui("p", "Maintenance window ends"),
+                eventClock(maintenance.ends_at),
+                raw("p", maintenance.reason),
             );
-            if (window.cancelled_at)
+            if (maintenance.cancelled_at)
                 row.append(ui("p", "Maintenance cancelled"));
             else if (
                 company.capabilities.inventory_write &&
@@ -3615,7 +3618,7 @@ window.createVendorWorkspace = ({
                     )
                         return;
                     await api(
-                        path + `/${window.id}`,
+                        path + `/${maintenance.id}`,
                         "DELETE",
                         undefined,
                         controller?.signal,

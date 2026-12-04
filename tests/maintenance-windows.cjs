@@ -73,6 +73,10 @@ const { BusinessClient } = require("./helpers/business-client.cjs");
       .locator("[data-maintenance-window]")
       .getByText("Planned connector inspection <literal>", { exact: true })
       .waitFor();
+    const scheduled = pane.locator("[data-maintenance-window]");
+    const expectedClock = await page.evaluate(value =>
+      window.EvStationTime.serverEventTime(value, "en"), iso(start));
+    await scheduled.getByText(expectedClock, { exact: true }).waitFor();
     assert.equal(await pane.locator("literal").count(), 0);
     const customer = new BusinessClient();
     customer.csrf = (await customer.request("csrf")).token;
@@ -95,6 +99,9 @@ const { BusinessClient } = require("./helpers/business-client.cjs");
     await pane
       .getByRole("heading", { name: "الصيانة المجدولة", exact: true })
       .waitFor();
+    const arabicClock = await page.evaluate(value =>
+      window.EvStationTime.serverEventTime(value, "ar"), iso(start));
+    await scheduled.getByText(arabicClock, { exact: true }).waitFor();
     assert.equal(
       await page.evaluate(
         () => document.documentElement.scrollWidth > innerWidth,
