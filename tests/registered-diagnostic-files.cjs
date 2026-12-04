@@ -2,6 +2,8 @@ const assert = require("node:assert/strict"),
   { randomBytes, randomUUID, createHash } = require("node:crypto");
 const fs = require("node:fs"),
   path = require("node:path");
+const { spawn } = require("node:child_process");
+const { once } = require("node:events");
 const withRuntime = require("./helpers/registered-diagnostic-runtime.cjs");
 const { BusinessClient } = require("./helpers/business-client.cjs");
 const { graph, poll, SimulatedCharger } = require("./helpers/csms-local.cjs");
@@ -148,14 +150,19 @@ async function login(base, email, password) {
             { name: item.identity },
           );
           const rows = data.ChargingStations;
-          return Array.isArray(rows) && rows.length === 1 &&
+          return (
+            Array.isArray(rows) &&
+            rows.length === 1 &&
             rows[0].id === registered.source_station_id &&
             rows[0].tenantId === 1 &&
             rows[0].ocppConnectionName === item.identity &&
-            [item.protocol, "ocpp" + item.protocol].includes(rows[0].protocol) &&
+            [item.protocol, "ocpp" + item.protocol].includes(
+              rows[0].protocol,
+            ) &&
             rows[0].isOnline === true &&
             rows[0].chargePointVendor === model.manufacturer &&
-            rows[0].chargePointModel === model.model;
+            rows[0].chargePointModel === model.model
+          );
         }, "exact registered diagnostic station is online");
         const endpoint = base + "/diagnostic-logs",
           intent = {
@@ -180,8 +187,11 @@ async function login(base, email, password) {
         assert.equal(reviewed.authority_epoch, 1);
         assert.equal(reviewed.recorded, true);
         assert.equal(
-          runtime.fixture("reconcile-diagnostic", run, registered.registration_id)
-            .recorded,
+          runtime.fixture(
+            "reconcile-diagnostic",
+            run,
+            registered.registration_id,
+          ).recorded,
           false,
         );
         const created = await owner.request(endpoint, "POST", intent);
@@ -279,7 +289,8 @@ async function login(base, email, password) {
     );
     const { chromium } = require("playwright");
     const browser = await chromium.launch({
-      executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium",
+      executablePath:
+        process.env.CHROMIUM_PATH || process.env.EV_CHROMIUM_PATH || undefined,
       headless: true,
       args: ["--no-sandbox", "--disable-dev-shm-usage"],
     });
@@ -365,7 +376,8 @@ async function login(base, email, password) {
     } finally {
       await browser.close();
     }
-    if (process.env.EV_NATIVE_DIAGNOSTICS_HOLD === "1") {
+    const runNative = process.env.EV_RUN_REGISTERED_NATIVE_DIAGNOSTICS === "1";
+    if (runNative || process.env.EV_NATIVE_DIAGNOSTICS_HOLD === "1") {
       const native = path.join(runtime.folder, "native-fixture.json");
       fs.writeFileSync(
         native,
@@ -373,6 +385,7 @@ async function login(base, email, password) {
           fixture_only: true,
           base: runtime.base,
           owner: fixture.owner_email,
+          customer: fixture.customer_email,
           password,
           company_id: fixture.company_id,
           chargers: verified.map(
@@ -393,17 +406,37 @@ async function login(base, email, password) {
         }),
         { mode: 0o600 },
       );
-      console.log("Private native diagnostic fixture ready: " + native);
-      const deadline = Date.now() + 300000;
-      while (
-        !fs.existsSync(path.join(runtime.folder, "native.done")) &&
-        Date.now() < deadline
-      )
-        await new Promise((resolve) => setTimeout(resolve, 1000));
-      assert(
-        fs.existsSync(path.join(runtime.folder, "native.done")),
-        "Native fixture release was not received within the bounded active session",
-      );
+      if (runNative) {
+        const flutter = spawn(
+          "flutter",
+          ["test", "--no-pub", "test/registered_diagnostic_files_test.dart"],
+          {
+            cwd: "apps/mobile",
+            env: { ...process.env, EV_REGISTERED_DIAGNOSTIC_FIXTURE: native },
+            signal: AbortSignal.timeout(180000),
+            stdio: "inherit",
+          },
+        );
+        const [status] = await once(flutter, "exit");
+        assert.equal(
+          status,
+          0,
+          "Connected Flutter registered diagnostics failed",
+        );
+      } else {
+        console.log("Private native diagnostic fixture ready: " + native);
+        const deadline = Date.now() + 300000;
+        while (
+          !fs.existsSync(path.join(runtime.folder, "native.done")) &&
+          Date.now() < deadline
+        )
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+        assert(
+          fs.existsSync(path.join(runtime.folder, "native.done")),
+          "Native fixture release was not received within the bounded active session",
+        );
+      }
+      assert.deepEqual(runtime.fixture("snapshot", run), before);
     }
     assert.deepEqual(runtime.counts(), { opsRequests: 2, uploads: 4 });
     fs.writeFileSync(
