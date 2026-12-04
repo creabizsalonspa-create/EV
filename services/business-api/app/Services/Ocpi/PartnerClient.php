@@ -54,11 +54,27 @@ class PartnerClient
                 if ($link->state !== 'active' || $link->owner_id !== $provider->owner_id || ! hash_equals($link->configuration_hash, app(CredentialExchange::class)->configurationHash($provider)) || ! $link->remote_token_ciphertext) {
                     throw new OcpiException('Managed partner credentials require reconciliation.');
                 }
-                $c['authorization_token'] = base64_encode(Crypt::decryptString($link->remote_token_ciphertext));
+                $c['authorization_token'] = base64_encode($this->remoteCredential($link));
             }
         }
 
         return $c + ['origin' => $origin];
+    }
+
+    /** Authenticate encrypted remote material before any managed transport.
+     * Never send a malformed secret or disclose decryption failures. */
+    public function remoteCredential(object $link): string
+    {
+        try {
+            $token = Crypt::decryptString($link->remote_token_ciphertext);
+        } catch (\Throwable) {
+            throw new OcpiException('Managed partner credentials require reconciliation.');
+        }
+        if (! preg_match('/^[\x21-\x7e]{1,64}$/D', $token)) {
+            throw new OcpiException('Managed partner credentials require reconciliation.');
+        }
+
+        return $token;
     }
 
     public function guardedUrl(OcpiProvider $provider, string $url): string
