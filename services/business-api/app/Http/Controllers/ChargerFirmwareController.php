@@ -11,6 +11,7 @@ use App\Services\Charging\CsmsGraphqlTransport;
 use App\Services\Charging\FaultMonitor;
 use App\Services\Charging\FirmwareArtifact;
 use App\Services\Charging\FirmwareCompatibility;
+use App\Services\Charging\FirmwareSourceCapability;
 use App\Services\Charging\MaintenanceActor;
 use App\Services\Charging\OperationsCredentials;
 use App\Services\Charging\RemoteSessionAuthorization;
@@ -318,14 +319,8 @@ class ChargerFirmwareController extends Controller
             && config('csms.graphql_url') === $graphql
             && hash_equals($sourceKey, (string) config('csms.graphql_secret')), 503,
             'Firmware capability authority changed during inspection.');
-        $proof = $reply->json('firmware_proof');
-        $protocols = $reply->json('signed_firmware_protocols');
-        abort_unless($reply->successful() && $reply->json('ready') === true && $reply->json('tenant_id') === 1
-            && is_array($protocols) && array_is_list($protocols) && count($protocols) <= 2
-            && count(array_filter($protocols, fn ($protocol) => in_array($protocol, ['1.6', '2.0.1'], true))) === count($protocols)
-            && count(array_unique($protocols)) === count($protocols)
-            && in_array($binding->protocol, $protocols, true) && is_string($proof)
-            && hash_equals(hash_hmac('sha256', "creabiz-firmware-capability-v2\n".$nonce."\ntrue\n1\n".implode(',', $protocols), $secret), $proof), 503,
+        abort_unless($reply->successful()
+            && FirmwareSourceCapability::valid($reply->body(), $binding->protocol, $nonce, $secret), 503,
             'Supported signed firmware source is not verified.');
     }
 
