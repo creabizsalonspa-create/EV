@@ -684,6 +684,42 @@ class ChargerResetTest extends TestCase
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 
+    #[DataProvider('malformedResetReceiptCases')]
+    public function test_unlinked_local_session_created_during_idle_read_prevents_reset_claim(string $protocol): void
+    {
+        $f = $this->fixture($protocol);
+        $reservation = Reservation::create([
+            'user_id' => User::factory()->create(['role' => 'customer'])->id,
+            'station_id' => $f['station']->id,
+            'starts_at' => now()->subHour()->format('Y-m-d H:i:s'),
+            'idempotency_key' => 'reset-race-'.$f['binding'],
+        ]);
+        $inserted = false;
+        $this->source($f, duringSource: function ($request) use ($reservation, &$inserted) {
+            if (! $inserted && str_contains($request['query'], 'StatusNotifications')) {
+                $inserted = true;
+                ChargingSession::create([
+                    'reservation_id' => $reservation->id,
+                    'status' => 'pending_start',
+                    'rate_minor_per_kwh' => 100,
+                    'currency' => 'AED',
+                ]);
+            }
+        });
+        $this->actingAs($f['owner'])->postJson($f['path'], [
+            'reason' => 'Recheck capacity after every idle source read',
+            'idempotency_key' => 'reset-unlinked-race',
+        ])->assertConflict();
+        $this->assertTrue($inserted);
+        Http::assertSentCount(2);
+        Http::assertNotSent(fn ($r) => str_contains($r->url(), '/configuration/reset?')
+            || str_ends_with($r->url(), '/dev/token'));
+        $this->assertDatabaseCount('charger_reset_operations', 0);
+        $this->assertDatabaseCount('csms_session_links', 0);
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
     public function test_unresolved_station_commands_block_reset_even_without_session_links(): void
     {
         foreach (['1.6', '2.0.1'] as $protocol) {
