@@ -1693,7 +1693,7 @@ function regionalRolloutReview(region, epoch) {
 }
 async function regions() {
     const epoch = client.sessionEpoch;
-    const rows = await api("regions");
+    const [rows] = await Promise.all([api("regions"), EvLanguages.refresh()]);
     if (epoch !== client.sessionEpoch) return;
     const root = el("region-list");
     root.replaceChildren();
@@ -2591,7 +2591,9 @@ async function garage(page = garagePage, showNewest = false) {
     vehicleModelCatalog.renderGarage(j.data);
     vehicleManualSoc.renderGarage(j.data);
     el("profile-form").elements.name.value = user.name;
-    el("profile-form").elements.locale.value = user.locale;
+    const profileLocale = el("profile-form").elements.locale;
+    profileLocale.dataset.savedLocale = user.locale;
+    EvLanguages.updateSelector(profileLocale, user.locale);
     const pager = document.createElement("nav");
     pager.className = "pagination";
     pager.dataset.garagePagination = "true";
@@ -2666,16 +2668,14 @@ el("profile-form").onsubmit = async (e) => {
     profileUpdatePending = true;
     if (submit) submit.disabled = true;
     try {
-        const updated = await api(
-            "profile",
-            "PATCH",
-            Object.fromEntries(new FormData(e.target)),
-        );
+        const values = Object.fromEntries(new FormData(e.target));
+        if (!EvLanguages.arabicEnabled) delete values.locale;
+        const updated = await api("profile", "PATCH", values);
         // A previous account's PATCH must never overwrite a newer login,
         // even if the server completed it after the user switched accounts.
         if (!active()) return;
         user = updated;
-        EvLocale.set(user.locale);
+        if (EvLanguages.arabicEnabled) EvLocale.set(user.locale);
         notice("Profile updated.");
         await identity();
     } catch (error) {

@@ -662,9 +662,16 @@ void main() {
           mandateRevoked = true;
           result = {};
         } else if (path == '/api/regions') {
-          result = [
+          final regions = [
             {'country': 'AE', 'timezone': 'Asia/Dubai'},
           ];
+          result = request.uri.queryParameters['include'] == 'languages'
+              ? {
+                  'regions': regions,
+                  'default_language': 'en',
+                  'enabled_languages': ['en', 'ar'],
+                }
+              : regions;
         } else if (path == '/api/vendor-ops/companies') {
           expectSync(loggedIn, isTrue);
           if (request.method == 'POST') {
@@ -1666,9 +1673,10 @@ void main() {
       final restored = AppPreferences(DevicePreferenceStore());
       await restored.load();
       expect(restored.theme, ThemeMode.dark);
-      expect(restored.locale.languageCode, 'ar');
+      expect(restored.locale.languageCode, 'en');
       await tester.pumpWidget(EvApp(preferences: restored, api: secondApi));
       await settle();
+      expect(restored.locale.languageCode, 'ar');
       expect(find.byKey(const Key('auth-email')), findsNothing);
       debugPrint("DEVICE: Keychain session restored");
       expect(secondApi.remembered, isTrue);

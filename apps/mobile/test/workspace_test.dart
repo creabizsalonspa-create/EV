@@ -19,13 +19,41 @@ Future<void> signIn(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('language refresh changes direction without discarding preference', (tester) async {
+    final store = TestStore()..value = '{"theme":"system","locale":"ar"}';
+    final prefs = AppPreferences(store);
+    await prefs.load();
+    final api = FixtureApi();
+    addTearDown(api.close);
+    await tester.pumpWidget(EvApp(preferences: prefs, api: api));
+    await tester.pumpAndSettle();
+    TextDirection direction() =>
+        Directionality.of(tester.element(find.byType(Workspace)));
+    expect(direction(), TextDirection.ltr);
+    expect(prefs.supportedLocales, [const Locale('en')]);
+
+    Future<void> refreshWith(bool arabicEnabled) async {
+      api.arabicEnabled = arabicEnabled;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pumpAndSettle();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+    }
+
+    await refreshWith(true);
+    expect(direction(), TextDirection.rtl);
+    await refreshWith(false);
+    expect(direction(), TextDirection.ltr);
+    expect(store.value, '{"theme":"system","locale":"ar"}');
+  });
+
   testWidgets(
     'appearance and Arabic persist across app recreation, including signed-in customer UI',
     (tester) async {
       final store = TestStore();
       final preferences = AppPreferences(store);
       await preferences.load();
-      final api = FixtureApi();
+      final api = FixtureApi(arabicEnabled: true);
       addTearDown(api.close);
       await tester.pumpWidget(EvApp(preferences: preferences, api: api));
       await tester.pumpAndSettle();
@@ -163,10 +191,14 @@ void main() {
   testWidgets(
     'Arabic vendor layouts fit narrow and tablet screens and expired sessions clear private UI',
     (tester) async {
-      final api = FixtureApi(role: 'vendor');
+      final api = FixtureApi(role: 'vendor', arabicEnabled: true);
       addTearDown(api.close);
       final prefs = AppPreferences(TestStore());
       await prefs.load();
+      await prefs.refreshLanguages(() async => {
+        'default_language': 'en',
+        'enabled_languages': ['en', 'ar'],
+      });
       await prefs.update(locale: const Locale('ar'));
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetDevicePixelRatio);

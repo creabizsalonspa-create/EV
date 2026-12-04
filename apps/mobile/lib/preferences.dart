@@ -24,7 +24,14 @@ class DevicePreferenceStore implements PreferenceStore {
 class AppPreferences extends ChangeNotifier {
   final PreferenceStore store;
   ThemeMode theme = ThemeMode.system;
-  Locale locale = const Locale('en');
+  static const _english = Locale('en');
+  static const _arabic = Locale('ar');
+  Locale _preferredLocale = _english;
+  bool _arabicEnabled = false;
+  int _languageRefresh = 0;
+  Locale get locale => _arabicEnabled ? _preferredLocale : _english;
+  List<Locale> get supportedLocales =>
+      _arabicEnabled ? const [_english, _arabic] : const [_english];
   bool _disposed = false;
   void _notify() {
     if (!_disposed) notifyListeners();
@@ -47,7 +54,7 @@ class AppPreferences extends ChangeNotifier {
                     .where((v) => v.name == data['theme'])
                     .firstOrNull ??
                 ThemeMode.system;
-            locale = Locale(data['locale'] == 'ar' ? 'ar' : 'en');
+            _preferredLocale = data['locale'] == 'ar' ? _arabic : _english;
           }
         } on FormatException {
           /* Corrupt preferences fall back without blocking sign in. */
@@ -60,12 +67,31 @@ class AppPreferences extends ChangeNotifier {
     _notify();
   }
 
+  Future<void> refreshLanguages(Future<dynamic> Function() fetch) async {
+    final generation = ++_languageRefresh;
+    var enabled = false;
+    try {
+      final config = await fetch();
+      if (config is Map && config['default_language'] == 'en') {
+        final languages = config['enabled_languages'];
+        enabled = languages is List &&
+            languages.contains('en') && languages.contains('ar');
+      }
+    } catch (_) {
+      // English remains available when configuration cannot be verified.
+    }
+    if (_disposed || generation != _languageRefresh || enabled == _arabicEnabled) {
+      return;
+    }
+    _arabicEnabled = enabled;
+    _notify();
+  }
+
   Future<void> update({ThemeMode? theme, Locale? locale}) async {
     if (saving) return;
     final nextTheme = theme ?? this.theme;
-    final nextLocale = locale ?? this.locale;
-    if (!['en', 'ar'].contains(nextLocale.languageCode))
-      throw ArgumentError('Unsupported locale');
+    if (locale != null && !supportedLocales.contains(locale)) return;
+    final nextLocale = locale ?? _preferredLocale;
     saving = true;
     _notify();
     try {
@@ -76,7 +102,7 @@ class AppPreferences extends ChangeNotifier {
         }),
       );
       this.theme = nextTheme;
-      this.locale = nextLocale;
+      _preferredLocale = nextLocale;
       storageError = false;
     } catch (_) {
       storageError = true;

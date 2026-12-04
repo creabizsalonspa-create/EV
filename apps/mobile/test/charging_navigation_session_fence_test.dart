@@ -113,11 +113,17 @@ void main() {
   for (final arabic in [false, true]) {
     testWidgets('priced start with a lost response never repeats consent or start ($arabic)',
         (tester) async {
-      final api = UncertainPricedStartApi();
+      final api = UncertainPricedStartApi()..arabicEnabled = arabic;
       addTearDown(api.close);
       final prefs = AppPreferences(TestStore());
       await prefs.load();
-      if (arabic) await prefs.update(locale: const Locale('ar'));
+      if (arabic) {
+        await prefs.refreshLanguages(() async => {
+        'default_language': 'en',
+        'enabled_languages': ['en', 'ar'],
+      });
+        await prefs.update(locale: const Locale('ar'));
+      }
       await tester.pumpWidget(EvApp(preferences: prefs, api: api));
       await tester.pumpAndSettle();
       await loginFixture(tester);

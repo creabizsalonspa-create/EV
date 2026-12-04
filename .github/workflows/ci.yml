@@ -87,6 +87,7 @@ jobs:
       - name: Verify every discovery browser suite within the production catalog budget
         run: npm run test:discovery-connected
       - run: npm run test:localization
+      - run: node tests/language-activation.cjs
       - run: npm run test:web-session
       - run: npm run test:vehicle-models
       - run: npm run test:driver-preferences
