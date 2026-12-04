@@ -421,6 +421,39 @@ class OcpiCredentialsTest extends TestCase
         app(PartnerClient::class)->connection($p->fresh());
     }
 
+    public function test_outbound_rotation_reusing_remote_token_is_quarantined_without_replay(): void
+    {
+        [$p, $admin, , $url] = $this->fixture();
+        $this->source();
+        $this->actingAs($admin)->postJson($url, $this->intent())->assertOk();
+        $old = $this->writes[0]['body']['token'];
+        $this->source('REMOTE-C-SYNTHETIC');
+        $intent = $this->intent('rotate', 'reused-remote-rotation');
+        $this->postJson($url, $intent)->assertOk()->assertJsonPath('state', 'outcome_unknown');
+        $this->assertDatabaseHas('ocpi_credential_links', ['provider_id' => $p->id, 'state' => 'outcome_unknown', 'local_token_digest' => null]);
+        $this->getJson('/api/roaming-protocol/versions', $this->protocol($old))->assertUnauthorized();
+        $this->postJson($url, $intent)->assertOk()->assertJsonPath('state', 'outcome_unknown');
+        $this->assertCount(2, $this->writes);
+        Http::assertSentCount(3);
+    }
+
+    public function test_incoming_rotation_reusing_remote_token_is_rejected_before_discovery(): void
+    {
+        [$p, $admin, , $url] = $this->fixture();
+        $this->source();
+        $this->actingAs($admin)->postJson($url, $this->intent())->assertOk();
+        $old = $this->writes[0]['body']['token'];
+        $before = DB::table('ocpi_credential_links')->where('provider_id', $p->id)->first();
+        $this->source();
+        $this->putJson('/api/roaming-protocol/2.2.1/credentials', $this->peer('REMOTE-C-SYNTHETIC'), $this->protocol($old))->assertStatus(400)
+            ->assertJsonPath('data', null);
+        Http::assertNothingSent();
+        $this->assertEquals($before, DB::table('ocpi_credential_links')->where('provider_id', $p->id)->first());
+        $this->assertDatabaseMissing('ocpi_credential_operations', ['provider_id' => $p->id, 'action' => 'peer_rotate']);
+        $this->getJson('/api/roaming-protocol/versions', $this->protocol($old))->assertOk();
+        $this->assertCount(1, $this->writes);
+    }
+
     public function test_authenticated_peer_rotation_and_revocation_fence_old_credentials(): void
     {
         [$p, $admin, , $url] = $this->fixture();
