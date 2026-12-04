@@ -32,12 +32,14 @@ class ChargerCertificates
             return null;
         }
         $cert = DB::table('charger_certificates')->find($profile->managed_certificate_id);
-        abort_unless($cert && $cert->profile_id === $profile->id && $cert->identity === $profile->identity && hash_equals($cert->fingerprint, $profile->certificate_sha256 ?? '') && CarbonImmutable::parse($cert->not_before)->lte(now()) && CarbonImmutable::parse($cert->not_after)->gt(now()), 409, 'Managed charger certificate is not currently usable.');
+        abort_unless($cert && $cert->profile_id === $profile->id && $cert->identity === $profile->identity && hash_equals($cert->fingerprint, $profile->certificate_sha256 ?? ''), 409, 'Managed charger certificate is not currently usable.');
         abort_if(DB::table('charger_certificate_actions')->where('certificate_id', $cert->id)->where('action', 'revoke')->where('state', 'completed')->exists(), 409, 'Managed charger certificate is revoked.');
         $chain = $cert->issuer_chain === null ? '' : Crypt::decryptString($cert->issuer_chain);
         abort_unless(($cert->chain_sha256 === null && $chain === '') || ($cert->chain_sha256 !== null && hash_equals($cert->chain_sha256, hash('sha256', $chain))), 409, 'Certificate issuer chain changed.');
         $verified = app(ChargerCertificateVerifier::class)->verify(Crypt::decryptString($cert->public_certificate), $profile->identity, $chain);
         abort_unless(hash_equals($cert->fingerprint, $verified['fingerprint']) && hash_equals($cert->issuer_fingerprint, $verified['issuer_fingerprint']) && hash_equals($cert->trust_anchor_fingerprint ?? $cert->issuer_fingerprint, $verified['trust_anchor_fingerprint']) && (int) $cert->chain_length === $verified['chain_length'], 409, 'Managed certificate fingerprints changed.');
+
+        abort_unless(ChargerCertificateVerifier::matchesValidity($cert, $verified), 409, 'Managed certificate validity metadata changed.');
 
         return $cert;
     }
