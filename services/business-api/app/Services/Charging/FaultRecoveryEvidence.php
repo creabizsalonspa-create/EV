@@ -43,8 +43,8 @@ final class FaultRecoveryEvidence
             || ($row->source_generation ?? null) !== $generation
             || ! is_int($row->source_event_id ?? null) || $row->source_event_id < 1
             || $row->source_event_id > 2147483647
-            || ! is_int($row->evse_number ?? null) || $row->evse_number < 0
-            || ! is_int($row->connector_number ?? null) || $row->connector_number < 0
+            || ! FaultComponentIdentity::bounded($row->evse_number ?? null)
+            || ! FaultComponentIdentity::bounded($row->connector_number ?? null)
             || (($row->status ?? null) !== 'Faulted' && in_array($row->error_code ?? null, [null, 'NoError'], true))) {
             return false;
         }
