@@ -270,7 +270,38 @@ class PaymentMandates
 
     public function usable(object $m): bool
     {
-        return $m->status === 'active' && $m->consent_version === config('payments.mandate_consent_version') && CarbonImmutable::parse($m->consent_expires_at)->isFuture() && CarbonImmutable::create($m->exp_year, $m->exp_month, 1)->addMonth()->isFuture();
+        // A malformed imported card month or consent clock must never
+        // normalize into an apparently usable off-session payment method.
+        if ($m->status !== 'active' || $m->detach_status !== 'not_requested'
+            || $m->consent_version !== config('payments.mandate_consent_version')) {
+            return false;
+        }
+        $month = filter_var($m->exp_month, FILTER_VALIDATE_INT);
+        $year = filter_var($m->exp_year, FILTER_VALIDATE_INT);
+        if ((! is_int($m->exp_month) && ! is_string($m->exp_month))
+            || (! is_int($m->exp_year) && ! is_string($m->exp_year))
+            || $month === false || $month < 1 || $month > 12
+            || $year === false || $year < 1 || $year > 9998) {
+            return false;
+        }
+        $start = self::consentClock($m->consented_at);
+        $end = self::consentClock($m->consent_expires_at);
+        $clock = CarbonImmutable::now('UTC')->format('Y-m-d H:i:s.u');
+
+        return $start !== null && $end !== null && $start <= $clock && $end > $clock
+            && CarbonImmutable::create($year, $month, 1, 0, 0, 0, 'UTC')->addMonth()->isFuture();
+    }
+
+    private static function consentClock(mixed $value): ?string
+    {
+        if (! is_string($value)
+            || ! preg_match('/\A([0-9]{4})-([0-9]{2})-([0-9]{2}) ([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.([0-9]{1,6}))?\z/', $value, $parts)
+            || ! checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1])
+            || (int) $parts[4] > 23 || (int) $parts[5] > 59 || (int) $parts[6] > 59) {
+            return null;
+        }
+
+        return substr($value, 0, 19).'.'.str_pad($parts[7] ?? '', 6, '0');
     }
 
     public function credentials(User $user, int $id, int $version): array
