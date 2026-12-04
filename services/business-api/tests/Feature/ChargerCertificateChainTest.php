@@ -82,6 +82,30 @@ class ChargerCertificateChainTest extends TestCase
         $this->travelBack();
     }
 
+    public function test_pinned_same_key_certificate_with_different_issuer_is_not_a_self_signed_root(): void
+    {
+        $this->certificatePair();
+        $path = config('csms.certificate_issuer_bundle');
+        $config = dirname($path).'/openssl.cnf';
+        $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]);
+        $options = ['config' => $config, 'digest_alg' => 'sha256'];
+        $signing = $options + ['x509_extensions' => 'v3_ca'];
+        $csr = openssl_csr_new(['commonName' => 'Synthetic issuer'], $key, $options);
+        $issuer = openssl_csr_sign($csr, null, $key, 10, $signing, 1);
+        $other = openssl_csr_new(['commonName' => 'Distinct synthetic subject'], $key, $options);
+        $cross = openssl_csr_sign($other, $issuer, $key, 5, $signing, 2);
+        openssl_x509_export($cross, $crossPem);
+        $this->assertSame(1, openssl_x509_verify($crossPem, openssl_pkey_get_public($crossPem)));
+        file_put_contents($path, $crossPem);
+        config(['csms.certificate_issuer_pins' => [openssl_x509_fingerprint($crossPem, 'sha256')]]);
+        try {
+            app(ChargerCertificateVerifier::class)->issuers();
+            $this->fail('A different issuer and subject cannot establish a self-signed root.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $exception) {
+            $this->assertSame(503, $exception->getStatusCode());
+        }
+    }
+
     #[TestWith(['empty'])]
     #[TestWith(['oversized'])]
     #[TestWith(['missing'])]
