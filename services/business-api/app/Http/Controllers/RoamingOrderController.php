@@ -187,9 +187,21 @@ class RoamingOrderController extends Controller
             if ($row->token_revoked_at !== null) {
                 return;
             }
-            $attempted = DB::table('ocpi_roaming_commands')->where('order_id', $row->id)->whereIn('action', ['START_SESSION', 'RESERVE_NOW'])->whereNotNull('attempted_at')->exists();
+            // Absence of a wire timestamp is not proof that the original
+            // grant was never dispatched. A damaged or interrupted claim,
+            // callback, authorization or observed source must keep capacity
+            // held until reconciliation. Revocation still blocks new grants.
+            $uncertain = DB::table('ocpi_roaming_commands')->where('order_id', $row->id)
+                ->whereIn('action', ['START_SESSION', 'RESERVE_NOW'])
+                ->where(fn ($q) => $q->whereNotIn('state', ['prepared', 'not_dispatched'])
+                    ->orWhereNotNull('attempted_at')->orWhereNotNull('transport_result')
+                    ->orWhereNotNull('callback_hash')->orWhereNotNull('callback_result')->orWhereNotNull('callback_at'))
+                ->exists();
+            $knownUnsent = ! $uncertain && in_array($row->state, ['prepared', 'not_dispatched', 'reservation_not_dispatched'], true)
+                && $row->authorized_at === null && $row->source_session_record_id === null
+                && $row->reservation_cancelled_at === null;
             $values = ['token_revoked_at' => now(), 'token_state' => 'local_revoked', 'updated_at' => now()];
-            if (! $attempted) {
+            if ($knownUnsent) {
                 $values += ['state' => 'cancelled_before_dispatch', 'active_target_key' => null];
             }
             DB::table('ocpi_roaming_orders')->where('id', $row->id)->update($values);
