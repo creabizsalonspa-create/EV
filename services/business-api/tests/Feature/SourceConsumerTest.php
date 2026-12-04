@@ -873,7 +873,7 @@ class SourceConsumerTest extends TestCase
         $cases = [];
         foreach (['1.6', '2.0.1'] as $protocol) {
             foreach (['missing_stations', 'nonlist_authorizations', 'string_authorization_id', 'missing_transactions', 'nonlist_transactions', 'non_array_transaction', 'missing_transaction_id', 'missing_meter_start', 'missing_start_time', 'missing_end_time', 'missing_is_active', 'missing_total_kwh', 'array_remote_start_id', 'boolean_meter_start', 'array_start_time', 'boolean_total_kwh', 'invalid_meter_start_precision', 'invalid_total_kwh_precision',
-                'invalid_protocol_transaction_id', 'oversized_protocol_transaction_id'] as $kind) {
+                'invalid_protocol_transaction_id', 'oversized_protocol_transaction_id', 'numeric_key_transaction', 'duplicate_meter_start', 'duplicate_authorizations'] as $kind) {
                 $cases[$protocol.'_'.$kind] = [$protocol, $kind];
             }
         }
@@ -904,6 +904,9 @@ class SourceConsumerTest extends TestCase
                 }
                 if ($bad && $kind === 'string_authorization_id') {
                     $data['Authorizations'] = [['id' => '9']];
+                }
+                if ($bad && $kind === 'duplicate_authorizations') {
+                    return Http::response('{"data":{"ChargingStations":[{"id":8,"protocol":"'.$protocol.'"}],"Authorizations":[],"Authorizations":[{"id":9}]}}', 200);
                 }
 
                 return Http::response(['data' => $data]);
@@ -970,6 +973,14 @@ class SourceConsumerTest extends TestCase
                 if ($bad && $kind === 'oversized_protocol_transaction_id') {
                     $data['Transactions'][0]['transactionId'] = $protocol === '1.6'
                         ? '2147483648' : str_repeat('x', 37);
+                }
+                if ($bad && $kind === 'numeric_key_transaction') {
+                    $data['Transactions'] = (object) $records;
+                }
+                if ($bad && $kind === 'duplicate_meter_start') {
+                    $body = json_encode(['data' => $data], JSON_THROW_ON_ERROR);
+
+                    return Http::response(str_replace('"meterStart":"1.000"', '"meterStart":"9.000","meterStart":"1.000"', $body), 200);
                 }
 
                 return Http::response(['data' => $data]);
