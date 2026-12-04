@@ -101,10 +101,18 @@ final class SourceStatusDurations
         $components = [];
         foreach ($rows as $row) {
             $key = $row->evse_number.':'.$row->connector_number;
-            $time = CarbonImmutable::parse($row->occurred_at, 'UTC')->getTimestamp();
-            $components[$key][$time] = self::mergeObservation(
-                $components[$key][$time] ?? null, $binding->protocol, $row->status, $row->error_code
+            $instant = CarbonImmutable::parse($row->occurred_at, 'UTC');
+            $time = $instant->getTimestamp();
+            $prior = $components[$key][$time] ?? null;
+            $observation = self::mergeObservation(
+                $prior, $binding->protocol, $row->status, $row->error_code
             );
+            // A partial first second cannot prove a full second of status.
+            // Retain the earliest observation in each second; conflicting
+            // observations in that second still invalidate the entire bucket.
+            $observation['whole_second_start'] = $prior['whole_second_start']
+                ?? ($time + ((int) $instant->format('u') > 0 ? 1 : 0));
+            $components[$key][$time] = $observation;
         }
         if (count($components) > 64) {
             return $base + ['state' => 'requires_review', 'reason' => 'component_budget_exceeded'];
@@ -115,8 +123,8 @@ final class SourceStatusDurations
             $durations = [];
             foreach ($times as $index => $time) {
                 $until = min($times[$index + 1] ?? $end->getTimestamp(), $time + self::MAX_HOLD_SECONDS, $end->getTimestamp());
-                $seconds = max(0, $until - max($time, $start->getTimestamp()));
                 $event = $timeline[$time];
+                $seconds = max(0, $until - max($event['whole_second_start'], $start->getTimestamp()));
                 if (! $event['ambiguous'] && $event['status'] !== null && $seconds > 0) {
                     $status = $event['status'];
                     $durations[$status] = ($durations[$status] ?? 0) + $seconds;

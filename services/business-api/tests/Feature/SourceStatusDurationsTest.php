@@ -159,6 +159,21 @@ class SourceStatusDurationsTest extends TestCase
         $this->assertSame([], $report['components']);
     }
 
+    public function test_fractional_observations_count_only_fully_supported_seconds(): void
+    {
+        $binding = $this->binding();
+        app(FaultMonitor::class)->ingest($binding, ['source_generation' => FaultMonitor::generation($binding), 'events' => [
+            ['id' => 1, 'evseId' => 1, 'connectorId' => 1, 'connectorStatus' => 'Available', 'errorCode' => 'NoError', 'timestamp' => '2026-11-28T11:58:00.250000Z'],
+            ['id' => 2, 'evseId' => 1, 'connectorId' => 1, 'connectorStatus' => 'Faulted', 'errorCode' => 'GroundFailure', 'timestamp' => '2026-11-28T11:59:00.750000Z'],
+        ]]);
+        $report = app(SourceStatusDurations::class)->report($binding);
+        $this->assertSame('observed', $report['state']);
+        $this->assertCount(1, $report['components']);
+        $this->assertSame(['Available' => 59, 'Faulted' => 59], (array) $report['components'][0]['observed_status_seconds']);
+        $this->assertSame(86282, $report['components'][0]['unknown_seconds']);
+        $this->assertFalse($report['physical_uptime_verified']);
+    }
+
     public function test_current_fractional_second_is_observed_without_counting_future_or_unelapsed_time(): void
     {
         $binding = $this->binding();
