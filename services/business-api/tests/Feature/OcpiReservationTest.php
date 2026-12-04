@@ -865,6 +865,43 @@ class OcpiReservationTest extends TestCase
         $this->assertDatabaseCount('charging_sessions', 0);
     }
 
+    #[\PHPUnit\Framework\Attributes\TestWith(['prepared'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['future'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['before_consent'])]
+    public function test_reservation_transport_receipt_requires_valid_durable_dispatch_evidence(string $change): void
+    {
+        $f = $this->setupReservation();
+        Http::swap(new Factory);
+        Http::preventStrayRequests();
+        $attempts = [];
+        Http::fake(function ($request) use ($change, &$attempts) {
+            $attempts[] = $request->method();
+            DB::table('ocpi_roaming_commands')->where('action', 'RESERVE_NOW')->update(match ($change) {
+                'prepared' => ['state' => 'prepared'],
+                'future' => ['attempted_at' => now()->addDay()],
+                'before_consent' => ['attempted_at' => now()->subDay()],
+            });
+
+            return Http::response(['status_code' => 1000, 'timestamp' => now()->toISOString(),
+                'data' => ['result' => 'ACCEPTED', 'timeout' => 30]]);
+        });
+        $path = '/api/roaming/locations/'.$f[4]->id;
+        $offer = $this->actingAs($f[1])->getJson($path.'/sandbox-offers')->assertOk()->json('offers.0');
+        $body = ['request_key' => (string) Str::uuid(), 'evse_uid' => 'E1', 'connector_id' => '1',
+            'tariff_id' => 'T1', 'offer_hash' => $offer['offer_hash'], 'terms_version' => ReservationRoaming::TERMS,
+            'consent' => true, 'duration_minutes' => 5];
+        $this->postJson($path.'/sandbox-reservations', $body)->assertCreated()
+            ->assertJsonPath('state', 'reservation_outcome_unknown');
+        $this->postJson($path.'/sandbox-reservations', $body)->assertOk();
+        $this->assertSame(['POST'], $attempts);
+        $command = DB::table('ocpi_roaming_commands')->first();
+        $this->assertSame('outcome_unknown', $command->state);
+        $this->assertNull($command->transport_result);
+        $this->assertNotNull(DB::table('ocpi_roaming_orders')->value('active_target_key'));
+        $this->assertDatabaseCount('charging_sessions', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
     public function test_reserve_rejection_after_callback_preserves_both_receipts_and_capacity(): void
     {
         $f = $this->setupReservation();
