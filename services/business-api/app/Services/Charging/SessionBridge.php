@@ -278,7 +278,9 @@ class SessionBridge
                     && ($v['source_connector_number'] ?? null) === $map->source_connector_number
                     && ($v['source_evse_number'] ?? null) === $evse->source_evse_number
                     && $evse->binding_id === $binding->id
-                    && $map->station_id === $station->id, 409,
+                    && $map->station_id === $station->id
+                    && SourceTargetIdentity::matches($binding->protocol, $binding->id, $evse->source_evse_number,
+                        $map->source_connector_number, $map->source_target_key), 409,
                     'Canonical source target mismatch.');
             }
             abort_unless($link->closed_without_dispatch_at === null, 409, 'This request was closed before dispatch; unexpected source activity requires reconciliation.');
