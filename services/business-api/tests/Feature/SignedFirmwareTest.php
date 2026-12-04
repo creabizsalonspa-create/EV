@@ -422,7 +422,22 @@ class SignedFirmwareTest extends TestCase
                     };
                 }
 
-                return Http::response(['ready' => $ready, 'tenant_id' => 1, 'signed_firmware_protocols' => $protocols, 'proof' => $legacyProof, 'firmware_proof' => $proof]);
+                $receipt = ['ready' => $ready, 'tenant_id' => 1, 'signed_firmware_protocols' => $protocols, 'proof' => $legacyProof, 'firmware_proof' => $proof];
+                $shape = $capabilityReads === 2 ? $dispatchCapabilityFailure : $capabilityFailure;
+                $raw = json_encode($receipt, JSON_THROW_ON_ERROR);
+                $malformed = match ($shape) {
+                    'numeric_object' => json_encode(array_replace($receipt, ['signed_firmware_protocols' => (object) $protocols]), JSON_THROW_ON_ERROR),
+                    'duplicate_ready' => '{"ready":false,'.substr($raw, 1),
+                    'escaped_duplicate' => '{"\\u0074enant_id":2,'.substr($raw, 1),
+                    'errors' => json_encode($receipt + ['errors' => []], JSON_THROW_ON_ERROR),
+                    'oversized_receipt' => $raw.str_repeat(' ', 32768),
+                    default => null,
+                };
+                if ($malformed !== null) {
+                    return Http::response($malformed, 200, ['Content-Type' => 'application/json']);
+                }
+
+                return Http::response($receipt);
             }
 
             if (str_ends_with($r->url(), '/graph')) {
@@ -789,7 +804,8 @@ class SignedFirmwareTest extends TestCase
     {
         $cases = [];
         foreach (['1.6', '2.0.1'] as $protocol) {
-            foreach (['protocol_removed', 'replayed_proof', 'not_ready', 'tampered_protocols', 'legacy_only'] as $failure) {
+            foreach (['protocol_removed', 'replayed_proof', 'not_ready', 'tampered_protocols', 'legacy_only',
+                'numeric_object', 'duplicate_ready', 'escaped_duplicate', 'errors', 'oversized_receipt'] as $failure) {
                 $cases[] = [$protocol, $failure];
             }
         }
@@ -1210,7 +1226,8 @@ class SignedFirmwareTest extends TestCase
     {
         $cases = [];
         foreach (['1.6', '2.0.1'] as $protocol) {
-            foreach (['endpoint', 'key', 'graphql', 'graphql_key', 'disabled', 'object', 'duplicate', 'unknown'] as $kind) {
+            foreach (['endpoint', 'key', 'graphql', 'graphql_key', 'disabled', 'object', 'duplicate', 'unknown',
+                'numeric_object', 'duplicate_ready', 'escaped_duplicate', 'errors', 'oversized_receipt'] as $kind) {
                 $cases[] = [$protocol, $kind];
             }
         }
