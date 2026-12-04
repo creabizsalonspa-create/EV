@@ -477,6 +477,33 @@ class OcpiReconciliationTest extends TestCase
         $this->assertDatabaseCount('finance_journals', 0);
     }
 
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function test_conflicting_older_session_revisions_cannot_hide_behind_newer_batch_record(bool $reverse): void
+    {
+        [$provider] = $this->source();
+        $session = OcpiRecord::where('ocpi_provider_id', $provider->id)->where('module', 'sessions')->firstOrFail();
+        $raw = $session->payload;
+        $first = array_replace($raw, ['id' => 'new-session', 'last_updated' => now()->subSeconds(10)->toISOString()]);
+        $older = array_replace($first, ['last_updated' => now()->subSeconds(20)->toISOString()]);
+        $conflict = array_replace($older, ['kwh' => '99']);
+        $records = $reverse ? [$first, $conflict, $older] : [$first, $older, $conflict];
+        $before = $provider->fresh()->getRawOriginal('last_synced_at');
+        try {
+            app(RecordSynchronizer::class)->ingest($provider, 'sessions', $records);
+            $this->fail('Conflicting stale source revisions were silently accepted.');
+        } catch (OcpiException $error) {
+            $this->assertSame('Conflicting OCPI replay at the same source timestamp.', $error->getMessage());
+        }
+        $this->assertDatabaseMissing('ocpi_records', ['ocpi_provider_id' => $provider->id, 'external_id' => 'new-session']);
+        $this->assertSame($before, $provider->fresh()->getRawOriginal('last_synced_at'));
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('finance_journals', 0);
+        // Exact duplicate older revisions are still valid stale observations.
+        $counts = app(RecordSynchronizer::class)->ingest($provider, 'sessions', [$first, $older, $older]);
+        $this->assertSame(['created' => 1, 'updated' => 0, 'duplicate' => 0, 'stale' => 2], $counts);
+    }
+
     public function test_credit_reference_does_not_match_corrupted_original_source(): void
     {
         [$provider, $original, $raw] = $this->source();
