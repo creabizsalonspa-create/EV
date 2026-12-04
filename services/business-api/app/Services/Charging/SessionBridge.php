@@ -311,6 +311,11 @@ class SessionBridge
                 $authorize();
             }
             if ($sequence <= $link->last_sequence) {
+                // A skipped historical sequence is not permission to discard
+                // an unexpected terminal event or contradictory meter sample.
+                // Exact replays were handled above; a conflict consumes no ID.
+                abort_unless(StaleSessionReceipt::valid($link, $v['type'], $sequence, $meter, $at), 409,
+                    'Historical source event contradicts the retained transaction; reconciliation required.');
                 $outcome = 'stale';
             } else {
                 abort_unless($link->ended_at === null, 409, 'The reconciled transaction is immutable.');
