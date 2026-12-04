@@ -78,6 +78,7 @@ const { BusinessClient } = require("./helpers/business-client.cjs");
     const expectedClock = await page.evaluate(value =>
       window.EvStationTime.serverEventTime(value, "en"), iso(start));
     await scheduled.getByText(expectedClock, { exact: true }).waitFor();
+    const previousCancel = await pane.getByRole("button", { name: "Cancel maintenance", exact: true }).elementHandle();
     await page.route("**/maintenance-windows?page=*", async route => {
       const response = await route.fetch();
       const body = await response.json();
@@ -88,6 +89,21 @@ const { BusinessClient } = require("./helpers/business-client.cjs");
     await pane.getByRole("button", { name: "Refresh", exact: true }).click();
     await pane.getByRole("status").filter({ hasText: "Maintenance windows are unavailable." }).waitFor();
     assert.equal(await pane.getByRole("button", { name: "Cancel maintenance", exact: true }).count(), 0);
+    assert.equal(await previousCancel.evaluate(async button => {
+      const confirm = window.confirm;
+      let prompts = 0;
+      window.confirm = () => {
+        prompts++;
+        return false;
+      };
+      try {
+        await button.onclick();
+        return prompts;
+      } finally {
+        window.confirm = confirm;
+      }
+    }), 0, "A detached maintenance action must not request confirmation");
+    await previousCancel.dispose();
     await pane.getByRole("button", { name: "Refresh", exact: true }).click();
     await scheduled.getByText(expectedClock, { exact: true }).waitFor();
     assert.equal(await pane.locator("literal").count(), 0);
