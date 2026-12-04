@@ -157,6 +157,9 @@ class CommercialFinanceController extends Controller
         foreach (['payment' => 'p', 'refund' => 'r', 'unpaid_credit' => 'c'] as $kind => $alias) {
             $valid .= " AND COALESCE({$alias}.receipt_count,0) = COALESCE({$alias}.distinct_journals,0) AND COALESCE({$alias}.receipt_count,0) = (SELECT COUNT(*) FROM finance_journals AS source_journal WHERE source_journal.invoice_id = i.id AND source_journal.kind = '{$kind}')";
         }
+        // An unpaid source credit extinguishes the entire unpaid obligation.
+        // A captured or refunded invoice cannot also carry an unpaid credit.
+        $valid .= ' AND (COALESCE(c.receipt_count,0) = 0 OR (c.receipt_count = 1 AND COALESCE(p.receipt_count,0) = 0 AND COALESCE(r.receipt_count,0) = 0))';
         $valid .= ' AND COALESCE(p.paid,0) + COALESCE(c.credited,0) <= i.total_minor AND COALESCE(r.refunded,0) <= COALESCE(p.paid,0)';
         $valid .= ' AND COALESCE(r.commission_refunded,0) + COALESCE(c.commission_credited,0) <= i.commission_minor AND COALESCE(r.vendor_refunded,0) + COALESCE(c.vendor_credited,0) <= i.vendor_minor';
         $valid .= ' AND COALESCE(r.tax_refunded,0) + COALESCE(c.tax_credited,0) <= i.tax_minor';
