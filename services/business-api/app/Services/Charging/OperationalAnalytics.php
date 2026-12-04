@@ -22,7 +22,8 @@ class OperationalAnalytics
     {
         // Raw query results must not silently truncate damaged source meters
         // or sequences (SQLite permits REAL values in integer-affinity columns).
-        abort_unless(is_int($value) || is_string($value), 409, 'Invalid accepted meter source.');
+        abort_unless(is_int($value) || (is_string($value)
+            && preg_match('/\A(?:0|[1-9][0-9]{0,15})\z/', $value) === 1), 409, 'Invalid accepted meter source.');
         $number = filter_var($value, FILTER_VALIDATE_INT);
         abort_unless($number !== false && $number >= 0 && $number <= self::MAX, 409, 'Invalid accepted meter source.');
 
@@ -162,6 +163,10 @@ class OperationalAnalytics
         $observations = DB::table('charging_status_observations')->whereIn('binding_id', $bindings->pluck('id'))->where('occurred_at', '>=', $from->subSeconds(300))->where('occurred_at', '<=', $until)->where('created_at', '<=', $asOf)->orderBy('occurred_at')->orderBy('source_event_id')->limit(20001)->get();
         abort_if($observations->count() > 20000, 409, 'Narrow the report period/site.');
         $components = [];
+        $generations = [];
+        foreach ($byBinding as $binding) {
+            $generations[$binding->id] = FaultMonitor::generation($binding);
+        }
         $unavailableBySite = [];
         foreach ($maps as $m) {
             $evse = $byEvse[$m->evse_id];
@@ -171,26 +176,42 @@ class OperationalAnalytics
             }
             $key = $b->id.':'.$evse->source_evse_number.':'.$m->source_connector_number;
             abort_if(isset($components[$key]), 409, 'Ambiguous source connector mapping.');
-            $components[$key] = ['site' => $b->site_id, 'generation' => FaultMonitor::generation($b), 'events' => []];
+            $components[$key] = ['site' => $b->site_id, 'generation' => $generations[$b->id], 'protocol' => $b->protocol, 'events' => []];
             $rows[$b->site_id]['mapped_connectors']++;
             $rows[$b->site_id]['possible_connector_seconds'] += $z - $a;
         }
+        $lastSourceId = [];
+        $conflictingGenerations = [];
         foreach ($observations as $o) {
+            $generation = $generations[$o->binding_id] ?? null;
+            if ($generation === null || ! is_string($o->source_generation)
+                || ! hash_equals($generation, $o->source_generation)) {
+                continue;
+            }
+            // Source progression belongs to the binding, not merely the subset
+            // of its connector observations that are currently mapped.
+            if (! SourceStatusDurations::followsSourceEvent($o->source_event_id, $lastSourceId[$generation] ?? 0)) {
+                $conflictingGenerations[$generation] = true;
+
+                continue;
+            }
+            $lastSourceId[$generation] = (int) $o->source_event_id;
             $key = $o->binding_id.':'.$o->evse_number.':'.$o->connector_number;
-            if (isset($components[$key]) && hash_equals($components[$key]['generation'], $o->source_generation)) {
+            if (isset($components[$key])) {
                 $components[$key]['events'][] = $o;
             }
         }
         foreach ($components as $component) {
+            // Conflicting source chronology leaves the mapped exposure unknown.
+            if (isset($conflictingGenerations[$component['generation']])) {
+                continue;
+            }
             $timeline = [];
             foreach ($component['events'] as $e) {
                 $t = $this->seconds($e->occurred_at);
-                $state = $e->status.'|'.($e->error_code ?? '');
-                if (isset($timeline[$t]) && $timeline[$t]['identity'] !== $state) {
-                    $timeline[$t]['ambiguous'] = true;
-                } else {
-                    $timeline[$t] ??= ['identity' => $state, 'ambiguous' => false, 'fault' => $e->status === 'Faulted' || ! in_array($e->error_code, [null, 'NoError'], true), 'status' => $e->status];
-                }
+                $timeline[$t] = SourceStatusDurations::mergeObservation(
+                    $timeline[$t] ?? null, $component['protocol'], $e->status, $e->error_code
+                );
             }
             $times = array_keys($timeline);
             $known = 0;
@@ -199,10 +220,10 @@ class OperationalAnalytics
             foreach ($times as $i => $t) {
                 $e = $timeline[$t];
                 $seconds = max(0, min($z, $t + 300, $times[$i + 1] ?? $z) - max($a, $t));
-                if ($e['ambiguous'] || ! in_array($e['status'], ['Available', 'Occupied', 'Preparing', 'Charging', 'SuspendedEV', 'SuspendedEVSE', 'Finishing', 'Reserved', 'Unavailable', 'Faulted'], true)) {
+                if ($e['ambiguous'] || $e['status'] === null) {
                     continue;
                 } $known += $seconds;
-                if ($e['fault']) {
+                if ($e['status'] === 'Faulted') {
                     $fault += $seconds;
                 } elseif ($e['status'] === 'Unavailable') {
                     $unavailable += $seconds;
