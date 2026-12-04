@@ -481,25 +481,31 @@ final class ReservationRoaming
                 return $row;
             }
             foreach ($sessions as $session) {
+                $received = $this->receiptInstant($session->getRawOriginal('received_at'));
                 // Closure is an independent capacity-release path, so apply
                 // source integrity and terminal chronology even if the main
                 // roaming reconciler refused to adopt this session.
                 if (! app(StoredSourceIntegrity::class)->consistent($session)
                     || ! in_array($session->normalized['status'] ?? null, ['COMPLETED', 'INVALID'], true)
-                    || $session->received_at->lte($cutoff) || $session->received_at->gt(now())) {
+                    || $received === null || $received->lte($cutoff) || $received->gt(now())) {
                     return $row;
                 }
                 if (($session->normalized['status'] ?? null) === 'COMPLETED') {
                     $start = $this->sourceUtcInstant($session->normalized['start_date_time'] ?? null);
                     $end = $this->sourceUtcInstant($session->normalized['end_date_time'] ?? null);
                     if ($start === null || $end === null || $end->lt($start)
-                        || $end->gt($session->received_at->addSeconds(2))) {
+                        || $end->gt($received->addSeconds(2))) {
                         return $row;
                     }
                 }
+                // A previously available connector is not fresh evidence
+                // following the latest terminal session observation.
+                $cutoff = $cutoff->max($received);
             }
             $location = OcpiRecord::findOrFail($row->location_record_id);
-            if (! app(StoredSourceIntegrity::class)->consistent($location) || $location->received_at->gt(now())) {
+            $locationReceived = $this->receiptInstant($location->getRawOriginal('received_at'));
+            if (! app(StoredSourceIntegrity::class)->consistent($location)
+                || $locationReceived === null || $locationReceived->gt(now())) {
                 return $row;
             }
             $target = json_decode(Crypt::decryptString($row->target_ciphertext), true, flags: JSON_THROW_ON_ERROR);
@@ -507,10 +513,10 @@ final class ReservationRoaming
                 return $row;
             }
             $evses = array_values(array_filter($location->normalized['evses'] ?? [], fn ($e) => ($e['uid'] ?? null) === $target['evse_uid']));
-            if (! $location->received_at->gt($cutoff) || ! $location->source_updated_at->gt($cutoff) || $location->source_updated_at->gt(now()) || $location->source_updated_at->lt(now()->subMinutes(5)) || ($expired && ! $cancel && $location->source_updated_at->lte($expiry)) || hash_equals($target['location_hash'], $location->content_hash) || count($evses) !== 1 || ($evses[0]['reported_status'] ?? null) !== 'AVAILABLE' || ! $this->hasPostClosureConnectorEvidence($location, $target, $cutoff)) {
+            if (! $locationReceived->gt($cutoff) || ! $location->source_updated_at->gt($cutoff) || $location->source_updated_at->gt(now()) || $location->source_updated_at->lt(now()->subMinutes(5)) || ($expired && ! $cancel && $location->source_updated_at->lte($expiry)) || hash_equals($target['location_hash'], $location->content_hash) || count($evses) !== 1 || ($evses[0]['reported_status'] ?? null) !== 'AVAILABLE' || ! $this->hasPostClosureConnectorEvidence($location, $target, $cutoff)) {
                 return $row;
             }
-            DB::table('ocpi_roaming_orders')->where('id', $row->id)->update(['state' => 'reservation_closed', 'active_target_key' => null, 'reservation_closed_at' => $location->received_at, 'updated_at' => now()]);
+            DB::table('ocpi_roaming_orders')->where('id', $row->id)->update(['state' => 'reservation_closed', 'active_target_key' => null, 'reservation_closed_at' => $locationReceived, 'updated_at' => now()]);
             DB::table('audit_events')->insert(['actor_id' => $row->user_id, 'action' => 'ocpi.reservation_source_closure_observed', 'subject' => (string) $row->id, 'created_at' => now()]);
 
             return DB::table('ocpi_roaming_orders')->find($row->id);
