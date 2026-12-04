@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\OcpiProvider;
 use App\Models\User;
+use App\Services\Ocpi\BootstrapHistory;
 use App\Services\Ocpi\ContractAuthorizationGate;
 use App\Services\Ocpi\CredentialExchange;
 use App\Services\Ocpi\IncomingEnrollment;
@@ -61,7 +62,8 @@ class OcpiCredentialsController extends Controller
             $incoming = config('ocpi.connections.'.$provider->connection_key.'.registration_direction', 'outbound') === 'incoming';
             $bootstrap = (string) config('ocpi.connections.'.$provider->connection_key.($incoming ? '.inbound_authorization_token' : '.authorization_token'), '');
             $raw = base64_decode($bootstrap, true);
-            $bootstrapReady = is_string($raw) && preg_match('/^[\x21-\x7e]{1,64}$/D', $raw) && base64_encode($raw) === $bootstrap && (! $link || ! hash_equals($link->bootstrap_hash, hash('sha256', $bootstrap)));
+            $bootstrapReady = is_string($raw) && preg_match('/^[\x21-\x7e]{1,64}$/D', $raw) && base64_encode($raw) === $bootstrap && (! $link || ! hash_equals($link->bootstrap_hash, hash('sha256', $bootstrap)))
+                && ! app(BootstrapHistory::class)->used($provider->id, hash('sha256', $bootstrap));
             if ($configured && $link && $state === 'active' && ! hash_equals($link->configuration_hash, $configurationHash)) {
                 $state = 'configuration_changed';
             }

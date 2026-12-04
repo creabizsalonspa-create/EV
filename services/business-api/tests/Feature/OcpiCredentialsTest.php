@@ -865,6 +865,42 @@ class OcpiCredentialsTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_superseded_incoming_bootstrap_cannot_be_reactivated_after_another_preparation(): void
+    {
+        [$provider, $admin, , $url] = $this->incomingFixture();
+        $this->actingAs($admin)->postJson($url, $this->intent('prepare_incoming', 'initial'))->assertOk();
+        config(['ocpi.connections.managed.inbound_authorization_token' => base64_encode('SECOND-INCOMING-A')]);
+        $this->postJson($url, $this->intent('prepare_incoming', 'replacement'))->assertOk();
+        $before = DB::table('ocpi_credential_links')->where('provider_id', $provider->id)->first();
+        config(['ocpi.connections.managed.inbound_authorization_token' => base64_encode('INCOMING-A-SYNTHETIC')]);
+        $this->getJson($url)->assertOk()->assertJsonPath('available_actions', []);
+        $this->postJson($url, $this->intent('prepare_incoming', 'reuse'))->assertConflict();
+        $this->assertEquals($before, DB::table('ocpi_credential_links')->where('provider_id', $provider->id)->first());
+        $this->assertDatabaseCount('ocpi_bootstrap_history', 2);
+        $this->assertDatabaseCount('ocpi_credential_operations', 2);
+        Http::assertNothingSent();
+    }
+
+    public function test_previously_retired_outbound_bootstrap_never_dispatches_again(): void
+    {
+        [$provider, $admin, , $url] = $this->fixture();
+        $this->source();
+        $this->actingAs($admin)->postJson($url, $this->intent())->assertOk();
+        $this->postJson($url, $this->intent('unregister', 'retire-first'))->assertOk();
+        config(['ocpi.connections.managed.authorization_token' => base64_encode('SECOND-OUTBOUND-A')]);
+        $this->source();
+        $this->postJson($url, $this->intent('register', 'second'))->assertOk();
+        $this->postJson($url, $this->intent('unregister', 'retire-second'))->assertOk();
+        config(['ocpi.connections.managed.authorization_token' => base64_encode('BOOTSTRAP-A-SYNTHETIC')]);
+        $this->source();
+        $this->getJson($url)->assertOk()->assertJsonPath('available_actions', []);
+        $this->postJson($url, $this->intent('register', 'reuse'))->assertConflict();
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('ocpi_bootstrap_history', 2);
+        $this->assertDatabaseCount('ocpi_credential_operations', 4);
+        $this->assertDatabaseHas('ocpi_credential_links', ['provider_id' => $provider->id, 'state' => 'unregistered']);
+    }
+
     public function test_existing_outbound_credentials_keep_their_published_fingerprint_after_upgrade(): void
     {
         [$p] = $this->fixture();

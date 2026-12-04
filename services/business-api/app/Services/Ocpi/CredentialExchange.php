@@ -269,7 +269,9 @@ class CredentialExchange
         }
         if ($v['action'] === 'register') {
             abort_unless(! $link || in_array($link->state, ['revoked', 'unregistered'], true), 409, 'An unresolved or active credentials exchange already exists.');
-            abort_unless(! $link || ! hash_equals($link->bootstrap_hash, hash('sha256', $bootstrap)), 409, 'A fresh operator-provisioned bootstrap credential is required.');
+            abort_unless((! $link || ! hash_equals($link->bootstrap_hash, hash('sha256', $bootstrap)))
+                && ! app(BootstrapHistory::class)->used($p->id, hash('sha256', $bootstrap)), 409,
+                'A fresh operator-provisioned bootstrap credential is required.');
             $token = $bootstrap;
         } else {
             abort_unless($link && $link->state === 'active', 409, 'Current active managed credentials are required.');
@@ -329,6 +331,9 @@ class CredentialExchange
             $existing = DB::table('ocpi_credential_links')->where('provider_id', $p->id)->lockForUpdate()->first();
             abort_unless($this->sameLink($link, $existing), 409, 'Credential state changed before dispatch.');
             abort_if(DB::table('ocpi_credential_operations')->where('provider_id', $p->id)->where('idempotency_key', $v['idempotency_key'])->exists(), 409);
+            if ($v['action'] === 'register') {
+                app(BootstrapHistory::class)->claim($p->id, $expectedLink['bootstrap_hash']);
+            }
             $id = DB::table('ocpi_credential_operations')->insertGetId($expectedOperation + [
                 'attempted_at' => now(), 'created_at' => now(), 'updated_at' => now(),
             ]);
