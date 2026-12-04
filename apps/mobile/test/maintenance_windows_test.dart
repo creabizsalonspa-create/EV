@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:creabiz_ev/api.dart';
@@ -6,6 +8,7 @@ import 'test_support.dart';
 
 class MaintenanceApi extends FixtureApi {
   int creates=0;
+  Completer<dynamic>? pendingRead;
   Map<String,dynamic>? original;
   @override
   Future<dynamic> request(String path, {String method='GET', Map<String,dynamic>? body, Map<String,String> query=const {}}) async {
@@ -20,6 +23,7 @@ class MaintenanceApi extends FixtureApi {
       return {'id':7};
     }
     expect(method,'GET');
+    if (pendingRead case final pending?) return pending.future;
     return {'current_page':1,'last_page':1,'total':original==null?0:1,'data':[
       if(original!=null){'id':7,'starts_at':original!['starts_at'],'ends_at':original!['ends_at'],'reason':original!['reason'],'cancelled_at':null},
     ]};
@@ -27,6 +31,28 @@ class MaintenanceApi extends FixtureApi {
 }
 
 void main() {
+  testWidgets('maintenance announces loading and a confirmed empty history', (tester) async {
+    final pending = Completer<dynamic>();
+    final api = MaintenanceApi()..pendingRead = pending;
+    addTearDown(api.close);
+    await tester.pumpWidget(MaterialApp(home: MaintenanceWindowsView(
+      api: api, companyId: 1, chargerId: 2, connectorId: 3,
+      canManage: false, operational: true, onExpired: () {},
+    )));
+    final progress = find.byType(LinearProgressIndicator);
+    expect(tester.widget<LinearProgressIndicator>(progress).semanticsLabel,
+        'Loading maintenance windows');
+    expect(find.text('No scheduled maintenance.'), findsNothing);
+    pending.complete({'current_page': 1, 'last_page': 1, 'total': 0, 'data': []});
+    await tester.pumpAndSettle();
+    expect(progress, findsNothing);
+    expect(find.ancestor(
+      of: find.text('No scheduled maintenance.'),
+      matching: find.byWidgetPredicate((widget) =>
+          widget is Semantics && widget.properties.liveRegion == true),
+    ), findsOneWidget);
+  });
+
   testWidgets('uncertain scheduling freezes the original intent and only retries explicitly', (tester) async {
     final api=MaintenanceApi();
     await tester.pumpWidget(MaterialApp(home:MaintenanceWindowsView(api:api,companyId:1,chargerId:2,connectorId:3,canManage:true,operational:true,onExpired:(){})));

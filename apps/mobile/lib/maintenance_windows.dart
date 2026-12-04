@@ -80,8 +80,12 @@ class _MaintenanceState extends State<MaintenanceWindowsView> {
     appBar:AppBar(title:Text(maintenanceTitle(context))),
     body:ListView(padding:const EdgeInsets.all(16),children:[
       Text(tr('UTC intervals block new bookings and starts only. Resolve existing reservations first. Active sessions are not stopped; physical maintenance readiness is not verified.','فترات UTC تمنع الحجوزات والبدء الجديد فقط. عالج الحجوزات الحالية أولاً. لا تتوقف الجلسات النشطة ولا يُتحقق من جاهزية الصيانة الفعلية.')),
-      if(busy)const LinearProgressIndicator(),
-      if(error!=null)Text(EvStrings.of(context).t(errorKey(error!))),
+      if (busy)
+        LinearProgressIndicator(semanticsLabel: tr('Loading maintenance windows', 'جارٍ تحميل فترات الصيانة')),
+      if (error != null)
+        Semantics(liveRegion: true, child: Text(EvStrings.of(context).t(errorKey(error!)))),
+      if (!busy && error == null && data?.items.isEmpty == true)
+        Semantics(liveRegion: true, child: Text(tr('No scheduled maintenance.', 'لا توجد صيانة مجدولة.'))),
       TextButton(onPressed:busy?null:()=>load(page:data?.current??1),child:Text(tr('Refresh','تحديث'))),
       if(widget.canManage)Form(key:form,child:Column(children:[
         TextFormField(controller:start,enabled:!busy && pending==null,decoration:InputDecoration(labelText:tr('Starts UTC (YYYY-MM-DDTHH:mm:ssZ)','البداية UTC (YYYY-MM-DDTHH:mm:ssZ)')),validator:utc),
