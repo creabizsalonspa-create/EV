@@ -109,7 +109,7 @@ class FinanceApprovalQueueTest extends TestCase
 
     public function test_snapshot_bound_export_rejects_changed_groups_or_scope_before_disclosure_audit(): void
     {
-        [, , , $adjustment] = $this->seedApprovals();
+        $this->seedApprovals();
         $this->actingAs($this->admin);
         $query = '?kind=all&per_page=1&page=1';
         $before = DB::table('finance_journals')->count();
@@ -125,9 +125,14 @@ class FinanceApprovalQueueTest extends TestCase
         $this->get($export.$query.'&expected_snapshot_id=invalid')->assertUnprocessable();
         $this->assertSame(1, $auditCount());
 
-        // An off-page source can change the all-filtered summary even when
-        // the selected page is unchanged. Alter only synthetic fixture data.
-        DB::table('commercial_adjustments')->where('id', $adjustment)->update(['amount_minor' => -11]);
+        // Insert an older synthetic pending adjustment instead of modifying
+        // an immutable existing record. The selected page remains identical.
+        DB::table('commercial_adjustments')->insert([
+            'vendor_id' => $this->vendor->id, 'currency' => 'AED',
+            'amount_minor' => -11, 'minor_units' => 2, 'reason' => 'Synthetic off-page adjustment',
+            'request_key' => hash('sha256', 'approval-queue-off-page-adjustment'),
+            'created_by' => $this->vendor->id, 'created_at' => now()->subDay(),
+        ]);
         $this->get($export.$query.'&expected_snapshot_id='.$snapshot)
             ->assertConflict()->assertHeader('Cache-Control', 'no-store, private');
         $this->assertSame(1, $auditCount());

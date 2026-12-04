@@ -12,7 +12,9 @@ use App\Services\Commercial\Documents\FinancialSources;
 use App\Services\Commercial\SettlementService;
 use App\Services\Finance\FinanceService;
 use Illuminate\Database\QueryException;
+use Illuminate\Encryption\Encrypter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
@@ -462,11 +464,16 @@ class FinancialDocumentsTest extends TestCase
         $row = DB::table('financial_documents')->find($doc['id']);
         $service = app(FinancialDocuments::class);
         $base = '/document-test/financial/documents/'.$doc['id'];
-        DB::table('financial_documents')->where('id', $doc['id'])
-            ->update(['encrypted_snapshot' => 'corrupted-encrypted-snapshot']);
-        $this->getJson($base)->assertStatus(503);
-        DB::table('financial_documents')->where('id', $doc['id'])
-            ->update(['encrypted_snapshot' => $row->encrypted_snapshot]);
+        // Simulate an unavailable decryption key without bypassing the
+        // database's immutable snapshot guard in either SQL engine.
+        $originalEncrypter = Crypt::getFacadeRoot();
+        Crypt::swap(new Encrypter(random_bytes(32), 'AES-256-CBC'));
+        try {
+            $this->getJson($base)->assertStatus(503);
+        } finally {
+            Crypt::swap($originalEncrypter);
+        }
+        $this->assertSame($row->encrypted_snapshot, DB::table('financial_documents')->where('id', $doc['id'])->value('encrypted_snapshot'));
         $service->disk()->put($row->pdf_path, 'corrupted-encrypted-file');
         $this->getJson($base.'/download/pdf')->assertStatus(503);
         $service->disk()->delete($row->csv_path);
