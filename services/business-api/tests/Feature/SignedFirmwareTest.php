@@ -455,6 +455,13 @@ class SignedFirmwareTest extends TestCase
                             $request['id'] = '41';
                         }
 
+                        if ($malformedReview === 'numeric_request_object') {
+                            return Http::response(['data' => ['OCPPMessages' => (object) [$request]]]);
+                        }
+                        if ($malformedReview === 'overflow_request_id') {
+                            $request['id'] = 2147483648;
+                        }
+
                         return Http::response(['data' => ['OCPPMessages' => $unknown ? [] : [$request]]]);
                     }
                     // PostgreSQL sequences are not rolled back between
@@ -467,6 +474,12 @@ class SignedFirmwareTest extends TestCase
                         'payload' => ['status' => 'Installed', 'requestId' => $requestId]];
                     if (in_array($malformedReview, ['failed_terminal', 'failed_station_drift'], true)) {
                         $status['payload']['status'] = 'InstallationFailed';
+                    }
+                    if ($malformedReview === 'numeric_status_object') {
+                        return Http::response(['data' => ['OCPPMessages' => (object) [$status]]]);
+                    }
+                    if ($malformedReview === 'overflow_status_id') {
+                        $status['id'] = 2147483648;
                     }
                     if ($malformedReview === 'bad_status_list') {
                         return Http::response(['data' => ['OCPPMessages' => ['status' => $status]]]);
@@ -520,6 +533,9 @@ class SignedFirmwareTest extends TestCase
                     }
                     if (! $isCompatibility && str_contains($q, '{id firmwareVersion}')) {
                         $reviewStationReads++;
+                        if ($malformedReview === 'numeric_station_object') {
+                            return Http::response(['data' => ['ChargingStations' => (object) [$row]]]);
+                        }
                         if ($malformedReview === 'foreign_receipt_station') {
                             $row['id'] = 10;
                         }
@@ -998,7 +1014,9 @@ class SignedFirmwareTest extends TestCase
                 'wrong_status_request', 'string_status_request', 'missing_status_payload',
                 'wrong_status_action', 'status_before_request_id', 'conflicting_terminal',
                 'nonterminal_after_terminal', 'oversized_status_history', 'version_drift_after_status',
-                'station_drift_after_status', 'replaced_station', 'foreign_receipt_station', 'failed_station_drift'] as $kind) {
+                'station_drift_after_status', 'replaced_station', 'foreign_receipt_station', 'failed_station_drift',
+                'numeric_station_object', 'numeric_request_object', 'numeric_status_object',
+                'overflow_request_id', 'overflow_status_id'] as $kind) {
                 $cases[$protocol.'_'.$kind] = [$protocol, $kind];
             }
         }
