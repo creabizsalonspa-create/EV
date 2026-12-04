@@ -81,6 +81,14 @@ class ChargerResetController extends Controller
     public function requireLocalIdle(object $b): void
     {
         abort_if(SessionLink::where('binding_id', $b->id)->whereNull('ended_at')->whereNull('closed_without_dispatch_at')->exists(), 409, 'An unresolved charging session owns this charger.');
+        // Legacy or interrupted starts may have a local session but no
+        // source link or outstanding command. Neither reset nor firmware
+        // maintenance may treat that missing provenance as idle capacity.
+        abort_if(DB::table('charging_sessions as session')
+            ->join('reservations as reservation', 'reservation.id', '=', 'session.reservation_id')
+            ->where('reservation.station_id', $b->station_id)
+            ->whereIn('session.status', ['pending_start', 'charging', 'stopping'])
+            ->exists(), 409, 'An unresolved local charging session owns this station.');
         abort_if(Reservation::where('station_id', $b->station_id)->where('status', 'confirmed')->where('starts_at', '<', now()->addMinutes(5))->where('starts_at', '>', now()->subMinutes(30))->exists(), 409, 'A current or imminent reservation owns this station.');
         // Unresolved commands without session links also own this station.
         abort_if(DB::table('charger_commands')->where('station_id', $b->station_id)
