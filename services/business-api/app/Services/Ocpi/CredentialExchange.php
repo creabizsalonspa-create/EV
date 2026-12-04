@@ -112,6 +112,20 @@ class CredentialExchange
         return ['token' => $body['token']];
     }
 
+    /** Rotation must replace the remote credential as well as our local
+     * credential. A reused remote token cannot prove a fresh generation. */
+    public function assertFreshRemoteToken(object $link, string $candidate): void
+    {
+        try {
+            $previous = Crypt::decryptString($link->remote_token_ciphertext);
+        } catch (Throwable) {
+            abort(409, 'Existing credential material requires reconciliation.');
+        }
+        abort_unless(is_string($previous) && $previous !== ''
+            && ! hash_equals($previous, $candidate), 409,
+            'Rotation requires a fresh peer credential.');
+    }
+
     /** A credentials response timestamp is OCPI UTC evidence, never relative time. */
     private function validPeerTimestamp(mixed $value): bool
     {
@@ -326,6 +340,9 @@ class CredentialExchange
                 abort_unless($owned === ['endpoint' => $endpoint, 'method' => ['register' => 'POST', 'rotate' => 'PUT', 'unregister' => 'DELETE'][$v['action']], 'body' => $payload], 409);
                 $reply = $this->wire($p, $owned['endpoint'], $token, $owned['method'], $owned['body']);
                 $peer = $v['action'] === 'unregister' ? null : $this->validatePeer($p, is_array($reply['data'] ?? null) ? $reply['data'] : []);
+                if ($v['action'] === 'rotate' && $peer !== null) {
+                    $this->assertFreshRemoteToken($link, $peer['token']);
+                }
                 // No acknowledged receipt can activate a changed claim, even
                 // when a syntactically valid partner response has arrived.
                 app(AdminCredentialApproval::class)->current($approval, true);
