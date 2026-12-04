@@ -4,6 +4,7 @@ namespace App\Services\Commercial\Documents;
 
 use App\Models\User;
 use App\Services\Commercial\CorporateBilling;
+use App\Services\Commercial\SettlementService;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 
@@ -90,7 +91,13 @@ class FinancialSources
         } elseif ($kind === 'vendor_settlement') {
             $user = $vendor = (int) $row->vendor_id;
             abort_unless($actor->id === $vendor || $actor->role === 'admin', 404);
-            $lines = DB::table('commercial_settlement_lines')->where('settlement_id', $id)->orderBy('id')->get()->map(function ($line) {
+            $sourceLines = DB::table('commercial_settlement_lines')->where('settlement_id', $id)->orderBy('id')->get();
+            // Reuse the canonical settlement scope guard before reading
+            // invoice references or adjustment reasons into a private artifact.
+            // A matching gross sum alone cannot authorize another vendor's data.
+            abort_unless(app(SettlementService::class)->linesMatchScope($row, $sourceLines),
+                409, 'Settlement statement source scope requires reconciliation.');
+            $lines = $sourceLines->map(function ($line) {
                 $invoice = $line->invoice_id ? DB::table('finance_invoices')->find($line->invoice_id) : null;
                 $adjustment = $line->adjustment_id ? DB::table('commercial_adjustments')->find($line->adjustment_id) : null;
                 abort_unless(($invoice !== null) !== ($adjustment !== null), 409, 'Settlement source line requires reconciliation.');
