@@ -459,6 +459,44 @@ class SandboxRoamingTest extends TestCase
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 
+    #[TestWith(['future_attempt'])]
+    #[TestWith(['before_revocation'])]
+    #[TestWith(['future_revocation'])]
+    public function test_token_deactivation_receipt_requires_valid_revocation_chronology(string $change): void
+    {
+        [, $driver, , , $location] = $this->fixture();
+        [$id] = $this->start($driver, $location);
+        $before = DB::table('ocpi_roaming_orders')->find($id);
+        Http::swap(new Factory);
+        Http::preventStrayRequests();
+        $attempts = [];
+        Http::fake(function ($request) use ($id, $change, &$attempts) {
+            $attempts[] = $request->method();
+            $this->assertFalse($request->data()['valid']);
+            if ($change === 'future_revocation') {
+                DB::table('ocpi_roaming_orders')->where('id', $id)->update(['token_revoked_at' => now()->addDay()]);
+            } else {
+                DB::table('ocpi_roaming_commands')->where('order_id', $id)->where('action', 'TOKEN_REVOKE')
+                    ->update(['attempted_at' => $change === 'future_attempt' ? now()->addDay() : now()->subDay()]);
+            }
+
+            return Http::response(['status_code' => 1000, 'timestamp' => now()->toISOString(), 'data' => null]);
+        });
+        $path = '/api/roaming/sandbox-orders/'.$id.'/authority';
+        $this->deleteJson($path)->assertOk()->assertJsonPath('physical_stop_implied', false);
+        $this->deleteJson($path)->assertOk();
+        $this->assertSame(['PUT'], $attempts);
+        $claim = DB::table('ocpi_roaming_commands')->where('order_id', $id)->where('action', 'TOKEN_REVOKE')->firstOrFail();
+        $this->assertSame('outcome_unknown', $claim->state);
+        $this->assertNull($claim->transport_result);
+        $row = DB::table('ocpi_roaming_orders')->find($id);
+        $this->assertSame('local_revoked', $row->token_state);
+        $this->assertSame($before->active_target_key, $row->active_target_key);
+        $this->assertNotNull($row->token_revoked_at);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('charging_sessions', 0);
+    }
+
     #[TestWith(['outcome_unknown'])]
     #[TestWith(['transport_accepted'])]
     public function test_revocation_preserves_capacity_when_original_grant_clock_is_missing(string $state): void
