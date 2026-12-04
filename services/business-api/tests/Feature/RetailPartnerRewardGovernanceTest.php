@@ -206,6 +206,38 @@ class RetailPartnerRewardGovernanceTest extends TestCase
         $this->assertDatabaseCount('finance_journals', 0);
     }
 
+    public function test_partner_claim_history_and_fulfillment_require_same_operation_and_approval_chronology(): void
+    {
+        [$reviewer, $review, $reviewPath] = $this->sandboxOffer();
+        $base = '/api/commercial/partner-rewards';
+        $source = DB::table('partner_reward_reviews')->find($review);
+        $approval = DB::table('partner_reward_review_events')->where('review_id', $review)
+            ->where('decision', 'approve')->first();
+        foreach (['different-operation', 'before-approval'] as $case) {
+            $customer = User::factory()->create();
+            $key = hash('sha256', 'partner-reward-claim:'.$customer->id.':'.$case);
+            $created = $case === 'before-approval' ? now()->subMinute() : now();
+            $redemption = DB::table('loyalty_redemptions')->insertGetId([
+                'user_id' => $customer->id, 'reward_id' => $source->reward_id, 'points_cost' => 0,
+                'status' => 'pending', 'request_key' => $case === 'different-operation' ? hash('sha256', 'unrelated') : $key,
+                'created_at' => $created, 'updated_at' => $created,
+            ]);
+            DB::table('partner_reward_claims')->insert([
+                'review_id' => $review, 'approval_event_id' => $approval->id, 'user_id' => $customer->id,
+                'redemption_id' => $redemption, 'request_key' => $key, 'created_at' => now(),
+            ]);
+            $this->actingAs($customer)->getJson("$base/claims")->assertConflict();
+            $this->postJson("$base/claim-receipt", ['idempotency_key' => $case])->assertConflict();
+            $this->actingAs($reviewer)->getJson("$reviewPath/$review")->assertConflict();
+            $this->postJson("/api/commercial/loyalty/redemptions/$redemption/fulfill",
+                ['reason' => 'Invalid claim evidence must remain unchanged'])->assertConflict();
+            $this->assertDatabaseHas('loyalty_redemptions', ['id' => $redemption, 'status' => 'pending']);
+        }
+        $this->assertDatabaseCount('loyalty_ledger', 0);
+        $this->assertDatabaseCount('loyalty_redemption_events', 0);
+        $this->assertDatabaseCount('finance_journals', 0);
+    }
+
     public function test_member_eligibility_is_rechecked_at_fulfillment_but_not_valid_release(): void
     {
         [$reviewer, $review] = $this->sandboxOffer();
