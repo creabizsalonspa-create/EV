@@ -996,6 +996,36 @@ class OcpiCredentialsTest extends TestCase
         $this->assertDatabaseHas('ocpi_credential_links', ['provider_id' => $provider->id, 'state' => 'awaiting_registration']);
     }
 
+    public function test_incoming_bootstrap_deadline_is_strict_and_status_remains_available(): void
+    {
+        [$provider, $admin, , $url] = $this->incomingFixture();
+        $this->actingAs($admin)->postJson($url, $this->intent('prepare_incoming'))->assertOk();
+        $link = DB::table('ocpi_credential_links')->where('provider_id', $provider->id);
+        $deadline = $link->value('bootstrap_expires_at');
+        $headers = $this->protocol('INCOMING-A-SYNTHETIC');
+        $this->source();
+        if (DB::connection()->getDriverName() === 'sqlite') {
+            foreach (['tomorrow', '2026-02-30 12:00:00', 'invalid'] as $malformed) {
+                $link->update(['bootstrap_expires_at' => $malformed]);
+                $this->getJson($url)->assertOk()->assertJsonPath('state', 'enrollment_expired')
+                    ->assertJsonPath('available_actions', []);
+                $this->getJson('/api/roaming-protocol/versions', $headers)->assertUnauthorized();
+                $this->postJson('/api/roaming-protocol/2.2.1/credentials',
+                    $this->peer('INDEPENDENT-PEER-B'), $headers)->assertUnauthorized();
+                Http::assertNothingSent();
+            }
+        }
+        $link->update(['bootstrap_expires_at' => $deadline]);
+        $this->travelTo(\Carbon\CarbonImmutable::parse($deadline, 'UTC'));
+        $this->getJson($url)->assertOk()->assertJsonPath('state', 'enrollment_expired')
+            ->assertJsonPath('available_actions', []);
+        $this->getJson('/api/roaming-protocol/versions', $headers)->assertUnauthorized();
+        $this->postJson('/api/roaming-protocol/2.2.1/credentials',
+            $this->peer('INDEPENDENT-PEER-B'), $headers)->assertUnauthorized();
+        Http::assertNothingSent();
+        $this->assertDatabaseMissing('ocpi_credential_operations', ['action' => 'peer_register']);
+    }
+
     public function test_incoming_bootstrap_expires_and_replacement_requires_fresh_server_authority(): void
     {
         [$p, $admin, , $url] = $this->incomingFixture();
