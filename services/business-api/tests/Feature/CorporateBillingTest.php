@@ -857,6 +857,26 @@ class CorporateBillingTest extends TestCase
         $this->assertDatabaseCount('finance_payments', 0);
     }
 
+    public function test_fleet_report_clock_rejects_invalid_dates_and_preserves_subsecond_order(): void
+    {
+        $clock = new \ReflectionMethod(FleetReport::class, 'sourceClock');
+        $report = app(FleetReport::class);
+        $this->assertSame('2026-11-15 10:00:00.000000', $clock->invoke($report, '2026-11-15 10:00:00'));
+        $this->assertSame('2026-11-15 10:00:00.100000', $clock->invoke($report, '2026-11-15 10:00:00.1'));
+        $this->assertLessThan(
+            $clock->invoke($report, '2026-11-15 10:00:00.100001'),
+            $clock->invoke($report, '2026-11-15 10:00:00.1')
+        );
+        foreach ([null, '', 'tomorrow', '2026-02-30 10:00:00', '2026-11-15 24:00:00', '2026-11-15 10:60:00', '2026-11-15 10:00:00.0000001'] as $invalid) {
+            try {
+                $clock->invoke($report, $invalid);
+                $this->fail('Invalid fleet source timestamp was accepted.');
+            } catch (HttpException $exception) {
+                $this->assertSame(409, $exception->getStatusCode());
+            }
+        }
+    }
+
     public function test_fleet_report_bounds_filters_and_neutralizes_csv_formulas(): void
     {
         $this->travelTo(Carbon::parse('2026-11-15T10:00:00Z'));

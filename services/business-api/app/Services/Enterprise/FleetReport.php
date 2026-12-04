@@ -50,8 +50,7 @@ final class FleetReport
             // Never silently discard a malformed claim from the report total.
             abort_unless((is_int($claim->center_fleet_id) || is_string($claim->center_fleet_id))
                 && (string) $claim->center_fleet_id === (string) $fleet->id
-                && is_string($claim->claim_created_at) && is_string($claim->decision_created_at)
-                && $claim->claim_created_at <= $claim->decision_created_at,
+                && $this->sourceClock($claim->claim_created_at) <= $this->sourceClock($claim->decision_created_at),
                 409, 'Recorded fleet claim requires source reconciliation.');
             // Reject malformed database values before string/integer conversion.
             abort_unless((is_int($claim->cost_center_id) || is_string($claim->cost_center_id))
@@ -87,12 +86,7 @@ final class FleetReport
     {
         $dates = [];
         foreach (['agreement_created_at', 'agreement_effective_from', 'agreement_expires_at', 'agreement_accepted_at', 'claim_created_at', 'decision_created_at'] as $field) {
-            abort_unless(is_string($claim->{$field}) && trim($claim->{$field}) !== '', 409, 'Fleet agreement evidence requires reconciliation.');
-            try {
-                $dates[$field] = CarbonImmutable::parse($claim->{$field}, 'UTC');
-            } catch (\Carbon\Exceptions\InvalidFormatException) {
-                abort(409, 'Fleet agreement evidence requires reconciliation.');
-            }
+            $dates[$field] = $this->sourceClock($claim->{$field});
         }
 
         abort_unless($dates['agreement_created_at'] <= $dates['agreement_accepted_at']
@@ -101,6 +95,18 @@ final class FleetReport
             && $dates['claim_created_at'] <= $dates['decision_created_at']
             && $dates['decision_created_at'] < $dates['agreement_expires_at'],
             409, 'Fleet claim or approval was outside accepted corporate terms.');
+    }
+
+    /** Exact database UTC clock; never accept relative or normalized invalid dates. */
+    private function sourceClock(mixed $value): string
+    {
+        abort_unless(is_string($value)
+            && preg_match('/\A([0-9]{4})-([0-9]{2})-([0-9]{2}) ([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.([0-9]{1,6}))?\z/', $value, $parts)
+            && checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1])
+            && (int) $parts[4] <= 23 && (int) $parts[5] <= 59 && (int) $parts[6] <= 59,
+            409, 'Fleet agreement evidence requires reconciliation.');
+
+        return substr($value, 0, 19).'.'.str_pad($parts[7] ?? '', 6, '0');
     }
 
     private function requireInvoiceLineage(object $claim, string $country): void
@@ -121,7 +127,7 @@ final class FleetReport
             && $decimal($claim->amount_minor) === $decimal($claim->invoice_total)
             && $this->add($decimal($claim->invoice_subtotal), $decimal($claim->invoice_tax)) === $decimal($claim->invoice_total)
             && $this->add($decimal($claim->invoice_vendor), $decimal($claim->invoice_commission)) === $decimal($claim->invoice_subtotal)
-            && is_string($claim->invoice_created_at) && $claim->invoice_created_at <= $claim->claim_created_at,
+            && $this->sourceClock($claim->invoice_created_at) <= $this->sourceClock($claim->claim_created_at),
             409, 'Recorded fleet claim does not match original invoice.');
     }
 
