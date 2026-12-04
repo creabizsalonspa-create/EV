@@ -9,7 +9,7 @@ final class RiderSourceIdentity
     public static function validLookupEnvelope(string $body): bool
     {
         $decoded = SourceJson::decode($body, 65536, 32);
-        if (! $decoded instanceof \stdClass || ! ($decoded->data ?? null) instanceof \stdClass
+        if (! $decoded instanceof \stdClass || property_exists($decoded, 'errors') || ! ($decoded->data ?? null) instanceof \stdClass
             || ! is_array($decoded->data->Authorizations ?? null)
             || count($decoded->data->Authorizations) > 1) {
             return false;

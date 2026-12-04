@@ -392,9 +392,45 @@ class RiderAccessTest extends TestCase
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 
+    #[DataProvider('ambiguousCapabilityCases')]
+    public function test_ambiguous_rider_capability_cannot_claim_source_lease(string $operation): void
+    {
+        [$owner, $customer, $company, $id] = $this->approvedSourceFixture();
+        if ($operation === 'retire') {
+            $this->actingAs($customer)->deleteJson('/api/rider-access/tokens/'.$id)->assertOk();
+        }
+        $before = RiderAccessToken::findOrFail($id);
+        Http::preventStrayRequests();
+        Http::fake(function ($request) {
+            $this->assertStringContainsString('/capabilities', $request->url());
+            parse_str(parse_url($request->url(), PHP_URL_QUERY), $query);
+            $proof = hash_hmac('sha256', "creabiz-rider-v1\n".$query['nonce'], str_repeat('s', 64));
+
+            return Http::response('{"ready":false,"ready":true,"adapter_version":"creabiz-rider-v1","tenant_id":1,"offline_fallback":false,"cache_seconds":0,"proof":"'.$proof.'"}', 200);
+        });
+        try {
+            app(RiderSourceProvisioner::class)->$operation($owner, $company, $id);
+            $this->fail('Ambiguous capability accepted.');
+        } catch (HttpException $e) {
+            $this->assertSame(503, $e->getStatusCode());
+        }
+        Http::assertSentCount(1);
+        $after = $before->fresh();
+        $this->assertSame($before->provisioning_state, $after->provisioning_state);
+        $this->assertNull($after->provision_lease);
+        $this->assertNull($after->source_authorization_id);
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
+    public static function ambiguousCapabilityCases(): array
+    {
+        return [['publish'], ['retire']];
+    }
+
     public static function publicationSourceCases(): array
     {
-        return [['valid'], ['lookup_origin'], ['insert_origin'], ['update_disabled'], ['changed_insert_id'], ['changed_update_id'], ['relative_expiry'], ['lookup_key'], ['insert_client'], ['update_callback'], ['lookup_capability_url']];
+        return [['valid'], ['lookup_origin'], ['insert_origin'], ['update_disabled'], ['changed_insert_id'], ['changed_update_id'], ['relative_expiry'], ['lookup_key'], ['insert_client'], ['update_callback'], ['lookup_capability_url'], ['duplicate_insert_receipt'], ['duplicate_update_receipt'], ['null_insert_receipt'], ['null_update_receipt']];
     }
 
     #[DataProvider('publicationSourceCases')]
@@ -424,6 +460,12 @@ class RiderAccessTest extends TestCase
                 if ($kind === 'changed_insert_id') {
                     $row['id'] = 72;
                 }
+                if ($kind === 'duplicate_insert_receipt') {
+                    return Http::response('{"data":{"insert_Authorizations_one":{"id":72,"id":71}}}', 200);
+                }
+                if ($kind === 'null_insert_receipt') {
+                    return Http::response(['data' => ['insert_Authorizations_one' => null]]);
+                }
 
                 return Http::response(['data' => ['insert_Authorizations_one' => ['id' => 71]]]);
             }
@@ -438,6 +480,12 @@ class RiderAccessTest extends TestCase
                     $row['cacheExpiryDateTime'] = 'next month';
                 } elseif ($kind === 'update_callback') {
                     config(['csms.rider_callback_url' => 'https://other.example.test/authorize']);
+                }
+                if ($kind === 'duplicate_update_receipt') {
+                    return Http::response('{"data":{"update_Authorizations":{"affected_rows":0,"affected_rows":1}}}', 200);
+                }
+                if ($kind === 'null_update_receipt') {
+                    return Http::response(['data' => ['update_Authorizations' => null]]);
                 }
 
                 return Http::response(['data' => ['update_Authorizations' => ['affected_rows' => 1]]]);
@@ -472,7 +520,7 @@ class RiderAccessTest extends TestCase
         }
         $this->assertSame(match ($kind) {
             'lookup_origin', 'lookup_key', 'lookup_capability_url' => 0,
-            'insert_origin', 'insert_client', 'changed_insert_id' => 1,
+            'insert_origin', 'insert_client', 'changed_insert_id', 'duplicate_insert_receipt', 'null_insert_receipt' => 1,
             default => 2,
         }, $writes);
         Http::assertNotSent(fn ($request) => str_contains($request->url(), 'other.example.test') || str_contains($request->url(), '/ocpp/'));
@@ -483,7 +531,7 @@ class RiderAccessTest extends TestCase
 
     public static function retirementSourceCases(): array
     {
-        return [['valid'], ['lookup_origin'], ['changed_readback_id'], ['update_disabled'], ['lookup_key'], ['update_client']];
+        return [['valid'], ['lookup_origin'], ['changed_readback_id'], ['update_disabled'], ['lookup_key'], ['update_client'], ['duplicate_update_receipt'], ['null_update_receipt']];
     }
 
     #[DataProvider('retirementSourceCases')]
@@ -517,6 +565,12 @@ class RiderAccessTest extends TestCase
                     config(['csms.rider_enabled' => false]);
                 } elseif ($kind === 'update_client') {
                     config(['csms.rider_client_secret' => str_repeat('r', 64)]);
+                }
+                if ($kind === 'duplicate_update_receipt') {
+                    return Http::response('{"data":{"update_Authorizations":{"affected_rows":0,"affected_rows":1}}}', 200);
+                }
+                if ($kind === 'null_update_receipt') {
+                    return Http::response(['data' => ['update_Authorizations' => null]]);
                 }
 
                 return Http::response(['data' => ['update_Authorizations' => ['affected_rows' => 1]]]);
