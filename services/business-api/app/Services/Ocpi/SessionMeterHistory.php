@@ -78,29 +78,13 @@ final class SessionMeterHistory
         if ($observation->reported_energy_kwh !== $reported
             || ($observation->energy_wh === null ? null : (int) $observation->energy_wh) !== $wh
             || $observation->status !== $session->normalized['status']
-            || ! $this->sameReceiptClock($observation->source_updated_at, $session->source_updated_at)
-            || ! $this->sameReceiptClock($observation->received_at, $session->received_at)) {
+            || ! StoredSourceTimestamp::matches($observation->source_updated_at, $session->getRawOriginal('source_updated_at'))
+            || ! StoredSourceTimestamp::matches($observation->received_at, $session->getRawOriginal('received_at'))) {
             return true;
         }
 
         return (clone $query)->where('meter_regressed', true)->exists()
             || $query->where('precision_requires_review', true)->exists();
-    }
-
-    /** Database drivers may omit trailing fractional zeroes. Compare UTC
-     * instants at full precision without accepting relative date strings. */
-    private function sameReceiptClock(mixed $stored, \Carbon\CarbonImmutable $expected): bool
-    {
-        if (! is_string($stored)
-            || preg_match('/^(\d{4})-(\d{2})-(\d{2})[ T]([01]\d|2[0-3]):([0-5]\d):([0-5]\d)(?:\.(\d{1,6}))?Z?$/D', $stored, $parts) !== 1
-            || ! checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1])) {
-            return false;
-        }
-        try {
-            return \Carbon\CarbonImmutable::parse($stored, 'UTC')->equalTo($expected);
-        } catch (\Throwable) {
-            return false;
-        }
     }
 
     public function orderLineage(object $order): ?string
