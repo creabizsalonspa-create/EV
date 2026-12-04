@@ -325,6 +325,34 @@ class CommercialFinanceTest extends TestCase
         $this->assertSame($before, DB::table('finance_journals')->count());
     }
 
+    public function test_report_rejects_receipt_recorded_before_its_immutable_journal(): void
+    {
+        [$customer, $vendor, $invoice] = $this->fixture(500);
+        $this->actingAs($vendor)->getJson('/api/finance/report')->assertOk()
+            ->assertJsonPath('groups.0.paid_minor', 105);
+        $journal = DB::table('finance_journals')->insertGetId([
+            'invoice_id' => $invoice->id, 'kind' => 'refund',
+            'idempotency_key' => 'report-before-journal',
+            'fingerprint' => hash('sha256', 'report-before-journal'),
+            'currency' => 'AED', 'amount_minor' => 5, 'created_at' => now()->addMinute(),
+        ]);
+        DB::table('finance_refunds')->insert([
+            'invoice_id' => $invoice->id, 'journal_id' => $journal, 'actor_id' => $vendor->id,
+            'credit_note_number' => 'SIM-CN-BEFORE-JOURNAL', 'amount_minor' => 5,
+            'tax_minor' => 5, 'commission_minor' => 0, 'vendor_minor' => 0,
+            'reason' => 'Synthetic receipt predates its posting', 'evidence' => 'SIMULATED', 'created_at' => now(),
+        ]);
+        $before = DB::table('finance_journals')->count();
+        foreach ([$customer, $vendor, User::factory()->create(['role' => 'admin'])] as $reader) {
+            $this->actingAs($reader)->getJson('/api/finance/report')
+                ->assertConflict()->assertJsonMissingPath('groups');
+        }
+        $this->actingAs(User::factory()->create(['role' => 'vendor']))
+            ->getJson('/api/finance/report')->assertOk()->assertJsonCount(0, 'groups');
+        $this->assertSame($before, DB::table('finance_journals')->count());
+        $this->assertDatabaseCount('finance_refunds', 1);
+    }
+
     public function test_sqlite_total_accepts_exact_integer_boundary_only(): void
     {
         $method = new \ReflectionMethod(CommercialFinanceController::class, 'exactAggregate');
