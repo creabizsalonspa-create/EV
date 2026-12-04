@@ -1,0 +1,34 @@
+{
+  "agent": 3,
+  "requirement_ids": [
+    "2.8.8"
+  ],
+  "canonical_sha": "7a9a310ce98a92b4bd25922f1834e44d090ed421",
+  "branch": "development/agent3-payment-recovery-scan-fairness",
+  "pr": 575,
+  "last_pushed_source_sha": "84c270285170f4f63f55c34da31930413d2c54c1",
+  "completed_implementation": "Fair recovery scans and terminal dispute evidence. Reject signed subscription authorization and capturable amounts that are not whole minor units before writing evidence.",
+  "remaining_implementation": "Confirm provider dispute submission and automated reconciliation acceptance against the original PRD after the candidate passes CI.",
+  "test_status": "102 Laravel tests and 1,390 assertions passed independently on SQLite and PostgreSQL 17.12. Repository-wide Pint passed.",
+  "pending_ci": [
+    {
+      "id": 47275010727,
+      "name": "Platform validation",
+      "status": "queued"
+    },
+    {
+      "id": 47275010665,
+      "name": "Native client validation",
+      "status": "queued"
+    },
+    {
+      "id": 47275010541,
+      "name": "Finance commercial validation",
+      "status": "queued"
+    }
+  ],
+  "pending_integration": true,
+  "blockers": [],
+  "next_action": "Check fresh hosted #575 validation and continue the Vendor revenue reporting gap for 3.6.2.",
+  "resume_status": "Resume from the repository checkpoint in the next authorized session."
+}
