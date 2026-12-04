@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'api.dart';
+import 'reservation_times.dart';
 
 String vendorAgreementTitle(BuildContext context) =>
     Localizations.localeOf(context).languageCode == 'ar'
@@ -189,7 +190,7 @@ class _VendorAgreementsState extends State<VendorAgreementsView>
           if (record != null) ...[
             ...version(record['version'] as Map),
             Text(
-              '${record['receipt']['id']} · ${record['receipt']['created_at']} · ${record['receipt']['version_sha256']}',
+              '${record['receipt']['id']} · ${serverEventTime(context, record['receipt']['created_at'])} · ${record['receipt']['version_sha256']}',
             ),
           ],
           if (value != null) ...[
@@ -204,7 +205,7 @@ class _VendorAgreementsState extends State<VendorAgreementsView>
               ),
             if (value['acceptance'] != null)
               Text(
-                '${t('Accepted', 'تمت الموافقة')} · ${value['acceptance']['created_at']} · ${value['acceptance']['id']}',
+                '${t('Accepted', 'تمت الموافقة')} · ${serverEventTime(context, value['acceptance']['created_at'])} · ${value['acceptance']['id']}',
               ),
             if (value['can_accept'] == true) ...[
               CheckboxListTile(
@@ -236,7 +237,7 @@ class _VendorAgreementsState extends State<VendorAgreementsView>
             for (final row in (history?['data'] as List? ?? []))
               ListTile(
                 title: Text(
-                  '${row['country']} · ${row['revision']} · ${row['created_at']}',
+                  '${row['country']} · ${row['revision']} · ${serverEventTime(context, row['created_at'])}',
                 ),
                 subtitle: Text('${row['version_sha256']}'),
                 trailing: TextButton(

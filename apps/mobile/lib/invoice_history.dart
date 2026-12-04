@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'api.dart';
 import 'invoice.dart';
+import 'reservation_times.dart';
 import 'strings.dart';
 
 class InvoiceHistoryView extends StatefulWidget {
@@ -270,7 +271,7 @@ class _InvoiceHistoryViewState extends State<InvoiceHistoryView>
                           '${invoice['number']}',
                           style: Theme.of(context).textTheme.titleLarge,
                         ),
-                        Text('${invoice['created_at']}'),
+                        Text(serverEventTime(context, invoice['created_at'])),
                         Text(
                           s.t('invoiceLine', {
                             'label': s.t('total'),

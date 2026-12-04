@@ -1,4 +1,8 @@
 /* Private rider identifiers remain in memory only; never browser storage. */
+window.riderStateLabel = (family, value) => {
+    const key = `Rider ${family} ${typeof value === "string" ? value : "unknown"}`;
+    return Object.hasOwn(window.EV_MESSAGES, key) ? key : `Rider ${family} unknown`;
+};
 window.createRiderAccessWorkspace = ({ root, api, ui, notice, expired }) => {
     let generation = 0,
         account = null,
@@ -191,10 +195,8 @@ window.createRiderAccessWorkspace = ({ root, api, ui, notice, expired }) => {
             for (const grant of result.data) {
                 const row = document.createElement("article");
                 row.append(
-                    raw(
-                        "p",
-                        `${grant.station_name ?? grant.station_id} · ${grant.state}`,
-                    ),
+                    raw("p", grant.station_name ?? grant.station_id),
+                    ui("p", window.riderStateLabel("approval", grant.state)),
                     raw("p", grant.expires_at ?? "—"),
                 );
                 if (!grant.revoked_at)
@@ -280,7 +282,7 @@ window.createRiderAccessWorkspace = ({ root, api, ui, notice, expired }) => {
                               ? "Rider token expired"
                               : "Operator approval required",
                     ),
-                    raw("p", token.provisioning_state),
+                    ui("p", window.riderStateLabel("source", token.provisioning_state)),
                     ...(token.provisioning_state === "requires_inspection" ? [ui("p", "Rider publication requires inspection")] : []),
                 );
                 if (!token.revoked_at) {

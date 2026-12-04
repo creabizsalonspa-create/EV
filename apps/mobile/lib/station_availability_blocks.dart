@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'api.dart';
+import 'reservation_times.dart';
 
 class StationAvailabilityBlocksView extends StatefulWidget {
   final EvApi api;
@@ -176,7 +177,10 @@ class _StationBlocksState extends State<StationAvailabilityBlocksView> with Widg
       if(busy)const LinearProgressIndicator(),if(message!=null)Text(message!),
       OutlinedButton(onPressed:busy?null:()=>act(read),child:Text(t('Refresh station blocks','تحديث فترات الحجب'))),
       for(final row in rows)...[
-        Text('${row['starts_at']} → ${row['ends_at']} (UTC)',textDirection:TextDirection.ltr),
+        Text(t('Start', 'البداية')),
+        Text(serverEventTime(context, row['starts_at'])),
+        Text(t('End', 'النهاية')),
+        Text(serverEventTime(context, row['ends_at'])),
         Text('${Localizations.localeOf(context).languageCode=='ar'?row['reason_ar']:row['reason_en']}'),
         OutlinedButton(onPressed:busy?null:()=>cancel(row),child:Text(t('Cancel this block','إلغاء فترة الحجب'))),
       ],

@@ -2851,6 +2851,18 @@ window.EV_MESSAGES = {
         en: "Authorization recorded; awaiting a source transaction. Capacity stays reserved until reconciled.",
         ar: "تم تسجيل التفويض؛ بانتظار معاملة المصدر. تبقى السعة محجوزة حتى تسوية الحالة.",
     },
+    "Rider approval requested": { en: "Pending review", ar: "بانتظار المراجعة" },
+    "Rider approval approved": { en: "Approved", ar: "تمت الموافقة" },
+    "Rider approval rejected": { en: "Rejected", ar: "مرفوض" },
+    "Rider approval revoked": { en: "Revoked", ar: "مبطل" },
+    "Rider approval unknown": { en: "Approval status unavailable", ar: "حالة الموافقة غير متاحة" },
+    "Rider source unregistered": { en: "Not registered with source", ar: "غير مسجل لدى المصدر" },
+    "Rider source inspecting": { en: "Source inspection in progress", ar: "فحص المصدر جارٍ" },
+    "Rider source active": { en: "Active at test source", ar: "نشط لدى مصدر الاختبار" },
+    "Rider source retiring": { en: "Source retirement in progress", ar: "إنهاء التسجيل لدى المصدر جارٍ" },
+    "Rider source retired": { en: "Retired at test source", ar: "أُنهي التسجيل لدى مصدر الاختبار" },
+    "Rider source requires_inspection": { en: "Source inspection required", ar: "يلزم فحص المصدر" },
+    "Rider source unknown": { en: "Source status unavailable", ar: "حالة المصدر غير متاحة" },
     "Rider access tokens": {
         en: "Charging cards & tokens",
         ar: "بطاقات ورموز الشحن",
@@ -3146,6 +3158,14 @@ window.EV_MESSAGES = {
     "Canonical diagnostic acceptance observed": {
         en: "Canonical diagnostic acceptance observed",
         ar: "تم رصد قبول التشخيص من المصدر",
+    },
+    "Diagnostic upload expiration": {
+        en: "Diagnostic upload expiration",
+        ar: "انتهاء صلاحية رفع ملف التشخيص",
+    },
+    "Diagnostic file retention expires": {
+        en: "Diagnostic file retention expires",
+        ar: "تنتهي مدة الاحتفاظ بملف التشخيص",
     },
     "Diagnostic file received": {
         en: "Diagnostic file received",
