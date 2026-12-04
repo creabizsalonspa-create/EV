@@ -82,6 +82,30 @@ class ChargerCertificateChainTest extends TestCase
         $this->travelBack();
     }
 
+    #[TestWith(['empty'])]
+    #[TestWith(['oversized'])]
+    #[TestWith(['missing'])]
+    #[TestWith(['invalid_path'])]
+    #[TestWith(['non_certificate'])]
+    public function test_invalid_server_issuer_bundle_cannot_change_certificate_admission(string $kind): void
+    {
+        [$owner, $base, $profile] = $this->fixture();
+        [$pem, $chain, $root] = $this->certificateChain();
+        $path = config('csms.certificate_issuer_bundle');
+        match ($kind) {
+            'empty' => file_put_contents($path, ''),
+            'oversized' => file_put_contents($path, $root.str_repeat(' ', 65536)),
+            'missing' => config(['csms.certificate_issuer_bundle' => $path.'.missing']),
+            'invalid_path' => config(['csms.certificate_issuer_bundle' => $path."\0"]),
+            'non_certificate' => file_put_contents($path, $root."\n-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----"),
+        };
+        $this->postJson($base.'/certificates/enroll', $this->intent($owner, $profile, $pem, $chain))->assertServiceUnavailable();
+        $this->assertDatabaseCount('charger_certificates', 0);
+        $this->assertDatabaseCount('charger_certificate_actions', 0);
+        $this->assertDatabaseHas('charger_admission_profiles', ['id' => $profile['id'], 'credential_version' => 0, 'managed_certificate_id' => null]);
+        $this->assertDatabaseCount('charger_commands', 0);
+    }
+
     #[TestWith(['missing'])]
     #[TestWith(['duplicate'])]
     #[TestWith(['untrusted_root'])]
