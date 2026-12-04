@@ -3541,7 +3541,7 @@ window.createVendorWorkspace = ({
         epoch,
         page = 1,
     ) {
-        if (!valid(epoch)) return;
+        if (!valid(epoch) || !parent.isConnected) return;
         parent.querySelector("[data-maintenance-windows]")?.remove();
         const pane = document.createElement("section");
         pane.dataset.maintenanceWindows = "";
@@ -3609,6 +3609,7 @@ window.createVendorWorkspace = ({
                     { name: "reason", label: "Maintenance reason", max: 1000 },
                 ],
                 async (values) => {
+                    if (!valid(epoch) || !pane.isConnected) return;
                     await api(path, "POST", values, controller?.signal);
                     if (valid(epoch) && pane.isConnected) await refresh();
                 },
@@ -3630,6 +3631,7 @@ window.createVendorWorkspace = ({
                 company.capabilities.inventory_operational
             )
                 button(row, "Cancel maintenance", async () => {
+                    if (!valid(epoch) || !pane.isConnected) return;
                     if (
                         !confirm(
                             EvLocale.text(
@@ -3638,6 +3640,7 @@ window.createVendorWorkspace = ({
                         )
                     )
                         return;
+                    if (!valid(epoch) || !pane.isConnected) return;
                     await api(
                         path + `/${maintenance.id}`,
                         "DELETE",
