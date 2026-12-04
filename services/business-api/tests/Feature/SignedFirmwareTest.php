@@ -192,6 +192,32 @@ class SignedFirmwareTest extends TestCase
         Http::assertNothingSent();
     }
 
+    #[DataProvider('protocols')]
+    public function test_catalog_refuses_oversized_signing_certificate_and_control_character_paths(string $protocol): void
+    {
+        $f = $this->fixture($protocol);
+        $entry = $f['entry'];
+        $body = ['catalog_key' => 'synthetic-v1', 'note' => 'Verify bounded private signing certificate'];
+        $this->actingAs($f['admin']);
+        $pem = file_get_contents($this->catalogRoot.'/signer.pem');
+        file_put_contents($this->catalogRoot.'/signer.pem', $pem.str_repeat(' ', 5501));
+        $this->postJson($f['releases'], $body)->assertUnprocessable();
+        file_put_contents($this->catalogRoot.'/signer.pem', $pem);
+
+        foreach (["firmware.bin\0", "firmware.bin\n", str_repeat('x', 1025)] as $invalid) {
+            file_put_contents($this->catalogRoot.'/catalog.json', json_encode([
+                array_replace($entry, ['file' => $invalid]),
+            ], JSON_THROW_ON_ERROR));
+            $this->postJson($f['releases'], $body)->assertUnprocessable();
+        }
+        $this->assertDatabaseCount('charger_firmware_releases', 0);
+        file_put_contents($this->catalogRoot.'/catalog.json', json_encode([$entry], JSON_THROW_ON_ERROR));
+        $this->postJson($f['releases'], $body)->assertCreated();
+        $this->assertDatabaseCount('charger_firmware_releases', 1);
+        $this->assertDatabaseCount('charger_firmware_operations', 0);
+        Http::assertNothingSent();
+    }
+
     public static function incompatiblePolicies(): array
     {
         return [['1.6', 'version'], ['2.0.1', 'version'], ['1.6', 'protocol'], ['2.0.1', 'protocol'], ['1.6', 'missing'], ['2.0.1', 'missing']];
