@@ -285,7 +285,8 @@ class OcpiRoamingProtocolController extends Controller
             // Explicit numeric offsets are normalized to UTC for existing
             // managed peer compatibility; Z-free values are UTC, not local.
             $utc = static function (string $value): string {
-                abort_unless(preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-](?:0\d|1[0-3]):[0-5]\d|[+-]14:00)?$/D', $value) === 1, 422);
+                abort_unless(preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-](?:0\d|1[0-3]):[0-5]\d|[+-]14:00)?$/D', $value) === 1
+                    && ! str_starts_with($value, '0000-'), 422);
                 $zoned = str_ends_with($value, 'Z') || preg_match('/[+-]\d{2}:\d{2}$/D', $value);
                 $format = '!Y-m-d\TH:i:s'
                     .(str_contains($value, '.') ? '.u' : '')
@@ -293,6 +294,7 @@ class OcpiRoamingProtocolController extends Controller
                 $date = \DateTimeImmutable::createFromFormat($format, $value, new \DateTimeZone('UTC'));
                 abort_unless($date !== false && \DateTimeImmutable::getLastErrors() === false, 422);
                 $time = CarbonImmutable::instance($date)->utc();
+                abort_unless($time->year >= 1 && $time->year <= 9999, 422);
 
                 return $time->format($time->format('u') === '000000' ? 'Y-m-d H:i:s' : 'Y-m-d H:i:s.u');
             };
