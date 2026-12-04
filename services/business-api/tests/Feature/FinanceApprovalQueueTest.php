@@ -107,6 +107,40 @@ class FinanceApprovalQueueTest extends TestCase
         $this->assertDatabaseCount('commercial_adjustment_approvals', 1);
     }
 
+    public function test_snapshot_bound_export_rejects_changed_groups_or_scope_before_disclosure_audit(): void
+    {
+        [, , , $adjustment] = $this->seedApprovals();
+        $this->actingAs($this->admin);
+        $query = '?kind=all&per_page=1&page=1';
+        $before = DB::table('finance_journals')->count();
+        $snapshot = $this->getJson($this->base().$query)->assertOk()->json('snapshot_id');
+        $this->assertMatchesRegularExpression('/\A[a-f0-9]{64}\z/', $snapshot);
+        $export = $this->base().'/export';
+        $auditCount = fn () => DB::table('audit_events')
+            ->where('action', 'admin.private_list.finance_approvals_exported')->count();
+
+        $this->get($export.$query.'&expected_snapshot_id='.$snapshot)->assertOk()->streamedContent();
+        $this->assertSame(1, $auditCount());
+        $this->get($export.'?kind=refund&per_page=1&page=1&expected_snapshot_id='.$snapshot)->assertConflict();
+        $this->get($export.$query.'&expected_snapshot_id=invalid')->assertUnprocessable();
+        $this->assertSame(1, $auditCount());
+
+        // An off-page source can change the all-filtered summary even when
+        // the selected page is unchanged. Alter only synthetic fixture data.
+        DB::table('commercial_adjustments')->where('id', $adjustment)->update(['amount_minor' => -11]);
+        $this->get($export.$query.'&expected_snapshot_id='.$snapshot)
+            ->assertConflict()->assertHeader('Cache-Control', 'no-store, private');
+        $this->assertSame(1, $auditCount());
+        $fresh = $this->getJson($this->base().$query)->assertOk()->json('snapshot_id');
+        $this->assertNotSame($snapshot, $fresh);
+        $this->get($export.$query.'&expected_snapshot_id='.$fresh)->assertOk()->streamedContent();
+        $this->assertSame(2, $auditCount());
+        $this->assertSame($before, DB::table('finance_journals')->count());
+        $this->assertDatabaseCount('finance_refunds', 0);
+        $this->assertDatabaseCount('commercial_settlement_events', 0);
+        $this->assertDatabaseCount('commercial_adjustment_approvals', 1);
+    }
+
     public function test_approval_page_and_summary_share_one_database_statement(): void
     {
         $this->seedApprovals();
@@ -118,8 +152,7 @@ class FinanceApprovalQueueTest extends TestCase
             $first = $this->getJson($this->base().'?per_page=1&page=1')->assertOk()
                 ->assertJsonPath('total', 3)->assertJsonCount(3, 'summary.groups')
                 ->assertJsonCount(1, 'data');
-            $queries = collect(DB::getQueryLog())->filter(fn ($entry) =>
-                str_contains($entry['query'], 'finance_refund_requests')
+            $queries = collect(DB::getQueryLog())->filter(fn ($entry) => str_contains($entry['query'], 'finance_refund_requests')
                 || str_contains($entry['query'], 'commercial_adjustments')
                 || str_contains($entry['query'], 'commercial_settlements'));
             $this->assertCount(1, $queries);

@@ -32,6 +32,13 @@ force. Runtime tests run the actual helper in a read-only, unprivileged,
 capability-dropped, network-disabled pinned container with only a private
 run-owned scratch mount. No production backup or actual owner key is used.
 
+The disposable CSMS PostGIS drill also encrypts its database dump with the
+same helper and a separate run-local key. It restores the authenticated
+decrypted copy, verifies the wrong-key failure leaves no output, and records
+only plaintext and ciphertext archive hashes in exact-run evidence. This
+proves the synthetic database restore path. CitrineOS schemas, RabbitMQ, and
+coordinated cross-service recovery still require independent validation.
+
 Production key custody/rotation/escrow, encrypted offsite storage, retention,
 PITR/WAL and coordinated real-service restore remain independent unfinished
 operational requirements. This tool and synthetic drill do not authorize a
