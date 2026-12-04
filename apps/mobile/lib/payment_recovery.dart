@@ -315,15 +315,21 @@ class _RecoveryState extends State<PaymentRecoveryView>
       uncertain = false;
     });
     try {
-      await api.request(
+      final receipt = await api.request(
         'commercial/payment-recovery/$id/reconcile',
         method: 'POST',
         body: {},
       );
-      if (current(operation)) {
-        setState(() => busy = false);
-        await load(page: originalPage);
+      if (!current(operation)) return;
+      if (receipt is! Map ||
+          receipt['id'] is! int ||
+          receipt['id'] != id ||
+          receipt['evidence'] != 'STRIPE_TEST_CONTRACT' ||
+          receipt['external_provider_verified'] != false) {
+        throw const ApiException(502, 'Recovery receipt could not be verified.');
       }
+      setState(() => busy = false);
+      await load(page: originalPage);
     } catch (e) {
       // Lost responses and holds never cause automatic POST replay. A refresh
       // is a GET and cannot create another financial operation.

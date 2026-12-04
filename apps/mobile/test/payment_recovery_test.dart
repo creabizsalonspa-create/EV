@@ -10,7 +10,7 @@ import 'subscriptions_test.dart' show SubscriptionApi;
 class RecoveryApi extends FixtureApi {
   bool lost = false, deny = false, invalidPrecision = false;
   int posts = 0;
-  int eventIntent = 9;
+  int eventIntent = 9, receiptIntent = 9;
   int? reportedPage;
   final pages = <int>[];
   Completer<dynamic>? pending;
@@ -39,7 +39,11 @@ class RecoveryApi extends FixtureApi {
       expect(path, 'commercial/payment-recovery/9/reconcile');
       expect(body, isEmpty);
       if (lost) throw const ApiException(0, 'private secret diagnostic');
-      return {};
+      return {
+        'id': receiptIntent,
+        'evidence': 'STRIPE_TEST_CONTRACT',
+        'external_provider_verified': false,
+      };
     }
     if (pending != null) return pending!.future;
     final page = int.parse(query['page']!);
@@ -329,6 +333,26 @@ void main() {
       await t.pumpAndSettle();
       expect(api.posts, 1);
       expect(find.textContaining('Outcome remains uncertain'), findsNothing);
+    },
+  );
+  testWidgets(
+    'a mismatched inspection receipt requires read-only recovery',
+    (t) async {
+      final api = RecoveryApi()..receiptIntent = 10;
+      await t.pumpWidget(app(api));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Inspect provider status'));
+      await t.pumpAndSettle();
+      await t.tap(find.widgetWithText(FilledButton, 'Inspect provider status'));
+      await t.pumpAndSettle();
+
+      expect(api.posts, 1);
+      expect(api.pages, [1]);
+      expect(find.textContaining('Outcome remains uncertain'), findsOneWidget);
+      await t.tap(find.text('Refresh status'));
+      await t.pumpAndSettle();
+      expect(api.posts, 1);
+      expect(api.pages, [1, 1]);
     },
   );
   testWidgets(
