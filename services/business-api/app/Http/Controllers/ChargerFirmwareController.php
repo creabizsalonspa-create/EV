@@ -326,7 +326,7 @@ class ChargerFirmwareController extends Controller
 
     private function compatibleSource(object $binding, VendorCharger $charger, object $release): array
     {
-        $data = app(RemoteSessionAuthorization::class)->graph('query($name:String!){ChargingStations(where:{tenantId:{_eq:1},ocppConnectionName:{_eq:$name}},limit:2){id chargePointVendor chargePointModel firmwareVersion protocol}}', ['name' => $binding->identifier]);
+        $data = app(RemoteSessionAuthorization::class)->graph('query($name:String!){ChargingStations(where:{tenantId:{_eq:1},ocppConnectionName:{_eq:$name}},limit:2){id chargePointVendor chargePointModel firmwareVersion protocol}}', ['name' => $binding->identifier], firmwareEvidence: true);
         $rows = $data['ChargingStations'] ?? null;
         abort_unless(is_array($rows) && array_is_list($rows) && count($rows) === 1 &&
             is_array($rows[0]) && is_int($rows[0]['id'] ?? null) && $rows[0]['id'] > 0 &&
