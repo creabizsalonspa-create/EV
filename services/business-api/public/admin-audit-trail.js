@@ -9,6 +9,8 @@ window.EvAdminAuditTrail = (() => {
     let request = null;
     let prefix = null;
     let actor = null;
+    let subject = null;
+    let submittedFilters = "";
     let results = null;
     let message = null;
     let nextCursor = null;
@@ -50,15 +52,44 @@ window.EvAdminAuditTrail = (() => {
     function alive(epoch, signal) {
         return generation === epoch && request !== null && !signal.aborted;
     }
-    async function load(reset = true) {
+    function validAuditPage(response, filters) {
+        const limit = Number(filters.get("limit"));
+        const before = filters.has("before_id") ? Number(filters.get("before_id")) : null;
+        const actionPrefix = filters.get("action_prefix");
+        const actorId = filters.has("actor_id") ? Number(filters.get("actor_id")) : null;
+        const exactSubject = filters.get("subject");
+        if (!response || response.limit !== limit || !Array.isArray(response.events) ||
+            response.events.length > limit || typeof response.has_more !== "boolean") return false;
+        let previous = before;
+        for (const item of response.events) {
+            if (!item || !Number.isSafeInteger(item.id) || item.id < 1 ||
+                (previous !== null && item.id >= previous) ||
+                typeof item.action !== "string" || typeof item.subject !== "string" ||
+                typeof item.created_at !== "string" || !Number.isSafeInteger(item.actor_id) ||
+                item.actor_id < 0 || (item.actor_name !== null && typeof item.actor_name !== "string") ||
+                (actionPrefix !== null && !item.action.startsWith(actionPrefix)) ||
+                (actorId !== null && item.actor_id !== actorId) ||
+                (exactSubject !== null && item.subject !== exactSubject)) return false;
+            previous = item.id;
+        }
+        return response.has_more
+            ? response.events.length > 0 && response.next_before_id === previous
+            : response.next_before_id === null;
+    }
+    async function load(reset = true, retry = false) {
         if (!request || (!reset && (!hasMore || nextCursor === null))) return;
         controller?.abort();
         const activeController = new AbortController();
         controller = activeController;
         const epoch = generation;
-        const filters = new URLSearchParams({limit: "25"});
-        if (prefix.value.trim()) filters.set("action_prefix", prefix.value.trim());
-        if (actor.value.trim()) filters.set("actor_id", actor.value.trim());
+        if (reset && !retry) {
+            const filters = new URLSearchParams({limit: "25"});
+            if (prefix.value.trim()) filters.set("action_prefix", prefix.value.trim());
+            if (actor.value.trim()) filters.set("actor_id", actor.value.trim());
+            if (subject.value.trim()) filters.set("subject", subject.value.trim());
+            submittedFilters = filters.toString();
+        }
+        const filters = new URLSearchParams(submittedFilters);
         if (!reset) filters.set("before_id", String(nextCursor));
         if (reset) {
             results.replaceChildren();
@@ -70,6 +101,7 @@ window.EvAdminAuditTrail = (() => {
             const response = await request("admin/audit-events?" + filters.toString(),
                 "GET", undefined, activeController.signal);
             if (!alive(epoch, activeController.signal) || controller !== activeController) return;
+            if (!validAuditPage(response, filters)) throw Error("Invalid audit history response");
 
             // Discard obsolete pagination controls before drawing the next
             // cursor page; no HTML is injected from actions or subjects.
@@ -78,7 +110,7 @@ window.EvAdminAuditTrail = (() => {
                     item.remove();
                 }
             }
-            const events = Array.isArray(response.events) ? response.events : [];
+            const events = response.events;
             for (const item of events) {
                 const entry = node("article");
                 entry.append(
@@ -93,7 +125,9 @@ window.EvAdminAuditTrail = (() => {
                 ? response.next_before_id : null;
             hasMore = response.has_more === true && nextCursor !== null;
             if (hasMore) {
-                const more = button("Load older audit events / أحداث أقدم", () => load(false));
+                const more = button("Load older audit events / أحداث أقدم", () => {
+                    if (controller === activeController && alive(epoch, activeController.signal)) return load(false);
+                });
                 more.setAttribute("data-audit-load-more", "true");
                 results.append(more);
             }
@@ -105,9 +139,11 @@ window.EvAdminAuditTrail = (() => {
         } catch {
             if (alive(epoch, activeController.signal)) {
                 message.textContent = "Audit history unavailable. No records were changed.";
-                const retry = button("Retry / إعادة المحاولة", () => load(reset));
-                retry.setAttribute("data-audit-load-more", "true");
-                results.append(retry);
+                const retryButton = button("Retry / إعادة المحاولة", () => {
+                    if (controller === activeController && alive(epoch, activeController.signal)) return load(reset, true);
+                });
+                retryButton.setAttribute("data-audit-load-more", "true");
+                results.append(retryButton);
             }
         }
     }
@@ -232,6 +268,10 @@ window.EvAdminAuditTrail = (() => {
         if (user?.role !== "admin") return;
 
         request = api;
+        const actorGeneration = generation;
+        const invalidateActorDenials = () => {
+            if (generation === actorGeneration) invalidateDenials();
+        };
         const filters = node("form");
         filters.setAttribute("aria-label", "Admin audit trail filters");
         prefix = node("input");
@@ -244,12 +284,17 @@ window.EvAdminAuditTrail = (() => {
         actor.min = 1;
         actor.placeholder = "Actor ID";
         actor.setAttribute("aria-label", "Audit actor ID");
+        subject = node("input");
+        subject.type = "search";
+        subject.maxLength = 190;
+        subject.placeholder = "AE:2";
         const apply = button("Search history / بحث", () => {});
         apply.type = "submit";
-        filters.append(field("Action prefix", prefix), field("Actor ID (optional)", actor), apply);
+        filters.append(field("Action prefix", prefix), field("Actor ID (optional)", actor),
+            field("Exact record / السجل المطابق", subject), apply);
         filters.onsubmit = event => {
             event.preventDefault();
-            load(true);
+            if (generation === actorGeneration) return load(true);
         };
         message = node("p");
         message.setAttribute("role", "status");
@@ -263,13 +308,13 @@ window.EvAdminAuditTrail = (() => {
             denialWindow.append(option);
         }
         denialWindow.value = "24h";
-        denialWindow.onchange = invalidateDenials;
+        denialWindow.onchange = invalidateActorDenials;
         denialActor = node("input");
         denialActor.type = "text";
         denialActor.inputMode = "numeric";
         denialActor.maxLength = 16;
         denialActor.setAttribute("aria-label", "MFA denial actor ID");
-        denialActor.oninput = invalidateDenials;
+        denialActor.oninput = invalidateActorDenials;
         denialScope = node('select');
         denialScope.setAttribute('aria-label', 'MFA denial evidence scope');
         for (const [value, en, ar] of [['admin', 'Admin MFA', 'مصادقة المشرف'],
@@ -279,9 +324,11 @@ window.EvAdminAuditTrail = (() => {
             denialScope.append(option);
         }
         denialScope.value = 'admin';
-        denialScope.onchange = invalidateDenials;
+        denialScope.onchange = invalidateActorDenials;
         const denialButton = button("Review MFA denial evidence / مراجعة رفض المصادقة",
-            () => loadDenials());
+            () => {
+                if (generation === actorGeneration) return loadDenials();
+            });
         denialOutput = node("section");
         denialOutput.setAttribute("aria-label", "Observed MFA denial evidence");
         root.append(filters, message, results, field("Security observation window", denialWindow),

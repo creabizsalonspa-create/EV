@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Security\AdminTransactionAuthority;
+use App\Services\Operations\ObservationClock;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -15,8 +17,14 @@ final class AdminRegionalRolloutController extends Controller
     public function show(Request $request, string $country): JsonResponse
     {
         return DB::transaction(function () use ($request, $country) {
-            AdminTransactionAuthority::requireCurrent($request->user());
+            $actor = AdminTransactionAuthority::requireCurrent($request->user());
             $region = $this->region($country);
+            DB::table('audit_events')->insert([
+                'actor_id' => $actor->id,
+                'action' => 'region.rollout_review_summary_viewed',
+                'subject' => $country.':'.$region->configuration_revision,
+                'created_at' => now('UTC'),
+            ]);
 
             return response()->json($this->report($region))->header('Cache-Control', 'private, no-store');
         });
@@ -43,9 +51,16 @@ final class AdminRegionalRolloutController extends Controller
                 ->where('configuration_revision', $region->configuration_revision)
                 ->where('domain', $values['domain'])
                 ->orderByDesc('id')->first();
+            if ($latest) {
+                $this->assertReview($latest, now('UTC')->toImmutable());
+            }
             $latestId = $latest ? (int) $latest->id : null;
             $expectedId = $values['expected_review_id'] === null ? null : (int) $values['expected_review_id'];
-            if ($latest && $latest->decision === $values['decision']
+            // Only the original reviewer can replay their recorded decision.
+            // A different Admin must acknowledge the current review and create
+            // their own auditable decision, even when the reference is identical.
+            if ($latest && (int) $latest->reviewer_id === $actor->id
+                && $latest->decision === $values['decision']
                 && $latest->evidence_reference === $values['evidence_reference']) {
                 return response()->json($this->report($region))->header('Cache-Control', 'private, no-store');
             }
@@ -94,6 +109,10 @@ final class AdminRegionalRolloutController extends Controller
             }
             $rows = $query->orderByDesc('id')->limit(26)
                 ->get(['id', 'decision', 'evidence_reference', 'recorded_at']);
+            $observedAt = now('UTC')->toImmutable();
+            foreach ($rows as $row) {
+                $this->assertReview($row, $observedAt);
+            }
             $hasMore = $rows->count() > 25;
             $entries = $rows->take(25)->map(fn ($row) => [
                 'review_id' => (int) $row->id,
@@ -124,7 +143,24 @@ final class AdminRegionalRolloutController extends Controller
 
     private function region(string $country): object
     {
-        return DB::table('regions')->where('country', $country)->lockForUpdate()->firstOrFail();
+        $region = DB::table('regions')->where('country', $country)->lockForUpdate()->firstOrFail();
+        abort_unless((int) $region->configuration_revision >= 1
+            && (int) $region->configuration_revision <= 9007199254740991,
+            409, 'Regional configuration revision cannot be verified.');
+
+        return $region;
+    }
+
+    /** Historical/imported evidence must satisfy the same contract as new decisions. */
+    private function assertReview(object $review, CarbonImmutable $observedAt): void
+    {
+        $recorded = ObservationClock::parse($review->recorded_at);
+        abort_unless((int) $review->id >= 1 && (int) $review->id <= 9007199254740991
+            && in_array($review->decision, ['reviewed', 'blocked'], true)
+            && is_string($review->evidence_reference)
+            && preg_match('/\A[A-Za-z0-9][A-Za-z0-9._-]{0,99}\z/', $review->evidence_reference) === 1
+            && $recorded !== null && $recorded <= $observedAt,
+            409, 'Regional review evidence cannot be verified.');
     }
 
     private function report(object $region): array
@@ -137,6 +173,12 @@ final class AdminRegionalRolloutController extends Controller
             ->whereIn('id', $latestIds)
             ->get(['id', 'domain', 'decision', 'evidence_reference', 'recorded_at'])
             ->keyBy('domain');
+
+        $observedAt = now('UTC')->toImmutable();
+        foreach ($reviews as $domain => $review) {
+            abort_unless(in_array($domain, self::DOMAINS, true), 409, 'Regional review domain cannot be verified.');
+            $this->assertReview($review, $observedAt);
+        }
 
         return [
             'country' => $region->country,

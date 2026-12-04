@@ -25,11 +25,11 @@ class IncidentAlertRoutingTest extends TestCase
         $admin = User::factory()->create(['role' => 'admin']);
         $other = User::factory()->create(['role' => 'admin']);
         $vendor = User::factory()->create(['role' => 'vendor']);
-        $this->putJson($url, ['enabled' => true])->assertUnauthorized();
-        $this->actingAs($vendor)->putJson($url, ['enabled' => true])->assertForbidden();
-        $this->actingAs($admin)->putJson($url, ['enabled' => true, 'user_id' => $other->id])->assertUnprocessable();
-        $this->putJson($url, ['enabled' => true])->assertOk()->assertJsonPath('consent_current', true);
-        $this->putJson($url, ['enabled' => true])->assertOk();
+        $this->putJson($url, ['enabled' => true, 'expected_revision' => '0'])->assertUnauthorized();
+        $this->actingAs($vendor)->putJson($url, ['enabled' => true, 'expected_revision' => '0'])->assertForbidden();
+        $this->actingAs($admin)->putJson($url, ['enabled' => true, 'expected_revision' => '0', 'user_id' => $other->id])->assertUnprocessable();
+        $this->putJson($url, ['enabled' => true, 'expected_revision' => '0'])->assertOk()->assertJsonPath('consent_current', true)->assertJsonPath('revision', '1');
+        $this->putJson($url, ['enabled' => true, 'expected_revision' => '1'])->assertOk()->assertJsonPath('revision', '1');
         $this->assertSame(1, DB::table('audit_events')->where('action', 'operations.alerts_opt_in')->count());
         $health = app(OperationalHealth::class);
         $scanner = app(OperationalIncidents::class);
@@ -41,13 +41,14 @@ class IncidentAlertRoutingTest extends TestCase
         $this->assertSame(0, $routing->run(1)['notices_created']);
         $this->assertSame(1, InboxNotification::visibleTo($admin)->where('kind', 'operations.incident.review')->count());
         $this->assertSame(0, InboxNotification::visibleTo($other)->where('kind', 'operations.incident.review')->count());
-        $this->putJson($url, ['enabled' => false])->assertOk()->assertJsonPath('consent_current', false);
+        $this->putJson($url, ['enabled' => false, 'expected_revision' => '1'])->assertOk()->assertJsonPath('consent_current', false)->assertJsonPath('revision', '2');
+        $this->putJson($url, ['enabled' => true, 'expected_revision' => '0'])->assertConflict();
         $health->record('scheduler');
         $scanner->scan($health);
         $this->travel(180)->seconds();
         $scanner->scan($health);
         $this->assertSame(0, $routing->run()['notices_created']);
-        $this->putJson($url, ['enabled' => true])->assertOk();
+        $this->putJson($url, ['enabled' => true, 'expected_revision' => '2'])->assertOk()->assertJsonPath('revision', '3');
         $this->assertSame(1, $routing->run()['notices_created']);
         $this->assertSame(0, $routing->run()['notices_created']);
         DB::table('users')->where('id', $admin->id)->increment('auth_epoch');
@@ -69,7 +70,7 @@ class IncidentAlertRoutingTest extends TestCase
         $this->actingAs($admin)->putJson('/api/notifications/email', [
             'enabled' => true, 'confirmed' => true, 'expected_revision' => '0',
         ])->assertOk();
-        $this->putJson('/api/admin/operational-health/alert-preference', ['enabled' => true])->assertOk();
+        $this->putJson('/api/admin/operational-health/alert-preference', ['enabled' => true, 'expected_revision' => '0'])->assertOk();
         $health = app(OperationalHealth::class);
         $scanner = app(OperationalIncidents::class);
         $routing = app(IncidentAlertRouting::class);
@@ -92,7 +93,7 @@ class IncidentAlertRoutingTest extends TestCase
     {
         config(['operational_health.enabled' => true]);
         $admin = User::factory()->create(['role' => 'admin']);
-        $this->actingAs($admin)->putJson('/api/admin/operational-health/alert-preference', ['enabled' => true])->assertOk();
+        $this->actingAs($admin)->putJson('/api/admin/operational-health/alert-preference', ['enabled' => true, 'expected_revision' => '0'])->assertOk();
         $health = app(OperationalHealth::class);
         $health->record('scheduler');
         $this->travel(180)->seconds();
@@ -111,7 +112,7 @@ class IncidentAlertRoutingTest extends TestCase
         config(['operational_health.enabled' => true]);
         Mail::fake();
         $admin = User::factory()->create(['role' => 'admin']);
-        $this->actingAs($admin)->putJson('/api/admin/operational-health/alert-preference', ['enabled' => true])->assertOk();
+        $this->actingAs($admin)->putJson('/api/admin/operational-health/alert-preference', ['enabled' => true, 'expected_revision' => '0'])->assertOk();
         $health = app(OperationalHealth::class);
         $scanner = app(OperationalIncidents::class);
         $routing = app(IncidentAlertRouting::class);
@@ -150,7 +151,7 @@ class IncidentAlertRoutingTest extends TestCase
     {
         config(['operational_health.enabled' => true]);
         $admin = User::factory()->create(['role' => 'admin']);
-        $this->actingAs($admin)->putJson('/api/admin/operational-health/alert-preference', ['enabled' => true])->assertOk();
+        $this->actingAs($admin)->putJson('/api/admin/operational-health/alert-preference', ['enabled' => true, 'expected_revision' => '0'])->assertOk();
         $health = app(OperationalHealth::class);
         $scanner = app(OperationalIncidents::class);
         $routing = app(IncidentAlertRouting::class);

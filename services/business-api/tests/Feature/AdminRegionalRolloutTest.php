@@ -16,8 +16,10 @@ class AdminRegionalRolloutTest extends TestCase
         $url = '/api/admin/regions/AE/rollout';
         $this->getJson($url)->assertUnauthorized();
         $this->actingAs(User::factory()->create(['role' => 'vendor']))->getJson($url)->assertForbidden();
+        $this->assertDatabaseMissing('audit_events', ['action' => 'region.rollout_review_summary_viewed']);
         $admin = User::factory()->create(['role' => 'admin']);
         $this->actingAs($admin)->getJson($url)->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private')
             ->assertJsonPath('checks.0.decision', 'pending')->assertJsonCount(5, 'checks')
             ->assertJsonPath('external_evidence_verified', false)
             ->assertJsonPath('rollout_authorized', false);
@@ -45,11 +47,40 @@ class AdminRegionalRolloutTest extends TestCase
         $this->postJson($url, $values)->assertConflict();
         $this->getJson($url)->assertOk()
             ->assertJsonPath('configuration_revision', 2)->assertJsonPath('checks.0.decision', 'pending');
+        $this->assertSame(['AE:1', 'AE:2'], DB::table('audit_events')
+            ->where('actor_id', $admin->id)
+            ->where('action', 'region.rollout_review_summary_viewed')
+            ->orderBy('id')->pluck('subject')->all());
         $this->assertDatabaseHas('regions', ['country' => 'AE', 'commerce_enabled' => false]);
         $this->assertDatabaseCount('regional_rollout_reviews', 2);
 
         DB::table('users')->where('id', $admin->id)->increment('auth_epoch');
         $this->getJson($url)->assertConflict();
+        $this->assertSame(2, DB::table('audit_events')->where('action', 'region.rollout_review_summary_viewed')->count());
+    }
+
+    public function test_identical_review_from_another_admin_requires_current_revision_and_own_audit(): void
+    {
+        $first = User::factory()->create(['role' => 'admin']);
+        $second = User::factory()->create(['role' => 'admin']);
+        $url = '/api/admin/regions/AE/rollout';
+        $values = [
+            'domain' => 'legal', 'decision' => 'reviewed', 'evidence_reference' => 'LEGAL-AE-001',
+            'configuration_revision' => 1, 'expected_review_id' => null,
+        ];
+        $id = $this->actingAs($first)->postJson($url, $values)->assertCreated()->json('checks.0.review_id');
+        $this->actingAs($second)->postJson($url, $values)->assertConflict();
+        $this->assertDatabaseCount('regional_rollout_reviews', 1);
+        $values['expected_review_id'] = $id;
+        $secondId = $this->postJson($url, $values)->assertCreated()->json('checks.0.review_id');
+        $this->assertNotSame($id, $secondId);
+        $this->postJson($url, $values)->assertOk()->assertJsonPath('checks.0.review_id', $secondId);
+        $this->assertDatabaseHas('regional_rollout_reviews', ['id' => $secondId, 'reviewer_id' => $second->id]);
+        $this->assertDatabaseHas('audit_events', [
+            'actor_id' => $second->id, 'action' => 'region.rollout_review_recorded', 'subject' => 'AE:'.$secondId,
+        ]);
+        $this->assertDatabaseCount('regional_rollout_reviews', 2);
+        $this->assertDatabaseHas('regions', ['country' => 'AE', 'commerce_enabled' => false]);
     }
 
     public function test_review_does_not_accept_arbitrary_domains_or_external_links(): void
@@ -64,6 +95,42 @@ class AdminRegionalRolloutTest extends TestCase
             'expected_review_id' => null,
         ])->assertUnprocessable()->assertJsonValidationErrors(['domain', 'decision', 'evidence_reference']);
         $this->assertDatabaseCount('regional_rollout_reviews', 0);
+    }
+
+    public function test_corrupt_imported_review_cannot_be_disclosed_or_used_as_decision_base(): void
+    {
+        $this->freezeTime();
+        $admin = User::factory()->create(['role' => 'admin']);
+        $this->actingAs($admin);
+        $url = '/api/admin/regions/AE/rollout';
+        $payload = [
+            'domain' => 'legal', 'decision' => 'reviewed', 'evidence_reference' => 'LEGAL-AE-001',
+            'configuration_revision' => 1, 'expected_review_id' => null,
+        ];
+        $id = $this->postJson($url, $payload)->assertCreated()->json('checks.0.review_id');
+        $history = $url.'/history?configuration_revision=1&domain=legal';
+        $baseline = DB::table('audit_events')->count();
+        foreach ([
+            ['evidence_reference' => 'https://example.test/PRIVATE-REFERENCE'],
+            ['recorded_at' => now()->addMinute()],
+            ['decision' => 'authorized'],
+        ] as $invalid) {
+            DB::table('regional_rollout_reviews')->where('id', $id)->update($invalid);
+            foreach ([$url, $history] as $path) {
+                $response = $this->getJson($path)->assertConflict();
+                $this->assertStringNotContainsString('PRIVATE-REFERENCE', $response->getContent());
+            }
+            $this->postJson($url, array_replace($payload, ['expected_review_id' => $id,
+                'decision' => 'blocked', 'evidence_reference' => 'LEGAL-AE-002']))->assertConflict();
+            $this->assertSame($baseline, DB::table('audit_events')->count());
+            $this->assertDatabaseCount('regional_rollout_reviews', 1);
+            DB::table('regional_rollout_reviews')->where('id', $id)->update([
+                'evidence_reference' => 'LEGAL-AE-001', 'decision' => 'reviewed', 'recorded_at' => now(),
+            ]);
+        }
+        $this->getJson($url)->assertOk()->assertJsonPath('checks.0.decision', 'reviewed');
+        $this->getJson($history)->assertOk()->assertJsonCount(1, 'entries');
+        $this->assertDatabaseHas('regions', ['country' => 'AE', 'commerce_enabled' => false]);
     }
 
     public function test_private_history_is_bounded_and_keeps_previous_configuration_evidence(): void

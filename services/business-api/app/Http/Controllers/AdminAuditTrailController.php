@@ -24,6 +24,7 @@ class AdminAuditTrailController extends Controller
                 'action_prefix' => ['sometimes', 'required', 'string', 'max:80',
                     'regex:/^[A-Za-z0-9._-]+$/D'],
                 'actor_id' => 'sometimes|integer|min:1',
+                'subject' => 'sometimes|required|string|max:190',
                 'before_id' => 'sometimes|integer|min:1',
                 'limit' => 'sometimes|integer|min:1|max:100',
             ]);
@@ -39,6 +40,9 @@ class AdminAuditTrailController extends Controller
             }
             if (isset($input['actor_id'])) {
                 $query->where('actor_id', (int) $input['actor_id']);
+            }
+            if (isset($input['subject'])) {
+                $query->where('subject', $input['subject']);
             }
             if (isset($input['before_id'])) {
                 $query->where('id', '<', (int) $input['before_id']);
