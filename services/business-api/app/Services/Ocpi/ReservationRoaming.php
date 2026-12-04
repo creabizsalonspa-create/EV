@@ -50,7 +50,8 @@ final class ReservationRoaming
     {
         // Strict OCPI 2.2.1 UTC DateTime (Z optional) without PHP calendar
         // rollover, local-server timezone interpretation or offset coercion.
-        if (! is_string($value) || preg_match('/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,6})?Z?$/D', $value) !== 1) {
+        if (! is_string($value) || preg_match('/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,6})?Z?$/D', $value) !== 1
+            || str_starts_with($value, '0000-')) {
             return null;
         }
         $format = '!Y-m-d\\TH:i:s'.(str_contains($value, '.') ? '.u' : '').(str_ends_with($value, 'Z') ? '\\Z' : '');
@@ -460,8 +461,23 @@ final class ReservationRoaming
             if ($sessions->count() > 1) {
                 return $row;
             }
-            if ($sessions->contains(fn ($s) => ! in_array($s->normalized['status'], ['COMPLETED', 'INVALID'], true) || $s->received_at->lte($cutoff))) {
-                return $row;
+            foreach ($sessions as $session) {
+                // Closure is an independent capacity-release path, so apply
+                // source integrity and terminal chronology even if the main
+                // roaming reconciler refused to adopt this session.
+                if (! app(StoredSourceIntegrity::class)->consistent($session)
+                    || ! in_array($session->normalized['status'] ?? null, ['COMPLETED', 'INVALID'], true)
+                    || $session->received_at->lte($cutoff) || $session->received_at->gt(now())) {
+                    return $row;
+                }
+                if (($session->normalized['status'] ?? null) === 'COMPLETED') {
+                    $start = $this->sourceUtcInstant($session->normalized['start_date_time'] ?? null);
+                    $end = $this->sourceUtcInstant($session->normalized['end_date_time'] ?? null);
+                    if ($start === null || $end === null || $end->lt($start)
+                        || $end->gt($session->received_at->addSeconds(2))) {
+                        return $row;
+                    }
+                }
             }
             $location = OcpiRecord::findOrFail($row->location_record_id);
             if (! app(StoredSourceIntegrity::class)->consistent($location) || $location->received_at->gt(now())) {
