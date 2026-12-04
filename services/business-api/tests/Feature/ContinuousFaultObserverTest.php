@@ -1058,6 +1058,57 @@ class ContinuousFaultObserverTest extends TestCase
         $this->assertDatabaseCount('charging_fault_alerts', 0);
     }
 
+    #[DataProvider('protocols')]
+    public function test_invalid_component_never_creates_or_recovers_a_fault_via_either_ingestion_path(string $protocol): void
+    {
+        $f = $this->fixture($protocol);
+        $events = $this->events(1, 2);
+        $this->source($f, [$events[0]], newest: 2);
+        app(ContinuousFaultObserver::class)->observe($f['binding']);
+        $path = '/api/vendor-ops/companies/'.$f['company']->id.'/chargers/'.$f['charger']->id.'/fault-alerts/inspect';
+        foreach (['evseId', 'connectorId'] as $field) {
+            foreach ([2147483648, -1, '1'] as $value) {
+                $invalid = array_replace($events[1], [$field => $value]);
+                $this->source($f, [$invalid], newest: 2);
+                try {
+                    app(ContinuousFaultObserver::class)->observe($f['binding']);
+                    $this->fail('Invalid component advanced the fault cursor.');
+                } catch (HttpException $error) {
+                    $this->assertSame(503, $error->getStatusCode());
+                }
+                Http::swap(new Factory);
+                Http::preventStrayRequests();
+                Http::fakeSequence()
+                    ->push(['data' => ['ChargingStations' => [['id' => 42, 'protocol' => $protocol, 'isOnline' => true]]]])
+                    ->push(['data' => ['StatusNotifications' => [$invalid]]]);
+                $this->actingAs($f['owner'])->postJson($path)->assertServiceUnavailable();
+                $this->assertDatabaseHas('charging_fault_cursors', ['last_event_id' => 1, 'state' => 'requires_review']);
+                $this->assertDatabaseCount('charging_status_observations', 1);
+                $this->assertNull(DB::table('charging_fault_alerts')->value('recovery_observation_id'));
+            }
+        }
+        $this->source($f, [$events[1]], newest: 2);
+        $this->assertSame('caught_up', app(ContinuousFaultObserver::class)->observe($f['binding'])['state']);
+        $this->assertNotNull(DB::table('charging_fault_alerts')->value('recovery_observation_id'));
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
+    #[DataProvider('protocols')]
+    public function test_zero_event_watermark_is_not_an_empty_healthy_source(string $protocol): void
+    {
+        $f = $this->fixture($protocol);
+        $this->source($f, [], newest: 0);
+        try {
+            app(ContinuousFaultObserver::class)->observe($f['binding']);
+            $this->fail('Zero source event ID was accepted.');
+        } catch (HttpException $error) {
+            $this->assertSame(503, $error->getStatusCode());
+        }
+        $this->assertDatabaseHas('charging_fault_cursors', ['last_event_id' => 0, 'state' => 'requires_review']);
+        $this->assertDatabaseCount('charging_status_observations', 0);
+    }
+
     public function test_disabled_or_production_worker_cannot_read_source(): void
     {
         $f = $this->fixture();
