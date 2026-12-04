@@ -130,6 +130,7 @@ const { chromium } = require("playwright"),
       "https://checkout.stripe.com/c/pay/test",
     );
     assert.equal(await link.getAttribute("rel"), "noopener noreferrer");
+    await page.getByText("Enrollment expires", { exact: true }).waitFor();
     const expectedExpiry = await page.evaluate(() => window.EvStationTime.serverEventTime(
       "2030-01-01T08:30:00Z", document.documentElement.lang,
     ));
