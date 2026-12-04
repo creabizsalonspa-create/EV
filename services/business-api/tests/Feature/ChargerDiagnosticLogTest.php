@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class ChargerDiagnosticLogTest extends TestCase
@@ -38,19 +39,20 @@ class ChargerDiagnosticLogTest extends TestCase
 
     private array $payload = [];
 
-    private function setupLog(string $protocol = '1.6'): array
+    private function setupLog(string $protocol = '1.6', ?string $transportBody = null): array
     {
         [$owner,$company,$charger,$old] = $this->fixture($protocol);
         config(['csms.diagnostic_logs_enabled' => true, 'csms.diagnostic_upload_origin' => 'http://127.0.0.1:8000', 'csms.operations_base_url' => 'http://127.0.0.1:8080', 'csms.graphql_url' => 'http://127.0.0.1:8095/v1/graphql']);
         Http::swap(new Factory);
-        Http::fake(function ($request) use ($protocol) {
+        Http::fake(function ($request) use ($protocol, $transportBody) {
             if (str_ends_with($request->url(), '/dev/token')) {
                 return Http::response(['accessToken' => 'private-service-token']);
             }
             if (str_contains($request->url(), '/reporting/')) {
                 $this->payload = $request->data();
 
-                return Http::response([['success' => true]]);
+                return $transportBody === null ? Http::response([['success' => true]])
+                    : Http::response($transportBody, 200, ['Content-Type' => 'application/json']);
             }
             $q = $request['query'];
             if (str_contains($q, 'ChargingStations')) {
@@ -113,6 +115,128 @@ class ChargerDiagnosticLogTest extends TestCase
         $this->postJson($url, $this->requestBody())->assertNotFound();
     }
 
+    public static function malformedTransportCases(): array
+    {
+        return [['1.6'], ['2.0.1']];
+    }
+
+    #[DataProvider('malformedTransportCases')]
+    public function test_ambiguous_diagnostic_acknowledgement_is_not_device_acceptance(string $protocol): void
+    {
+        [$owner, , , $url] = $this->setupLog($protocol, '[{"success":false,"success":true}]');
+        $body = $this->requestBody();
+        $id = $this->actingAs($owner)->postJson($url, $body)->assertCreated()
+            ->assertJsonPath('dispatch_state', 'outcome_unknown')->json('id');
+        $this->postJson($url, $body)->assertOk()->assertJsonPath('id', $id)->assertJsonPath('dispatch_state', 'outcome_unknown');
+        $this->get($url.'/'.$id.'/download')->assertNotFound();
+        $this->assertDatabaseHas('charger_diagnostic_logs', ['id' => $id, 'accepted_at' => null]);
+        $this->assertCount(1, Http::recorded(fn ($r) => str_contains($r->url(), '/reporting/')));
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
+    public static function diagnosticProvenanceCases(): array
+    {
+        $cases = [];
+        foreach (['1.6', '2.0.1'] as $protocol) {
+            foreach (['legacy', 'rotated_secret', 'replacement'] as $change) {
+                $cases[] = [$protocol, $change];
+            }
+        }
+
+        return $cases;
+    }
+
+    #[DataProvider('diagnosticProvenanceCases')]
+    public function test_diagnostic_receipts_require_original_source_provenance(string $protocol, string $change): void
+    {
+        [$owner, , , $url] = $this->setupLog($protocol);
+        $id = $this->actingAs($owner)->postJson($url, $this->requestBody())->assertCreated()
+            ->assertJsonPath('dispatch_state', 'transport_submitted')->json('id');
+        $query = DB::table('charger_diagnostic_logs')->where('id', $id);
+        $original = $query->first();
+        $this->assertSame(42, $original->source_station_id);
+        $this->assertMatchesRegularExpression('/^[a-f0-9]{64}$/D', $original->source_authority_fingerprint);
+        if ($change === 'legacy') {
+            $query->update(['source_station_id' => null, 'source_authority_fingerprint' => null]);
+        } elseif ($change === 'rotated_secret') {
+            config(['csms.graphql_secret' => str_repeat('r', 32)]);
+        }
+        Http::swap(new Factory);
+        Http::preventStrayRequests();
+        Http::fake(fn () => Http::response(['data' => ['ChargingStations' => [[
+            'id' => 43, 'protocol' => $protocol, 'isOnline' => true,
+        ]]]]));
+        $this->postJson($url.'/'.$id.'/observe')->assertConflict();
+        Http::assertSentCount($change === 'replacement' ? 1 : 0);
+        if ($change !== 'replacement') {
+            $this->upload($id, 'Synthetic diagnostic bytes')->assertNotFound();
+        }
+        $this->assertDatabaseHas('charger_diagnostic_logs', [
+            'id' => $id, 'accepted_at' => null, 'source_request_id' => null, 'source_reply_id' => null,
+            'file_ciphertext' => null,
+        ]);
+        $query->update(['source_station_id' => $original->source_station_id,
+            'source_authority_fingerprint' => $original->source_authority_fingerprint]);
+        config(['csms.graphql_secret' => str_repeat('s', 32)]);
+        $this->upload($id, 'Synthetic diagnostic bytes')->assertCreated();
+        $this->get($url.'/'.$id.'/download')->assertNotFound();
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('charger_commands', 0);
+    }
+
+    public static function uploadConsentDriftCases(): array
+    {
+        $cases = [];
+        foreach (['1.6', '2.0.1'] as $protocol) {
+            foreach (['consent_auth_epoch', 'consent_role', 'intent_hash', 'expires_at', 'actor_id'] as $field) {
+                $cases[] = [$protocol, $field];
+            }
+        }
+
+        return $cases;
+    }
+
+    #[DataProvider('uploadConsentDriftCases')]
+    public function test_upload_rechecks_locked_operation_consent_before_retaining_private_bytes(string $protocol, string $field): void
+    {
+        [$owner, , , $url] = $this->setupLog($protocol);
+        $id = $this->actingAs($owner)->postJson($url, $this->requestBody())->assertCreated()->json('id');
+        $original = DB::table('charger_diagnostic_logs')->find($id);
+        $replacement = match ($field) {
+            'consent_auth_epoch' => $original->consent_auth_epoch + 1,
+            'consent_role' => null,
+            'intent_hash' => str_repeat('f', 64),
+            'expires_at' => CarbonImmutable::parse($original->expires_at)->addMinute(),
+            'actor_id' => User::factory()->create(['role' => 'vendor'])->id,
+        };
+        $changed = false;
+        // Model an intervening durable row update immediately after the
+        // capability lookup, before the upload enters its locked transaction.
+        DB::listen(function ($event) use ($id, $field, $replacement, &$changed) {
+            $sql = strtolower($event->sql);
+            if (! $changed && str_starts_with(ltrim($sql), 'select')
+                && str_contains($sql, 'charger_diagnostic_logs') && str_contains($sql, 'upload_token_digest')) {
+                $changed = true;
+                DB::table('charger_diagnostic_logs')->where('id', $id)->update([$field => $replacement]);
+            }
+        });
+        $bytes = 'Synthetic private diagnostic file';
+        $this->upload($id, $bytes)->assertNotFound();
+        $this->assertTrue($changed);
+        $this->assertDatabaseHas('charger_diagnostic_logs', [
+            'id' => $id, 'file_sha256' => null, 'file_ciphertext' => null,
+            'file_received_at' => null, 'file_size' => null,
+        ]);
+
+        DB::table('charger_diagnostic_logs')->where('id', $id)->update([$field => $original->{$field}]);
+        $this->upload($id, $bytes)->assertCreated()->assertJsonPath('replayed', false);
+        $this->upload($id, $bytes)->assertOk()->assertJsonPath('replayed', true);
+        $this->assertSame(hash('sha256', $bytes), DB::table('charger_diagnostic_logs')->find($id)->file_sha256);
+        $this->assertCount(1, Http::recorded(fn ($q) => str_contains($q->url(), '/reporting/')));
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
     public function test_expiration_cancellation_retention_and_rebinding_never_accept_late_content(): void
     {
         [$owner,,,$url] = $this->setupLog();
@@ -136,6 +260,47 @@ class ChargerDiagnosticLogTest extends TestCase
         $this->deleteJson($url.'/'.$second)->assertOk();
         $this->assertNull(DB::table('charger_diagnostic_logs')->find($second)->payload_ciphertext);
         $this->call('PUT', '/api/internal/diagnostic-logs/'.$second, [], [], [], ['CONTENT_TYPE' => 'application/octet-stream', 'CONTENT_LENGTH' => '1', 'PHP_AUTH_USER' => 'diagnostic', 'PHP_AUTH_PW' => str_repeat('a', 64)], 'x')->assertNotFound();
+    }
+
+    public static function expiringDispatches(): array
+    {
+        return [
+            'unclaimed request' => ['1.6', 'requested', 'not_dispatched', true],
+            'unclaimed request after historical purge' => ['2.0.1', 'requested', 'not_dispatched', false],
+            'interrupted transport after historical purge' => ['1.6', 'dispatching', 'outcome_unknown', false],
+            'interrupted transport' => ['2.0.1', 'dispatching', 'outcome_unknown', true],
+            'recorded transport receipt' => ['2.0.1', 'transport_submitted', 'transport_submitted', true],
+        ];
+    }
+
+    #[DataProvider('expiringDispatches')]
+    public function test_expired_dispatches_keep_a_conservative_receipt_without_retry(string $protocol, string $before, string $expected, bool $containsPayload): void
+    {
+        [$owner, , , $url] = $this->setupLog($protocol);
+        $body = $this->requestBody();
+        $id = $this->actingAs($owner)->postJson($url, $body)->assertCreated()->json('id');
+        $request = DB::table('charger_diagnostic_logs')->where('id', $id);
+        $request->update(['dispatch_state' => $before, 'attempted_at' => $before === 'requested' ? null : now()]
+            + ($containsPayload ? [] : ['payload_ciphertext' => null, 'upload_token_digest' => null]));
+
+        $this->artisan('csms:expire-diagnostic-files')->expectsOutput('Expired diagnostic records processed: 0. No source commands or billing changes.')->assertSuccessful();
+        $this->getJson($url)->assertOk()->assertJsonPath('data.0.dispatch_state', $before);
+        $this->travel(16)->minutes();
+        $this->artisan('csms:expire-diagnostic-files')->expectsOutput('Expired diagnostic records processed: 1. No source commands or billing changes.')->assertSuccessful();
+        $this->artisan('csms:expire-diagnostic-files')->expectsOutput('Expired diagnostic records processed: 0. No source commands or billing changes.')->assertSuccessful();
+
+        $this->postJson($url, $body)->assertOk()->assertJsonPath('id', $id)
+            ->assertJsonPath('dispatch_state', $expected)->assertJsonPath('accepted_at', null)
+            ->assertJsonPath('can_download', false);
+        $this->assertDatabaseHas('charger_diagnostic_logs', [
+            'id' => $id,
+            'dispatch_state' => $expected,
+            'upload_token_digest' => null,
+            'payload_ciphertext' => null,
+        ]);
+        $this->assertCount(1, Http::recorded(fn ($q) => str_contains($q->url(), '/reporting/')));
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
     }
 
     public function test_oversized_invalid_auth_foreign_actor_and_production_are_rejected(): void
@@ -365,6 +530,56 @@ class ChargerDiagnosticLogTest extends TestCase
                 $this->assertNull($row->source_request_id);
                 $this->assertNull($row->source_reply_id);
                 $this->assertNull($row->source_status_at);
+            }
+        }
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
+    public function test_diagnostic_observation_cannot_attach_evidence_to_changed_request_intent(): void
+    {
+        foreach (['1.6', '2.0.1'] as $protocol) {
+            foreach (['payload_removed', 'intent_changed', 'expiry_changed', 'unsent'] as $change) {
+                [$owner, , , $url] = $this->setupLog($protocol);
+                $id = $this->actingAs($owner)->postJson($url, $this->requestBody())
+                    ->assertCreated()->assertJsonPath('dispatch_state', 'transport_submitted')->json('id');
+                $clock = CarbonImmutable::parse(DB::table('charger_diagnostic_logs')->find($id)->attempted_at, 'UTC');
+                Http::swap(new Factory);
+                Http::preventStrayRequests();
+                Http::fake(function ($request) use ($protocol, $change, $id, $clock) {
+                    $this->assertSame('http://127.0.0.1:8095/v1/graphql', $request->url());
+                    $query = $request['query'];
+                    if (str_contains($query, 'ChargingStations')) {
+                        return Http::response(['data' => ['ChargingStations' => [['id' => 42, 'protocol' => $protocol, 'isOnline' => true]]]]);
+                    }
+                    if (str_contains($query, 'requestMessageId')) {
+                        $updates = match ($change) {
+                            'payload_removed' => ['payload_ciphertext' => null],
+                            'intent_changed' => ['intent_hash' => str_repeat('f', 64)],
+                            'expiry_changed' => ['expires_at' => $clock->addMinutes(10)],
+                            'unsent' => ['dispatch_state' => 'not_dispatched'],
+                        };
+                        DB::table('charger_diagnostic_logs')->where('id', $id)->update($updates);
+
+                        return Http::response(['data' => ['OCPPMessages' => [['id' => 200, 'type' => 3,
+                            'createdAt' => $clock->addSecond()->toISOString(),
+                            'payload' => $protocol === '1.6' ? ['fileName' => 'synthetic.log'] : ['status' => 'Accepted']]]]]);
+                    }
+                    if (str_contains($query, 'payload:{_contains')) {
+                        return Http::response(['data' => ['OCPPMessages' => [['id' => 300,
+                            'createdAt' => $clock->addSeconds(2)->toISOString(),
+                            'payload' => ['requestId' => $id, 'status' => 'Uploaded']]]]]);
+                    }
+
+                    return Http::response(['data' => ['OCPPMessages' => [['id' => 100, 'createdAt' => $clock->toISOString()]]]]);
+                });
+                $this->postJson($url.'/'.$id.'/observe')->assertConflict();
+                $this->assertDatabaseHas('charger_diagnostic_logs', [
+                    'id' => $id, 'accepted_at' => null, 'source_request_id' => null,
+                    'source_reply_id' => null, 'source_status_at' => null,
+                ]);
+                Http::assertSentCount(5);
+                Http::assertNotSent(fn ($request) => str_contains($request->url(), '/reporting/') || str_contains($request->url(), '/dev/token'));
             }
         }
         $this->assertDatabaseCount('charger_commands', 0);
