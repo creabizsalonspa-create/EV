@@ -300,6 +300,12 @@ fi
 rm -- "$archive" "$scratch/private-probe.tar.gz"
 archive="$scratch/business.decrypted"
 mv -- "$scratch/private.decrypted" "$scratch/private-probe.tar.gz"
+# Bind the restore stream to the exact authenticated decrypted snapshot.
+reviewed_dump_sha=$(sha256sum "$archive" | awk '{print $1}')
+reviewed_private_sha=$(sha256sum "$scratch/private-probe.tar.gz" | awk '{print $1}')
+stream_reviewed() {
+  python3 "$root/scripts/recovery-archive-stream.py" --archive "$1" --sha256 "$2"
+}
 
 python3 "$root/scripts/backup-artifact-guard.py" record --pg-dump "$archive" --private-tar "$scratch/private-probe.tar.gz" --manifest "$scratch/backup-proof.json" --auth-key-file "$auth_key"
 python3 "$root/scripts/backup-artifact-guard.py" check --pg-dump "$archive" --private-tar "$scratch/private-probe.tar.gz" --manifest "$scratch/backup-proof.json" --auth-key-file "$auth_key"
@@ -371,8 +377,8 @@ if (!chmod($p, 0600)) exit(1);
 }
 python3 "$root/scripts/backup-artifact-guard.py" check --pg-dump "$archive" --private-tar "$scratch/private-probe.tar.gz" --manifest "$scratch/backup-proof.json" --auth-key-file "$auth_key"
 restore_started_epoch=$(date -u +%s)
-docker exec -i "$target_db" pg_restore -U ev_recovery_review -d ev_recovery_review \
-  --clean --if-exists --no-owner --no-privileges --exit-on-error --single-transaction < "$archive"
+stream_reviewed "$archive" "$reviewed_dump_sha" | docker exec -i "$target_db" pg_restore -U ev_recovery_review -d ev_recovery_review \
+  --clean --if-exists --no-owner --no-privileges --exit-on-error --single-transaction
 python3 "$root/scripts/backup-artifact-guard.py" check --pg-dump "$archive" --private-tar "$scratch/private-probe.tar.gz" --manifest "$scratch/backup-proof.json" --auth-key-file "$auth_key"
 # Confirm effective isolation again after the atomic target restore.
 docker inspect "$source_db" "$target_db" |
@@ -428,9 +434,9 @@ docker inspect "$source_db" "$source_app" "$target_db" "$target_app" |
 # root user. The isolated source file is mode 0600 and the target directory
 # must already be writable by the www-data application account.
 python3 "$root/scripts/backup-artifact-guard.py" check --pg-dump "$archive" --private-tar "$scratch/private-probe.tar.gz" --manifest "$scratch/backup-proof.json" --auth-key-file "$auth_key"
-docker exec -i --user www-data "$target_app" sh -ceu \
-  'umask 077; tar --no-same-owner --no-same-permissions -C /var/www/html/storage/app/private -xzf -' \
-  < "$scratch/private-probe.tar.gz"
+stream_reviewed "$scratch/private-probe.tar.gz" "$reviewed_private_sha" | \
+  docker exec -i --user www-data "$target_app" sh -ceu \
+  'umask 077; tar --no-same-owner --no-same-permissions -C /var/www/html/storage/app/private -xzf -'
 python3 "$root/scripts/backup-artifact-guard.py" check --pg-dump "$archive" --private-tar "$scratch/private-probe.tar.gz" --manifest "$scratch/backup-proof.json" --auth-key-file "$auth_key"
 docker exec --user www-data "$target_app" php -r '
 $p="/var/www/html/storage/app/private/agent3-recovery-probe.bin";
@@ -539,8 +545,8 @@ PHP_HTTP
 # Measure until all database, private-storage and Laravel boot checks pass.
 drill_completed_epoch=$(date -u +%s)
 mkdir -p "$root/artifacts/agent3-recovery"
-archive_hash=$(sha256sum "$archive" | awk '{print $1}')
-private_archive_hash=$(sha256sum "$scratch/private-probe.tar.gz" | awk '{print $1}')
+archive_hash="$reviewed_dump_sha"
+private_archive_hash="$reviewed_private_sha"
 PYTHONPATH="$root/scripts" python3 - "$root/artifacts/agent3-recovery/validation.json" \
   "$archive_hash" "$private_archive_hash" "$migration_count" "$migration_fingerprint" "$probe_fingerprint" \
   "$drill_started_epoch" "$snapshot_started_epoch" "$snapshot_completed_epoch" \

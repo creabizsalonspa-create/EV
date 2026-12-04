@@ -156,6 +156,11 @@ fi
 [[ ! -e "$scratch/wrong-key-output" ]] || { echo 'Failed decryption published plaintext.' >&2; exit 1; }
 rm -- "$archive"
 archive="$scratch/csms.decrypted"
+# Bind the restore stream to the exact authenticated decrypted snapshot.
+reviewed_dump_sha=$(sha256sum "$archive" | awk '{print $1}')
+stream_reviewed() {
+  python3 "$root/scripts/recovery-archive-stream.py" --archive "$1" --sha256 "$2"
+}
 
 # Verify the target is a distinct clean DB. Mutate the source *after* snapshot
 # to establish that the restore represents an earlier, consistent recovery point.
@@ -182,8 +187,8 @@ fi
 # earlier pre-restore snapshot validation.
 python3 "$root/scripts/backup-artifact-guard.py" check --pg-dump "$archive" --manifest "$scratch/backup-proof.json" --auth-key-file "$auth_key"
 restore_started_epoch=$(date -u +%s)
-docker exec -i "$target_db" pg_restore -U ev_csms_recovery -d ev_csms_recovery \
-  --clean --if-exists --no-owner --no-privileges --exit-on-error --single-transaction < "$archive"
+stream_reviewed "$archive" "$reviewed_dump_sha" | docker exec -i "$target_db" pg_restore -U ev_csms_recovery -d ev_csms_recovery \
+  --clean --if-exists --no-owner --no-privileges --exit-on-error --single-transaction
 python3 "$root/scripts/backup-artifact-guard.py" check --pg-dump "$archive" --manifest "$scratch/backup-proof.json" --auth-key-file "$auth_key"
 # Re-verify Docker runtime after restore in case networking or mounts changed.
 docker network inspect "$source_net" "$target_net" |
@@ -218,7 +223,7 @@ drill_completed_epoch=$(date -u +%s)
 # Artifact records hashes/evidence only; no credentials or business data.
 root=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$root/artifacts/agent3-csms-recovery"
-dump_hash=$(sha256sum "$archive" | awk '{print $1}')
+dump_hash="$reviewed_dump_sha"
 cipher_hash=$(sha256sum "$scratch/csms.encrypted" | awk '{print $1}')
 PYTHONPATH="$root/scripts" python3 - "$root/artifacts/agent3-csms-recovery/validation.json" \
   "$dump_hash" "$cipher_hash" "$source_fingerprint" "$restored_count" \

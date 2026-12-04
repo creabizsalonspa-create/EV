@@ -157,6 +157,14 @@ class CsmsRecoveryPolicyTest(unittest.TestCase):
                         code.index('pg_restore -U ev_csms_recovery'))
         self.assertIn("'run_local_manifest_hmac_verified': True", code)
 
+    def test_restoration_consumes_digest_bound_stream(self):
+        code = self.source
+        self.assertIn('set -euo pipefail', code)
+        self.assertIn('recovery-archive-stream.py" --archive "$1" --sha256 "$2"', code)
+        self.assertIn('stream_reviewed "$archive" "$reviewed_dump_sha" | docker exec -i "$target_db" pg_restore', code)
+        self.assertNotIn('--single-transaction < "$archive"', code)
+        self.assertIn('dump_hash="$reviewed_dump_sha"', code)
+
     def test_success_evidence_is_written_atomically(self):
         code = self.source
         self.assertIn('from recovery_proof_writer import publish', code)
