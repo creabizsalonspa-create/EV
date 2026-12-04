@@ -146,6 +146,7 @@ class PartnerClient
     private function validEnvelopeTimestamp(mixed $value): bool
     {
         if (! is_string($value)
+            || str_starts_with($value, '0000-')
             || ! preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z?$/D', $value)) {
             return false;
         }
@@ -434,8 +435,14 @@ REGEX;
             if (! $instant || \DateTimeImmutable::getLastErrors() !== false) {
                 throw new OcpiException('Invalid OCPI source window timestamp.');
             }
-            $instants[$field] = $instant;
-            $window[$field] = $instant->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\\TH:i:s.u\\Z');
+            $utc = $instant->setTimezone(new \DateTimeZone('UTC'));
+            // An offset must not roll the source clock outside four-digit UTC years.
+            if ((int) $instant->format('Y') < 1 || (int) $utc->format('Y') < 1
+                || (int) $utc->format('Y') > 9999) {
+                throw new OcpiException('Invalid OCPI source window timestamp.');
+            }
+            $instants[$field] = $utc;
+            $window[$field] = $utc->format('Y-m-d\\TH:i:s.u\\Z');
         }
         if (isset($instants['date_from'], $instants['date_to']) && $instants['date_from'] >= $instants['date_to']) {
             throw new OcpiException('OCPI source window must have a later exclusive end.');
@@ -455,6 +462,7 @@ REGEX;
         foreach ($records as $record) {
             $value = is_array($record) ? ($record['last_updated'] ?? null) : null;
             if (! is_string($value)
+                || str_starts_with($value, '0000-')
                 || ! preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z?$/D', $value)) {
                 throw new OcpiException('Partner source record lacks a valid OCPI window timestamp.');
             }

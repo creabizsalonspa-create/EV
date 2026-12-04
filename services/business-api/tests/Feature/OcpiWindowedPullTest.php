@@ -308,6 +308,32 @@ class OcpiWindowedPullTest extends TestCase
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 
+    public function test_source_envelope_and_record_clock_reject_year_zero_without_partial_reads(): void
+    {
+        $provider = $this->provider();
+        $envelopeTime = '0000-01-01T00:00:00Z';
+        $sourceTime = '0001-01-01T00:00:00Z';
+        Http::fake(function () use (&$envelopeTime, &$sourceTime) {
+            return Http::response(['status_code' => 1000, 'timestamp' => $envelopeTime,
+                'data' => [['id' => 'synthetic-clock', 'last_updated' => $sourceTime]]]);
+        });
+        foreach ([['0000-01-01T00:00:00Z', '0001-01-01T00:00:00Z'],
+            ['2026-12-01T00:00:00Z', '0000-01-01T00:00:00Z']] as [$envelopeTime, $sourceTime]) {
+            try {
+                app(PartnerClient::class)->pull($provider, 'locations', ['date_to' => '0002-01-01T00:00:00Z']);
+                $this->fail('Unsupported source calendar year was accepted.');
+            } catch (OcpiException) {
+                $this->assertDatabaseCount('ocpi_records', 0);
+            }
+        }
+        $envelopeTime = '2026-12-01T00:00:00Z';
+        $sourceTime = '0001-01-01T00:00:00Z';
+        $this->assertCount(1, app(PartnerClient::class)->pull($provider, 'locations',
+            ['date_from' => '0001-01-01T00:00:00Z', 'date_to' => '0002-01-01T00:00:00Z']));
+        Http::assertSentCount(3);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
     public function test_invalid_read_window_is_rejected_without_any_partner_request(): void
     {
         $provider = $this->provider();
@@ -316,6 +342,9 @@ class OcpiWindowedPullTest extends TestCase
             ['date_from' => '2025-03-10 08:00:00'],
             ['date_from' => 'yesterday'],
             ['date_from' => '2025-02-30T08:00:00Z'],
+            ['date_from' => '0000-01-01T00:00:00Z'],
+            ['date_from' => '0001-01-01T00:00:00+14:00'],
+            ['date_to' => '9999-12-31T23:59:59-14:00'],
             // PHP DateTimeImmutable accepts and silently normalizes these
             // impossible numeric offsets without reporting parser warnings.
             // Reject before constructing a source URL or querying a partner.
