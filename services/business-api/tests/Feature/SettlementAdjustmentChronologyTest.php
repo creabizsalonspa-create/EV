@@ -8,11 +8,59 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 class SettlementAdjustmentChronologyTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_exact_adjustment_postings_cannot_predate_approval_or_claim_future_evidence(): void
+    {
+        Http::preventStrayRequests();
+        $this->freezeTime();
+        $vendor = User::factory()->create(['role' => 'vendor']);
+        $maker = User::factory()->create(['role' => 'admin']);
+        $checker = User::factory()->create(['role' => 'admin']);
+        $created = now()->subMinutes(2);
+        $approved = now()->subMinute();
+        foreach ([
+            'before-approval' => now()->subSeconds(90),
+            'future-posting' => now()->addSecond(),
+        ] as $key => $posted) {
+            // Separate denomination-independent source sets avoid a
+            // previously invalid row masking the second scenario.
+            $owner = User::factory()->create(['role' => 'vendor']);
+            $id = DB::table('commercial_adjustments')->insertGetId([
+                'vendor_id' => $owner->id, 'currency' => 'AED', 'minor_units' => 2,
+                'amount_minor' => 200, 'reason' => 'Synthetic invalid posting clock',
+                'request_key' => hash('sha256', $key), 'created_by' => $maker->id,
+                'created_at' => $created,
+            ]);
+            DB::table('commercial_adjustment_approvals')->insert([
+                'adjustment_id' => $id, 'approved_by' => $checker->id, 'created_at' => $approved,
+            ]);
+            DB::table('commercial_adjustment_entries')->insert([
+                ['adjustment_id' => $id, 'account' => 'vendor_payable:'.$owner->id,
+                    'debit_minor' => 0, 'credit_minor' => 200, 'created_at' => $posted],
+                ['adjustment_id' => $id, 'account' => 'platform_adjustment',
+                    'debit_minor' => 200, 'credit_minor' => 0, 'created_at' => $posted],
+            ]);
+            try {
+                app(SettlementService::class)->balances($owner->id, 'AED');
+                $this->fail('An adjustment with impossible posting chronology passed.');
+            } catch (HttpException $error) {
+                $this->assertSame(409, $error->getStatusCode());
+                $this->assertStringContainsString('adjustment journal', $error->getMessage());
+            }
+        }
+        $this->assertSame(0, app(SettlementService::class)->balances($vendor->id, 'AED')['available_minor']);
+        $this->assertDatabaseCount('commercial_adjustments', 2);
+        $this->assertDatabaseCount('commercial_adjustment_entries', 4);
+        $this->assertDatabaseCount('commercial_settlements', 0);
+        $this->assertDatabaseCount('finance_journals', 0);
+        Http::assertNothingSent();
+    }
 
     public function test_balanced_adjustment_cannot_fund_payables_before_its_independent_approval(): void
     {
