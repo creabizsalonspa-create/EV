@@ -110,15 +110,17 @@ window.EvAdminStaffPermissions = (() => {
             && (scope.hold === null || (scope.hold === "held") === grant.admin_emergency_hold);
     }
 
-    function actionControl(grant, controller, refresh) {
+    function actionControl(grant, controller, refresh, mutation) {
         const host = node("div");
         const releasing = grant.admin_emergency_hold;
         const action = releasing ? "release" : "revoke";
+        let formRevision = 0;
         const trigger = button(
             releasing ? "Release Admin hold / رفع التعليق" : grant.status === "revoked"
                 ? "Place Admin hold / فرض تعليق إداري" : "Emergency revoke / إلغاء الوصول",
             () => {
-                if (!active(controller)) return;
+                if (!active(controller) || mutation.pending) return;
+                const own = ++formRevision;
                 const form = node("form");
                 form.setAttribute("aria-label", (releasing ? "Release permission hold " : "Revoke permission grant ") + grant.id);
                 const reason = node("textarea");
@@ -128,16 +130,21 @@ window.EvAdminStaffPermissions = (() => {
                 reason.setAttribute("aria-label", releasing ? "Private hold release reason" : "Private revocation reason");
                 const confirm = node("button", releasing ? "Confirm hold release / تأكيد رفع التعليق" : "Confirm access revocation / تأكيد");
                 confirm.type = "submit";
-                const cancel = button("Cancel / إلغاء", () => host.replaceChildren(trigger));
+                const cancel = button("Cancel / إلغاء", () => {
+                    if (!active(controller) || mutation.pending || own !== formRevision) return;
+                    formRevision++;
+                    host.replaceChildren(trigger);
+                });
                 form.append(field("Private reason (10–2000 characters)", reason), confirm, cancel);
                 form.onsubmit = async event => {
                     event.preventDefault();
-                    if (!active(controller) || confirm.disabled) return;
+                    if (!active(controller) || mutation.pending || confirm.disabled || own !== formRevision) return;
                     const explanation = reason.value.trim();
                     if (explanation.length < 10 || explanation.length > 2000) {
                         message.textContent = "A documented review reason is required.";
                         return;
                     }
+                    mutation.pending = true;
                     confirm.disabled = true;
                     cancel.disabled = true;
                     let notice;
@@ -166,7 +173,7 @@ window.EvAdminStaffPermissions = (() => {
         return host;
     }
 
-    function restrictionControl(grant, controller, refresh) {
+    function restrictionControl(grant, controller, refresh, mutation) {
         const disclosure = node("details");
         disclosure.append(node("summary", "Restrict stored scopes / تقييد الصلاحيات"));
         const form = node("form");
@@ -192,13 +199,14 @@ window.EvAdminStaffPermissions = (() => {
         disclosure.append(form);
         form.onsubmit = async event => {
             event.preventDefault();
-            if (!active(controller) || submit.disabled) return;
+            if (!active(controller) || mutation.pending || submit.disabled) return;
             const permissions = selections.filter(input => input.checked).map(input => input.value);
             const explanation = reason.value.trim();
-            if (!permissions.length || permissions.length === selections.length || explanation.length < 10) {
+            if (!permissions.length || permissions.length === selections.length || explanation.length < 10 || explanation.length > 2000) {
                 message.textContent = "Keep at least one scope, remove at least one, and enter a review reason.";
                 return;
             }
+            mutation.pending = true;
             submit.disabled = true;
             let outcome;
             try {
@@ -226,20 +234,23 @@ window.EvAdminStaffPermissions = (() => {
         const container = node("div");
         const history = node("div");
         history.setAttribute("aria-live", "polite");
+        let historyRevision = 0;
 
         async function load(page = 1) {
-            if (!active(controller) || open.disabled) return;
+            if (!active(controller) || open.disabled || !positiveInteger(page) || page > pageLimit) return;
+            const own = ++historyRevision;
             open.disabled = true;
             history.replaceChildren(node("p", "Loading private history…"));
             try {
                 const response = await request("admin/permission-grants/" + grant.id + "/revocations?page=" + page,
                     "GET", undefined, controller.signal);
-                if (!active(controller)) return;
-                if (!validPage(response, page) || response.membership_id !== grant.id
+                if (!active(controller) || own !== historyRevision) return;
+                if (!validPage(response, page) || page > response.last_page || response.membership_id !== grant.id
                     || !response.data.every(record => positiveInteger(record?.id)
                         && positiveInteger(record.replaced_version)
                         && ["revoked", "released", "restricted"].includes(record.action)
-                        && typeof record.created_at === "string" && typeof record.reason === "string")) {
+                        && typeof record.created_at === "string" && typeof record.reason === "string" && record.reason.length <= 2000)
+                    || response.data.some((record, i) => i > 0 && response.data[i - 1].id <= record.id)) {
                     throw new Error("Invalid permission history");
                 }
                 const events = node("ul");
@@ -251,7 +262,9 @@ window.EvAdminStaffPermissions = (() => {
                         + " · " + record.reason + " · prior version " + record.replaced_version));
                 }
                 if (!response.data.length) events.append(node("li", "No revocation events"));
-                history.replaceChildren(events, pagination(page, response.last_page, load));
+                history.replaceChildren(events, pagination(page, response.last_page, next => {
+                    if (own === historyRevision && next >= 1 && next <= response.last_page) return load(next);
+                }));
             } catch {
                 if (active(controller)) history.replaceChildren(node("p", "Private history unavailable."));
             } finally {
@@ -300,8 +313,13 @@ window.EvAdminStaffPermissions = (() => {
             if (!validPage(response, page) || !response.filters
                 || !Object.keys(scope).every(key => response.filters[key] === scope[key])
                 || !response.data.every(grant => validGrant(grant, scope))
-                || new Set(response.data.map(grant => grant.id)).size !== response.data.length) {
+                || new Set(response.data.map(grant => grant.id)).size !== response.data.length
+                || (page > response.last_page && response.data.length !== 0)) {
                 throw new Error("Invalid permission grant page");
+            }
+
+            if (page > response.last_page) {
+                return load(1, notice);
             }
 
             for (const grant of response.data) {
@@ -318,20 +336,25 @@ window.EvAdminStaffPermissions = (() => {
                 } else if (grant.status === "revoked") {
                     card.append(node("p", "Company access is revoked. Place an Admin hold to block re-invitation."));
                 }
-                card.append(actionControl(grant, controller, outcome => load(page, outcome)));
+                const mutation = {pending: false};
+                card.append(actionControl(grant, controller, outcome => load(page, outcome), mutation));
                 if (!grant.admin_emergency_hold && grant.status === "active"
                     && grant.permissions_integrity && grant.permissions.length > 1) {
-                    card.append(restrictionControl(grant, controller, outcome => load(page, outcome)));
+                    card.append(restrictionControl(grant, controller, outcome => load(page, outcome), mutation));
                 }
                 card.append(privateHistory(grant, controller));
                 results.append(card);
             }
             if (!response.data.length) results.append(node("p", "No grants match these filters."));
-            results.append(pagination(page, response.last_page, load));
+            results.append(pagination(page, response.last_page, next => {
+                if (active(controller)) return load(next);
+            }));
             message.textContent = [notice, response.total + " staff permission records."].filter(Boolean).join(" ");
         } catch {
             if (active(controller)) {
-                results.replaceChildren(button("Retry / إعادة المحاولة", () => load(page, notice)));
+                results.replaceChildren(button("Retry / إعادة المحاولة", () => {
+                    if (active(controller)) return load(page, notice);
+                }));
                 message.textContent = [notice, "Staff permission records unavailable."].filter(Boolean).join(" ");
             }
         }
