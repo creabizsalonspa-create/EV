@@ -107,11 +107,12 @@ class FaultMonitor
             abort_unless(is_array($event) && is_int($event['id'] ?? null) &&
                 $event['id'] > 0 && $event['id'] <= 2147483647, 503, 'Malformed source status receipt.');
             self::requireProtocolReceipt($binding->protocol, $event);
+            abort_unless(FaultComponentIdentity::fromEvent($binding->protocol, $event) !== null, 503, 'Invalid source component.');
         }
         foreach ($snapshot['events'] as $event) {
             $time = SourceStatusTime::parse($event['timestamp'] ?? null)->format('Y-m-d H:i:s.u');
-            $values = ['binding_id' => $binding->id, 'source_generation' => $generation, 'source_event_id' => $event['id'], 'evse_number' => $event['evseId'] ?? 0, 'connector_number' => $event['connectorId'] ?? 0, 'status' => $event['connectorStatus'], 'error_code' => $event['errorCode'] ?? null, 'occurred_at' => $time];
-            abort_unless(is_int($values['evse_number']) && $values['evse_number'] >= 0 && is_int($values['connector_number']) && $values['connector_number'] >= 0, 503, 'Invalid source component.');
+            [$evse, $connector] = FaultComponentIdentity::fromEvent($binding->protocol, $event);
+            $values = ['binding_id' => $binding->id, 'source_generation' => $generation, 'source_event_id' => $event['id'], 'evse_number' => $evse, 'connector_number' => $connector, 'status' => $event['connectorStatus'], 'error_code' => $event['errorCode'] ?? null, 'occurred_at' => $time];
             $fingerprint = hash('sha256', json_encode($values, JSON_THROW_ON_ERROR));
             $old = DB::table('charging_status_observations')->where('source_generation', $generation)->where('source_event_id', $event['id'])->first();
             if ($old) {
