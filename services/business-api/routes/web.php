@@ -13,6 +13,8 @@ use App\Http\Controllers\AdminOperationalHealthController;
 use App\Http\Controllers\AdminOperationsMapController;
 use App\Http\Controllers\AdminOperatorRoleHistoryController;
 use App\Http\Controllers\AdminOverviewController;
+use App\Http\Controllers\AdminProvisioningReviewController;
+use App\Http\Controllers\AdminRegionalRolloutController;
 use App\Http\Controllers\AdminSecondFactorController;
 use App\Http\Controllers\AdminSecurityDenialSummaryController;
 use App\Http\Controllers\AdminSessionController;
@@ -22,6 +24,7 @@ use App\Http\Controllers\ChargingReviewController;
 use App\Http\Controllers\ConnectorTopologyController;
 use App\Http\Controllers\CsmsSessionController;
 use App\Http\Controllers\EnterpriseController;
+use App\Http\Controllers\FederatedNearbyDiscoveryController;
 use App\Http\Controllers\FleetReportController;
 use App\Http\Controllers\LoyaltyController;
 use App\Http\Controllers\NotificationCenterController;
@@ -29,6 +32,9 @@ use App\Http\Controllers\PhoneVerificationController;
 use App\Http\Controllers\PlatformController as P;
 use App\Http\Controllers\PrechargePricingController;
 use App\Http\Controllers\PrivacyAccessExportController;
+use App\Http\Controllers\PrivacyContactMinimizationController;
+use App\Http\Controllers\PrivacyErasurePreparationController;
+use App\Http\Controllers\PrivacyErasureSecurityController;
 use App\Http\Controllers\ReferralController;
 use App\Http\Controllers\ReservationLifecycleController;
 use App\Http\Controllers\RetailPartnerController;
@@ -67,6 +73,7 @@ Route::middleware('throttle:authentication')->group(function () {
 });
 Route::get('/api/stations', [P::class, 'stations'])->middleware('throttle:catalog');
 Route::get('/api/discovery/search', [UnifiedDiscoveryController::class, 'index'])->middleware(['auth', 'throttle:catalog']);
+Route::post('/api/discovery/federated-nearby', [FederatedNearbyDiscoveryController::class, 'search'])->middleware(['auth', 'throttle:catalog', 'throttle:discovery-lookups']);
 Route::middleware(['auth', 'throttle:platform-api'])->group(function () {
     Route::get('/api/me', fn (Request $r) => response()->json($r->user()));
     Route::post('/api/logout', [P::class, 'logout']);
@@ -91,6 +98,7 @@ Route::middleware(['auth', 'throttle:platform-api'])->group(function () {
 });
 
 Route::get('/api/admin/operations/map', [AdminOperationsMapController::class, 'index'])->middleware(['auth', RejectAdminPersonalAccessToken::class, 'throttle:platform-api']);
+Route::get('/api/admin/operations/provisioning/{station}', [AdminProvisioningReviewController::class, 'show'])->where('station', '[1-9][0-9]{0,15}')->middleware(['auth', RejectAdminPersonalAccessToken::class, 'throttle:platform-api']);
 Route::get('/api/admin/operational-health', [AdminOperationalHealthController::class, 'show'])->middleware(['auth', RejectAdminPersonalAccessToken::class, 'throttle:platform-api']);
 Route::post('/api/admin/operational-health/acknowledge', [AdminOperationalHealthController::class, 'acknowledge'])->middleware(['auth', RejectAdminPersonalAccessToken::class, 'throttle:platform-api']);
 Route::put('/api/admin/operational-health/alert-preference', [AdminOperationalHealthController::class, 'alertPreference'])->middleware(['auth', RejectAdminPersonalAccessToken::class, 'throttle:platform-api']);
@@ -104,9 +112,11 @@ Route::post('/api/admin/impersonation-reviews/{review}/decision', [AdminImperson
 Route::get('/api/account/privacy-requests', [AccountPrivacyController::class, 'mine'])->middleware(['auth', 'throttle:platform-api']);
 Route::post('/api/account/privacy-requests', [AccountPrivacyController::class, 'submit'])->middleware(['auth', 'throttle:authentication']);
 Route::post('/api/account/privacy-requests/{privacyCase}/withdraw', [AccountPrivacyController::class, 'withdraw'])->where('privacyCase', '[0-9]{1,18}')->middleware(['auth', 'throttle:platform-api']);
+Route::post('/api/account/privacy-requests/{privacyCase}/minimize-contact', [PrivacyContactMinimizationController::class, 'remove'])->where('privacyCase', '[0-9]{1,18}')->middleware(['auth', 'throttle:authentication']);
 Route::get('/api/admin/privacy-requests', [AccountPrivacyController::class, 'adminIndex'])->middleware(['auth', 'throttle:platform-api']);
 Route::patch('/api/admin/privacy-requests/{privacyCase}/review', [AccountPrivacyController::class, 'review'])->middleware(['auth', 'throttle:authentication']);
 Route::get('/api/admin/privacy-requests/{privacyCase}/reviews', [AccountPrivacyController::class, 'adminHistory'])->middleware(['auth', 'throttle:platform-api']);
+Route::get('/api/admin/privacy-requests/{privacyCase}/erasure-assessment', [AccountPrivacyController::class, 'erasureAssessment'])->where('privacyCase', '[0-9]{1,18}')->middleware(['auth', RejectAdminPersonalAccessToken::class, 'throttle:platform-api']);
 Route::get('/api/admin/audit-events', [AdminAuditTrailController::class, 'index'])->middleware(['auth', 'throttle:platform-api']);
 Route::get('/api/admin/security-denials', [AdminSecurityDenialSummaryController::class, 'index'])->middleware(['auth', RejectAdminPersonalAccessToken::class, 'throttle:platform-api']);
 Route::get('/api/admin/command-secret-storage', [AdminCommandSecretStorageController::class, 'index'])->middleware(['auth', RejectAdminPersonalAccessToken::class, 'throttle:platform-api']);
@@ -114,6 +124,7 @@ Route::get('/api/admin/kyc-queue', [AdminKycQueueController::class, 'index'])->m
 Route::get('/api/admin/permission-grants', [AdminStaffPermissionController::class, 'index'])->middleware(['auth', 'throttle:platform-api']);
 Route::post('/api/admin/permission-grants/{membership}/revoke', [AdminStaffPermissionController::class, 'revoke'])->middleware(['auth', 'throttle:authentication']);
 Route::post('/api/admin/permission-grants/{membership}/release', [AdminStaffPermissionController::class, 'release'])->middleware(['auth', 'throttle:authentication']);
+Route::post('/api/admin/permission-grants/{membership}/restrict', [AdminStaffPermissionController::class, 'restrict'])->middleware(['auth', 'throttle:authentication']);
 Route::get('/api/admin/permission-grants/{membership}/revocations', [AdminStaffPermissionController::class, 'revocations'])->middleware(['auth', 'throttle:platform-api']);
 Route::patch('/api/admin/accounts/{target}/moderate', [AdminAccountDirectoryController::class, 'moderate'])->middleware(['auth', 'throttle:authentication']);
 Route::get('/api/admin/accounts/{target}/moderations', [AdminAccountDirectoryController::class, 'moderationHistory'])->middleware(['auth', 'throttle:platform-api']);
@@ -124,6 +135,11 @@ Route::get('/api/admin/overview', [AdminOverviewController::class, 'show'])
     ->middleware(['auth', 'throttle:platform-api']);
 
 Route::get('/api/regions', [EnterpriseController::class, 'regions'])->middleware('throttle:catalog');
+Route::middleware(['auth', RejectAdminPersonalAccessToken::class, 'throttle:platform-api'])->group(function () {
+    Route::get('/api/admin/regions/{country}/rollout', [AdminRegionalRolloutController::class, 'show'])->where('country', '[A-Z]{2}');
+    Route::get('/api/admin/regions/{country}/rollout/history', [AdminRegionalRolloutController::class, 'history'])->where('country', '[A-Z]{2}');
+    Route::post('/api/admin/regions/{country}/rollout', [AdminRegionalRolloutController::class, 'record'])->where('country', '[A-Z]{2}');
+});
 Route::middleware(['auth', 'throttle:platform-api'])->group(function () {
     $c = EnterpriseController::class;
     Route::put('/api/regions/{country}', [$c, 'configureRegion']);
@@ -253,8 +269,11 @@ Route::middleware(['auth', 'throttle:authentication'])->group(function () {
 });
 
 Route::post('/api/admin/privacy-requests/{privacyCase}/access-copy', [PrivacyAccessExportController::class, 'prepare'])->where('privacyCase', '[0-9]{1,18}')->middleware(['auth', 'throttle:authentication']);
+Route::get('/api/admin/privacy-requests/{privacyCase}/erasure-preparation', [PrivacyErasurePreparationController::class, 'show'])->where('privacyCase', '[0-9]{1,18}')->middleware(['auth', RejectAdminPersonalAccessToken::class, 'throttle:platform-api']);
+Route::post('/api/admin/privacy-requests/{privacyCase}/erasure-preparation', [PrivacyErasurePreparationController::class, 'record'])->where('privacyCase', '[0-9]{1,18}')->middleware(['auth', RejectAdminPersonalAccessToken::class, 'throttle:authentication']);
 Route::post('/api/account/privacy-requests/{privacyCase}/access-copy', [PrivacyAccessExportController::class, 'read'])->where('privacyCase', '[0-9]{1,18}')->middleware(['auth', 'throttle:authentication']);
 Route::post('/api/account/privacy-requests/{privacyCase}/access-copy/revoke', [PrivacyAccessExportController::class, 'revoke'])->where('privacyCase', '[0-9]{1,18}')->middleware(['auth', 'throttle:platform-api']);
+Route::post('/api/account/privacy-requests/{privacyCase}/secure-account', [PrivacyErasureSecurityController::class, 'secure'])->where('privacyCase', '[0-9]{1,18}')->middleware(['auth', 'throttle:authentication']);
 Route::get('/api/stations/{station}/availability-blocks', [StationAvailabilityBlockController::class, 'index'])->where('station', '[0-9]{1,18}')->middleware('throttle:catalog');
 Route::post('/api/stations/{station}/availability-blocks', [StationAvailabilityBlockController::class, 'store'])->where('station', '[0-9]{1,18}')->middleware(['auth', 'throttle:platform-api']);
 Route::post('/api/stations/{station}/availability-blocks/{block}/cancel', [StationAvailabilityBlockController::class, 'cancel'])->where('station', '[0-9]{1,18}')->whereUuid('block')->middleware(['auth', 'throttle:platform-api']);
