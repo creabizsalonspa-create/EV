@@ -57,6 +57,10 @@ class IncomingEnrollment
     {
         $exchange = app(CredentialExchange::class);
         $peer = $exchange->validatePeer($p, $body);
+        // Bootstrap A authorizes enrollment only. It must never become the
+        // independently issued remote token B or survive in the active link.
+        abort_unless(! hash_equals($link->bootstrap_hash, hash('sha256', base64_encode($peer['token']))), 409,
+            'Peer enrollment requires an independently issued credential.');
         abort_unless($link->state === 'awaiting_registration' && $link->bootstrap_expires_at && CarbonImmutable::parse($link->bootstrap_expires_at)->isFuture(), 401);
         // Read-only discovery with the peer's newly offered token B. It cannot
         // modify the peer and is fenced again before local activation.
@@ -108,13 +112,25 @@ class IncomingEnrollment
             ->where('generation', $link->generation)->where('action', 'prepare_incoming')
             ->where('state', 'awaiting_peer');
 
-        return ($lock ? $query->lockForUpdate() : $query)->firstOrFail();
+        $operations = ($lock ? $query->lockForUpdate() : $query)->limit(2)->get();
+        abort_unless($operations->count() === 1, 409, 'Enrollment preparation requires reconciliation.');
+
+        return $operations->first();
     }
 
     /** Verify the original durable approval, including the exact review
      * fingerprint. Legacy capsules are accepted only with the policy off. */
     private function reviewAuthority(OcpiProvider $provider, object $link, object $prepared): ?string
     {
+        [$configuration] = app(CredentialExchange::class)->configuration($provider);
+        $encoded = $configuration['inbound_authorization_token'] ?? null;
+        $raw = is_string($encoded) ? base64_decode($encoded, true) : false;
+        abort_unless(is_string($raw) && preg_match('/^[\x21-\x7e]{1,64}$/D', $raw)
+            && base64_encode($raw) === $encoded
+            && is_string($link->bootstrap_hash) && hash_equals($link->bootstrap_hash, hash('sha256', $encoded))
+            && is_string($link->local_token_digest) && hash_equals($link->local_token_digest, hash('sha256', $raw))
+            && $link->local_token_ciphertext === null && $link->remote_token_ciphertext === null, 409,
+            'Enrollment bootstrap evidence requires reconciliation.');
         $proof = Crypt::decryptString($prepared->source_payload_ciphertext);
         abort_unless(hash_equals($prepared->source_payload_hash, hash('sha256', $proof)), 409);
         $evidence = json_decode($proof, true, flags: JSON_THROW_ON_ERROR);
