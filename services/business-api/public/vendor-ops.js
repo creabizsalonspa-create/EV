@@ -3455,6 +3455,8 @@ window.createVendorWorkspace = ({
                 ),
                 ui("p", window.riderStateLabel("approval", grant.state)),
                 ui("p", window.riderStateLabel("source", grant.provisioning_state)),
+                ...(grant.expires_at == null ? [] : [window.riderExpiry(ui, "Rider approval expiry", grant.expires_at)]),
+                window.riderExpiry(ui, "Rider token expiry", grant.token_expires_at),
                 ...(grant.provisioning_state === "requires_inspection" ? [ui("p", "Rider publication requires inspection")] : []),
             );
             if (!grant.revoked_at && !grant.token_revoked_at)

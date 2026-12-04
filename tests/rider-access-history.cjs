@@ -65,7 +65,7 @@ async function verifyRiderAccessHistory() {
                       label: "<img src=x onerror=alert(1)>",
                       token_type: "ISO14443",
                       suffix: "3456",
-                      expires_at: "2099-01-01",
+                      expires_at: "2099-01-01T12:00:00+04:00",
                       provisioning_state: "unregistered",
                       revoked_at: "2026-11-07",
                     },
@@ -93,6 +93,10 @@ async function verifyRiderAccessHistory() {
       await window.workspace.setActor({ id: 1, role: "customer" });
     });
     assert.equal(await page.locator("[data-rider-token] img").count(), 0);
+    const riderToken = page.locator('[data-rider-token="4"]');
+    await riderToken.getByText("Token expiry", {exact:true}).waitFor();
+    await riderToken.getByText(/08:00 \(UTC\)/).waitFor();
+    assert.equal(await riderToken.getByText("2099-01-01T12:00:00+04:00", {exact:true}).count(), 0);
     await page.getByText("Not registered with source", { exact: true }).waitFor();
     await page
       .getByRole("button", { name: "Charging access activity", exact: true })

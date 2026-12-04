@@ -2863,6 +2863,8 @@ window.EV_MESSAGES = {
     "Rider source retired": { en: "Retired at test source", ar: "أُنهي التسجيل لدى مصدر الاختبار" },
     "Rider source requires_inspection": { en: "Source inspection required", ar: "يلزم فحص المصدر" },
     "Rider source unknown": { en: "Source status unavailable", ar: "حالة المصدر غير متاحة" },
+    "Rider approval expiry": { en: "Approval expiry", ar: "انتهاء الموافقة" },
+    "Rider token expiry": { en: "Token expiry", ar: "انتهاء الرمز" },
     "Rider access tokens": {
         en: "Charging cards & tokens",
         ar: "بطاقات ورموز الشحن",
