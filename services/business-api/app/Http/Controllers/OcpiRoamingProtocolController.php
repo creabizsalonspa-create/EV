@@ -32,6 +32,19 @@ class OcpiRoamingProtocolController extends Controller
         return [$p, $link];
     }
 
+    /** Reauthentication under lock must describe the exact authority
+     * observed before entering the transaction, not just the generation. */
+    private function assertSamePeer(OcpiProvider $original, object $link, OcpiProvider $current, object $active): void
+    {
+        abort_unless($current->id === $original->id
+            && $current->owner_id === $original->owner_id
+            && $current->connection_key === $original->connection_key
+            && $current->authorization_revision === $original->authorization_revision
+            && $current->version === $original->version
+            && $current->endpoints === $original->endpoints
+            && app(CredentialExchange::class)->sameLink($link, $active), 401);
+    }
+
     /** Dispatch evidence must describe a real UTC instant, not a relative
      * date or a fabricated future attempt in a historical command row. */
     private function dispatchInstant(mixed $value): ?CarbonImmutable
@@ -153,7 +166,7 @@ class OcpiRoamingProtocolController extends Controller
                 OcpiProvider::whereKey($p->id)->lockForUpdate()->firstOrFail();
                 DB::table('ocpi_credential_links')->where('id', $link->id)->lockForUpdate()->firstOrFail();
                 [$current,$active] = $this->peer($r);
-                abort_unless($current->id === $p->id && $active->id === $link->id && $active->generation === $link->generation, 401);
+                $this->assertSamePeer($p, $link, $current, $active);
                 $order = DB::table('ocpi_roaming_orders')->where('id', $command->order_id)->lockForUpdate()->firstOrFail();
                 [, , $local] = app(SandboxRoaming::class)->current($order);
                 $row = DB::table('ocpi_roaming_commands')->where('id', $command->id)->lockForUpdate()->firstOrFail();
@@ -209,7 +222,7 @@ class OcpiRoamingProtocolController extends Controller
                 OcpiProvider::whereKey($p->id)->lockForUpdate()->firstOrFail();
                 DB::table('ocpi_credential_links')->where('id', $link->id)->lockForUpdate()->firstOrFail();
                 [$current, $active] = $this->peer($r);
-                abort_unless($current->id === $p->id && $active->id === $link->id && $active->generation === $link->generation, 401);
+                $this->assertSamePeer($p, $link, $current, $active);
                 $candidate = DB::table('ocpi_roaming_orders')->where('provider_id', $p->id)->where('provider_owner_id', $p->owner_id)->where('counterparty_hash', $link->configuration_hash)->where('token_digest', hash('sha256', strtoupper($uid)))->first();
                 abort_unless($candidate, 404);
                 User::whereKey($candidate->user_id)->lockForUpdate()->firstOrFail();
@@ -257,7 +270,7 @@ class OcpiRoamingProtocolController extends Controller
                 OcpiProvider::whereKey($p->id)->lockForUpdate()->firstOrFail();
                 DB::table('ocpi_credential_links')->where('id', $link->id)->lockForUpdate()->firstOrFail();
                 [$current, $active] = $this->peer($r);
-                abort_unless($current->id === $p->id && $active->id === $link->id && $active->generation === $link->generation, 401);
+                $this->assertSamePeer($p, $link, $current, $active);
                 $order = DB::table('ocpi_roaming_orders')->where('provider_id', $current->id)->where('provider_owner_id', $current->owner_id)->where('counterparty_hash', $active->configuration_hash)->where('token_digest', hash('sha256', strtoupper($uid)))->lockForUpdate()->first();
                 abort_unless($order, 404);
                 $service = app(SandboxRoaming::class);
@@ -305,7 +318,7 @@ class OcpiRoamingProtocolController extends Controller
                 OcpiProvider::whereKey($p->id)->lockForUpdate()->firstOrFail();
                 DB::table('ocpi_credential_links')->where('id', $link->id)->lockForUpdate()->firstOrFail();
                 [$current, $active] = $this->peer($r);
-                abort_unless($current->id === $p->id && $active->id === $link->id && $active->generation === $link->generation, 401);
+                $this->assertSamePeer($p, $link, $current, $active);
                 $query = DB::table('ocpi_roaming_orders')->where('provider_id', $current->id)->where('provider_owner_id', $current->owner_id)->where('counterparty_hash', $active->configuration_hash)->when($from !== null, fn ($q) => $q->where('updated_at', '>=', $from))->when($to !== null, fn ($q) => $q->where('updated_at', '<', $to));
                 $total = (clone $query)->count();
                 $rows = $query->orderBy('id')->offset($v['offset'] ?? 0)->limit($v['limit'] ?? 25)->lockForUpdate()->get();
