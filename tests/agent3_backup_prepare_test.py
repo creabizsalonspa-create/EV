@@ -7,6 +7,7 @@ import subprocess
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('prepare', ROOT / 'scripts/backup-prepare.py')
@@ -63,6 +64,43 @@ class BackupPrepareTest(unittest.TestCase):
         with self.assertRaises(bundle.BundleError):
             self.execute(source)
         self.assertEqual(list(self.root.iterdir()), [destination])
+
+    def test_verify_preparation_detects_tampered_plaintext_receipt_and_source(self):
+        source = self.stage()
+        self.execute(source)
+        destination = self.root / 'backup-1'
+        def verify():
+            return prepare.verify_preparation(source, destination, self.fields, self.manifest)
+        result = verify()
+        self.assertTrue(result['preparation_receipt_verified'])
+        self.assertFalse(result['restore_verified'])
+        for target in (destination / 'business.dump', destination / 'preparation.json',
+                       source / 'csms.encrypted'):
+            original = target.read_bytes()
+            target.write_bytes(original + b'x')
+            with self.assertRaises(bundle.BundleError):
+                verify()
+            target.write_bytes(original)
+        self.assertTrue(verify()['preparation_receipt_verified'])
+
+    def test_verify_rejects_extra_files_and_concurrent_plaintext_change(self):
+        source = self.stage()
+        self.execute(source)
+        destination = self.root / 'backup-1'
+        extra = destination / 'untracked'
+        self.write(extra, b'not part of receipt')
+        with self.assertRaises(bundle.BundleError):
+            prepare.verify_preparation(source, destination, self.fields, self.manifest)
+        extra.unlink()
+        original = bundle.read_private
+        def change(path, maximum, consume):
+            result = original(path, maximum, consume)
+            if path == destination / 'preparation.json':
+                (destination / 'business.dump').write_bytes(b'PGDMPdifferent')
+            return result
+        with patch.object(bundle, 'read_private', side_effect=change):
+            with self.assertRaises(bundle.BundleError):
+                prepare.verify_preparation(source, destination, self.fields, self.manifest)
 
     def test_authenticated_but_unsafe_tar_never_published(self):
         source = self.stage('../outside')

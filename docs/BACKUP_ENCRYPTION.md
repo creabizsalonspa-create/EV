@@ -86,3 +86,10 @@ private scratch; inspect it before retry. The tool does not connect to a
 server or execute SQL. PostgreSQL headers alone do not prove restorability;
 actual isolated database restore, service consistency and acceptance remain
 separate. No production readiness is asserted.
+
+Run `backup-prepare.py verify` with the original encrypted source directory,
+recovery root, manifest key and original identity arguments (no encryption
+key). It verifies exact receipt bytes against the current archives and
+original sealed source, rejecting unexpected files and detected changes.
+The verification assumes trusted private storage and an uncompromised manifest
+key. It is not evidence that a database was restored or is safe to activate.
