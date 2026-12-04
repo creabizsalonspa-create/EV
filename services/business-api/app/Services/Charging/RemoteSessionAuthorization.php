@@ -23,10 +23,13 @@ class RemoteSessionAuthorization
     private function sourceAuthority(): array
     {
         $this->enabled();
-        RiderServiceCredential::requireActive((string) config('csms.rider_client_secret'));
+        $secret = (string) config('csms.rider_client_secret');
+        $credential = RiderServiceCredential::fingerprint((string) config('csms.rider_client_id'), $secret);
+        abort_unless($credential !== null, 503, 'Remote authorization service credential is unavailable.');
+        RiderServiceCredential::requireActive($secret);
 
         return [app(CsmsGraphqlTransport::class)->requireApproved(), (string) config('csms.graphql_secret'),
-            (string) config('csms.rider_source_api_url'), (string) config('csms.rider_client_secret')];
+            (string) config('csms.rider_source_api_url'), $secret, $credential];
     }
 
     private function requireAuthority(array $expected): void
@@ -135,7 +138,7 @@ class RemoteSessionAuthorization
         }
         $this->requireAuthority($authority);
         $secret = $authority[3];
-        abort_unless(strlen($secret) >= 32 && $r->successful() && $capability instanceof \stdClass && ($capability->remote_session_authorization ?? null) === true && ($capability->ready ?? null) === true && ($capability->tenant_id ?? null) === 1 && ($capability->offline_fallback ?? null) === false && ($capability->cache_seconds ?? null) === 0 && is_string($proof) && hash_equals(hash_hmac('sha256', "creabiz-rider-v1\n".$nonce, $secret), $proof), 503, 'Source online authorizer is not verified.');
+        abort_unless(strlen($secret) >= 32 && $r->successful() && $capability instanceof \stdClass && ! property_exists($capability, 'errors') && ($capability->remote_session_authorization ?? null) === true && ($capability->ready ?? null) === true && ($capability->tenant_id ?? null) === 1 && ($capability->offline_fallback ?? null) === false && ($capability->cache_seconds ?? null) === 0 && is_string($proof) && hash_equals(hash_hmac('sha256', "creabiz-rider-v1\n".$nonce, $secret), $proof), 503, 'Source online authorizer is not verified.');
         $reservation = DB::transaction(function () use ($link, $command) {
             $session = ChargingSession::findOrFail($link->charging_session_id);
             $reservation = Reservation::findOrFail($session->reservation_id);
