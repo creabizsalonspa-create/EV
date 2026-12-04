@@ -600,7 +600,7 @@ class ChargerLiveConnectorsTest extends TestCase
             if (str_contains($request['query'], 'ChargingStations')) {
                 $stationReads++;
                 $row = [
-                    'id' => 42, 'protocol' => $fixture['protocol'],
+                    'id' => $case === 'overflow_station' ? 2147483648 : 42, 'protocol' => $fixture['protocol'],
                     'tenantId' => $case === 'wrong_tenant' ? 2 : 1,
                     'ocppConnectionName' => $case === 'wrong_connection' ||
                         ($case === 'connection_changed_during_read' && $stationReads === 2)
@@ -609,7 +609,8 @@ class ChargerLiveConnectorsTest extends TestCase
                     'chargePointVendor' => 'Synthetic', 'chargePointModel' => 'Fixture',
                     'firmwareVersion' => 'sim-fw',
                     'latestOcppMessageTimestamp' => $case === 'stale'
-                        ? now()->subMinutes(10)->toISOString() : now()->toISOString(),
+                        ? now()->subMinutes(10)->toISOString()
+                        : ($case === 'events_ahead_of_heartbeat' ? $eventTime->subMinutes(2)->toISOString() : now()->toISOString()),
                 ];
                 if ($case === 'missing_tenant') {
                     unset($row['tenantId']);
@@ -692,6 +693,12 @@ class ChargerLiveConnectorsTest extends TestCase
                     'errorCode' => 'NoError', 'timestamp' => $eventTime->subMinute()->toISOString(),
                 ],
             ];
+            if ($case === 'overflow_event') {
+                $events[0]['id'] = 2147483648;
+            }
+            if ($case === 'overflow_connector') {
+                $events[1]['connectorDatabaseId'] = 2147483648;
+            }
             if ($case === 'evse_null') {
                 $events[1]['evseId'] = null;
             }
@@ -824,7 +831,11 @@ class ChargerLiveConnectorsTest extends TestCase
             }
 
             return Http::response(['data' => [
-                'Connectors' => [['id' => $case === 'replacement_source_connector' ? 9 : 7], ['id' => 8]],
+                'Connectors' => [['id' => match ($case) {
+                    'replacement_source_connector' => 9,
+                    'overflow_connector' => 2147483648,
+                    default => 7,
+                }], ['id' => 8]],
                 'StatusNotifications' => $events,
             ]]);
         });
@@ -1069,6 +1080,35 @@ class ChargerLiveConnectorsTest extends TestCase
             ->assertJsonPath('physical_availability_verified', false)
             ->assertJsonPath('commands_sent', false);
         Http::assertSentCount(3);
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
+    #[DataProvider('liveSourceModes')]
+    public function test_live_health_requires_bounded_ids_and_heartbeat_covering_observations(string $protocol, bool $direct): void
+    {
+        $f = $direct ? $this->registeredFixture($protocol) : $this->fixture($protocol);
+        foreach (['overflow_station' => 1, 'overflow_connector' => 2, 'overflow_event' => 2] as $case => $reads) {
+            $this->source($f, $case);
+            $this->actingAs($f['owner'])->getJson($f['url'])->assertConflict()
+                ->assertJsonMissingPath('connectors');
+            Http::assertSentCount($reads);
+        }
+        $this->source($f, 'events_ahead_of_heartbeat');
+        $this->actingAs($f['owner'])->getJson($f['url'])->assertOk()
+            ->assertJsonPath('source_online', true)
+            ->assertJsonPath('connectors.0.state', 'stale')
+            ->assertJsonPath('connectors.0.reported_status', null)
+            ->assertJsonPath('connectors.1.state', 'stale')
+            ->assertJsonPath('connectors.1.reported_status', null)
+            ->assertJsonPath('physical_availability_verified', false)
+            ->assertJsonPath('remote_control_authorized', false);
+        $this->source($f);
+        $this->getJson($f['url'])->assertOk()
+            ->assertJsonPath('connectors.0.state', 'recent')
+            ->assertJsonPath('connectors.0.reported_status', 'Available')
+            ->assertJsonPath('physical_availability_verified', false);
+        Http::assertNotSent(fn ($request) => str_contains($request['query'], 'mutation'));
         $this->assertDatabaseCount('charger_commands', 0);
         $this->assertDatabaseCount('finance_invoices', 0);
     }
