@@ -327,6 +327,16 @@ jobs:
           flutter test test/local_demo_build_test.dart --dart-define=EV_API_BASE_URL=http://127.0.0.1:8000 --dart-define=EV_LOCAL_DEMO=true
       - name: Verify foreground-only native privacy configuration
         run: python3 -B apps/mobile/tool/foreground_location_config_test.py
+      - name: Test mobile release artifact validation with synthetic fixtures
+        if: runner.os == 'Linux'
+        run: |
+          command -v java javac keytool jarsigner
+          python3 -B apps/mobile/tool/aab_manifest_test.py
+          python3 -B apps/mobile/tool/mobile_bundle_signature_test.py
+          python3 -B apps/mobile/tool/mobile_apk_release_evidence_test.py
+          python3 -B apps/mobile/tool/ipa_package_test.py
+          python3 -B apps/mobile/tool/ipa_profile_test.py
+          python3 -B apps/mobile/tool/ipa_signature_test.py
       - name: Verify native PDF artifact security boundaries
         run: python3 -B apps/mobile/tool/test_pdfium_assets.py
       - run: flutter build apk --debug --dart-define=EV_API_BASE_URL=http://127.0.0.1:8000 --dart-define=EV_LOCAL_DEMO=true
