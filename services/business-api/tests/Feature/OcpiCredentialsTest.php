@@ -952,6 +952,36 @@ class OcpiCredentialsTest extends TestCase
         Http::assertSentCount(2);
     }
 
+    public function test_modified_incoming_approval_cannot_grant_discovery_or_enrollment(): void
+    {
+        [$provider, $admin, , $url] = $this->incomingFixture();
+        $this->actingAs($admin)->postJson($url, $this->intent('prepare_incoming'))->assertOk();
+        $operation = DB::table('ocpi_credential_operations')->where('provider_id', $provider->id);
+        $original = $operation->first();
+        $headers = $this->protocol('INCOMING-A-SYNTHETIC');
+        $this->source();
+        foreach ([
+            'attempted_at' => now(),
+            'completed_at' => now(),
+            'payload_hash' => str_repeat('a', 64),
+            'reason' => Crypt::encryptString('Changed synthetic approval reason'),
+            'created_at' => now()->addDay(),
+        ] as $field => $replacement) {
+            $operation->update([$field => $replacement]);
+            $this->getJson('/api/roaming-protocol/versions', $headers)->assertUnauthorized();
+            $reply = $this->postJson('/api/roaming-protocol/2.2.1/credentials',
+                $this->peer('INDEPENDENT-PEER-B'), $headers);
+            $this->assertContains($reply->status(), [400, 401]);
+            Http::assertNothingSent();
+            $this->assertDatabaseMissing('ocpi_credential_operations', ['action' => 'peer_register']);
+            $operation->update([$field => $original->{$field}]);
+        }
+        $this->getJson('/api/roaming-protocol/versions', $headers)->assertOk();
+        $this->postJson('/api/roaming-protocol/2.2.1/credentials',
+            $this->peer('INDEPENDENT-PEER-B'), $headers)->assertCreated();
+        Http::assertSentCount(2);
+    }
+
     public function test_suspended_vendor_cannot_start_incoming_enrollment_proof(): void
     {
         [$provider, $admin, $owner, $url] = $this->incomingFixture();
