@@ -225,22 +225,30 @@ class CorporateBillingController extends Controller
             abort_unless(is_string($currency) && preg_match('/\A[A-Z]{3}\z/', $currency) === 1 && $precision <= 3,
                 409, 'Invalid corporate statement denomination.');
             $f = fopen('php://temp', 'w+');
-            fputcsv($f, ['statement', 'invoice', 'cost_center', 'subtotal_minor', 'tax_minor', 'total_minor', 'currency', 'minor_units'], ',', '"', '');
-            foreach ($v['lines'] as $line) {
-                fputcsv($f, [self::safeCsvCell((string) $v['statement']->number),
-                    self::safeCsvCell((string) $line->invoice_number),
-                    self::safeCsvCell((string) $line->cost_center_code), self::exactMinor($line->subtotal_minor), self::exactMinor($line->tax_minor), self::exactMinor($line->total_minor), $currency, $precision], ',', '"', '');
+            abort_unless(is_resource($f), 409, 'Corporate statement export could not be prepared.');
+            try {
+                $write = static function (array $fields) use ($f): void {
+                    abort_if(fputcsv($f, $fields, ',', '"', '') === false, 409,
+                        'Corporate statement export could not be prepared.');
+                };
+                $write(['statement', 'invoice', 'cost_center', 'subtotal_minor', 'tax_minor', 'total_minor', 'currency', 'minor_units']);
+                foreach ($v['lines'] as $line) {
+                    $write([self::safeCsvCell((string) $v['statement']->number),
+                        self::safeCsvCell((string) $line->invoice_number),
+                        self::safeCsvCell((string) $line->cost_center_code), self::exactMinor($line->subtotal_minor), self::exactMinor($line->tax_minor), self::exactMinor($line->total_minor), $currency, $precision]);
+                }
+                abort_unless(rewind($f), 409, 'Corporate statement export could not be prepared.');
+                $data = stream_get_contents($f);
+                abort_unless(is_string($data), 409, 'Corporate statement export could not be prepared.');
+            } finally {
+                fclose($f);
             }
-            rewind($f);
-            $data = stream_get_contents($f);
-            fclose($f);
-            abort_unless(is_string($data), 409, 'Corporate statement export could not be prepared.');
             $this->recordStatementAccess($actor->id, $statement, 'export_prepared');
 
             return $data;
         }, 3);
 
-        return response($data)->header('Content-Type', 'text/csv; charset=utf-8')->header('Content-Disposition', 'attachment; filename="corporate-statement-'.$statement.'.csv"')->header('Cache-Control', 'private, no-store')->header('X-Content-Type-Options', 'nosniff');
+        return response($data)->header('Content-Type', 'text/csv; charset=utf-8')->header('Content-Disposition', 'attachment; filename="corporate-statement-'.$statement.'.csv"')->header('Cache-Control', 'private, no-store')->header('X-Content-Type-Options', 'nosniff')->header('X-Statement-SHA256', hash('sha256', $data));
     }
 
     /** Access evidence only: never a financial journal or payment event. */

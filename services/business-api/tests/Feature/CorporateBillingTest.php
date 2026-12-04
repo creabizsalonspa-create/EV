@@ -110,7 +110,8 @@ class CorporateBillingTest extends TestCase
         $this->actingAs($this->driver)->getJson($url)->assertNotFound();
         $this->get($url.'/export')->assertNotFound();
         $this->actingAs($this->owner)->getJson($url)->assertOk();
-        $this->get($url.'/export')->assertOk()->assertHeader('Cache-Control', 'no-store, private');
+        $export = $this->get($url.'/export')->assertOk()->assertHeader('Cache-Control', 'no-store, private');
+        $this->assertSame(hash('sha256', $export->getContent()), $export->headers->get('X-Statement-SHA256'));
         foreach (['viewed', 'export_prepared'] as $action) {
             $this->assertDatabaseHas('audit_events', [
                 'actor_id' => $this->owner->id,
@@ -205,6 +206,8 @@ class CorporateBillingTest extends TestCase
         $this->actingAs($this->owner)->getJson($this->url('statements/'.$id))
             ->assertConflict();
         $this->get($this->url('statements/'.$id.'/export'))->assertConflict();
+        $this->assertSame(0, DB::table('audit_events')
+            ->where('action', 'like', 'corporate.private_statement.%')->count());
         $this->postJson($this->url('statements/'.$id.'/simulate-payment'), [
             'idempotency_key' => 'blocked-inconsistent-statement',
         ])->assertConflict();
@@ -415,7 +418,7 @@ class CorporateBillingTest extends TestCase
         $this->assertSame(9_007_199_254_740_991,
             $exact->invoke(null, '9007199254740991'));
         $this->assertSame(0, $exact->invoke(null, '0'));
-        foreach ([100.0, true, false, 0.1, '-1', '1e2',
+        foreach ([100.0, true, false, 0.1, '-1', '1e2', '+1', '01', ' 1', '1 ', '-0',
             '9007199254740992', 'wrong-source'] as $unsafe) {
             try {
                 $exact->invoke(null, $unsafe);

@@ -13,10 +13,11 @@ class AdminAccountModerationTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function decision(string $status, string $expected = 'active', string $reason = 'Verified security review evidence'): array
+    private function decision(string $status, string $expected = 'active', string $reason = 'Verified security review evidence', string $revision = '0'): array
     {
         return [
             'expected_status' => $expected,
+            'expected_revision' => $revision,
             'account_status' => $status,
             'reason' => $reason,
         ];
@@ -105,7 +106,7 @@ class AdminAccountModerationTest extends TestCase
 
         $this->patchJson($route, $this->decision('suspended'))
             ->assertStatus(409);
-        $this->patchJson($route, $this->decision('active', 'suspended', 'Identity and security review completed'))
+        $this->patchJson($route, $this->decision('active', 'suspended', 'Identity and security review completed', '1'))
             ->assertOk()->assertJsonPath('account_status', 'active');
 
         $this->assertDatabaseHas('users', [
@@ -136,6 +137,25 @@ class AdminAccountModerationTest extends TestCase
         $this->assertDatabaseHas('users', ['id' => $other->id, 'account_status' => 'active']);
     }
 
+    public function test_status_only_and_noncanonical_generation_requests_cannot_moderate_accounts(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $target = User::factory()->create(['role' => 'customer']);
+        $route = "/api/admin/accounts/{$target->id}/moderate";
+        $this->actingAs($admin);
+        $payload = $this->decision('suspended');
+        unset($payload['expected_revision']);
+        $this->patchJson($route, $payload)->assertUnprocessable()->assertJsonValidationErrors('expected_revision');
+        foreach ([null, 0, '00', '-1', '1e0', ['0']] as $bad) {
+            $this->patchJson($route, $payload + ['expected_revision' => $bad])->assertUnprocessable();
+        }
+        $this->assertDatabaseCount('admin_account_moderations', 0);
+        $this->assertDatabaseCount('audit_events', 0);
+        $this->assertDatabaseHas('users', ['id' => $target->id, 'account_status' => 'active', 'auth_epoch' => 0]);
+        $this->patchJson($route, $payload + ['expected_revision' => '0'])->assertOk()
+            ->assertJsonPath('moderation_revision', '1');
+    }
+
     public function test_moderation_requires_a_real_reason_and_rejects_stale_requests(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
@@ -160,7 +180,7 @@ class AdminAccountModerationTest extends TestCase
         $route = "/api/admin/accounts/{$account->id}/moderate";
         $this->actingAs($admin)->patchJson($route, $this->decision('suspended'))->assertOk();
         $this->patchJson($route, $this->decision('active', 'suspended',
-            'Review confirmed and account restored'))->assertOk();
+            'Review confirmed and account restored', '1'))->assertOk();
         $this->assertDatabaseHas('users', [
             'id' => $account->id, 'account_status' => 'active', 'auth_epoch' => 2,
         ]);
