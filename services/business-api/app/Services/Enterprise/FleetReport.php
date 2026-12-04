@@ -86,7 +86,9 @@ final class FleetReport
     {
         $dates = [];
         foreach (['agreement_created_at', 'agreement_effective_from', 'agreement_expires_at', 'agreement_accepted_at', 'claim_created_at', 'decision_created_at'] as $field) {
-            $dates[$field] = $this->sourceClock($claim->{$field});
+            $dates[$field] = in_array($field, ['agreement_effective_from', 'agreement_expires_at'], true)
+                ? $this->termClock($claim->{$field})
+                : $this->sourceClock($claim->{$field});
         }
 
         abort_unless($dates['agreement_created_at'] <= $dates['agreement_accepted_at']
@@ -95,6 +97,28 @@ final class FleetReport
             && $dates['claim_created_at'] <= $dates['decision_created_at']
             && $dates['decision_created_at'] < $dates['agreement_expires_at'],
             409, 'Fleet claim or approval was outside accepted corporate terms.');
+    }
+
+    /**
+     * Historical agreement terms preserve the original ISO-8601 request on
+     * SQLite; PostgreSQL may return a normalized SQL timestamp instead.
+     * Normalize only explicit, valid instants before comparing them to
+     * UTC acceptance/claim/approval events. Never parse relative text.
+     */
+    private function termClock(mixed $value): string
+    {
+        if (is_string($value) && preg_match('/\A([0-9]{4}-[0-9]{2}-[0-9]{2})T([0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?)(Z|[+-](?:0[0-9]|1[0-4]):[0-5][0-9])\z/', $value, $parts)) {
+            $clock = $this->sourceClock($parts[1].' '.$parts[2]);
+            $offset = $parts[3] === 'Z' ? '+00:00' : $parts[3];
+            abort_unless(substr($offset, 1, 2) !== '14' || substr($offset, 4, 2) === '00',
+                409, 'Fleet agreement timezone offset requires reconciliation.');
+            $instant = CarbonImmutable::createFromFormat('!Y-m-d H:i:s.uP', $clock.$offset);
+            abort_unless($instant instanceof CarbonImmutable, 409, 'Fleet agreement evidence requires reconciliation.');
+
+            return $instant->utc()->format('Y-m-d H:i:s.u');
+        }
+
+        return $this->sourceClock($value);
     }
 
     /** Exact database UTC clock; never accept relative or normalized invalid dates. */

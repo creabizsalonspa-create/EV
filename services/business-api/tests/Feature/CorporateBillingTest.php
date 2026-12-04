@@ -23,6 +23,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
+use ReflectionMethod;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
@@ -857,9 +858,35 @@ class CorporateBillingTest extends TestCase
         $this->assertDatabaseCount('finance_payments', 0);
     }
 
+    public function test_fleet_report_contract_clock_normalizes_legacy_iso_terms_without_permissive_parsing(): void
+    {
+        $clock = new ReflectionMethod(FleetReport::class, 'termClock');
+        $report = app(FleetReport::class);
+        foreach ([
+            '2026-11-15 10:00:00.100000',
+            '2026-11-15T10:00:00.1Z',
+            '2026-11-15T14:00:00.100+04:00',
+            '2026-11-15T05:00:00.1-05:00',
+        ] as $valid) {
+            $this->assertSame('2026-11-15 10:00:00.100000', $clock->invoke($report, $valid));
+        }
+        foreach ([
+            '2026-02-30T10:00:00Z', '2026-11-15T24:00:00Z',
+            '2026-11-15T10:00:00+14:01', '2026-11-15T10:00:00+04:60',
+            '2026-11-15T10:00:00.1234567Z', 'tomorrow',
+        ] as $invalid) {
+            try {
+                $clock->invoke($report, $invalid);
+                $this->fail('Invalid corporate agreement term clock was accepted.');
+            } catch (HttpException $error) {
+                $this->assertSame(409, $error->getStatusCode());
+            }
+        }
+    }
+
     public function test_fleet_report_clock_rejects_invalid_dates_and_preserves_subsecond_order(): void
     {
-        $clock = new \ReflectionMethod(FleetReport::class, 'sourceClock');
+        $clock = new ReflectionMethod(FleetReport::class, 'sourceClock');
         $report = app(FleetReport::class);
         $this->assertSame('2026-11-15 10:00:00.000000', $clock->invoke($report, '2026-11-15 10:00:00'));
         $this->assertSame('2026-11-15 10:00:00.100000', $clock->invoke($report, '2026-11-15 10:00:00.1'));
