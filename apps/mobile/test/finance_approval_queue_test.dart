@@ -104,7 +104,7 @@ void main() {
     expect(() => FinanceReviewPage.parse(empty, scoped), throwsFormatException);
     final partial = page(number: 2, total: 21);
     partial['data'][0] = {...row(21), 'kind': 'settlement', 'amount_minor': 1250, 'status': 'pending'};
-    partial['summary']['groups'][0] = {...partial['summary']['groups'][0],
+    partial['summary']['groups'][0] = <String, Object>{...Map<String, Object>.from(partial['summary']['groups'][0] as Map),
       'kind': 'settlement', 'signed_amount_minor': 1249};
     expect(() => FinanceReviewPage.parse(partial, {...query, 'page': '2'}), throwsFormatException);
   });
