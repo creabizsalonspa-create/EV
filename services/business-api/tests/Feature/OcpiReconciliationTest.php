@@ -404,6 +404,38 @@ class OcpiReconciliationTest extends TestCase
         $this->assertDatabaseCount('finance_journals', 0);
     }
 
+    #[TestWith(['sessions', false])]
+    #[TestWith(['sessions', true])]
+    #[TestWith(['cdrs', false])]
+    #[TestWith(['cdrs', true])]
+    public function test_corrupt_unmanaged_financial_source_replay_rolls_back_the_whole_batch(string $module, bool $changed): void
+    {
+        [$provider, $cdr, $raw] = $this->source();
+        $record = $module === 'cdrs' ? $cdr : OcpiRecord::where('ocpi_provider_id', $provider->id)
+            ->where('module', 'sessions')->firstOrFail();
+        $raw = $record->payload;
+        DB::table('ocpi_records')->where('id', $record->id)->update([
+            'normalized' => json_encode(array_replace($record->normalized, ['energy_kwh' => '999']), JSON_THROW_ON_ERROR),
+        ]);
+        $before = DB::table('ocpi_records')->orderBy('id')->get()->toArray();
+        $metersBefore = DB::table('ocpi_session_meter_history')->orderBy('id')->get()->toArray();
+        $syncedAt = $provider->fresh()->last_synced_at;
+        $replay = $changed ? array_replace($raw, ['last_updated' => now()->toISOString()]) : $raw;
+        try {
+            app(RecordSynchronizer::class)->ingest($provider, $module, [
+                array_replace($raw, ['id' => 'new-before-conflict']), $replay,
+            ]);
+            $this->fail('Corrupt historical source was silently accepted.');
+        } catch (OcpiException $error) {
+            $this->assertSame('Stored session or CDR requires integrity review before synchronization.', $error->getMessage());
+        }
+        $this->assertEquals($before, DB::table('ocpi_records')->orderBy('id')->get()->toArray());
+        $this->assertEquals($metersBefore, DB::table('ocpi_session_meter_history')->orderBy('id')->get()->toArray());
+        $this->assertEquals($syncedAt, $provider->fresh()->last_synced_at);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('finance_journals', 0);
+    }
+
     public function test_credit_reference_does_not_match_corrupted_original_source(): void
     {
         [$provider, $original, $raw] = $this->source();
