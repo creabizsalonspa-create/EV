@@ -279,6 +279,32 @@ class OcpiCredentialsTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_outbound_rotation_requires_intact_local_token_but_unregister_remains_available(): void
+    {
+        [$provider, $admin, , $url] = $this->fixture();
+        $this->source();
+        $this->actingAs($admin)->postJson($url, $this->intent())->assertOk()->assertJsonPath('state', 'acknowledged');
+        $link = DB::table('ocpi_credential_links')->where('provider_id', $provider->id);
+        $original = $link->first();
+        $this->source('INDEPENDENT-NEXT-PEER');
+        foreach ([null, 'invalid-ciphertext', Crypt::encryptString('DIFFERENT-LOCAL-SECRET')] as $ciphertext) {
+            $link->update(['local_token_ciphertext' => $ciphertext]);
+            $this->getJson($url)->assertOk()->assertJsonPath('available_actions', ['unregister']);
+            $this->postJson($url, $this->intent('rotate', 'blocked-corrupt-local'))->assertConflict();
+            $this->assertSame('active', $link->value('state'));
+            Http::assertNothingSent();
+            $this->assertDatabaseCount('ocpi_credential_operations', 1);
+        }
+        $this->postJson($url, $this->intent('unregister', 'cleanup-corrupt-local'))->assertOk()->assertJsonPath('state', 'acknowledged');
+        $this->assertSame('unregistered', $link->value('state'));
+        $this->assertNull($link->value('local_token_ciphertext'));
+        $this->assertNull($link->value('remote_token_ciphertext'));
+        $this->assertSame($original->generation + 1, $link->value('generation'));
+        Http::assertSentCount(3);
+        $this->assertCount(2, $this->writes);
+        $this->assertSame('DELETE', $this->writes[1]['method']);
+    }
+
     public function test_suspended_owner_cannot_rotate_but_admin_can_still_unregister_the_peer(): void
     {
         [$provider, $admin, $owner, $url] = $this->fixture();
