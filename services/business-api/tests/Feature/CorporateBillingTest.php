@@ -831,6 +831,32 @@ class CorporateBillingTest extends TestCase
         $this->assertDatabaseCount('finance_payments', 0);
     }
 
+    public function test_fleet_report_rejects_imported_approval_after_agreement_expiry(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-15T10:00:00Z'));
+        $agreement = $this->agreement();
+        $this->approved($agreement, $this->invoice());
+        $pending = $this->claim($agreement, $this->invoice());
+        $url = '/api/fleets/'.$this->fleet->id.'/report?from=2026-11-15&through=2026-11-15';
+        $this->actingAs($this->owner)->getJson($url)->assertOk()->assertJsonPath('approved_claims', 1);
+
+        $this->travelTo(Carbon::parse($agreement['expires_at'])->addSecond());
+        $this->postJson($this->url('claims/'.$pending['id'].'/review'), [
+            'decision' => 'approved', 'reason' => 'Expired agreement',
+        ])->assertConflict();
+        DB::table('corporate_claim_decisions')->insert([
+            'claim_id' => $pending['id'], 'actor_id' => $this->owner->id,
+            'decision' => 'approved', 'reason' => 'Imported expired agreement approval',
+            'created_at' => now(),
+        ]);
+        $before = DB::table('finance_journals')->count();
+        $this->getJson($url)->assertConflict();
+        $this->getJson($url.'&format=csv')->assertConflict();
+        $this->assertSame($before, DB::table('finance_journals')->count());
+        $this->assertDatabaseCount('corporate_statements', 0);
+        $this->assertDatabaseCount('finance_payments', 0);
+    }
+
     public function test_fleet_report_bounds_filters_and_neutralizes_csv_formulas(): void
     {
         $this->travelTo(Carbon::parse('2026-11-15T10:00:00Z'));

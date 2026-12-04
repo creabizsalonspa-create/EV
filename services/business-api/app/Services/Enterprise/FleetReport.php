@@ -25,6 +25,7 @@ final class FleetReport
         $claims = DB::table('corporate_claims as c')
             ->join('corporate_agreements as a', 'a.id', '=', 'c.agreement_id')
             ->join('corporate_claim_decisions as d', 'd.claim_id', '=', 'c.id')
+            ->leftJoin('corporate_agreement_acceptances as acceptance', 'acceptance.agreement_id', '=', 'a.id')
             ->leftJoin('finance_invoices as i', 'i.id', '=', 'c.invoice_id')
             ->leftJoin('cost_centers as center', 'center.id', '=', 'c.cost_center_id')
             ->where('a.fleet_id', $fleet->id)->where('d.decision', 'approved')
@@ -35,6 +36,8 @@ final class FleetReport
             ->get(['c.cost_center_id', 'c.cost_center_code', 'c.cost_center_name', 'c.currency', 'c.minor_units', 'c.amount_minor',
                 'center.fleet_id as center_fleet_id', 'c.created_at as claim_created_at', 'd.created_at as decision_created_at',
                 'c.driver_id', 'a.currency as agreement_currency', 'a.minor_units as agreement_precision',
+                'a.created_at as agreement_created_at', 'a.effective_from as agreement_effective_from',
+                'a.expires_at as agreement_expires_at', 'acceptance.created_at as agreement_accepted_at',
                 'i.user_id as invoice_driver_id', 'i.country as invoice_country', 'i.currency as invoice_currency',
                 'i.minor_units as invoice_precision', 'i.total_minor as invoice_total', 'i.subtotal_minor as invoice_subtotal',
                 'i.tax_minor as invoice_tax', 'i.vendor_minor as invoice_vendor', 'i.commission_minor as invoice_commission',
@@ -64,6 +67,7 @@ final class FleetReport
             // Reconcile each approved claim to its original invoice and
             // agreement before grouping. A correct aggregate cannot hide
             // an imported claim with a different driver, amount or currency.
+            $this->requireAgreementLineage($claim);
             $this->requireInvoiceLineage($claim, $fleet->country);
             // Historic cost-center snapshots and precision form separate groups.
             $key = json_encode([(int) $claim->cost_center_id, $claim->cost_center_code, $claim->cost_center_name, $claim->currency, (int) $claim->minor_units], JSON_THROW_ON_ERROR);
@@ -76,6 +80,27 @@ final class FleetReport
             'period' => ['from' => $filters['from'], 'through' => $filters['through'], 'timezone' => $timezone, 'from_utc' => $from->utc()->toIso8601String(), 'until_utc_exclusive' => $until->utc()->toIso8601String(), 'cost_center_id' => $center === null ? null : (int) $center],
             'current_inventory' => ['active_members' => DB::table('fleet_members')->where('fleet_id', $fleet->id)->where('status', 'active')->count(), 'invited_members' => DB::table('fleet_members')->where('fleet_id', $fleet->id)->where('status', 'invited')->count(), 'assigned_vehicles' => DB::table('fleet_vehicles')->where('fleet_id', $fleet->id)->count(), 'cost_centers' => DB::table('cost_centers')->where('fleet_id', $fleet->id)->count()],
             'basis' => 'approved_claims_submitted_in_period', 'approved_claims' => $claims->count(), 'groups' => array_values($groups), 'physical_charging_verified' => false];
+    }
+
+    /** A historical approval must have been authorized at the time, not merely be attached to an agreement now. */
+    private function requireAgreementLineage(object $claim): void
+    {
+        $dates = [];
+        foreach (['agreement_created_at', 'agreement_effective_from', 'agreement_expires_at', 'agreement_accepted_at', 'claim_created_at', 'decision_created_at'] as $field) {
+            abort_unless(is_string($claim->{$field}) && trim($claim->{$field}) !== '', 409, 'Fleet agreement evidence requires reconciliation.');
+            try {
+                $dates[$field] = CarbonImmutable::parse($claim->{$field}, 'UTC');
+            } catch (\Carbon\Exceptions\InvalidFormatException) {
+                abort(409, 'Fleet agreement evidence requires reconciliation.');
+            }
+        }
+
+        abort_unless($dates['agreement_created_at'] <= $dates['agreement_accepted_at']
+            && $dates['agreement_accepted_at'] <= $dates['claim_created_at']
+            && $dates['agreement_effective_from'] <= $dates['claim_created_at']
+            && $dates['claim_created_at'] <= $dates['decision_created_at']
+            && $dates['decision_created_at'] < $dates['agreement_expires_at'],
+            409, 'Fleet claim or approval was outside accepted corporate terms.');
     }
 
     private function requireInvoiceLineage(object $claim, string $country): void
