@@ -255,6 +255,7 @@ final class CsmsPilotProbe
         $afterSeen = SourceStatusTime::parse($afterRows[0]['latestOcppMessageTimestamp']);
         abort_unless($lastSeen === null || ! $afterSeen->lt($lastSeen), 409,
             'CSMS station source message clock regressed.');
+        $stableInventory = PilotObservationWindow::stable($lastSeen, $afterSeen);
         $stationOnline = $station['isOnline'] && $afterRows[0]['isOnline'];
         $recent = $recent && $afterSeen->gte(now()->subMinutes(5));
 
@@ -329,7 +330,9 @@ final class CsmsPilotProbe
                 ->where('starts_at', '>', now()->subMinutes(30))->exists();
         $this->requireSource($url, $key, $inboxKey);
         $covered = $recentConnectorCount === count($known);
-        $idle = $idleConnectorCount === count($known) && count($active) === 0;
+        // A new OCPP message can represent a transaction or status change.
+        // Do not certify idle using the earlier inventory across that boundary.
+        $idle = $stableInventory && $idleConnectorCount === count($known) && count($active) === 0;
         $observed = $stationOnline && $recent && $covered && $idle &&
             $sourceConnectorTargetsMatchLocal && ! $localHold;
 
@@ -340,6 +343,7 @@ final class CsmsPilotProbe
             'status' => $observed ? 'simulated_source_observed' : 'requires_source_review',
             'source_online' => $stationOnline,
             'source_identity_rechecked_after_inventory' => true,
+            'source_inventory_message_watermark_stable' => $stableInventory,
             'latest_message_at' => $afterSeen->toISOString(),
             'recent_message' => $recent,
             'connector_count' => count($known),

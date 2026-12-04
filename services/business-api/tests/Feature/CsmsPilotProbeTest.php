@@ -93,7 +93,8 @@ class CsmsPilotProbeTest extends TestCase
         Http::swap(new Factory);
         Http::preventStrayRequests();
         $stationReads = 0;
-        Http::fake(function ($request) use ($fixture, $state, &$stationReads) {
+        $stationWatermark = now()->toImmutable()->subSecond();
+        Http::fake(function ($request) use ($fixture, $state, $stationWatermark, &$stationReads) {
             $this->assertSame('http://127.0.0.1:8095/v1/graphql', $request->url());
             $this->assertSame(str_repeat('a', 64), $request->header('x-hasura-admin-secret')[0] ?? null);
             if ($state === 'http_503') {
@@ -118,7 +119,7 @@ class CsmsPilotProbeTest extends TestCase
                     'firmwareVersion' => $state === 'no_firmware' ? null : 'sim-fw-v1',
                     'latestOcppMessageTimestamp' => $state === 'relative_clock' ? 'now'
                         : ($state === 'future_station_clock' ? now()->addMinute()->toISOString()
-                        : ($state === 'stale' ? now()->subMinutes(10)->toISOString() : now()->toISOString())),
+                        : ($state === 'stale' ? now()->subMinutes(10)->toISOString() : $stationWatermark->toISOString())),
                 ];
                 if ($stationReads === 2) {
                     if ($state === 'station_offline_after_inventory') {
@@ -126,6 +127,9 @@ class CsmsPilotProbeTest extends TestCase
                     }
                     if ($state === 'station_firmware_changed') {
                         $row['firmwareVersion'] = 'sim-fw-v2';
+                    }
+                    if ($state === 'station_message_advanced') {
+                        $row['latestOcppMessageTimestamp'] = $stationWatermark->addMicrosecond()->toISOString();
                     }
                     if ($state === 'station_clock_regressed') {
                         $row['latestOcppMessageTimestamp'] = now()->subSeconds(20)->toISOString();
@@ -308,6 +312,7 @@ class CsmsPilotProbeTest extends TestCase
             $this->assertSame(2, $report['connectors_with_recent_status']);
             $this->assertTrue($report['software_source_observed']);
             $this->assertTrue($report['source_identity_rechecked_after_inventory']);
+            $this->assertTrue($report['source_inventory_message_watermark_stable']);
             $this->assertTrue($report['source_idle_candidate']);
             $this->assertTrue($report['source_connector_count_matches_local_topology']);
             $this->assertTrue($report['source_connector_targets_match_local_topology']);
@@ -402,6 +407,28 @@ class CsmsPilotProbeTest extends TestCase
         $this->assertDatabaseCount('charger_commands', 0);
         $this->assertDatabaseCount('finance_invoices', 0);
         $this->assertDatabaseCount('charging_status_observations', 0);
+    }
+
+    public function test_new_station_message_during_inventory_blocks_idle_snapshot_for_both_protocols(): void
+    {
+        foreach (['1.6', '2.0.1'] as $protocol) {
+            $f = $this->fixture($protocol);
+            $this->source($f, 'station_message_advanced');
+            $report = app(CsmsPilotProbe::class)->inspect($f['binding']);
+            $this->assertSame('requires_source_review', $report['status']);
+            $this->assertTrue($report['source_identity_rechecked_after_inventory']);
+            $this->assertFalse($report['source_inventory_message_watermark_stable']);
+            $this->assertFalse($report['source_idle_candidate']);
+            $this->assertFalse($report['software_source_observed']);
+            $this->assertFalse($report['physical_hardware_accepted']);
+            $this->assertFalse($report['production_accepted']);
+            Http::assertSentCount(3);
+            $this->source($f);
+            $this->assertTrue(app(CsmsPilotProbe::class)->inspect($f['binding'])['software_source_observed']);
+        }
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('charging_sessions', 0);
     }
 
     public function test_station_offline_during_inventory_never_promotes_source_read_to_success(): void
