@@ -1568,6 +1568,9 @@ function regionalRolloutReview(region, epoch) {
     async function request(method, values) {
         if (!current() || busy) return;
         busy = true;
+        // A new review read or mutation invalidates prior packet evidence immediately.
+        ++packetSequence;
+        packetOutput.replaceChildren();
         const generation = ++renderGeneration;
         open.disabled = true;
         checks.replaceChildren();
@@ -1717,7 +1720,7 @@ function regionalRolloutReview(region, epoch) {
             : packet.packet_hash === null && !packet.internal_review_recorded;
     }
     async function inspectPacket(expected = null) {
-        if (!current() || packetBusy) return;
+        if (!current() || packetBusy || busy) return;
         packetBusy = true;
         const sequence = ++packetSequence;
         const active = () => current() && sequence === packetSequence;
@@ -1755,7 +1758,7 @@ function regionalRolloutReview(region, epoch) {
                 const confirm = node("button", ["Record independent review", "تسجيل المراجعة المستقلة"]);
                 confirm.type = "button";
                 confirm.onclick = () => {
-                    if (!active() || !confirm.isConnected || !consent.checked || packetBusy) return;
+                    if (!active() || !confirm.isConnected || !consent.checked || packetBusy || busy) return;
                     consent.checked = false;
                     return inspectPacket({configuration_revision: packet.configuration_revision, packet_hash: packet.packet_hash, confirmed: true});
                 };

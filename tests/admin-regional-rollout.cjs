@@ -266,3 +266,37 @@ test('independent packet confirmation requires explicit consent and exact curren
     await confirm.onclick();
     assert.equal(calls.length,2);
 });
+
+
+test('new review reads invalidate rendered and in-flight independent packets', async () => {
+    const calls = [];
+    let resolvePacket;
+    const packet = {country: 'AE', configuration_revision: 1,
+        configuration: {currency: 'AED', minor_units: 2, timezone: 'Asia/Dubai', tax_bps: 500},
+        configuration_evidence_current: true, configuration_valid: true, ready_for_internal_review: true,
+        independent_reviewer: true, internal_review_recorded: false, packet_hash: 'a'.repeat(64),
+        checks: report().checks.map((c, i) => ({...c, decision: 'reviewed', review_id: i+1, evidence_reference: 'EVIDENCE-'+i})),
+        external_evidence_verified: false, rollout_authorized: false};
+    let delayed = false;
+    const {panel} = fixture(async (...args) => {
+        calls.push(args);
+        if (!args[0].endsWith('/packet')) return report();
+        if (delayed) return new Promise(resolve => { resolvePacket = resolve; });
+        return packet;
+    });
+    const inspect = find(panel, 'button').find(x => x.textContent === 'Inspect rollout readiness');
+    await inspect.onclick();
+    const confirm = find(panel, 'button').find(x => x.textContent === 'Record independent review');
+    find(panel, 'input').find(x => x.type === 'checkbox').checked = true;
+    await find(panel, 'button')[0].onclick();
+    await confirm.onclick();
+    assert.equal(calls.length, 2);
+    assert.equal(find(panel, 'button').filter(x => x.textContent === 'Record independent review').length, 0);
+    delayed = true;
+    const pending = inspect.onclick();
+    await find(panel, 'button')[0].onclick();
+    resolvePacket(packet);
+    await pending;
+    assert.equal(find(panel, 'button').filter(x => x.textContent === 'Record independent review').length, 0);
+    assert.equal(calls.length, 4);
+});
