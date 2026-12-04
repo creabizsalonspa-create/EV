@@ -214,7 +214,7 @@ final class ChargerLiveConnectorsController extends Controller
         $authority = $this->sourceAuthority($direct);
         $graph = function (string $query, array $variables) use ($authority, $source, $direct): array {
             abort_unless($this->sourceAuthority($direct) === $authority, 503, 'Connector source authority changed during inspection.');
-            $result = $source->graph($query, $variables);
+            $result = $source->graph($query, $variables, connectorInventory: true);
             abort_unless($this->sourceAuthority($direct) === $authority, 503, 'Connector source authority changed during inspection.');
 
             return $result;

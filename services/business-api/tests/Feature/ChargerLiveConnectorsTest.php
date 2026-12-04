@@ -785,6 +785,29 @@ class ChargerLiveConnectorsTest extends TestCase
                 return Http::response(['data' => ['Connectors' => [], 'StatusNotifications' => null]]);
             }
 
+            if ($case === 'full_history' || $case === 'overflow_history') {
+                // A legitimate full 1,000-row response exceeds the 64 KiB
+                // authorization-receipt budget; it is not an unavailable source.
+                $events = [];
+                $count = $case === 'overflow_history' ? 1001 : 1000;
+                for ($index = 0; $index < $count; $index++) {
+                    $second = $index % 2 === 0;
+                    $events[] = [
+                        'id' => 2000 - $index,
+                        'connectorDatabaseId' => $second ? 8 : 7,
+                        'evseId' => $fixture['protocol'] === '1.6' ? 0 : 1,
+                        'connectorId' => $second ? 2 : 1,
+                        'connectorStatus' => $second ? ($fixture['protocol'] === '1.6' ? 'Charging' : 'Occupied') : 'Available',
+                        'errorCode' => 'NoError',
+                        'timestamp' => $eventTime->subSeconds($index + 1)->toISOString(),
+                    ];
+                }
+            }
+            if ($case === 'numeric_key_history') {
+                return Http::response(['data' => ['Connectors' => [['id' => 7], ['id' => 8]],
+                    'StatusNotifications' => (object) $events]]);
+            }
+
             if ($case === 'missing_event') {
                 array_shift($events);
             }
@@ -831,6 +854,25 @@ class ChargerLiveConnectorsTest extends TestCase
             $this->assertDatabaseCount('finance_invoices', 0);
             $this->assertDatabaseCount('charging_status_observations', 0);
         }
+    }
+
+    #[DataProvider('liveSourceModes')]
+    public function test_full_bounded_live_inventory_is_not_limited_to_small_authorization_receipts(string $protocol, bool $direct): void
+    {
+        $f = $direct ? $this->registeredFixture($protocol) : $this->fixture($protocol);
+        $this->source($f, 'full_history');
+        $this->actingAs($f['owner'])->getJson($f['url'])->assertOk()
+            ->assertJsonPath('source_identity_rechecked', true)
+            ->assertJsonPath('physical_availability_verified', false)
+            ->assertJsonPath('commands_sent', false);
+        Http::assertSentCount(3);
+        $this->source($f, 'overflow_history');
+        $this->getJson($f['url'])->assertConflict();
+        $this->source($f, 'numeric_key_history');
+        $this->getJson($f['url'])->assertStatus(503);
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('charging_status_observations', 0);
     }
 
     public function test_live_connector_projection_requires_protocol_exact_evse_identity(): void

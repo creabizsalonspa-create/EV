@@ -34,8 +34,9 @@ class RemoteSessionAuthorization
         abort_unless($this->sourceAuthority() === $expected, 503, 'Remote source authority changed during inspection.');
     }
 
-    public function graph(string $query, array $variables, ?array $authority = null): array
+    public function graph(string $query, array $variables, ?array $authority = null, bool $connectorInventory = false): array
     {
+        abort_unless(! $connectorInventory || str_starts_with($query, 'query('), 503, 'Connector inventory is read-only.');
         $url = app(CsmsGraphqlTransport::class)->requireApproved();
         $key = (string) config('csms.graphql_secret');
         abort_unless(strlen($key) >= 32, 503);
@@ -53,6 +54,12 @@ class RemoteSessionAuthorization
         }
         abort_unless(app(CsmsGraphqlTransport::class)->requireApproved() === $url
             && hash_equals($key, (string) config('csms.graphql_secret')), 503, 'Remote source authority changed during inspection.');
+        if ($connectorInventory) {
+            $projection = LiveConnectorProjection::decode($body);
+            abort_unless($r->successful() && $projection !== null, 503, 'Authenticated connector inventory requires inspection.');
+
+            return $projection;
+        }
         $raw = SourceJson::decode($body, 65536, 32);
         abort_unless($r->successful() && $raw instanceof \stdClass && ! property_exists($raw, 'errors')
             && ($raw->data ?? null) instanceof \stdClass, 503, 'Authenticated source outcome requires inspection.');
