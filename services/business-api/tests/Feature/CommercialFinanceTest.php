@@ -18,7 +18,7 @@ class CommercialFinanceTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function fixture(int $taxBps = 0): array
+    private function fixture(int $taxBps = 0, bool $delayCapture = false): array
     {
         $v = User::factory()->create(['role' => 'vendor']);
         $u = User::factory()->create();
@@ -32,6 +32,9 @@ class CommercialFinanceTest extends TestCase
             $f->snapshotSession($session, $tariff);
         }
         $i = $f->issue($session, $u->id);
+        if ($delayCapture) {
+            $this->travel(2)->minutes();
+        }
         $f->pay($i, $u->id, $i->total_minor, 'paid');
 
         return [$u, $v, $i];
@@ -351,6 +354,35 @@ class CommercialFinanceTest extends TestCase
             ->getJson('/api/finance/report')->assertOk()->assertJsonCount(0, 'groups');
         $this->assertSame($before, DB::table('finance_journals')->count());
         $this->assertDatabaseCount('finance_refunds', 1);
+    }
+
+    public function test_report_rejects_refund_before_capture_even_when_lifetime_totals_reconcile(): void
+    {
+        $this->freezeTime();
+        [$customer, $vendor, $invoice] = $this->fixture(500, true);
+        // Import a refund between invoice issuance and the later capture,
+        // without changing any existing immutable financial record.
+        $issued = $invoice->created_at;
+        $this->travel(2)->minutes();
+        $journal = DB::table('finance_journals')->insertGetId([
+            'invoice_id' => $invoice->id, 'kind' => 'refund',
+            'idempotency_key' => 'report-before-capture',
+            'fingerprint' => hash('sha256', 'report-before-capture'),
+            'currency' => 'AED', 'amount_minor' => 5, 'created_at' => $issued->copy()->addMinute(),
+        ]);
+        DB::table('finance_refunds')->insert([
+            'invoice_id' => $invoice->id, 'journal_id' => $journal, 'actor_id' => $vendor->id,
+            'credit_note_number' => 'SIM-CN-BEFORE-CAPTURE', 'amount_minor' => 5,
+            'tax_minor' => 5, 'commission_minor' => 0, 'vendor_minor' => 0,
+            'reason' => 'Synthetic invalid cash chronology', 'evidence' => 'SIMULATED',
+            'created_at' => $issued->copy()->addMinute(),
+        ]);
+        $before = DB::table('finance_journals')->count();
+        foreach ([$customer, $vendor, User::factory()->create(['role' => 'admin'])] as $reader) {
+            $this->actingAs($reader)->getJson('/api/finance/report')
+                ->assertConflict()->assertJsonMissingPath('groups');
+        }
+        $this->assertSame($before, DB::table('finance_journals')->count());
     }
 
     public function test_sqlite_total_accepts_exact_integer_boundary_only(): void
