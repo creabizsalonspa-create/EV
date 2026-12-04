@@ -32,6 +32,39 @@ class OcpiRoamingProtocolController extends Controller
         return [$p, $link];
     }
 
+    /** Dispatch evidence must describe a real UTC instant, not a relative
+     * date or a fabricated future attempt in a historical command row. */
+    private function dispatchInstant(mixed $value): ?CarbonImmutable
+    {
+        if (! is_string($value)
+            || ! preg_match('/^(\d{4})-(\d{2})-(\d{2})[ T]([01]\d|2[0-3]):([0-5]\d):([0-5]\d)(?:\.\d{1,6})?Z?$/D', $value, $parts)
+            || ! checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1])) {
+            return null;
+        }
+
+        try {
+            return CarbonImmutable::parse($value, 'UTC')->utc();
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    private function validAttempt(object $order, object $claim): bool
+    {
+        $attempt = $this->dispatchInstant($claim->attempted_at);
+        $consent = $this->dispatchInstant($order->consented_at);
+        if ($attempt === null || $consent === null || $attempt->lt($consent) || $attempt->gt(now())) {
+            return false;
+        }
+        if (in_array($claim->action, ['START_SESSION', 'RESERVE_NOW'], true)) {
+            $expiry = $this->dispatchInstant($order->expires_at);
+
+            return $expiry !== null && $attempt->lte($expiry);
+        }
+
+        return true;
+    }
+
     private function hasAttemptedGrant(object $order): bool
     {
         $action = ($order->intent_kind ?? 'start') === 'reservation' ? 'RESERVE_NOW' : 'START_SESSION';
@@ -41,7 +74,7 @@ class OcpiRoamingProtocolController extends Controller
             return false;
         }
         $claim = $claims->first();
-        if ((int) $claim->actor_id !== (int) $order->user_id || $claim->attempted_at === null
+        if ((int) $claim->actor_id !== (int) $order->user_id || ! $this->validAttempt($order, $claim)
             || ! in_array($claim->state, ['dispatching', 'transport_accepted', 'outcome_unknown'], true)
             || ($claim->transport_result !== null && $claim->transport_result !== 'ACCEPTED')
             || ($claim->callback_result !== null && $claim->callback_result !== 'ACCEPTED')) {
@@ -132,6 +165,8 @@ class OcpiRoamingProtocolController extends Controller
                     && $row->request_key === $command->request_key
                     && hash_equals($command->intent_hash, $row->intent_hash)
                     && hash_equals($command->payload_ciphertext, $row->payload_ciphertext), 409);
+                abort_unless($this->validAttempt($order, $row)
+                    && in_array($row->state, ['dispatching', 'transport_accepted', 'outcome_unknown', 'partner_rejected'], true), 409);
                 $this->assertCallbackIntent($order, $row, $local);
                 if ($result === 'CANCELED_RESERVATION') {
                     abort_unless(($order->intent_kind ?? 'start') === 'reservation', 409);
