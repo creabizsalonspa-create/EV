@@ -1,0 +1,95 @@
+{
+  "pr": 659,
+  "source_sha": "498cd72df5567ed0f927fdf3d3f9c0455daf5a9b",
+  "integrated_sha": "b25a57745bda488db3470b7016a521456180cf05",
+  "atom_ids": [
+    "2.5.4"
+  ],
+  "scope": "Unified authenticated nearby search over the platform station catalog, authorized published OCPI locations, and consented Open Charge Map reports in web and Flutter. The common radius and country query preserves source attribution, freshness, partial coverage and scoped failures.",
+  "required_checks": [
+    {
+      "name": "recovery-acceptance",
+      "status": "completed",
+      "conclusion": "success",
+      "details_url": "https://github.com/creabizsalonspa-create/EV/actions/runs/46213414222/job/141258058873"
+    },
+    {
+      "name": "native (macos-15)",
+      "status": "completed",
+      "conclusion": "success",
+      "details_url": "https://github.com/creabizsalonspa-create/EV/actions/runs/46213414246/job/141191957601"
+    },
+    {
+      "name": "native (ubuntu-latest)",
+      "status": "completed",
+      "conclusion": "success",
+      "details_url": "https://github.com/creabizsalonspa-create/EV/actions/runs/46213414246/job/141191957442"
+    },
+    {
+      "name": "financial-browser",
+      "status": "completed",
+      "conclusion": "success",
+      "details_url": "https://github.com/creabizsalonspa-create/EV/actions/runs/46213414249/job/141191957375"
+    },
+    {
+      "name": "staging-image",
+      "status": "completed",
+      "conclusion": "success",
+      "details_url": "https://github.com/creabizsalonspa-create/EV/actions/runs/46213414222/job/141191957370"
+    },
+    {
+      "name": "business-platform",
+      "status": "completed",
+      "conclusion": "success",
+      "details_url": "https://github.com/creabizsalonspa-create/EV/actions/runs/46213414222/job/141191957363"
+    },
+    {
+      "name": "connector-postgres",
+      "status": "completed",
+      "conclusion": "success",
+      "details_url": "https://github.com/creabizsalonspa-create/EV/actions/runs/46213414222/job/141191957361"
+    },
+    {
+      "name": "finance-postgres",
+      "status": "completed",
+      "conclusion": "success",
+      "details_url": "https://github.com/creabizsalonspa-create/EV/actions/runs/46213414222/job/141191957307"
+    },
+    {
+      "name": "csms-recovery",
+      "status": "completed",
+      "conclusion": "success",
+      "details_url": "https://github.com/creabizsalonspa-create/EV/actions/runs/46213414222/job/141191957198"
+    }
+  ],
+  "verification": {
+    "canonical_parent": "c31b139bb6c9891fe627fecce0f8e8d5a3f53c5f",
+    "source_tree": "878f2f484c088b1efc0d741c2b16dd52350e09d7",
+    "merged_tree": "878f2f484c088b1efc0d741c2b16dd52350e09d7",
+    "verified_source_paths": [
+      "apps/mobile/lib/licensed_discovery.dart",
+      "apps/mobile/test/licensed_discovery_test.dart",
+      "services/business-api/app/Http/Controllers/FederatedNearbyDiscoveryController.php",
+      "services/business-api/app/Http/Controllers/PartnerLocationDiscoveryController.php",
+      "services/business-api/app/Http/Controllers/UnifiedDiscoveryController.php",
+      "services/business-api/app/Models/OcpiRecord.php",
+      "services/business-api/app/Services/Discovery/CatalogGeo.php",
+      "services/business-api/app/Services/Discovery/UnifiedRadiusFilter.php",
+      "services/business-api/public/open-charge-map.js",
+      "services/business-api/routes/api.php",
+      "services/business-api/routes/web.php",
+      "services/business-api/tests/Feature/FederatedNearbyDiscoveryTest.php",
+      "services/business-api/tests/Feature/UnifiedDiscoveryTest.php",
+      "services/business-api/tests/Feature/UnifiedRadiusFilterTest.php",
+      "tests/open-charge-map-ui.cjs"
+    ],
+    "pr_event_workflow_run_ids": [
+      46213414222,
+      46213414246,
+      46213414249
+    ],
+    "local_acceptance": "Laravel SQLite 43 tests and 1,255 assertions. PostgreSQL 42 passed and one SQLite-only case skipped. Flutter 24 passed. Chromium exercised the federated discovery flow using synthetic provider responses."
+  },
+  "production_accepted": false,
+  "acceptance_status": "VERIFIED_SOFTWARE_SCOPE"
+}

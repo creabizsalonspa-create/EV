@@ -45,6 +45,47 @@ class AdminStaffPermissionTest extends TestCase
         return ['expected_version' => $version, 'reason' => $reason];
     }
 
+    public function test_admin_can_restrict_an_active_grant_without_regranting_or_exposing_private_history(): void
+    {
+        [$admin, $owner, $staff, $company, $member] = $this->fixture();
+        $url = '/api/admin/permission-grants/'.$member->id.'/restrict';
+        $payload = $this->payload() + ['permissions' => ['company.read']];
+
+        $this->actingAs($owner)->postJson($url, $payload)->assertForbidden();
+        $this->actingAs($admin)->postJson($url, $this->payload() + ['permissions' => ['inventory.write']])->assertUnprocessable();
+        $this->postJson($url, $this->payload() + ['permissions' => ['company.read', 'company.read']])->assertUnprocessable();
+        $this->postJson($url, $this->payload() + ['permissions' => ['company.read', 'inventory.read']])->assertUnprocessable();
+
+        $this->postJson($url, $payload)->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private')
+            ->assertJsonPath('id', $member->id)
+            ->assertJsonPath('status', 'active')
+            ->assertJsonPath('invitation_version', 2)
+            ->assertJsonPath('permissions', ['company.read'])
+            ->assertJsonMissingPath('reason');
+        $this->assertSame(['company.read'], $member->fresh()->permissions);
+        $this->assertEquals($member->accepted_at, $member->fresh()->accepted_at);
+        $this->postJson($url, $payload)->assertConflict();
+        $record = DB::table('admin_permission_revocations')->where('membership_id', $member->id)->sole();
+        $this->assertSame('restricted', $record->action);
+        $this->assertSame($payload['reason'], Crypt::decryptString($record->reason_encrypted));
+        $this->assertDatabaseHas('audit_events', ['action' => 'admin.permission.restricted', 'subject' => (string) $member->id]);
+        $history = '/api/admin/permission-grants/'.$member->id.'/revocations';
+        $this->getJson($history)->assertOk()->assertJsonPath('data.0.action', 'restricted');
+        $this->actingAs($staff)->getJson($history)->assertForbidden();
+    }
+
+    public function test_admin_cannot_restrict_held_or_invited_grants(): void
+    {
+        [$admin, $owner, $staff, $company, $member] = $this->fixture('invited');
+        $url = '/api/admin/permission-grants/'.$member->id.'/restrict';
+        $payload = $this->payload() + ['permissions' => ['company.read']];
+        $this->actingAs($admin)->postJson($url, $payload)->assertConflict();
+        $member->forceFill(['status' => 'active', 'admin_revoked_at' => now()])->save();
+        $this->postJson($url, $payload)->assertConflict();
+        $this->assertDatabaseCount('admin_permission_revocations', 0);
+    }
+
     public function test_only_active_administrators_can_list_or_revoke_staff_grants(): void
     {
         [$admin, $owner, $staff, $company, $member] = $this->fixture();
@@ -153,6 +194,27 @@ class AdminStaffPermissionTest extends TestCase
         $this->getJson('/api/admin/permission-grants?status=bad')->assertUnprocessable();
         $this->getJson('/api/admin/permission-grants?company_id=-1')->assertUnprocessable();
         $this->getJson('/api/admin/permission-grants?page=100001')->assertUnprocessable();
+    }
+
+    public function test_staff_filter_intersects_company_status_and_hold_and_rejects_unsafe_ids(): void
+    {
+        [$admin, , $staff, $company, $member] = $this->fixture();
+        [, , $otherStaff, $otherCompany, $otherMember] = $this->fixture();
+        $this->actingAs($admin)->postJson('/api/admin/permission-grants/'.$member->id.'/revoke', $this->payload())->assertOk();
+        $url = '/api/admin/permission-grants';
+        $this->getJson($url.'?hold=held&status=revoked&user_id='.$staff->id.'&company_id='.$company->id)
+            ->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.id', $member->id)
+            ->assertJsonPath('filters.user_id', $staff->id);
+        $this->getJson($url.'?hold=held&user_id='.$otherStaff->id)->assertOk()->assertJsonPath('total', 0);
+        $this->getJson($url.'?hold=unheld&user_id='.$otherStaff->id.'&company_id='.$otherCompany->id)
+            ->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.id', $otherMember->id);
+        $this->getJson($url.'?hold=unheld&user_id='.$staff->id)->assertOk()->assertJsonPath('total', 0);
+        $this->getJson($url.'?hold=held&user_id='.$staff->id.'&company_id='.$otherCompany->id)
+            ->assertOk()->assertJsonPath('total', 0);
+        $this->getJson($url.'?user_id=0')->assertUnprocessable()->assertJsonValidationErrors('user_id');
+        $this->getJson($url.'?user_id=9007199254740992')->assertUnprocessable()->assertJsonValidationErrors('user_id');
+        $this->getJson($url.'?company_id=9007199254740992')->assertUnprocessable()->assertJsonValidationErrors('company_id');
+        $this->assertDatabaseCount('admin_permission_revocations', 1);
     }
 
     public function test_owner_cannot_reinvite_during_admin_hold_and_release_requires_fresh_consent(): void
@@ -444,5 +506,38 @@ class AdminStaffPermissionTest extends TestCase
         $this->getJson('/api/admin/permission-grants/'.$membership->id.'/revocations')
             ->assertStatus(409);
         $this->assertDatabaseCount('audit_events', 0);
+    }
+
+    public function test_delegation_review_distinguishes_stored_scopes_from_current_account_evidence(): void
+    {
+        [$admin, , $staff, , $membership] = $this->fixture();
+        $url = '/api/admin/permission-grants';
+        $this->actingAs($admin)->getJson($url)->assertOk()
+            ->assertJsonPath('data.0.delegation_review', 'stored_scopes_present')
+            ->assertJsonPath('data.0.permissions_integrity', true)
+            ->assertJsonPath('data.0.user.email_verified', true);
+
+        $staff->forceFill(['email_verified_at' => null])->save();
+        $this->getJson($url)->assertOk()
+            ->assertJsonPath('data.0.delegation_review', 'email_unverified')
+            ->assertJsonPath('data.0.user.email_verified', false);
+        $staff->forceFill(['account_status' => 'suspended'])->save();
+        $this->getJson($url)->assertOk()
+            ->assertJsonPath('data.0.delegation_review', 'inactive_account');
+        $staff->forceFill(['account_status' => 'active', 'email_verified_at' => now()])->save();
+
+        $membership->update(['permissions' => ['company.read', 'PRIVATE-MALFORMED-SCOPE']]);
+        $response = $this->getJson($url)->assertOk()
+            ->assertJsonPath('data.0.delegation_review', 'not_evaluable')
+            ->assertJsonPath('data.0.permissions_integrity', false)
+            ->assertJsonCount(0, 'data.0.permissions');
+        $this->assertStringNotContainsString('PRIVATE-MALFORMED-SCOPE', $response->getContent());
+
+        // Invalid legacy evidence must not obstruct placing an emergency hold.
+        $this->postJson($url.'/'.$membership->id.'/revoke', $this->payload())->assertOk();
+        $this->getJson($url)->assertOk()
+            ->assertJsonPath('data.0.delegation_review', 'held')
+            ->assertJsonPath('data.0.permissions_integrity', false);
+        $this->assertDatabaseCount('admin_permission_revocations', 1);
     }
 }

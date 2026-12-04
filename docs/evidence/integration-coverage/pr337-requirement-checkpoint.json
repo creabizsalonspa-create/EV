@@ -1,0 +1,57 @@
+{
+  "source_sha": "37ff9816b6dcd59c0693f3a2d1ed1b8b20e4f422",
+  "integrated_sha": "a25e7cf1668a30cc0d98c24bf9449d5de5664525",
+  "pull_request": 337,
+  "original_requirement": "2.3.5",
+  "integration_verification": "Source and canonical merge trees match. The exact-source client tests cover filter reset, locale normalization and submitted query pagination.",
+  "required_checks": [
+    {
+      "name": "native (ubuntu-latest)",
+      "status": "completed",
+      "conclusion": "success",
+      "details_url": "https://github.com/creabizsalonspa-create/EV/actions/runs/45476155369/job/138736835320"
+    },
+    {
+      "name": "native (macos-15)",
+      "status": "completed",
+      "conclusion": "success",
+      "details_url": "https://github.com/creabizsalonspa-create/EV/actions/runs/45476155369/job/138736835692"
+    },
+    {
+      "name": "business-platform",
+      "status": "completed",
+      "conclusion": "success",
+      "details_url": "https://github.com/creabizsalonspa-create/EV/actions/runs/45476155405/job/138737013393"
+    },
+    {
+      "name": "finance-postgres",
+      "status": "completed",
+      "conclusion": "success",
+      "details_url": "https://github.com/creabizsalonspa-create/EV/actions/runs/45476155405/job/138737013619"
+    },
+    {
+      "name": "connector-postgres",
+      "status": "completed",
+      "conclusion": "success",
+      "details_url": "https://github.com/creabizsalonspa-create/EV/actions/runs/45476155405/job/138737013855"
+    },
+    {
+      "name": "csms-recovery",
+      "status": "completed",
+      "conclusion": "success",
+      "details_url": "https://github.com/creabizsalonspa-create/EV/actions/runs/45476155405/job/138737013950"
+    },
+    {
+      "name": "staging-image",
+      "status": "completed",
+      "conclusion": "success",
+      "details_url": "https://github.com/creabizsalonspa-create/EV/actions/runs/45476155405/job/138737013953"
+    },
+    {
+      "name": "recovery-acceptance",
+      "status": "completed",
+      "conclusion": "success",
+      "details_url": "https://github.com/creabizsalonspa-create/EV/actions/runs/45476155405/job/138824186555"
+    }
+  ]
+}

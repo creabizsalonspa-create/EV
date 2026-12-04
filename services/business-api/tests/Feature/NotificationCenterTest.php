@@ -32,6 +32,34 @@ class NotificationCenterTest extends TestCase
         ]);
     }
 
+    public function test_private_inbox_reads_materialize_inside_current_actor_transaction(): void
+    {
+        $owner = User::factory()->create();
+        $note = $this->makeNotification($owner);
+        $this->actingAs($owner);
+        $baseline = DB::transactionLevel();
+        $queries = [];
+        DB::listen(function ($query) use (&$queries) {
+            if (str_contains($query->sql, 'inbox_notifications') || str_contains($query->sql, 'notification_preferences')) {
+                $queries[] = DB::transactionLevel();
+            }
+        });
+        foreach (['/api/notifications', '/api/notifications/summary', '/api/notifications/preferences',
+            '/api/v1/notifications', '/api/v1/notifications/summary', '/api/v1/notifications/preferences'] as $url) {
+            $queries = [];
+            $this->getJson($url)->assertOk()->assertHeader('Cache-Control', 'no-store, private');
+            $this->assertNotEmpty($queries, $url);
+            foreach ($queries as $level) {
+                $this->assertGreaterThan($baseline, $level, $url);
+            }
+        }
+        $this->getJson('/api/notifications?category=support&unread_only=1&page=1')
+            ->assertOk()->assertJsonPath('data.0.id', $note->id);
+        $this->assertNull($note->fresh()->read_at);
+        $this->assertDatabaseCount('notification_preferences', 0);
+        $this->assertDatabaseCount('audit_events', 0);
+    }
+
     public function test_notification_defaults_are_private_and_external_delivery_is_not_claimed(): void
     {
         $user = User::factory()->create();

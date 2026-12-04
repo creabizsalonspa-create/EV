@@ -59,6 +59,37 @@ class AdminCommandSecretStorageTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_opaque_root_fields_are_not_disclosed_or_classified_as_secret_free(): void
+    {
+        Http::preventStrayRequests();
+        $cases = [
+            ['payload', 'PRIVATE-OPAQUE-PAYLOAD'],
+            ['confirmation', 'PRIVATE-OPAQUE-CONFIRMATION'],
+            ['payload', ['__creabiz_command_secret' => 1, 'ciphertext' => 'PRIVATE-ROOT-ENVELOPE']],
+            ['confirmation', false],
+        ];
+        foreach ($cases as $index => [$field, $value]) {
+            $command = $this->command('opaque-root-'.$index);
+            DB::table('charger_commands')->where('id', $command->id)
+                ->update([$field => json_encode($value, JSON_THROW_ON_ERROR)]);
+            $projection = $command->fresh()->toArray();
+            $this->assertNull($projection[$field]);
+            $this->assertStringNotContainsString('PRIVATE-', json_encode($projection));
+        }
+        $this->command('known-no-confirmation');
+        $before = DB::table('charger_commands')->orderBy('id')->get()->toJson();
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $response = $this->getJson('/api/admin/command-secret-storage')->assertOk()
+            ->assertJsonPath('rows_examined', 5)
+            ->assertJsonPath('unknown_shape_rows', 4)
+            ->assertJsonPath('encrypted_rows', 1)
+            ->assertJsonPath('no_known_secret_rows', 0)
+            ->assertJsonPath('whole_table_verified', false);
+        $this->assertStringNotContainsString('PRIVATE-', $response->getContent());
+        $this->assertSame($before, DB::table('charger_commands')->orderBy('id')->get()->toJson());
+        Http::assertNothingSent();
+    }
+
     public function test_pages_are_explicit_monotonic_and_never_claim_table_wide_acceptance(): void
     {
         foreach (range(1, 5) as $i) {
@@ -108,10 +139,24 @@ class AdminCommandSecretStorageTest extends TestCase
         }
     }
 
+    public function test_unsafe_lookahead_cursor_is_rejected_without_mutating_command_storage(): void
+    {
+        Http::preventStrayRequests();
+        $first = $this->command('first-safe');
+        $unsafe = $this->command('unsafe-cursor');
+        DB::table('charger_commands')->where('id', $unsafe->id)->update(['id' => 9_007_199_254_740_992]);
+        $before = DB::table('charger_commands')->orderBy('id')->get()->toJson();
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->getJson('/api/admin/command-secret-storage?limit=1')->assertConflict();
+        $this->getJson('/api/admin/command-secret-storage?after='.$first->id)->assertConflict();
+        $this->assertSame($before, DB::table('charger_commands')->orderBy('id')->get()->toJson());
+        Http::assertNothingSent();
+    }
+
     public function test_bad_cursors_and_limits_are_rejected_before_scan(): void
     {
         $this->actingAs(User::factory()->create(['role' => 'admin']));
-        foreach (['limit=0', 'limit=101', 'after=-1', 'after=1.5', 'after[]=1', 'after=9007199254740992'] as $query) {
+        foreach (['limit=0', 'limit=101', 'after=-1', 'after=1.5', 'after[]=1', 'after=9007199254740992', 'after=01', 'after=%2B1', 'limit=01', 'limit=%2B1'] as $query) {
             $this->getJson('/api/admin/command-secret-storage?'.$query)->assertUnprocessable();
         }
     }

@@ -99,3 +99,46 @@ class BackupEncryptionTest(unittest.TestCase):
         self.run_tool('encrypt', 'plain', 'existing', expected=1)
         self.assertEqual(b'preserve', (self.root/'existing').read_bytes())
         self.assertFalse(list(self.root.glob('bad-*')))
+
+    def test_snapshot_guard_rejects_mutated_and_replaced_sources(self):
+        # Deliberately mutate a file after opening its descriptor. This is
+        # deterministic and does not rely on Docker startup or racing a read.
+        probe = r'''
+require '/tool.php';
+foreach (['append', 'truncate', 'replace', 'permission', 'link'] as $case) {
+    $path = '/backup/probe-'.$case;
+    file_put_contents($path, 'abcdef');
+    chmod($path, 0600);
+    $input = privateInput($path);
+    $initial = fstat($input);
+    requireStableInput($input, $path, $initial);
+    if (snapshotBytes($input, 3, $initial['size']) !== 'abc') exit(2);
+    try { snapshotBytes($input, 4, $initial['size']); exit(3); }
+    catch (RuntimeException) {}
+    switch ($case) {
+        case 'append': file_put_contents($path, 'x', FILE_APPEND); break;
+        case 'truncate': file_put_contents($path, 'x'); break;
+        case 'replace':
+            rename($path, $path.'.old');
+            file_put_contents($path, 'abcdef');
+            chmod($path, 0600);
+            break;
+        case 'permission': chmod($path, 0644); break;
+        case 'link': link($path, $path.'.hard'); break;
+    }
+    try { requireStableInput($input, $path, $initial); exit(4); }
+    catch (RuntimeException) {}
+    fclose($input);
+}
+echo 'PASS';
+'''
+        result = subprocess.run(
+            ['docker', 'run', '--rm', '--network', 'none', '--read-only',
+             '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
+             '--user', f'{os.getuid()}:{os.getgid()}',
+             '--mount', f'type=bind,source={self.root},target=/backup',
+             '--mount', f'type=bind,source={ROOT / "scripts/backup-secretstream.php"},target=/tool.php,readonly',
+             '--entrypoint', 'php', IMAGE, '-r', probe],
+            capture_output=True, timeout=30)
+        self.assertEqual(0, result.returncode, result.stderr.decode())
+        self.assertEqual(b'PASS', result.stdout)
