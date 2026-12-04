@@ -289,6 +289,32 @@ final class InvoiceReconciliationAudit
             }
         }
 
+        // A final balanced total can hide an earlier refund funded only by
+        // a later capture. Canonical invoice writes serialize by journal ID;
+        // require both that ordering and receipt chronology. Same-second
+        // valid captures/refunds remain distinguishable by journal identity.
+        $refundedSoFar = 0;
+        foreach ($refunds->sortBy('journal_id', SORT_NUMERIC) as $refund) {
+            $refundJournal = $byId->get($refund->journal_id);
+            $refundedSoFar = self::exactMinor($refundedSoFar + (int) $refund->amount_minor);
+            if (! $refundJournal || $refundJournal->kind !== 'refund') {
+                continue;
+            }
+            $capturedBeforeRefund = 0;
+            foreach ($payments as $payment) {
+                $paymentJournal = $byId->get($payment->journal_id);
+                if ($paymentJournal && $paymentJournal->kind === 'payment'
+                    && (int) $paymentJournal->id < (int) $refundJournal->id
+                    && self::ordered($paymentJournal->created_at, $payment->created_at)
+                    && self::ordered($payment->created_at, $refundJournal->created_at)) {
+                    $capturedBeforeRefund = self::exactMinor($capturedBeforeRefund + (int) $payment->amount_minor);
+                }
+            }
+            if ($refundedSoFar > $capturedBeforeRefund) {
+                $flag('refund_precedes_capture');
+            }
+        }
+
         self::exactMinor($refundedTax);
         self::exactMinor($refundedCommission);
         self::exactMinor($refundedVendor);
