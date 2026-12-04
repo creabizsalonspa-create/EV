@@ -79,7 +79,33 @@ final class ContractAuthorizationGate
         $at = CarbonImmutable::now('UTC');
         $driver = $providers->getModel()->getConnection()->getDriverName();
 
-        return $providers->whereExists(function ($review) use ($at, $driver) {
+        // Encrypted audit notes cannot be authenticated by a SQL regex.
+        // Stream only latest, structurally eligible reviews and admit intact
+        // provider identities before location pagination. Never emit notes
+        // or count a rejected provider's locations in public totals.
+        $candidates = DB::table('ocpi_partner_contract_reviews as candidate')
+            ->join('ocpi_providers as provider', 'provider.id', '=', 'candidate.provider_id')
+            ->join('users as owner', 'owner.id', '=', 'provider.owner_id')
+            ->where('provider.authorized', true)
+            ->where('owner.role', 'vendor')->where('owner.account_status', 'active')
+            ->whereColumn('candidate.owner_id', 'provider.owner_id')
+            ->whereColumn('candidate.connection_key', 'provider.connection_key')
+            ->where('candidate.decision', 'review')
+            ->whereBetween('candidate.valid_until', [$at->toDateString(), $at->addYears(3)->toDateString()])
+            ->whereNotExists(function ($newer) {
+                $newer->selectRaw('1')->from('ocpi_partner_contract_reviews as newer')
+                    ->whereColumn('newer.provider_id', 'candidate.provider_id')
+                    ->whereColumn('newer.revision', '>', 'candidate.revision');
+            })
+            ->select('candidate.*');
+        $eligible = [];
+        foreach ($candidates->lazyById(250, 'candidate.id', 'id') as $candidate) {
+            if (self::intactReviewPayload($candidate)) {
+                $eligible[] = (int) $candidate->provider_id;
+            }
+        }
+
+        return $providers->whereIntegerInRaw('ocpi_providers.id', $eligible)->whereExists(function ($review) use ($at, $driver) {
             $review->selectRaw('1')->from('ocpi_partner_contract_reviews as review')
                 ->whereColumn('review.provider_id', 'ocpi_providers.id')
                 ->whereColumn('review.owner_id', 'ocpi_providers.owner_id')
@@ -126,8 +152,8 @@ final class ContractAuthorizationGate
 
     /** The append-only decision digest binds the recorded review fields and
      * original encrypted note. A syntactically valid replacement is not an
-     * approved review. The SQL discovery filter remains a preliminary filter;
-     * all new operational grants must pass this application-level check. */
+     * approved review. The public discovery filter and new operational grants
+     * both require this application-level integrity check. */
     public static function intactReviewPayload(object $row): bool
     {
         if ((int) $row->revision < 1 || ! is_string($row->payload_hash)
