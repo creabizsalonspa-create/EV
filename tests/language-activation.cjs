@@ -1,8 +1,46 @@
 const assert = require("node:assert/strict");
 const { readFileSync } = require("node:fs");
+const { runInNewContext } = require("node:vm");
 const { chromium } = require("playwright");
 
+async function verifyForegroundRefresh(eventName) {
+    const window = new EventTarget();
+    const document = new EventTarget();
+    const requests = [];
+    const source = readFileSync("services/business-api/public/language-activation.js", "utf8");
+    runInNewContext(source, {
+        window, document, Event, AbortSignal,
+        localStorage: { getItem: () => "ar" },
+        fetch: () => new Promise(resolve => requests.push(resolve)),
+    });
+
+    const policy = (revision, enabledLanguages) => ({
+        ok: true,
+        json: async () => ({ default_language: "en", enabled_languages: enabledLanguages, revision }),
+    });
+    const languages = window.EvLanguages;
+    const oldRequest = languages.refresh();
+    await Promise.resolve();
+    if (eventName === "pageshow") {
+        window.dispatchEvent(Object.assign(new Event(eventName), { persisted: true }));
+    } else {
+        document.dispatchEvent(new Event(eventName));
+    }
+    await Promise.resolve();
+
+    assert.equal(requests.length, 2, eventName + " must start a fresh request");
+    const freshRequest = languages.refresh();
+    requests[1](policy(3, ["en"]));
+    await freshRequest;
+    requests[0](policy(2, ["en", "ar"]));
+    await oldRequest;
+    assert.equal(languages.language, "en");
+}
+
 (async () => {
+    await verifyForegroundRefresh("visibilitychange");
+    await verifyForegroundRefresh("pageshow");
+    console.log("PASS foreground refresh supersedes a pending language request.");
     const browser = await chromium.launch({
         executablePath: process.env.EV_CHROMIUM_PATH || undefined,
         args: ["--no-sandbox"],
