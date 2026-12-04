@@ -66,6 +66,7 @@ def is_source_input(relative):
     return relative.name in LOCKS or release_input_kind(relative) is not None
 EXCLUDED = {'.git', 'node_modules', 'vendor', '.dart_tool', 'build', 'artifacts'}
 NAME = re.compile(r'^[A-Za-z0-9_@][A-Za-z0-9_.@/-]{0,159}$')
+NPM_INSTANCE = re.compile(r'^(?:node_modules/(?:@[A-Za-z0-9_.-]+/)?[A-Za-z0-9_.-]+/)*node_modules/(?:@[A-Za-z0-9_.-]+/)?[A-Za-z0-9_.-]+$')
 VERSION = re.compile(r'^(?:v?[0-9x]+(?:\.[0-9x]+){1,3}(?:[-+][A-Za-z0-9._-]+)?|dev-[A-Za-z0-9._/-]{1,120})$')
 LICENSE = re.compile(r'^[A-Za-z0-9(][A-Za-z0-9.+() /_-]{0,199}$')
 
@@ -176,8 +177,8 @@ def json_components(text, lock, composer):
             # Workspace links require separate audited source resolution; even
             # a supplied version is not proof of a locked package's contents.
             if (not isinstance(package, dict) or not isinstance(instance, str)
-                    or '\\' in instance or not instance.startswith('node_modules/')
-                    or any(part in ['', '.', '..'] for part in instance.split('/'))):
+                    or not NPM_INSTANCE.fullmatch(instance)
+                    or any(part in ['', '.', '..', '@.', '@..'] for part in instance.split('/'))):
                 raise InventoryError('Invalid or unsupported npm package instance.')
             if 'link' in package and type(package['link']) is not bool:
                 raise InventoryError('Malformed npm workspace link declaration.')
