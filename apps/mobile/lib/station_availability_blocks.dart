@@ -174,7 +174,10 @@ class _StationBlocksState extends State<StationAvailabilityBlocksView> with Widg
   Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:Text(t('Station availability blocks','فترات حجب المحطة'))),
     body:background||!owner()?const SizedBox.shrink():ListView(padding:const EdgeInsets.all(16),children:[
       Text(t('Station-wide operator policy. Blocks prevent new bookings and starts; active charging can finish. Times are UTC. No physical command is sent.','سياسة المشغل للمحطة كاملة. يمنع الحجب الحجوزات وبدء الشحن الجديدة ويمكن إكمال الشحن الجاري. الأوقات UTC ولا ترسل أوامر فعلية.')),
-      if(busy)const LinearProgressIndicator(),if(message!=null)Text(message!),
+      if (busy)
+        LinearProgressIndicator(semanticsLabel: t('Updating station blocks', 'جارٍ تحديث فترات الحجب')),
+      if (message != null)
+        Semantics(liveRegion: true, child: Text(message!)),
       OutlinedButton(onPressed:busy?null:()=>act(read),child:Text(t('Refresh station blocks','تحديث فترات الحجب'))),
       for(final row in rows)...[
         Text(t('Start', 'البداية')),

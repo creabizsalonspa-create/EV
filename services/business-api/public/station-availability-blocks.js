@@ -114,10 +114,16 @@ window.EvStationBlocks = (() => {
             rows = initialRows;
             render();
         } else {
+            const loading = text('p', 'Loading station blocks…', 'جارٍ تحميل فترات الحجب…');
+            loading.setAttribute('role', 'status');
+            root.replaceChildren(loading);
             read().catch(() => {
-                if (current()) root.replaceChildren(text('p',
+                if (!current()) return;
+                const unavailable = text('p',
                     'Station blocks are unavailable. Refresh the station before editing.',
-                    'فترات الحجب غير متاحة. حدّث المحطة قبل التعديل.'));
+                    'فترات الحجب غير متاحة. حدّث المحطة قبل التعديل.');
+                unavailable.setAttribute('role', 'status');
+                root.replaceChildren(unavailable);
             });
         }
     }
