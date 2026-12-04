@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Http\Controllers\ChargerFirmwareController;
 use App\Http\Controllers\ChargerResetController;
 use App\Models\ChargerCommand;
+use App\Models\ChargingSession;
+use App\Models\Reservation;
 use App\Models\Station;
 use App\Models\User;
 use App\Models\VendorOps\VendorCharger;
@@ -1002,6 +1004,46 @@ class SignedFirmwareTest extends TestCase
             ->assertJsonPath('physical_execution_verified', false);
         $this->assertDatabaseCount('charger_firmware_operations', 1);
         $this->assertSame('rejected', $command->fresh()->status);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
+    #[DataProvider('protocols')]
+    public function test_unlinked_local_session_blocks_firmware_before_source_reads(string $protocol): void
+    {
+        $f = $this->fixture($protocol);
+        $this->source($f);
+        $release = $this->actingAs($f['admin'])->postJson($f['releases'], [
+            'catalog_key' => 'synthetic-v1',
+            'note' => 'Approve independently verified synthetic firmware',
+        ])->assertCreated()->json('id');
+        $reservation = Reservation::create([
+            'user_id' => User::factory()->create(['role' => 'customer'])->id,
+            'station_id' => $f['station']->id,
+            'starts_at' => now()->subHour()->format('Y-m-d H:i:s'),
+            'idempotency_key' => 'firmware-unlinked-'.$f['binding'],
+        ]);
+        $session = ChargingSession::create([
+            'reservation_id' => $reservation->id,
+            'status' => 'pending_start',
+            'rate_minor_per_kwh' => 100,
+            'currency' => 'AED',
+        ]);
+        $body = ['release_id' => $release, 'reason' => 'Retain unresolved local charging capacity',
+            'idempotency_key' => 'firmware-unlinked-'.$protocol];
+        foreach (['pending_start', 'charging', 'stopping'] as $status) {
+            $session->update(['status' => $status]);
+            $this->actingAs($f['owner'])->postJson($f['path'], $body)->assertConflict();
+            $this->assertDatabaseCount('charger_firmware_operations', 0);
+            Http::assertNothingSent();
+        }
+
+        $session->update(['status' => 'stopped', 'stopped_at' => now()]);
+        $this->postJson($f['path'], $body)->assertCreated()
+            ->assertJsonPath('status', 'transport_submitted')
+            ->assertJsonPath('physical_execution_verified', false);
+        $this->assertDatabaseCount('charger_firmware_operations', 1);
+        $this->assertDatabaseCount('csms_session_links', 0);
+        $this->assertDatabaseCount('charger_commands', 0);
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 
