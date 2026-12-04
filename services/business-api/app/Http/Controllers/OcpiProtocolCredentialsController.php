@@ -129,6 +129,8 @@ class OcpiProtocolCredentialsController extends Controller
             $reviewAuthority = $peer ? ContractAuthorizationGate::credentialAuthority($p, 'peer_rotate') : null;
             if ($peer) {
                 $exchange->assertFreshRemoteToken($link, $peer['token']);
+                abort_unless(! hash_equals($localToken, $peer['token']), 409,
+                    'Peer rotation requires independently issued credential material.');
                 $guard = function () use ($p, $reviewAuthority) {
                     ContractAuthorizationGate::assertCredentialAuthority(
                         OcpiProvider::findOrFail($p->id), 'peer_rotate', $reviewAuthority
@@ -148,6 +150,8 @@ class OcpiProtocolCredentialsController extends Controller
                     && hash_equals($active->configuration_hash, $exchange->configurationHash($current)), 401);
                 if ($peer) {
                     $exchange->assertFreshRemoteToken($active, $peer['token']);
+                    abort_unless(! hash_equals($this->activeToken($active), $peer['token']), 409,
+                        'Peer rotation requires independently issued credential material.');
                     ContractAuthorizationGate::assertCredentialAuthority($current, 'peer_rotate', $reviewAuthority);
                     abort_unless($active->generation < 2147483647 && $current->authorization_revision < PHP_INT_MAX, 409);
                 }
