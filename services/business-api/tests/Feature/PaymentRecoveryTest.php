@@ -87,7 +87,7 @@ class PaymentRecoveryTest extends TestCase
     public function test_durable_intent_survives_provider_success_followed_by_business_transaction_rollback(): void
     {
         [$user, , $checkout] = $this->fixture();
-        Http::fake(['*' => Http::response(['id' => 'pi_recovery', 'livemode' => false, 'status' => 'succeeded', 'amount_received' => 100, 'client_secret' => 'must_not_persist', 'payment_method' => 'pm_must_not_persist'])]);
+        Http::fake(['*' => Http::response(['id' => 'pi_recovery', 'livemode' => false, 'status' => 'succeeded', 'amount_received' => 100, 'payment_intent' => ['id' => 'pi_recovery', 'client_secret' => 'nested_must_not_persist'], 'client_secret' => 'must_not_persist', 'payment_method' => 'pm_must_not_persist'])]);
         try {
             app(PaymentRecovery::class)->run('charging', $checkout, $user->id, 'capture', 'before-rollback', ['capture', 100, null, ''], fn () => DB::transaction(function () use ($checkout) {
                 (new StripeSandboxProvider)->capture('pi_recovery', 100, 'caller-key');

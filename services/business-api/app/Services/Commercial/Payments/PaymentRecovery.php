@@ -41,7 +41,9 @@ class PaymentRecovery
             return;
         }
         // Never retain PaymentMethod tokens, client secrets, card details or raw provider payloads.
-        self::$context['observation'] = array_intersect_key($body, array_flip(['id', 'status', 'amount', 'amount_received', 'currency', 'payment_intent', 'livemode']));
+        $observation = array_intersect_key($body, array_flip(['id', 'status', 'amount', 'amount_received', 'currency', 'payment_intent', 'livemode']));
+        // Expanded provider objects may contain customer data and client secrets.
+        self::$context['observation'] = array_filter($observation, 'is_scalar');
     }
 
     public function run(string $scope, object $checkout, int $actor, string $kind, string $key, array $payload, callable $action): object
