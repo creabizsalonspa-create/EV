@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import stat
+import subprocess
 import sys
 import tempfile
 
@@ -135,11 +136,42 @@ def verify(directory, identity_fields, key):
             'production_ready': False}
 
 
+def authenticate(directory, identity_fields, manifest_key, encryption_key_path):
+    """Verify the manifest and all three streams without producing plaintext."""
+    encryption_key_path = Path(encryption_key_path)
+    keydir = private_directory(encryption_key_path.parent)
+    require(keydir != directory and directory not in keydir.parents,
+            'Encryption key must be held separately from backup set')
+    key = key_bytes(encryption_key_path)
+    require(not hmac.compare_digest(key, manifest_key), 'Separate encryption and manifest keys required')
+    result = verify(directory, identity_fields, manifest_key)
+    before = record(directory, identity_fields)
+    helper = Path(__file__).with_name('backup-secretstream.php').resolve(strict=True)
+    for name in ARCHIVES:
+        require(ciphertext(directory / name) == before['archives'][name],
+                'Bundle changed before stream authentication')
+        try:
+            process = subprocess.run(['php', str(helper), 'verify', str(directory / name),
+                                      '-', str(encryption_key_path)],
+                                     stdin=subprocess.DEVNULL, capture_output=True, timeout=300)
+        except subprocess.TimeoutExpired:
+            raise BundleError('Backup stream authentication timed out') from None
+        require(process.returncode == 0, 'Backup stream authentication rejected')
+        require(ciphertext(directory / name) == before['archives'][name],
+                'Bundle changed during stream authentication')
+        require(hmac.compare_digest(key, key_bytes(encryption_key_path)),
+                'Encryption key changed during authentication')
+    require(record(directory, identity_fields) == before, 'Bundle changed during authentication')
+    verify(directory, identity_fields, manifest_key)
+    return {**result, 'ciphertext_streams_authenticated': True}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=('seal', 'verify'))
+    parser.add_argument('action', choices=('seal', 'verify', 'authenticate'))
     parser.add_argument('--directory', required=True, type=Path)
     parser.add_argument('--manifest-key', required=True, type=Path)
+    parser.add_argument('--encryption-key', type=Path)
     parser.add_argument('--backup-id', required=True)
     parser.add_argument('--source-sha', required=True)
     parser.add_argument('--key-id', required=True)
@@ -152,8 +184,14 @@ def main(argv=None):
                 'Manifest key must be held separately from backup set')
         fields = metadata(args.backup_id, args.source_sha, args.key_id, args.snapshot_epoch)
         key = key_bytes(args.manifest_key)
-        result = seal(directory, fields, key) if args.action == 'seal' else verify(directory, fields, key)
+        require((args.action == 'authenticate') == (args.encryption_key is not None),
+                'Encryption key is required only for stream authentication')
+        if args.action == 'authenticate':
+            result = authenticate(directory, fields, key, args.encryption_key)
+        else:
+            result = seal(directory, fields, key) if args.action == 'seal' else verify(directory, fields, key)
         print(json.dumps({'status': 'PASS', 'action': args.action, 'backup_id': result['backup_id'],
+                          'ciphertext_streams_authenticated': result.get('ciphertext_streams_authenticated', False),
                           'restore_verified': False, 'production_ready': False}, sort_keys=True))
         return 0
     except (OSError, ValueError, BundleError):

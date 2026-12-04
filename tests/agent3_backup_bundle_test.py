@@ -1,6 +1,8 @@
 import importlib.util
 from pathlib import Path
 import tempfile
+import subprocess
+import shutil
 import unittest
 from unittest.mock import patch
 
@@ -96,6 +98,37 @@ class BackupBundleTest(unittest.TestCase):
         with patch.object(bundle, 'read_private', side_effect=change_after_manifest):
             with self.assertRaisesRegex(bundle.BundleError, 'changed during verification'):
                 bundle.verify(self.directory, self.fields, key)
+
+    @unittest.skipUnless(shutil.which('php'), 'PHP CLI required')
+    def test_authenticate_three_real_streams_without_plaintext_publication(self):
+        php = shutil.which('php')
+        probe = subprocess.run([php, '-r', 'exit(extension_loaded("sodium") && function_exists("posix_geteuid") ? 0 : 1);'])
+        if probe.returncode:
+            self.skipTest('PHP sodium/posix required')
+        encryption = self.keys / 'encryption.key'
+        encryption.write_bytes(b'e'*32)
+        encryption.chmod(0o600)
+        plain = self.keys / 'synthetic'
+        plain.write_bytes(b'private synthetic payload'*10000)
+        plain.chmod(0o600)
+        for name in bundle.ARCHIVES:
+            destination = self.directory / name
+            destination.unlink()
+            subprocess.run([php, str(ROOT / 'scripts/backup-secretstream.php'), 'encrypt',
+                            str(plain), str(destination), str(encryption)], check=True, capture_output=True)
+        manifest_key = bundle.key_bytes(self.key)
+        bundle.seal(self.directory, self.fields, manifest_key)
+        before = {p.name: p.read_bytes() for p in self.directory.iterdir()}
+        result = bundle.authenticate(self.directory, self.fields, manifest_key, encryption)
+        self.assertTrue(result['ciphertext_streams_authenticated'])
+        self.assertFalse(result['restore_verified'])
+        self.assertEqual(before, {p.name: p.read_bytes() for p in self.directory.iterdir()})
+        with self.assertRaises(bundle.BundleError):
+            bundle.authenticate(self.directory, self.fields, manifest_key, self.key)
+        encryption.write_bytes(b'w'*32)
+        with self.assertRaises(bundle.BundleError):
+            bundle.authenticate(self.directory, self.fields, manifest_key, encryption)
+        self.assertEqual(before, {p.name: p.read_bytes() for p in self.directory.iterdir()})
 
     def test_cli_key_must_be_outside_backup_set(self):
         nested = self.directory / 'nested'

@@ -54,3 +54,9 @@ Use `php scripts/backup-secretstream.php verify INPUT - KEY` to authenticate
 every encrypted frame and the final record without creating a plaintext file.
 The literal dash is mandatory. This checks recoverability of the encrypted
 stream, not database semantics or production restore acceptance.
+
+The offline `backup-bundle.py authenticate` action combines exact manifest
+verification with authentication of all three encrypted streams. It requires
+a separate encryption key file and the original manifest identity arguments.
+Neither this action nor `backup-retention.py` performs a database restore,
+a coordinated snapshot, deletion, or external production activation.
