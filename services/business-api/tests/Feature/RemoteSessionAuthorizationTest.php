@@ -239,6 +239,30 @@ class RemoteSessionAuthorizationTest extends TestCase
         $this->assertSame('pending', $command->fresh()->status);
     }
 
+    public function test_capability_with_explicit_errors_cannot_authorize_remote_publication(): void
+    {
+        [, , , $command, $link] = $this->fixture();
+        Http::fake(function ($request) {
+            parse_str(parse_url($request->url(), PHP_URL_QUERY), $query);
+            return Http::response([
+                'ready' => true, 'remote_session_authorization' => true,
+                'tenant_id' => 1, 'offline_fallback' => false, 'cache_seconds' => 0,
+                'proof' => hash_hmac('sha256', "creabiz-rider-v1\n".$query['nonce'], str_repeat('s', 64)),
+                'errors' => null,
+            ]);
+        });
+        try {
+            app(RemoteSessionAuthorization::class)->publish($command);
+            $this->fail('An ambiguous capability with errors was accepted.');
+        } catch (HttpException $error) {
+            $this->assertSame(503, $error->getStatusCode());
+        }
+        Http::assertSentCount(1);
+        $this->assertNull($link->fresh()->remote_authorization_id);
+        $this->assertSame('pending', $command->fresh()->status);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
     public function test_unverified_source_cannot_receive_an_accepted_remote_authorization(): void
     {
         $fixture = $this->fixture();
@@ -300,7 +324,7 @@ class RemoteSessionAuthorizationTest extends TestCase
 
     public static function remoteSourceChanges(): array
     {
-        return [['endpoint'], ['key'], ['capability_endpoint'], ['capability_key'], ['disabled']];
+        return [['endpoint'], ['key'], ['capability_endpoint'], ['capability_key'], ['client_id'], ['disabled']];
     }
 
     #[DataProvider('remoteSourceChanges')]
@@ -318,6 +342,7 @@ class RemoteSessionAuthorizationTest extends TestCase
                 'key' => config(['csms.graphql_secret' => str_repeat('h', 64)]),
                 'capability_endpoint' => config(['csms.rider_source_api_url' => 'https://alternate.example.test']),
                 'capability_key' => config(['csms.rider_client_secret' => str_repeat('t', 64)]),
+                'client_id' => config(['csms.rider_client_id' => 'replacement-csms-rider']),
                 'disabled' => config(['csms.remote_authorization_enabled' => false]),
             };
 
@@ -357,6 +382,7 @@ class RemoteSessionAuthorizationTest extends TestCase
                 'key' => config(['csms.graphql_secret' => str_repeat('h', 64)]),
                 'capability_endpoint' => config(['csms.rider_source_api_url' => 'https://alternate.example.test']),
                 'capability_key' => config(['csms.rider_client_secret' => str_repeat('t', 64)]),
+                'client_id' => config(['csms.rider_client_id' => 'replacement-csms-rider']),
                 'disabled' => config(['csms.remote_authorization_enabled' => false]),
             };
 
