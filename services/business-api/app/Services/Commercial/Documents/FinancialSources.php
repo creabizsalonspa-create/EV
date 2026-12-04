@@ -119,9 +119,20 @@ class FinancialSources
             ];
         } elseif (str_starts_with($kind, 'charging_')) {
             $invoice = $credit ? DB::table('finance_invoices')->find($row->invoice_id) : $row;
+            abort_unless($invoice, 409, 'Charging document invoice source requires reconciliation.');
             $user = (int) $invoice->user_id;
             $vendor = (int) $invoice->vendor_id;
+            abort_unless($actor->id === $user || ($actor->role === 'vendor' && $actor->id === $vendor)
+                || $actor->role === 'admin', 404);
             $quote = DB::table('finance_session_quotes')->find($invoice->quote_id);
+            abort_unless($quote
+                && self::exactMoney($quote->charging_session_id) === self::exactMoney($invoice->charging_session_id)
+                && self::exactMoney($quote->user_id) === self::exactMoney($invoice->user_id)
+                && self::exactMoney($quote->vendor_id) === self::exactMoney($invoice->vendor_id)
+                && $quote->country === $invoice->country && $quote->currency === $invoice->currency
+                && self::exactMoney($quote->minor_units) === self::exactMoney($invoice->minor_units)
+                && self::exactMoney($quote->tax_bps) <= 10000,
+                409, 'Charging document quote scope requires reconciliation.');
             $values = [
                 'country' => $invoice->country,
                 'tax_bps' => (int) $quote->tax_bps,

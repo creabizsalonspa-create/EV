@@ -16,6 +16,40 @@ class FinancialSettlementDocumentScopeTest extends TestCase
 {
     use FinancialDocumentFixtures, RefreshDatabase;
 
+    public function test_unapproved_adjustment_cannot_be_published_as_a_settlement_document(): void
+    {
+        Http::preventStrayRequests();
+        $f = $this->documentFixture();
+        $adjustment = DB::table('commercial_adjustments')->insertGetId([
+            'vendor_id' => $f['vendor']->id, 'currency' => 'AED', 'minor_units' => 2,
+            'amount_minor' => 100, 'reason' => 'Synthetic unapproved adjustment',
+            'request_key' => hash('sha256', 'unapproved-document-adjustment'),
+            'created_by' => $f['admin']->id, 'created_at' => now(),
+        ]);
+        $settlement = DB::table('commercial_settlements')->insertGetId([
+            'number' => 'SIM-SET-UNAPPROVED-ADJUSTMENT', 'vendor_id' => $f['vendor']->id,
+            'currency' => 'AED', 'minor_units' => 2, 'amount_minor' => 100,
+            'state' => 'pending', 'request_key' => hash('sha256', 'unapproved-adjustment-document'),
+            'created_by' => $f['admin']->id, 'evidence' => 'SIMULATED',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('commercial_settlement_lines')->insert([
+            'settlement_id' => $settlement, 'invoice_id' => null, 'adjustment_id' => $adjustment,
+            'amount_minor' => 100, 'created_at' => now(),
+        ]);
+        $before = DB::table('finance_journals')->count();
+        $payload = ['source_kind' => 'vendor_settlement', 'source_id' => $settlement, 'locale' => 'en'];
+        $this->actingAs($f['vendor'])->postJson('/api/financial/documents', $payload)->assertConflict()
+            ->assertJsonMissing(['reason' => 'Synthetic unapproved adjustment']);
+        $this->actingAs($f['admin'])->postJson('/api/financial/documents', $payload)->assertConflict();
+        $this->assertDatabaseCount('financial_documents', 0);
+        $this->assertDatabaseCount('financial_document_sequences', 0);
+        $this->assertDatabaseCount('commercial_adjustment_approvals', 0);
+        $this->assertDatabaseCount('commercial_adjustment_entries', 0);
+        $this->assertDatabaseCount('finance_journals', $before);
+        Http::assertNothingSent();
+    }
+
     public function test_matching_settlement_total_cannot_disclose_another_vendors_invoice(): void
     {
         Http::preventStrayRequests();
