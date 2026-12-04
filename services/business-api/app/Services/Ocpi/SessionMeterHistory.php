@@ -62,11 +62,27 @@ final class SessionMeterHistory
 
     public function requiresReview(OcpiRecord $session): bool
     {
-        $query = DB::table('ocpi_session_meter_history')->where('record_id', $session->id)
-            ->where('lineage_hash', $this->lineage($session->payload, $session->normalized));
+        $history = DB::table('ocpi_session_meter_history')->where('record_id', $session->id);
+        // Legacy records have no fabricated backfill. Once observations exist,
+        // however, the current accepted revision must have its own evidence.
+        if (! (clone $history)->exists()) {
+            return false;
+        }
+        $query = $history->where('lineage_hash', $this->lineage($session->payload, $session->normalized));
+        $current = (clone $query)->where('content_hash', $session->content_hash)->limit(2)->get();
+        if ($current->count() !== 1) {
+            return true;
+        }
+        [$reported, $wh] = $this->reading($session->normalized['energy_kwh'] ?? null);
+        $observation = $current->first();
+        if ($observation->reported_energy_kwh !== $reported
+            || ($observation->energy_wh === null ? null : (int) $observation->energy_wh) !== $wh
+            || $observation->status !== $session->normalized['status']) {
+            return true;
+        }
 
         return (clone $query)->where('meter_regressed', true)->exists()
-            || $query->where('meter_regressed', false)->where('precision_requires_review', true)->exists();
+            || $query->where('precision_requires_review', true)->exists();
     }
 
     public function orderLineage(object $order): ?string
