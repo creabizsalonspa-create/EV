@@ -29,6 +29,29 @@ class _MaintenanceState extends State<MaintenanceWindowsView> {
   @override
   void initState() {super.initState(); load();}
   @override
+  void didUpdateWidget(covariant MaintenanceWindowsView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (identical(oldWidget.api, widget.api) &&
+        oldWidget.companyId == widget.companyId &&
+        oldWidget.chargerId == widget.chargerId &&
+        oldWidget.connectorId == widget.connectorId &&
+        oldWidget.canManage == widget.canManage &&
+        oldWidget.operational == widget.operational) return;
+
+    final epoch = ++generation;
+    data = null;
+    pending = null;
+    error = null;
+    busy = true;
+    key = operationKey();
+    start.clear();
+    end.clear();
+    reason.clear();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && generation == epoch) load();
+    });
+  }
+  @override
   void dispose() {start.dispose();end.dispose();reason.dispose();super.dispose();}
   void fail(Object e) {
     if (!mounted) return;
@@ -66,30 +89,43 @@ class _MaintenanceState extends State<MaintenanceWindowsView> {
     return RegExp(r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$').hasMatch(text) && date!=null && date.toUtc().toIso8601String().replaceFirst('.000Z','Z')==text ? null : tr('Use a valid UTC timestamp, e.g. 2027-01-15T09:00:00Z','استخدم وقت UTC صالحاً مثل 2027-01-15T09:00:00Z');
   }
   Future<void> save() async {
+    if (busy || !widget.canManage) return;
+    final epoch = generation;
     if(pending==null && !form.currentState!.validate())return;
     pending??={'starts_at':start.text.trim(),'ends_at':end.text.trim(),'reason':reason.text.trim(),'idempotency_key':key};
     setState((){busy=true;error=null;});
     try {
       await widget.api.request(path,method:'POST',body:Map<String,dynamic>.from(pending!));
-      if(!mounted)return;
+      if (!mounted || epoch != generation) return;
       pending=null;key=operationKey();start.clear();end.clear();reason.clear();
       await load();
     } catch(e) {
+      if (!mounted || epoch != generation) return;
       if(e is ApiException && [409,422].contains(e.status)) {pending=null;key=operationKey();}
       fail(e);
     }
-    finally {if(mounted)setState(()=>busy=false);}
+    finally {if (mounted && epoch == generation) setState(()=>busy=false);}
   }
   Future<void> cancel(int id) async {
+    if (busy || !widget.canManage || !widget.operational) return;
+    final epoch = generation;
+    final api = widget.api;
+    final resource = path;
     final accepted=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
       title:Text(tr('Cancel maintenance','إلغاء الصيانة')),
       content:Text(tr('Remove this admission block? No charger command or physical-readiness verification occurs.','إزالة منع القبول؟ لا يُرسل أمر للشاحن ولا يتم التحقق من الجاهزية الفعلية.')),
       actions:[TextButton(onPressed:()=>Navigator.pop(context,false),child:Text(tr('Back','رجوع'))),FilledButton(onPressed:()=>Navigator.pop(context,true),child:Text(tr('Confirm','تأكيد')))],
     ));
-    if(!mounted || accepted!=true)return;
-    setState((){busy=true;error=null;});
-    try {await widget.api.request('$path/$id',method:'DELETE');if(mounted)await load(page:data?.current??1);}
-    catch(e){fail(e);}finally{if(mounted)setState(()=>busy=false);}
+    if (!mounted || epoch != generation || busy || accepted != true) return;
+    setState(() { busy = true; error = null; });
+    try {
+      await api.request('$resource/$id', method: 'DELETE');
+      if (mounted && epoch == generation) await load(page: data?.current ?? 1);
+    } catch (e) {
+      if (mounted && epoch == generation) fail(e);
+    } finally {
+      if (mounted && epoch == generation) setState(() => busy = false);
+    }
   }
   @override
   Widget build(BuildContext context) => Scaffold(

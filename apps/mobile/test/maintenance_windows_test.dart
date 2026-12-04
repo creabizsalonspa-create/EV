@@ -8,11 +8,13 @@ import 'test_support.dart';
 
 class MaintenanceApi extends FixtureApi {
   int creates=0;
+  int deletes = 0;
   int connectorId = 3;
   Completer<dynamic>? pendingRead;
   Map<String,dynamic>? original;
   @override
   Future<dynamic> request(String path, {String method='GET', Map<String,dynamic>? body, Map<String,String> query=const {}}) async {
+    if (method == 'DELETE') deletes++;
     expect(path,'vendor-ops/companies/1/chargers/2/connectors/3/maintenance-windows');
     if(method=='POST') {
       creates++;
@@ -32,6 +34,38 @@ class MaintenanceApi extends FixtureApi {
 }
 
 void main() {
+  testWidgets('replacing the maintenance API retires an open confirmation', (tester) async {
+    final original = MaintenanceApi()..original = {
+      'starts_at': '2027-01-15T09:00:00Z',
+      'ends_at': '2027-01-15T10:00:00Z',
+      'reason': 'Original connector inspection',
+    };
+    final replacement = MaintenanceApi();
+    addTearDown(original.close);
+    addTearDown(replacement.close);
+    final selectedApi = ValueNotifier<MaintenanceApi>(original);
+    addTearDown(selectedApi.dispose);
+    await tester.pumpWidget(MaterialApp(home: ValueListenableBuilder<MaintenanceApi>(
+      valueListenable: selectedApi,
+      builder: (_, api, _) => MaintenanceWindowsView(
+        api: api, companyId: 1, chargerId: 2, connectorId: 3,
+        canManage: true, operational: true, onExpired: () {},
+      ),
+    )));
+    await tester.pumpAndSettle();
+    final cancel = find.text('Cancel maintenance');
+    await tester.scrollUntilVisible(cancel, 150, scrollable: find.byType(Scrollable).first);
+    await tester.tap(cancel);
+    await tester.pumpAndSettle();
+    selectedApi.value = replacement;
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirm'));
+    await tester.pumpAndSettle();
+    expect(find.text('Original connector inspection'), findsNothing);
+    expect(original.deletes + replacement.deletes, 0);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('maintenance cannot display or cancel a row for another connector', (tester) async {
     final api = MaintenanceApi()
       ..connectorId = 4
