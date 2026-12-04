@@ -98,6 +98,38 @@ class CorporateBillingTest extends TestCase
         return $this->actingAs($this->owner)->postJson($this->url('agreements/'.$a['id'].'/statements'), ['period' => now()->format('Y-m'), 'claim_ids' => array_column($claims, 'id'), 'idempotency_key' => $key]);
     }
 
+    public function test_private_statement_access_audits_exact_scope_and_preserves_financial_records(): void
+    {
+        $agreement = $this->agreement();
+        $claim = $this->approved($agreement, $this->invoice());
+        $statement = $this->issue($agreement, [$claim])->assertCreated()->json('statement');
+        $id = $statement['id'];
+        $url = $this->url('statements/'.$id);
+        $before = DB::table('finance_journals')->count();
+
+        $this->actingAs($this->driver)->getJson($url)->assertNotFound();
+        $this->get($url.'/export')->assertNotFound();
+        $this->actingAs($this->owner)->getJson($url)->assertOk();
+        $export = $this->get($url.'/export')->assertOk()->assertHeader('Cache-Control', 'no-store, private');
+        $this->assertSame(hash('sha256', $export->getContent()), $export->headers->get('X-Statement-SHA256'));
+        foreach (['viewed', 'export_prepared'] as $action) {
+            $this->assertDatabaseHas('audit_events', [
+                'actor_id' => $this->owner->id,
+                'action' => 'corporate.private_statement.'.$action,
+                'subject' => (string) $id,
+            ]);
+        }
+        DB::table('users')->where('id', $this->owner->id)->increment('auth_epoch');
+        $this->getJson($url)->assertConflict();
+        $this->get($url.'/export')->assertConflict();
+        $events = DB::table('audit_events')->where('action', 'like', 'corporate.private_statement.%')->get();
+        $this->assertCount(2, $events);
+        $this->assertStringNotContainsString($statement['number'], $events->toJson());
+        $this->assertSame($before, DB::table('finance_journals')->count());
+        $this->assertDatabaseCount('corporate_receipts', 0);
+        $this->assertDatabaseCount('finance_payments', 0);
+    }
+
     public function test_exact_source_guard_rejects_lossy_and_overflowed_corporate_amounts(): void
     {
         $max = 9_007_199_254_740_991;
@@ -174,6 +206,8 @@ class CorporateBillingTest extends TestCase
         $this->actingAs($this->owner)->getJson($this->url('statements/'.$id))
             ->assertConflict();
         $this->get($this->url('statements/'.$id.'/export'))->assertConflict();
+        $this->assertSame(0, DB::table('audit_events')
+            ->where('action', 'like', 'corporate.private_statement.%')->count());
         $this->postJson($this->url('statements/'.$id.'/simulate-payment'), [
             'idempotency_key' => 'blocked-inconsistent-statement',
         ])->assertConflict();
@@ -384,7 +418,7 @@ class CorporateBillingTest extends TestCase
         $this->assertSame(9_007_199_254_740_991,
             $exact->invoke(null, '9007199254740991'));
         $this->assertSame(0, $exact->invoke(null, '0'));
-        foreach ([100.0, true, false, 0.1, '-1', '1e2',
+        foreach ([100.0, true, false, 0.1, '-1', '1e2', '+1', '01', ' 1', '1 ', '-0',
             '9007199254740992', 'wrong-source'] as $unsafe) {
             try {
                 $exact->invoke(null, $unsafe);
