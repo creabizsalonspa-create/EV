@@ -14,6 +14,7 @@ use App\Services\Charging\CsmsGraphqlTransport;
 use App\Services\Charging\FaultMonitor;
 use App\Services\Charging\MaintenanceActor;
 use App\Services\Charging\OperationsCredentials;
+use App\Services\Charging\ResetIdleProjection;
 use App\Services\Charging\SourceStatusTime;
 use App\Services\VendorOps\VendorAccess;
 use Carbon\CarbonImmutable;
@@ -103,15 +104,15 @@ class ChargerResetController extends Controller
         try {
             $r = Http::timeout(8)->withoutRedirecting()->withHeaders(['x-hasura-admin-secret' => $key])->post($url, ['query' => 'query($name:String!){ChargingStations(where:{tenantId:{_eq:1},ocppConnectionName:{_eq:$name}},limit:2){id isOnline protocol} }', 'variables' => ['name' => $b->identifier]]);
             $requireAuthority();
-            $rows = $r->json('data.ChargingStations');
-            abort_unless($r->successful() && ! $r->json('errors') && is_array($rows) && array_is_list($rows) && count($rows) === 1 &&
+            $rows = ResetIdleProjection::decode($r->body())['ChargingStations'] ?? null;
+            abort_unless($r->successful() && is_array($rows) && array_is_list($rows) && count($rows) === 1 &&
                 is_array($rows[0]) && is_int($rows[0]['id'] ?? null) && $rows[0]['id'] > 0 && $rows[0]['id'] <= 2147483647 &&
                 ($rows[0]['isOnline'] ?? null) === true &&
                 in_array($rows[0]['protocol'] ?? null, [$b->protocol, 'ocpp'.$b->protocol], true), 409, 'A current typed online source is required.');
             $r = Http::timeout(8)->withoutRedirecting()->withHeaders(['x-hasura-admin-secret' => $key])->post($url, ['query' => 'query($station:Int!){Transactions(where:{tenantId:{_eq:1},stationId:{_eq:$station},isActive:{_eq:true}},limit:1){id} Connectors(where:{tenantId:{_eq:1},stationId:{_eq:$station}},limit:101){id} StatusNotifications(where:{tenantId:{_eq:1},stationId:{_eq:$station}},order_by:{id:desc},limit:1000){connectorDatabaseId connectorStatus errorCode timestamp}}', 'variables' => ['station' => $rows[0]['id']]]);
             $requireAuthority();
-            $d = $r->json('data');
-            abort_unless($r->successful() && ! $r->json('errors') && is_array($d) &&
+            $d = ResetIdleProjection::decode($r->body());
+            abort_unless($r->successful() && is_array($d) &&
                 ($d['Transactions'] ?? null) === [] &&
                 is_array($d['Connectors'] ?? null) && array_is_list($d['Connectors']) &&
                 count($d['Connectors']) > 0 && count($d['Connectors']) <= 100 &&

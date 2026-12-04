@@ -249,7 +249,8 @@ class ChargerResetTest extends TestCase
         $out = [];
         foreach (['1.6', '2.0.1'] as $protocol) {
             foreach (['station_object', 'station_string_id', 'station_string_online', 'connector_object', 'connector_string_id',
-                'connector_duplicate', 'status_object', 'status_string_connector', 'status_missing_time', 'active_transaction', 'fault_code', 'malformed_fault_code'] as $kind) {
+                'connector_duplicate', 'status_object', 'status_string_connector', 'status_missing_time', 'active_transaction', 'fault_code', 'malformed_fault_code',
+                'duplicate_station', 'object_transactions', 'duplicate_transactions', 'duplicate_status', 'explicit_errors', 'oversized'] as $kind) {
                 $out[$protocol.'_'.$kind] = [$protocol, $kind];
             }
             if ($protocol === '1.6') {
@@ -277,6 +278,10 @@ class ChargerResetTest extends TestCase
                     $station['isOnline'] = 'true';
                 }
                 $rows = $kind === 'station_object' ? ['station' => $station] : [$station];
+
+                if ($kind === 'duplicate_station') {
+                    return Http::response('{"data":{"ChargingStations":[],"ChargingStations":'.json_encode($rows, JSON_THROW_ON_ERROR).'}}', 200);
+                }
 
                 return Http::response(['data' => ['ChargingStations' => $rows]]);
             }
@@ -307,11 +312,25 @@ class ChargerResetTest extends TestCase
             }
             $notifications = $kind === 'status_object' ? ['status' => $status] : [$status];
 
-            return Http::response(['data' => [
-                'Transactions' => $kind === 'active_transaction' ? [['id' => 11]] : [],
+            $data = [
+                'Transactions' => match ($kind) {
+                    'active_transaction' => [['id' => 11]],
+                    'object_transactions' => (object) [],
+                    default => [],
+                },
                 'Connectors' => $connectors,
                 'StatusNotifications' => $notifications,
-            ]]);
+            ];
+            $body = json_encode(['data' => $data], JSON_THROW_ON_ERROR);
+            $body = match ($kind) {
+                'duplicate_transactions' => str_replace('"Transactions":[]', '"Transactions":[{"id":11}],"Transactions":[]', $body),
+                'duplicate_status' => str_replace('"connectorStatus":"Available"', '"connectorStatus":"Faulted","connectorStatus":"Available"', $body),
+                'explicit_errors' => substr($body, 0, -1).',"errors":null}',
+                'oversized' => substr($body, 0, -1).',"padding":"'.str_repeat('x', 2 * 1024 * 1024).'"}',
+                default => $body,
+            };
+
+            return Http::response($body, 200, ['Content-Type' => 'application/json']);
         });
         $this->actingAs($f['owner'])->postJson($f['path'], [
             'reason' => 'Reject malformed reset source evidence safely',
