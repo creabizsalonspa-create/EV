@@ -23,7 +23,6 @@ return new class extends Migration
             throw new RuntimeException('Preserve acknowledged registration mutation evidence before rollback.');
         }
 
-        Schema::table('charger_source_registrations', fn (Blueprint $table) =>
-            $table->dropColumn(['mutation_station_id', 'mutation_receipt_hash', 'mutation_authority_fingerprint']));
+        Schema::table('charger_source_registrations', fn (Blueprint $table) => $table->dropColumn(['mutation_station_id', 'mutation_receipt_hash', 'mutation_authority_fingerprint']));
     }
 };
