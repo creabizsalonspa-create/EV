@@ -1274,7 +1274,7 @@ window.createVendorWorkspace = ({
                 raw("h4", `#${operation.id} · ${operation.version}`),
                 operation.status === "not_dispatched" ? ui("p", "Blocked before firmware command submission; review or cancel") : raw("p", operation.status),
                 raw("p", operation.sha256),
-                raw("p", operation.created_at),
+                eventClock(operation.created_at),
             );
             if (
                 !operation.reviewed_at &&
@@ -1379,7 +1379,7 @@ window.createVendorWorkspace = ({
                 raw("h4", `#${operation.id}`),
                 ui("p", operation.requested_state),
                 ui("p", outcomes[operation.status] || "Outcome unknown"),
-                raw("p", operation.created_at),
+                eventClock(operation.created_at),
             );
             if (operation.can_observe)
                 button(row, "Check simulator response", async () => {
@@ -1429,7 +1429,7 @@ window.createVendorWorkspace = ({
             row.append(
                 raw("h4", `#${operation.id} · ${operation.reset_type}`),
                 raw("p", operation.status),
-                raw("p", operation.created_at),
+                eventClock(operation.created_at),
             );
             if (operation.reviewed_at)
                 row.append(ui("p", "Reset source reviewed"));
@@ -1620,7 +1620,7 @@ window.createVendorWorkspace = ({
                     ui("p", state(row.status)),
                 );
                 if (row.observed_at)
-                    card.append(raw("p", row.observed_at + " UTC"));
+                    card.append(eventClock(row.observed_at));
                 for (const setting of row.snapshot || [])
                     if (labels[setting.key]) {
                         card.append(
@@ -2600,7 +2600,7 @@ window.createVendorWorkspace = ({
                 card.append(
                     raw("h4", `#${row.id} · ${row.alert_id}`),
                     ui("p", states[row.state] || "Repair state unavailable"),
-                    raw("p", row.updated_at),
+                    eventClock(row.updated_at),
                 );
                 card.append(
                     ui(
@@ -2625,7 +2625,7 @@ window.createVendorWorkspace = ({
                                     "Repair state unavailable",
                             ),
                             raw("p", item.note),
-                            raw("p", item.created_at),
+                            eventClock(item.created_at),
                         );
                     pager(history, events, loadHistory);
                 }
@@ -2883,7 +2883,7 @@ window.createVendorWorkspace = ({
                         : "Fault monitor not observed",
                 ),
             );
-            if (monitor?.checked_at) pane.append(raw("p", monitor.checked_at));
+            if (monitor?.checked_at) pane.append(eventClock(monitor.checked_at));
             pane.append(raw("p", result.protocol));
             pane.append(
                 ui(
@@ -2911,7 +2911,7 @@ window.createVendorWorkspace = ({
                     ),
                 );
                 pane.append(
-                    raw("p", result.last_message_at || "—"),
+                    eventClock(result.last_message_at),
                     raw("p", result.firmware_version || "—"),
                 );
             }
@@ -2922,7 +2922,7 @@ window.createVendorWorkspace = ({
                         "p",
                         `${event.evseId ?? "—"}/${event.connectorId ?? "—"} · ${event.connectorStatus} · ${event.errorCode ?? "—"}`,
                     ),
-                    raw("p", event.timestamp),
+                    eventClock(event.timestamp),
                 );
                 pane.append(card);
             }
@@ -2980,7 +2980,7 @@ window.createVendorWorkspace = ({
                     "p",
                     `${alert.evse_number}/${alert.connector_number} · ${alert.status} · ${alert.error_code ?? "—"}`,
                 ),
-                raw("p", alert.occurred_at),
+                eventClock(alert.occurred_at),
             );
             row.append(
                 ui(
@@ -3101,7 +3101,7 @@ window.createVendorWorkspace = ({
             ),
         );
         if (profile.expires_at)
-            pane.append(raw("p", profile.expires_at + " UTC"));
+            pane.append(ui("p", "Charger credential expiry"), eventClock(profile.expires_at));
         const stateKey = "admission.state." + result.credential_state;
         if (result.credential_state) pane.append(ui("p", stateKey));
         if (result.certificate_management_available === true)
@@ -3147,7 +3147,7 @@ window.createVendorWorkspace = ({
                             ? "System operation"
                             : "Operator action",
                     ),
-                    raw("time", event.created_at),
+                    eventClock(event.created_at),
                 );
                 history.append(item);
             }
@@ -3455,6 +3455,8 @@ window.createVendorWorkspace = ({
                 ),
                 ui("p", window.riderStateLabel("approval", grant.state)),
                 ui("p", window.riderStateLabel("source", grant.provisioning_state)),
+                ...(grant.expires_at == null ? [] : [window.riderExpiry(ui, "Rider approval expiry", grant.expires_at)]),
+                window.riderExpiry(ui, "Rider token expiry", grant.token_expires_at),
                 ...(grant.provisioning_state === "requires_inspection" ? [ui("p", "Rider publication requires inspection")] : []),
             );
             if (!grant.revoked_at && !grant.token_revoked_at)
@@ -3539,7 +3541,7 @@ window.createVendorWorkspace = ({
         epoch,
         page = 1,
     ) {
-        if (!valid(epoch)) return;
+        if (!valid(epoch) || !parent.isConnected) return;
         parent.querySelector("[data-maintenance-windows]")?.remove();
         const pane = document.createElement("section");
         pane.dataset.maintenanceWindows = "";
@@ -3551,13 +3553,6 @@ window.createVendorWorkspace = ({
         const path =
             base +
             `companies/${company.id}/chargers/${charger.id}/connectors/${connector.id}/maintenance-windows`;
-        const result = await api(
-            path + `?page=${page}`,
-            "GET",
-            undefined,
-            controller?.signal,
-        );
-        if (!valid(epoch) || !pane.isConnected) return;
         const refresh = () =>
             maintenanceWindows(
                 company,
@@ -3567,6 +3562,34 @@ window.createVendorWorkspace = ({
                 epoch,
                 page,
             );
+        const status = ui("p", "Loading maintenance windows");
+        status.setAttribute("role", "status");
+        pane.append(status);
+        let result;
+        try {
+            result = await api(
+                path + `?page=${page}`, "GET", undefined, controller?.signal,
+            );
+            if (!Array.isArray(result?.data) || result.current_page !== page ||
+                !Number.isSafeInteger(result.last_page) || result.last_page < 1 ||
+                (page > result.last_page && result.data.length !== 0) ||
+                result.data.some(row => !row || row.connector_id !== connector.id ||
+                    !Number.isSafeInteger(row.id) || row.id < 1 ||
+                    row.evidence !== "SIMULATED_ADMISSION_POLICY" || row.commands_sent !== false) ||
+                new Set(result.data.map(row => row.id)).size !== result.data.length) {
+                throw Error("Invalid maintenance response.");
+            }
+        } catch {
+            if (!valid(epoch) || !pane.isConnected) return;
+            status.replaceChildren(ui("span", "Maintenance windows unavailable"));
+            button(pane, "Refresh", refresh);
+            return;
+        }
+        if (!valid(epoch) || !pane.isConnected) return;
+        if (result.data.length === 0)
+            status.replaceChildren(ui("span", "No scheduled maintenance"));
+        else
+            status.remove();
         button(pane, "Refresh", refresh);
         if (company.capabilities.inventory_write)
             form(
@@ -3586,24 +3609,29 @@ window.createVendorWorkspace = ({
                     { name: "reason", label: "Maintenance reason", max: 1000 },
                 ],
                 async (values) => {
+                    if (!valid(epoch) || !pane.isConnected) return;
                     await api(path, "POST", values, controller?.signal);
                     if (valid(epoch) && pane.isConnected) await refresh();
                 },
             );
-        for (const window of result.data) {
+        for (const maintenance of result.data) {
             const row = document.createElement("article");
-            row.dataset.maintenanceWindow = window.id;
+            row.dataset.maintenanceWindow = maintenance.id;
             row.append(
-                raw("p", `${window.starts_at} → ${window.ends_at} UTC`),
-                raw("p", window.reason),
+                ui("p", "Maintenance window starts"),
+                eventClock(maintenance.starts_at),
+                ui("p", "Maintenance window ends"),
+                eventClock(maintenance.ends_at),
+                raw("p", maintenance.reason),
             );
-            if (window.cancelled_at)
+            if (maintenance.cancelled_at)
                 row.append(ui("p", "Maintenance cancelled"));
             else if (
                 company.capabilities.inventory_write &&
                 company.capabilities.inventory_operational
             )
                 button(row, "Cancel maintenance", async () => {
+                    if (!valid(epoch) || !pane.isConnected) return;
                     if (
                         !confirm(
                             EvLocale.text(
@@ -3612,8 +3640,9 @@ window.createVendorWorkspace = ({
                         )
                     )
                         return;
+                    if (!valid(epoch) || !pane.isConnected) return;
                     await api(
-                        path + `/${window.id}`,
+                        path + `/${maintenance.id}`,
                         "DELETE",
                         undefined,
                         controller?.signal,

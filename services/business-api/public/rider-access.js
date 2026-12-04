@@ -3,6 +3,12 @@ window.riderStateLabel = (family, value) => {
     const key = `Rider ${family} ${typeof value === "string" ? value : "unknown"}`;
     return Object.hasOwn(window.EV_MESSAGES, key) ? key : `Rider ${family} unknown`;
 };
+window.riderExpiry = (ui, key, value) => {
+    const line = document.createElement("p");
+    line.append(ui("span", key), document.createTextNode(" · "),
+        window.EvStationTime.bindServerEventTime(document.createElement("span"), value));
+    return line;
+};
 window.createRiderAccessWorkspace = ({ root, api, ui, notice, expired }) => {
     let generation = 0,
         account = null,
@@ -29,11 +35,14 @@ window.createRiderAccessWorkspace = ({ root, api, ui, notice, expired }) => {
     function button(parent, key, action) {
         const b = ui("button", key);
         b.type = "button";
+        const epoch = generation;
         b.onclick = async () => {
+            if (!live(epoch) || !b.isConnected || b.disabled) return;
             b.disabled = true;
             try {
                 await action();
             } catch (e) {
+                if (!live(epoch) || !b.isConnected) return;
                 if (e.status === 401 || e.status === 419) expired();
                 else notice(e);
             } finally {
@@ -75,7 +84,7 @@ window.createRiderAccessWorkspace = ({ root, api, ui, notice, expired }) => {
         f.append(send);
         f.onsubmit = async (e) => {
             e.preventDefault();
-            if (!live(epoch) || send.disabled) return;
+            if (!live(epoch) || !f.isConnected || send.disabled) return;
             frozen ??= {
                 ...Object.fromEntries(new FormData(f)),
                 idempotency_key: key,
@@ -197,7 +206,7 @@ window.createRiderAccessWorkspace = ({ root, api, ui, notice, expired }) => {
                 row.append(
                     raw("p", grant.station_name ?? grant.station_id),
                     ui("p", window.riderStateLabel("approval", grant.state)),
-                    raw("p", grant.expires_at ?? "—"),
+                    ...(grant.expires_at == null ? [] : [window.riderExpiry(ui, "Rider approval expiry", grant.expires_at)]),
                 );
                 if (!grant.revoked_at)
                     button(row, "Withdraw station approval", async () => {
@@ -273,7 +282,7 @@ window.createRiderAccessWorkspace = ({ root, api, ui, notice, expired }) => {
                 row.append(
                     raw("h3", token.label),
                     raw("p", `${token.token_type} · ••••${token.suffix}`),
-                    raw("p", token.expires_at),
+                    window.riderExpiry(ui, "Rider token expiry", token.expires_at),
                     ui(
                         "p",
                         token.revoked_at

@@ -5,11 +5,12 @@ class Element {
  set textContent(value){this._text=String(value);this.children=[];}
  get textContent(){return this._text+this.children.map(n=>n.textContent).join(' ');}
  append(...nodes){this.children.push(...nodes);} prepend(...nodes){this.children.unshift(...nodes);}
- replaceChildren(...nodes){this.children=nodes;this._text='';} setAttribute(){}
+ replaceChildren(...nodes){this.children=nodes;this._text='';} setAttribute(name,value){this[name]=value;}
  querySelectorAll(tag){return find(this,n=>n.tag===tag);}
 }
 function find(root,match){return [...(match(root)?[root]:[]),...root.children.flatMap(n=>find(n,match))];}
 function fixture(ar=false){const root=new Element('section'),window={},document={visibilityState:'visible',addEventListener:(name,fn)=>{window[name]=fn},documentElement:{lang:ar?'ar':'en'},getElementById:()=>root,createElement:tag=>new Element(tag)};
+ vm.runInNewContext(fs.readFileSync('services/business-api/public/station-time.js','utf8'),{window,document});
  vm.runInNewContext(fs.readFileSync('services/business-api/public/station-availability-blocks.js','utf8'),{window,document,crypto:{randomUUID:()=> 'unique-request-identity'}});
  return {root,document,window,...window.EvStationBlocks};}
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
@@ -30,6 +31,35 @@ test('public blocks are plain text and preserve unknown live status in both lang
    assert.equal(find(ui.root, node => node.tag === 'script').length, 0);
  }
 });
+test('block windows render localized UTC and hide malformed timestamps', () => {
+ for (const language of ['en', 'ar']) {
+  const ui = fixture(language === 'ar');
+  const starts = '2026-11-17T13:00:00+04:00';
+  const ends = '2026-02-30T10:00:00Z';
+  ui.show(ui.root, [{
+   scope: 'STATION_WIDE_OPERATOR_POLICY', physical_availability_verified: false,
+   starts_at: starts, ends_at: ends, reason_en: 'Maintenance', reason_ar: 'صيانة',
+  }]);
+  assert.ok(ui.root.textContent.includes(ui.window.EvStationTime.serverEventTime('2026-11-17T09:00:00Z', language)));
+  assert.ok(ui.root.textContent.includes(language === 'ar' ? 'وقت الحدث غير متاح' : 'Event time unavailable'));
+  assert.ok(!ui.root.textContent.includes(starts));
+  assert.ok(!ui.root.textContent.includes(ends));
+ }
+});
+
+test('initial block read announces loading and unavailable states', async () => {
+ const ui = fixture();
+ let rejectRead;
+ ui.mount(ui.root, {stationId:7, current:()=>true,
+   api:()=>new Promise((_, reject)=>rejectRead=reject)});
+ assert.equal(ui.root.children[0].role, 'status');
+ assert.equal(ui.root.textContent, 'Loading station blocks…');
+ rejectRead(Error('unavailable'));
+ await tick();
+ assert.equal(ui.root.children[0].role, 'status');
+ assert.match(ui.root.textContent, /Station blocks are unavailable/);
+});
+
 test('uncertain publication retries the same frozen station request; refresh only reads',async()=>{
  const ui=fixture(),calls=[];let writes=0;
  ui.mount(ui.root,{stationId:7,current:()=>true,api:async(path,method,body)=>{calls.push({path,method,body});if(method){if(++writes===1)throw Error('uncertain');return {...body,station_id:7,id:'11111111-1111-4111-8111-111111111111',revision:1,scope:'STATION_WIDE_OPERATOR_POLICY',cancelled:false,physical_availability_verified:false}}return {station_id:7,data:[]}}});await tick();
@@ -40,7 +70,7 @@ test('uncertain publication retries the same frozen station request; refresh onl
 });
 test('stale selection cannot render or publish from detached closures',async()=>{
  const ui=fixture();let finish,current=true,writes=0;
- ui.mount(ui.root,{stationId:7,current:()=>current,api:()=>new Promise(resolve=>finish=resolve)});current=false;finish({station_id:7,data:[]});await tick();assert.equal(ui.root.children.length,0);
+ ui.mount(ui.root,{stationId:7,current:()=>current,api:()=>new Promise(resolve=>finish=resolve)});current=false;finish({station_id:7,data:[]});await tick();assert.equal(ui.root.textContent,"Loading station blocks…");
  current=true;ui.mount(ui.root,{stationId:8,current:()=>current,api:async(path,method)=>{if(method)writes++;return {station_id:8,data:[]}}});await tick();const form=find(ui.root,n=>n.tag==='form')[0];current=false;submit(form);await tick();assert.equal(writes,0);
 });
 

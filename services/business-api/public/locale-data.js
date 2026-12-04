@@ -2863,6 +2863,8 @@ window.EV_MESSAGES = {
     "Rider source retired": { en: "Retired at test source", ar: "أُنهي التسجيل لدى مصدر الاختبار" },
     "Rider source requires_inspection": { en: "Source inspection required", ar: "يلزم فحص المصدر" },
     "Rider source unknown": { en: "Source status unavailable", ar: "حالة المصدر غير متاحة" },
+    "Rider approval expiry": { en: "Approval expiry", ar: "انتهاء الموافقة" },
+    "Rider token expiry": { en: "Token expiry", ar: "انتهاء الرمز" },
     "Rider access tokens": {
         en: "Charging cards & tokens",
         ar: "بطاقات ورموز الشحن",
@@ -2953,6 +2955,12 @@ window.EV_MESSAGES = {
         en: "UTC intervals block new bookings and starts only. Existing reservations must be resolved first. Active sessions are not stopped, and physical maintenance readiness is not verified.",
         ar: "فترات UTC تمنع الحجوزات والبدء الجديد فقط. يجب معالجة الحجوزات الحالية أولاً. لا تتوقف الجلسات النشطة ولا يُتحقق من جاهزية الصيانة الفعلية.",
     },
+    "Charger credential expiry": { en: "Charger credential expiry", ar: "انتهاء بيانات اعتماد الشاحن" },
+    "Loading maintenance windows": { en: "Loading maintenance windows…", ar: "جارٍ تحميل فترات الصيانة…" },
+    "Maintenance windows unavailable": { en: "Maintenance windows are unavailable.", ar: "فترات الصيانة غير متاحة." },
+    "No scheduled maintenance": { en: "No scheduled maintenance.", ar: "لا توجد صيانة مجدولة." },
+    "Maintenance window starts": { en: "Maintenance starts", ar: "بدء الصيانة" },
+    "Maintenance window ends": { en: "Maintenance ends", ar: "انتهاء الصيانة" },
     "Maintenance starts (UTC ISO)": {
         en: "Starts UTC (YYYY-MM-DDTHH:mm:ssZ)",
         ar: "البداية UTC (YYYY-MM-DDTHH:mm:ssZ)",

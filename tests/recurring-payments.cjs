@@ -106,7 +106,7 @@ const { chromium } = require("playwright"),
             };
           if (path.includes("payment-methods")) return state;
           return {
-            data: [{ id: 9, status: "pending", expires_at: "2030-01-01" }],
+            data: [{ id: 9, status: "pending", expires_at: "2030-01-01T12:30:00+04:00" }],
             current_page: 1,
             last_page: 1,
           };
@@ -130,6 +130,12 @@ const { chromium } = require("playwright"),
       "https://checkout.stripe.com/c/pay/test",
     );
     assert.equal(await link.getAttribute("rel"), "noopener noreferrer");
+    await page.getByText("Enrollment expires", { exact: true }).waitFor();
+    const expectedExpiry = await page.evaluate(() => window.EvStationTime.serverEventTime(
+      "2030-01-01T08:30:00Z", document.documentElement.lang,
+    ));
+    await page.getByText(expectedExpiry, { exact: true }).waitFor();
+    assert.equal(await page.getByText("2030-01-01T12:30:00+04:00", { exact: true }).count(), 0);
     const calls = await page.evaluate(() =>
       contractCalls.filter((c) => c.method === "POST"),
     );

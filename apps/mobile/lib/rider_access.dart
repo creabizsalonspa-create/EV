@@ -180,8 +180,12 @@ class _RiderAccessState extends State<RiderAccessView> with WidgetsBindingObserv
     Text(t('Operator approval, source provisioning and a current booking are required. Test authorization is not physical card or hardware acceptance. Revocation does not forcibly stop active sessions.','تلزم موافقة المشغل وإعداد المصدر وحجز حالي. تفويض الاختبار ليس قبولاً للبطاقة أو الأجهزة الفعلية. لا يوقف الإبطال الجلسات النشطة قسراً.')),
     if(!sessionAlive)Text(t('Session expired. Sign in again.','انتهت الجلسة. سجّل الدخول من جديد.')),
     if(privatePaused)Text(t('Private records hidden. Refresh to reload.','تم إخفاء السجلات الخاصة. حدّث لإعادة التحميل.')),
-    if(busy&&sessionAlive&&!privatePaused)const LinearProgressIndicator(),
-    if(error!=null&&sessionAlive&&!privatePaused)Text(EvStrings.of(context).t(errorKey(error!))),
+    if (busy && sessionAlive && !privatePaused)
+      LinearProgressIndicator(semanticsLabel: t('Loading charging access records', 'جارٍ تحميل سجلات وصول الشحن')),
+    if (error != null && sessionAlive && !privatePaused)
+      Semantics(liveRegion: true, child: Text(EvStrings.of(context).t(errorKey(error!)))),
+    if (!busy && error == null && sessionAlive && !privatePaused && data?.items.isEmpty == true)
+      Semantics(liveRegion: true, child: Text(t('No matching records.', 'لا توجد سجلات مطابقة.'))),
     TextButton(onPressed:busy||!sessionAlive?null:()=>load(page:data?.current??1),child:Text(t('Refresh','تحديث'))),
     if(widget.records==RiderRecords.tokens)FilledButton(onPressed:busy||privatePaused||!sessionAlive?null:issue,child:Text(pendingCreate==null?t('Register charging access','تسجيل وصول الشحن'):t('Retry saved request','إعادة الطلب المحفوظ'))),
     if(oneTime!=null&&sessionAlive&&!privatePaused)...[Text(t('One-time identifier; not saved on this device. Hiding it is permanent.','معرّف يعرض مرة واحدة ولا يحفظ على هذا الجهاز. إخفاؤه نهائي.')),if(reveal)SelectableText(oneTime!)else const Text('••••••••••••••••'),TextButton(onPressed:()=>setState(()=>reveal=true),child:Text(t('Show identifier','عرض المعرّف'))),TextButton(onPressed:()=>setState((){oneTime=null;reveal=false;}),child:Text(t('Hide identifier','إخفاء المعرّف')))],

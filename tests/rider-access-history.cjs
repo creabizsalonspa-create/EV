@@ -65,7 +65,7 @@ async function verifyRiderAccessHistory() {
                       label: "<img src=x onerror=alert(1)>",
                       token_type: "ISO14443",
                       suffix: "3456",
-                      expires_at: "2099-01-01",
+                      expires_at: "2099-01-01T12:00:00+04:00",
                       provisioning_state: "unregistered",
                       revoked_at: "2026-11-07",
                     },
@@ -93,13 +93,19 @@ async function verifyRiderAccessHistory() {
       await window.workspace.setActor({ id: 1, role: "customer" });
     });
     assert.equal(await page.locator("[data-rider-token] img").count(), 0);
+    const riderToken = page.locator('[data-rider-token="4"]');
+    await riderToken.getByText("Token expiry", {exact:true}).waitFor();
+    await riderToken.getByText(/08:00 \(UTC\)/).waitFor();
+    assert.equal(await riderToken.getByText("2099-01-01T12:00:00+04:00", {exact:true}).count(), 0);
     await page.getByText("Not registered with source", { exact: true }).waitFor();
     await page
       .getByRole("button", { name: "Charging access activity", exact: true })
       .click();
-    await page.getByText("Operator approved access", { exact: true }).waitFor();
-    await page.getByText(/08:00 \(UTC\)/).waitFor();
-    assert.equal(await page.getByText("2026-11-07T12:00:00+04:00", {exact:true}).count(), 0);
+    const approval = riderToken.locator("article").filter({
+      has: page.getByText("Operator approved access", { exact: true }),
+    });
+    await approval.getByText(/08:00 \(UTC\)/).waitFor();
+    assert.equal(await approval.getByText("2026-11-07T12:00:00+04:00", { exact: true }).count(), 0);
     await page
       .getByRole("button", { name: "Card charging attempts", exact: true })
       .click();
@@ -118,14 +124,19 @@ async function verifyRiderAccessHistory() {
     await page
       .getByRole("button", { name: "Access lifecycle", exact: true })
       .click();
-    await page.getByText("وافق المشغل على الوصول", { exact: true }).waitFor();
-    await page.getByText(/\(UTC\)/).waitFor();
+    const arabicApproval = riderToken.locator("article").filter({
+      has: page.getByText("وافق المشغل على الوصول", { exact: true }),
+    });
+    await arabicApproval.getByText(/\(UTC\)/).waitFor();
     assert.equal(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
       true,
     );
+    const historyButton = await riderToken.getByRole("button", {
+      name: "Charging access activity", exact: true,
+    }).elementHandle();
     await page.evaluate(() => {
       Object.defineProperty(document, "hidden", {
         configurable: true,
@@ -137,6 +148,16 @@ async function verifyRiderAccessHistory() {
       await page.getByText("وافق المشغل على الوصول", { exact: true }).count(),
       0,
     );
+    await page.evaluate(async () => {
+      delete document.hidden;
+      await window.workspace.setActor({ id: 2, role: "customer" });
+    });
+    assert.equal(await historyButton.evaluate(async button => {
+      const before = window.calls.length;
+      await button.onclick();
+      return window.calls.length - before;
+    }), 0, "A retired activity control must not read rider history");
+    await historyButton.dispose();
     await page.evaluate(() => window.workspace.clear());
     assert.equal(await page.locator("#access").textContent(), "");
     assert.equal(
