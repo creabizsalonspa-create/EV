@@ -2,6 +2,8 @@
     const preferenceKey = "creabiz.locale";
     let preferred = "en";
     let arabicEnabled = false;
+    let revision = 0;
+    let revisionAllowsArabic = false;
     let request = 0;
     let pending;
     function readPreference() {
@@ -23,27 +25,31 @@
     function refresh({ force = false } = {}) {
         if (pending && !force) return pending;
         const generation = ++request;
-        pending = (async () => {
-            let enabled = false;
+        pending = Promise.resolve().then(async () => {
+            let policy;
             try {
                 const response = await fetch("/api/regions?include=languages", {
                     cache: "no-store",
                     signal: AbortSignal.timeout(5000),
                     headers: { Accept: "application/json" },
                 });
-                if (response.ok) {
-                    const policy = await response.json();
-                    enabled = policy?.default_language === "en" &&
-                        Array.isArray(policy.enabled_languages) &&
-                        policy.enabled_languages.includes("en") &&
-                        policy.enabled_languages.includes("ar");
-                }
+                if (response.ok) policy = await response.json();
             } catch {}
             if (generation !== request) return;
-            arabicEnabled = enabled;
+            const languages = policy?.enabled_languages;
+            const valid = policy?.default_language === "en" &&
+                Number.isSafeInteger(policy.revision) && policy.revision > 0 &&
+                Array.isArray(languages) && languages[0] === "en" &&
+                (languages.length === 1 || (languages.length === 2 && languages[1] === "ar"));
+            const enabled = valid && languages.length === 2;
+            if (valid && policy.revision > revision) {
+                revision = policy.revision;
+                revisionAllowsArabic = enabled;
+            }
+            arabicEnabled = enabled && policy.revision === revision && revisionAllowsArabic;
             pending = undefined;
             notify();
-        })();
+        });
         return pending;
     }
     function updateSelector(control, value = effective()) {

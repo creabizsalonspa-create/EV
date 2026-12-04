@@ -21,6 +21,7 @@ void main() {
   Future<dynamic> arabicEnabled() async => {
     'default_language': 'en',
     'enabled_languages': ['en', 'ar'],
+    'revision': 1,
   };
 
   test(
@@ -42,12 +43,31 @@ void main() {
       expect(restored.locale.languageCode, 'en');
       await restored.refreshLanguages(arabicEnabled);
       expect(restored.locale.languageCode, 'ar');
-      await restored.refreshLanguages(() async => {
-        'default_language': 'en',
-        'enabled_languages': ['en'],
-      });
+      await restored.refreshLanguages(
+        () async => {
+          'default_language': 'en',
+          'enabled_languages': ['en'],
+          'revision': 2,
+        },
+      );
       expect(restored.locale.languageCode, 'en');
       await restored.refreshLanguages(arabicEnabled);
+      expect(restored.locale.languageCode, 'en');
+      await restored.refreshLanguages(
+        () async => {
+          'default_language': 'en',
+          'enabled_languages': ['en', 'ar'],
+          'revision': 2,
+        },
+      );
+      expect(restored.locale.languageCode, 'en');
+      await restored.refreshLanguages(
+        () async => {
+          'default_language': 'en',
+          'enabled_languages': ['en', 'ar'],
+          'revision': 3,
+        },
+      );
       expect(restored.locale.languageCode, 'ar');
       final stored = (await SharedPreferences.getInstance()).getString(
         DevicePreferenceStore.key,

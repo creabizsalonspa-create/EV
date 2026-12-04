@@ -10,6 +10,7 @@ const { chromium } = require("playwright");
     try {
         const page = await browser.newPage();
         let enabledLanguages = ["en"];
+        let revision = 1;
         const errors = [];
         page.on("pageerror", error => errors.push(error.message));
         await page.addInitScript(() => localStorage.setItem("creabiz.locale", "ar"));
@@ -20,6 +21,7 @@ const { chromium } = require("playwright");
                 return route.fulfill({ json: {
                     default_language: "en",
                     enabled_languages: enabledLanguages,
+                    revision,
                     regions: [],
                 } });
             }
@@ -57,12 +59,21 @@ const { chromium } = require("playwright");
         await page.evaluate(() => EvLocale.set("ar"));
         assert.deepEqual(await read(), english);
         enabledLanguages = ["en", "ar"];
+        revision = 2;
         await page.evaluate(() => EvLocale.refreshLanguages());
         assert.deepEqual(await read(), arabic);
         enabledLanguages = ["en"];
+        revision = 3;
         await page.evaluate(() => EvLocale.refreshLanguages());
         assert.deepEqual(await read(), english);
         enabledLanguages = ["en", "ar"];
+        revision = 2;
+        await page.evaluate(() => EvLocale.refreshLanguages());
+        assert.deepEqual(await read(), english);
+        revision = 3;
+        await page.evaluate(() => EvLocale.refreshLanguages());
+        assert.deepEqual(await read(), english);
+        revision = 4;
         await page.evaluate(() => EvLocale.refreshLanguages());
         assert.deepEqual(await read(), arabic);
         await page.locator("#language").click();

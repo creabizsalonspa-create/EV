@@ -39,6 +39,7 @@ class FixtureApi extends EvApi {
       return {
         'default_language': 'en',
         'enabled_languages': ['en', if (arabicEnabled) 'ar'],
+        'revision': 1,
       };
     }
     calls.add('$method $path');

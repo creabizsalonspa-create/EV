@@ -670,6 +670,7 @@ void main() {
                   'regions': regions,
                   'default_language': 'en',
                   'enabled_languages': ['en', 'ar'],
+                  'revision': 1,
                 }
               : regions;
         } else if (path == '/api/vendor-ops/companies') {

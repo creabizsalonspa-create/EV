@@ -29,6 +29,8 @@ class AppPreferences extends ChangeNotifier {
   Locale _preferredLocale = _english;
   bool _arabicEnabled = false;
   int _languageRefresh = 0;
+  int _languageRevision = 0;
+  bool _revisionAllowsArabic = false;
   Locale get locale => _arabicEnabled ? _preferredLocale : _english;
   List<Locale> get supportedLocales =>
       _arabicEnabled ? const [_english, _arabic] : const [_english];
@@ -69,20 +71,36 @@ class AppPreferences extends ChangeNotifier {
 
   Future<void> refreshLanguages(Future<dynamic> Function() fetch) async {
     final generation = ++_languageRefresh;
-    var enabled = false;
+    var revision = 0;
+    var allowsArabic = false;
     try {
       final config = await fetch();
       if (config is Map && config['default_language'] == 'en') {
+        final candidateRevision = config['revision'];
         final languages = config['enabled_languages'];
-        enabled = languages is List &&
-            languages.contains('en') && languages.contains('ar');
+        if (candidateRevision is int &&
+            candidateRevision > 0 &&
+            candidateRevision <= 9007199254740991 &&
+            languages is List &&
+            languages.isNotEmpty &&
+            languages[0] == 'en' &&
+            (languages.length == 1 ||
+                (languages.length == 2 && languages[1] == 'ar'))) {
+          revision = candidateRevision;
+          allowsArabic = languages.length == 2;
+        }
       }
     } catch (_) {
       // English remains available when configuration cannot be verified.
     }
-    if (_disposed || generation != _languageRefresh || enabled == _arabicEnabled) {
-      return;
+    if (_disposed || generation != _languageRefresh) return;
+    if (revision > _languageRevision) {
+      _languageRevision = revision;
+      _revisionAllowsArabic = allowsArabic;
     }
+    final enabled =
+        allowsArabic && revision == _languageRevision && _revisionAllowsArabic;
+    if (enabled == _arabicEnabled) return;
     _arabicEnabled = enabled;
     _notify();
   }

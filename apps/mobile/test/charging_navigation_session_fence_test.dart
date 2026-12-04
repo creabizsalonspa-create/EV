@@ -121,6 +121,7 @@ void main() {
         await prefs.refreshLanguages(() async => {
         'default_language': 'en',
         'enabled_languages': ['en', 'ar'],
+        'revision': 1,
       });
         await prefs.update(locale: const Locale('ar'));
       }
