@@ -321,6 +321,45 @@ class OcpiCredentialsTest extends TestCase
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 
+    public function test_provisional_discovery_requires_intact_in_flight_credential_evidence(): void
+    {
+        [$provider, $admin, , $url] = $this->fixture();
+        Http::swap(new Factory);
+        Http::preventStrayRequests();
+        Http::fake(function ($request) use ($provider) {
+            if (str_ends_with($request->url(), '/ocpi/versions')) {
+                return Http::response($this->envelope([['version' => '2.2.1', 'url' => 'https://partner.example/ocpi/2.2.1']]));
+            }
+            if (str_ends_with($request->url(), '/ocpi/2.2.1')) {
+                return Http::response($this->envelope(['version' => '2.2.1', 'endpoints' => [['identifier' => 'credentials', 'role' => 'RECEIVER', 'url' => 'https://partner.example/ocpi/2.2.1/credentials']]]));
+            }
+            $token = $request->data()['token'];
+            $headers = $this->protocol($token);
+            $path = '/api/roaming-protocol/versions';
+            $this->getJson($path, $headers)->assertOk();
+            $operation = DB::table('ocpi_credential_operations')->where('provider_id', $provider->id);
+            $link = DB::table('ocpi_credential_links')->where('provider_id', $provider->id);
+            foreach ([
+                [$operation, 'attempted_at', now()->addMinute()],
+                [$operation, 'attempted_at', now()->subMinutes(2)],
+                [$operation, 'source_payload_hash', str_repeat('a', 64)],
+                [$link, 'local_token_ciphertext', Crypt::encryptString('DIFFERENT-SYNTHETIC')],
+            ] as [$query, $field, $replacement]) {
+                $original = $query->value($field);
+                $query->update([$field => $replacement]);
+                $this->getJson($path, $headers)->assertUnauthorized()->assertJsonPath('data', null);
+                $query->update([$field => $original]);
+            }
+            $this->getJson($path, $headers)->assertOk();
+            $this->getJson('/api/roaming-protocol/2.2.1/credentials', $headers)->assertUnauthorized();
+
+            return Http::response($this->envelope($this->peer('INDEPENDENT-PEER-C')));
+        });
+        $this->actingAs($admin)->postJson($url, $this->intent())->assertOk()->assertJsonPath('state', 'acknowledged');
+        Http::assertSentCount(3);
+        $this->assertDatabaseCount('ocpi_credential_operations', 1);
+    }
+
     public function test_active_protocol_receipt_never_discloses_a_mismatched_encrypted_token(): void
     {
         [$p, $admin, , $url] = $this->fixture();
