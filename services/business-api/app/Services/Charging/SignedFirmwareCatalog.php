@@ -52,12 +52,12 @@ class SignedFirmwareCatalog
         $signature = $v['signature'] ?? null;
         $raw = is_string($signature) ? base64_decode($signature, true) : false;
         abort_unless(is_string($signature) && strlen($signature) <= 800 && $raw !== false && strlen($raw) > 0, 422, 'Valid firmware signature is required.');
-        $bytes = file_get_contents($file);
-        abort_unless(hash_equals($v['sha256'], hash('sha256', $bytes)) && openssl_verify($bytes, $raw, $cert, OPENSSL_ALGO_SHA256) === 1, 422, 'Firmware bytes or signature failed verification.');
+        $bytes = FirmwareArtifact::read($file, $size, $v['sha256']);
+        abort_unless($bytes !== null && openssl_verify($bytes, $raw, $cert, OPENSSL_ALGO_SHA256) === 1, 422, 'Firmware bytes or signature failed verification.');
         $compatibility = app(FirmwareCompatibility::class)->catalog($v, $cert);
         $path = 'firmware/releases/'.$v['sha256'].'.bin';
         if (Storage::disk('local')->exists($path)) {
-            abort_unless(hash_equals($v['sha256'], hash_file('sha256', Storage::disk('local')->path($path))), 409, 'Stored firmware changed.');
+            abort_unless(FirmwareArtifact::read(Storage::disk('local')->path($path), $size, $v['sha256']) !== null, 409, 'Stored firmware changed.');
         } else {
             abort_unless(Storage::disk('local')->put($path, $bytes), 503, 'Private firmware storage is unavailable.');
         }

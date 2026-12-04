@@ -91,6 +91,7 @@ final class FederatedNearbyDiscoveryTest extends TestCase
         foreach ([
             ['consent' => false], ['consent' => null], ['radius_km' => 201],
             ['latitude' => 91], ['country' => 'XX'], ['page' => 2], ['max_rate_per_kwh' => 1],
+            ['reported_evse_status' => 'AVAILABLE'], ['recent_source_status' => 'Available'],
         ] as $change) {
             $this->postJson($url, array_replace($this->input(), $change))->assertUnprocessable();
         }

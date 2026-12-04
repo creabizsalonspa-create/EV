@@ -101,10 +101,10 @@ final class CatalogQualityHistory
             $current = OcpiProvider::whereKey($provider->id)->lockForUpdate()->firstOrFail();
             abort_unless($actor->role === 'admin' || $current->owner_id === $actor->id, 404);
 
+            $now = CarbonImmutable::now('UTC');
             $rows = DB::table(self::TABLE)->where('provider_id', $current->id)
                 ->where('owner_id', $current->owner_id)
-                ->where('observed_hour', '>=', CarbonImmutable::now('UTC')
-                    ->subHours(self::RETAIN_HOURS)->format('Y-m-d H:i:s.u'))
+                ->where('observed_hour', '>=', $now->subHours(self::RETAIN_HOURS)->format('Y-m-d H:i:s.u'))
                 ->orderByDesc('observed_hour')->orderByDesc('id')
                 ->limit(self::READ_LIMIT)->get([
                     'observed_hour', 'sampled_at', 'state', 'max_age_seconds',
@@ -112,19 +112,20 @@ final class CatalogQualityHistory
                 ]);
             $samples = [];
             foreach ($rows as $row) {
-                $hour = CarbonImmutable::parse($row->observed_hour, 'UTC');
-                $sampled = CarbonImmutable::parse($row->sampled_at, 'UTC');
-                abort_unless($hour->equalTo($hour->startOfHour())
+                $hour = CatalogQualitySample::utc($row->observed_hour);
+                $sampled = CatalogQualitySample::utc($row->sampled_at);
+                abort_unless($hour !== null && $sampled !== null
+                    && $hour->equalTo($hour->startOfHour())
                     && $sampled->greaterThanOrEqualTo($hour)
-                    && $sampled->lessThan($hour->addHour()), 409,
+                    && $sampled->lessThan($hour->addHour())
+                    && $sampled->lessThanOrEqualTo($now), 409,
                     'Stored quality observation clock requires reconciliation.');
                 $numbers = array_map(static fn ($key) => $row->{$key}, self::COUNTS);
                 $hasCounts = in_array($row->state, ['within_policy', 'attention', 'empty'], true);
                 if ($hasCounts) {
-                    abort_unless($row->max_age_seconds >= 60 && $row->max_age_seconds <= 604800
-                        && count(array_filter($numbers, static fn ($value) => $value === null)) === 0
-                        && array_reduce($numbers, static fn ($ok, $v) => $ok && is_numeric($v)
-                            && (int) $v >= 0 && (int) $v <= 1000000, true)
+                    abort_unless(CatalogQualitySample::integer($row->max_age_seconds, 60, 604800)
+                        && array_reduce($numbers, static fn ($ok, $v) => $ok
+                            && CatalogQualitySample::integer($v, 0, 1000000), true)
                         && (int) $row->within_policy_count + (int) $row->stale_count + (int) $row->unknown_age_count === (int) $row->published_count
                         && (int) $row->future_clock_count <= (int) $row->unknown_age_count
                         && $row->state === ((int) $row->published_count === 0 ? 'empty'
@@ -132,7 +133,10 @@ final class CatalogQualityHistory
                         409, 'Stored quality observation requires reconciliation.');
                 } else {
                     abort_unless(in_array($row->state, ['unavailable', 'policy_unavailable'], true)
-                        && array_filter($numbers, static fn ($value) => $value !== null) === [],
+                        && array_filter($numbers, static fn ($value) => $value !== null) === []
+                        && ($row->state === 'policy_unavailable'
+                            ? $row->max_age_seconds === null
+                            : ($row->max_age_seconds === null || CatalogQualitySample::integer($row->max_age_seconds, 60, 604800))),
                         409, 'Stored quality observation requires reconciliation.');
                 }
 

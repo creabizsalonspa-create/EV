@@ -88,6 +88,8 @@ def read_proof(path):
         require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1
                 and 0 < info.st_size <= 65536,
                 'Recovery evidence must be a bounded single-link regular file')
+        require(info.st_uid == os.geteuid() and not info.st_mode & (stat.S_IWGRP | stat.S_IWOTH),
+                'Recovery evidence must belong to the current user and prohibit writes by others')
         payload = proof.read(info.st_size + 1)
         require(len(payload) == info.st_size,
                 'Recovery evidence changed size while reading')

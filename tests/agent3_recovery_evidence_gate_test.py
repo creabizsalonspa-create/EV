@@ -286,6 +286,21 @@ class GateTest(unittest.TestCase):
             with self.assertRaises(gate.EvidenceError):
                 gate.read_proof(proof)
 
+    def test_recovery_proof_rejects_non_owner_and_shared_write_permissions(self):
+        with tempfile.TemporaryDirectory() as d:
+            proof = Path(d) / 'proof.json'
+            proof.write_text('{"status":"PASS"}')
+            for mode in (0o664, 0o646):
+                with self.subTest(mode=mode):
+                    proof.chmod(mode)
+                    with self.assertRaisesRegex(gate.EvidenceError, 'prohibit writes by others'):
+                        gate.read_proof(proof)
+            proof.chmod(0o644)
+            with patch.object(gate.os, 'geteuid', return_value=proof.stat().st_uid + 1):
+                with self.assertRaisesRegex(gate.EvidenceError, 'current user'):
+                    gate.read_proof(proof)
+            self.assertEqual(gate.read_proof(proof)['status'], 'PASS')
+
     def test_recovery_proof_rejects_same_size_edits_and_path_replacement(self):
         import os
         for change in ('edit', 'replace', 'link', 'mode'):
