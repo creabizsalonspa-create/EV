@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\VendorRevenueCohortController;
 use App\Models\ChargingSession;
+use App\Models\Finance\SessionQuote;
 use App\Models\Reservation;
 use App\Models\Station;
 use App\Models\User;
@@ -13,6 +15,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 class VendorRevenueCohortTest extends TestCase
@@ -35,7 +38,7 @@ class VendorRevenueCohortTest extends TestCase
         $this->admin = User::factory()->create(['role' => 'admin']);
     }
 
-    private function invoice(int $amountMinor, string $label, bool $capture): object
+    private function chargingSession(int $amountMinor, string $label): ChargingSession
     {
         $station = Station::create([
             'vendor_id' => $this->vendor->id,
@@ -50,12 +53,18 @@ class VendorRevenueCohortTest extends TestCase
             'starts_at' => now(), 'status' => 'confirmed',
             'idempotency_key' => (string) Str::uuid(),
         ]);
-        $session = ChargingSession::create([
+
+        return ChargingSession::create([
             'reservation_id' => $reservation->id, 'status' => 'stopped',
             'energy_wh' => $amountMinor * 10,
             'rate_minor_per_kwh' => 100, 'currency' => 'AED',
             'total_minor' => $amountMinor, 'stopped_at' => now(),
         ]);
+    }
+
+    private function invoice(int $amountMinor, string $label, bool $capture): object
+    {
+        $session = $this->chargingSession($amountMinor, $label);
         $finance = app(FinanceService::class);
         $invoice = $finance->issue($session, $this->customer->id);
         if ($capture) {
@@ -63,6 +72,27 @@ class VendorRevenueCohortTest extends TestCase
         }
 
         return $invoice;
+    }
+
+    public function test_cohort_aggregate_numeric_bounds_reject_database_overflow_without_rounding(): void
+    {
+        $method = new \ReflectionMethod(VendorRevenueCohortController::class, 'aggregateMinor');
+        $sqlite = DB::getDriverName() === 'sqlite';
+        $sum = $sqlite ? 'TOTAL' : 'SUM';
+        $maximum = 9_007_199_254_740_991;
+        $exact = DB::selectOne("SELECT {$sum}(amount) AS amount FROM (SELECT CAST(9007199254740990 AS BIGINT) AS amount UNION ALL SELECT CAST(1 AS BIGINT)) AS source")->amount;
+        $this->assertSame($maximum, $method->invoke(null, $exact, $sqlite));
+        // 1025 maximum-size receipts exceed signed 64-bit SUM. The SQL
+        // aggregate must remain inspectable and fail as 409, not a 500.
+        $oversized = DB::selectOne("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<1025) SELECT {$sum}(CAST(9007199254740991 AS BIGINT)) AS amount FROM n")->amount;
+        foreach ([$oversized, '9007199254740992', -1, true, 0.5, INF] as $invalid) {
+            try {
+                $method->invoke(null, $invalid, $sqlite);
+                $this->fail('Unsafe cohort aggregate accepted.');
+            } catch (HttpException $error) {
+                $this->assertSame(409, $error->getStatusCode());
+            }
+        }
     }
 
     public function test_revenue_rows_are_utc_issuance_cohorts_and_refunds_are_attributed_to_original_invoice(): void
@@ -133,8 +163,9 @@ class VendorRevenueCohortTest extends TestCase
         $scope = '?currency=AED&from=2026-11-10&to=2026-11-10';
         $before = DB::table('finance_journals')->count();
 
-        $this->travelTo(Carbon::parse('2026-11-10 09:00:00', 'UTC'));
+        $this->travelTo(Carbon::parse('2026-11-10 09:00:00.123456', 'UTC'));
         $this->actingAs($this->vendor)->getJson($base.$scope)->assertOk()
+            ->assertJsonPath('as_of', '2026-11-10T09:00:00.123456Z')
             ->assertJsonPath('totals.invoice_count', 1)->assertJsonPath('totals.invoiced_minor', 100)
             ->assertJsonPath('totals.paid_minor', 0);
         $csv = $this->get($base.'/export'.$scope)->assertOk()->streamedContent();
@@ -143,6 +174,77 @@ class VendorRevenueCohortTest extends TestCase
         $this->getJson($base.$scope)->assertOk()
             ->assertJsonPath('totals.invoice_count', 2)->assertJsonPath('totals.paid_minor', 300);
         $this->assertSame($before, DB::table('finance_journals')->count());
+    }
+
+    public function test_balanced_invoice_linked_to_wrong_vendor_quote_is_not_reported(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-10 12:00:00', 'UTC'));
+        $legitimate = $this->invoice(100, 'correct-quote', false);
+        $session = $this->chargingSession(100, 'foreign-quote');
+        $otherVendor = User::factory()->create(['role' => 'vendor']);
+        // Model a legacy import with a foreign quote and otherwise balanced
+        // issuance journal. The normal finance service never rewrites a quote.
+        $quote = SessionQuote::create([
+            'charging_session_id' => $session->id,
+            'user_id' => $this->customer->id,
+            'vendor_id' => $otherVendor->id,
+            'country' => 'AE',
+            'currency' => 'AED',
+            'minor_units' => 2,
+            'rate_minor_per_kwh' => 100,
+            'tax_bps' => 0,
+            'commission_bps' => 0,
+            'evidence' => 'SIMULATED',
+        ]);
+        $record = $legitimate->getAttributes();
+        unset($record['id']);
+        $invoice = DB::table('finance_invoices')->insertGetId(array_replace($record, [
+            'number' => 'SIM-foreign-quote',
+            'charging_session_id' => $session->id,
+            'quote_id' => $quote->id,
+        ]));
+        $journal = DB::table('finance_journals')->insertGetId([
+            'invoice_id' => $invoice, 'kind' => 'invoice',
+            'idempotency_key' => 'cohort-invoice-wrong-quote',
+            'fingerprint' => hash('sha256', 'cohort-invoice-wrong-quote'),
+            'currency' => 'AED', 'amount_minor' => 100, 'created_at' => now(),
+        ]);
+        DB::table('finance_entries')->insert([
+            ['journal_id' => $journal, 'account' => 'receivable:user:'.$this->customer->id, 'debit_minor' => 100,
+                'credit_minor' => 0, 'created_at' => now()],
+            ['journal_id' => $journal, 'account' => 'vendor_payable:'.$this->vendor->id, 'debit_minor' => 0,
+                'credit_minor' => 100, 'created_at' => now()],
+        ]);
+
+        $base = '/revenue-test/commercial/vendors/'.$this->vendor->id.'/revenue-cohorts';
+        $scope = '?currency=AED&from=2026-11-10&to=2026-11-10';
+        $this->actingAs($this->vendor)->getJson($base.$scope)->assertConflict();
+        $this->get($base.'/export'.$scope)->assertConflict();
+        $this->assertDatabaseCount('finance_invoices', 2);
+        $this->assertDatabaseCount('finance_entries', 4);
+    }
+
+    public function test_balanced_lifetime_totals_cannot_hide_a_refund_before_its_funding(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-10 08:00:00', 'UTC'));
+        $invoice = $this->invoice(100, 'backdated-refund', false);
+        $this->travelTo(Carbon::parse('2026-11-10 10:00:00', 'UTC'));
+        app(FinanceService::class)->pay($invoice, $this->customer->id, 100, 'cohort-later-funding');
+        // Construct inconsistent legacy chronology with the existing
+        // canonical accounting service, without editing immutable records.
+        $this->travelTo(Carbon::parse('2026-11-10 09:00:00', 'UTC'));
+        app(FinanceService::class)->refund($invoice, $this->admin->id, 20, 'cohort-backdated-refund', 'Backdated import fixture');
+        $this->travelTo(Carbon::parse('2026-11-10 11:00:00', 'UTC'));
+        $base = '/revenue-test/commercial/vendors/'.$this->vendor->id.'/revenue-cohorts';
+        $scope = '?currency=AED&from=2026-11-10&to=2026-11-10';
+        $before = DB::table('finance_journals')->count();
+        $this->actingAs($this->vendor)->getJson($base.$scope)->assertConflict();
+        $this->get($base.'/export'.$scope)->assertConflict();
+        $this->assertDatabaseCount('finance_payments', 1);
+        $this->assertDatabaseCount('finance_refunds', 1);
+        $this->assertSame($before, DB::table('finance_journals')->count());
+        $this->getJson($base.'?currency=AED&from=2026-11-09&to=2026-11-09')
+            ->assertOk()->assertJsonPath('totals.invoice_count', 0);
     }
 
     public function test_wrong_journal_currency_or_overpayment_is_not_hidden_in_a_cohort_total(): void
@@ -195,6 +297,101 @@ class VendorRevenueCohortTest extends TestCase
         $this->getJson($base.'?currency=AED&from=2026-11-09&to=2026-11-09')
             ->assertOk()->assertJsonPath('totals.invoice_count', 0);
         $this->assertSame($count, DB::table('finance_entries')->count());
+    }
+
+    public function test_late_journal_entries_cannot_retroactively_validate_a_payment_receipt(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-10 12:00:00', 'UTC'));
+        $invoice = $this->invoice(100, 'late-ledger-entries', false);
+        $this->travel(2)->seconds();
+        $journal = DB::table('finance_journals')->insertGetId([
+            'invoice_id' => $invoice->id, 'kind' => 'payment',
+            'idempotency_key' => 'cohort-late-entries-payment',
+            'fingerprint' => hash('sha256', 'cohort-late-entries-payment'),
+            'currency' => 'AED', 'amount_minor' => 100, 'created_at' => now(),
+        ]);
+        DB::table('finance_payments')->insert([
+            'invoice_id' => $invoice->id, 'journal_id' => $journal, 'actor_id' => $this->customer->id,
+            'amount_minor' => 100, 'evidence' => 'SIMULATED', 'created_at' => now(),
+        ]);
+        $this->travel(2)->seconds();
+        DB::table('finance_entries')->insert([
+            ['journal_id' => $journal, 'account' => 'cash:simulator', 'debit_minor' => 100,
+                'credit_minor' => 0, 'created_at' => now()],
+            ['journal_id' => $journal, 'account' => 'receivable:user:'.$this->customer->id, 'debit_minor' => 0,
+                'credit_minor' => 100, 'created_at' => now()],
+        ]);
+
+        $base = '/revenue-test/commercial/vendors/'.$this->vendor->id.'/revenue-cohorts';
+        $scope = '?currency=AED&from=2026-11-10&to=2026-11-10';
+        $this->actingAs($this->vendor)->getJson($base.$scope)->assertConflict();
+        $this->get($base.'/export'.$scope)->assertConflict();
+        $this->assertDatabaseCount('finance_payments', 1);
+        $this->assertDatabaseCount('finance_journals', 2);
+    }
+
+    public function test_balanced_payment_posting_without_receipt_cannot_appear_as_zero_collection(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-10 12:00:00', 'UTC'));
+        $invoice = $this->invoice(100, 'orphan-payment', false);
+        $base = '/revenue-test/commercial/vendors/'.$this->vendor->id.'/revenue-cohorts';
+        $scope = '?currency=AED&from=2026-11-10&to=2026-11-10';
+        $this->actingAs($this->vendor)->getJson($base.$scope)->assertOk()
+            ->assertJsonPath('totals.paid_minor', 0);
+        $this->travel(2)->seconds();
+        $journal = DB::table('finance_journals')->insertGetId([
+            'invoice_id' => $invoice->id, 'kind' => 'payment',
+            'idempotency_key' => 'cohort-orphan-legacy-payment',
+            'fingerprint' => hash('sha256', 'cohort-orphan-legacy-payment'),
+            'currency' => 'AED', 'amount_minor' => 100, 'created_at' => now(),
+        ]);
+        DB::table('finance_entries')->insert([
+            ['journal_id' => $journal, 'account' => 'cash:simulator', 'debit_minor' => 100,
+                'credit_minor' => 0, 'created_at' => now()],
+            ['journal_id' => $journal, 'account' => 'customer_receivable', 'debit_minor' => 0,
+                'credit_minor' => 100, 'created_at' => now()],
+        ]);
+
+        $this->getJson($base.$scope)->assertConflict();
+        $this->get($base.'/export'.$scope)->assertConflict();
+        $this->travelTo(Carbon::parse('2026-11-10 12:00:01', 'UTC'));
+        $this->getJson($base.$scope)->assertOk()->assertJsonPath('totals.paid_minor', 0);
+        $this->assertDatabaseCount('finance_payments', 0);
+        $this->assertDatabaseCount('finance_journals', 2);
+    }
+
+    public function test_balanced_wrong_account_payment_with_matching_receipt_is_not_revenue(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-10 12:00:00', 'UTC'));
+        $invoice = $this->invoice(100, 'wrong-account', false);
+        $base = '/revenue-test/commercial/vendors/'.$this->vendor->id.'/revenue-cohorts';
+        $scope = '?currency=AED&from=2026-11-10&to=2026-11-10';
+        $this->actingAs($this->vendor)->getJson($base.$scope)->assertOk()
+            ->assertJsonPath('totals.paid_minor', 0);
+        $this->travel(2)->seconds();
+        $foreign = User::factory()->create();
+        $journal = DB::table('finance_journals')->insertGetId([
+            'invoice_id' => $invoice->id, 'kind' => 'payment',
+            'idempotency_key' => 'cohort-wrong-account',
+            'fingerprint' => hash('sha256', 'cohort-wrong-account'),
+            'currency' => 'AED', 'amount_minor' => 100, 'created_at' => now(),
+        ]);
+        DB::table('finance_entries')->insert([
+            ['journal_id' => $journal, 'account' => 'cash:simulator', 'debit_minor' => 100,
+                'credit_minor' => 0, 'created_at' => now()],
+            ['journal_id' => $journal, 'account' => 'receivable:user:'.$foreign->id, 'debit_minor' => 0,
+                'credit_minor' => 100, 'created_at' => now()],
+        ]);
+        DB::table('finance_payments')->insert([
+            'invoice_id' => $invoice->id, 'journal_id' => $journal, 'actor_id' => $this->customer->id,
+            'amount_minor' => 100, 'evidence' => 'SIMULATED', 'created_at' => now(),
+        ]);
+        $this->getJson($base.$scope)->assertConflict();
+        $this->get($base.'/export'.$scope)->assertConflict();
+        $this->travelTo(Carbon::parse('2026-11-10 12:00:01', 'UTC'));
+        $this->getJson($base.$scope)->assertOk()->assertJsonPath('totals.paid_minor', 0);
+        $this->assertDatabaseCount('finance_journals', 2);
+        $this->assertDatabaseCount('finance_payments', 1);
     }
 
     public function test_owner_only_scope_validation_and_no_financial_writes(): void

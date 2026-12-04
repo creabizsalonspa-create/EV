@@ -48,6 +48,7 @@ final class CpoCatalogSource
     private function location(OcpiProvider $provider, array $contract, int $source): array
     {
         $site = $this->site($provider, $contract, $source);
+        $coordinates = CpoCatalogCoordinates::project($site->latitude, $site->longitude);
         $metadata = $contract['sites'][$source];
         $v = Validator::make($metadata, [
             'city' => 'required|string|max:45',
@@ -98,7 +99,7 @@ final class CpoCatalogSource
 
         return [
             'publish' => true, 'name' => $site->name, 'address' => $site->address, 'city' => $metadata['city'],
-            'country' => $metadata['country'], 'coordinates' => ['latitude' => number_format((float) $site->latitude, 6, '.', ''), 'longitude' => number_format((float) $site->longitude, 6, '.', '')],
+            'country' => $metadata['country'], 'coordinates' => $coordinates,
             'time_zone' => $site->timezone, 'evses' => array_values($evses),
         ];
     }
