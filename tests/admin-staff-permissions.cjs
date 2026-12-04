@@ -318,6 +318,31 @@ test('history pagination is membership-bound and clears the previous private pag
   assert.doesNotMatch(card.textContent,/Original private reason|Foreign private reason/);
 });
 
+test('private history rejects duplicate entries and retires controls from replaced pages', async () => {
+  const ui = fixture(), paths = [];
+  const event = {id:3, action:'revoked', created_at:'2026-11-07', reason:'Duplicate event reason', replaced_version:4};
+  ui.setActor({role:'admin'}, async url => {
+    paths.push(url);
+    if (url.endsWith('/revocations?page=1')) return historyPage([event]);
+    if (url.endsWith('/revocations?page=2')) return historyPage([event, event], 2);
+    return page([grant], url);
+  });
+  await tick();
+
+  const card = nodes(ui.root, 'article')[0];
+  const open = nodes(card, 'button').find(button => button.textContent.includes('Private revocation history'));
+  await open.onclick();
+  const previousNext = nodes(card, 'button').find(button => button.textContent.includes('Next'));
+  await open.onclick();
+  const requestCount = paths.length;
+  await previousNext.onclick();
+  assert.equal(paths.length, requestCount);
+
+  await nodes(card, 'button').find(button => button.textContent.includes('Next')).onclick();
+  assert.match(card.textContent, /Private history unavailable/);
+  assert.doesNotMatch(card.textContent, /Duplicate event reason/);
+});
+
 test('mismatched hold scope cannot expose rows or offer a grant mutation', async () => {
   const ui=fixture();
   ui.setActor({role:'admin'},async url=>page([grant], url));

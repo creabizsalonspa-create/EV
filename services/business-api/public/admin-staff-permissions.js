@@ -227,10 +227,12 @@ window.EvAdminStaffPermissions = (() => {
         const container = node("div");
         const history = node("div");
         history.setAttribute("aria-live", "polite");
+        let historyGeneration = 0;
 
         async function load(page = 1) {
             if (!active(controller) || open.disabled) return;
             open.disabled = true;
+            const pageGeneration = ++historyGeneration;
             history.replaceChildren(node("p", "Loading private history…"));
             try {
                 const response = await request("admin/permission-grants/" + grant.id + "/revocations?page=" + page,
@@ -240,7 +242,8 @@ window.EvAdminStaffPermissions = (() => {
                     || !response.data.every(record => positiveInteger(record?.id)
                         && positiveInteger(record.replaced_version)
                         && ["revoked", "released", "restricted"].includes(record.action)
-                        && typeof record.created_at === "string" && typeof record.reason === "string")) {
+                        && typeof record.created_at === "string" && typeof record.reason === "string")
+                    || new Set(response.data.map(record => record.id)).size !== response.data.length) {
                     throw new Error("Invalid permission history");
                 }
                 const events = node("ul");
@@ -252,7 +255,9 @@ window.EvAdminStaffPermissions = (() => {
                         + " · " + record.reason + " · prior version " + record.replaced_version));
                 }
                 if (!response.data.length) events.append(node("li", "No revocation events"));
-                history.replaceChildren(events, pagination(page, response.last_page, load));
+                history.replaceChildren(events, pagination(page, response.last_page, nextPage => {
+                    if (pageGeneration === historyGeneration) return load(nextPage);
+                }));
             } catch {
                 if (active(controller)) history.replaceChildren(node("p", "Private history unavailable."));
             } finally {
