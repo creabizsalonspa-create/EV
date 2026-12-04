@@ -329,10 +329,14 @@ class RoamingDispatch
                 OcpiProvider::whereKey($order->provider_id)->lockForUpdate()->firstOrFail();
                 $row = DB::table('ocpi_roaming_orders')->where('id', $order->id)->lockForUpdate()->firstOrFail();
                 $claim = DB::table('ocpi_roaming_commands')->where('id', $command->id)->lockForUpdate()->firstOrFail();
-                abort_unless($this->sameClaim($row, $command, $claim, 'TOKEN_REVOKE') && $claim->attempted_at !== null
+                $attempt = StoredSourceTimestamp::parse($claim->attempted_at);
+                $revoked = StoredSourceTimestamp::parse($row->token_revoked_at);
+                $consent = StoredSourceTimestamp::parse($row->consented_at);
+                abort_unless($this->sameClaim($row, $command, $claim, 'TOKEN_REVOKE')
+                    && $attempt !== null && $revoked !== null && $consent !== null
+                    && $consent <= $revoked && $revoked <= $attempt && $attempt <= now('UTC')
                     && $claim->state === 'dispatching' && $claim->transport_result === null
-                    && $claim->callback_hash === null && $claim->callback_result === null && $claim->callback_at === null
-                    && $row->token_revoked_at !== null, 409);
+                    && $claim->callback_hash === null && $claim->callback_result === null && $claim->callback_at === null, 409);
                 DB::table('ocpi_roaming_commands')->where('id', $claim->id)->update(['state' => 'transport_accepted', 'transport_result' => 'ACCEPTED', 'updated_at' => now()]);
                 DB::table('ocpi_roaming_orders')->where('id', $row->id)->update(['token_state' => 'partner_revoked', 'updated_at' => now()]);
             }, 3);
