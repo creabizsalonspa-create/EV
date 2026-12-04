@@ -370,6 +370,30 @@ class SandboxRoamingTest extends TestCase
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 
+    #[TestWith(['outcome_unknown'])]
+    #[TestWith(['transport_accepted'])]
+    public function test_revocation_preserves_capacity_when_original_grant_clock_is_missing(string $state): void
+    {
+        [, $driver, , , $location] = $this->fixture();
+        [$id] = $this->start($driver, $location);
+        $before = DB::table('ocpi_roaming_orders')->find($id);
+        DB::table('ocpi_roaming_commands')->where('order_id', $id)->where('action', 'START_SESSION')->update([
+            'state' => $state, 'attempted_at' => null,
+        ]);
+        $url = '/api/roaming/sandbox-orders/'.$id;
+        $this->deleteJson($url.'/authority')->assertOk()->assertJsonPath('physical_stop_implied', false);
+        $held = DB::table('ocpi_roaming_orders')->find($id);
+        $this->assertNotNull($held->token_revoked_at);
+        $this->assertSame($before->active_target_key, $held->active_target_key);
+        $this->assertNotNull($held->active_target_key);
+        $this->assertSame($before->state, $held->state);
+        $this->assertCount(3, $this->writes);
+        $this->deleteJson($url.'/authority')->assertOk();
+        $this->assertCount(3, $this->writes);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('charging_sessions', 0);
+    }
+
     public static function revocationCases(): array
     {
         return ['customer epoch' => ['epoch'], 'customer suspension' => ['customer'], 'partner owner suspension' => ['vendor']];
