@@ -550,7 +550,7 @@ class SignedFirmwareTest extends TestCase
                     }
                     if ($isCompatibility && $malformedSource !== null) {
                         if ($malformedSource === 'missing_collection') {
-                            return Http::response(['data' => []]);
+                            return Http::response(['data' => (object) []]);
                         }
                         if ($malformedSource === 'object_collection') {
                             return Http::response(['data' => ['ChargingStations' => ['station' => $row]]]);
