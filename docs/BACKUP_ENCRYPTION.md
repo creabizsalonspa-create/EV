@@ -60,3 +60,15 @@ verification with authentication of all three encrypted streams. It requires
 a separate encryption key file and the original manifest identity arguments.
 Neither this action nor `backup-retention.py` performs a database restore,
 a coordinated snapshot, deletion, or external production activation.
+
+## Offline bundle creation
+
+`backup-create.py` accepts private, already staged `business.dump`,
+`private.tar.gz`, and `csms.dump` archives, with separate key custody and
+an explicit backup identity. It encrypts and authenticates each archive before
+atomic no-replace directory publication on Linux. The source archives are
+preserved. Interrupted runs may leave a private .creating-* directory; an
+operator must inspect it before cleanup. Archive format checks are not database
+restore validation. A post-publication filesystem sync failure requires manual
+inspection before retry. No live database connections or coordinated snapshot
+claims are made.
