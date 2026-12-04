@@ -124,7 +124,7 @@ class ContinuousFaultObserver
                 abort_unless(
                     is_array($events) && array_is_list($events) && count($events) <= 101 &&
                     is_array($newest) && array_is_list($newest) && count($newest) <= 1 &&
-                    (! $newest || (is_array($newest[0]) && is_int($newest[0]['id'] ?? null) && $newest[0]['id'] >= 0 && $newest[0]['id'] <= 2147483647)) &&
+                    (! $newest || (is_array($newest[0]) && is_int($newest[0]['id'] ?? null) && $newest[0]['id'] > 0 && $newest[0]['id'] <= 2147483647)) &&
                     ($after === 0 || (is_int($newest[0]['id'] ?? null) && $newest[0]['id'] >= $after)),
                     503,
                     'Malformed source status page or newest-event projection.'
@@ -161,13 +161,9 @@ class ContinuousFaultObserver
                     // The GraphQL projection can explicitly return null for it.
                     // Use the same zero sentinel as FaultMonitor persistence,
                     // never infer a missing field or a 2.0.1 EVSE.
-                    $evse = $event['evseId'] ?? null;
-                    if ($b->protocol === '1.6' && array_key_exists('evseId', $event) && $evse === null) {
-                        $evse = 0;
-                    }
-                    $connector = $event['connectorId'] ?? null;
-                    abort_unless(is_int($evse) && $evse >= 0 && is_int($connector) && $connector >= 0, 503,
-                        'Malformed source component identity.');
+                    $component = FaultComponentIdentity::fromEvent($b->protocol, $event);
+                    abort_unless($component !== null, 503, 'Malformed source component identity.');
+                    [$evse, $connector] = $component;
                     $target = $evse.':'.$connector;
                     $receipt = [$event['connectorStatus'], $event['errorCode'] ?? null];
                     if ($previousClock === null || ! $eventClock->equalTo($previousClock)) {
