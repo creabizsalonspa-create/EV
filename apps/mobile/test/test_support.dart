@@ -15,6 +15,7 @@ class TestStore implements PreferenceStore {
 class FixtureApi extends EvApi {
   final String role;
   bool arabicEnabled;
+  int languageRevision = 1;
   bool failNext = false;
   bool expired = false;
   final queries = <Map<String, String>>[];
@@ -39,7 +40,7 @@ class FixtureApi extends EvApi {
       return {
         'default_language': 'en',
         'enabled_languages': ['en', if (arabicEnabled) 'ar'],
-        'revision': 1,
+        'revision': languageRevision,
       };
     }
     calls.add('$method $path');

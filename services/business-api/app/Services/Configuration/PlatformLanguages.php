@@ -4,9 +4,9 @@ namespace App\Services\Configuration;
 
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\In;
+use Illuminate\Validation\ValidationException;
 
 final class PlatformLanguages
 {
@@ -42,7 +42,7 @@ final class PlatformLanguages
             return;
         }
         $setting = DB::table('platform_settings')->where('name', self::ARABIC_SETTING)->lockForUpdate()->first();
-        if ($locale !== 'ar' || ! $setting || ! $setting->enabled || (int) $setting->revision < 1 || (int) $setting->revision > 9007199254740991) {
+        if ($locale !== 'ar' || $setting === null || ! $setting->enabled || (int) $setting->revision < 1 || (int) $setting->revision > 9007199254740991) {
             throw ValidationException::withMessages(['locale' => 'This language is not enabled.']);
         }
     }

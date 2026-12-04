@@ -19,33 +19,37 @@ Future<void> signIn(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('language refresh changes direction without discarding preference', (tester) async {
-    final store = TestStore()..value = '{"theme":"system","locale":"ar"}';
-    final prefs = AppPreferences(store);
-    await prefs.load();
-    final api = FixtureApi();
-    addTearDown(api.close);
-    await tester.pumpWidget(EvApp(preferences: prefs, api: api));
-    await tester.pumpAndSettle();
-    TextDirection direction() =>
-        Directionality.of(tester.element(find.byType(Workspace)));
-    expect(direction(), TextDirection.ltr);
-    expect(prefs.supportedLocales, [const Locale('en')]);
-
-    Future<void> refreshWith(bool arabicEnabled) async {
-      api.arabicEnabled = arabicEnabled;
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+  testWidgets(
+    'language refresh changes direction without discarding preference',
+    (tester) async {
+      final store = TestStore()..value = '{"theme":"system","locale":"ar"}';
+      final prefs = AppPreferences(store);
+      await prefs.load();
+      final api = FixtureApi();
+      addTearDown(api.close);
+      await tester.pumpWidget(EvApp(preferences: prefs, api: api));
       await tester.pumpAndSettle();
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      await tester.pumpAndSettle();
-    }
+      TextDirection direction() =>
+          Directionality.of(tester.element(find.byType(Workspace)));
+      expect(direction(), TextDirection.ltr);
+      expect(prefs.supportedLocales, [const Locale('en')]);
 
-    await refreshWith(true);
-    expect(direction(), TextDirection.rtl);
-    await refreshWith(false);
-    expect(direction(), TextDirection.ltr);
-    expect(store.value, '{"theme":"system","locale":"ar"}');
-  });
+      Future<void> refreshWith(bool arabicEnabled) async {
+        api.arabicEnabled = arabicEnabled;
+        api.languageRevision++;
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        await tester.pumpAndSettle();
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        await tester.pumpAndSettle();
+      }
+
+      await refreshWith(true);
+      expect(direction(), TextDirection.rtl);
+      await refreshWith(false);
+      expect(direction(), TextDirection.ltr);
+      expect(store.value, '{"theme":"system","locale":"ar"}');
+    },
+  );
 
   testWidgets(
     'appearance and Arabic persist across app recreation, including signed-in customer UI',
