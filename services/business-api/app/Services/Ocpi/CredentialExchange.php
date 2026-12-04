@@ -280,6 +280,20 @@ class CredentialExchange
             $token = $bootstrap;
         } else {
             abort_unless($link && $link->state === 'active', 409, 'Current active managed credentials are required.');
+            if ($v['action'] === 'rotate') {
+                // A generation must have both intact credentials before
+                // granting new authority. Unregister remains reduction-only.
+                try {
+                    $local = Crypt::decryptString($link->local_token_ciphertext);
+                    $intact = is_string($link->local_token_digest)
+                        && preg_match('/^[\x21-\x7e]{1,64}$/D', $local)
+                        && hash_equals($link->local_token_digest, hash('sha256', $local));
+                } catch (Throwable) {
+                    $intact = false;
+                }
+                abort_unless($intact && $link->generation >= 1 && $link->generation < 2147483647,
+                    409, 'Current credential generation requires reconciliation.');
+            }
             $token = $client->connection($p)['authorization_token'];
         }
         // Read-only discovery also transmits a credential. Do not issue a
