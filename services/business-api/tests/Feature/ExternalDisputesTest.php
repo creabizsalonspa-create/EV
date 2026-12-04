@@ -14,10 +14,12 @@ use App\Services\Finance\FinanceService;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Factory;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
+use ReflectionMethod;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
@@ -190,7 +192,7 @@ class ExternalDisputesTest extends TestCase
     {
         $id = $this->providerEvent()->assertOk()->json('dispute_id');
         $base = '/dispute-test/commercial/external-disputes';
-        $validator = new \ReflectionMethod(ExternalDisputesController::class, 'verifySource');
+        $validator = new ReflectionMethod(ExternalDisputesController::class, 'verifySource');
         $raw = (object) array_merge((array) DB::table('external_disputes')->where('id', $id)->first(), [
             'invoice_id' => $this->invoice->id, 'minor_units' => 2,
         ]);
@@ -683,7 +685,7 @@ class ExternalDisputesTest extends TestCase
     {
         $id = $this->providerEvent()->assertOk()->json('dispute_id');
         $base = '/dispute-test/commercial/external-disputes';
-        $due = \Illuminate\Support\Carbon::createFromTimestampUTC($this->body['evidence_details']['due_by']);
+        $due = Carbon::createFromTimestampUTC($this->body['evidence_details']['due_by']);
         $this->actingAs($this->admin);
         $before = DB::table('finance_journals')->count();
         $this->travelTo($due->copy()->subSecond());
