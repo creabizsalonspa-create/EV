@@ -324,6 +324,7 @@ class SessionBridge
                     $s->status = 'charging';
                 } else {
                     abort_unless($link->transaction_id !== null && $link->started_at !== null, 409, 'A started transaction is required.');
+                    abort_unless(SessionMeterBaseline::valid($link, $s), 409, 'Retained charging meter baseline requires reconciliation.');
                     abort_if($at->lt($link->started_at), 409, 'Meter event predates transaction start.');
                     abort_unless($meter >= $link->last_meter_wh, 409, 'Cumulative meter decreased; reconciliation required.');
                     $delta = $meter - $link->meter_start_wh;
