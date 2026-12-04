@@ -116,7 +116,8 @@ class CredentialExchange
     private function validPeerTimestamp(mixed $value): bool
     {
         if (! is_string($value)
-            || ! preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z?$/D', $value)) {
+            || ! preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z?$/D', $value)
+            || str_starts_with($value, '0000-')) {
             return false;
         }
         $format = '!Y-m-d\TH:i:s'
@@ -162,19 +163,12 @@ class CredentialExchange
         try {
             $trace = ['X-Request-ID' => (string) Str::uuid(), 'X-Correlation-ID' => (string) Str::uuid()];
             $response = Http::connectTimeout(5)->timeout(20)->withoutRedirecting()->withOptions(['stream' => true])->withHeaders(['Accept' => 'application/json', 'Authorization' => 'Token '.$encodedToken] + $trace)->send($method, $url, $body === null ? [] : ['json' => $body]);
-            abort_unless($response->successful(), 503);
             $stream = $response->toPsrResponse()->getBody();
-            $text = '';
-            try {
-                while (! $stream->eof() && strlen($text) <= 65536) {
-                    $chunk = $stream->read(min(8192, 65537 - strlen($text)));
-                    abort_if(! $stream->eof() && strlen($chunk) === 0, 503);
-                    $text .= $chunk;
-                }
-            } finally {
+            if (! $response->successful()) {
                 $stream->close();
+                throw new OcpiException('Partner credential HTTP request failed.');
             }
-            abort_unless(strlen($text) <= 65536, 503);
+            $text = BoundedPartnerBody::read($stream, 65536);
             $this->verifyCredentialTrace($response, $trace);
             $reply = json_decode($text, true, flags: JSON_THROW_ON_ERROR);
             abort_unless(is_array($reply) && ($reply['status_code'] ?? null) === 1000 && $this->validPeerTimestamp($reply['timestamp'] ?? null) && ($method === 'DELETE' || array_key_exists('data', $reply)), 503);
@@ -247,6 +241,7 @@ class CredentialExchange
 
             return $this->operation($old);
         }
+        $reviewAuthority = ContractAuthorizationGate::credentialAuthority($p, $v['action']);
         [$c] = $this->configuration($p);
         $configuration = $this->configurationHash($p);
         $client = app(PartnerClient::class);
@@ -268,10 +263,11 @@ class CredentialExchange
         }
         // Read-only discovery also transmits a credential. Do not issue a
         // second request after a changed approval, peer or source generation.
-        $guard = function () use ($p, $approval, $configuration, $link, $v) {
+        $guard = function () use ($p, $approval, $configuration, $link, $v, $reviewAuthority) {
             app(AdminCredentialApproval::class)->current($approval);
             $current = OcpiProvider::findOrFail($p->id);
             $this->unchanged($p, $current, $configuration, $v['action'] === 'unregister');
+            ContractAuthorizationGate::assertCredentialAuthority($current, $v['action'], $reviewAuthority);
             $latest = DB::table('ocpi_credential_links')->where('provider_id', $p->id)->first();
             abort_unless($this->sameLink($link, $latest), 409, 'Credential state changed during discovery.');
         };
@@ -295,10 +291,11 @@ class CredentialExchange
             'local_token_ciphertext' => Crypt::encryptString($localToken),
             'remote_token_ciphertext' => $link->remote_token_ciphertext ?? null,
         ];
-        $opId = DB::transaction(function () use ($p, $v, $configuration, $link, $expectedOperation, $expectedLink, $approval) {
+        $opId = DB::transaction(function () use ($p, $v, $configuration, $link, $expectedOperation, $expectedLink, $approval, $reviewAuthority) {
             app(AdminCredentialApproval::class)->current($approval, true);
             $current = OcpiProvider::whereKey($p->id)->lockForUpdate()->firstOrFail();
             $this->unchanged($p, $current, $configuration, $v['action'] === 'unregister');
+            ContractAuthorizationGate::assertCredentialAuthority($current, $v['action'], $reviewAuthority);
             $existing = DB::table('ocpi_credential_links')->where('provider_id', $p->id)->lockForUpdate()->first();
             abort_unless($this->sameLink($link, $existing), 409, 'Credential state changed before dispatch.');
             abort_if(DB::table('ocpi_credential_operations')->where('provider_id', $p->id)->where('idempotency_key', $v['idempotency_key'])->exists(), 409);
@@ -312,10 +309,11 @@ class CredentialExchange
             return $id;
         }, 3);
         try {
-            DB::transaction(function () use ($p, $configuration, $opId, $token, $endpoint, $payload, $v, $localToken, $approval, $expectedOperation, $expectedLink) {
+            DB::transaction(function () use ($p, $configuration, $opId, $token, $endpoint, $payload, $v, $localToken, $approval, $expectedOperation, $expectedLink, $reviewAuthority) {
                 app(AdminCredentialApproval::class)->current($approval, true);
                 $current = OcpiProvider::whereKey($p->id)->lockForUpdate()->firstOrFail();
                 $this->unchanged($p, $current, $configuration, $v['action'] === 'unregister');
+                ContractAuthorizationGate::assertCredentialAuthority($current, $v['action'], $reviewAuthority);
                 $op = DB::table('ocpi_credential_operations')->where('id', $opId)->lockForUpdate()->firstOrFail();
                 $link = DB::table('ocpi_credential_links')->where('provider_id', $p->id)->lockForUpdate()->firstOrFail();
                 $this->assertClaim($op, $expectedOperation, true);
@@ -333,6 +331,7 @@ class CredentialExchange
                 app(AdminCredentialApproval::class)->current($approval, true);
                 $current = OcpiProvider::whereKey($p->id)->lockForUpdate()->firstOrFail();
                 $this->unchanged($p, $current, $configuration, $v['action'] === 'unregister');
+                ContractAuthorizationGate::assertCredentialAuthority($current, $v['action'], $reviewAuthority);
                 $op = DB::table('ocpi_credential_operations')->where('id', $opId)->lockForUpdate()->firstOrFail();
                 $link = DB::table('ocpi_credential_links')->where('provider_id', $p->id)->lockForUpdate()->firstOrFail();
                 $this->assertClaim($op, $expectedOperation, true);

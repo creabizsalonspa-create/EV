@@ -60,6 +60,9 @@ def evidence():
         **PROVENANCE, 'status': 'PASS',
         'classification': 'disposable synthetic PostGIS recovery, not CitrineOS acceptance',
         'database_archive_sha256': 'e'*64,
+        'encrypted_archive_sha256': 'c'*64,
+        'authenticated_decrypted_archive_restored': True,
+        'wrong_encryption_key_rejected': True,
         'synthetic_geospatial_data_md5': 'f'*32,
         'recovered_rows': 2,
         'srid': 4326,
@@ -169,6 +172,8 @@ class GateTest(unittest.TestCase):
             ('status','PENDING'),('source_sha','f'*40),
             ('workflow_run_id','99'),('workflow_run_attempt','3'),
             ('database_archive_sha256','invalid'),
+            ('encrypted_archive_sha256','invalid'),('encrypted_archive_sha256','e'*64),
+            ('authenticated_decrypted_archive_restored',False),('wrong_encryption_key_rejected',False),
             ('synthetic_geospatial_data_md5','wrong'),
             ('recovered_rows',True),('recovered_rows',3),('srid',0),
             ('post_snapshot_write_excluded',False),
@@ -271,6 +276,61 @@ class GateTest(unittest.TestCase):
                 with self.assertRaises(gate.EvidenceError):
                     gate.read_proof(candidate)
             self.assertTrue(swapped)
+
+    def test_recovery_proof_rejects_hardlinks(self):
+        import os
+        with tempfile.TemporaryDirectory() as d:
+            proof = Path(d)/'proof.json'
+            proof.write_text('{"status":"PASS"}')
+            os.link(proof, Path(d)/'alias.json')
+            with self.assertRaises(gate.EvidenceError):
+                gate.read_proof(proof)
+
+    def test_recovery_proof_rejects_non_owner_and_shared_write_permissions(self):
+        with tempfile.TemporaryDirectory() as d:
+            proof = Path(d) / 'proof.json'
+            proof.write_text('{"status":"PASS"}')
+            for mode in (0o664, 0o646):
+                with self.subTest(mode=mode):
+                    proof.chmod(mode)
+                    with self.assertRaisesRegex(gate.EvidenceError, 'prohibit writes by others'):
+                        gate.read_proof(proof)
+            proof.chmod(0o644)
+            with patch.object(gate.os, 'geteuid', return_value=proof.stat().st_uid + 1):
+                with self.assertRaisesRegex(gate.EvidenceError, 'current user'):
+                    gate.read_proof(proof)
+            self.assertEqual(gate.read_proof(proof)['status'], 'PASS')
+
+    def test_recovery_proof_rejects_same_size_edits_and_path_replacement(self):
+        import os
+        for change in ('edit', 'replace', 'link', 'mode'):
+            with self.subTest(change=change), tempfile.TemporaryDirectory() as d:
+                proof = Path(d)/'proof.json'
+                proof.write_text('{"status":"PASS"}')
+                real_fstat = os.fstat
+                changed = False
+
+                def mutate_after_initial_stat(fd):
+                    nonlocal changed
+                    info = real_fstat(fd)
+                    if not changed:
+                        changed = True
+                        if change == 'edit':
+                            proof.write_text('{"status":"FAIL"}')
+                        elif change == 'replace':
+                            replacement = Path(d)/'replacement.json'
+                            replacement.write_bytes(proof.read_bytes())
+                            replacement.replace(proof)
+                        elif change == 'link':
+                            os.link(proof, Path(d)/'alias.json')
+                        else:
+                            proof.chmod(0o600 if info.st_mode & 0o077 else 0o644)
+                    return info
+
+                with patch.object(gate.os, 'fstat', side_effect=mutate_after_initial_stat):
+                    with self.assertRaises(gate.EvidenceError):
+                        gate.read_proof(proof)
+                self.assertTrue(changed)
 
     def test_oversized_proof_is_rejected_without_parsing(self):
         with tempfile.TemporaryDirectory() as d:

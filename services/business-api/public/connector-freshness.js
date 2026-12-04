@@ -19,22 +19,46 @@ window.EvConnectorFreshness = (() => {
         const unknown = {state: 'unknown', observedAt: null};
         if (!value || value.evidence !== 'SIMULATED_SOURCE' || value.physical_availability_verified !== false
             || value.max_age_seconds !== 300 || !Number.isFinite(elapsed) || elapsed < 0) return unknown;
-        if (value.state !== 'stale' && (value.state !== 'recent' || !statuses.includes(value.reported_status))) return unknown;
+        const staleAtSource = value.state === 'stale';
+        if (staleAtSource
+            ? value.reported_status !== null
+            : value.state !== 'recent' || !statuses.includes(value.reported_status)) return unknown;
         const checked = strictUtc(value.checked_at), observed = strictUtc(value.observed_at), until = strictUtc(value.valid_until);
         if (!checked || !observed || !until || difference(observed, checked) > 0 || difference(until, observed) !== 300000) return unknown;
         const remaining = difference(until, checked);
-        if (value.state === 'stale' && remaining > 0) return unknown;
+        if (staleAtSource !== (remaining <= 0)) return unknown;
         return {state: remaining <= elapsed ? 'stale' : value.reported_status, observedAt: value.observed_at};
     }
     const state = (value, elapsed = 0) => observation(value, elapsed).state;
     const arabic = {Available:'متاح بحسب المصدر', Occupied:'مشغول', Preparing:'قيد التحضير', Charging:'جارٍ الشحن', SuspendedEV:'معلق من المركبة', SuspendedEVSE:'معلق من الشاحن', Finishing:'قيد الإنهاء', Reserved:'محجوز', Unavailable:'غير متاح', Faulted:'عطل', stale:'قديم', unknown:'غير معروف'};
     function attach(root, value, requestAge = 0) {
-        const p = document.createElement('p'), received = performance.now() - requestAge;
+        const p = document.createElement('p');
+        const snapshot = value && typeof value === 'object' ? Object.freeze({...value}) : null;
+        const started = performance.now();
+        let lastClock = started;
+        let invalidClock = !Number.isFinite(started) || !Number.isFinite(requestAge) || requestAge < 0;
+        p.setAttribute('role', 'status');
+        p.setAttribute('aria-atomic', 'true');
+        let previousLabel;
         const render = () => {
-            const {state: label, observedAt: observed} = observation(value, performance.now() - received);
-            p.dataset.en = `Simulated source status: ${label}. Physical availability is unverified. Observed: ${observed || 'unknown'}`;
-            p.dataset.ar = `حالة مصدر المحاكاة: ${arabic[label]}. التوفر الفعلي غير مؤكد. وقت الرصد: ${observed || 'غير معروف'}`;
-            p.textContent = document.documentElement.lang === 'ar' ? p.dataset.ar : p.dataset.en;
+            const now = performance.now();
+            // Once clock authority is lost, elapsed time cannot be recovered
+            // without a new source read. Never resurrect a stale observation.
+            if (!Number.isFinite(now) || now < lastClock) invalidClock = true;
+            lastClock = now;
+            const age = invalidClock ? NaN : requestAge + (now - started);
+            const {state: label, observedAt: observed} = observation(snapshot, age);
+            if (label !== previousLabel) {
+                const display = language => observed
+                    ? window.EvStationTime?.serverEventTime(observed, language) ||
+                        (language === 'ar' ? 'وقت الحدث غير متاح' : 'Event time unavailable')
+                    : language === 'ar' ? 'غير معروف' : 'unknown';
+                p.dataset.en = `Simulated source status: ${label}. Physical availability is unverified. Observed: ${display('en')}`;
+                p.dataset.ar = `حالة مصدر المحاكاة: ${arabic[label]}. التوفر الفعلي غير مؤكد. وقت الرصد: ${display('ar')}`;
+                previousLabel = label;
+            }
+            const text = document.documentElement.lang === 'ar' ? p.dataset.ar : p.dataset.en;
+            if (p.textContent !== text) p.textContent = text;
         };
         root.append(p); render();
         const timer = setInterval(() => { if (!p.isConnected) clearInterval(timer); else render(); }, 1000);

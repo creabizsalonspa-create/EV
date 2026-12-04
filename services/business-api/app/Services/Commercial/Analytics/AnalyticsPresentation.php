@@ -44,6 +44,21 @@ class AnalyticsPresentation
     {
         abort_unless(in_array($locale, ['en', 'ar'], true), 422);
         abort_if(count($report['groups']) + count($report['points']['groups']) + count($report['recurring_run_rates']) > 600, 409, 'Narrow the report period/currency for a PDF of at most600groups. Full CSV remains available.');
+        $ar = $locale === 'ar';
+
+        return $this->renderPdf('financial-analytics', 'Crea-Biz financial analytics', view('financial.analytics', compact('report', 'ar'))->render(), $ar);
+    }
+
+    public function reconciliationPdf(array $report, string $locale): string
+    {
+        $ar = $locale === 'ar';
+        $title = $ar ? 'سلامة السجل المالي الداخلي' : 'Internal ledger integrity';
+
+        return $this->renderPdf('simulated-finance-reconciliation-page', $title, view('financial.reconciliation-audit', compact('report', 'ar', 'title'))->render(), $ar);
+    }
+
+    private function renderPdf(string $filename, string $title, string $html, bool $ar): string
+    {
         if (! defined('K_TCPDF_EXTERNAL_CONFIG')) {
             define('K_TCPDF_EXTERNAL_CONFIG', true);
         }
@@ -53,21 +68,19 @@ class AnalyticsPresentation
         if (! defined('PDF_FONT_NAME_MAIN')) {
             define('PDF_FONT_NAME_MAIN', 'dejavusans');
         }
-        $ar = $locale === 'ar';
         $pdf = new \TCPDF('P', 'mm', 'A4', true, 'UTF-8', false);
         $pdf->setPrintHeader(false);
         $pdf->setPrintFooter(false);
         $pdf->SetCreator('Crea-Biz EV');
-        $pdf->SetTitle('Crea-Biz financial analytics');
+        $pdf->SetTitle($title);
         $pdf->SetMargins(14, 14, 14);
         $pdf->SetAutoPageBreak(true, 14);
         $pdf->SetFont('dejavusans', '', 9);
         $pdf->setFontSubsetting(true);
         $pdf->setRTL($ar);
         $pdf->AddPage();
-        $html = view('financial.analytics', compact('report', 'ar'))->render();
         $pdf->writeHTML($html, true, false, true, false, $ar ? 'R' : 'L');
-        $bytes = $pdf->Output('financial-analytics.pdf', 'S');
+        $bytes = $pdf->Output($filename.'.pdf', 'S');
         abort_unless(is_string($bytes) && str_starts_with($bytes, '%PDF-'), 503, 'Financial report rendering failed.');
 
         return $bytes;

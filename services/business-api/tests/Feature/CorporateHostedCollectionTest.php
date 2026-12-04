@@ -40,6 +40,21 @@ class CorporateHostedCollectionTest extends TestCase
         return $this->actingAs($f['owner'])->postJson(self::URL, ['statement_id' => $f['statement']->id, 'consent' => true, 'idempotency_key' => $key])->assertCreated()->json('checkout');
     }
 
+    public function test_native_corporate_activity_is_available_to_the_current_statement_owner(): void
+    {
+        $f = $this->f();
+        $h = $this->create($f);
+        $id = $h['id'];
+        $url = "/api/v1/commercial/corporate/hosted-checkouts/$id/events?page=1";
+        $this->getJson($url)->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private')
+            ->assertJsonPath('data.0.checkout_id', $id)
+            ->assertJsonPath('data.0.kind', 'mock_opened');
+        $this->actingAs($f['driver'])->getJson($url)->assertNotFound();
+        $this->actingAs(User::factory()->create())->getJson($url)->assertNotFound();
+        $this->assertDatabaseCount('finance_payments', 0);
+    }
+
     private function fake(callable $fn): void
     {
         Http::swap(new Factory);
@@ -77,6 +92,28 @@ class CorporateHostedCollectionTest extends TestCase
         $signature = 't='.$time.',v1='.hash_hmac('sha256', $time.'.'.$raw, config('payments.stripe_test_webhook_secret'));
 
         return $this->call('POST', '/api/corporate-payments/stripe-test/webhook', [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json', 'HTTP_STRIPE_SIGNATURE' => $signature], $raw);
+    }
+
+    public function test_captured_checkout_without_allocated_receipt_cannot_report_success(): void
+    {
+        $f = $this->f();
+        $h = $this->create($f);
+        // Synthetic inconsistent imported outcome. Do not change immutable
+        // checkout terms or financial postings to construct the fixture.
+        DB::table('corporate_hosted_checkouts')->where('id', $h['id'])->update(['status' => 'captured']);
+        DB::table('corporate_receipts')->insert([
+            'statement_id' => $f['statement']->id, 'actor_id' => $f['owner']->id,
+            'number' => 'SIM-HOSTED-UNALLOCATED', 'amount_minor' => $h['amount_minor'],
+            'request_key' => hash('sha256', 'corporate-hosted:'.$h['reference']),
+            'fingerprint' => $h['line_fingerprint'], 'evidence' => 'SIMULATED', 'created_at' => now(),
+        ]);
+        $before = DB::table('finance_journals')->count();
+        $this->getJson(self::URL.'/'.$h['id'])->assertConflict();
+        $this->postJson(self::URL.'/'.$h['id'].'/capture')->assertConflict();
+        $this->assertDatabaseCount('finance_payments', 0);
+        $this->assertDatabaseCount('corporate_receipt_payments', 0);
+        $this->assertDatabaseCount('finance_journals', $before);
+        Http::assertNothingSent();
     }
 
     public function test_mock_collects_all_source_invoices_atomically_without_changing_owners_or_creating_gateway_checkouts(): void

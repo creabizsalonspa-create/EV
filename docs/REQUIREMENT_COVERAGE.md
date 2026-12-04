@@ -8,9 +8,9 @@ A conservative, explicit software-coverage checklist, not production readiness, 
 
 | Stage | Weighted coverage |
 |---|---:|
-| coded | 62.59% |
-| tested | 62.59% |
-| merged | 62.59% |
+| coded | 64.75% |
+| tested | 64.75% |
+| merged | 64.75% |
 | production_accepted | 0.00% |
 
 Production acceptance: 0.00% under explicit per-atom approval evidence. No hardware, live merchant, live partner, signing/store or operational acceptance is inferred from code/tests. Coded coverage is not a release-completion claim.
@@ -19,9 +19,9 @@ Production acceptance: 0.00% under explicit per-atom approval evidence. No hardw
 |---|---|---:|---:|---:|---:|---:|
 | 2.1 | Identity, verification, 2FA, privacy | 9 | 8/9 | 8/9 | 8/9 | 0/9 |
 | 2.2 | EV garage and driver preferences | 7 | 6/7 | 6/7 | 6/7 | 0/7 |
-| 2.3 | Search, maps, routes, favorites, reviews | 9 | 7/9 | 7/9 | 7/9 | 0/9 |
-| 2.4 | Location/connector details and pricing terms | 8 | 6/8 | 6/8 | 6/8 | 0/8 |
-| 2.5 | Owned and network discovery | 6 | 4/6 | 4/6 | 4/6 | 0/6 |
+| 2.3 | Search, maps, routes, favorites, reviews | 9 | 9/9 | 9/9 | 9/9 | 0/9 |
+| 2.4 | Location/connector details and pricing terms | 8 | 8/8 | 8/8 | 8/8 | 0/8 |
+| 2.5 | Owned and network discovery | 6 | 5/6 | 5/6 | 5/6 | 0/6 |
 | 2.6 | Reservations and occupancy policy | 7 | 6/7 | 6/7 | 6/7 | 0/7 |
 | 2.7 | Remote charging and monitoring | 9 | 6/9 | 6/9 | 6/9 | 0/9 |
 | 2.8 | Checkout, wallet, invoices, disputes | 10 | 6/10 | 6/10 | 6/10 | 0/10 |
@@ -30,13 +30,13 @@ Production acceptance: 0.00% under explicit per-atom approval evidence. No hardw
 | 3.1 | Vendor onboarding/KYC/staff | 8 | 7/8 | 7/8 | 7/8 | 0/8 |
 | 3.2 | Vendor inventory/provisioning | 8 | 5/8 | 5/8 | 5/8 | 0/8 |
 | 3.3 | Vendor live operations and controls | 6 | 3/6 | 3/6 | 3/6 | 0/6 |
-| 3.4 | Vendor calendar/blocks/tariffs | 8 | 5/8 | 5/8 | 5/8 | 0/8 |
+| 3.4 | Vendor calendar/blocks/tariffs | 8 | 6/8 | 6/8 | 6/8 | 0/8 |
 | 3.5 | Vendor finance/settlements | 9 | 6/9 | 6/9 | 6/9 | 0/9 |
 | 3.6 | Vendor analytics/exports | 6 | 3/6 | 3/6 | 3/6 | 0/6 |
 | 3.7 | Vendor plans/marketing/ads | 7 | 3/7 | 3/7 | 3/7 | 0/7 |
 | 3.8 | Vendor support/notifications/maintenance | 6 | 3/6 | 3/6 | 3/6 | 0/6 |
 | 4.1 | Admin accounts/KYC/moderation/roles | 7 | 3/7 | 3/7 | 3/7 | 0/7 |
-| 4.2 | Admin map/integration operations | 7 | 4/7 | 4/7 | 4/7 | 0/7 |
+| 4.2 | Admin map/integration operations | 7 | 5/7 | 5/7 | 5/7 | 0/7 |
 | 4.3 | Admin finance/plans/commissions/tax | 9 | 6/9 | 6/9 | 6/9 | 0/9 |
 | 4.4 | Admin enterprise/campaigns/partners | 6 | 3/6 | 3/6 | 3/6 | 0/6 |
 | 4.5 | Admin observability/compliance | 7 | 3/7 | 3/7 | 3/7 | 0/7 |
@@ -92,8 +92,8 @@ C=coded, T=tested, M=merged, P=production accepted. A missing letter is incomple
 - `2.3.2` [CTM] Server pagination web/native (evidence: main638).
 - `2.3.3` [CTM] Coordinate radius and nearest distance web/native (evidence: pr15).
 - `2.3.4` [CTM] Interactive station maps (evidence: pr397-discovery-closure).
-- `2.3.5` [—] Address/operator/access/price filters (evidence: none).
-- `2.3.6` [—] Supported live availability filters (evidence: none).
+- `2.3.5` [CTM] Address/operator/access/price filters (evidence: pr337).
+- `2.3.6` [CTM] Supported live availability filters (evidence: pr438).
 - `2.3.7` [CTM] Routes and navigation (evidence: pr19).
 - `2.3.8` [CTM] Favorites (evidence: pr397-discovery-closure).
 - `2.3.9` [CTM] Reviews/ratings and moderation (evidence: pr46).
@@ -106,15 +106,15 @@ C=coded, T=tested, M=merged, P=production accepted. A missing letter is incomple
 - `2.4.4` [CTM] Partner reported source timestamps (evidence: main638).
 - `2.4.5` [CTM] Hours and amenities (evidence: pr84).
 - `2.4.6` [CTM] Accessibility details (evidence: pr84).
-- `2.4.7` [—] Customer pre-charge estimate/fee acceptance (evidence: none).
-- `2.4.8` [—] Reservation terms and per-connector freshness (evidence: none).
+- `2.4.7` [CTM] Customer pre-charge estimate/fee acceptance (evidence: pr432-precharge-consent).
+- `2.4.8` [CTM] Reservation terms and per-connector freshness (evidence: pr559-reservation-freshness).
 
 ### 2.5 Owned and network discovery
 
 - `2.5.1` [CTM] Managed/discovery station catalog (evidence: main638).
 - `2.5.2` [CTM] Read-only normalized partner discovery web/native (evidence: main638).
 - `2.5.3` [CTM] Fail-closed remote capability labels (evidence: main638).
-- `2.5.4` [—] Unified provider search (evidence: none).
+- `2.5.4` [CTM] Unified provider search (evidence: pr659-unified-provider-search).
 - `2.5.5` [CTM] Licensed discovery-provider adapter (evidence: pr193).
 - `2.5.6` [—] Authorized actionable roaming (evidence: none).
 
@@ -212,7 +212,7 @@ C=coded, T=tested, M=merged, P=production accepted. A missing letter is incomple
 - `3.4.3` [CTM] Exact simulator tariff publication web/native (evidence: main638).
 - `3.4.4` [CTM] Immutable tariff/commission snapshots (evidence: main638).
 - `3.4.5` [CTM] Operating calendars/schedules (evidence: operating_calendar).
-- `3.4.6` [—] Availability blocks and operational notices (evidence: none).
+- `3.4.6` [CTM] Availability blocks and operational notices (evidence: pr443-station-policy).
 - `3.4.7` [—] Dynamic-rate policies (evidence: none).
 - `3.4.8` [—] Full commercial tariff acceptance (evidence: none).
 
@@ -272,7 +272,7 @@ C=coded, T=tested, M=merged, P=production accepted. A missing letter is incomple
 - `4.2.2` [CTM] Scoped OCPI registration/negotiation/sync (evidence: main638).
 - `4.2.3` [CTM] Server-only provider credential association (evidence: main638).
 - `4.2.4` [CTM] Charger admission controls (evidence: main638).
-- `4.2.5` [—] Global operations map (evidence: none).
+- `4.2.5` [CTM] Global operations map (evidence: pr576).
 - `4.2.6` [—] Complete production provisioning/health UI (evidence: none).
 - `4.2.7` [—] Full incident response operations (evidence: none).
 
