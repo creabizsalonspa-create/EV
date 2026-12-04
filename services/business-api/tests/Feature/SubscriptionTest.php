@@ -523,4 +523,263 @@ class SubscriptionTest extends TestCase
         $next = $this->postJson($f[2].'/renew')->assertOk()->json();
         $this->assertStringStartsWith('2027-03-31', $next['invoices'][1]['period_end']);
     }
+
+    public function test_paginated_plan_subscription_and_private_event_reads_enforce_exact_pages_after_authority(): void
+    {
+        $p = $this->plan();
+        $f = $this->subscribe($p);
+        $id = $f[1]['subscription']['id'];
+        $base = '/subscription-test/commercial';
+        $this->actingAs($f[0]);
+
+        foreach ([
+            $base.'/plans',
+            $base.'/subscriptions',
+            $base.'/subscriptions/'.$id.'/events',
+        ] as $url) {
+            $this->getJson($url.'?page=1')->assertOk()
+                ->assertHeader('Cache-Control', 'no-store, private')
+                ->assertJsonPath('current_page', 1);
+            $this->getJson($url.'?page=10000')->assertOk()
+                ->assertHeader('Cache-Control', 'no-store, private')
+                ->assertJsonPath('current_page', 10000)
+                ->assertJsonCount(0, 'data');
+            foreach (['0', '-1', 'abc', '100001', '1e5'] as $bad) {
+                $this->getJson($url.'?page='.urlencode($bad))
+                    ->assertUnprocessable();
+            }
+        }
+
+        $other = User::factory()->create(['role' => 'vendor']);
+        $this->actingAs($other)
+            ->getJson($base.'/subscriptions/'.$id.'/events?page=0')
+            ->assertNotFound();
+        $this->assertDatabaseCount('commercial_subscriptions', 1);
+        $this->assertDatabaseCount('commercial_subscription_events', 1);
+        $this->assertDatabaseCount('commercial_subscription_receipts', 0);
+    }
+
+    public function test_subscription_financial_sources_are_exact_before_summary_and_mobile_display(): void
+    {
+        $minor = new \ReflectionMethod(SubscriptionService::class, 'exactMinor');
+        $sum = new \ReflectionMethod(SubscriptionService::class, 'checkedSum');
+        $add = new \ReflectionMethod(SubscriptionService::class, 'checkedAdd');
+        $max = 9_007_199_254_740_991;
+
+        $this->assertSame($max, $minor->invoke(null, (string) $max));
+        $this->assertSame(0, $minor->invoke(null, '0'));
+        $this->assertSame($max, $add->invoke(null, $max - 5, 5));
+        $this->assertSame(0, $add->invoke(null, $max, -$max, true));
+        $this->assertSame($max, $sum->invoke(null, [
+            (object) ['amount_minor' => '4503599627370495'],
+            (object) ['amount_minor' => 4_503_599_627_370_496],
+        ], 'amount_minor'));
+
+        foreach ([true, false, 100.0, -100.0, '-1', '1.5', '1e3',
+            '9007199254740992', 'non-money'] as $bad) {
+            try {
+                $minor->invoke(null, $bad);
+                $this->fail('Unsafe subscription source was rounded into minor units.');
+            } catch (HttpException $error) {
+                $this->assertSame(409, $error->getStatusCode());
+            }
+        }
+        foreach ([
+            [(object) ['amount_minor' => 4_503_599_627_370_496],
+                (object) ['amount_minor' => 4_503_599_627_370_496]],
+            [(object) ['amount_minor' => true]],
+            [(object) ['amount_minor' => -1]],
+        ] as $unsafe) {
+            try {
+                $sum->invoke(null, $unsafe, 'amount_minor');
+                $this->fail('Unsafe subscription aggregate was accepted.');
+            } catch (HttpException $error) {
+                $this->assertSame(409, $error->getStatusCode());
+            }
+        }
+
+        $f = $this->subscribe($this->plan());
+        $before = DB::table('commercial_subscription_ledger')->count();
+        $response = $this->actingAs($f[0])->getJson($f[2])->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private');
+        $response->assertJsonPath('ledger_balanced', true)
+            ->assertJsonPath('refunded_minor', 0)
+            ->assertJsonPath('net_collected_minor', 0)
+            ->assertJsonPath('invoices.0.total_minor', 1049);
+        $this->assertSame($before, DB::table('commercial_subscription_ledger')->count());
+        $this->assertDatabaseCount('commercial_subscription_receipts', 0);
+        $this->assertDatabaseCount('subscription_credits', 0);
+    }
+
+    public function test_exact_plan_amounts_reject_invalid_tax_and_unsafe_total_before_billing(): void
+    {
+        $method = new \ReflectionMethod(SubscriptionService::class, 'planAmounts');
+        $max = 9_007_199_254_740_991;
+        $this->assertSame([999, 50, 1049], $method->invoke(null, (object) ['price_minor' => 999, 'tax_bps' => 500]));
+        $this->assertSame([$max, 0, $max], $method->invoke(null, (object) ['price_minor' => $max, 'tax_bps' => 0]));
+        $this->assertSame([4_000_000_000_000_000, 2_000_000_000_000_000, 6_000_000_000_000_000],
+            $method->invoke(null, (object) ['price_minor' => 4_000_000_000_000_000, 'tax_bps' => 5000]));
+        foreach ([[$max, 1], [1, 10001], [1, 1.5], [' 1', 0], ['+1', 0], ['01', 0]] as [$price, $bps]) {
+            try {
+                $method->invoke(null, (object) ['price_minor' => $price, 'tax_bps' => $bps]);
+                $this->fail('Invalid published plan amount was accepted.');
+            } catch (HttpException $error) {
+                $this->assertSame(409, $error->getStatusCode());
+            }
+        }
+        $this->assertDatabaseCount('commercial_subscription_ledger', 0);
+        $this->assertDatabaseCount('commercial_subscription_invoices', 0);
+    }
+
+    public function test_pending_summary_reads_one_receipt_and_credit_population(): void
+    {
+        $f = $this->subscribe($this->plan());
+        DB::enableQueryLog();
+        try {
+            $this->actingAs($f[0])->getJson($f[2])->assertOk()
+                ->assertJsonPath('refunded_minor', 0)->assertJsonPath('net_collected_minor', 0)
+                ->assertJsonCount(0, 'receipts')->assertJsonCount(0, 'credits');
+            $queries = array_column(DB::getQueryLog(), 'query');
+        } finally {
+            DB::disableQueryLog();
+            DB::flushQueryLog();
+        }
+        foreach (['commercial_subscription_receipts', 'subscription_credits'] as $table) {
+            $reads = array_filter($queries, fn ($query) => str_contains($query, $table));
+            $this->assertCount(1, $reads, 'Historical summary must reuse '.$table.' source population.');
+        }
+    }
+
+    public function test_pending_summary_rejects_exact_receipt_without_payment_posting(): void
+    {
+        $f = $this->subscribe($this->plan());
+        $invoice = $f[1]['invoices'][0];
+        DB::table('commercial_subscription_receipts')->insert([
+            'invoice_id' => $invoice['id'], 'provider_reference' => 'imported-unposted-pending-receipt',
+            'amount_minor' => $invoice['total_minor'], 'currency' => $invoice['currency'],
+            'evidence' => 'MOCK_PROVIDER', 'created_at' => now(),
+        ]);
+        $before = DB::table('commercial_subscription_ledger')->count();
+        $this->actingAs($f[0])->getJson($f[2])->assertConflict();
+        $this->assertSame($before, DB::table('commercial_subscription_ledger')->count());
+        $this->assertDatabaseCount('commercial_subscription_receipts', 1);
+    }
+
+    public function test_imported_receipt_with_wrong_currency_cannot_be_displayed_as_collected(): void
+    {
+        $f = $this->subscribe($this->plan());
+        $invoice = $f[1]['invoices'][0];
+        DB::table('commercial_subscription_receipts')->insert([
+            'invoice_id' => $invoice['id'], 'provider_reference' => 'imported-mismatched-receipt',
+            'amount_minor' => $invoice['total_minor'], 'currency' => 'USD',
+            'evidence' => 'MOCK_PROVIDER', 'created_at' => now(),
+        ]);
+        $before = DB::table('commercial_subscription_ledger')->count();
+        $this->actingAs($f[0])->getJson($f[2])->assertConflict();
+        $this->assertSame($before, DB::table('commercial_subscription_ledger')->count());
+        $this->assertDatabaseCount('commercial_subscription_receipts', 1);
+    }
+
+    public function test_invoice_ledger_rejects_unsafe_minor_units_before_any_partial_journal_post(): void
+    {
+        $ledger = new \ReflectionMethod(SubscriptionService::class, 'ledger');
+        $service = app(SubscriptionService::class);
+        $before = DB::table('commercial_subscription_ledger')->count();
+        $max = 9_007_199_254_740_991;
+        $unsafe = [
+            [['cash:mock_subscription', 100.0, 0],
+                ['subscription_receivable', 0, 100]],
+            [['cash:mock_subscription', true, 0],
+                ['subscription_receivable', 0, 1]],
+            [['cash:mock_subscription', -1, 0],
+                ['subscription_receivable', 0, -1]],
+            [['cash:mock_subscription', $max, 0],
+                ['cash:mock_subscription', 1, 0],
+                ['subscription_receivable', 0, $max],
+                ['subscription_receivable', 0, 1]],
+        ];
+
+        foreach ($unsafe as $entries) {
+            try {
+                $ledger->invoke($service, 1, 'test-invalid', $entries);
+                $this->fail('Inexact ledger was accepted or partially posted.');
+            } catch (HttpException $error) {
+                $this->assertSame(409, $error->getStatusCode());
+            }
+            $this->assertSame($before,
+                DB::table('commercial_subscription_ledger')->count());
+        }
+
+        $f = $this->subscribe($this->plan());
+        $posted = DB::table('commercial_subscription_ledger')->count();
+        $this->actingAs($f[0])->postJson($f[2].'/mock-payment', [
+            'invoice_id' => $f[1]['invoices'][0]['id'],
+            'outcome' => 'succeeded',
+            'idempotency_key' => 'test-exact-posting',
+        ])->assertOk()->assertJsonPath('ledger_balanced', true)
+            ->assertJsonPath('net_collected_minor', 1049);
+        $this->assertSame($posted + 2,
+            DB::table('commercial_subscription_ledger')->count());
+        $this->assertDatabaseCount('commercial_subscription_receipts', 1);
+    }
+
+    public function test_subscription_operation_receipts_bind_immutable_event_after_later_lifecycle_change(): void
+    {
+        $f = $this->subscribe($this->plan());
+        $id = $f[1]['subscription']['id'];
+        $owner = $f[0]->id;
+        $enrollment = $f[1]['operation_receipt'];
+        $this->assertSame('enroll', $enrollment['action']);
+        $this->assertSame($f[1]['plan']['id'], $enrollment['plan_id']);
+        $this->assertSame(hash('sha256', "subscription-operation-v1:{$owner}:{$id}:{$enrollment['event_id']}:enroll:{$enrollment['plan_id']}:enroll"), $enrollment['request_receipt']);
+        $this->pay($f);
+        $payload = ['action' => 'cancel_at_period_end', 'idempotency_key' => 'receipt-cancel'];
+        $first = $this->postJson($f[2].'/change', $payload)->assertOk()
+            ->assertJsonPath('subscription.cancel_at_period_end', true)
+            ->assertJsonPath('operation_receipt.actor_id', $owner)
+            ->assertJsonPath('operation_receipt.subscription_id', $id)
+            ->assertJsonPath('operation_receipt.action', 'cancel_at_period_end')
+            ->assertJsonPath('operation_receipt.plan_id', null)
+            ->assertJsonMissingPath('operation_receipt.request_key')
+            ->assertJsonMissingPath('operation_receipt.fingerprint')
+            ->json('operation_receipt');
+        $this->assertSame(hash('sha256', "subscription-operation-v1:{$owner}:{$id}:{$first['event_id']}:cancel_at_period_end:0:receipt-cancel"), $first['request_receipt']);
+        $this->postJson($f[2].'/change', ['action' => 'resume', 'idempotency_key' => 'receipt-resume'])
+            ->assertOk()->assertJsonPath('operation_receipt.action', 'resume');
+        $this->postJson($f[2].'/change', $payload)->assertOk()
+            ->assertJsonPath('subscription.cancel_at_period_end', false)
+            ->assertJsonPath('operation_receipt', $first);
+        $this->postJson($f[2].'/change', ['action' => 'resume', 'idempotency_key' => 'receipt-cancel'])->assertConflict();
+        $this->getJson($f[2])->assertOk()->assertJsonMissingPath('operation_receipt');
+        $this->assertDatabaseCount('commercial_subscription_events', 4);
+        $this->assertDatabaseCount('commercial_subscription_receipts', 1);
+        $this->actingAs(User::factory()->create(['role' => 'vendor']))->postJson($f[2].'/change', $payload)->assertNotFound();
+    }
+
+    public function test_native_renewal_check_is_bound_to_reviewed_cycle_and_never_captures_payment(): void
+    {
+        $f = $this->subscribe($this->plan());
+        $paid = $this->pay($f);
+        $id = $paid['subscription']['id'];
+        $path = $f[2].'/renew';
+        $this->postJson($path, ['expected_cycle_number' => 1])->assertOk()->assertJsonCount(1, 'invoices');
+        $this->postJson($path, ['expected_cycle_number' => 2])->assertConflict();
+        $this->postJson($path, ['expected_cycle_number' => 0])->assertUnprocessable();
+        $this->travelTo(Carbon::parse($paid['subscription']['period_end'])->addSecond());
+        $renewed = $this->postJson($path, ['expected_cycle_number' => 1])->assertOk()
+            ->assertJsonPath('subscription.cycle_number', 1)->assertJsonCount(2, 'invoices')
+            ->assertJsonPath('real_payment_processed', false)->json();
+        $this->postJson($path, ['expected_cycle_number' => 1])->assertOk()->assertJsonCount(2, 'invoices');
+        $this->assertDatabaseCount('commercial_subscription_receipts', 1);
+        $this->assertDatabaseCount('commercial_subscription_invoices', 2);
+        $f[1] = $renewed;
+        $this->pay($f, 'native-cycle-two');
+        $this->postJson($path, ['expected_cycle_number' => 1])->assertConflict();
+        $this->postJson($path, ['expected_cycle_number' => 2])->assertOk()->assertJsonCount(2, 'invoices');
+        $this->assertDatabaseCount('commercial_subscription_receipts', 2);
+        $this->assertDatabaseCount('commercial_subscription_invoices', 2);
+        $this->assertDatabaseHas('commercial_subscriptions', ['id' => $id, 'cycle_number' => 2]);
+        $this->actingAs(User::factory()->create(['role' => 'vendor']))
+            ->postJson($path, ['expected_cycle_number' => 0])->assertNotFound();
+    }
 }

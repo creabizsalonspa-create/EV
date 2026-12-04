@@ -123,6 +123,102 @@ class SubscriptionConcurrencyTest extends TestCase
         $this->assertDatabaseCount('commercial_subscription_invoices', 1);
     }
 
+    private function retireWhileWaiting(string $operation, int $entity, int $actor, int $target): void
+    {
+        $directory = sys_get_temp_dir().'/subscription-retirement-'.bin2hex(random_bytes(8));
+        mkdir($directory, 0700);
+        $gate = $directory.'/start';
+        $ready = $directory.'/ready';
+        $worker = null;
+        $pipes = [];
+        DB::beginTransaction();
+        try {
+            DB::table('commercial_plan_availability')->where('plan_id', $target)->update(['available' => false]);
+            $worker = proc_open([
+                PHP_BINARY, base_path('tests/Support/subscription-concurrency-worker.php'),
+                $operation, (string) $entity, (string) $actor, (string) $target, 'retirement-race', $gate, $ready,
+            ], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, base_path());
+            $this->assertIsResource($worker);
+            $readyDeadline = microtime(true) + 15;
+            while (! is_file($ready) && proc_get_status($worker)['running'] && microtime(true) < $readyDeadline) {
+                usleep(5000);
+            }
+            $this->assertFileExists($ready);
+            touch($gate);
+            $deadline = microtime(true) + 10;
+            $waiting = false;
+            do {
+                DB::select('SELECT pg_stat_clear_snapshot()');
+                $waiting = DB::table('pg_stat_activity')
+                    ->whereRaw('pid <> pg_backend_pid()')
+                    ->whereRaw('datname = current_database()')
+                    ->where('wait_event_type', 'Lock')
+                    ->where('query', 'like', '%commercial_plan_availability%')
+                    ->exists();
+                if (! $waiting) {
+                    usleep(10000);
+                }
+            } while (! $waiting && proc_get_status($worker)['running'] && microtime(true) < $deadline);
+
+            $this->assertTrue($waiting, 'The subscription write must wait on the plan availability row.');
+            DB::commit();
+            $this->assertSame('409', trim(stream_get_contents($pipes[1])));
+            $error = stream_get_contents($pipes[2]);
+            fclose($pipes[1]);
+            fclose($pipes[2]);
+            $exit = proc_close($worker);
+            $worker = null;
+            $this->assertSame(0, $exit, $error);
+        } finally {
+            if (DB::transactionLevel() > 0) {
+                DB::rollBack();
+            }
+            if (is_resource($worker)) {
+                proc_terminate($worker);
+                foreach ($pipes as $pipe) {
+                    if (is_resource($pipe)) {
+                        fclose($pipe);
+                    }
+                }
+                proc_close($worker);
+            }
+            foreach (glob($directory.'/*') as $file) {
+                unlink($file);
+            }
+            rmdir($directory);
+        }
+    }
+
+    public function test_enrollment_waits_for_a_concurrent_plan_retirement_before_issuing_an_invoice(): void
+    {
+        [$customer, $plan] = $this->fixture();
+        $this->retireWhileWaiting('enroll', $plan->id, $customer->id, $plan->id);
+        $this->assertDatabaseCount('commercial_subscriptions', 0);
+        $this->assertDatabaseCount('commercial_subscription_invoices', 0);
+        $this->assertDatabaseCount('commercial_subscription_events', 0);
+    }
+
+    public function test_plan_change_waits_for_concurrent_retirement_without_scheduling_or_rebilling(): void
+    {
+        [$customer, $plan] = $this->fixture();
+        $service = app(SubscriptionService::class);
+        $admin = User::where('role', 'admin')->firstOrFail();
+        $target = $service->publish($admin, ['code' => 'customer-pro', 'name' => 'Customer Pro Plus', 'audience' => 'customer', 'currency' => 'AED', 'minor_units' => 2, 'price_minor' => 2000, 'tax_bps' => 500, 'interval' => 'month', 'entitlements' => json_encode(['priority_support' => true])]);
+        $s = $service->subscribe($customer, $plan->id, 'fixture');
+        $id = $s['subscription']->id;
+        $service->mockPay($customer, $id, $s['invoices']->first()->id, 'succeeded', 'fixture-pay');
+        $before = DB::table('commercial_subscription_events')->count();
+
+        $this->retireWhileWaiting('change_plan', $id, $customer->id, $target->id);
+
+        $this->assertDatabaseHas('commercial_subscriptions', ['id' => $id, 'plan_id' => $plan->id, 'next_plan_id' => null, 'status' => 'active']);
+        $this->assertDatabaseCount('commercial_subscription_invoices', 1);
+        $this->assertDatabaseCount('commercial_subscription_receipts', 1);
+        $this->assertDatabaseCount('commercial_subscription_events', $before);
+        $this->assertTrue($service->summary($id)['entitlements_active']);
+        $this->assertTrue($service->summary($id)['ledger_balanced']);
+    }
+
     public function test_racing_mock_payment_replays_post_one_receipt_and_balanced_journal(): void
     {
         [$customer, $plan] = $this->fixture();

@@ -12,6 +12,52 @@ use Illuminate\Support\Str;
 
 class SubscriptionService
 {
+    private const MAX_EXACT_MINOR = 9_007_199_254_740_991;
+
+    /** Reject coerced, fractional or unsafe source money before financial JSON. */
+    private static function exactMinor(mixed $value, bool $signed = false): int
+    {
+        abort_unless(is_int($value) || (is_string($value)
+            && preg_match('/\\A(?:0|-?[1-9][0-9]{0,15})\\z/', $value) === 1), 409,
+            'Subscription source amount is not an exact minor-unit integer.');
+        $minor = filter_var($value, FILTER_VALIDATE_INT);
+        abort_unless($minor !== false && $minor <= self::MAX_EXACT_MINOR
+            && $minor >= ($signed ? -self::MAX_EXACT_MINOR : 0), 409,
+            'Subscription source amount exceeds exact integer bounds.');
+
+        return $minor;
+    }
+
+    private static function checkedAdd(int $left, int $right, bool $signed = false): int
+    {
+        return self::exactMinor($left + $right, $signed);
+    }
+
+    private static function checkedSum(iterable $rows, string $column): int
+    {
+        $total = 0;
+        foreach ($rows as $row) {
+            $value = is_array($row) ? $row[$column] : $row->{$column};
+            $total = self::checkedAdd($total, self::exactMinor($value));
+        }
+
+        return $total;
+    }
+
+    /** Exact published list price shared by billing and next-cycle preview. */
+    private static function planAmounts(object $plan): array
+    {
+        $price = self::exactMinor($plan->price_minor);
+        $bps = self::exactMinor($plan->tax_bps);
+        abort_unless($bps <= 10000, 409, 'Subscription plan tax requires reconciliation.');
+        // Decompose before multiplication so a valid exact amount does not
+        // overflow the intermediate product, even near the browser limit.
+        $tax = self::checkedAdd(intdiv($price, 10000) * $bps,
+            Money::multiplyDivide($price % 10000, $bps, 10000));
+
+        return [$price, $tax, self::checkedAdd($price, $tax)];
+    }
+
     /** Request-bound account authority must survive acquisition of the user lock. */
     private function currentActor(User $snapshot): User
     {
@@ -68,7 +114,7 @@ class SubscriptionService
     {
         $old = DB::table('commercial_subscription_events')->where('request_key', $key)->first();
         if ($old) {
-            abort_unless(hash_equals($old->fingerprint, $hash), 409, 'Subscription idempotency key payload mismatch.');
+            abort_unless(is_string($old->fingerprint) && hash_equals($old->fingerprint, $hash), 409, 'Subscription idempotency key payload mismatch.');
         }
 
         return $old;
@@ -77,6 +123,37 @@ class SubscriptionService
     private function event(int $sub, ?int $actor, string $kind, array $data, ?string $key = null, ?string $hash = null): void
     {
         DB::table('commercial_subscription_events')->insert(['subscription_id' => $sub, 'actor_id' => $actor, 'kind' => $kind, 'request_key' => $key, 'fingerprint' => $hash, 'data' => json_encode($data, JSON_THROW_ON_ERROR), 'created_at' => now()]);
+    }
+
+    /**
+     * A current summary may reflect later actions. Acknowledge only the exact
+     * immutable event belonging to this actor and original saved intent.
+     */
+    private function operationSummary(int $id, int $actor, string $key, string $fingerprint, string $action, ?int $planId): array
+    {
+        $event = $this->prior($this->key($actor, $key), $fingerprint);
+        abort_unless($event && (int) $event->subscription_id === $id
+            && (int) $event->actor_id === $actor
+            && $event->kind === ($action === 'enroll' ? 'subscribed' : $action),
+            409, 'Subscription operation evidence requires reconciliation.');
+        try {
+            $data = json_decode($event->data, true, 32, JSON_THROW_ON_ERROR);
+        } catch (\JsonException $error) {
+            abort(409, 'Subscription operation evidence requires reconciliation.');
+        }
+        abort_unless(is_array($data) && array_key_exists('plan_id', $data)
+            && ($planId === null ? $data['plan_id'] === null
+                : (is_int($data['plan_id']) || is_string($data['plan_id']))
+                    && (string) $data['plan_id'] === (string) $planId),
+            409, 'Subscription operation plan evidence requires reconciliation.');
+        $eventId = self::exactMinor($event->id);
+        abort_unless($eventId > 0, 409, 'Subscription operation identity requires reconciliation.');
+
+        return $this->summary($id) + ['operation_receipt' => [
+            'event_id' => $eventId, 'actor_id' => $actor, 'subscription_id' => $id,
+            'action' => $action, 'plan_id' => $planId,
+            'request_receipt' => hash('sha256', 'subscription-operation-v1:'.$actor.':'.$id.':'.$eventId.':'.$action.':'.($planId ?? 0).':'.$key),
+        ]];
     }
 
     private function availablePlan(int $id, User $user, bool $lock = false): object
@@ -97,7 +174,9 @@ class SubscriptionService
             $k = $this->key($user->id, $key);
             $hash = $this->hash('subscribe', [$planId]);
             if ($old = $this->prior($k, $hash)) {
-                return $this->summary($old->subscription_id);
+                $this->access($user, (int) $old->subscription_id, true);
+
+                return $this->operationSummary((int) $old->subscription_id, $user->id, $key, $hash, 'enroll', $planId);
             }
             $p = $this->availablePlan($planId, $user, true);
             abort_if(DB::table('commercial_subscriptions')->where('user_id', $user->id)->where('status', '!=', 'cancelled')->exists(), 409, 'An existing subscription must be cancelled before enrolling again.');
@@ -105,7 +184,7 @@ class SubscriptionService
             $this->invoice($id, $p, CarbonImmutable::now(), 1);
             $this->event($id, $user->id, 'subscribed', ['plan_id' => $p->id], $k, $hash);
 
-            return $this->summary($id);
+            return $this->operationSummary($id, $user->id, $key, $hash, 'enroll', $planId);
         }, 3);
     }
 
@@ -133,23 +212,33 @@ class SubscriptionService
 
     private function invoice(int $sub, object $p, CarbonImmutable $start, int $cycle): int
     {
-        $tax = Money::multiplyDivide((int) $p->price_minor, (int) $p->tax_bps, 10000);
+        [$price, $tax, $total] = self::planAmounts($p);
 
-        $id = DB::table('commercial_subscription_invoices')->insertGetId(['number' => 'MOCK-SUB-'.Str::ulid(), 'subscription_id' => $sub, 'plan_id' => $p->id, 'cycle_number' => $cycle, 'period_start' => $start, 'period_end' => $this->end($start, $p->interval, $sub), 'currency' => $p->currency, 'minor_units' => $p->minor_units, 'subtotal_minor' => $p->price_minor, 'tax_minor' => $tax, 'total_minor' => $p->price_minor + $tax, 'entitlements' => json_encode($p->entitlements, JSON_THROW_ON_ERROR), 'evidence' => 'MOCK_PROVIDER', 'created_at' => now()]);
-        $this->ledger($id, 'invoice', [['subscription_receivable', $p->price_minor + $tax, 0], ['subscription_revenue', 0, (int) $p->price_minor], ['subscription_tax_payable', 0, $tax]]);
+        $id = DB::table('commercial_subscription_invoices')->insertGetId(['number' => 'MOCK-SUB-'.Str::ulid(), 'subscription_id' => $sub, 'plan_id' => $p->id, 'cycle_number' => $cycle, 'period_start' => $start, 'period_end' => $this->end($start, $p->interval, $sub), 'currency' => $p->currency, 'minor_units' => $p->minor_units, 'subtotal_minor' => $price, 'tax_minor' => $tax, 'total_minor' => $total, 'entitlements' => json_encode($p->entitlements, JSON_THROW_ON_ERROR), 'evidence' => 'MOCK_PROVIDER', 'created_at' => now()]);
+        $this->ledger($id, 'invoice', [['subscription_receivable', $total, 0], ['subscription_revenue', 0, $price], ['subscription_tax_payable', 0, $tax]]);
 
         return $id;
     }
 
     private function ledger(int $invoice, string $kind, array $entries): void
     {
-        if (array_sum(array_column($entries, 1)) !== array_sum(array_column($entries, 2))) {
+        // Validate every entry and both running totals before any financial
+        // posting. An overflow after the first insert must never leave a
+        // partially applied journal, even outside a caller transaction.
+        $debits = 0;
+        $credits = 0;
+        $normalized = [];
+        foreach ($entries as [$account, $debit, $credit]) {
+            $debit = self::exactMinor($debit);
+            $credit = self::exactMinor($credit);
+            $debits = self::checkedAdd($debits, $debit);
+            $credits = self::checkedAdd($credits, $credit);
+            $normalized[] = [$account, $debit, $credit];
+        }
+        if ($debits !== $credits) {
             throw new \LogicException('Unbalanced subscription journal rejected.');
         }
-        foreach ($entries as [$account, $debit, $credit]) {
-            if ($debit < 0 || $credit < 0) {
-                throw new \LogicException('Negative subscription journal rejected.');
-            }
+        foreach ($normalized as [$account, $debit, $credit]) {
             if ($debit || $credit) {
                 DB::table('commercial_subscription_ledger')->insert(['invoice_id' => $invoice, 'kind' => $kind, 'account' => $account, 'debit_minor' => $debit, 'credit_minor' => $credit, 'created_at' => now()]);
             }
@@ -179,6 +268,7 @@ class SubscriptionService
         $owner = User::whereKey($subscription->user_id)->when($lock, fn ($q) => $q->lockForUpdate())->firstOrFail();
         abort_unless($owner->account_status === 'active', 409, 'Subscription owner is not active.');
         $plan = $this->availablePlan($planId, $owner, $lock);
+        self::planAmounts($plan);
         $current = $this->plan($subscription->plan_id);
         abort_unless($plan->currency === $current->currency &&
             (int) $plan->minor_units === (int) $current->minor_units, 409, 'Currency changes require a new subscription.');
@@ -194,11 +284,9 @@ class SubscriptionService
     {
         $subscription = $this->access($actor, $subscriptionId);
         $plan = $this->eligibleChangePlan($subscription, $targetPlanId);
-        $tax = Money::multiplyDivide((int) $plan->price_minor, (int) $plan->tax_bps, 10000);
+        [$price, $tax, $nextListTotal] = self::planAmounts($plan);
         $currentPlan = $this->plan((int) $subscription->plan_id);
-        $currentTax = Money::multiplyDivide((int) $currentPlan->price_minor, (int) $currentPlan->tax_bps, 10000);
-        $currentListTotal = (int) $currentPlan->price_minor + $currentTax;
-        $nextListTotal = (int) $plan->price_minor + $tax;
+        [, , $currentListTotal] = self::planAmounts($currentPlan);
         // Monthly and annual totals are not comparable without a stated horizon.
         // This is nominal published list pricing, NOT a credit, proration,
         // outstanding balance, or a charge instruction.
@@ -213,7 +301,7 @@ class SubscriptionService
             'minor_units' => (int) $plan->minor_units,
             'interval' => $plan->interval,
             'effective_at_utc' => CarbonImmutable::parse($subscription->period_end)->utc()->toIso8601String(),
-            'next_cycle_subtotal_minor' => (int) $plan->price_minor,
+            'next_cycle_subtotal_minor' => $price,
             'next_cycle_tax_minor' => $tax,
             'next_cycle_total_minor' => $nextListTotal,
             'current_plan_list_total_minor' => $currentListTotal,
@@ -238,7 +326,7 @@ class SubscriptionService
             $k = $this->key($actor->id, $key);
             $h = $this->hash('change', [$id, $action, $planId]);
             if ($this->prior($k, $h)) {
-                return $this->summary($id);
+                return $this->operationSummary($id, $actor->id, $key, $h, $action, $planId);
             }
             abort_if($s->status === 'cancelled', 409, 'Subscription is cancelled.');
             if ($action === 'change_plan') {
@@ -258,7 +346,7 @@ class SubscriptionService
             DB::table('commercial_subscriptions')->where('id', $id)->update($update + ['updated_at' => now()]);
             $this->event($id, $actor->id, $action, ['plan_id' => $planId], $k, $h);
 
-            return $this->summary($id);
+            return $this->operationSummary($id, $actor->id, $key, $h, $action, $planId);
         }, 3);
     }
 
@@ -301,9 +389,10 @@ class SubscriptionService
 
     private function settleReceipt(object $subscription, object $invoice, string $reference, string $evidence): object
     {
-        $receipt = DB::table('commercial_subscription_receipts')->insertGetId(['invoice_id' => $invoice->id, 'provider_reference' => $reference, 'amount_minor' => $invoice->total_minor, 'currency' => $invoice->currency, 'evidence' => $evidence, 'created_at' => now()]);
+        $total = self::exactMinor($invoice->total_minor);
+        $receipt = DB::table('commercial_subscription_receipts')->insertGetId(['invoice_id' => $invoice->id, 'provider_reference' => $reference, 'amount_minor' => $total, 'currency' => $invoice->currency, 'evidence' => $evidence, 'created_at' => now()]);
         $account = $evidence === 'STRIPE_TEST_CONTRACT' ? 'cash:stripe_test_subscription' : 'cash:mock_subscription';
-        $this->ledger($invoice->id, 'payment', [[$account, (int) $invoice->total_minor, 0], ['subscription_receivable', 0, (int) $invoice->total_minor]]);
+        $this->ledger($invoice->id, 'payment', [[$account, $total, 0], ['subscription_receivable', 0, $total]]);
         DB::table('commercial_subscriptions')->where('id', $subscription->id)->update(['plan_id' => $invoice->plan_id, 'next_plan_id' => null, 'status' => 'active', 'cycle_number' => $invoice->cycle_number, 'period_start' => $invoice->period_start, 'period_end' => $invoice->period_end, 'updated_at' => now()]);
 
         return DB::table('commercial_subscription_receipts')->find($receipt);
@@ -321,9 +410,14 @@ class SubscriptionService
                 HostedCheckout::guard('subscription', $invoice);
                 $i = DB::table('commercial_subscription_invoices')->where('subscription_id', $subscription)->where('id', $invoice)->first();
                 abort_unless($i, 404);
-                abort_unless((int) $i->total_minor === $amount && $i->currency === $currency, 409, 'Provider settlement does not match subscription invoice.');
+                abort_unless(self::exactMinor($i->total_minor) === self::exactMinor($amount)
+                    && $i->currency === $currency, 409,
+                    'Provider settlement does not match subscription invoice.');
                 if ($old = DB::table('commercial_subscription_receipts')->where('invoice_id', $invoice)->first()) {
-                    abort_unless($old->provider_reference === $reference && (int) $old->amount_minor === $amount && $old->currency === $currency && $old->evidence === $evidence, 409, 'Subscription invoice already settled by another provider operation.');
+                    abort_unless($old->provider_reference === $reference
+                        && self::exactMinor($old->amount_minor) === $amount
+                        && $old->currency === $currency && $old->evidence === $evidence,
+                        409, 'Subscription invoice already settled by another provider operation.');
 
                     return $old;
                 }
@@ -338,15 +432,17 @@ class SubscriptionService
         }
     }
 
-    public function renew(int $id): array
+    public function renew(int $id, ?int $expectedCycle = null): array
     {
-        return DB::transaction(function () use ($id) {
+        return DB::transaction(function () use ($id, $expectedCycle) {
             // Match enrollment/change/payment lock order: owner before cycle.
             $hint = DB::table('commercial_subscriptions')->where('id', $id)->first();
             abort_unless($hint, 404);
             $owner = User::whereKey($hint->user_id)->lockForUpdate()->firstOrFail();
             $s = DB::table('commercial_subscriptions')->where('id', $id)->lockForUpdate()->first();
             abort_unless($s && (int) $s->user_id === $owner->id, 409, 'Subscription owner changed.');
+            abort_unless($expectedCycle === null || (int) $s->cycle_number === $expectedCycle,
+                409, 'Subscription cycle changed; refresh before checking renewal.');
             if ($s->status === 'cancelled' || ! $s->period_end || CarbonImmutable::parse($s->period_end)->isFuture()) {
                 return $this->summary($id);
             }
@@ -376,27 +472,90 @@ class SubscriptionService
         $s = DB::table('commercial_subscriptions')->find($id);
         abort_unless($s, 404);
         $s->cancel_at_period_end = (bool) $s->cancel_at_period_end;
-        $invoices = DB::table('commercial_subscription_invoices')->where('subscription_id', $id)->orderBy('cycle_number')->get()->map(function ($i) {
+        $invoices = DB::table('commercial_subscription_invoices')->where('subscription_id', $id)->orderBy('cycle_number')->get();
+        $invoiceIds = $invoices->pluck('id');
+        $invoiceIdentity = [];
+        foreach ($invoiceIds as $invoiceId) {
+            $invoiceIdentity[self::exactMinor($invoiceId)] = true;
+        }
+        $entries = DB::table('commercial_subscription_ledger')
+            ->whereIn('invoice_id', $invoiceIds)
+            ->get(['invoice_id', 'kind', 'account', 'debit_minor', 'credit_minor']);
+        $entryGroups = $entries->groupBy('invoice_id');
+        // Use the same receipt and credit population for every historical
+        // invoice and the aggregate, rather than fetching each source twice.
+        $receipts = DB::table('commercial_subscription_receipts')
+            ->whereIn('invoice_id', $invoiceIds)->orderBy('id')->get();
+        $receiptGroups = $receipts->groupBy('invoice_id');
+        $credits = DB::table('subscription_credits')
+            ->where(fn ($q) => $q->where('subscription_id', $id)->orWhereIn('invoice_id', $invoiceIds))
+            ->orderBy('id')->get();
+        foreach ($credits as $credit) {
+            abort_unless(self::exactMinor($credit->subscription_id) === $id
+                && isset($invoiceIdentity[self::exactMinor($credit->invoice_id)]),
+                409, 'Subscription credit ownership requires reconciliation.');
+        }
+        $creditGroups = $credits->groupBy('invoice_id');
+        $invoices = $invoices->map(function ($i) use ($receiptGroups, $creditGroups, $entryGroups) {
             $i->entitlements = json_decode($i->entitlements, true, 512, JSON_THROW_ON_ERROR);
-            $receipt = DB::table('commercial_subscription_receipts')->where('invoice_id', $i->id)->first();
+            $i->total_minor = self::exactMinor($i->total_minor);
+            $i->subtotal_minor = self::exactMinor($i->subtotal_minor);
+            $i->tax_minor = self::exactMinor($i->tax_minor);
+            abort_unless(self::checkedAdd($i->subtotal_minor, $i->tax_minor) === $i->total_minor,
+                409, 'Subscription invoice components no longer reconcile.');
+            $invoiceReceipts = $receiptGroups->get($i->id, collect());
+            abort_if($invoiceReceipts->count() > 1, 409, 'Subscription receipt identity requires reconciliation.');
+            $receipt = $invoiceReceipts->first();
             $i->paid = (bool) $receipt;
-            $i->refunded_minor = (int) DB::table('subscription_credits')->where('invoice_id', $i->id)->sum('amount_minor');
-            $i->net_collected_minor = ($receipt ? (int) $receipt->amount_minor : 0) - $i->refunded_minor;
-            $i->credit_state = $i->refunded_minor === 0 ? 'none' : ($receipt && $i->refunded_minor === (int) $receipt->amount_minor ? 'fully_refunded' : 'partially_refunded');
+            $collected = $receipt ? self::exactMinor($receipt->amount_minor) : 0;
+            abort_if($receipt && ($collected !== $i->total_minor || $receipt->currency !== $i->currency
+                || ! in_array($receipt->evidence, ['MOCK_PROVIDER', 'STRIPE_TEST_CONTRACT'], true)),
+                409, 'Subscription receipt requires reconciliation.');
+            $creditsForInvoice = $creditGroups->get($i->id, collect());
+            foreach ($creditsForInvoice as $credit) {
+                abort_unless($receipt && self::exactMinor($credit->receipt_id) === self::exactMinor($receipt->id)
+                    && self::exactMinor($credit->subscription_id) === self::exactMinor($i->subscription_id)
+                    && $credit->currency === $i->currency && self::exactMinor($credit->minor_units) === self::exactMinor($i->minor_units)
+                    && $credit->evidence === $receipt->evidence && self::exactMinor($credit->amount_minor) > 0,
+                    409, 'Subscription credit requires reconciliation.');
+            }
+            SubscriptionPaidCycle::assertHistory($i, $receipt, $creditsForInvoice,
+                $entryGroups->get($i->id, collect()));
+            $i->refunded_minor = self::checkedSum($creditsForInvoice, 'amount_minor');
+            $i->net_collected_minor = self::checkedAdd($collected, -$i->refunded_minor, true);
+            abort_unless($i->net_collected_minor >= 0, 409,
+                'Subscription credits exceed the collected source.');
+            $i->credit_state = $i->refunded_minor === 0 ? 'none'
+                : ($receipt && $i->refunded_minor === $collected
+                    ? 'fully_refunded' : 'partially_refunded');
 
             return $i;
         });
-        $current = $invoices->first(fn ($i) => $i->paid && ((int) $i->total_minor === 0 || $i->net_collected_minor > 0) && (int) $i->cycle_number === (int) $s->cycle_number);
+        $current = $invoices->first(fn ($i) => $i->paid
+            && ($i->total_minor === 0 || $i->net_collected_minor > 0)
+            && (int) $i->cycle_number === (int) $s->cycle_number);
         $enabled = SubscriptionPaidCycle::current($s) && $current;
 
-        $ledger = DB::table('commercial_subscription_ledger')->whereIn('invoice_id', $invoices->pluck('id'));
-        $balanced = (int) (clone $ledger)->sum('debit_minor') === (int) (clone $ledger)->sum('credit_minor');
+        // Read exact individual ledger entries; SQL SUM/Collection::sum may
+        // become a PHP float before an unsafe legacy (int) cast.
+        $balanced = self::checkedSum($entries, 'debit_minor')
+            === self::checkedSum($entries, 'credit_minor');
 
-        $receipts = DB::table('commercial_subscription_receipts')->whereIn('invoice_id', $invoices->pluck('id'))->orderBy('id')->get();
         $provider = $receipts->last()?->evidence ?? 'MOCK_PROVIDER';
+        $totalCredited = self::checkedSum($credits, 'amount_minor');
+        abort_unless($totalCredited === self::checkedSum($invoices, 'refunded_minor'),
+            409, 'Subscription credit ownership requires reconciliation.');
+        $netCollected = self::checkedAdd(
+            self::checkedSum($receipts, 'amount_minor'), -$totalCredited, true);
+        abort_unless($netCollected >= 0, 409,
+            'Subscription credits exceed collected source receipts.');
 
-        $credits = DB::table('subscription_credits')->where('subscription_id', $id)->orderBy('id')->get();
-
-        return ['credits' => $credits, 'refunded_minor' => (int) $credits->sum('amount_minor'), 'net_collected_minor' => (int) $receipts->sum('amount_minor') - (int) $credits->sum('amount_minor'), 'receipts' => $receipts, 'ledger_balanced' => $balanced, 'subscription' => $s, 'plan' => $this->plan($s->plan_id), 'invoices' => $invoices, 'entitlements' => $enabled ? $current->entitlements : [], 'entitlements_active' => (bool) $enabled, 'billing_provider' => $provider, 'real_payment_processed' => false];
+        return ['credits' => $credits, 'refunded_minor' => $totalCredited,
+            'net_collected_minor' => $netCollected, 'receipts' => $receipts,
+            'ledger_balanced' => $balanced, 'subscription' => $s,
+            'plan' => $this->plan($s->plan_id), 'invoices' => $invoices,
+            'entitlements' => $enabled ? $current->entitlements : [],
+            'entitlements_active' => (bool) $enabled, 'billing_provider' => $provider,
+            'real_payment_processed' => false];
     }
 }
