@@ -256,6 +256,40 @@ class SignedFirmwareTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public static function malformedPersistedCompatibility(): array
+    {
+        $cases = [];
+        foreach (['1.6', '2.0.1'] as $protocol) {
+            foreach (['protocol_object', 'version_object', 'duplicate_object', 'oversized_list'] as $kind) {
+                $cases[] = [$protocol, $kind];
+            }
+        }
+
+        return $cases;
+    }
+
+    #[DataProvider('malformedPersistedCompatibility')]
+    public function test_persisted_compatibility_requires_exact_list_types_before_source_access(string $protocol, string $kind): void
+    {
+        $f = $this->fixture($protocol, ['protocols' => [$protocol], 'from_versions' => ['sim-fw-v1']]);
+        $id = $this->actingAs($f['admin'])->postJson($f['releases'], [
+            'catalog_key' => 'synthetic-v1', 'note' => 'Approve immutable compatibility evidence',
+        ])->assertCreated()->json('id');
+        $changes = match ($kind) {
+            'protocol_object' => ['compatibility_protocols' => '{"0":"'.$protocol.'"}'],
+            'version_object' => ['compatibility_from_versions' => '{"0":"sim-fw-v1"}'],
+            'duplicate_object' => ['compatibility_protocols' => '{"0":"unknown","0":"'.$protocol.'"}'],
+            'oversized_list' => ['compatibility_from_versions' => '["sim-fw-v1"]'.str_repeat(' ', 4096)],
+        };
+        DB::table('charger_firmware_releases')->where('id', $id)->update($changes);
+        $this->actingAs($f['owner'])->postJson($f['path'], [
+            'release_id' => $id, 'reason' => 'Reject malformed persisted compatibility evidence',
+            'idempotency_key' => 'compatibility-'.$kind,
+        ])->assertConflict();
+        $this->assertDatabaseCount('charger_firmware_operations', 0);
+        Http::assertNothingSent();
+    }
+
     #[DataProvider('protocols')]
     public function test_firmware_drift_after_claim_blocks_wire_and_keeps_the_operation_quarantined(string $protocol): void
     {
