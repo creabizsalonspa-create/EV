@@ -1,0 +1,44 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Services\Commercial\PaymentMandates;
+use Carbon\CarbonImmutable;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+class PaymentMandateSourceValidityTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_malformed_imported_consent_and_expiry_cannot_authorize_off_session_use(): void
+    {
+        Http::preventStrayRequests();
+        $this->travelTo(CarbonImmutable::parse('2026-12-04 04:00:00', 'UTC'));
+        $service = app(PaymentMandates::class);
+        $valid = [
+            'status' => 'active', 'detach_status' => 'not_requested',
+            'consent_version' => config('payments.mandate_consent_version'),
+            'consented_at' => '2026-12-04 04:00:00',
+            'consent_expires_at' => '2027-12-04 04:00:00',
+            'exp_month' => 12, 'exp_year' => 2026,
+        ];
+        $this->assertTrue($service->usable((object) $valid));
+        foreach ([
+            ['exp_month' => 13], ['exp_month' => 0], ['exp_month' => true],
+            ['exp_month' => 12.0], ['exp_year' => 10000],
+            ['consented_at' => '2026-12-04 04:00:00.000001'],
+            ['consented_at' => 'tomorrow'], ['consent_expires_at' => 'next year'],
+            ['consent_expires_at' => '2027-02-30 00:00:00'],
+            ['consent_expires_at' => '2026-12-04 04:00:00'],
+            ['detach_status' => 'pending'], ['detach_status' => 'detached'],
+            ['consent_version' => 'superseded'],
+        ] as $invalid) {
+            $this->assertFalse($service->usable((object) array_replace($valid, $invalid)));
+        }
+        $this->assertDatabaseCount('payment_mandates', 0);
+        $this->assertDatabaseCount('subscription_collections', 0);
+        Http::assertNothingSent();
+    }
+}
