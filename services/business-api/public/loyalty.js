@@ -52,6 +52,28 @@ function verifyLoyaltyRedemptionPage(result, page, filters, role, owner) {
     return result;
 }
 
+function verifyLoyaltyDecisionHistory(result, expected) {
+    const fail = () => { throw Error("Unreadable reward decision history"); };
+    const row = result?.redemption, reward = result?.reward, events = result?.events;
+    const positive = value => Number.isSafeInteger(value) && value > 0;
+    if (!row || !reward || !positive(expected?.id) || !positive(expected.user_id) ||
+        !positive(expected.reward_id) || row.id !== expected.id || row.user_id !== expected.user_id ||
+        row.reward_id !== expected.reward_id || reward.id !== expected.reward_id ||
+        !["pending", "fulfilled", "rejected"].includes(row.status) ||
+        !["name", "name_ar"].every(key => typeof reward[key] === "string") ||
+        !Array.isArray(events) || events.length < 1 || events.length > 2) fail();
+    let previous = 0;
+    for (const [index, event] of events.entries()) {
+        if (!event || !positive(event.id) || event.id <= previous || event.redemption_id !== row.id ||
+            !positive(event.actor_id) || typeof event.reason !== "string" ||
+            event.reason.length < 1 || event.reason.length > 255 || typeof event.created_at !== "string" ||
+            event.action !== (index === 0 ? "requested" : row.status)) fail();
+        previous = event.id;
+    }
+    if ((row.status === "pending") !== (events.length === 1)) fail();
+    return result;
+}
+
 window.mountLoyalty = ({ container, api, ui, actor }) => {
     const owner = actor()?.id,
         role = actor()?.role,
@@ -135,7 +157,10 @@ window.mountLoyalty = ({ container, api, ui, actor }) => {
     function button(parent, en, ar, action) {
         const b = t("button", en, ar);
         b.type = "button";
-        b.onclick = () => run(action);
+        b.onclick = () => {
+            if (!b.isConnected || !alive() || document.hidden) return;
+            return run(action);
+        };
         parent.append(b);
         return b;
     }
@@ -179,7 +204,7 @@ window.mountLoyalty = ({ container, api, ui, actor }) => {
         f.append(b);
         f.onsubmit = (event) => {
             event.preventDefault();
-            if (!f.reportValidity()) return;
+            if (!f.isConnected || !alive() || document.hidden || !f.reportValidity()) return;
             const data = Object.fromEntries(new FormData(f));
             run(() => submit(data, key));
         };
@@ -794,8 +819,10 @@ window.mountLoyalty = ({ container, api, ui, actor }) => {
         fulfilled: ["Manually marked fulfilled", "سُجل التسليم يدوياً"],
         rejected: ["Reward request rejected", "رُفض طلب المكافأة"],
     };
-    async function redemptionHistory(parent, id) {
+    async function redemptionHistory(parent, expected) {
+        if (!alive() || !parent.isConnected || document.hidden) return;
         const epoch = generation;
+        const id = expected.id;
         // An old decision history is not authoritative once refreshed.
         parent.querySelector("[data-loyalty-history]")?.remove();
         const loading = t("p", "Loading reward decisions…",
@@ -805,15 +832,12 @@ window.mountLoyalty = ({ container, api, ui, actor }) => {
         let result;
         try {
             result = await request("redemptions/" + id);
-            if (!alive() || epoch !== generation || !parent.isConnected) return;
-            if (!result?.reward || !result.redemption ||
-                !Array.isArray(result.events) ||
-                !Number.isSafeInteger(result.redemption.id) ||
-                result.redemption.id !== id ||
-                !Number.isSafeInteger(result.reward.id) ||
-                result.reward.id !== result.redemption.reward_id ||
-                (role !== "admin" && result.redemption.user_id !== owner))
-                throw Error("Unreadable reward decision history");
+            if (!alive() || epoch !== generation || !parent.isConnected || document.hidden) return;
+            verifyLoyaltyDecisionHistory(result, expected);
+            if (result.redemption.status !== expected.status) {
+                await load("redemptions", page);
+                return;
+            }
         } catch {
             if (alive() && epoch === generation && parent.isConnected)
                 status.replaceChildren(t("span",
@@ -911,7 +935,7 @@ window.mountLoyalty = ({ container, api, ui, actor }) => {
                 n,
                 "Inspect reward decision history",
                 "فحص سجل قرارات المكافأة",
-                () => redemptionHistory(n, row.id),
+                () => redemptionHistory(n, row),
             );
             if (role === "admin" && row.status === "pending") {
                 n.append(
