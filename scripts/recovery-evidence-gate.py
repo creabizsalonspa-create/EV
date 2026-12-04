@@ -242,11 +242,21 @@ def main(argv=None):
     parser.add_argument('--attempt', required=True)
     parser.add_argument('--output', required=True, type=Path)
     args = parser.parse_args(argv)
-    args.output.unlink(missing_ok=True)
     try:
+        # A misconfigured output must never destroy an input proof before
+        # validation. Compare resolved paths and existing inode identities.
+        for source in (args.business, args.csms):
+            require(args.output.resolve() != source.resolve(),
+                    'Recovery output must be distinct from input proofs')
+            try:
+                require(not args.output.samefile(source),
+                        'Recovery output must be distinct from input proofs')
+            except FileNotFoundError:
+                pass
+        args.output.unlink(missing_ok=True)
         result = inspect_proofs(read_proof(args.business), read_proof(args.csms),
                                 args.sha, args.run_id, args.attempt)
-    except (OSError, EvidenceError) as exc:
+    except (OSError, RuntimeError, EvidenceError) as exc:
         print(f'FAIL: {exc}', file=sys.stderr)
         return 1
     publish(args.output, result)

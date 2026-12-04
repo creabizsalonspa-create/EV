@@ -351,6 +351,28 @@ class GateTest(unittest.TestCase):
             self.assertEqual(code,1)
             self.assertFalse(output.exists())
 
+    def test_output_alias_cannot_remove_input_proof(self):
+        import os
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            business, csms = evidence()
+            b, c = root / 'b.json', root / 'c.json'
+            b.write_text(json.dumps(business))
+            c.write_text(json.dumps(csms))
+            expected = b.read_bytes(), c.read_bytes()
+            link = root / 'linked.json'
+            link.symlink_to(b)
+            hardlink = root / 'hardlinked.json'
+            os.link(c, hardlink)
+            for output in (b, c, link, hardlink):
+                with self.subTest(output=output):
+                    code = gate.main(['--business', str(b), '--csms', str(c),
+                                      '--sha', SHA, '--run-id', '1234567',
+                                      '--attempt', '1', '--output', str(output)])
+                    self.assertEqual(code, 1)
+                    self.assertEqual((b.read_bytes(), c.read_bytes()), expected)
+                    self.assertTrue(output.exists())
+
     def test_pass_file_generation(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d)
