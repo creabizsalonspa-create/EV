@@ -73,6 +73,42 @@ class AdminRegionalRolloutTest extends TestCase
         $this->assertDatabaseCount('regional_rollout_reviews', 0);
     }
 
+    public function test_corrupt_imported_review_cannot_be_disclosed_or_used_as_decision_base(): void
+    {
+        $this->freezeTime();
+        $admin = User::factory()->create(['role' => 'admin']);
+        $this->actingAs($admin);
+        $url = '/api/admin/regions/AE/rollout';
+        $payload = [
+            'domain' => 'legal', 'decision' => 'reviewed', 'evidence_reference' => 'LEGAL-AE-001',
+            'configuration_revision' => 1, 'expected_review_id' => null,
+        ];
+        $id = $this->postJson($url, $payload)->assertCreated()->json('checks.0.review_id');
+        $history = $url.'/history?configuration_revision=1&domain=legal';
+        $baseline = DB::table('audit_events')->count();
+        foreach ([
+            ['evidence_reference' => 'https://example.test/PRIVATE-REFERENCE'],
+            ['recorded_at' => now()->addMinute()],
+            ['decision' => 'authorized'],
+        ] as $invalid) {
+            DB::table('regional_rollout_reviews')->where('id', $id)->update($invalid);
+            foreach ([$url, $history] as $path) {
+                $response = $this->getJson($path)->assertConflict();
+                $this->assertStringNotContainsString('PRIVATE-REFERENCE', $response->getContent());
+            }
+            $this->postJson($url, array_replace($payload, ['expected_review_id' => $id,
+                'decision' => 'blocked', 'evidence_reference' => 'LEGAL-AE-002']))->assertConflict();
+            $this->assertSame($baseline, DB::table('audit_events')->count());
+            $this->assertDatabaseCount('regional_rollout_reviews', 1);
+            DB::table('regional_rollout_reviews')->where('id', $id)->update([
+                'evidence_reference' => 'LEGAL-AE-001', 'decision' => 'reviewed', 'recorded_at' => now(),
+            ]);
+        }
+        $this->getJson($url)->assertOk()->assertJsonPath('checks.0.decision', 'reviewed');
+        $this->getJson($history)->assertOk()->assertJsonCount(1, 'entries');
+        $this->assertDatabaseHas('regions', ['country' => 'AE', 'commerce_enabled' => false]);
+    }
+
     public function test_private_history_is_bounded_and_keeps_previous_configuration_evidence(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
