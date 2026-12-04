@@ -589,6 +589,44 @@ class SandboxRoamingTest extends TestCase
         $this->assertDatabaseCount('charging_sessions', 0);
     }
 
+    #[TestWith(['prepared'])]
+    #[TestWith(['future_attempt'])]
+    #[TestWith(['pre_consent_attempt'])]
+    public function test_changed_dispatch_evidence_cannot_accept_a_transport_receipt(string $change): void
+    {
+        [, $driver, , , $location] = $this->fixture();
+        Http::swap(new Factory);
+        Http::preventStrayRequests();
+        $attempts = [];
+        Http::fake(function ($request) use ($change, &$attempts) {
+            $attempts[] = $request->method();
+            if ($request->method() === 'POST') {
+                DB::table('ocpi_roaming_commands')->where('action', 'START_SESSION')->update(match ($change) {
+                    'prepared' => ['state' => 'prepared'],
+                    'future_attempt' => ['attempted_at' => now()->addDay()],
+                    'pre_consent_attempt' => ['attempted_at' => now()->subDay()],
+                });
+            }
+
+            return Http::response(['status_code' => 1000, 'timestamp' => now()->toISOString(),
+                'data' => $request->method() === 'PUT' ? null : ['result' => 'ACCEPTED', 'timeout' => 30]]);
+        });
+        $url = '/api/roaming/locations/'.$location->id;
+        $offer = $this->actingAs($driver)->getJson($url.'/sandbox-offers')->assertOk()->json('offers.0');
+        $body = ['request_key' => (string) Str::uuid(), 'evse_uid' => 'E1', 'connector_id' => '1',
+            'tariff_id' => 'T1', 'offer_hash' => $offer['offer_hash'],
+            'terms_version' => SandboxRoaming::TERMS, 'consent' => true];
+        $this->postJson($url.'/sandbox-orders', $body)->assertCreated()->assertJsonPath('state', 'start_outcome_unknown');
+        $this->postJson($url.'/sandbox-orders', $body)->assertOk();
+        $this->assertSame(['PUT', 'POST'], $attempts);
+        $command = DB::table('ocpi_roaming_commands')->first();
+        $this->assertSame('outcome_unknown', $command->state);
+        $this->assertNull($command->transport_result);
+        $this->assertNotNull(DB::table('ocpi_roaming_orders')->value('active_target_key'));
+        $this->assertDatabaseCount('charging_sessions', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
     #[TestWith(['callback'])]
     #[TestWith(['authorization'])]
     #[TestWith(['none'])]
