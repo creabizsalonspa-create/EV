@@ -22,6 +22,7 @@ use App\Services\Discovery\CatalogTextFilters;
 use App\Services\Discovery\SourceReportFilter;
 use App\Services\Discovery\StationCatalog;
 use App\Services\Identity\AccountSecondFactor;
+use App\Services\Localization\PlatformLanguages;
 use Carbon\CarbonImmutable;
 use DateTimeZone;
 use Illuminate\Database\QueryException;
@@ -41,8 +42,8 @@ class PlatformController extends Controller
     public function register(Request $r)
     {
         $v = $r->validate(['name' => 'required|string|max:100', 'email' => 'required|email|max:254|unique:users', 'password' => 'required|string|min:12|max:128', 'locale' => 'sometimes|in:en,ar']);
-        $u = User::create(['name' => $v['name'], 'email' => $v['email'], 'password' => Hash::make($v['password'])]);
-        $u->locale = $v['locale'] ?? 'en';
+        app(PlatformLanguages::class)->requireEnabled($v['locale'] ?? 'en');
+        $u = (new User(['name' => $v['name'], 'email' => $v['email'], 'password' => Hash::make($v['password'])]))->forceFill(['locale' => $v['locale'] ?? 'en']);
         $u->save();
         Auth::guard('web')->login($u);
         $r->session()->regenerate();

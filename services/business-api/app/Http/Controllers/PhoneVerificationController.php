@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Services\Identity\PhoneVerificationProvider;
+use App\Services\Localization\PlatformLanguages;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -90,7 +91,7 @@ final class PhoneVerificationController extends Controller
             // Bounded provider call under the account lock serializes replacements,
             // revocation and confirmation. Uncertain delivery is never auto-retried.
             try {
-                $sid = $provider->start($v['phone'], $v['locale']);
+                $sid = $provider->start($v['phone'], app(PlatformLanguages::class)->effective($v['locale']));
                 DB::table('account_phone_challenges')->where('id', $id)->update(['provider_sid' => $sid, 'status' => 'pending']);
             } catch (\Throwable) {
                 // Do not log provider bodies, phone, credentials or OTPs.

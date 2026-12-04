@@ -18,6 +18,8 @@ class CompleteApiAuthenticationInventoryTest extends TestCase
         // Scoped opaque peer tokens, not browser identity: denial/isolation is
         // exercised in OcpiCatalogPushTest; receiver modules are server-pinned.
         'DELETE|GET|HEAD|PUT api/roaming-protocol/2.2.1/tariffs/{country}/{party}/{external}',
+        // Anonymous clients need the public language policy before sign-in.
+        'GET|HEAD api/config',
         'GET|HEAD api/csrf',
         'GET|HEAD api/discovery/capabilities',
         'GET|HEAD api/discovery/open-charge-map/capabilities',
@@ -38,6 +40,7 @@ class CompleteApiAuthenticationInventoryTest extends TestCase
         'GET|HEAD api/stations/{station}/connectors',
         'GET|HEAD api/stations/{station}/information',
         'GET|HEAD api/stations/{station}/reviews',
+        'GET|HEAD api/v1/config',
         'GET|HEAD api/v1/discovery/capabilities',
         'GET|HEAD api/v1/discovery/open-charge-map/capabilities',
         'GET|HEAD api/v1/regions',

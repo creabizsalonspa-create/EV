@@ -30,6 +30,7 @@ use App\Http\Controllers\LoyaltyController;
 use App\Http\Controllers\NotificationCenterController;
 use App\Http\Controllers\PhoneVerificationController;
 use App\Http\Controllers\PlatformController as P;
+use App\Http\Controllers\PlatformLanguageController;
 use App\Http\Controllers\PrechargePricingController;
 use App\Http\Controllers\PrivacyAccessExportController;
 use App\Http\Controllers\PrivacyContactMinimizationController;
@@ -134,6 +135,11 @@ Route::get('/api/admin/operator-role-changes', [AdminOperatorRoleHistoryControll
 Route::get('/api/admin/overview', [AdminOverviewController::class, 'show'])
     ->middleware(['auth', 'throttle:platform-api']);
 
+Route::get('/api/config', [PlatformLanguageController::class, 'show'])->middleware('throttle:catalog');
+Route::middleware(['auth', RejectAdminPersonalAccessToken::class, 'throttle:platform-api'])->group(function () {
+    Route::get('/admin/settings/languages', [PlatformLanguageController::class, 'settings'])->name('admin.settings.languages');
+    Route::put('/admin/settings/languages', [PlatformLanguageController::class, 'update'])->name('admin.settings.languages.update');
+});
 Route::get('/api/regions', [EnterpriseController::class, 'regions'])->middleware('throttle:catalog');
 Route::middleware(['auth', RejectAdminPersonalAccessToken::class, 'throttle:platform-api'])->group(function () {
     Route::get('/api/admin/regions/{country}/rollout', [AdminRegionalRolloutController::class, 'show'])->where('country', '[A-Z]{2}');

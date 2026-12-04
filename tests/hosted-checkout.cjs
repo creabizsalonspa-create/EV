@@ -445,6 +445,7 @@ const { chromium } = require("playwright"),
       await clock.waitFor();
       assert.equal(await clock.getAttribute("datetime"), "2026-02-28T04:30:00.123Z");
       for (const lang of ["en","ar","en"]) {
+        await vendor.locator("#language").waitFor();
         await vendor.evaluate(language => window.EvLocale.set(language),lang);
         const expected = await vendor.evaluate(({wire,lang})=>window.EvStationTime.serverEventTime(wire,lang),{wire,lang});
         assert.equal(await clock.textContent(),expected);

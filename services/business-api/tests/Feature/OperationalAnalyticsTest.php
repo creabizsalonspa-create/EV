@@ -14,6 +14,7 @@ use App\Models\VendorOps\VendorSite;
 use App\Services\Charging\CustomerReviews;
 use App\Services\Charging\FaultMonitor;
 use App\Services\Finance\FinanceService;
+use App\Services\Localization\PlatformLanguages;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -26,6 +27,12 @@ use Tests\TestCase;
 class OperationalAnalyticsTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        app(PlatformLanguages::class)->settings()->update(['enabled' => true]);
+    }
 
     private function fixture(string $protocol = '1.6'): array
     {

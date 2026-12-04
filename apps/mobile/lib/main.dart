@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'account_recovery.dart';
 import 'licensed_discovery.dart';
 import 'unified_discovery.dart';
@@ -138,7 +140,7 @@ class _EvAppState extends State<EvApp> with WidgetsBindingObserver {
 
       themeMode: preferences.theme,
       locale: preferences.locale,
-      supportedLocales: const [Locale('en'), Locale('ar')],
+      supportedLocales: preferences.enabledLocales,
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
@@ -267,6 +269,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
     NativeNavigationBridge.start();
     if (widget.initialApi != null) {
       api = widget.initialApi;
+      unawaited(_refreshLanguageConfig());
       restoreSaved();
       return;
     }
@@ -278,9 +281,27 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
         uri,
         vault: uri.scheme == 'https' ? DeviceSessionVault() : null,
       );
+      unawaited(_refreshLanguageConfig());
       restoreSaved();
     } on ArgumentError {
       error = 'serviceUnavailable';
+    }
+  }
+
+  int _languageConfigGeneration = 0;
+
+  Future<void> _refreshLanguageConfig() async {
+    final source = api;
+    if (source == null) return;
+    final generation = ++_languageConfigGeneration;
+    Object? config;
+    try {
+      config = await source.request('v1/config').timeout(const Duration(seconds: 5));
+    } catch (_) {
+      // A missing or unavailable config keeps the interface in English.
+    }
+    if (mounted && generation == _languageConfigGeneration && identical(api, source)) {
+      widget.preferences.applyLanguageConfig(config);
     }
   }
 
@@ -804,7 +825,11 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
       final updated = await requestApi.request(
         'profile',
         method: 'PATCH',
-        body: {...values, 'locale': widget.preferences.locale.languageCode},
+        body: {
+          ...values,
+          if (widget.preferences.enabledLocales.length > 1)
+            'locale': widget.preferences.locale.languageCode,
+        },
       );
       // A delayed PATCH response must not repopulate a revoked session,
       // including a rapid logout and re-login to the same account.
@@ -1264,16 +1289,15 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
                   isExpanded: true,
                   decoration: InputDecoration(labelText: t.t('language')),
                   items: [
-                    DropdownMenuItem(
-                      value: const Locale('en'),
-                      child: Text(t.t('english')),
-                    ),
-                    DropdownMenuItem(
-                      value: const Locale('ar'),
-                      child: Text(t.t('arabic')),
-                    ),
+                    for (final locale in p.enabledLocales)
+                      DropdownMenuItem(
+                        value: locale,
+                        child: Text(t.t(locale.languageCode == 'ar' ? 'arabic' : 'english')),
+                      ),
                   ],
-                  onChanged: p.saving ? null : (v) => p.update(locale: v!),
+                  onChanged: p.saving || p.enabledLocales.length < 2
+                      ? null
+                      : (v) => p.update(locale: v!),
                 ),
                 if (p.storageError)
                   Padding(
@@ -2027,6 +2051,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) {
+      _languageConfigGeneration++;
       _reservationLifecycleGeneration++;
       if (tab == 1) _recordRequestGeneration++;
       _bookingConsent = null; // Old confirmation never survives background/resume.
@@ -2034,6 +2059,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
       password.clear();
     } else {
       if (mounted) setState(() {});
+      unawaited(_refreshLanguageConfig());
       _onNavigationAvailable();
     }
   }

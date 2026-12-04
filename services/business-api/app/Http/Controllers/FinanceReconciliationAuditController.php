@@ -6,6 +6,7 @@ use App\Models\Finance\Invoice;
 use App\Security\CurrentFinanceReader;
 use App\Services\Commercial\Analytics\AnalyticsPresentation;
 use App\Services\Finance\InvoiceReconciliationAudit;
+use App\Services\Localization\PlatformLanguages;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -134,7 +135,7 @@ final class FinanceReconciliationAuditController extends Controller
                 'locale' => 'sometimes|in:en,ar',
                 'expected_snapshot_id' => ['sometimes', 'required', 'regex:/\A[a-f0-9]{64}\z/'],
             ]);
-            $locale = $options['locale'] ?? 'en';
+            $locale = app(PlatformLanguages::class)->effective($options['locale'] ?? null);
             if (! $this->snapshotMatches($payload, $options)) {
                 return $this->staleExport();
             }

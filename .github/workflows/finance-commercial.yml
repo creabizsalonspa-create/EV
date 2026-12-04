@@ -141,6 +141,7 @@ jobs:
         run: npx playwright install --with-deps chromium
       - run: ./scripts/payout-test-setup
       - run: ./scripts/campaign-test-setup
+      - run: ./scripts/ci-enable-arabic
       - run: ./scripts/start > /tmp/finance-commercial-start.txt
       - name: Verify source analytics and commercial campaign workflows
         run: |

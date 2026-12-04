@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Services\Localization\PlatformLanguages;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -18,6 +19,7 @@ class PhoneVerificationTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        app(PlatformLanguages::class)->settings()->update(['enabled' => true]);
         config(['phone_verification.enabled' => true, 'phone_verification.account_sid' => 'AC'.str_repeat('a', 32),
             'phone_verification.service_sid' => 'VA'.str_repeat('b', 32), 'phone_verification.auth_token' => str_repeat('test-only-', 4)]);
         Http::preventStrayRequests();

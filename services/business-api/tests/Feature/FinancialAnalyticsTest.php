@@ -11,6 +11,7 @@ use App\Services\Commercial\Payouts\PayoutService;
 use App\Services\Commercial\SubscriptionCreditService;
 use App\Services\Commercial\SubscriptionService;
 use App\Services\Finance\FinanceService;
+use App\Services\Localization\PlatformLanguages;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -25,6 +26,7 @@ class FinancialAnalyticsTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        app(PlatformLanguages::class)->settings()->update(['enabled' => true]);
         Http::preventStrayRequests();
     }
 

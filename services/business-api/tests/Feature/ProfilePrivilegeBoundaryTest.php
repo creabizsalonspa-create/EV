@@ -3,12 +3,19 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Services\Localization\PlatformLanguages;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class ProfilePrivilegeBoundaryTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        app(PlatformLanguages::class)->settings()->update(['enabled' => true]);
+    }
 
     public function test_web_registration_does_not_accept_admin_role_or_security_field_injection(): void
     {

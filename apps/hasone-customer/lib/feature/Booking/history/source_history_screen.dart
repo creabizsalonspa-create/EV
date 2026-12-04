@@ -1,11 +1,21 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
 
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../../core/service/api_service/api_config.dart';
 import '../../../core/service/api_service/api_service.dart';
+import '../../../core/service/network/network_client.dart';
 import 'source_history.dart';
 
 class SourceHistoryScreen extends StatefulWidget {
   final SourceHistoryController? controller;
-  const SourceHistoryScreen({super.key, this.controller});
+  final Future<Object?> Function()? loadLanguageConfig;
+  const SourceHistoryScreen({
+    super.key,
+    this.controller,
+    this.loadLanguageConfig,
+  });
   @override
   State<SourceHistoryScreen> createState() => _SourceHistoryScreenState();
 }
@@ -13,9 +23,72 @@ class SourceHistoryScreen extends StatefulWidget {
 class _SourceHistoryScreenState extends State<SourceHistoryScreen>
     with WidgetsBindingObserver {
   late final SourceHistoryController _history;
-  bool? _arabic;
-  bool get _ar =>
-      _arabic ?? Localizations.localeOf(context).languageCode == 'ar';
+  static const _languagePreference = 'hasone.source_history.locale';
+  bool _arabicEnabled = false;
+  bool _preferArabic = false;
+  bool _savingLanguage = false;
+  int _languageEpoch = 0;
+  bool get _ar => _arabicEnabled && _preferArabic;
+
+  Future<Object?> _loadPublicLanguageConfig() async {
+    final client = NetworkClient(
+      baseUrl: ApiConfig.baseUrl,
+      onUnAuthorize: () {},
+      commonHeaders: () => {'Accept': 'application/json'},
+      connectTimeout: const Duration(seconds: 5),
+      receiveTimeout: const Duration(seconds: 5),
+    );
+    final reply = await client.getRequest('/api/v1/config');
+    return reply.isSuccess ? reply.responseData : null;
+  }
+
+  Future<void> _refreshLanguages() async {
+    final epoch = ++_languageEpoch;
+    Object? config;
+    try {
+      config = await (widget.loadLanguageConfig ?? _loadPublicLanguageConfig)()
+          .timeout(const Duration(seconds: 6));
+    } catch (_) {
+      // A failed or missing policy exposes English only.
+    }
+    bool? preference;
+    try {
+      preference =
+          (await SharedPreferences.getInstance()).getString(
+            _languagePreference,
+          ) ==
+          'ar';
+    } catch (_) {
+      // A temporarily unavailable store does not discard the in-memory choice.
+    }
+    if (!mounted || epoch != _languageEpoch) return;
+    final choices = config is Map ? config['enabled_languages'] : null;
+    setState(() {
+      _arabicEnabled =
+          choices is List && choices.contains('en') && choices.contains('ar');
+      if (!_savingLanguage && preference != null) _preferArabic = preference;
+    });
+  }
+
+  Future<void> _toggleLanguage() async {
+    if (!_arabicEnabled || _savingLanguage) return;
+    final next = !_preferArabic;
+    setState(() {
+      _savingLanguage = true;
+      _preferArabic = next;
+    });
+    try {
+      await (await SharedPreferences.getInstance()).setString(
+        _languagePreference,
+        next ? 'ar' : 'en',
+      );
+    } catch (_) {
+      // Keep the current in-memory preference for this screen.
+    } finally {
+      if (mounted) setState(() => _savingLanguage = false);
+    }
+  }
+
   String _t(String en, String ar) => _ar ? ar : en;
 
   @override
@@ -28,13 +101,20 @@ class _SourceHistoryScreenState extends State<SourceHistoryScreen>
         );
     WidgetsBinding.instance.addObserver(this);
     _history.refresh();
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (state == null || state == AppLifecycleState.resumed) {
+      unawaited(_refreshLanguages());
+    }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _history.resume();
+      unawaited(_refreshLanguages());
     } else {
+      _languageEpoch++;
+      if (_arabicEnabled && mounted) setState(() => _arabicEnabled = false);
       _history.suspend();
     }
   }
@@ -143,10 +223,11 @@ class _SourceHistoryScreenState extends State<SourceHistoryScreen>
       appBar: AppBar(
         title: Text(_t('Charging history', 'سجل الشحن')),
         actions: [
-          TextButton(
-            onPressed: () => setState(() => _arabic = !_ar),
-            child: Text(_ar ? 'English' : 'العربية'),
-          ),
+          if (_arabicEnabled)
+            TextButton(
+              onPressed: _savingLanguage ? null : _toggleLanguage,
+              child: Text(_ar ? 'English' : 'العربية'),
+            ),
           IconButton(
             tooltip: _t('Refresh history', 'تحديث السجل'),
             onPressed: _history.refresh,

@@ -96,6 +96,8 @@ const fs = require("node:fs"),
     );
     await page.goto(base);
     await page.locator("#stations h3").waitFor();
+    await page.waitForFunction(() => window.EvLocale?.arabicEnabled);
+    await page.locator("#language").waitFor();
     // Contrast is checked against computed styles on the real rendered page,
     // not just the palette constants. Pending reads must not dim live status.
     for (const theme of ["light", "dark"]) {
@@ -192,6 +194,7 @@ const fs = require("node:fs"),
     await page.locator("#account input[name=name]").fill("Unchanged draft");
     await page.locator("#language").click();
     await page.waitForFunction(() => document.documentElement.lang === "ar");
+    await page.waitForFunction(() => document.documentElement.dir === "rtl");
     assert.equal(await page.locator("html").getAttribute("dir"), "rtl");
     await verifyInterpolation('ar');
     await checkPrivacyCaptions('ar');
@@ -222,7 +225,10 @@ const fs = require("node:fs"),
     assert.equal(await page.locator("#fleets").isVisible(), false);
     await page.reload();
     await page.locator("#stations h3").waitFor();
+    await page.waitForFunction(() => window.EvLocale?.arabicEnabled);
     assert.equal(await page.locator("html").getAttribute("lang"), "ar");
+    // Catalog can render before session initialization enables account controls.
+    await page.locator('#account input[name=email]:enabled').waitFor();
     // Test the actual account keyboard path at narrow reflow widths, in
     // both directions. A wrapping sticky header must not cover focused inputs.
     for (const width of [320, 390]) {
@@ -281,7 +287,7 @@ const fs = require("node:fs"),
       base +
         "/reset-password/synthetic-invalid-token?email=synthetic%40example.test",
     );
-    assert.equal(await page.locator("html").getAttribute("dir"), "rtl");
+    await page.waitForFunction(() => document.documentElement.dir === "rtl");
     await page
       .getByRole("heading", { name: "إعادة تعيين كلمة المرور", exact: true })
       .waitFor();

@@ -11,6 +11,7 @@ class PrivateRouteAuthenticationInventoryTest extends TestCase
     private const PUBLIC_NATIVE_ROUTES = [
         'api/v1/login',
         'api/v1/register',
+        'api/v1/config',
         'api/v1/regions',
         'api/v1/stations',
         // Same allowlisted public block projection as station information; mutations remain authenticated.

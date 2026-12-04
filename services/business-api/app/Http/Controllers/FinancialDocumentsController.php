@@ -6,6 +6,7 @@ use App\Security\CurrentFinanceReader;
 use App\Services\Commercial\Documents\FinancialDocuments;
 use App\Services\Commercial\Documents\FinancialProfiles;
 use App\Services\Commercial\Documents\FinancialSources;
+use App\Services\Localization\PlatformLanguages;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -131,7 +132,7 @@ class FinancialDocumentsController extends Controller
             'locale' => 'required|in:en,ar',
         ]);
         $row = $documents->generate(
-            $actor, $v['source_kind'], (int) $v['source_id'], $v['locale']
+            $actor, $v['source_kind'], (int) $v['source_id'], app(PlatformLanguages::class)->effective($v['locale'])
         );
 
         return response()->json($documents->metadata($row, true), 201)

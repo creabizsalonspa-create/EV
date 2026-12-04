@@ -117,6 +117,7 @@ void main() {
       addTearDown(api.close);
       final prefs = AppPreferences(TestStore());
       await prefs.load();
+      prefs.applyLanguageConfig(const {'enabled_languages': ['en', 'ar']});
       if (arabic) await prefs.update(locale: const Locale('ar'));
       await tester.pumpWidget(EvApp(preferences: prefs, api: api));
       await tester.pumpAndSettle();

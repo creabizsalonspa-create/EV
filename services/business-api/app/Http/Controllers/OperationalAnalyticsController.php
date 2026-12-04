@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\VendorOps\VendorCompany;
 use App\Security\CurrentFinanceReader;
 use App\Services\Charging\OperationalAnalytics;
+use App\Services\Localization\PlatformLanguages;
 use App\Services\VendorOps\VendorAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -57,7 +58,7 @@ class OperationalAnalyticsController extends Controller
         if (! defined('PDF_FONT_NAME_MAIN')) {
             define('PDF_FONT_NAME_MAIN', 'dejavusans');
         }
-        $ar = $r->input('locale', 'en') === 'ar';
+        $ar = app(PlatformLanguages::class)->effective($r->input('locale')) === 'ar';
         $pdf = new \TCPDF('P', 'mm', 'A4', true, 'UTF-8', false);
         $pdf->setPrintHeader(false);
         $pdf->setPrintFooter(false);

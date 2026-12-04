@@ -11,6 +11,7 @@ use App\Services\Commercial\Documents\FinancialProfiles;
 use App\Services\Commercial\Documents\FinancialSources;
 use App\Services\Commercial\SettlementService;
 use App\Services\Finance\FinanceService;
+use App\Services\Localization\PlatformLanguages;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -28,6 +29,7 @@ class FinancialDocumentsTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        app(PlatformLanguages::class)->settings()->update(['enabled' => true]);
         Http::preventStrayRequests();
         Route::middleware(['web', 'auth'])->prefix('document-test')->group(base_path('routes/financial_documents.php'));
     }

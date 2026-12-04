@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\Services\Finance\FinanceService;
+use App\Services\Localization\PlatformLanguages;
 use App\Services\Ocpi\PartnerBillingExport;
 use App\Services\Ocpi\RecordSynchronizer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -271,6 +272,7 @@ class PartnerBillingReconciliationTest extends TestCase
         $this->assertSame((string) $invoice->total_minor, $row['noncash_credit_minor']);
         $this->assertSame('0', $row['paid_minor']);
         $this->assertSame('0', $row['due_minor']);
+        app(PlatformLanguages::class)->settings()->update(['enabled' => true]);
         $this->get($path.'pdf?locale=ar&kind=credits')->assertOk()->assertHeader('Content-Type', 'application/pdf');
         $this->assertStringStartsWith('%PDF-', $this->get($path.'pdf')->getContent());
         $this->getJson($path.'csv?page=1')->assertUnprocessable();

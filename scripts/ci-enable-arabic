@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+[[ "${GITHUB_ACTIONS:-}" == true ]] || {
+    echo "This fixture is only for GitHub Actions." >&2
+    exit 1
+}
+cd "$(dirname "$0")/.."
+./scripts/php -r '
+require "vendor/autoload.php";
+$app = require "bootstrap/app.php";
+$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+$db = $app->make("db")->connection();
+if (!$app->environment("local", "testing") ||
+    $db->getDriverName() !== "sqlite" ||
+    realpath($db->getDatabaseName()) !== database_path("database.sqlite")) {
+    fwrite(STDERR, "Disposable local SQLite fixture required.\n");
+    exit(1);
+}
+$db->table("platform_configuration")->where("key", "language.ar")->update(["enabled" => true]);
+'

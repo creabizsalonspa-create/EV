@@ -22,6 +22,7 @@ use App\Http\Controllers\OcpiRoamingProtocolController;
 use App\Http\Controllers\PaymentGatewayController;
 use App\Http\Controllers\PhoneVerificationController;
 use App\Http\Controllers\PlatformController as P;
+use App\Http\Controllers\PlatformLanguageController;
 use App\Http\Controllers\PrechargePricingController;
 use App\Http\Controllers\PrivacyAccessExportController;
 use App\Http\Controllers\PrivacyContactMinimizationController;
@@ -62,6 +63,7 @@ Route::prefix('v1')->group(function () {
     Route::get('/stations', [P::class, 'stations'])->middleware('throttle:catalog');
     Route::get('/discovery/search', [UnifiedDiscoveryController::class, 'index'])->middleware(['auth:sanctum', RejectAdminPersonalAccessToken::class, 'throttle:catalog']);
     Route::post('/discovery/federated-nearby', [FederatedNearbyDiscoveryController::class, 'search'])->middleware(['auth:sanctum', RejectAdminPersonalAccessToken::class, 'throttle:catalog', 'throttle:discovery-lookups']);
+    Route::get('/config', [PlatformLanguageController::class, 'show'])->middleware('throttle:catalog');
     Route::get('/regions', [E::class, 'regions'])->middleware('throttle:catalog');
     Route::middleware(['auth:sanctum', RejectAdminPersonalAccessToken::class, 'throttle:platform-api'])->group(function () {
         Route::post('/privacy-requests/{privacyCase}/access-copy', [PrivacyAccessExportController::class, 'read'])->where('privacyCase', '[0-9]{1,18}')->middleware('throttle:authentication');

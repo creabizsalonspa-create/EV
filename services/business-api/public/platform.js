@@ -2589,7 +2589,7 @@ async function garage(page = garagePage, showNewest = false) {
     vehicleModelCatalog.renderGarage(j.data);
     vehicleManualSoc.renderGarage(j.data);
     el("profile-form").elements.name.value = user.name;
-    el("profile-form").elements.locale.value = user.locale;
+    el("profile-form").elements.locale.value = EvLocale.arabicEnabled ? user.locale : "en";
     const pager = document.createElement("nav");
     pager.className = "pagination";
     pager.dataset.garagePagination = "true";
@@ -2664,16 +2664,13 @@ el("profile-form").onsubmit = async (e) => {
     profileUpdatePending = true;
     if (submit) submit.disabled = true;
     try {
-        const updated = await api(
-            "profile",
-            "PATCH",
-            Object.fromEntries(new FormData(e.target)),
-        );
+        const changes = Object.fromEntries(new FormData(e.target));
+        const updated = await api("profile", "PATCH", changes);
         // A previous account's PATCH must never overwrite a newer login,
         // even if the server completed it after the user switched accounts.
         if (!active()) return;
         user = updated;
-        EvLocale.set(user.locale);
+        if (changes.locale) EvLocale.set(user.locale);
         notice("Profile updated.");
         await identity();
     } catch (error) {

@@ -9,6 +9,7 @@ use App\Models\Station;
 use App\Models\User;
 use App\Services\Finance\FinanceService;
 use App\Services\Finance\InvoiceReconciliationAudit;
+use App\Services\Localization\PlatformLanguages;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -218,6 +219,7 @@ class FinanceReconciliationAuditTest extends TestCase
 
     public function test_private_reconciliation_pdf_uses_the_same_page_and_access_as_the_audit(): void
     {
+        app(PlatformLanguages::class)->settings()->update(['enabled' => true]);
         [$vendor, $customer, $invoice] = $this->fixture();
         [$foreignVendor] = $this->fixture();
         $pdf = $this->url().'/pdf';

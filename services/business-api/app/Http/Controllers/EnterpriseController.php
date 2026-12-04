@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Models\Vehicle;
 use App\Security\AdminTransactionAuthority;
 use App\Security\CurrentFinanceReader;
+use App\Services\Localization\PlatformLanguages;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -34,7 +35,12 @@ class EnterpriseController extends Controller
 
     public function regions()
     {
-        return DB::table('regions')->orderBy('country')->get();
+        $configuration = app(PlatformLanguages::class)->configuration();
+
+        return response()->json(DB::table('regions')->orderBy('country')->get())
+            ->header('X-Enabled-Languages', implode(',', $configuration['enabled_languages']))
+            ->header('X-Default-Language', $configuration['default_language'])
+            ->header('Cache-Control', 'no-store');
     }
 
     public function configureRegion(Request $r, string $country)
