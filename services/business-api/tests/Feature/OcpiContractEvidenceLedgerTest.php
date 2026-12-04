@@ -528,6 +528,34 @@ final class OcpiContractEvidenceLedgerTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_public_discovery_cannot_inherit_a_verified_review_snapshot_after_evidence_changes(): void
+    {
+        [, $admin, $provider, $path] = $this->fixture();
+        config(['ocpi.contract_review_authorization_required' => true]);
+        $this->actingAs($admin)->postJson($path, $this->review())->assertCreated();
+        $provider->forceFill(['authorized' => true])->save();
+        $row = DB::table('ocpi_partner_contract_reviews')->where('provider_id', $provider->id);
+        $original = $row->first();
+        foreach ([
+            'reference_id' => 'UNAPPROVED-REPLACEMENT',
+            'evidence_sha256' => str_repeat('b', 64),
+            'reason_ciphertext' => Crypt::encryptString('Different synthetic internal review note.'),
+        ] as $field => $replacement) {
+            $verifiedQuery = OcpiProvider::publiclyDiscoverable()->whereKey($provider->id);
+            $row->update([$field => $replacement]);
+            $this->assertFalse($verifiedQuery->exists());
+            $row->update([$field => $original->{$field}]);
+        }
+        $oldQuery = OcpiProvider::publiclyDiscoverable()->whereKey($provider->id);
+        $this->postJson($path, array_replace($this->review(), [
+            'reference_id' => 'SYNTHETIC-REF-002', 'expected_revision' => 1,
+            'idempotency_key' => 'synthetic-review-key-002',
+        ]))->assertCreated();
+        $this->assertFalse($oldQuery->exists());
+        $this->assertSame(1, OcpiProvider::publiclyDiscoverable()->whereKey($provider->id)->paginate(25)->total());
+        Http::assertNothingSent();
+    }
+
     public function test_expired_review_and_suspended_owner_cannot_be_reported_as_current(): void
     {
         [$owner, $admin, $provider, $path] = $this->fixture();
