@@ -9,6 +9,7 @@ use App\Services\Ocpi\CpoCatalogContract;
 use App\Services\Ocpi\CredentialExchange;
 use App\Services\Ocpi\IncomingEnrollment;
 use App\Services\Ocpi\OcpiMessageHeaders;
+use App\Services\Ocpi\PartnerClient;
 use App\Services\Ocpi\SandboxRoaming;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -43,6 +44,11 @@ class OcpiProtocolCredentialsController extends Controller
         // discloses no token and clears the corrupt generation under lock.
         if ($link->state === 'active' && ! $this->revoking($r, $resource)) {
             abort_unless(hash_equals($raw, $this->activeToken($link)), 401);
+            try {
+                app(PartnerClient::class)->remoteCredential($link);
+            } catch (Throwable) {
+                abort(401);
+            }
         }
         $p = OcpiProvider::findOrFail($link->provider_id);
         abort_unless($p->authorized && $p->owner_id === $link->owner_id && User::whereKey($p->owner_id)->where('role', 'vendor')->exists() && ($resource !== 'catalog' || User::whereKey($p->owner_id)->where('account_status', 'active')->exists()) && hash_equals($link->configuration_hash, $exchange->configurationHash($p)), 401);
