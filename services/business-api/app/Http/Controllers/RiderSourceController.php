@@ -47,8 +47,9 @@ class RiderSourceController extends Controller
                 || ! app(CsmsGraphqlTransport::class)->approved($url)) {
                 return false;
             }
-            $stationId = RiderSourceTarget::stationId($reply->json('data.ChargingStations'), $binding->protocol);
-            if (! $reply->successful() || $reply->json('errors') || $stationId === null) {
+            $projection = RiderSourceTarget::projection($reply->body());
+            $stationId = RiderSourceTarget::stationId($projection['ChargingStations'] ?? null, $binding->protocol);
+            if (! $reply->successful() || $stationId === null) {
                 return false;
             }
             $reply = Http::timeout(10)->withoutRedirecting()->withHeaders(['x-hasura-admin-secret' => $secret])->post($url, ['query' => 'query($station:Int!,$connector:Int!){Connectors(where:{tenantId:{_eq:1},stationId:{_eq:$station},id:{_eq:$connector}},limit:2){id evseId} StatusNotifications(where:{tenantId:{_eq:1},stationId:{_eq:$station},connectorDatabaseId:{_eq:$connector}},order_by:{id:desc},limit:1){evseId connectorId connectorStatus errorCode timestamp}}', 'variables' => ['station' => $stationId, 'connector' => (int) $v['connectorId']]]);
@@ -56,12 +57,13 @@ class RiderSourceController extends Controller
                 || ! app(CsmsGraphqlTransport::class)->approved($url)) {
                 return false;
             }
-            if (! $reply->successful() || $reply->json('errors')
+            $projection = RiderSourceTarget::projection($reply->body());
+            if (! $reply->successful() || $projection === null
                 || ! is_int($evse->source_evse_number) || ! is_int($map->source_connector_number)) {
                 return false;
             }
             $status = RiderSourceTarget::receipt(
-                $reply->json('data.Connectors'), $reply->json('data.StatusNotifications'),
+                $projection['Connectors'] ?? null, $projection['StatusNotifications'] ?? null,
                 (int) $v['connectorId'], isset($v['evseId']) ? (int) $v['evseId'] : null,
                 $evse->source_evse_number, $map->source_connector_number, $binding->protocol, $existingRemoteSession
             );
