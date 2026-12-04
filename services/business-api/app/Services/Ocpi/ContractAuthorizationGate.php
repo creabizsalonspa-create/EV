@@ -128,7 +128,7 @@ final class ContractAuthorizationGate
      * original encrypted note. A syntactically valid replacement is not an
      * approved review. The SQL discovery filter remains a preliminary filter;
      * all new operational grants must pass this application-level check. */
-    private static function intactReviewPayload(object $row): bool
+    public static function intactReviewPayload(object $row): bool
     {
         if ((int) $row->revision < 1 || ! is_string($row->payload_hash)
             || ! preg_match('/^[a-f0-9]{64}$/D', $row->payload_hash)) {
