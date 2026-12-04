@@ -122,6 +122,7 @@ class OcpiProtocolCredentialsController extends Controller
             $peer = $body === null ? null : $exchange->validatePeer($p, $body);
             $reviewAuthority = $peer ? ContractAuthorizationGate::credentialAuthority($p, 'peer_rotate') : null;
             if ($peer) {
+                $exchange->assertFreshRemoteToken($link, $peer['token']);
                 $guard = function () use ($p, $reviewAuthority) {
                     ContractAuthorizationGate::assertCredentialAuthority(
                         OcpiProvider::findOrFail($p->id), 'peer_rotate', $reviewAuthority
@@ -140,6 +141,7 @@ class OcpiProtocolCredentialsController extends Controller
                     && hash_equals($link->configuration_hash, $active->configuration_hash)
                     && hash_equals($active->configuration_hash, $exchange->configurationHash($current)), 401);
                 if ($peer) {
+                    $exchange->assertFreshRemoteToken($active, $peer['token']);
                     ContractAuthorizationGate::assertCredentialAuthority($current, 'peer_rotate', $reviewAuthority);
                     abort_unless($active->generation < 2147483647 && $current->authorization_revision < PHP_INT_MAX, 409);
                 }
