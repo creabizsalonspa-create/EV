@@ -35,6 +35,7 @@ RELEASE_INPUTS = {
 }
 EXACT_RELEASE_INPUTS = {
     'infra/staging/Caddyfile': 'staging_edge_configuration',
+    'infra/staging/.env.example': 'staging_environment_template',
     'docs/evidence/composer-licenses.json': 'composer_license_declarations',
     'services/business-api/package.json': 'web_build_manifest',
     'services/business-api/vite.config.js': 'web_build_configuration',
