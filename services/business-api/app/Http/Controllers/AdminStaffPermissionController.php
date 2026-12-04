@@ -338,19 +338,20 @@ class AdminStaffPermissionController extends Controller
             );
             // Confidential histories must reject malformed/unbounded paging
             // before returning decrypted reasons or recording a view audit.
-            $request->validate(['page' => 'sometimes|integer|min:1|max:100000']);
+            $input = $request->validate(['page' => 'sometimes|integer|min:1|max:100000']);
             $history = DB::table('admin_permission_revocations')
                 ->where('membership_id', $membership->id)
                 ->orderByDesc('id')
-                ->paginate(25)
-                ->through(fn ($entry) => [
-                    'id' => $entry->id,
-                    'actor_user_id' => $entry->actor_user_id,
-                    'replaced_version' => $entry->replaced_version,
-                    'action' => $entry->action,
-                    'reason' => Crypt::decryptString($entry->reason_encrypted),
-                    'created_at' => $entry->created_at,
-                ]);
+                ->paginate(25, ['*'], 'page', (int) ($input['page'] ?? 1));
+            abort_if($history->currentPage() > $history->lastPage(), 422, 'Review history page is outside the available range.');
+            $history->through(fn ($entry) => [
+                'id' => $entry->id,
+                'actor_user_id' => $entry->actor_user_id,
+                'replaced_version' => $entry->replaced_version,
+                'action' => $entry->action,
+                'reason' => Crypt::decryptString($entry->reason_encrypted),
+                'created_at' => $entry->created_at,
+            ]);
 
             DB::table('audit_events')->insert([
                 'actor_id' => $actor->id,
