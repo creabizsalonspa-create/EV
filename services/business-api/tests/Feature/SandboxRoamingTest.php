@@ -274,6 +274,39 @@ class SandboxRoamingTest extends TestCase
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 
+    #[TestWith(['before_consent'])]
+    #[TestWith(['future'])]
+    #[TestWith(['unattempted_state'])]
+    public function test_invalid_grant_dispatch_evidence_denies_callback_and_online_authorization(string $kind): void
+    {
+        [, $driver, , , $location] = $this->fixture();
+        [$id] = $this->start($driver, $location);
+        $order = DB::table('ocpi_roaming_orders')->find($id);
+        $command = DB::table('ocpi_roaming_commands')->where('order_id', $id)->where('action', 'START_SESSION')->firstOrFail();
+        $token = $this->writes[0]['body'];
+        $callback = parse_url($this->writes[1]['body']['response_url'], PHP_URL_PATH);
+        $authorize = '/api/roaming-protocol/2.2.1/tokens/'.$token['uid'].'/authorize?type=APP_USER';
+        $body = ['location_id' => 'L1', 'evse_uids' => ['E1']];
+        DB::table('ocpi_roaming_commands')->where('id', $command->id)->update(match ($kind) {
+            'before_consent' => ['attempted_at' => now()->subDay()],
+            'future' => ['attempted_at' => now()->addDay()],
+            'unattempted_state' => ['state' => 'prepared'],
+        });
+        $this->withHeaders($this->peer())->postJson($callback, ['result' => 'ACCEPTED'])->assertConflict();
+        $this->withHeaders($this->peer())->postJson($authorize, $body)->assertOk()->assertJsonPath('data.allowed', 'NOT_ALLOWED');
+        $this->assertNull(DB::table('ocpi_roaming_commands')->find($command->id)->callback_hash);
+        $this->assertNull(DB::table('ocpi_roaming_orders')->find($id)->authorized_at);
+        $this->assertSame($order->active_target_key, DB::table('ocpi_roaming_orders')->find($id)->active_target_key);
+        DB::table('ocpi_roaming_commands')->where('id', $command->id)->update([
+            'attempted_at' => $command->attempted_at, 'state' => $command->state,
+        ]);
+        $this->withHeaders($this->peer())->postJson($callback, ['result' => 'ACCEPTED'])->assertOk();
+        $this->withHeaders($this->peer())->postJson($authorize, $body)->assertOk()->assertJsonPath('data.allowed', 'ALLOWED');
+        $this->assertCount(2, $this->writes);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('charging_sessions', 0);
+    }
+
     public function test_actual_managed_session_and_cdr_receipts_reconcile_owned_progress_and_stop_without_local_billing(): void
     {
         [, $driver, , $p,$location] = $this->fixture();
