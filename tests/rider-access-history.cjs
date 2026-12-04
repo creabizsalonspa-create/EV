@@ -101,9 +101,11 @@ async function verifyRiderAccessHistory() {
     await page
       .getByRole("button", { name: "Charging access activity", exact: true })
       .click();
-    await page.getByText("Operator approved access", { exact: true }).waitFor();
-    await page.getByText(/08:00 \(UTC\)/).waitFor();
-    assert.equal(await page.getByText("2026-11-07T12:00:00+04:00", {exact:true}).count(), 0);
+    const approval = riderToken.locator("article").filter({
+      has: page.getByText("Operator approved access", { exact: true }),
+    });
+    await approval.getByText(/08:00 \(UTC\)/).waitFor();
+    assert.equal(await approval.getByText("2026-11-07T12:00:00+04:00", { exact: true }).count(), 0);
     await page
       .getByRole("button", { name: "Card charging attempts", exact: true })
       .click();
@@ -122,8 +124,10 @@ async function verifyRiderAccessHistory() {
     await page
       .getByRole("button", { name: "Access lifecycle", exact: true })
       .click();
-    await page.getByText("وافق المشغل على الوصول", { exact: true }).waitFor();
-    await page.getByText(/\(UTC\)/).waitFor();
+    const arabicApproval = riderToken.locator("article").filter({
+      has: page.getByText("وافق المشغل على الوصول", { exact: true }),
+    });
+    await arabicApproval.getByText(/\(UTC\)/).waitFor();
     assert.equal(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
