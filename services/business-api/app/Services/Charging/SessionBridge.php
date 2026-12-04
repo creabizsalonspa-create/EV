@@ -318,6 +318,15 @@ class SessionBridge
                 if ($v['type'] === 'started') {
                     abort_unless($s->status === 'pending_start' && $link->transaction_id === null && $sequence === 0, 409, 'Transaction already started.');
                     abort_if($at->lt($link->created_at->subSeconds(2)), 409, 'Event predates the session request.');
+                    // The station lock serializes competing admissions on
+                    // this binding. Historical transactions remain owned by
+                    // their original session even after billing or closure.
+                    // Report a source conflict before the unique constraint
+                    // can turn an ambiguous receipt into a database error.
+                    abort_if(SessionLink::where('binding_id', $link->binding_id)
+                        ->where('transaction_id', $v['transaction_id'])
+                        ->where('id', '!=', $link->id)->exists(), 409,
+                        'Source transaction is already linked to another charging session.');
                     $link->transaction_id = $v['transaction_id'];
                     $link->meter_start_wh = $meter;
                     $link->started_at = $at;
