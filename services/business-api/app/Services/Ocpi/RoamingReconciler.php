@@ -16,17 +16,9 @@ class RoamingReconciler
     /** Persisted database instants must not accept relative dates or rolled-over calendar values. */
     private static function storedInstant(mixed $value): ?CarbonImmutable
     {
-        if (! is_string($value)
-            || ! preg_match('/^(\d{4})-(\d{2})-(\d{2})[ T]([01]\d|2[0-3]):([0-5]\d):([0-5]\d)(?:\.(\d{1,6}))?Z?$/D', $value, $parts)
-            || ! checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1])) {
-            return null;
-        }
+        $instant = StoredSourceTimestamp::parse($value);
 
-        try {
-            return CarbonImmutable::parse($value, 'UTC')->utc();
-        } catch (Throwable) {
-            return null;
-        }
+        return $instant === null ? null : CarbonImmutable::instance($instant);
     }
 
     private function review(object $row): object
