@@ -322,6 +322,7 @@ class OcpiReconciliationTest extends TestCase
         // when new OCPI ingress rejects them. Never parse relative/local
         // dates or silently normalize impossible days during reconciliation.
         foreach ([
+            '0000-01-01T00:00:00Z',
             'not-a-date',
             'tomorrow',
             '2026-02-30T00:00:00Z',
@@ -340,6 +341,34 @@ class OcpiReconciliationTest extends TestCase
         $this->assertContains('end_date_time_mismatch', $reconciler->inspect($provider, $cdr)['issues']);
         $this->assertSame($original, $cdr->fresh()->normalized,
             'Comparing malformed in-memory evidence must not rewrite immutable source records');
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('finance_journals', 0);
+    }
+
+    #[TestWith(['sessions', 'last_updated'])]
+    #[TestWith(['sessions', 'start_date_time'])]
+    #[TestWith(['sessions', 'end_date_time'])]
+    #[TestWith(['cdrs', 'last_updated'])]
+    #[TestWith(['cdrs', 'start_date_time'])]
+    #[TestWith(['cdrs', 'end_date_time'])]
+    public function test_year_zero_source_record_rejects_entire_batch(string $module, string $field): void
+    {
+        [$provider, $cdr, $raw] = $this->source();
+        $session = OcpiRecord::where('ocpi_provider_id', $provider->id)->where('module', 'sessions')->firstOrFail();
+        $source = $module === 'sessions' ? $session->payload : $raw;
+        $good = array_replace($source, ['id' => 'new-valid-source']);
+        $bad = array_replace($source, ['id' => 'invalid-source', $field => '0000-01-01T00:00:00Z']);
+        $before = DB::table('ocpi_records')->orderBy('id')->get()->toArray();
+        $syncedAt = $provider->fresh()->last_synced_at;
+        try {
+            app(RecordSynchronizer::class)->ingest($provider, $module, [$good, $bad]);
+            $this->fail('A year-zero record was accepted in the source batch.');
+        } catch (OcpiException $error) {
+            $this->assertStringContainsString($field, $error->getMessage());
+        }
+        $this->assertEquals($before, DB::table('ocpi_records')->orderBy('id')->get()->toArray());
+        $this->assertEquals($syncedAt, $provider->fresh()->last_synced_at);
+        $this->assertSame('source_consistent', app(CdrReconciler::class)->inspect($provider, $cdr)['status']);
         $this->assertDatabaseCount('finance_invoices', 0);
         $this->assertDatabaseCount('finance_journals', 0);
     }
