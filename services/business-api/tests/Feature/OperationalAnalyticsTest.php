@@ -133,6 +133,7 @@ class OperationalAnalyticsTest extends TestCase
 
     public function test_protocol_invalid_status_and_missing_ocpp_16_fault_clearance_remain_unknown(): void
     {
+        $this->enableArabicFixture();
         [$owner, , , $binding, , , $url] = $this->setupReport();
         $this->legacyStatusRows($binding, [
             ['id' => 1, 'evseId' => 0, 'connectorId' => 1, 'connectorStatus' => 'Faulted', 'errorCode' => 'GroundFailure', 'timestamp' => '2026-11-06T10:00:00Z'],
