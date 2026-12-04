@@ -13,6 +13,9 @@ window.createRoamingWorkspace = ({
         generation = 0,
         details = 0;
     let catalogFilters = {};
+    let contractReviewClear = () => {};
+    document.addEventListener('visibilitychange', () => { if (document.hidden) contractReviewClear(); });
+    window.addEventListener('pagehide', () => contractReviewClear());
     const meterViews = new Map();
     const clearMeterViews = () => { for (const clear of meterViews.values()) clear(); };
     document.addEventListener('visibilitychange', () => { if (document.hidden) clearMeterViews(); });
@@ -1092,10 +1095,195 @@ window.createRoamingWorkspace = ({
             }
         }
     }
+    async function contractReview(provider, host) {
+        const epoch = generation, version = ++details, viewer = actor();
+        let busy = false, retired = false;
+        if (document.hidden || !host.isConnected || !['admin','vendor'].includes(viewer?.role)) return;
+        const clearReview = () => { retired = true; if (epoch === generation && version === details) host.replaceChildren(); };
+        contractReviewClear = clearReview;
+        const current = () => epoch === generation && version === details &&
+            viewer?.id === actor()?.id && viewer?.role === actor()?.role && host.isConnected && !document.hidden && !retired;
+        const path = 'ocpi/providers/' + provider.id + '/contract-review';
+        const t = (en, ar) => document.documentElement.lang === 'ar' ? ar : en;
+        host.replaceChildren(raw('h3', t('Internal partner contract review', 'مراجعة عقد الشريك الداخلية')),
+            raw('p', t('Loading internal review evidence…', 'جارٍ تحميل دليل المراجعة الداخلية…')));
+        let result;
+        try {
+            result = await api(path, 'GET', undefined, privateRequest?.signal);
+        } catch (error) {
+            if (current()) {
+                host.replaceChildren(raw('p', t('Contract review unavailable. No approval is assumed.', 'مراجعة العقد غير متاحة. لا يُفترض وجود موافقة.')));
+                button(host, t('Refresh contract review', 'تحديث مراجعة العقد'), () => { if (current() && !busy) return contractReview(provider, host); });
+            }
+            return;
+        }
+        if (!current()) return;
+        // Reject contradictory or upgraded capability claims, rather than
+        // rendering the review record as an operator signature or live access.
+        const safe = result && ['missing', 'internally_reviewed', 'revoked'].includes(result.state) &&
+            Number.isSafeInteger(result.revision) && result.revision >= 0 &&
+            typeof result.review_valid_for_current_owner === 'boolean' &&
+            result.source === 'INTERNAL_MANUAL_DOCUMENT_DIGEST_ONLY' &&
+            result.external_partner_acceptance_verified === false &&
+            result.contract_legally_executed_verified === false &&
+            result.live_roaming_enabled === false &&
+            result.payment_authority === false &&
+            result.automatic_partner_requests === 0 && result.operational_enforcement_available === false &&
+            typeof result.administrative_authorization_review_required === 'boolean' &&
+            (!result.review_valid_for_current_owner || result.state === 'internally_reviewed');
+        if (!safe) {
+            host.replaceChildren(raw('p', t('Inconsistent contract review evidence; refresh for review.', 'دليل مراجعة العقد غير متسق؛ حدّث للمراجعة.')));
+            button(host, t('Refresh contract review', 'تحديث مراجعة العقد'), () => { if (current() && !busy) return contractReview(provider, host); });
+            return;
+        }
+        const status = {
+            missing: t('Missing', 'مفقودة'),
+            internally_reviewed: t('Internally reviewed only', 'تمت مراجعته داخلياً فقط'),
+            revoked: t('Internal review revoked', 'أُلغيت المراجعة الداخلية')
+        };
+        host.replaceChildren(raw('h3', t('Internal partner contract review', 'مراجعة عقد الشريك الداخلية')),
+            raw('p', t('This is an internal document digest review, NOT a signed contract, partner acceptance or authorization for live charging or payment.', 'هذه مراجعة داخلية لبصمة المستند، وليست عقداً موقعاً أو قبولاً من الشريك أو تفويضاً للشحن المباشر أو الدفع.')),
+            raw('p', t('Review state: ', 'حالة المراجعة: ') + status[result.state]),
+            raw('p', t('Revision: ', 'الإصدار: ') + result.revision),
+            raw('p', result.review_valid_for_current_owner
+                ? t('Internal review is current for this vendor.', 'المراجعة الداخلية سارية لهذا المورّد.')
+                : t('No current internal review approval.', 'لا توجد موافقة مراجعة داخلية سارية.')));
+        host.append(raw('p', result.administrative_authorization_review_required
+            ? t('Internal review is required for new administrative authorization.', 'المراجعة الداخلية مطلوبة للتفويض الإداري الجديد.')
+            : t('Internal review policy is not enabled.', 'سياسة المراجعة الداخلية غير مفعلة.')));
+        if (result.valid_until && /^\d{4}-\d{2}-\d{2}$/.test(result.valid_until))
+            host.append(raw('p', t('Review valid until: ', 'المراجعة سارية حتى: ') + result.valid_until));
+        button(host, t('Refresh contract review', 'تحديث مراجعة العقد'), () => { if (current() && !busy) return contractReview(provider, host); });
+        button(host, t('Read contract review history', 'قراءة سجل مراجعة العقد'), async () => {
+            if (!current() || busy) return;
+            let audit;
+            try {
+                audit = await api(path + '/history', 'GET', undefined, privateRequest?.signal);
+            } catch (error) {
+                if (current()) host.append(raw('p', t('Private contract review history unavailable.', 'سجل مراجعة العقد الخاص غير متاح.')));
+                return;
+            }
+            if (!current() || busy) return;
+            const valid = audit && audit.scope === 'private_ocpi_contract_review_history' &&
+                audit.external_partner_acceptance_verified === false &&
+                audit.contract_legally_executed_verified === false &&
+                audit.live_roaming_enabled === false && audit.payment_authority === false &&
+                audit.history && Array.isArray(audit.history.data) &&
+                audit.history.data.length <= 25 &&
+                Number.isSafeInteger(audit.history.total) && audit.history.total >= audit.history.data.length &&
+                audit.operational_enforcement_available === false &&
+                audit.administrative_authorization_review_required === result.administrative_authorization_review_required &&
+                audit.current_revision === result.revision &&
+                audit.history.data.every(row => Number.isSafeInteger(row.revision) && row.revision >= 1 &&
+                    ['review', 'revoke'].includes(row.decision) &&
+                    typeof row.recorded_at === 'string');
+            if (!valid) {
+                host.append(raw('p', t('Contract audit data require reconciliation; no partial history shown.', 'تتطلب بيانات تدقيق العقد المطابقة؛ لن يُعرض سجل جزئي.')));
+                return;
+            }
+            host.querySelector('[data-contract-review-history]')?.remove();
+            const section = document.createElement('section');
+            section.dataset.contractReviewHistory = '';
+            section.append(raw('h4', t('Stored internal review decisions', 'قرارات المراجعة الداخلية المخزنة')));
+            if (!audit.history.data.length)
+                section.append(raw('p', t('No reviews for this owner.', 'لا توجد مراجعات لهذا المالك.')));
+            for (const row of audit.history.data) {
+                const item = document.createElement('article');
+                item.append(raw('p', '#' + row.revision + ' · ' + row.decision + ' · ' + row.recorded_at));
+                if (viewer?.role === 'admin') {
+                    if (typeof row.reference_id === 'string') item.append(raw('p', row.reference_id));
+                    if (typeof row.reason === 'string') item.append(raw('p', row.reason));
+                    if (typeof row.evidence_sha256 === 'string') item.append(raw('p', row.evidence_sha256));
+                }
+                section.append(item);
+            }
+            host.append(section);
+        });
+        if (viewer?.role !== 'admin') return;
+
+        function reviewForm(decision) {
+            const form = document.createElement('form');
+            form.dataset.contractReviewAction = decision;
+            const field = (label, element) => {
+                const wrapper = document.createElement('label');
+                wrapper.append(document.createTextNode(label), element);
+                form.append(wrapper);
+                element.required = true;
+                return element;
+            };
+            let reference, digest, expiry;
+            if (decision === 'review') {
+                reference = field(t('Internal case reference', 'مرجع القضية الداخلية'), document.createElement('input'));
+                reference.maxLength = 120;
+                reference.pattern = '[A-Za-z0-9][A-Za-z0-9_.-]{5,119}';
+                digest = field(t('Reviewed document SHA-256 digest', 'بصمة SHA-256 للمستند المراجع'), document.createElement('input'));
+                digest.pattern = '[a-f0-9]{64}';
+                digest.maxLength = 64;
+                expiry = field(t('Review validity date (UTC)', 'تاريخ صلاحية المراجعة (UTC)'), document.createElement('input'));
+                expiry.type = 'date';
+            }
+            const reason = field(t('Internal review reason', 'سبب المراجعة الداخلية'), document.createElement('textarea'));
+            reason.minLength = 15;
+            reason.maxLength = 1000;
+            const submit = document.createElement('button');
+            submit.type = 'submit';
+            submit.textContent = decision === 'review'
+                ? t('Record internal review', 'تسجيل المراجعة الداخلية')
+                : t('Revoke internal review', 'إلغاء المراجعة الداخلية');
+            form.append(submit);
+            host.append(form);
+            let attempted = false;
+            form.onsubmit = async event => {
+                event.preventDefault();
+                if (!current() || !form.isConnected || busy || attempted || !form.reportValidity() ||
+                    !confirm(t('Record a manual internal decision? This does not activate a roaming partner.', 'تسجيل قرار داخلي يدوي؟ هذا لا يفعّل شريك تجوال.'))) return;
+                // A strong fresh identity prevents accidental replay after an
+                // ambiguous transport response; never auto-retry a mutation.
+                if (!window.crypto?.getRandomValues) {
+                    host.replaceChildren(raw('p', t('Secure operation identity unavailable.', 'معرّف العملية الآمن غير متاح.')));
+                    return;
+                }
+                const bytes = window.crypto.getRandomValues(new Uint8Array(16));
+                const identity = Array.from(bytes, value => value.toString(16).padStart(2, '0')).join('');
+                const payload = {
+                    decision, reason: reason.value, expected_revision: result.revision,
+                    idempotency_key: identity
+                };
+                if (decision === 'review') {
+                    payload.reference_id = reference.value;
+                    payload.evidence_sha256 = digest.value;
+                    payload.valid_until = expiry.value;
+                }
+                attempted = true;
+                busy = true;
+                for (const control of host.querySelectorAll('form input, form textarea, form button')) control.disabled = true;
+                reason.value = '';
+                if (reference) { reference.value = ''; digest.value = ''; expiry.value = ''; }
+                try {
+                    await api(path, 'POST', payload, privateRequest?.signal);
+                    if (current()) await contractReview(provider, host);
+                } catch (error) {
+                    if (current()) {
+                        busy = false;
+                        host.replaceChildren(raw('p', t('Contract review outcome uncertain. Refresh before any further decision.', 'نتيجة مراجعة العقد غير مؤكدة. حدّث قبل اتخاذ أي قرار آخر.')));
+                        button(host, t('Refresh contract review', 'تحديث مراجعة العقد'), () => { if (current() && !busy) return contractReview(provider, host); });
+                        notice(error);
+                    }
+                }
+            };
+        }
+        reviewForm('review');
+        if (result.state === 'internally_reviewed') {
+            if (result.administrative_authorization_review_required && provider.authorized)
+                host.append(raw('p', t('Revoke provider authorization before withdrawing the review.', 'ألغِ تفويض مقدم الخدمة قبل سحب المراجعة.')));
+            else reviewForm('revoke');
+        }
+    }
+
     async function cpoCatalog(provider, host) {
         const viewer = actor(), epoch = generation, version = ++details;
         const current = () => epoch === generation && version === details && host.isConnected
-            && !document.hidden && actor()?.id === viewer?.id && actor()?.role === "admin";
+            && !document.hidden && !retired && actor()?.id === viewer?.id && actor()?.role === "admin";
         const t = (en, ar) => document.documentElement.lang === "ar" ? ar : en;
         const node = (tag, text) => {
             const element = document.createElement(tag);
@@ -1105,8 +1293,9 @@ window.createRoamingWorkspace = ({
         const root = node("section");
         root.dataset.cpoCatalog = "";
         host.replaceChildren(root);
+        contractReviewClear = () => { retired = true; if (epoch === generation && version === details) host.replaceChildren(); };
         const path = `ocpi/providers/${provider.id}/cpo-catalog`;
-        let page = 1, busy = false;
+        let page = 1, busy = false, uncertain = false, retired = false;
         const title = t("CPO catalog publications", "منشورات كتالوج مشغّل الشحن");
         const moduleName = module => ({
             locations: t("Location", "الموقع"), tariffs: t("Tariff", "التعرفة"),
@@ -1118,7 +1307,7 @@ window.createRoamingWorkspace = ({
             control.type = "button";
             parent.append(control);
             control.onclick = async () => {
-                if (busy || !current() || (confirmText && !confirm(confirmText))) return;
+                if (busy || !current() || !control.isConnected || (uncertain && confirmText) || (confirmText && !confirm(confirmText))) return;
                 busy = true;
                 control.disabled = true;
                 try { await work(); }
@@ -1126,7 +1315,9 @@ window.createRoamingWorkspace = ({
                     if (current()) {
                         const feedback = node("p", t("Outcome unavailable. Refresh and review the recorded publication before retrying.", "النتيجة غير متاحة. حدّث الصفحة وراجع المنشور المسجل قبل المحاولة مجددًا."));
                         feedback.setAttribute("role", "alert");
-                        root.append(feedback);
+                        uncertain = true;
+                        root.replaceChildren(node('h3', title), feedback);
+                        action(root, t('Refresh', 'تحديث'), load);
                     }
                 } finally {
                     busy = false;
@@ -1141,14 +1332,23 @@ window.createRoamingWorkspace = ({
         async function load() {
             const result = await api(`${path}?page=${page}`);
             if (!current()) return;
+            uncertain = false;
             root.replaceChildren(node("h3", title));
             action(root, t("Refresh", "تحديث"), load);
             if (!result.configured) {
                 root.append(node("p", t("No CPO catalog contract is configured for this provider.", "لم يُهيّأ عقد كتالوج لمشغّل الشحن لهذا الشريك.")));
                 return;
             }
+            const extended = Object.hasOwn(result, 'contract_review_required') || Object.hasOwn(result, 'contract_review_permits_new_publication');
+            if (extended && (typeof result.contract_review_required !== 'boolean' ||
+                typeof result.contract_review_permits_new_publication !== 'boolean' ||
+                (!result.contract_review_required && !result.contract_review_permits_new_publication))) {
+                throw Error('Invalid publication review evidence');
+            }
+            const newPublication = !extended || result.contract_review_permits_new_publication === true;
+            if (!newPublication) root.append(node('p', t('Current internal contract review required for new publication and delivery. Existing withdrawal and reconciliation remain available.', 'المراجعة الداخلية الحالية للعقد مطلوبة للنشر والإرسال الجديد. يبقى السحب والمطابقة متاحين.')));
             root.append(node("p", t("Publish approved tariffs before locations that refer to them. Published EVSE availability is unknown.", "انشر التعرفات المعتمدة قبل المواقع المرتبطة بها. حالة توفّر وحدات الشحن المنشورة غير معروفة.")));
-            for (const module of ["tariffs", "locations", "sessions", "cdrs"]) {
+            if (newPublication) for (const module of ["tariffs", "locations", "sessions", "cdrs"]) {
                 const label = node("label", moduleName(module));
                 const source = node("select");
                 for (const id of result.sources[module] ?? []) {
@@ -1169,7 +1369,7 @@ window.createRoamingWorkspace = ({
                 const state = row.withdrawn ? t("Withdrawn", "مسحوب") : t("Published", "منشور");
                 item.append(node("h4", scope), node("p", `${state} · ${row.published_at}`));
                 if (!row.authority_current) item.append(node("p", t("Earlier authorization. Review and publish under the current contract.", "تفويض سابق. راجع وانشر بموجب العقد الحالي.")));
-                if (!row.withdrawn || row.module === "locations") action(item, t("Publish current source", "نشر المصدر الحالي"),
+                if (newPublication && (!row.withdrawn || row.module === "locations")) action(item, t("Publish current source", "نشر المصدر الحالي"),
                     () => change(row.module, row.source_id, "publish", row.published_at),
                     t("Publish the current approved source?", "هل تريد نشر المصدر المعتمد الحالي؟"));
                 if (!row.withdrawn && ["locations", "tariffs"].includes(row.module)) action(item, t("Withdraw publication", "سحب المنشور"),
@@ -1182,7 +1382,7 @@ window.createRoamingWorkspace = ({
                     unknown: t("Delivery outcome unknown. Review partner evidence.", "نتيجة الإرسال غير معروفة. راجع أدلة الشريك."),
                 };
                 if (row.delivery) item.append(node("p", delivery[row.delivery] || t("Review delivery", "راجع الإرسال")));
-                if (result.sandbox_push && row.authority_current && !row.delivery) action(item, t("Send to sandbox receiver", "إرسال إلى المستلم التجريبي"), async () => {
+                if (result.sandbox_push && row.authority_current && !row.delivery && (newPublication || row.withdrawn === true)) action(item, t("Send to sandbox receiver", "إرسال إلى المستلم التجريبي"), async () => {
                     await api(`${path}/${row.module}/${row.source_id}/push`, "POST", {confirmed: true, published_at: row.published_at, operation_key: crypto.randomUUID()});
                     if (current()) await load();
                 }, t("Send this publication to the approved sandbox receiver?", "هل تريد إرسال المنشور إلى المستلم التجريبي المعتمد؟"));
@@ -1302,6 +1502,9 @@ window.createRoamingWorkspace = ({
                 if (actor()?.role === "admin") {
                     button(card, "CPO catalog publications", () => cpoCatalog(provider, detail));
                 }
+                button(card, "Partner contract review", () => {
+                    if (epoch === generation && card.isConnected && !document.hidden) return contractReview(provider, detail);
+                });
                 button(card, "Roaming credentials", () =>
                     credentialWorkspace(provider, detail),
                 );
@@ -1445,11 +1648,39 @@ window.createRoamingWorkspace = ({
                 m && typeof m === "object" && m.module === modules[index] &&
                 booleans.every(key => typeof m[key] === "boolean") &&
                 (!m.local_receiver_active || m.local_receiver_configured) &&
+                (!Object.hasOwn(m, "local_receiver_request_ready") ||
+                    (typeof m.local_receiver_request_ready === "boolean" &&
+                        (!m.local_receiver_request_ready || m.local_receiver_active))) &&
                 (!m.local_sender_active || (m.local_sender_configured && matrix.credentials_current)) &&
                 (!m.sandbox_delivery_software_enabled || m.local_sender_active)
             )
         );
-        if (!safeMatrix) {
+        const extendedMatrix = matrix && ["contract_review_required","contract_review_permits_new_work","local_role",
+            "local_token_sender_configured","local_token_sender_credential_ready","partner_token_receiver_negotiated",
+            "partner_command_receiver_negotiated","local_token_sender_request_ready"].some(key => Object.hasOwn(matrix,key));
+        const safeExtension = !extendedMatrix || (
+            ["contract_review_required","contract_review_permits_new_work","local_token_sender_configured",
+                "local_token_sender_credential_ready","partner_token_receiver_negotiated","partner_command_receiver_negotiated"]
+                .every(key => typeof matrix[key] === "boolean") &&
+            (matrix.local_role === null || ["CPO","EMSP"].includes(matrix.local_role)) &&
+            (matrix.contract_review_required || matrix.contract_review_permits_new_work) &&
+            (!matrix.local_token_sender_configured || (matrix.local_role === "EMSP" && matrix.peer_role === "CPO")) &&
+            (!matrix.local_token_sender_credential_ready || (matrix.local_token_sender_configured && matrix.credentials_current)) &&
+            (!Object.hasOwn(matrix,"local_token_sender_request_ready") ||
+                (typeof matrix.local_token_sender_request_ready === "boolean" &&
+                    (!matrix.local_token_sender_request_ready || (matrix.local_token_sender_credential_ready &&
+                        matrix.partner_token_receiver_negotiated && matrix.partner_command_receiver_negotiated)))) &&
+            (!(matrix.partner_token_receiver_negotiated || matrix.partner_command_receiver_negotiated) || matrix.credentials_current) &&
+            (matrix.contract_review_permits_new_work || !matrix.sandbox_command_policy_ready) &&
+            Array.isArray(matrix.modules) && matrix.modules.every(m =>
+                m && typeof m.partner_read_request_ready === "boolean" &&
+                (!m.partner_read_request_ready || (m.partner_sender_negotiated &&
+                    (matrix.contract_review_permits_new_work || ["sessions","cdrs"].includes(m.module)))) &&
+                (matrix.contract_review_permits_new_work || !m.sandbox_delivery_software_enabled) &&
+                (matrix.contract_review_permits_new_work || ["sessions","cdrs"].includes(m.module) ||
+                    (!m.local_receiver_request_ready && !m.local_sender_active)))
+        );
+        if (!safeMatrix || !safeExtension) {
             // Never expose lifecycle actions or historical private operations
             // after contradictory module evidence. Explicit refresh only.
             target.replaceChildren(ui("p", "Roaming credentials unavailable"),
@@ -1468,11 +1699,24 @@ window.createRoamingWorkspace = ({
                 const yesNo = value => value ? (ar ? "نعم" : "yes") : (ar ? "لا" : "no");
                 target.append(raw("p", `${ar ? "سياسة أوامر الاختبار" : "Sandbox command policy"}: ${yesNo(matrix.sandbox_command_policy_ready)} · ${ar ? "سياسة الحجز التجريبي" : "Sandbox reservation policy"}: ${yesNo(matrix.sandbox_reservation_policy_ready)}`));
             }
+            if (extendedMatrix) {
+                const yesNo = value => value ? (ar ? "نعم" : "yes") : (ar ? "لا" : "no");
+                target.append(raw("p", (ar ? "الدور المحلي: " : "Local role: ") + (matrix.local_role || "—") +
+                    " · " + (ar ? "مراجعة العقد للعمل الجديد: " : "Contract review permits new work: ") + yesNo(matrix.contract_review_permits_new_work)));
+                target.append(raw("p", (ar ? "مرسل رموز الاختبار مهيأ: " : "Sandbox token sender configured: ") + yesNo(matrix.local_token_sender_configured) +
+                    " · " + (ar ? "جاهزية بيانات اعتماد مرسل الرموز: " : "Token sender credential readiness: ") + yesNo(matrix.local_token_sender_credential_ready) +
+                    " · " + (ar ? "مستقبل الرموز المتفاوض عليه: " : "Peer token receiver negotiated: ") + yesNo(matrix.partner_token_receiver_negotiated) +
+                    " · " + (ar ? "مستقبل الأوامر المتفاوض عليه: " : "Peer command receiver negotiated: ") + yesNo(matrix.partner_command_receiver_negotiated)));
+                if (typeof matrix.local_token_sender_request_ready === "boolean")
+                    target.append(raw("p", (ar ? "جاهزية بروتوكول الرموز التجريبي: " : "Sandbox token protocol readiness: ") + yesNo(matrix.local_token_sender_request_ready)));
+            }
             for (const capability of matrix.modules) {
                 if (!["locations", "tariffs", "sessions", "cdrs"].includes(capability.module)) continue;
                 const labels = [
                     ["partner_sender_negotiated", ar ? "قراءة الشريك" : "Partner read"],
+                    ...(extendedMatrix ? [["partner_read_request_ready", ar ? "جاهزية طلب القراءة" : "Read request ready"]] : []),
                     ["local_receiver_active", ar ? "استقبال محلي" : "Local receive"],
+                    ...(typeof capability.local_receiver_request_ready === "boolean" ? [["local_receiver_request_ready", ar ? "جاهزية طلب الاستقبال" : "Receive requests ready"]] : []),
                     ["local_sender_active", ar ? "إرسال محلي" : "Local send"],
                     ["sandbox_delivery_software_enabled", ar ? "إرسال تجريبي" : "Sandbox delivery"],
                 ];

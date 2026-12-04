@@ -3616,4 +3616,8 @@ window.EV_MESSAGES = {
         en: "A source reference does not approve a refund or change the original invoice.",
         ar: "لا يعني مرجع المصدر الموافقة على استرداد أو تغيير الفاتورة الأصلية.",
     },
+    "Partner contract review": {
+        en: "Partner contract review",
+        ar: "مراجعة عقد الشريك",
+    },
 };
