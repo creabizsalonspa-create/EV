@@ -74,10 +74,10 @@
         notify();
     });
     document.addEventListener("visibilitychange", () => {
-        if (!document.hidden) refresh();
+        if (!document.hidden) refresh({ force: true });
     });
     window.addEventListener("pageshow", event => {
-        if (event.persisted) refresh();
+        if (event.persisted) refresh({ force: true });
     });
     document.addEventListener("DOMContentLoaded", () => refresh());
 })();
