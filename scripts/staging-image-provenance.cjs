@@ -4,6 +4,7 @@
 const fs = require('node:fs');
 const { execFileSync } = require('node:child_process');
 const path = require('node:path');
+const {ancestorSnapshot, assertAncestorsUnchanged} = require('./staging-path-integrity.cjs');
 const { parseSnapshot, checkSnapshot, localDockerSnapshot } = require('./staging-runtime-gate.cjs');
 
 const SHA = /^[a-f0-9]{40}$/;
@@ -13,7 +14,6 @@ const SOURCE = 'https://github.com/creabizsalonspa-create/EV';
 const MAX = 4 * 1024 * 1024;
 
 function parseArgs(args) {
-  const required = ['--source-sha'];
   if (args.length === 3 && args[0] === '--live' && args[1] === '--source-sha' && SHA.test(args[2])) {
     return { mode: 'live', source_sha: args[2] };
   }
@@ -25,14 +25,39 @@ function parseArgs(args) {
   throw Error('Usage: --live --source-sha SHA | --source-sha SHA --image-snapshot PRIVATE.json --containers-snapshot PRIVATE.json');
 }
 function readPrivate(file) {
-  const st = fs.lstatSync(file);
-  const parent = fs.lstatSync(path.dirname(path.resolve(file)));
-  if (!st.isFile() || st.isSymbolicLink() || st.size === 0 || st.size > MAX ||
-    !parent.isDirectory() || parent.isSymbolicLink() ||
-    (process.platform !== 'win32' && ((st.mode & 0o077) !== 0 || (parent.mode & 0o077) !== 0))) {
+  const target = path.resolve(file);
+  const ancestors = ancestorSnapshot(target);
+  const parent = fs.lstatSync(path.dirname(target));
+  const ownerOnly = stat => process.platform === 'win32' || (stat.mode & 0o077) === 0;
+  const validFile = stat => stat.isFile() && stat.nlink === 1 &&
+    ownerOnly(stat) && stat.size > 0 && stat.size <= MAX;
+  const original = fs.lstatSync(target);
+  if (!parent.isDirectory() || !ownerOnly(parent) || !validFile(original)) {
     throw Error('Only small private, regular snapshot files in owner-only directories permitted');
   }
-  return fs.readFileSync(file,'utf8');
+
+  const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) |
+    (fs.constants.O_NONBLOCK || 0);
+  const fd = fs.openSync(target, flags);
+  try {
+    const matches = stat => validFile(stat) && stat.dev === original.dev &&
+      stat.ino === original.ino && stat.size === original.size && stat.ctimeMs === original.ctimeMs;
+    if (!matches(fs.fstatSync(fd))) throw Error('Private snapshot changed before reading');
+    const bytes = Buffer.alloc(original.size + 1);
+    let length = 0;
+    while (length < bytes.length) {
+      const read = fs.readSync(fd, bytes, length, bytes.length - length, length);
+      if (read === 0) break;
+      length += read;
+    }
+    assertAncestorsUnchanged(ancestors);
+    if (length !== original.size || !matches(fs.fstatSync(fd)) || !matches(fs.lstatSync(target))) {
+      throw Error('Private snapshot changed during reading');
+    }
+    return bytes.subarray(0, length).toString('utf8');
+  } finally {
+    fs.closeSync(fd);
+  }
 }
 function parseInspect(content) {
   if (typeof content !== 'string' || !content || Buffer.byteLength(content) > MAX) throw Error('Invalid inspect snapshot size');
