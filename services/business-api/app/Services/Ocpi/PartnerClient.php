@@ -475,11 +475,26 @@ REGEX;
         $url = $this->guardedUrl($provider, $provider->endpoints[$module]);
         $path = parse_url($url, PHP_URL_PATH) ?? '/';
         $existing = $this->sourceQuery($url);
+        $negotiatedBounds = [];
+        foreach (['date_from', 'date_to'] as $bound) {
+            if (! array_key_exists($bound, $existing)) {
+                continue;
+            }
+            if ($existing[$bound][0] !== $bound) {
+                throw new OcpiException('Negotiated endpoint contains an ambiguous source-window bound.');
+            }
+            $negotiatedBounds[$bound] = $existing[$bound][1];
+        }
         if ($window !== []) {
-            if (array_key_exists('date_from', $existing) || array_key_exists('date_to', $existing)) {
+            if ($negotiatedBounds !== []) {
                 throw new OcpiException('Negotiated endpoint already contains source-window bounds.');
             }
             $url .= (str_contains($url, '?') ? '&' : '?').http_build_query($window, '', '&', PHP_QUERY_RFC3986);
+        } elseif ($negotiatedBounds !== []) {
+            // A pre-scoped endpoint must enforce its own date contract too.
+            // Keep the negotiated query bytes unchanged for pagination, but
+            // compare every returned record against the normalized UTC bounds.
+            $window = $this->pullWindow($negotiatedBounds);
         }
         $scope = array_filter($this->sourceQuery($url), fn ($pair) => ! in_array($pair[0], ['offset', 'limit', 'page', 'cursor'], true));
         $records = [];
@@ -501,7 +516,8 @@ REGEX;
             }
             if (isset($seen[$url])) {
                 throw new OcpiException('Operator pagination loop detected.');
-            }$seen[$url] = true;
+            }
+            $seen[$url] = true;
             if ($consent !== null && ! $consent()) {
                 throw new OcpiException('Source polling consent changed.');
             }
