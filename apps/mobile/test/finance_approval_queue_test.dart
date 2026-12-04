@@ -21,6 +21,18 @@ Map<String, dynamic> page({int number = 1, int total = 1}) {
     'data': [for (var i = first; i < total && i < first + 20; i++) row(i + 1)],
     'current_page': number, 'last_page': total == 0 ? 1 : ((total - 1) ~/ 20) + 1,
     'total': total, 'per_page': 20,
+    'summary': {
+      'scope': 'ALL_CURRENT_FILTERED_PENDING_RECORDS_NOT_PAGE',
+      'currency_and_precision_isolated': true,
+      'not_a_payment_or_payout_authority': true,
+      'groups': [
+        if (total > 0) {
+          'kind': 'adjustment', 'currency': 'KWD', 'minor_units': 3,
+          'review_count': total, 'signed_amount_minor': -1250 * total,
+          'basis': 'PENDING_RECORDS_NOT_FINANCIAL_BALANCE',
+        },
+      ],
+    },
   };
 }
 
@@ -28,7 +40,7 @@ class ReviewApi extends FixtureApi {
   ReviewApi({super.role = 'admin'});
   final events = StreamController<int>.broadcast(sync: true);
   bool current = true;
-  int total = 1;
+  int total = 1, adminId = 1;
   Completer<dynamic>? pending;
   @override
   Stream<int> get sessionEvents => events.stream;
@@ -51,7 +63,7 @@ class ReviewApi extends FixtureApi {
     expect(method, 'GET');
     expect(body, isNull);
     calls.add(path);
-    if (path == 'me') return {'id': 1, 'role': role};
+    if (path == 'me') return {'id': adminId, 'role': role};
     expect(path, 'finance/approval-queue');
     queries.add(Map.of(query));
     return pending == null ? page(number: int.parse(query['page']!), total: total) : pending!.future;
@@ -75,6 +87,38 @@ Future<void> open(WidgetTester t, ReviewApi api, {bool ar = false}) async {
 
 void main() {
   const query = {'page': '1', 'per_page': '20', 'kind': 'all'};
+  test('review timestamps reject normalized dates and invalid offsets', () {
+    for (final good in ['2026-11-29 00:00:00', '2026-11-29 04:00:00.123456+04', '2026-11-29T00:00:00Z']) {
+      expect(validFinanceReviewClock(good), true);
+    }
+    for (final bad in [null, 'now', '2026-02-30 00:00:00', '2026-11-29T24:00:00Z',
+      '2026-11-29T00:00:00+14:01', '2026-11-29T00:00:00Z\n']) {
+      expect(validFinanceReviewClock(bad), false);
+    }
+  });
+  test('explicit scope protects empty filtered pages and partial positive totals', () {
+    final scoped = {...query, 'vendor_id': '9', 'currency': 'KWD'};
+    final empty = page(total: 0)..['scope'] = {'kind': 'all', 'currency': 'KWD', 'vendor_id': 9};
+    expect(FinanceReviewPage.parse(empty, scoped).total, 0);
+    empty['scope']['vendor_id'] = 10;
+    expect(() => FinanceReviewPage.parse(empty, scoped), throwsFormatException);
+    final partial = page(number: 2, total: 21);
+    partial['data'][0] = {...row(21), 'kind': 'settlement', 'amount_minor': 1250, 'status': 'pending'};
+    partial['summary']['groups'][0] = <String, Object>{...Map<String, Object>.from(partial['summary']['groups'][0] as Map),
+      'kind': 'settlement', 'signed_amount_minor': 1249};
+    expect(() => FinanceReviewPage.parse(partial, {...query, 'page': '2'}), throwsFormatException);
+  });
+  testWidgets('changed Admin identity retires private queue before another read', (t) async {
+    final api = ReviewApi();
+    addTearDown(api.close);
+    await open(t, api);
+    api.adminId = 2;
+    await t.tap(find.byKey(const Key('finance-review-refresh')));
+    await t.pumpAndSettle();
+    expect(api.calls, ['me', 'finance/approval-queue', 'me']);
+    expect(find.byKey(const Key('finance-review-refresh')), findsNothing);
+    expect(find.text('KWD -1.250'), findsNothing);
+  });
   test('exact private review parses negative three-decimal source without mutable maps', () {
     final raw = page();
     final accepted = FinanceReviewPage.parse(raw, query);
@@ -82,6 +126,8 @@ void main() {
     expect(accepted.rows.single.amountLabel, 'KWD -1.250');
     expect(() => accepted.rows.clear(), throwsUnsupportedError);
     expect(accepted.total, 1);
+    expect(accepted.groups.single.amountLabel, 'KWD -1.250');
+    expect(() => accepted.groups.clear(), throwsUnsupportedError);
     final missingPrecision = row(1)..['minor_units'] = null;
     expect(FinanceReviewRow.parse(missingPrecision).precision, isNull);
   });
@@ -106,6 +152,52 @@ void main() {
     }
     expect(() => FinanceReviewPage.parse(page(), {...query, 'vendor_id': '10'}), throwsFormatException);
     expect(() => FinanceReviewPage.parse(page(), {...query, 'kind': 'refund'}), throwsFormatException);
+  });
+  test('all filtered summary is independently scoped and never a page balance', () {
+    final raw = page(number: 2, total: 21);
+    final accepted = FinanceReviewPage.parse(raw, {...query, 'page': '2'});
+    expect(accepted.rows.length, 1);
+    expect(accepted.groups.single.count, 21);
+    expect(accepted.groups.single.amountLabel, 'KWD -26.250');
+    for (final change in <void Function(Map<String, dynamic>)>[
+      (r) => r['summary']['scope'] = 'CURRENT_PAGE',
+      (r) => r['summary']['currency_and_precision_isolated'] = false,
+      (r) => r['summary']['groups'][0]['review_count'] = 1,
+      (r) => r['summary']['groups'][0]['currency'] = 'AED',
+      (r) => r['summary']['groups'][0]['signed_amount_minor'] = 9007199254740992,
+      (r) => r['summary']['groups'][0]['minor_units'] = 4,
+      (r) => r['summary']['groups'].add(Map<String, Object>.from(r['summary']['groups'][0] as Map)),
+    ]) {
+      final invalid = page(number: 2, total: 21);
+      change(invalid);
+      expect(() => FinanceReviewPage.parse(invalid, {...query, 'page': '2'}), throwsFormatException);
+    }
+    final legacy = page();
+    legacy['data'][0]['minor_units'] = null;
+    expect(() => FinanceReviewPage.parse(legacy, query), throwsFormatException);
+    final missing = page()..remove('summary');
+    expect(() => FinanceReviewPage.parse(missing, query), throwsFormatException);
+    final forged = page();
+    forged['summary']['groups'][0]['signed_amount_minor'] = -1251;
+    expect(() => FinanceReviewPage.parse(forged, query), throwsFormatException);
+    final zero = page();
+    zero['data'][0]['minor_units'] = 0;
+    zero['summary']['groups'][0]['minor_units'] = 0;
+    expect(FinanceReviewPage.parse(zero, query).groups.single.amountLabel, 'KWD -1250');
+  });
+  testWidgets('Admin can review whole filtered scope without financial action authority', (t) async {
+    final api = ReviewApi()..total = 21;
+    addTearDown(api.close);
+    await open(t, api);
+    final tile = find.text('Filtered pending records by scope');
+    await t.ensureVisible(tile);
+    await t.tap(tile);
+    await t.pumpAndSettle();
+    expect(find.text('Not a balance or payout amount'), findsOneWidget);
+    await t.ensureVisible(find.text('KWD -26.250'));
+    expect(find.text('KWD -26.250'), findsOneWidget);
+    expect(find.text('Records: 21'), findsOneWidget);
+    expect(api.calls, ['me', 'finance/approval-queue']);
   });
   testWidgets('Admin sees signed money in Arabic dark mode and no action authority', (t) async {
     final api = ReviewApi();
@@ -146,7 +238,10 @@ void main() {
     await t.pumpAndSettle();
     expect(next.hitTestable(), findsOneWidget);
     expect(t.widget<OutlinedButton>(next).onPressed, isNotNull);
+    final staleNext = t.widget<OutlinedButton>(next).onPressed!;
     await t.tap(next);
+    await t.pumpAndSettle();
+    staleNext();
     await t.pumpAndSettle();
     expect(api.queries.last, {
       'kind': 'all', 'page': '2', 'per_page': '20',
