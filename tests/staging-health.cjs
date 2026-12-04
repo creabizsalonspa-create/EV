@@ -5,7 +5,7 @@ const http = require('node:http');
 const { parseArgs, run, fqdn, receive } = require('../scripts/staging-health.cjs');
 
 function responseFor(path) {
-  if (path === '/up') return { status: 200, body: 'up' };
+  if (path === '/up') return { status: 200, headers: {'content-type': 'text/html; charset=UTF-8'}, body: '<h2 class="text-xl">Application up</h2>' };
   if (path === '/') return { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'self'" }, body: '<html>EV</html>' };
   if (path === '/api/stations' || path === '/api/v1/stations') return { status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ data: [], total: 0 }) };
   return { status: 401, headers: { 'content-type': 'application/json' }, body: JSON.stringify({message:'Unauthenticated.'}) };
@@ -34,6 +34,20 @@ test('real loopback HTTP smoke passes with public catalog and private access den
     assert.ok(observed.every(x => x.method === 'GET' && !x.headers.authorization && !x.headers.cookie));
   });
 });
+test('a successful proxy response or an unhealthy Laravel page cannot certify readiness', async () => {
+  for (const [type, body] of [
+    ['text/html', '<h2>Gateway default page</h2>'],
+    ['text/html', '<h2>Application experiencing problems</h2>'],
+    ['text/plain', '<h2>Application up</h2>'],
+  ]) {
+    await liveServer(async config => {
+      const report = await run(config);
+      assert.equal(report.ok, false);
+      assert.deepEqual(report.results.filter(row => !row.ok).map(row => row.path), ['/up']);
+    }, {'/up': {status: 200, headers: {'content-type': type}, body}});
+  }
+});
+
 test('anonymous customer identity leak fails', async () => {
   await liveServer(async config => {
     assert.equal((await run(config)).ok, false);

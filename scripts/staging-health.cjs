@@ -144,6 +144,12 @@ function validate(check, response) {
     return;
   }
   if (status !== 200) throw Error('Unexpected non-200 response');
+  if (check.kind === 'ready') {
+    if (!/^text\/html(?:\s*;|$)/i.test(String(headers?.['content-type'] || '')) ||
+        !/<h2\b[^>]*>\s*Application up\s*<\/h2>/i.test(body)) {
+      throw Error('Laravel readiness page did not confirm the application is up');
+    }
+  }
   if (check.kind === 'web') {
     if (!String(headers['content-type'] || '').includes('text/html')) throw Error('Web page content type unexpected');
     if (headers['x-content-type-options'] !== 'nosniff') throw Error('Web security header missing');

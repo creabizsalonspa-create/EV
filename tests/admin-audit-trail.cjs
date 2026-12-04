@@ -84,7 +84,7 @@ test('filters and cursor paging do not duplicate records or mutate the ledger', 
     ui.setActor({role:'admin'}, async (p, method) => {
         requests.push({p, method});
         if (p.includes('before_id=31')) {
-            return page([{...event,id:26,subject:'account:20'}], false);
+            return page([{...event,id:26,subject:'account:25'}], false);
         }
         return page([event], true, 31);
     });
@@ -93,16 +93,26 @@ test('filters and cursor paging do not duplicate records or mutate the ledger', 
     const fields = nodes(form, 'input');
     fields[0].value = 'admin.account.';
     fields[1].value = '7';
+    fields[2].value = 'account:25';
     form.onsubmit({preventDefault() {}});
     await tick();
     assert.match(requests[1].p, /action_prefix=admin.account./);
     assert.match(requests[1].p, /actor_id=7/);
+    assert.match(requests[1].p, /subject=account%3A25/);
+    fields[0].value = 'region.';
+    fields[1].value = '99';
+    fields[2].value = 'AE:2';
     const loadOlder = nodes(ui.root, 'button')
         .find(x => x.textContent.includes('Load older audit events'));
     assert.ok(loadOlder);
     await loadOlder.onclick();
     await tick();
     assert.match(requests[2].p, /before_id=31/);
+    assert.match(requests[2].p, /action_prefix=admin.account./);
+    assert.match(requests[2].p, /actor_id=7/);
+    assert.match(requests[2].p, /subject=account%3A25/);
+    await loadOlder.onclick();
+    assert.equal(requests.length, 3);
     assert.equal(requests.every(x=>x.method === 'GET'), true);
     assert.equal(nodes(ui.root, 'article').length, 2);
     assert.equal(nodes(ui.root, 'button').filter(x=>x.textContent.includes('Load older audit events')).length, 0);
@@ -121,6 +131,29 @@ test('audit descriptions remain text-only even when they contain malicious-looki
     assert.equal(nodes(ui.root, 'script').length, 0);
 });
 
+test('audit paging rejects repeated ids and records outside the submitted subject', async () => {
+    const ui = fixture();
+    let response = page([event], true, 31);
+    ui.setActor({role:'admin'}, async () => response);
+    await tick();
+    const form = nodes(ui.root,'form')[0];
+    nodes(form,'input')[2].value = 'account:25';
+    form.onsubmit({preventDefault() {}});
+    await tick();
+    const older = nodes(ui.root,'button').find(item => item.textContent.includes('Load older'));
+    response = page([event, {...event,id:26,subject:'account:99'}]);
+    await older.onclick();
+    assert.equal(nodes(ui.root,'article').length, 1);
+    assert.doesNotMatch(ui.root.textContent, /account:99/);
+    assert.match(ui.root.textContent, /Audit history unavailable/);
+
+    const retry = nodes(ui.root,'button').find(item => item.textContent.includes('Retry'));
+    response = page([{...event,id:26,subject:'account:99'}]);
+    await retry.onclick();
+    assert.equal(nodes(ui.root,'article').length, 1);
+    assert.doesNotMatch(ui.root.textContent, /account:99/);
+});
+
 test('a delayed audit reply cannot restore records after logout or actor replacement', async () => {
     const ui = fixture();
     let release;
@@ -132,6 +165,46 @@ test('a delayed audit reply cannot restore records after logout or actor replace
     await tick();
     assert.equal(ui.root.textContent, '');
     assert.equal(ui.root.children.length, 0);
+});
+
+test('a detached audit form cannot query using a replacement Admin session', async () => {
+    const ui = fixture();
+    ui.setActor({role:'admin',id:1}, async () => page());
+    await tick();
+    const oldForm = nodes(ui.root,'form')[0];
+    let calls = 0;
+    ui.setActor({role:'admin',id:2}, async () => { calls++; return page(); });
+    await tick();
+    await oldForm.onsubmit({preventDefault() {}});
+    assert.equal(calls, 1);
+    assert.equal(nodes(ui.root,'article').length, 1);
+});
+
+test('detached MFA controls cannot query or cancel a replacement Admin observation', async () => {
+    const ui = fixture();
+    const reviewButton = () => nodes(ui.root,'button').find(item => item.textContent.includes('Review MFA denial'));
+    ui.setActor({role:'admin',id:1}, async () => page());
+    await tick();
+    const oldReview = reviewButton();
+    const oldWindow = nodes(ui.root,'select')[0];
+    const oldActor = nodes(ui.root,'input').find(item => item.getAttribute('aria-label') === 'MFA denial actor ID');
+    let finish, signal, calls = 0;
+    ui.setActor({role:'admin',id:2}, async (url, method, data, abortSignal) => {
+        if (!url.includes('security-denials')) return page();
+        calls++;
+        signal = abortSignal;
+        return new Promise(resolve => { finish = resolve; });
+    });
+    await tick();
+    const pending = reviewButton().onclick();
+    assert.equal(calls, 1);
+    oldWindow.onchange();
+    oldActor.oninput();
+    assert.equal(signal.aborted, false);
+    oldReview.onclick();
+    assert.equal(calls, 1);
+    finish(null);
+    await pending;
 });
 
 test('invalid server responses do not inject records and show safe retry controls', async () => {
@@ -287,4 +360,29 @@ test('account MFA observations are explicitly scoped and cannot render stale Adm
     assert.match(ui.root.textContent,/Security evidence unavailable/);
     response=denial();await button.onclick();
     assert.match(ui.root.textContent,/Observed Admin MFA denials/);
+});
+
+test('controls from a replaced Admin view cannot read or clear the current audit view', async () => {
+    const ui = fixture();
+    const api = async path => path.startsWith('admin/security-denials?') ? denial() : page([]);
+    const review = () => nodes(ui.root, 'button').find(x => x.textContent.includes('Review MFA denial evidence'));
+    ui.setActor({role:'admin'}, api);
+    await tick();
+    const previousReview = review();
+    const previousWindow = nodes(ui.root, 'select')[0];
+    const previousForm = nodes(ui.root, 'form')[0];
+
+    const paths = [];
+    ui.setActor({role:'admin'}, async path => {
+        paths.push(path);
+        return api(path);
+    });
+    await tick();
+    await review().onclick();
+    const requestCount = paths.length;
+    previousWindow.onchange();
+    await previousReview.onclick();
+    await previousForm.onsubmit({preventDefault() {}});
+    assert.equal(paths.length, requestCount);
+    assert.match(ui.root.textContent, /Observed Admin MFA denials/);
 });

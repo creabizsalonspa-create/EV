@@ -20,7 +20,7 @@ Replace the sample hostname with the **real approved staging DNS name**. The TLS
 
 ## Read-only checks
 
-- `GET /up` returns 200.
+- `GET /up` returns HTTP 200 and the Laravel HTML readiness heading “Application up”.
 - `GET /` returns an HTML page with CSP and nosniff headers.
 - `GET /api/stations` and `GET /api/v1/stations` return successful JSON pagination with `data` and nonnegative integer `total`.
 - Anonymous `GET /api/me`, `GET /api/v1/me` and `GET /api/admin/overview` all deny access with 401/403 and a generic JSON denial message, without additional account, debug or trace fields. A denial status alone is not sufficient evidence.

@@ -70,6 +70,22 @@ test('private snapshot requirements reject symlinks and public-readable files',(
   const link=path.join(dir,'link.json');fs.symlinkSync(a,link);assert.throws(()=>readPrivate(link));
   if(process.platform!=='win32'){fs.chmodSync(a,0o644);assert.throws(()=>readPrivate(a));}
 }));
+test('offline provenance rejects hard-linked snapshots and symlinked ancestor directories',()=>privateDir(dir=>{
+  const nested=path.join(dir,'real','private');
+  fs.mkdirSync(nested,{recursive:true,mode:0o700});
+  const snapshot=path.join(nested,'image.json');
+  fs.writeFileSync(snapshot,JSON.stringify(data().image),{mode:0o600});
+  assert.ok(readPrivate(snapshot).startsWith('['));
+
+  const alias=path.join(dir,'alias');
+  fs.symlinkSync(path.join(dir,'real'),alias,'dir');
+  assert.throws(()=>readPrivate(path.join(alias,'private','image.json')));
+
+  const hardlink=path.join(nested,'linked.json');
+  fs.linkSync(snapshot,hardlink);
+  assert.throws(()=>readPrivate(snapshot));
+  assert.throws(()=>readPrivate(hardlink));
+}));
 test('live mode uses only inspect commands and detects source/runtime races',()=>{
   const {image,containers}=data();let cmds=[],snapshots=0;
   const deps={

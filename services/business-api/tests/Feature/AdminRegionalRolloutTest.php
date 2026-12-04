@@ -16,8 +16,10 @@ class AdminRegionalRolloutTest extends TestCase
         $url = '/api/admin/regions/AE/rollout';
         $this->getJson($url)->assertUnauthorized();
         $this->actingAs(User::factory()->create(['role' => 'vendor']))->getJson($url)->assertForbidden();
+        $this->assertDatabaseMissing('audit_events', ['action' => 'region.rollout_review_summary_viewed']);
         $admin = User::factory()->create(['role' => 'admin']);
         $this->actingAs($admin)->getJson($url)->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private')
             ->assertJsonPath('checks.0.decision', 'pending')->assertJsonCount(5, 'checks')
             ->assertJsonPath('external_evidence_verified', false)
             ->assertJsonPath('rollout_authorized', false);
@@ -45,11 +47,16 @@ class AdminRegionalRolloutTest extends TestCase
         $this->postJson($url, $values)->assertConflict();
         $this->getJson($url)->assertOk()
             ->assertJsonPath('configuration_revision', 2)->assertJsonPath('checks.0.decision', 'pending');
+        $this->assertSame(['AE:1', 'AE:2'], DB::table('audit_events')
+            ->where('actor_id', $admin->id)
+            ->where('action', 'region.rollout_review_summary_viewed')
+            ->orderBy('id')->pluck('subject')->all());
         $this->assertDatabaseHas('regions', ['country' => 'AE', 'commerce_enabled' => false]);
         $this->assertDatabaseCount('regional_rollout_reviews', 2);
 
         DB::table('users')->where('id', $admin->id)->increment('auth_epoch');
         $this->getJson($url)->assertConflict();
+        $this->assertSame(2, DB::table('audit_events')->where('action', 'region.rollout_review_summary_viewed')->count());
     }
 
     public function test_review_does_not_accept_arbitrary_domains_or_external_links(): void

@@ -48,6 +48,22 @@ function nodes(root, tag) {
   return found;
 }
 const tick = () => new Promise(resolve => setImmediate(resolve));
+
+test('detached permission filters and pagination cannot affect the replacement Admin view', async () => {
+  const ui = fixture();
+  ui.setActor({role:'admin',id:1}, async url => page([grant],url));
+  await tick();
+  const oldFilters = nodes(ui.root,'form')[0];
+  const oldNext = nodes(ui.root,'button').find(item => item.textContent.includes('Next'));
+  let calls = 0;
+  ui.setActor({role:'admin',id:2}, async url => { calls++; return page([grant],url); });
+  await tick();
+  oldFilters.oninput();
+  await oldFilters.onsubmit({preventDefault() {}});
+  await oldNext.onclick();
+  assert.equal(calls,1);
+  assert.match(ui.root.textContent,/Staff Member/);
+});
 const grant = {
   id:17, company_id:2, user_id:3, status:'active', invitation_version:4,
   admin_emergency_hold:false,
@@ -300,6 +316,31 @@ test('history pagination is membership-bound and clears the previous private pag
   assert.match(paths.at(-1),/permission-grants\/17\/revocations\?page=2$/);
   assert.match(card.textContent,/Private history unavailable/);
   assert.doesNotMatch(card.textContent,/Original private reason|Foreign private reason/);
+});
+
+test('private history rejects duplicate entries and retires controls from replaced pages', async () => {
+  const ui = fixture(), paths = [];
+  const event = {id:3, action:'revoked', created_at:'2026-11-07', reason:'Duplicate event reason', replaced_version:4};
+  ui.setActor({role:'admin'}, async url => {
+    paths.push(url);
+    if (url.endsWith('/revocations?page=1')) return historyPage([event]);
+    if (url.endsWith('/revocations?page=2')) return historyPage([event, event], 2);
+    return page([grant], url);
+  });
+  await tick();
+
+  const card = nodes(ui.root, 'article')[0];
+  const open = nodes(card, 'button').find(button => button.textContent.includes('Private revocation history'));
+  await open.onclick();
+  const previousNext = nodes(card, 'button').find(button => button.textContent.includes('Next'));
+  await open.onclick();
+  const requestCount = paths.length;
+  await previousNext.onclick();
+  assert.equal(paths.length, requestCount);
+
+  await nodes(card, 'button').find(button => button.textContent.includes('Next')).onclick();
+  assert.match(card.textContent, /Private history unavailable/);
+  assert.doesNotMatch(card.textContent, /Duplicate event reason/);
 });
 
 test('mismatched hold scope cannot expose rows or offer a grant mutation', async () => {
