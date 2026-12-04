@@ -319,6 +319,7 @@ class OperationalAnalyticsTest extends TestCase
 
     public function test_csv_formula_safety_private_pdf_and_date_bounds(): void
     {
+        $this->enableArabicFixture();
         [$owner,$company,$charger,$b,$map,$evse,$url] = $this->setupReport();
         DB::table('vendor_sites')->where('id', $charger->site_id)->update(['name' => '=UNTRUSTED()']);
         $this->actingAs($owner);
@@ -360,7 +361,6 @@ class OperationalAnalyticsTest extends TestCase
 
     public function test_ambiguous_same_time_status_is_unknown_instead_of_invented_uptime(): void
     {
-        $this->enableArabicFixture();
         [$owner, , , $b, , , $url] = $this->setupReport();
         app(FaultMonitor::class)->ingest($b, ['source_generation' => FaultMonitor::generation($b), 'events' => [
             ['id' => 1, 'evseId' => 0, 'connectorId' => 1, 'connectorStatus' => 'Faulted', 'errorCode' => 'GroundFailure', 'timestamp' => '2026-11-06T10:00:00Z'],
@@ -370,6 +370,7 @@ class OperationalAnalyticsTest extends TestCase
 
     public function test_feedback_aggregates_include_only_current_public_revision_in_window_without_private_data_or_billing_changes(): void
     {
+        $this->enableArabicFixture();
         [$owner, , , $b, $map, $evse, $url] = $this->setupReport();
         $session = $this->sourceSession($b, $map, $evse, '2026-11-06 10:00:00', '2026-11-06 11:00:00');
         $driver = User::findOrFail(Reservation::findOrFail($session->reservation_id)->user_id);
