@@ -77,6 +77,59 @@ class FinancialDocumentsTest extends TestCase
         $this->assertDatabaseHas('financial_document_sequences', ['next_number' => 2]);
     }
 
+    public function test_private_document_disclosure_is_audited_only_after_authorized_preparation(): void
+    {
+        $f = $this->documentFixture();
+        $this->actingAs($f['customer']);
+        $document = $this->generate($f['invoice']->id)->assertCreated()->json();
+        $base = '/document-test/financial/documents';
+        $detail = $base.'/'.$document['id'];
+        $sequence = DB::table('financial_document_sequences')->value('next_number');
+        $journals = DB::table('finance_journals')->count();
+
+        foreach (['page=0', 'page=100001', 'source_id=0001', 'source_id=9007199254740992'] as $invalid) {
+            $this->getJson($base.'?'.$invalid)->assertUnprocessable();
+        }
+        $this->getJson($base.'?source_kind=charging_invoice&source_id='.$f['invoice']->id.'&page=2')
+            ->assertOk()->assertJsonPath('current_page', 2)->assertJsonCount(0, 'data');
+        $this->actingAs(User::factory()->create())->getJson($detail)->assertNotFound();
+        $this->get($detail.'/download/pdf')->assertNotFound();
+
+        $this->actingAs($f['customer']);
+        foreach (['0'.$document['id'], '0', '9007199254740992'] as $invalidId) {
+            $this->getJson($base.'/'.$invalidId)->assertNotFound();
+            $this->get($base.'/'.$invalidId.'/download/pdf')->assertNotFound();
+        }
+        $this->getJson($detail)->assertOk()
+            ->assertJsonPath('legal_status', 'TEST_DOCUMENT_NOT_LEGALLY_APPROVED');
+        foreach (['pdf', 'csv'] as $format) {
+            $bytes = $this->get($detail.'/download/'.$format)->assertOk()->getContent();
+            $this->assertSame($document[$format.'_sha256'], hash('sha256', $bytes));
+        }
+        foreach (['viewed', 'pdf_prepared', 'csv_prepared'] as $action) {
+            $this->assertDatabaseHas('audit_events', [
+                'actor_id' => $f['customer']->id,
+                'action' => 'finance.private_test_document_'.$action,
+                'subject' => (string) $document['id'],
+            ]);
+        }
+        DB::table('users')->where('id', $f['customer']->id)->increment('auth_epoch');
+        $this->getJson($detail)->assertConflict();
+        $this->get($detail.'/download/pdf')->assertConflict();
+        $this->get($detail.'/download/csv')->assertConflict();
+        $events = DB::table('audit_events')->whereIn('action', [
+            'finance.private_test_document_viewed',
+            'finance.private_test_document_pdf_prepared',
+            'finance.private_test_document_csv_prepared',
+        ])->get();
+        $this->assertCount(3, $events);
+        $this->assertStringNotContainsString($document['number'], $events->toJson());
+        $this->assertSame($sequence, DB::table('financial_document_sequences')->value('next_number'));
+        $this->assertSame($journals, DB::table('finance_journals')->count());
+        $this->assertDatabaseCount('financial_documents', 1);
+        Http::assertNothingSent();
+    }
+
     public function test_all_seven_immutable_test_document_sources_require_exact_integer_minor_units(): void
     {
         $method = new \ReflectionMethod(
@@ -408,10 +461,21 @@ class FinancialDocumentsTest extends TestCase
         $doc = $this->generate($f['invoice']->id)->assertCreated()->json();
         $row = DB::table('financial_documents')->find($doc['id']);
         $service = app(FinancialDocuments::class);
+        $base = '/document-test/financial/documents/'.$doc['id'];
+        DB::table('financial_documents')->where('id', $doc['id'])
+            ->update(['encrypted_snapshot' => 'corrupted-encrypted-snapshot']);
+        $this->getJson($base)->assertStatus(503);
+        DB::table('financial_documents')->where('id', $doc['id'])
+            ->update(['encrypted_snapshot' => $row->encrypted_snapshot]);
         $service->disk()->put($row->pdf_path, 'corrupted-encrypted-file');
-        $this->getJson('/document-test/financial/documents/'.$doc['id'].'/download/pdf')->assertStatus(503);
+        $this->getJson($base.'/download/pdf')->assertStatus(503);
         $service->disk()->delete($row->csv_path);
-        $this->getJson('/document-test/financial/documents/'.$doc['id'].'/download/csv')->assertStatus(503);
+        $this->getJson($base.'/download/csv')->assertStatus(503);
+        $this->assertSame(0, DB::table('audit_events')->whereIn('action', [
+            'finance.private_test_document_viewed',
+            'finance.private_test_document_pdf_prepared',
+            'finance.private_test_document_csv_prepared',
+        ])->count());
         $this->generate($f['invoice']->id)->assertCreated()->assertJsonPath('id', $doc['id'])->assertJsonPath('pdf_sha256', $doc['pdf_sha256']);
         $this->assertDatabaseCount('financial_documents', 1);
     }

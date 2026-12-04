@@ -14,7 +14,7 @@ class CorporateBillingController extends Controller
     /** Source monetary fields must remain exact before immutable corporate CSV. */
     private static function exactMinor(mixed $value): int
     {
-        abort_unless(is_int($value) || is_string($value), 409,
+        abort_unless(is_int($value) || (is_string($value) && preg_match('/\A(?:0|[1-9][0-9]{0,15})\z/', $value) === 1), 409,
             'Corporate statement amount is not an exact minor-unit integer.');
         $minor = filter_var($value, FILTER_VALIDATE_INT);
         abort_unless($minor !== false && $minor >= 0
@@ -58,7 +58,7 @@ class CorporateBillingController extends Controller
 
     public function index(Request $r, CorporateBilling $service)
     {
-        $fleet = $r->validate(['fleet_id' => 'required|integer|min:1']);
+        $fleet = $r->validate(['fleet_id' => ['required', 'bail', 'regex:/\A[1-9][0-9]{0,15}\z/', 'integer', 'max:9007199254740991']]);
 
         return DB::transaction(function () use ($r, $service, $fleet) {
             $actor = app(CurrentFinanceReader::class)->requireCurrent($r);
@@ -191,8 +191,10 @@ class CorporateBillingController extends Controller
             $data['statement'] = $this->safe($data['statement']);
             $data['receipt'] = $this->safe($data['receipt']);
 
-            return response()->json($data)
-                ->header('Cache-Control', 'private, no-store');
+            $response = response()->json($data)->header('Cache-Control', 'private, no-store');
+            $this->recordStatementAccess($actor->id, $statement, 'viewed');
+
+            return $response;
         }, 3);
     }
 
@@ -213,24 +215,50 @@ class CorporateBillingController extends Controller
     public function csv(Request $r, int $statement, CorporateBilling $s)
     {
         // Materialize a complete private ledger statement while the current
-        // owner/Admin identity is still locked. CSV generation uses only the
-        // authorized in-memory snapshot after releasing that read transaction.
-        $v = DB::transaction(function () use ($r, $statement, $s) {
+        // owner/Admin identity is still locked. Build and validate the bounded
+        // CSV before recording successful preparation in that transaction.
+        $data = DB::transaction(function () use ($r, $statement, $s) {
             $actor = app(CurrentFinanceReader::class)->requireCurrent($r);
+            $v = $s->statement($statement, $actor->id);
+            $currency = $v['statement']->currency;
+            $precision = self::exactMinor($v['statement']->minor_units);
+            abort_unless(is_string($currency) && preg_match('/\A[A-Z]{3}\z/', $currency) === 1 && $precision <= 3,
+                409, 'Invalid corporate statement denomination.');
+            $f = fopen('php://temp', 'w+');
+            abort_unless(is_resource($f), 409, 'Corporate statement export could not be prepared.');
+            try {
+                $write = static function (array $fields) use ($f): void {
+                    abort_if(fputcsv($f, $fields, ',', '"', '') === false, 409,
+                        'Corporate statement export could not be prepared.');
+                };
+                $write(['statement', 'invoice', 'cost_center', 'subtotal_minor', 'tax_minor', 'total_minor', 'currency', 'minor_units']);
+                foreach ($v['lines'] as $line) {
+                    $write([self::safeCsvCell((string) $v['statement']->number),
+                        self::safeCsvCell((string) $line->invoice_number),
+                        self::safeCsvCell((string) $line->cost_center_code), self::exactMinor($line->subtotal_minor), self::exactMinor($line->tax_minor), self::exactMinor($line->total_minor), $currency, $precision]);
+                }
+                abort_unless(rewind($f), 409, 'Corporate statement export could not be prepared.');
+                $data = stream_get_contents($f);
+                abort_unless(is_string($data), 409, 'Corporate statement export could not be prepared.');
+            } finally {
+                fclose($f);
+            }
+            $this->recordStatementAccess($actor->id, $statement, 'export_prepared');
 
-            return $s->statement($statement, $actor->id);
+            return $data;
         }, 3);
-        $f = fopen('php://temp', 'w+');
-        fputcsv($f, ['statement', 'invoice', 'cost_center', 'subtotal_minor', 'tax_minor', 'total_minor', 'currency', 'minor_units'], ',', '"', '');
-        foreach ($v['lines'] as $line) {
-            fputcsv($f, [self::safeCsvCell((string) $v['statement']->number),
-                self::safeCsvCell((string) $line->invoice_number),
-                self::safeCsvCell((string) $line->cost_center_code), self::exactMinor($line->subtotal_minor), self::exactMinor($line->tax_minor), self::exactMinor($line->total_minor), $v['statement']->currency, (int) $v['statement']->minor_units], ',', '"', '');
-        }
-        rewind($f);
-        $data = stream_get_contents($f);
-        fclose($f);
 
-        return response($data)->header('Content-Type', 'text/csv; charset=utf-8')->header('Content-Disposition', 'attachment; filename="corporate-statement-'.$statement.'.csv"')->header('Cache-Control', 'private, no-store')->header('X-Content-Type-Options', 'nosniff');
+        return response($data)->header('Content-Type', 'text/csv; charset=utf-8')->header('Content-Disposition', 'attachment; filename="corporate-statement-'.$statement.'.csv"')->header('Cache-Control', 'private, no-store')->header('X-Content-Type-Options', 'nosniff')->header('X-Statement-SHA256', hash('sha256', $data));
+    }
+
+    /** Access evidence only: never a financial journal or payment event. */
+    private function recordStatementAccess(int $actor, int $statement, string $action): void
+    {
+        DB::table('audit_events')->insert([
+            'actor_id' => $actor,
+            'action' => 'corporate.private_statement.'.$action,
+            'subject' => (string) $statement,
+            'created_at' => now(),
+        ]);
     }
 }

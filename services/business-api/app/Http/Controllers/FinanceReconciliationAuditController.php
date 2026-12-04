@@ -20,13 +20,13 @@ final class FinanceReconciliationAuditController extends Controller
             ? "'".$value : $value;
     }
 
-    private function page(Request $request, InvoiceReconciliationAudit $audit): array
+    private function page(Request $request, InvoiceReconciliationAudit $audit, string $format = 'json', array $options = []): ?array
     {
         $user = app(CurrentFinanceReader::class)->requireCurrent($request);
         abort_unless(in_array($user->role, ['vendor', 'admin'], true), 403);
         $values = $request->validate([
             'currency' => ['sometimes', 'regex:/\A[A-Z]{3}\z/'],
-            'vendor_id' => ['sometimes', 'regex:/\A[1-9][0-9]{0,17}\z/'],
+            'vendor_id' => ['sometimes', 'bail', 'regex:/\A[1-9][0-9]{0,15}\z/', 'integer', 'max:9007199254740991'],
             'from' => ['sometimes', 'date_format:Y-m-d'],
             'to' => ['sometimes', 'date_format:Y-m-d', Rule::when($request->filled('from'), 'after_or_equal:from')],
             'per_page' => ['sometimes', 'integer', 'between:1,25'],
@@ -39,6 +39,8 @@ final class FinanceReconciliationAuditController extends Controller
             abort_if($vendor !== null && $vendor !== $user->id, 404);
             $vendor = $user->id;
         }
+        abort_unless($vendor === null || ($vendor > 0 && $vendor <= 9_007_199_254_740_991),
+            409, 'Financial reconciliation vendor identity exceeds exact integer bounds.');
         if ($vendor !== null) {
             $query->where('vendor_id', $vendor);
         }
@@ -76,6 +78,24 @@ final class FinanceReconciliationAuditController extends Controller
         // Content identity only; never a credential or a claim of bank settlement.
         $payload['snapshot_id'] = hash('sha256', json_encode($payload, JSON_THROW_ON_ERROR));
 
+        if (! $this->snapshotMatches($payload, $options)) {
+            return null;
+        }
+        // Access audit is separate from the immutable financial ledger.
+        // Bind disclosure to current authority, exact validated scope and
+        // the prepared projection's content digest, not a bank receipt.
+        DB::table('audit_events')->insert([
+            'actor_id' => $user->id,
+            'action' => 'finance.private_reconciliation.'.$format.'_prepared',
+            'subject' => implode(':', [
+                'vendor', $vendor ?? 'all', 'currency', $values['currency'] ?? 'all',
+                'from', $values['from'] ?? 'all', 'to', $values['to'] ?? 'all',
+                'page', $page->currentPage(), 'limit', $page->perPage(),
+                'snapshot', $payload['snapshot_id'],
+            ]),
+            'created_at' => now(),
+        ]);
+
         return $payload;
     }
 
@@ -89,11 +109,11 @@ final class FinanceReconciliationAuditController extends Controller
     {
         // Same tenant-scoped, validated page as JSON; never an unbounded export.
         try {
-            $payload = DB::transaction(fn () => $this->page($request, $audit), 3);
             $options = $request->validate([
                 'expected_snapshot_id' => ['sometimes', 'required', 'regex:/\A[a-f0-9]{64}\z/'],
             ]);
-            if (! $this->snapshotMatches($payload, $options)) {
+            $payload = DB::transaction(fn () => $this->page($request, $audit, 'csv', $options), 3);
+            if ($payload === null) {
                 return $this->staleExport();
             }
         } catch (ValidationException $error) {
@@ -129,13 +149,13 @@ final class FinanceReconciliationAuditController extends Controller
     public function pdf(Request $request, InvoiceReconciliationAudit $audit, AnalyticsPresentation $presentation)
     {
         try {
-            $payload = DB::transaction(fn () => $this->page($request, $audit), 3);
             $options = $request->validate([
                 'locale' => 'sometimes|in:en,ar',
                 'expected_snapshot_id' => ['sometimes', 'required', 'regex:/\A[a-f0-9]{64}\z/'],
             ]);
             $locale = $options['locale'] ?? 'en';
-            if (! $this->snapshotMatches($payload, $options)) {
+            $payload = DB::transaction(fn () => $this->page($request, $audit, 'pdf', $options), 3);
+            if ($payload === null) {
                 return $this->staleExport();
             }
         } catch (ValidationException $error) {

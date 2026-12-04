@@ -27,9 +27,11 @@ class FinancialDocumentsController extends Controller
             $actor = app(CurrentFinanceReader::class)->requireCurrent($r);
             abort_unless($actor->role === 'admin', 403);
 
+            $page = $r->validate(['page' => 'sometimes|integer|between:1,100000']);
+
             return response()->json(
                 DB::table('financial_profile_versions')
-                    ->orderByDesc('id')->paginate(25)
+                    ->orderByDesc('id')->paginate(25, ['*'], 'page', (int) ($page['page'] ?? 1))
                     ->through(fn ($row) => $this->profileRow($row))
             )->header('Cache-Control', 'private, no-store');
         }, 3);
@@ -78,7 +80,8 @@ class FinancialDocumentsController extends Controller
                 'source_kind' => [
                     'sometimes', Rule::in(array_keys(FinancialSources::TABLES)),
                 ],
-                'source_id' => 'sometimes|integer|min:1',
+                'source_id' => ['sometimes', 'bail', 'regex:/\A[1-9][0-9]{0,15}\z/', 'integer', 'max:9007199254740991'],
+                'page' => 'sometimes|integer|between:1,100000',
             ]);
             $query = DB::table('financial_documents');
             if ($actor->role !== 'admin') {
@@ -101,12 +104,14 @@ class FinancialDocumentsController extends Controller
                     });
                 });
             }
-            foreach ($v as $key => $value) {
-                $query->where($key, $value);
+            foreach (['source_kind', 'source_id'] as $key) {
+                if (isset($v[$key])) {
+                    $query->where($key, $v[$key]);
+                }
             }
 
             return response()->json(
-                $query->orderByDesc('id')->paginate(25)
+                $query->orderByDesc('id')->paginate(25, ['*'], 'page', (int) ($v['page'] ?? 1))
                     ->through(fn ($row) => $documents->metadata($row))
             )->header('Cache-Control', 'private, no-store');
         }, 3);
@@ -127,7 +132,7 @@ class FinancialDocumentsController extends Controller
             'source_kind' => [
                 'required', Rule::in(array_keys(FinancialSources::TABLES)),
             ],
-            'source_id' => 'required|integer|min:1',
+            'source_id' => ['required', 'bail', 'regex:/\A[1-9][0-9]{0,15}\z/', 'integer', 'max:9007199254740991'],
             'locale' => 'required|in:en,ar',
         ]);
         $row = $documents->generate(
@@ -138,28 +143,42 @@ class FinancialDocumentsController extends Controller
             ->header('Cache-Control', 'private, no-store');
     }
 
-    public function show(Request $r, int $document, FinancialDocuments $documents)
+    /** Validate the original route text before any numeric coercion. */
+    private function documentId(string $value): int
+    {
+        abort_unless(preg_match('/\A[1-9][0-9]{0,15}\z/', $value) === 1
+            && (int) $value <= 9_007_199_254_740_991, 404);
+
+        return (int) $value;
+    }
+
+    public function show(Request $r, string $document, FinancialDocuments $documents)
     {
         return DB::transaction(function () use ($r, $document, $documents) {
             $actor = app(CurrentFinanceReader::class)->requireCurrent($r);
+            $document = $this->documentId($document);
             $record = $documents->access($actor, $document);
 
-            return response()->json($documents->metadata($record, true))
+            $response = response()->json($documents->metadata($record, true))
                 ->header('Cache-Control', 'private, no-store');
+            $this->recordAccess($actor->id, $document, 'viewed');
+
+            return $response;
         }, 3);
     }
 
-    public function download(Request $r, int $document, string $format, FinancialDocuments $documents)
+    public function download(Request $r, string $document, string $format, FinancialDocuments $documents)
     {
         return DB::transaction(function () use ($r, $document, $format, $documents) {
             $actor = app(CurrentFinanceReader::class)->requireCurrent($r);
+            $document = $this->documentId($document);
             $row = $documents->access($actor, $document);
             // The downloaded bytes are materialized under the SAME current
             // account lock, so a revoked model cannot read private files
             // after an authorization check but before the disk access.
             $bytes = $documents->bytes($row, $format);
 
-            return response($bytes)
+            $response = response($bytes)
                 ->header('Content-Type',
                     $format === 'pdf' ? 'application/pdf' : 'text/csv; charset=UTF-8')
                 ->header('Content-Disposition',
@@ -168,6 +187,20 @@ class FinancialDocumentsController extends Controller
                 ->header('Pragma', 'no-cache')
                 ->header('X-Content-Type-Options', 'nosniff')
                 ->header('X-Document-SHA256', $row->{$format.'_sha256'});
+            $this->recordAccess($actor->id, $document, $format.'_prepared');
+
+            return $response;
         }, 3);
+    }
+
+    /** Only successful authorized preparation, not proof of client receipt. */
+    private function recordAccess(int $actor, int $document, string $action): void
+    {
+        DB::table('audit_events')->insert([
+            'actor_id' => $actor,
+            'action' => 'finance.private_test_document_'.$action,
+            'subject' => (string) $document,
+            'created_at' => now(),
+        ]);
     }
 }
