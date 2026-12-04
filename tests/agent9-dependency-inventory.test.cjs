@@ -23,6 +23,7 @@ test('repository inventory covers every current language lock and never infers a
  assert(data.lockfiles.some(lock => lock.path === 'services/business-api/package-lock.json' && lock.matches_source_commit));
  assert(!data.manifests_without_inventory_lock.includes('services/business-api/package.json'));
  for (const [file, kind] of [
+  ['infra/staging/.env.example', 'staging_environment_template'],
   ['infra/staging/Dockerfile', 'container_build'],
   ['.dockerignore', 'container_build_context'],
   ['infra/staging/Caddyfile', 'staging_edge_configuration'],
