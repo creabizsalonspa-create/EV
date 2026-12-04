@@ -202,6 +202,34 @@ final class OcpiStoredSourceIntegrityTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_malformed_local_receipt_clock_requires_review_without_rewriting_source(): void
+    {
+        if (DB::getDriverName() !== 'sqlite') {
+            $this->markTestSkipped('PostgreSQL rejects malformed timestamp values at storage.');
+        }
+        Http::fake();
+        $provider = $this->provider('receipt');
+        $sync = app(RecordSynchronizer::class);
+        $sync->ingest($provider, 'locations', [$this->location('receipt-clock')]);
+        $record = OcpiRecord::where('external_id', 'receipt-clock')->firstOrFail();
+        $original = $record->getRawOriginal('received_at');
+        $service = app(StoredSourceIntegrity::class);
+        $this->assertTrue($service->consistent($record));
+        foreach (['yesterday', '2026-02-30 01:02:03', '0000-01-01 00:00:00'] as $invalid) {
+            DB::table('ocpi_records')->where('id', $record->id)->update(['received_at' => $invalid]);
+            $before = DB::table('ocpi_records')->where('id', $record->id)->first();
+            $this->assertFalse($service->consistent($record->fresh()));
+            $report = $service->inspect($provider->id, 'locations');
+            $this->assertSame(1, $report['findings']['receipt_timestamp_invalid']);
+            $this->assertSame(0, $report['findings']['source_timestamp_mismatch']);
+            $this->assertEquals($before, DB::table('ocpi_records')->where('id', $record->id)->first());
+        }
+        DB::table('ocpi_records')->where('id', $record->id)->update(['received_at' => $original]);
+        $this->assertTrue($service->consistent($record->fresh()));
+        $this->assertDatabaseCount('finance_invoices', 0);
+        Http::assertNothingSent();
+    }
+
     public function test_invalid_bounds_and_no_evidence_never_return_success(): void
     {
         $provider = $this->provider('empty');
