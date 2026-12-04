@@ -506,6 +506,41 @@ class OcpiCredentialsTest extends TestCase
         $this->assertCount(1, $this->writes);
     }
 
+    public function test_admin_rotation_requires_complete_current_local_token_and_available_generation(): void
+    {
+        [$provider, $admin, , $url] = $this->fixture();
+        $this->source();
+        $this->actingAs($admin)->postJson($url, $this->intent())->assertOk();
+        $link = DB::table('ocpi_credential_links')->where('provider_id', $provider->id);
+        $original = $link->first();
+        $this->source();
+        $changes = [
+            ['local_token_ciphertext' => null],
+            ['local_token_ciphertext' => 'unreadable-private-fixture'],
+            ['local_token_ciphertext' => Crypt::encryptString('OTHER-LOCAL-TOKEN')],
+            ['local_token_ciphertext' => Crypt::encryptString(''), 'local_token_digest' => hash('sha256', '')],
+            ['generation' => 2147483647],
+        ];
+        foreach ($changes as $index => $change) {
+            $link->update($change);
+            $before = $link->first();
+            $this->postJson($url, $this->intent('rotate', 'damaged-'.$index))->assertConflict();
+            $this->assertEquals($before, $link->first());
+            $this->assertDatabaseCount('ocpi_credential_operations', 1);
+            Http::assertNothingSent();
+            $link->update(['local_token_ciphertext' => $original->local_token_ciphertext,
+                'local_token_digest' => $original->local_token_digest, 'generation' => $original->generation]);
+        }
+        $link->update(['local_token_ciphertext' => null]);
+        $this->postJson($url, $this->intent('unregister', 'retire-damaged'))->assertOk()
+            ->assertJsonPath('state', 'acknowledged');
+        $this->assertDatabaseHas('ocpi_credential_links', ['provider_id' => $provider->id,
+            'state' => 'unregistered', 'local_token_digest' => null, 'remote_token_ciphertext' => null]);
+        $this->assertDatabaseCount('ocpi_credential_operations', 2);
+        Http::assertSentCount(3);
+        $this->assertCount(2, $this->writes);
+    }
+
     public function test_rotation_replaces_both_tokens_and_unregister_prevents_fallback(): void
     {
         [$p, $admin, , $url] = $this->fixture();

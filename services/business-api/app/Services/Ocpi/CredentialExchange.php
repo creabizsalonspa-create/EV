@@ -273,6 +273,22 @@ class CredentialExchange
             $token = $bootstrap;
         } else {
             abort_unless($link && $link->state === 'active', 409, 'Current active managed credentials are required.');
+            if ($v['action'] === 'rotate') {
+                // Rotation must start with a complete active generation.
+                // Explicit unregister remains reduction-only and can retire
+                // a damaged local token when the remote token is still valid.
+                abort_unless($link->generation >= 1 && $link->generation < 2147483647, 409,
+                    'Credential generation cannot be advanced.');
+                try {
+                    $local = Crypt::decryptString($link->local_token_ciphertext);
+                } catch (Throwable) {
+                    abort(409, 'Active local credential requires reconciliation.');
+                }
+                abort_unless(is_string($link->local_token_digest)
+                    && preg_match('/^[\x21-\x7e]{1,64}$/D', $local)
+                    && hash_equals($link->local_token_digest, hash('sha256', $local)), 409,
+                    'Active local credential requires reconciliation.');
+            }
             $token = $client->connection($p)['authorization_token'];
         }
         // Read-only discovery also transmits a credential. Do not issue a
