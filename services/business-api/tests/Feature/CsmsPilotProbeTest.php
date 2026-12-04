@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\ChargerCommand;
+use App\Models\ChargingSession;
 use App\Models\Charging\ConnectorMapping;
 use App\Models\Charging\Evse;
 use App\Models\Reservation;
@@ -647,6 +648,43 @@ class CsmsPilotProbeTest extends TestCase
         $this->assertTrue($report['pending_local_charging_or_maintenance_review']);
         $this->assertFalse($report['software_source_observed']);
         $this->assertFalse($report['device_commands_sent']);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
+    public function test_unresolved_local_session_without_source_link_blocks_pilot_for_both_protocols(): void
+    {
+        foreach (['1.6', '2.0.1'] as $protocol) {
+            $f = $this->fixture($protocol);
+            $reservation = Reservation::create([
+                'user_id' => User::factory()->create(['role' => 'customer'])->id,
+                'station_id' => $f['station']->id,
+                'starts_at' => now()->subHour()->format('Y-m-d H:i:s'),
+                'idempotency_key' => 'pilot-unlinked-'.$f['binding'],
+            ]);
+            $session = ChargingSession::create([
+                'reservation_id' => $reservation->id,
+                'status' => 'pending_start',
+                'rate_minor_per_kwh' => 100,
+                'currency' => 'AED',
+            ]);
+            foreach (['pending_start', 'charging', 'stopping'] as $status) {
+                $session->update(['status' => $status]);
+                $this->source($f);
+                $report = app(CsmsPilotProbe::class)->inspect($f['binding']);
+                $this->assertTrue($report['source_idle_candidate']);
+                $this->assertTrue($report['pending_local_charging_or_maintenance_review']);
+                $this->assertFalse($report['software_source_observed']);
+                $this->assertFalse($report['device_commands_sent']);
+                Http::assertSentCount(3);
+            }
+            $session->update(['status' => 'stopped', 'stopped_at' => now()]);
+            $this->source($f);
+            $report = app(CsmsPilotProbe::class)->inspect($f['binding']);
+            $this->assertFalse($report['pending_local_charging_or_maintenance_review']);
+            $this->assertTrue($report['software_source_observed']);
+        }
+        $this->assertDatabaseCount('csms_session_links', 0);
+        $this->assertDatabaseCount('charger_commands', 0);
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 
