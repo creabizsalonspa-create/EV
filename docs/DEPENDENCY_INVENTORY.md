@@ -6,7 +6,11 @@ It inventories Composer locked packages, npm v2/v3 package instances and generat
 
 `release_inputs` records the SHA-256 checksum and source-commit match for dependency manifests, Dockerfiles and build-context exclusion rules, Compose manifests, staging Caddy configuration, GitHub workflows and local action definitions, Android Gradle wrapper and build files, iOS Podfiles and Podfile locks, Xcode project and build configuration files, and `THIRD_PARTY_NOTICES.md`. Dependency manifest hashes identify constraint changes even if the corresponding lock stays unchanged. The inventory reports paths and hashes without copying file contents. Installed image layers and native dependency resolution require separate build evidence.
 
+Dockerfile entries include source line numbers and the pin status of each supported `FROM` declaration. SHA-256 pins include the digest. Internal stages, mutable references and unresolved declarations have no external image digest. Image names and registry addresses are omitted. Dockerfiles with heredocs or custom escape directives retain their source hash and report the base-image evidence as unavailable.
+
 Platform validation runs the offline inventory tests and generates the `dependency-inventory` artifact before installing dependencies. The `--require-source-match` option requires a clean tracked Git checkout and rejects any lock whose bytes cannot be matched to its source commit. Use the recorded commit and lockfile checksums to identify the release candidate being reviewed.
+
+Platform validation also uses `--require-pinned-base-images`. The release check rejects mutable or unresolved external images and Dockerfiles whose declarations could not be inspected. The default inventory remains available for inspecting those cases.
 
 `declared_licenses` contains lockfile declarations, not approval. Missing declarations, manifests without a selected adjacent lock and unsupported workspace/version formats require review. The command rejects malformed/duplicate data, unsafe symlinked locks and oversized inputs without returning a partial inventory or echoing source contents. Credential-bearing source URLs are not emitted.
 
