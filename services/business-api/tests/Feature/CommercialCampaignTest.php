@@ -75,8 +75,10 @@ class CommercialCampaignTest extends TestCase
         $this->delivery($c['id'], 'while-paused', occurredAt: $paused)->assertConflict();
         $this->delivery($c['id'], 'approved-window', occurredAt: $first)
             ->assertOk()->assertJsonPath('duplicate', true);
+        $this->delivery($c['id'], 'click-on-earlier-window', 'click', 'approved-window')->assertConflict();
         $this->delivery($c['id'], 'resumed-window')->assertOk();
-        $this->assertDatabaseCount('commercial_campaign_deliveries', 2);
+        $this->delivery($c['id'], 'click-on-current-window', 'click', 'resumed-window')->assertOk();
+        $this->assertDatabaseCount('commercial_campaign_deliveries', 3);
         $this->assertDatabaseCount('commercial_subscription_ledger', $cash);
         $this->assertDatabaseCount('finance_payments', 0);
     }
@@ -101,6 +103,41 @@ class CommercialCampaignTest extends TestCase
         $this->assertDatabaseCount('commercial_campaigns', 0);
         $this->assertDatabaseCount('commercial_campaign_deliveries', 0);
         $this->assertDatabaseCount('commercial_subscription_ledger', $ledger);
+    }
+
+    public function test_imported_paid_cycle_cannot_invent_marketing_grants(): void
+    {
+        $f = $this->fixture();
+        $source = DB::table('commercial_subscription_invoices')->find($f['invoice']->id);
+        $import = (array) $source;
+        unset($import['id']);
+        $import['number'] = 'MOCK-SUB-IMPORTED-GRANT';
+        $import['cycle_number'] = $source->cycle_number + 1;
+        $import['entitlements'] = json_encode(['campaign_slots' => 20, 'campaign_units' => 500], JSON_THROW_ON_ERROR);
+        $id = DB::table('commercial_subscription_invoices')->insertGetId($import);
+        foreach (DB::table('commercial_subscription_ledger')->where('invoice_id', $source->id)->get() as $posting) {
+            $row = (array) $posting;
+            unset($row['id']);
+            $row['invoice_id'] = $id;
+            DB::table('commercial_subscription_ledger')->insert($row);
+        }
+        $receipt = (array) DB::table('commercial_subscription_receipts')->where('invoice_id', $source->id)->first();
+        unset($receipt['id']);
+        $receipt['invoice_id'] = $id;
+        $receipt['provider_reference'] = 'synthetic-imported-grant';
+        DB::table('commercial_subscription_receipts')->insert($receipt);
+        DB::table('commercial_subscriptions')->where('id', $f['subscription']->id)
+            ->update(['cycle_number' => $import['cycle_number']]);
+        $before = DB::table('commercial_subscription_ledger')->count();
+
+        $this->actingAs($f['vendor'])->getJson('/campaign-test/commercial/campaign-packages')
+            ->assertOk()->assertJsonPath('data.0.campaign_eligible', false)->assertJsonPath('data.0.capacity', null);
+        $this->postJson('/campaign-test/commercial/campaigns', array_replace($f['values'], [
+            'invoice_id' => $id, 'budget_units' => 100,
+        ]))->assertConflict();
+        $this->assertDatabaseCount('commercial_campaigns', 0);
+        $this->assertDatabaseCount('commercial_campaign_deliveries', 0);
+        $this->assertDatabaseCount('commercial_subscription_ledger', $before);
     }
 
     public function test_paid_package_pointer_must_match_immutable_cycle_before_delivery(): void
@@ -550,6 +587,33 @@ class CommercialCampaignTest extends TestCase
         $this->postJson('/campaign-test/commercial/campaigns', $second)->assertCreated();
     }
 
+    public function test_package_capacity_tracks_reservations_and_keeps_delivered_units_consumed(): void
+    {
+        $this->freezeTime();
+        $f = $this->fixture(['campaign_slots' => 1, 'campaign_units' => 5]);
+        $packages = '/campaign-test/commercial/campaign-packages';
+
+        $this->actingAs($f['vendor'])->getJson($packages)->assertOk()
+            ->assertJsonPath('data.0.campaign_eligible', true)
+            ->assertJsonPath('data.0.capacity', ['remaining_slots' => 1, 'remaining_units' => 5]);
+        $campaign = $this->approved($f);
+        $this->delivery($campaign['id'], 'capacity-delivery')->assertOk();
+        $this->actingAs($f['vendor'])->getJson($packages)->assertOk()
+            ->assertJsonPath('data.0.capacity', ['remaining_slots' => 0, 'remaining_units' => 2]);
+        $this->postJson('/campaign-test/commercial/campaigns/'.$campaign['id'].'/cancel', [
+            'reason' => 'Return unused package units',
+        ])->assertOk();
+        $this->getJson($packages)->assertOk()
+            ->assertJsonPath('data.0.capacity', ['remaining_slots' => 1, 'remaining_units' => 4]);
+
+        $this->actingAs($f['other'])->getJson($packages)->assertOk()->assertJsonCount(0, 'data');
+        $this->actingAs($f['customer'])->getJson($packages)->assertForbidden();
+        config(['campaigns.enabled' => false]);
+        $this->actingAs($f['vendor'])->getJson($packages)->assertOk()
+            ->assertJsonPath('data.0.campaign_eligible', false)
+            ->assertJsonPath('data.0.capacity', null);
+    }
+
     public function test_signed_delivery_is_required_budget_bounded_and_click_parent_is_verified(): void
     {
         $f = $this->fixture();
@@ -780,6 +844,38 @@ class CommercialCampaignTest extends TestCase
         $this->postJson($path.'/resume', ['reason' => 'Vendor resumes delivery', 'expected_control_revision' => $paused['control_revision']])->assertOk()->assertJsonPath('campaign.status', 'approved');
         $this->postJson($path.'/pause', ['reason' => 'Vendor pauses delivery', 'expected_control_revision' => $approved['control_revision']])->assertConflict();
         $this->assertDatabaseHas('commercial_campaigns', ['id' => $campaign['id'], 'status' => 'approved']);
+        $this->assertSame(5, DB::table('commercial_campaign_events')->where('campaign_id', $campaign['id'])->count());
+    }
+
+    public function test_repeated_campaign_decision_cannot_reuse_an_older_reason(): void
+    {
+        $f = $this->fixture();
+        $campaign = $this->approved($f);
+        $path = '/campaign-test/commercial/campaigns/'.$campaign['id'];
+        $this->actingAs($f['vendor']);
+        $this->postJson($path.'/pause', ['reason' => 'Pause for initial maintenance'])->assertOk();
+        $this->postJson($path.'/resume', ['reason' => 'Initial maintenance completed'])->assertOk();
+        $latest = $this->postJson($path.'/pause', ['reason' => 'Pause for new review'])->assertOk()->json('campaign');
+
+        $this->postJson($path.'/pause', ['reason' => 'Pause for initial maintenance'])->assertConflict();
+        $this->postJson($path.'/pause', ['reason' => 'Pause for new review'])
+            ->assertOk()->assertJsonPath('campaign.control_revision', $latest['control_revision']);
+        $this->assertSame(6, DB::table('commercial_campaign_events')->where('campaign_id', $campaign['id'])->count());
+    }
+
+    public function test_approved_state_does_not_replay_a_prior_activation_action(): void
+    {
+        $f = $this->fixture();
+        $campaign = $this->approved($f);
+        $path = '/campaign-test/commercial/campaigns/'.$campaign['id'];
+        $approval = DB::table('commercial_campaign_events')->where('campaign_id', $campaign['id'])->where('action', 'approve')->first();
+        $this->actingAs($f['vendor']);
+        $this->postJson($path.'/pause', ['reason' => 'Temporary maintenance'])->assertOk();
+        $latest = $this->postJson($path.'/resume', ['reason' => 'Maintenance completed'])->assertOk()->json('campaign');
+
+        $this->actingAs($f['admin'])->postJson($path.'/approve', ['reason' => $approval->reason])->assertConflict();
+        $this->actingAs($f['vendor'])->postJson($path.'/resume', ['reason' => 'Maintenance completed'])
+            ->assertOk()->assertJsonPath('campaign.control_revision', $latest['control_revision']);
         $this->assertSame(5, DB::table('commercial_campaign_events')->where('campaign_id', $campaign['id'])->count());
     }
 

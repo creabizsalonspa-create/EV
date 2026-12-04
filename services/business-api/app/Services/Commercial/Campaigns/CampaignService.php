@@ -4,6 +4,7 @@ namespace App\Services\Commercial\Campaigns;
 
 use App\Models\User;
 use App\Services\Commercial\SubscriptionService;
+use App\Services\Finance\Money;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -29,7 +30,8 @@ class CampaignService
         $pendingRefund = DB::table('subscription_credit_requests as r')->leftJoin('subscription_credits as c', 'c.request_id', '=', 'r.id')->leftJoin('payment_recovery_intents as p', fn ($join) => $join->on('p.identity', '=', 'r.recovery_identity')->on('p.checkout_id', '=', 'r.checkout_id')->where('p.scope', 'subscription')->where('p.kind', 'refund'))->where('r.invoice_id', $invoice)->whereNull('c.id')->where(fn ($q) => $q->whereNull('p.id')->orWhere('p.status', '!=', 'failed'))->exists();
         abort_if($uncertain || $pendingRefund, 409, 'Pending or uncertain package payment/refund must be reconciled before campaign allocation or delivery.');
         $p = DB::table('commercial_plan_versions')->find($i->plan_id);
-        $e = json_decode($i->entitlements, true, 32, JSON_THROW_ON_ERROR);
+        abort_unless($p, 409, 'The immutable package plan is missing.');
+        $e = $this->paidPlanEntitlements($i, $p);
         $summary = app(SubscriptionService::class)->summary($s->id);
         abort_unless($p->audience === 'vendor' && $summary['entitlements_active'] && $summary['ledger_balanced'] && (int) $s->cycle_number === (int) $i->cycle_number && $receipt && $receipt->currency === $i->currency && $p->currency === $i->currency && (int) $p->minor_units === (int) $i->minor_units && (int) $i->minor_units >= 0 && (int) $i->minor_units <= 3 && (int) $i->total_minor > 0 && (int) $receipt->amount_minor === (int) $i->total_minor && ! DB::table('subscription_credits')->where('invoice_id', $invoice)->exists(), 409, 'An active fully paid vendor package without credits is required.');
         abort_unless((int) $s->plan_id === (int) $i->plan_id
@@ -41,6 +43,32 @@ class CampaignService
         }
 
         return [$i, $e, $receipt];
+    }
+
+    /** Campaign capacity must derive from the immutable purchased plan, not an imported grant. */
+    private function paidPlanEntitlements(object $invoice, object $plan): array
+    {
+        $actual = json_decode($invoice->entitlements, true, 32);
+        $original = json_decode($plan->entitlements, true, 32);
+        abort_unless(is_array($actual) && is_array($original), 409, 'Paid package entitlements require reconciliation.');
+        ksort($actual);
+        ksort($original);
+        abort_unless($actual === $original, 409, 'Paid package entitlements do not match the purchased plan.');
+
+        $integer = static function (mixed $value, int $max): int {
+            $number = (is_int($value) || is_string($value)) ? filter_var($value, FILTER_VALIDATE_INT) : false;
+            abort_unless($number !== false && $number >= 0 && $number <= $max, 409, 'Paid package amount requires reconciliation.');
+
+            return $number;
+        };
+        $price = $integer($plan->price_minor, 2_000_000_000);
+        $tax = Money::multiplyDivide($price, $integer($plan->tax_bps, 10_000), 10_000);
+        abort_unless($integer($invoice->subtotal_minor, 2_000_000_000) === $price
+            && $integer($invoice->tax_minor, 2_000_000_000) === $tax
+            && $integer($invoice->total_minor, 4_000_000_000) === $price + $tax,
+            409, 'Paid package amount does not match the purchased plan.');
+
+        return $actual;
     }
 
     private function settlementMatches(object $invoice, object $receipt): bool
@@ -77,6 +105,24 @@ class CampaignService
         $row = DB::table('commercial_campaigns as c')->leftJoinSub($deliveries, 'd', 'd.campaign_id', '=', 'c.id')->where('c.invoice_id', $invoice)->selectRaw("COALESCE(SUM(CASE WHEN c.status IN ('cancelled','rejected') THEN COALESCE(d.used,0) ELSE c.budget_units END),0) AS reserved, COALESCE(SUM(CASE WHEN c.status NOT IN ('cancelled','rejected') AND c.ends_at > ? THEN 1 ELSE 0 END),0) AS slots", [now()])->first();
 
         return [(int) $row->reserved, (int) $row->slots];
+    }
+
+    public function packageCapacity(int $invoice, int $vendor): array
+    {
+        $this->enabled();
+        [, $entitlements] = $this->billing($invoice, $vendor);
+
+        return $this->remainingCapacity($invoice, $entitlements);
+    }
+
+    private function remainingCapacity(int $invoice, array $entitlements): array
+    {
+        [$reserved, $slots] = $this->usage($invoice);
+
+        return [
+            'remaining_slots' => max(0, $entitlements['campaign_slots'] - $slots),
+            'remaining_units' => max(0, $entitlements['campaign_units'] - $reserved),
+        ];
     }
 
     private function currentActor(User $snapshot, int $status = 403): User
@@ -136,8 +182,8 @@ class CampaignService
             $station = DB::table('stations')->where('id', $v['station_id'])->where('vendor_id', $vendor->id)->lockForUpdate()->first();
             abort_unless($station && $station->country === $v['country'], 404);
             abort_unless(CarbonImmutable::parse($v['starts_at'])->gte(CarbonImmutable::parse($invoice->period_start)) && CarbonImmutable::parse($v['ends_at'])->lte(CarbonImmutable::parse($invoice->period_end)) && CarbonImmutable::parse($v['ends_at'])->isFuture(), 409, 'Campaign dates must fit the paid billing cycle.');
-            [$reserved, $slots] = $this->usage($invoice->id);
-            abort_unless($slots < $e['campaign_slots'] && $v['budget_units'] <= $e['campaign_units'] - $reserved, 409, 'Paid campaign slot or delivery-unit limit exceeded.');
+            $capacity = $this->remainingCapacity($invoice->id, $e);
+            abort_unless($capacity['remaining_slots'] > 0 && $v['budget_units'] <= $capacity['remaining_units'], 409, 'Paid campaign slot or delivery-unit limit exceeded.');
             $id = DB::table('commercial_campaigns')->insertGetId($v + ['vendor_id' => $vendor->id, 'request_key' => $key, 'fingerprint' => $fingerprint, 'status' => 'draft', 'created_at' => now(), 'updated_at' => now()]);
             $this->event($id, $vendor->id, 'created', 'Paid package units reserved; not an additional cash charge.');
 
@@ -169,7 +215,10 @@ class CampaignService
             }
             abort_unless(in_array($action, ['approve', 'reject', 'suspend', 'reinstate'], true) ? $admin : ! $admin, 403, 'Vendor controls and administrator review are separate.');
             if ($row->status === $to) {
-                abort_unless(DB::table('commercial_campaign_events')->where('campaign_id', $id)->where('action', $action)->where('reason', $reason)->exists(), 409, 'Repeated campaign decision reason changed.');
+                $currentEvent = DB::table('commercial_campaign_events')->where('campaign_id', $id)
+                    ->orderByDesc('id')->first(['action', 'reason']);
+                abort_unless($currentEvent && $currentEvent->action === $action && $currentEvent->reason === $reason,
+                    409, 'Repeated campaign decision does not match the current event.');
 
                 return $row;
             }
@@ -248,6 +297,8 @@ class CampaignService
                 if ($v['kind'] === 'click') {
                     $parent = DB::table('commercial_campaign_deliveries')->where('event_id', $v['parent_event_id'] ?? '')->where('campaign_id', $c->id)->where('kind', 'delivery')->first();
                     abort_unless($parent && CarbonImmutable::parse($parent->occurred_at)->lte($occurred), 409, 'A click must reference a prior verified server delivery for this campaign.');
+                    abort_unless(CarbonImmutable::parse($parent->occurred_at)->gte(CarbonImmutable::parse($activation->created_at)),
+                        409, 'The parent delivery predates the current approved campaign window.');
                     abort_if(DB::table('commercial_campaign_deliveries')->where('parent_delivery_id', $parent->id)->exists(), 409, 'This server delivery already has a click attribution.');
                 }
                 DB::table('commercial_campaign_deliveries')->insert(['parent_delivery_id' => $parent?->id, 'campaign_id' => $c->id, 'event_id' => $v['event_id'], 'fingerprint' => $fingerprint, 'kind' => $v['kind'], 'occurred_at' => $occurred, 'created_at' => now()]);

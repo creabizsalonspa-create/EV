@@ -96,7 +96,7 @@ async function sponsorPanelRegression() {
   const dir = "artifacts/finance-campaigns/screenshots";
   fs.mkdirSync(dir, { recursive: true });
   try {
-    async function login(role) {
+    async function login(role, beforeCampaignOpen = async () => {}) {
       const c = await browser.newContext(),
         p = await c.newPage();
       p.setDefaultTimeout(20000);
@@ -126,6 +126,7 @@ async function sponsorPanelRegression() {
       if (role === "customer") return { p };
       await p.locator('a[href="#commercial-finance"]').click();
       const panel = p.locator("[data-commercial-campaigns]");
+      await beforeCampaignOpen(p);
       await panel
         .getByRole("button", { name: "Open commercial campaigns", exact: true })
         .click();
@@ -136,6 +137,9 @@ async function sponsorPanelRegression() {
       .getByRole("button", { name: "Create sponsored campaign", exact: true })
       .click();
     await v.locator("[name=invoice_id]").selectOption(String(f.invoice));
+    assert.equal(await v.locator("[name=budget_units]").getAttribute("max"), "3");
+    await v.locator("[name=budget_units]").fill("4");
+    assert.equal(await v.locator("[name=budget_units]").evaluate(input => input.validity.rangeOverflow), true);
     await v.locator("[name=station_id]").selectOption(String(f.station));
     await v
       .locator("[name=title]")
@@ -202,11 +206,32 @@ async function sponsorPanelRegression() {
       "Reviewed synthetic vendor request",
     );
     await v.getByText("Awaiting review", { exact: true }).waitFor();
-    const { p: admin, panel: a } = await login("admin");
-    // Verify the real server-filtered review page, and reject a forged scope.
+    // Hold the initial unfiltered response until the filter has changed.
+    // A delayed result from the old scope must not repopulate stale controls.
+    let releaseInitialReview;
+    const initialReviewGate = new Promise(resolve => { releaseInitialReview = resolve; });
+    const initialReviewPattern = /\/api\/commercial\/campaigns\?page=1$/;
+    const { p: admin, panel: a } = await login("admin", p =>
+      p.route(initialReviewPattern, async route => {
+        const response = await route.fetch();
+        await initialReviewGate;
+        await route.fulfill({ response });
+      }));
     const reviewFilters = a.locator("[data-campaign-filters]");
-    await reviewFilters.locator("[name=status]").selectOption("submitted");
+    try {
+      await reviewFilters.locator("[name=status]").evaluate(input => {
+        input.value = "submitted";
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+    } finally {
+      releaseInitialReview();
+    }
+    await admin.waitForFunction(() =>
+      document.querySelector("[data-commercial-campaigns]")?.getAttribute("aria-busy") !== "true");
     assert.equal(await a.locator("[data-campaign-record]").count(), 0);
+    await admin.unroute(initialReviewPattern);
+    // Verify the real server-filtered review page, and reject a forged scope.
     const reviewFiltered = admin.waitForResponse(response =>
       response.url().includes("/api/commercial/campaigns?") &&
       new URL(response.url()).searchParams.get("status") === "submitted");
@@ -286,6 +311,10 @@ async function sponsorPanelRegression() {
     // Reload and repeated recovery consume the ordinary protected-read budget.
     // Schedule a new phase without resetting limits or replaying any write.
     await waitForFreshWindow({ wait: ms => vendor.waitForTimeout(ms) });
+    await v.getByRole("button", { name: "Paid package eligibility", exact: true }).click();
+    const capacity = v.locator(`[data-campaign-capacity="${f.invoice}"]`);
+    await capacity.getByText("Available delivery units", { exact: true }).waitFor();
+    assert.match(await capacity.textContent(), /Available campaign slots · 0 · Available delivery units · 0/);
     // Verify the exact response used by the UI and the rendered counters
     // separately. An API discrepancy and a rendering failure must not be
     // collapsed into a generic text-locator timeout.

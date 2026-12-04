@@ -410,6 +410,11 @@ window.mountCommercialCampaigns = ({ container, api, ui, actor }) => {
                         positive(p.entitlements[k]) && p.entitlements[k] <= 1000000) ||
                     p.total_minor === 0 || p.evidence === "UNPAID")))
                 throw Error("Campaign package source cannot be verified.");
+            if (p.campaign_eligible ? (!p.capacity ||
+                !["remaining_slots", "remaining_units"].every(k => nonnegative(p.capacity[k])) ||
+                p.capacity.remaining_slots > p.entitlements.campaign_slots ||
+                p.capacity.remaining_units > p.entitlements.campaign_units) : p.capacity !== null)
+                throw Error("Campaign package capacity cannot be verified.");
             ids.add(p.invoice_id);
         }
     }
@@ -450,6 +455,17 @@ window.mountCommercialCampaigns = ({ container, api, ui, actor }) => {
                 text("span", ` · ${p.entitlements?.campaign_units || 0}`),
             );
             row.append(terms);
+            if (p.capacity) {
+                const remaining = text("p", "");
+                remaining.dataset.campaignCapacity = String(p.invoice_id);
+                remaining.append(
+                    t("span", "Available campaign slots", "خانات الحملات المتاحة"),
+                    text("span", ` · ${p.capacity.remaining_slots} · `),
+                    t("span", "Available delivery units", "وحدات التسليم المتاحة"),
+                    text("span", ` · ${p.capacity.remaining_units}`),
+                );
+                row.append(remaining);
+            }
             content.append(row);
         }
         if (!data.data.length)
@@ -488,13 +504,14 @@ window.mountCommercialCampaigns = ({ container, api, ui, actor }) => {
                 throw Error("Invalid owned station source.");
             stationIds.add(station.id);
         }
-        const eligible = packages.data.filter((p) => p.campaign_eligible);
+        const eligible = packages.data.filter(p => p.campaign_eligible &&
+            p.capacity.remaining_slots > 0 && p.capacity.remaining_units > 0);
         if (!eligible.length || !stations.data.length) {
             content.append(
                 t(
                     "p",
-                    "An eligible paid package and an owned station are required. Existing subscriptions and station operations remain separate.",
-                    "يلزم توفر حزمة مدفوعة مؤهلة ومحطة مملوكة. تبقى إدارة الاشتراكات والمحطات مستقلة.",
+                    "Choose an owned station and a paid package with an available campaign slot and delivery units.",
+                    "اختر محطة مملوكة وحزمة مدفوعة بها خانة حملة ووحدات تسليم متاحة.",
                 ),
             );
             if (packages.current_page > 1)
@@ -518,7 +535,7 @@ window.mountCommercialCampaigns = ({ container, api, ui, actor }) => {
                 "شروط الحملة ثابتة. لتغيير المحتوى أو الميزانية، ألغ الحملة وأنشئ أخرى. تعود الوحدات غير المستخدمة عند الإلغاء فقط؛ تبقى الوحدات المسلمة مستهلكة.",
             ),
         );
-        form(
+        const draft = form(
             content,
             [
                 {
@@ -612,9 +629,10 @@ window.mountCommercialCampaigns = ({ container, api, ui, actor }) => {
             "Save campaign draft",
             "حفظ مسودة الحملة",
             async (v, key) => {
-                if (!eligible.some(p => p.invoice_id === Number(v.invoice_id)) ||
+                const selectedPackage = eligible.find(p => p.invoice_id === Number(v.invoice_id));
+                if (!selectedPackage ||
                     !stations.data.some(s => s.id === Number(v.station_id) && s.country === v.country) ||
-                    !positive(Number(v.budget_units)) || Number(v.budget_units) > 1000000)
+                    !positive(Number(v.budget_units)) || Number(v.budget_units) > selectedPackage.capacity.remaining_units)
                     throw Error("Select the verified package, station and delivery budget.");
                 if (recoverableCreation())
                     throw Error("Resolve the saved campaign creation first.");
@@ -638,6 +656,14 @@ window.mountCommercialCampaigns = ({ container, api, ui, actor }) => {
                 await sendCreation(pendingCreation);
             },
         );
+        const invoice = draft.elements.namedItem("invoice_id");
+        const budget = draft.elements.namedItem("budget_units");
+        const updateBudgetLimit = () => {
+            const selected = eligible.find(p => String(p.invoice_id) === invoice.value);
+            budget.max = String(selected?.capacity.remaining_units ?? 0);
+        };
+        invoice.addEventListener("change", updateBudgetLimit);
+        updateBudgetLimit();
         if (packages.current_page > 1)
             button(
                 content,
@@ -707,10 +733,16 @@ window.mountCommercialCampaigns = ({ container, api, ui, actor }) => {
         button(formNode, "Clear campaign filters", "مسح مرشحات الحملات", () => list(1, {
             status: null, country: null, vendor_id: null, station_id: null, invoice_id: null,
         }));
-        formNode.oninput = () => {
-            if (!alive() || busy) return;
+        const invalidateResults = () => {
+            if (!alive() || !formNode.isConnected) return;
+            // An edit can arrive while the initial request is in flight.
+            // Discard that response as well as any already displayed rows.
+            // The next explicit submission captures the new reviewed scope.
+            generation++;
             results.replaceChildren();
         };
+        formNode.oninput = invalidateResults;
+        formNode.onchange = invalidateResults;
         formNode.onsubmit = event => {
             event.preventDefault();
             if (!alive() || !formNode.isConnected || busy) return;
