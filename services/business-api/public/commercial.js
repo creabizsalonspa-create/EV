@@ -2017,6 +2017,7 @@ window.createCommercialWorkspace = ({ root, api: clientApi, ui }) => {
             { signal: controller.signal },
         );
         async function show(page = 1) {
+            if (current !== epoch || !list.isConnected || document.hidden) return;
             const version = ++generation;
             list.replaceChildren();
             const kind = select.value;
@@ -2045,6 +2046,9 @@ window.createCommercialWorkspace = ({ root, api: clientApi, ui }) => {
                 payload.real_money_moved !== false ||
                 payload.mutations_performed !== false ||
                 payload.not_a_payment_or_payout_authority !== true ||
+                typeof payload.snapshot_id !== "string" || !/^[a-f0-9]{64}$/.test(payload.snapshot_id) ||
+                payload.scope?.kind !== kind || payload.scope.currency !== (cur || null) ||
+                payload.scope.vendor_id !== (owner ? Number(owner) : null) ||
                 !Array.isArray(payload.data) ||
                 !Number.isSafeInteger(payload.total) || payload.total < 0 ||
                 !Number.isSafeInteger(payload.current_page) ||
@@ -2177,9 +2181,17 @@ window.createCommercialWorkspace = ({ root, api: clientApi, ui }) => {
                 "Download current approval page CSV",
                 "تنزيل صفحة الموافقات الحالية CSV",
             );
+            query.set("expected_snapshot_id", payload.snapshot_id);
             exportLink.href = "/api/finance/approval-queue/export?" + query.toString();
             exportLink.download = "simulated-pending-finance-approvals.csv";
-            list.append(exportLink);
+            exportLink.onclick = event => {
+                if (current !== epoch || version !== generation || document.hidden ||
+                    !exportLink.isConnected || select.value !== kind ||
+                    currency.value.trim().toUpperCase() !== cur || vendor.value.trim() !== owner)
+                    event.preventDefault();
+            };
+            list.append(translated("p", "The export is limited to this reviewed snapshot. Refresh if it has changed.",
+                "يقتصر التصدير على لقطة المراجعة هذه. حدّث المراجعة إذا تغيّرت."), exportLink);
         }
         button(parent, "Load pending finance reviews", "عرض المراجعات المالية المعلقة", () => show(1));
     }
