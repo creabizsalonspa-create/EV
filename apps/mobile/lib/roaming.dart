@@ -138,6 +138,25 @@ class _RoamingViewState extends State<RoamingView> {
         ),
     ];
   }
+  Widget? evseCapabilities(Map evse) {
+    const allowed = {
+      'CHARGING_PROFILE_CAPABLE', 'CHARGING_PREFERENCES_CAPABLE',
+      'CHIP_CARD_SUPPORT', 'CONTACTLESS_CARD_SUPPORT', 'CREDIT_CARD_PAYABLE',
+      'DEBIT_CARD_PAYABLE', 'PED_TERMINAL', 'REMOTE_START_STOP_CAPABLE',
+      'RESERVABLE', 'RFID_READER', 'START_SESSION_CONNECTOR_REQUIRED',
+      'TOKEN_GROUP_CAPABLE', 'UNLOCK_CAPABLE',
+    };
+    final values = evse['capabilities'];
+    if (values is! List || values.length > allowed.length ||
+        values.any((value) => value is! String || !allowed.contains(value)) ||
+        values.toSet().length != values.length || values.isEmpty) {
+      return null;
+    }
+    return Text(
+      tr('Partner-reported EVSE capabilities: ',
+          'إمكانات نقطة الشحن المعلنة من الشريك: ') + values.join(' · '),
+    );
+  }
 
   @override
   void initState() {
@@ -695,6 +714,8 @@ class _RoamingViewState extends State<RoamingView> {
                                 'value': '${evse['reported_status']}',
                               }),
                             ),
+                            if (evseCapabilities(evse) case final capability?)
+                              capability,
                             for (final connector in evse['connectors'] as List)
                               ...connectorDetails(connector),
                           ],

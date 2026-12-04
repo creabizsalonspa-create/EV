@@ -311,6 +311,9 @@ class OcpiIntegrationTest extends TestCase
         $provider = $this->provider();
         $provider->update(['version' => '2.2.1']);
         $record = $this->location();
+        $record['evses'][0]['capabilities'] = [
+            'RESERVABLE', 'REMOTE_START_STOP_CAPABLE', 'RESERVABLE', 'PRIVATE_CAPABILITY',
+        ];
         $record['evses'][0]['connectors'] = [
             [
                 'id' => 'dc', 'standard' => 'IEC_62196_T2_COMBO',
@@ -330,7 +333,11 @@ class OcpiIntegrationTest extends TestCase
             ->assertJsonPath('data.0.remote_control', false)
             ->assertJsonPath('data.0.reservable', false)
             ->assertJsonMissingPath('data.0.location.connector_ratings_projection')
+            ->assertJsonMissingPath('data.0.location.evse_capabilities_projection')
             ->assertDontSee('PRIVATE-RATING');
+        $public->assertJsonPath('data.0.location.evses.0.capabilities', [
+            'REMOTE_START_STOP_CAPABLE', 'RESERVABLE',
+        ])->assertDontSee('PRIVATE_CAPABILITY');
         $this->assertEquals([
             [
                 'id' => 'dc', 'standard' => 'IEC_62196_T2_COMBO',

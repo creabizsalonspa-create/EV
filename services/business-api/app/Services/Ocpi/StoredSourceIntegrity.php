@@ -114,7 +114,12 @@ final class StoredSourceIntegrity
             $includeElectricalRatings = $module !== 'locations'
                 || ! is_array($stored)
                 || array_key_exists('connector_ratings_projection', $stored);
-            $expected = $this->normalizer->normalize($module, $raw, $includeElectricalRatings);
+            $includeEvseCapabilities = $module !== 'locations'
+                || ! is_array($stored)
+                || array_key_exists('evse_capabilities_projection', $stored);
+            $expected = $this->normalizer->normalize(
+                $module, $raw, $includeElectricalRatings, $includeEvseCapabilities
+            );
         } catch (Throwable) {
             $findings[] = 'current_subset_validation_failed';
 

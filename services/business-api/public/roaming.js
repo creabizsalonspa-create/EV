@@ -118,6 +118,21 @@ window.createRoamingWorkspace = ({
             ? (ar ? "مواصفات الشريك المعلنة: " : "Partner-reported ratings: ") + ratings.join(" · ")
             : null;
     }
+    function evseCapabilities(evse, ar) {
+        const allowed = [
+            "CHARGING_PROFILE_CAPABLE", "CHARGING_PREFERENCES_CAPABLE", "CHIP_CARD_SUPPORT",
+            "CONTACTLESS_CARD_SUPPORT", "CREDIT_CARD_PAYABLE", "DEBIT_CARD_PAYABLE",
+            "PED_TERMINAL", "REMOTE_START_STOP_CAPABLE", "RESERVABLE", "RFID_READER",
+            "START_SESSION_CONNECTOR_REQUIRED", "TOKEN_GROUP_CAPABLE", "UNLOCK_CAPABLE",
+        ];
+        if (!Array.isArray(evse.capabilities) || evse.capabilities.length > allowed.length ||
+            new Set(evse.capabilities).size !== evse.capabilities.length ||
+            evse.capabilities.some(value => !allowed.includes(value))) return null;
+        return evse.capabilities.length
+            ? (ar ? "إمكانات نقطة الشحن المعلنة من الشريك: " : "Partner-reported EVSE capabilities: ") +
+                evse.capabilities.join(" · ")
+            : null;
+    }
     function location(parent, item, metadata = null) {
         const card = document.createElement("article");
         card.className = "station-card";
@@ -161,6 +176,14 @@ window.createRoamingWorkspace = ({
             const group = document.createElement("div");
             line(group, "Roaming EVSE", evse.uid);
             line(group, "Roaming reported status", evse.reported_status);
+            const capabilityEn = evseCapabilities(evse, false);
+            if (capabilityEn) {
+                const capabilityAr = evseCapabilities(evse, true);
+                const capabilities = raw("p", document.documentElement.lang === "ar" ? capabilityAr : capabilityEn);
+                capabilities.dataset.en = capabilityEn;
+                capabilities.dataset.ar = capabilityAr;
+                group.append(capabilities);
+            }
             for (const connector of evse.connectors || []) {
                 line(group, "Roaming connector", `${connector.id} · ${connector.standard}`);
                 const en = connectorRatings(connector, false);

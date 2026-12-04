@@ -87,6 +87,7 @@ final class OcpiStoredSourceIntegrityTest extends TestCase
         $raw = $this->location('ratings');
         $raw['evses'] = [[
             'uid' => 'evse-1', 'status' => 'AVAILABLE',
+            'capabilities' => ['RESERVABLE'],
             'connectors' => [['id' => 'dc', 'standard' => 'IEC_62196_T2_COMBO', 'max_electric_power' => 50000]],
         ]];
         app(RecordSynchronizer::class)->ingest($provider, 'locations', [$raw]);
@@ -94,15 +95,23 @@ final class OcpiStoredSourceIntegrityTest extends TestCase
         $integrity = app(StoredSourceIntegrity::class);
         $this->assertTrue($integrity->consistent($row));
         $this->assertSame(50000, $row->normalized['evses'][0]['connectors'][0]['max_electric_power']);
+        $this->assertSame(['RESERVABLE'], $row->normalized['evses'][0]['capabilities']);
 
         $changed = $row->normalized;
         $changed['evses'][0]['connectors'][0]['max_electric_power'] = 100000;
         $row->normalized = $changed;
         $this->assertFalse($integrity->consistent($row));
 
+        $changed = $row->fresh()->normalized;
+        $changed['evses'][0]['capabilities'] = ['REMOTE_START_STOP_CAPABLE'];
+        $row->normalized = $changed;
+        $this->assertFalse($integrity->consistent($row));
+
         // Recreate a historic projection from the same genuine raw payload.
         unset($changed['connector_ratings_projection']);
+        unset($changed['evse_capabilities_projection']);
         unset($changed['evses'][0]['connectors'][0]['max_electric_power']);
+        unset($changed['evses'][0]['capabilities']);
         $row->normalized = $changed;
         $this->assertTrue($integrity->consistent($row));
         $changed['evses'][0]['reported_status'] = 'RESERVED';

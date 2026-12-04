@@ -9,7 +9,12 @@ use Illuminate\Support\Facades\Validator;
 
 class RecordNormalizer
 {
-    public function normalize(string $module, array $record, bool $includeElectricalRatings = true): array
+    public function normalize(
+        string $module,
+        array $record,
+        bool $includeElectricalRatings = true,
+        bool $includeEvseCapabilities = true,
+    ): array
     {
         $common = ['country_code' => 'required|string|regex:/^[A-Z]{2}$/', 'party_id' => 'required|string|regex:/^[A-Z0-9]{3}$/', 'id' => 'required|string|max:64', 'last_updated' => 'required|date'];
         $rules = match ($module) {
@@ -76,7 +81,7 @@ class RecordNormalizer
         }
         $identity = ['country_code' => $record['country_code'], 'party_id' => $record['party_id'], 'id' => $record['id'], 'last_updated' => $updated->toISOString()];
         $n = match ($module) {
-            'locations' => ['connector_standards' => $this->standards($record['evses'] ?? []), 'name' => $record['name'] ?? $record['id'], 'publish' => $record['publish'], 'address' => $record['address'], 'city' => $record['city'], 'country' => $record['country'], 'latitude' => (string) $record['coordinates']['latitude'], 'longitude' => (string) $record['coordinates']['longitude'], 'evses' => $this->evses($record['evses'] ?? [], $includeElectricalRatings), 'availability' => 'unknown', 'remote_control' => false, 'reservable' => false],
+            'locations' => ['connector_standards' => $this->standards($record['evses'] ?? []), 'name' => $record['name'] ?? $record['id'], 'publish' => $record['publish'], 'address' => $record['address'], 'city' => $record['city'], 'country' => $record['country'], 'latitude' => (string) $record['coordinates']['latitude'], 'longitude' => (string) $record['coordinates']['longitude'], 'evses' => $this->evses($record['evses'] ?? [], $includeElectricalRatings, $includeEvseCapabilities), 'availability' => 'unknown', 'remote_control' => false, 'reservable' => false],
             'tariffs' => ['currency' => $record['currency'], 'elements' => array_map(fn ($e) => ['price_components' => array_map(fn ($c) => ['type' => $c['type'], 'price' => (string) $c['price'], 'step_size' => (int) $c['step_size'], 'vat' => isset($c['vat']) ? (string) $c['vat'] : null], $e['price_components'])], $record['elements']), 'billing_eligible' => false],
             'sessions' => ['currency' => $record['currency'], 'status' => $record['status'], 'start_date_time' => CarbonImmutable::parse($record['start_date_time'], 'UTC')->utc()->toISOString(), 'end_date_time' => isset($record['end_date_time']) ? CarbonImmutable::parse($record['end_date_time'], 'UTC')->utc()->toISOString() : null, 'energy_kwh' => (string) $record['kwh'], 'location_id' => $record['location_id'], 'evse_uid' => $record['evse_uid'], 'connector_id' => $record['connector_id'], 'cost' => $this->cost($record['total_cost'] ?? []), 'billing_eligible' => false],
             'cdrs' => ['credit' => (bool) ($record['credit'] ?? false), 'credit_reference_id' => $record['credit_reference_id'] ?? null, 'session_id' => $record['session_id'] ?? null, 'currency' => $record['currency'], 'start_date_time' => CarbonImmutable::parse($record['start_date_time'], 'UTC')->utc()->toISOString(), 'end_date_time' => CarbonImmutable::parse($record['end_date_time'], 'UTC')->utc()->toISOString(), 'energy_kwh' => (string) $record['total_energy'], 'time_hours' => (string) $record['total_time'], 'cost' => $this->cost($record['total_cost']), 'location_id' => $record['cdr_location']['id'], 'evse_uid' => $record['cdr_location']['evse_uid'], 'connector_id' => $record['cdr_location']['connector_id'], 'billing_eligible' => false],
@@ -85,11 +90,14 @@ class RecordNormalizer
         if ($module === 'locations' && $includeElectricalRatings) {
             $n['connector_ratings_projection'] = 1;
         }
+        if ($module === 'locations' && $includeEvseCapabilities) {
+            $n['evse_capabilities_projection'] = 1;
+        }
 
         return $identity + $n;
     }
 
-    private function evses(array $evses, bool $includeElectricalRatings): array
+    private function evses(array $evses, bool $includeElectricalRatings, bool $includeEvseCapabilities): array
     {
         return array_map(static fn (array $evse) => [
             'uid' => $evse['uid'],
@@ -98,7 +106,7 @@ class RecordNormalizer
                 'id' => $connector['id'],
                 'standard' => $connector['standard'],
             ] + ($includeElectricalRatings ? ConnectorElectricalRatings::project($connector) : []), $evse['connectors']),
-        ], $evses);
+        ] + ($includeEvseCapabilities ? ['capabilities' => EvseCapabilityProjection::project($evse['capabilities'] ?? null)] : []), $evses);
     }
 
     private function standards(array $evses): array

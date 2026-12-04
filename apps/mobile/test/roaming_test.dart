@@ -19,6 +19,7 @@ Map<String, dynamic> record() => {
       {
         'uid': 'test-1',
         'reported_status': 'AVAILABLE',
+        'capabilities': ['REMOTE_START_STOP_CAPABLE', 'RESERVABLE'],
         'connectors': [
           {
             'id': '1',
@@ -101,6 +102,12 @@ void main() {
         TextDirection.rtl,
       );
       expect(find.text('التوافر المباشر غير معروف.'), findsOneWidget);
+      expect(
+        find.text(
+          'إمكانات نقطة الشحن المعلنة من الشريك: REMOTE_START_STOP_CAPABLE · RESERVABLE',
+        ),
+        findsOneWidget,
+      );
       expect(
         find.text('مواصفات الشريك المعلنة: كابل · DC · 800 فولت · 125 أمبير · 95000 واط'),
         findsOneWidget,

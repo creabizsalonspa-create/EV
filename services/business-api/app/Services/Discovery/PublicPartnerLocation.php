@@ -3,6 +3,7 @@
 namespace App\Services\Discovery;
 
 use App\Services\Ocpi\ConnectorElectricalRatings;
+use App\Services\Ocpi\EvseCapabilityProjection;
 
 final class PublicPartnerLocation
 {
@@ -65,6 +66,7 @@ final class PublicPartnerLocation
             }
             $location['evses'][] = ['uid' => $uid,
                 'reported_status' => in_array($status, self::REPORTED_STATES, true) ? $status : 'UNKNOWN',
+                'capabilities' => EvseCapabilityProjection::project($evse['capabilities'] ?? null),
                 'connectors' => $publicConnectors];
         }
         $location['publish'] = true;

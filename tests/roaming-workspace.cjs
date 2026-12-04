@@ -133,6 +133,10 @@ const assert = require("node:assert/strict");
       .getByText("Partner-reported ratings: Cable · DC · 800 V · 125 A · 95000 W", { exact: true })
       .first()
       .waitFor();
+    await pub
+      .getByText("Partner-reported EVSE capabilities: REMOTE_START_STOP_CAPABLE · RESERVABLE", { exact: true })
+      .first()
+      .waitFor();
     // Assert the actual HTTP and pagination contract before waiting on the DOM.
     // This distinguishes a throttled/failed catalog read from a render regression
     // without relaxing the original visible second-page assertion.

@@ -44,7 +44,7 @@ foreach (['owner', 'other', 'admin', 'customer'] as $name) {
     $p = OcpiProvider::create(['owner_id' => $user->id, 'name' => "Synthetic $name $run", 'connection_key' => "fixture-$name-$run", 'authorized' => true, 'version' => '2.2.1']);
     $records = [];
     for ($i = 0; $i < ($name === 'owner' ? 26 : 1); $i++) {
-        $records[] = ['country_code' => 'AE', 'party_id' => 'TST', 'id' => "$run-$i", 'publish' => $name === 'owner', 'name' => "Fixture $run $i <img src=x onerror=alert(1)>", 'address' => 'Synthetic address', 'city' => 'Test city', 'country' => 'ARE', 'coordinates' => ['latitude' => '25.2', 'longitude' => '55.3'], 'last_updated' => now()->subMinute()->toISOString(), 'evses' => [['uid' => "evse-$i", 'status' => 'AVAILABLE', 'connectors' => [['id' => '1', 'standard' => 'IEC_62196_T2_COMBO', 'format' => 'CABLE', 'power_type' => 'DC', 'max_voltage' => 800, 'max_amperage' => 125, 'max_electric_power' => 95000]]]]];
+        $records[] = ['country_code' => 'AE', 'party_id' => 'TST', 'id' => "$run-$i", 'publish' => $name === 'owner', 'name' => "Fixture $run $i <img src=x onerror=alert(1)>", 'address' => 'Synthetic address', 'city' => 'Test city', 'country' => 'ARE', 'coordinates' => ['latitude' => '25.2', 'longitude' => '55.3'], 'last_updated' => now()->subMinute()->toISOString(), 'evses' => [['uid' => "evse-$i", 'status' => 'AVAILABLE', 'capabilities' => ['REMOTE_START_STOP_CAPABLE', 'RESERVABLE'], 'connectors' => [['id' => '1', 'standard' => 'IEC_62196_T2_COMBO', 'format' => 'CABLE', 'power_type' => 'DC', 'max_voltage' => 800, 'max_amperage' => 125, 'max_electric_power' => 95000]]]]];
     }
     app(RecordSynchronizer::class)->ingest($p, 'locations', $records);
     if ($name === 'owner') {
