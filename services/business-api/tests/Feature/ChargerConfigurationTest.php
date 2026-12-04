@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 class ChargerConfigurationTest extends TestCase
@@ -35,11 +36,11 @@ class ChargerConfigurationTest extends TestCase
         return compact('owner', 'station', 'company', 'charger', 'binding', 'path', 'protocol');
     }
 
-    private function source(string $protocol, bool $lost = false, ?callable $duringToken = null): void
+    private function source(string $protocol, bool $lost = false, ?callable $duringToken = null, ?string $transportBody = null): void
     {
         Http::swap(new Factory);
         Http::preventStrayRequests();
-        Http::fake(function ($r) use ($protocol, $lost, $duringToken) {
+        Http::fake(function ($r) use ($protocol, $lost, $duringToken, $transportBody) {
             if (str_ends_with($r->url(), '/graphql')) {
                 $query = $r->data()['query'];
                 $data = match (true) {
@@ -60,7 +61,8 @@ class ChargerConfigurationTest extends TestCase
                 return Http::response(['accessToken' => 'PRIVATE-SERVICE-TOKEN']);
             }
 
-            return Http::response($lost ? [] : [['success' => true, 'payload' => 'PRIVATE-ACK-DETAIL']], $lost ? 503 : 200);
+            return $transportBody === null ? Http::response($lost ? [] : [['success' => true, 'payload' => 'PRIVATE-ACK-DETAIL']], $lost ? 503 : 200)
+                : Http::response($transportBody, 200, ['Content-Type' => 'application/json']);
         });
     }
 
@@ -73,7 +75,7 @@ class ChargerConfigurationTest extends TestCase
             $created = $this->postJson($f['path'], $body)->assertCreated()->assertJsonPath('status', 'transport_submitted')->assertJsonPath('settings_changed', false);
             $id = $created->json('id');
             $this->postJson($f['path'], $body)->assertOk()->assertJsonPath('id', $id);
-            Http::assertSentCount(3);
+            Http::assertSentCount(4);
             Http::assertSent(fn ($r) => str_contains($r->url(), $protocol === '1.6' ? '/configuration/getConfiguration?' : '/monitoring/getVariables?') && ! str_contains(json_encode($r->data()), 'AuthorizationKey'));
             $this->postJson($f['path'].'/'.$id.'/observe')->assertOk()->assertJsonPath('status', 'source_observed')->assertJsonCount(3, 'snapshot')->assertJsonPath('snapshot.0.value', '30')->assertJsonPath('snapshot.1.value', null)->assertJsonPath('snapshot.1.status', 'invalid_value')->assertDontSee('PRIVATE-')->assertJsonPath('physical_charging_verified', false);
             $this->getJson($f['path'])->assertOk()->assertJsonMissingPath('data.0.reason')->assertJsonMissingPath('data.0.source_payload_hash')->assertDontSee('PRIVATE-');
@@ -82,11 +84,40 @@ class ChargerConfigurationTest extends TestCase
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 
+    public static function ambiguousConfigurationReceiptCases(): array
+    {
+        $cases = [];
+        foreach (['1.6', '2.0.1'] as $protocol) {
+            foreach (['{"0":{"success":true}}', '[{"success":false,"success":true}]'] as $body) {
+                $cases[] = [$protocol, $body];
+            }
+        }
+
+        return $cases;
+    }
+
+    #[DataProvider('ambiguousConfigurationReceiptCases')]
+    public function test_ambiguous_transport_ack_does_not_publish_configuration_values(string $protocol, string $transportBody): void
+    {
+        $f = $this->fixture($protocol);
+        $this->source($protocol, transportBody: $transportBody);
+        $body = ['idempotency_key' => 'ambiguous-configuration', 'reason' => 'Inspect uncertain configuration transport'];
+        $id = $this->postJson($f['path'], $body)->assertCreated()
+            ->assertJsonPath('status', 'outcome_unknown')->json('id');
+        $this->postJson($f['path'], $body)->assertOk()->assertJsonPath('id', $id)->assertJsonPath('status', 'outcome_unknown');
+        Http::assertSentCount(4);
+        $this->assertDatabaseHas('charger_configuration_reads', [
+            'id' => $id, 'snapshot_ciphertext' => null, 'observed_at' => null,
+        ]);
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
     public static function malformedStationCases(): array
     {
         $cases = [];
         foreach (['1.6', '2.0.1'] as $protocol) {
-            foreach (['missing', 'object', 'missing_id', 'string_id', 'missing_online', 'string_online', 'missing_protocol', 'extra_stations'] as $kind) {
+            foreach (['missing', 'object', 'missing_id', 'string_id', 'overflow_id', 'missing_online', 'string_online', 'missing_protocol', 'extra_stations'] as $kind) {
                 $cases[$protocol.'_'.$kind] = [$protocol, $kind];
             }
         }
@@ -114,6 +145,9 @@ class ChargerConfigurationTest extends TestCase
                     break;
                 case 'string_id':
                     $stations[0]['id'] = '7';
+                    break;
+                case 'overflow_id':
+                    $stations[0]['id'] = 2147483648;
                     break;
                 case 'missing_online':
                     unset($stations[0]['isOnline']);
@@ -178,6 +212,91 @@ class ChargerConfigurationTest extends TestCase
         $this->assertDatabaseCount('charger_configuration_reads', 0);
         $this->assertDatabaseCount('charger_commands', 0);
         $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
+    public static function configurationVariableScopes(): array
+    {
+        return [
+            ['attributeType', null], ['attributeType', 'Target'],
+            ['component.instance', null], ['component.instance', 'other'],
+            ['component.evse', null], ['component.evse', ['id' => 1]],
+            ['variable.instance', null], ['variable.instance', 'other'],
+        ];
+    }
+
+    #[DataProvider('configurationVariableScopes')]
+    public function test_noncanonical_variable_scope_never_supplies_global_configuration_value(string $selector, mixed $value): void
+    {
+        $probe = app(ConfigurationProbe::class);
+        $valid = ['component' => ['name' => 'OCPPCommCtrlr'], 'variable' => ['name' => 'HeartbeatInterval'],
+            'attributeStatus' => 'Accepted', 'attributeValue' => '30'];
+        $invalid = $valid;
+        $parts = explode('.', $selector);
+        if (count($parts) === 1) {
+            $invalid[$selector] = $value;
+        } else {
+            $invalid[$parts[0]][$parts[1]] = $value;
+        }
+        $invalid['attributeValue'] = '45';
+        $snapshot = $probe->snapshot('2.0.1', ['getVariableResult' => [$invalid]]);
+        $this->assertSame('missing', $snapshot[0]['status']);
+        $this->assertNull($snapshot[0]['value']);
+
+        foreach ([$valid, $valid + ['attributeType' => 'Actual']] as $canonical) {
+            $snapshot = $probe->snapshot('2.0.1', ['getVariableResult' => [$invalid, $canonical]]);
+            $this->assertSame('observed', $snapshot[0]['status']);
+            $this->assertSame('30', $snapshot[0]['value']);
+        }
+        $this->assertDatabaseCount('charger_configuration_reads', 0);
+        $this->assertDatabaseCount('charger_commands', 0);
+    }
+
+    public static function malformedSourceEnvelopes(): array
+    {
+        return [
+            ['{"data":{"OCPPMessages":[]},"errors":null}'],
+            ['{"data":{"OCPPMessages":[]},"errors":false}'],
+            ['{"data":{"OCPPMessages":[]},"errors":[]}'],
+            ['{"data":[]}'],
+            ['{"data":{"OCPPMessages":{}}}'],
+            ['{"data":{"OCPPMessages":{"0":{"id":1}}}}'],
+            ['{"data":{"OCPPMessages":[[]]}}'],
+            ['{"data":{"OCPPMessages":[null]}}'],
+            ['{"data":'],
+        ];
+    }
+
+    #[DataProvider('malformedSourceEnvelopes')]
+    public function test_maintenance_graph_rejects_ambiguous_json_projection(string $body): void
+    {
+        config(['csms.graphql_url' => 'http://127.0.0.1:8095/v1/graphql', 'csms.graphql_secret' => str_repeat('x', 64)]);
+        Http::swap(new Factory);
+        Http::preventStrayRequests();
+        Http::fake(fn () => Http::response($body, 200, ['Content-Type' => 'application/json']));
+        try {
+            app(ConfigurationProbe::class)->graph('query{OCPPMessages(limit:1){id}}', []);
+            $this->fail('Malformed source projection accepted.');
+        } catch (HttpException $error) {
+            $this->assertSame(503, $error->getStatusCode());
+        }
+        Http::assertSentCount(1);
+        $this->assertDatabaseCount('charger_configuration_reads', 0);
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
+    public function test_maintenance_graph_preserves_empty_and_nonempty_typed_collections(): void
+    {
+        config(['csms.graphql_url' => 'http://127.0.0.1:8095/v1/graphql', 'csms.graphql_secret' => str_repeat('x', 64)]);
+        Http::swap(new Factory);
+        Http::preventStrayRequests();
+        Http::fakeSequence()
+            ->push(['data' => ['OCPPMessages' => []]])
+            ->push(['data' => ['OCPPMessages' => [['id' => 1]]]]);
+        $probe = app(ConfigurationProbe::class);
+        $this->assertSame(['OCPPMessages' => []], $probe->graph('query{OCPPMessages(limit:1){id}}', []));
+        $this->assertSame(['OCPPMessages' => [['id' => 1]]], $probe->graph('query{OCPPMessages(limit:1){id}}', []));
+        Http::assertSentCount(2);
     }
 
     public static function invalidMessageProjections(): array
@@ -257,6 +376,131 @@ class ChargerConfigurationTest extends TestCase
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 
+    public static function observationAuthorityChanges(): array
+    {
+        $cases = [];
+        foreach (['1.6', '2.0.1'] as $protocol) {
+            foreach (['endpoint', 'secret', 'disabled'] as $kind) {
+                foreach ([1, 2, 3] as $read) {
+                    $cases[] = [$protocol, $kind, $read];
+                }
+            }
+            $cases[] = [$protocol, 'reply_id', 3];
+        }
+
+        return $cases;
+    }
+
+    #[DataProvider('observationAuthorityChanges')]
+    public function test_configuration_observation_rejects_changed_authority_or_nonadvancing_reply(string $protocol, string $kind, int $changeAt): void
+    {
+        $f = $this->fixture($protocol);
+        $this->source($protocol);
+        $id = $this->postJson($f['path'], [
+            'idempotency_key' => 'observe-authority', 'reason' => 'Inspect synthetic configuration observation',
+        ])->assertCreated()->assertJsonPath('status', 'transport_submitted')->json('id');
+        $reads = 0;
+        Http::swap(new Factory);
+        Http::preventStrayRequests();
+        Http::fake(function ($request) use ($protocol, $kind, $changeAt, &$reads) {
+            $this->assertSame('http://127.0.0.1:8095/v1/graphql', $request->url());
+            if (++$reads === $changeAt) {
+                match ($kind) {
+                    'endpoint' => config(['csms.graphql_url' => 'http://charging-graphql:8080/v1/graphql']),
+                    'secret' => config(['csms.graphql_secret' => str_repeat('y', 64)]),
+                    'disabled' => config(['csms.session_bridge_enabled' => false]),
+                    default => null,
+                };
+            }
+            $query = $request->data()['query'];
+            $data = match (true) {
+                str_contains($query, 'ChargingStations') => ['ChargingStations' => [['id' => 7, 'protocol' => $protocol, 'isOnline' => true]]],
+                str_contains($query, 'requestMessageId') => ['OCPPMessages' => [[
+                    'id' => $kind === 'reply_id' ? 11 : 12, 'type' => 3, 'payload' => [], 'createdAt' => now()->toISOString(),
+                ]]],
+                default => ['OCPPMessages' => [['id' => 11, 'createdAt' => now()->toISOString()]]],
+            };
+
+            return Http::response(['data' => $data]);
+        });
+        $this->postJson($f['path'].'/'.$id.'/observe')->assertStatus($kind === 'reply_id' ? 409 : 503)
+            ->assertJsonMissingPath('snapshot');
+        Http::assertSentCount($changeAt);
+        $this->assertDatabaseHas('charger_configuration_reads', [
+            'id' => $id, 'status' => 'transport_submitted', 'snapshot_ciphertext' => null, 'observed_at' => null,
+        ]);
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
+    public static function configurationProvenanceCases(): array
+    {
+        $cases = [];
+        foreach (['1.6', '2.0.1'] as $protocol) {
+            foreach (['legacy', 'rotated_key', 'replacement', 'late_replacement'] as $change) {
+                $cases[] = [$protocol, $change];
+            }
+        }
+
+        return $cases;
+    }
+
+    #[DataProvider('configurationProvenanceCases')]
+    public function test_configuration_snapshot_requires_original_dispatch_source(string $protocol, string $change): void
+    {
+        $f = $this->fixture($protocol);
+        $this->source($protocol);
+        $id = $this->postJson($f['path'], [
+            'idempotency_key' => 'pinned-source', 'reason' => 'Verify original configuration read source',
+        ])->assertCreated()->assertJsonPath('status', 'transport_submitted')->json('id');
+        $query = DB::table('charger_configuration_reads')->where('id', $id);
+        $original = $query->first();
+        $this->assertSame(7, $original->source_station_id);
+        $this->assertMatchesRegularExpression('/^[a-f0-9]{64}$/D', $original->source_authority_fingerprint);
+        if ($change === 'legacy') {
+            $query->update(['source_station_id' => null, 'source_authority_fingerprint' => null]);
+        } elseif ($change === 'rotated_key') {
+            config(['csms.graphql_secret' => str_repeat('z', 64)]);
+        }
+        Http::swap(new Factory);
+        Http::preventStrayRequests();
+        $stations = 0;
+        Http::fake(function ($request) use ($protocol, $change, &$stations) {
+            $query = $request['query'];
+            if (str_contains($query, 'ChargingStations')) {
+                $stations++;
+
+                return Http::response(['data' => ['ChargingStations' => [[
+                    'id' => $change === 'replacement' || ($change === 'late_replacement' && $stations === 2) ? 8 : 7,
+                    'protocol' => $protocol, 'isOnline' => true,
+                ]]]]);
+            }
+
+            return Http::response(['data' => ['OCPPMessages' => [
+                str_contains($query, 'requestMessageId')
+                    ? ['id' => 12, 'type' => 3, 'payload' => [], 'createdAt' => now()->toISOString()]
+                    : ['id' => 11, 'createdAt' => now()->toISOString()],
+            ]]]);
+        });
+        $this->postJson($f['path'].'/'.$id.'/observe')->assertConflict();
+        $this->assertDatabaseHas('charger_configuration_reads', [
+            'id' => $id, 'status' => 'transport_submitted', 'snapshot_ciphertext' => null, 'observed_at' => null,
+        ]);
+        Http::assertSentCount(match ($change) {
+            'legacy', 'rotated_key' => 0, 'replacement' => 1, default => 4
+        });
+        // Restore only synthetic fixture provenance; no production backfill.
+        $query->update(['source_station_id' => $original->source_station_id,
+            'source_authority_fingerprint' => $original->source_authority_fingerprint]);
+        config(['csms.graphql_secret' => str_repeat('x', 64)]);
+        $this->source($protocol);
+        $this->postJson($f['path'].'/'.$id.'/observe')->assertOk()->assertJsonPath('status', 'source_observed');
+        Http::assertSentCount(4);
+        Http::assertNotSent(fn ($r) => str_contains($r->url(), '/ocpp/') || str_contains($r->url(), '/dev/token'));
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
     public function test_uncertain_transport_is_not_replayed_and_source_observation_does_not_dispatch(): void
     {
         $f = $this->fixture();
@@ -264,12 +508,12 @@ class ChargerConfigurationTest extends TestCase
         $body = ['idempotency_key' => 'lost', 'reason' => 'Inspect operating settings safely'];
         $id = $this->postJson($f['path'], $body)->assertCreated()->assertJsonPath('status', 'outcome_unknown')->json('id');
         $this->postJson($f['path'], $body)->assertOk()->assertJsonPath('status', 'outcome_unknown');
-        Http::assertSentCount(3);
+        Http::assertSentCount(4);
         $this->postJson($f['path'], array_replace($body, ['reason' => 'Changed private operator reason']))->assertConflict();
         $this->postJson($f['path'], array_replace($body, ['idempotency_key' => 'replacement']))->assertConflict();
-        Http::assertSentCount(3);
+        Http::assertSentCount(4);
         $this->postJson($f['path'].'/'.$id.'/observe')->assertOk()->assertJsonPath('status', 'source_observed');
-        Http::assertSentCount(6);
+        Http::assertSentCount(8);
     }
 
     public function test_offline_device_error_reply_can_be_observed_without_another_command_or_private_error_text(): void
@@ -287,7 +531,7 @@ class ChargerConfigurationTest extends TestCase
             return Http::response(['data' => $rows]);
         });
         $this->postJson($f['path'].'/'.$id.'/observe')->assertOk()->assertJsonPath('status', 'device_rejected')->assertJsonPath('snapshot', [])->assertJsonPath('settings_changed', false)->assertDontSee('PRIVATE');
-        Http::assertSentCount(3);
+        Http::assertSentCount(4);
         Http::assertNotSent(fn ($r) => str_contains($r->url(), '/ocpp/') || str_contains($r->url(), '/dev/token'));
     }
 
@@ -304,6 +548,42 @@ class ChargerConfigurationTest extends TestCase
             Http::assertNotSent(fn ($r) => str_contains($r->url(), '/ocpp/') || str_contains($r->url(), 'citrine:8080'));
             $this->assertDatabaseHas('charger_configuration_reads', ['id' => $id, 'status' => 'not_dispatched']);
         }
+    }
+
+    public function test_final_source_station_and_credential_drift_block_configuration_reads(): void
+    {
+        foreach (['1.6', '2.0.1'] as $protocol) {
+            foreach (['station', 'credential'] as $change) {
+                $f = $this->fixture($protocol);
+                config(['csms.operations_auth_mode' => 'development']);
+                $issued = false;
+                Http::swap(new Factory);
+                Http::preventStrayRequests();
+                Http::fake(function ($r) use ($protocol, $change, &$issued) {
+                    if (str_ends_with($r->url(), '/dev/token')) {
+                        $issued = true;
+
+                        return Http::response(['accessToken' => 'synthetic']);
+                    }
+                    $this->assertStringEndsWith('/graphql', $r->url());
+                    if ($issued && $change === 'credential') {
+                        config(['csms.operations_auth_mode' => 'oauth2']);
+                    }
+
+                    return Http::response(['data' => ['ChargingStations' => [[
+                        'id' => $issued && $change === 'station' ? 8 : 7, 'isOnline' => true, 'protocol' => $protocol,
+                    ]]]]);
+                });
+                $body = ['idempotency_key' => 'final-'.$protocol.'-'.$change, 'reason' => 'Review final source and credential'];
+                $id = $this->postJson($f['path'], $body)->assertCreated()->assertJsonPath('status', 'not_dispatched')->json('id');
+                config(['csms.operations_auth_mode' => 'development']);
+                $this->postJson($f['path'], $body)->assertOk()->assertJsonPath('id', $id)->assertJsonPath('status', 'not_dispatched');
+                Http::assertSentCount(3);
+                Http::assertNotSent(fn ($r) => str_contains($r->url(), '/ocpp/'));
+            }
+        }
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
     }
 
     public function test_current_role_recheck_blocks_dispatch_after_service_token_discovery(): void

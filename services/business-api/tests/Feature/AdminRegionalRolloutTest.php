@@ -59,6 +59,30 @@ class AdminRegionalRolloutTest extends TestCase
         $this->assertSame(2, DB::table('audit_events')->where('action', 'region.rollout_review_summary_viewed')->count());
     }
 
+    public function test_identical_review_from_another_admin_requires_current_revision_and_own_audit(): void
+    {
+        $first = User::factory()->create(['role' => 'admin']);
+        $second = User::factory()->create(['role' => 'admin']);
+        $url = '/api/admin/regions/AE/rollout';
+        $values = [
+            'domain' => 'legal', 'decision' => 'reviewed', 'evidence_reference' => 'LEGAL-AE-001',
+            'configuration_revision' => 1, 'expected_review_id' => null,
+        ];
+        $id = $this->actingAs($first)->postJson($url, $values)->assertCreated()->json('checks.0.review_id');
+        $this->actingAs($second)->postJson($url, $values)->assertConflict();
+        $this->assertDatabaseCount('regional_rollout_reviews', 1);
+        $values['expected_review_id'] = $id;
+        $secondId = $this->postJson($url, $values)->assertCreated()->json('checks.0.review_id');
+        $this->assertNotSame($id, $secondId);
+        $this->postJson($url, $values)->assertOk()->assertJsonPath('checks.0.review_id', $secondId);
+        $this->assertDatabaseHas('regional_rollout_reviews', ['id' => $secondId, 'reviewer_id' => $second->id]);
+        $this->assertDatabaseHas('audit_events', [
+            'actor_id' => $second->id, 'action' => 'region.rollout_review_recorded', 'subject' => 'AE:'.$secondId,
+        ]);
+        $this->assertDatabaseCount('regional_rollout_reviews', 2);
+        $this->assertDatabaseHas('regions', ['country' => 'AE', 'commerce_enabled' => false]);
+    }
+
     public function test_review_does_not_accept_arbitrary_domains_or_external_links(): void
     {
         $this->actingAs(User::factory()->create(['role' => 'admin']));

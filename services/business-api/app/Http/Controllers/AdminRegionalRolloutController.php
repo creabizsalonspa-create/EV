@@ -55,7 +55,11 @@ final class AdminRegionalRolloutController extends Controller
             }
             $latestId = $latest ? (int) $latest->id : null;
             $expectedId = $values['expected_review_id'] === null ? null : (int) $values['expected_review_id'];
-            if ($latest && $latest->decision === $values['decision']
+            // Only the original reviewer can replay their recorded decision.
+            // A different Admin must acknowledge the current review and create
+            // their own auditable decision, even when the reference is identical.
+            if ($latest && (int) $latest->reviewer_id === $actor->id
+                && $latest->decision === $values['decision']
                 && $latest->evidence_reference === $values['evidence_reference']) {
                 return response()->json($this->report($region))->header('Cache-Control', 'private, no-store');
             }

@@ -118,6 +118,18 @@ final class ChargerSourceRegistration
 
         $hash = hash('sha256', json_encode([$charger->company_id, $station->vendor_id, $charger->id, $station->id, $binding->identifier, $charger->ocpp_protocol, $charger->manufacturer, $charger->model, $row->source_generation], JSON_THROW_ON_ERROR));
         abort_unless(hash_equals($row->payload_hash, $hash), 409, 'Prepared registration inventory changed; retain the original request for review.');
+        if ($row->state === 'registered') {
+            // Admission, diagnostics and registration replay share this
+            // lineage check. A non-null digest alone is not a valid receipt.
+            abort_unless(is_int($row->source_station_id) && $row->source_station_id > 0
+                && $row->source_station_id <= 2147483647
+                && is_string($row->source_receipt_hash)
+                && FaultRecoveryEvidence::timestamp($row->verified_at) !== null
+                && FaultRecoveryEvidence::timestamp($row->verified_at) <= now()->toImmutable()
+                && DirectRegistrationReceipt::matches($row->source_receipt_hash, $row->source_station_id,
+                    $binding->identifier, $binding->protocol, $charger->manufacturer, $charger->model), 409,
+                'Original registered source receipt requires inspection.');
+        }
 
         return $binding;
     }
@@ -140,9 +152,15 @@ final class ChargerSourceRegistration
         $url = $this->attemptUrl($generation, $secret);
         $response = Http::connectTimeout(3)->timeout(8)->withoutRedirecting()->withHeaders(['x-hasura-admin-secret' => $secret])->post($url, compact('query', 'variables'));
         $this->attemptUrl($generation, $secret);
-        abort_unless($response->successful() && strlen($response->body()) <= 32768 && ! $response->json('errors') && is_array($response->json('data')), 503, 'Authenticated source registration requires inspection.');
+        $body = $response->body();
+        abort_unless($response->successful() && strlen($body) <= 32768, 503, 'Authenticated source registration requires inspection.');
+        // Preserve JSON object/list types. Associative decoding turns an empty
+        // object into [], which must never authorize an upstream insert.
+        $envelope = json_decode($body, false, 32, JSON_THROW_ON_ERROR);
+        abort_unless($envelope instanceof \stdClass && ! property_exists($envelope, 'errors')
+            && ($envelope->data ?? null) instanceof \stdClass, 503, 'Authenticated source registration requires inspection.');
 
-        return $response->json('data');
+        return (array) $envelope->data;
     }
 
     private function lookup(string $identity, string $generation, #[\SensitiveParameter] string $secret): array
@@ -155,12 +173,17 @@ final class ChargerSourceRegistration
 
     private function verify(mixed $row, array $object): array
     {
-        abort_unless(is_array($row) && is_int($row['id'] ?? null) && $row['id'] > 0, 409, 'Typed source registration identity is required.');
+        abort_unless($row instanceof \stdClass, 409, 'Typed source registration identity is required.');
+        $row = (array) $row;
+        abort_unless(is_int($row['id'] ?? null) && $row['id'] > 0 && $row['id'] <= 2147483647, 409, 'Typed source registration identity is required.');
+        // The receipt digest must not depend on the upstream JSON member order.
+        $receipt = ['id' => $row['id']];
         foreach (['tenantId', 'ocppConnectionName', 'protocol', 'isOnline', 'chargePointVendor', 'chargePointModel'] as $field) {
             abort_unless(array_key_exists($field, $row) && $row[$field] === $object[$field], 409, 'Source registration differs from the owned request.');
+            $receipt[$field] = $row[$field];
         }
 
-        return array_intersect_key($row, array_flip(['id', 'tenantId', 'ocppConnectionName', 'protocol', 'isOnline', 'chargePointVendor', 'chargePointModel']));
+        return $receipt;
     }
 
     public function verified(VendorCompany $company, VendorCharger $charger, bool $currentSource = true): bool
@@ -172,10 +195,12 @@ final class ChargerSourceRegistration
                 if ($charger->company_id !== $company->id) {
                     return false;
                 }
-                $site = VendorSite::find($charger->site_id);
-                $station = $site ? Station::find($site->station_id) : null;
-                $row = DB::table('charger_source_registrations')->where('charger_id', $charger->id)->where('state', 'registered')->whereNotNull('source_station_id')->whereNotNull('source_receipt_hash')->whereNotNull('verified_at')->first();
-                if (! $row || ! $station || $site->company_id !== $company->id || $station->vendor_id !== $company->owner_id) {
+                $site = VendorSite::whereKey($charger->site_id)->lockForUpdate()->first();
+                $station = $site ? Station::whereKey($site->station_id)->lockForUpdate()->first() : null;
+                $row = DB::table('charger_source_registrations')->where('charger_id', $charger->id)->where('state', 'registered')->whereNotNull('source_station_id')->whereNotNull('source_receipt_hash')->whereNotNull('verified_at')->lockForUpdate()->first();
+                if (! $row || ! $station || $site->company_id !== $company->id || $station->vendor_id !== $company->owner_id
+                    || $site->country !== $company->country || $station->country !== $company->country
+                    || $charger->source !== 'direct_unverified' || $station->source !== 'direct_unverified') {
                     return false;
                 }
                 $this->lineage($row, $charger, $station, $currentSource);
@@ -185,6 +210,37 @@ final class ChargerSourceRegistration
         } catch (Throwable) {
             return false;
         }
+    }
+
+    public function recoverInterruptedAttempts(): int
+    {
+        // The three source requests each have an eight-second timeout. Allow
+        // extra time for database locks before treating a claim as interrupted.
+        $cutoff = now()->subMinutes(5)->format('Y-m-d H:i:s.u');
+        $pending = DB::table('charger_source_registrations')
+            ->where('state', 'registering')
+            ->where('attempted_at', '<=', $cutoff);
+        $claims = (clone $pending)->orderBy('attempted_at')->orderBy('id')->limit(100)->get(['id', 'actor_id']);
+        $recovered = 0;
+
+        foreach ($claims as $claim) {
+            $changed = DB::transaction(function () use ($pending, $claim) {
+                // Recheck after waiting for any in-flight source transaction.
+                // A committed receipt always takes precedence over the scan.
+                $changed = (clone $pending)->where('id', $claim->id)
+                    ->update(['state' => 'requires_inspection', 'updated_at' => now()]);
+                if ($changed) {
+                    $attemptActor = DB::table('audit_events')->where('subject', (string) $claim->id)
+                        ->where('action', 'charger.source_registration_attempted')->latest('id')->value('actor_id');
+                    $this->event($attemptActor ?? $claim->actor_id, $claim->id, 'charger.source_registration_interrupted');
+                }
+
+                return $changed;
+            }, 3);
+            $recovered += $changed;
+        }
+
+        return $recovered;
     }
 
     public function register(Request $request, VendorCompany $company, VendorCharger $charger, int $registration): array
