@@ -165,6 +165,11 @@ class CommercialFinanceController extends Controller
         }
         $valid .= ' AND CAST(i.vendor_minor AS DECIMAL) + CAST(i.commission_minor AS DECIMAL) = i.subtotal_minor AND CAST(i.subtotal_minor AS DECIMAL) + CAST(i.tax_minor AS DECIMAL) = i.total_minor';
         $valid .= ' AND COALESCE(p.source_valid,1) = 1 AND COALESCE(r.source_valid,1) = 1 AND COALESCE(c.source_valid,1) = 1';
+        // Balanced postings do not prove that the original quote belongs
+        // to this invoice's charging session, customer or vendor.
+        $valid .= ' AND q.evidence = i.evidence AND q.charging_session_id = i.charging_session_id
+            AND q.user_id = i.user_id AND q.vendor_id = i.vendor_id AND q.country = i.country
+            AND q.currency = i.currency AND q.minor_units = i.minor_units AND q.created_at <= i.created_at';
         // Invoice issuance must itself be represented by exactly one matching
         // journal, not merely by an imported invoice with plausible totals.
         $issuanceValid = 'source_invoice.currency = i.currency AND source_invoice.amount_minor = i.total_minor AND source_invoice.created_at >= i.created_at';
@@ -191,7 +196,8 @@ class CommercialFinanceController extends Controller
             // avoids SQLite signed-64-bit SUM overflow on oversized groups.
             $projection = str_replace('SUM(', 'TOTAL(', $projection);
         }
-        $rows = DB::query()->fromSub($q->select('id', 'currency', 'minor_units', 'total_minor', 'subtotal_minor', 'tax_minor', 'commission_minor', 'vendor_minor', 'evidence', 'created_at'), 'i')
+        $rows = DB::query()->fromSub($q->select('id', 'currency', 'minor_units', 'total_minor', 'subtotal_minor', 'tax_minor', 'commission_minor', 'vendor_minor', 'evidence', 'created_at', 'quote_id', 'charging_session_id', 'user_id', 'vendor_id', 'country'), 'i')
+            ->leftJoin('finance_session_quotes as q', 'q.id', '=', 'i.quote_id')
             ->leftJoinSub($payments, 'p', 'p.invoice_id', '=', 'i.id')->leftJoinSub($refunds, 'r', 'r.invoice_id', '=', 'i.id')->leftJoinSub($credits, 'c', 'c.invoice_id', '=', 'i.id')
             ->leftJoinSub($cashChronology, 'clock', 'clock.invoice_id', '=', 'i.id')
             ->select('i.currency', 'i.minor_units')->selectRaw($projection)
