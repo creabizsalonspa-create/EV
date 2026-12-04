@@ -614,6 +614,45 @@ class OcpiReservationTest extends TestCase
         $this->assertDatabaseCount('charging_sessions', 0);
     }
 
+    public function test_reservation_expiry_cannot_release_capacity_after_owned_session_identity_is_lost(): void
+    {
+        $f = $this->setupReservation();
+        [$order] = $this->reserve($f);
+        $url = '/api/roaming/sandbox-orders/'.$order->id;
+        $raw = $this->sourceSessionFixture($f[3], $order, $this->writes[0]['body']['token'], 'RESERVATION');
+        $raw['kwh'] = '0';
+        app(RecordSynchronizer::class)->ingest($f[3], 'sessions', [$raw]);
+        $this->postJson($url.'/reconcile')->assertOk()->assertJsonPath('state', 'source_reserved');
+        $adopted = DB::table('ocpi_roaming_orders')->find($order->id);
+        $this->assertNotNull($adopted->source_session_record_id);
+        $this->travel(6)->minutes();
+        $this->deleteJson($url.'/authority')->assertOk();
+        $this->travel(1)->seconds();
+        $raw['last_updated'] = now()->toISOString();
+        $raw['status'] = 'INVALID';
+        $originalToken = $raw['cdr_token']['uid'];
+        $raw['cdr_token']['uid'] = 'FOREIGN-SYNTHETIC-TOKEN';
+        app(RecordSynchronizer::class)->ingest($f[3], 'sessions', [$raw]);
+        $this->freshAvailable($f);
+        $this->postJson($url.'/reconcile')->assertOk()
+            ->assertJsonPath('reservation_closed', false)
+            ->assertJsonPath('reconciliation_state', 'requires_review');
+        $held = DB::table('ocpi_roaming_orders')->find($order->id);
+        $this->assertSame($adopted->active_target_key, $held->active_target_key);
+        $this->assertSame($adopted->source_session_record_id, $held->source_session_record_id);
+
+        $this->travel(1)->seconds();
+        $raw['last_updated'] = now()->toISOString();
+        $raw['cdr_token']['uid'] = $originalToken;
+        app(RecordSynchronizer::class)->ingest($f[3], 'sessions', [$raw]);
+        $this->freshAvailable($f);
+        $this->postJson($url.'/reconcile')->assertOk()->assertJsonPath('reservation_closed', true);
+        $this->assertNull(DB::table('ocpi_roaming_orders')->find($order->id)->active_target_key);
+        $this->assertCount(2, $this->writes);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('charging_sessions', 0);
+    }
+
     public function test_reservation_closure_requires_connector_evidence_after_terminal_session_receipt(): void
     {
         $f = $this->setupReservation();
