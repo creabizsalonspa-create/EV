@@ -157,6 +157,32 @@ Version 1 expects these exact top-level fields: `schema_version` (1), `release_s
 
 Each entry in `models` has exactly `scope_id` (private opaque alias, no actual serial or PII), `protocol` ("1.6" or "2.0.1"), `model_firmware_topology_sha256` (digest of the approved exact device tuple record), `evidence_kind` ("supervised_physical_observation"), and `gates` (all GATES). Both protocols and every approved tuple require distinct scope records. The local checker rejects missing gates, repeated tuple records, simulator labels, malformed digests, unexpected fields, duplicate JSON member names (including escaped aliases), and invalid UTF-8. Contradictory duplicate evidence cannot silently become a PASS through last-value-wins parsing. It does not know the actual approved inventory; the reviewer must reconcile the manifest against the privately retained signed scope and verify every referenced digest, actual artifact and signature. No manifest field or digest is a substitute for that review.
 
+For optional byte-integrity verification against a locally prepared, access-controlled evidence snapshot, run `node scripts/pilot-evidence-audit.cjs /private/path/manifest.json --evidence-dir /private/path/evidence`. Store each referenced artifact under its exact lowercase SHA-256 digest as the filename, with no extension or subdirectories. The verifier deduplicates references, reads only those files, rejects final-component symlinks, nonregular/empty/oversized files, missing artifacts and mismatched bytes, and bounds reads to 16 MiB per artifact and 256 MiB total. Use a trusted private directory that is not being modified during inspection; this is not an adversarial filesystem sandbox. No contents, paths or digests are printed. When file verification is requested, a failed integrity check makes the command exit 2 even if the manifest is structurally complete. A verified byte match proves only that the supplied files match the declared digests; signatures, independent approvals, completeness of the authorized inventory and actual physical observations remain unverified. The default one-argument structural audit is unchanged.
+
+### Independent approved inventory comparison
+
+A reviewer can supply a separately retained approval inventory using `node scripts/pilot-evidence-audit.cjs /private/path/manifest.json --approved-scope /private/path/approved-scope.json`. Both `--approved-scope` and `--evidence-dir` may be used together, in either order. The approval inventory must be the exact bytes referenced by `approval_scope_sha256`, not generated from the candidate manifest. Its JSON has exactly `schema_version` (1), `release_sha`, `csms_version`, `scope`, and `models`. The models array consists only of `scope_id`, `protocol` and `model_firmware_topology_sha256` objects. The audit rejects missing, additional, duplicated or changed model identities, mismatched release or CSMS version, malformed scope data and byte-digest mismatches. Input is bounded and duplicate member names are rejected. The scope comparison reports only fixed issue codes and booleans.
+
+A match proves consistency with the supplied inventory bytes, not the independent authenticity, signature validity or authority of that inventory. The independent reviewer must obtain the actual approved scope from the authorized operator and verify its provenance and signatures. The result always retains `approved_inventory_verified: false` and all hardware and production acceptance flags false. A mismatch blocks the audit even when all manifest gates claim PASS.
+
+For a signed scope record, supply the original inventory bytes, the detached
+64-byte Ed25519 signature, and the reviewer's independently retained operator
+public key in SPKI PEM format.
+
+```sh
+node scripts/pilot-evidence-audit.cjs /private/path/manifest.json \
+  --approved-scope /private/path/approved-scope.json \
+  --scope-signature /private/path/approved-scope.sig \
+  --scope-trusted-key /private/trust/approval-operator-public.pem
+```
+
+Use the operator public key from the approved trust record outside the
+evidence bundle. The signature covers the exact original JSON bytes, including
+whitespace. A missing option, unreadable key, malformed signature or mismatch
+blocks this invocation. A verified result establishes that the key signed the
+supplied inventory bytes. The reviewer still confirms operator authority,
+review period and each approval, sign-off and physical evidence record.
+
 Exit code 2 means blocked; exit code 0 means **structurally complete, independent review still required**. Both results explicitly keep hardware, pilot, production, evidence authenticity and approved inventory acceptance false. Never use this exit code as an approval or deployment trigger. `npm run test:pilot-evidence` exercises the schema and redaction behavior with synthetic data only; the existing OCPP validation script also runs these tests.
 
 **Unexecuted/blocked gates are not passes.** Track simulator code/test/merge evidence separately from physical-pilot acceptance and production sign-off; do not mark requirement `5.4.5` or overall production readiness complete merely because this runbook exists.

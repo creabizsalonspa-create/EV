@@ -9,6 +9,8 @@ use App\Models\VendorOps\VendorCharger;
 use App\Models\VendorOps\VendorCompany;
 use App\Models\VendorOps\VendorSite;
 use App\Services\Charging\ChargerSourceRegistration;
+use App\Services\Charging\DirectSourceAuthority;
+use App\Services\Charging\DirectSourceRegistrationEpoch;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request as HttpRequest;
@@ -39,6 +41,10 @@ class RegisteredDiagnosticLogsTest extends TestCase
     private mixed $onToken = null;
 
     private mixed $onConfirmation = null;
+
+    private mixed $afterTokenStation = null;
+
+    private bool $tokenIssued = false;
 
     private bool $loseDispatchAck = false;
 
@@ -71,6 +77,8 @@ class RegisteredDiagnosticLogsTest extends TestCase
                 ($this->onToken)();
             }
 
+            $this->tokenIssued = true;
+
             return Http::response(['token_type' => 'Bearer', 'access_token' => $this->jwt()]);
         }, 'https://operations.test/*' => function (HttpRequest $request) {
             $this->assertTrue($request->hasHeader('Authorization', 'Bearer '.$this->jwt()));
@@ -89,11 +97,28 @@ class RegisteredDiagnosticLogsTest extends TestCase
                 return Http::response(['data' => ['insert_ChargingStations_one' => $this->station]]);
             }
             if (str_contains($query, 'ChargingStations')) {
+                if ($this->tokenIssued && $this->afterTokenStation) {
+                    ($this->afterTokenStation)();
+                }
                 $row = $this->station;
                 if ($this->ready) {
                     $row['isOnline'] = true;
                     if ($this->failure === 'wrong_station') {
                         $row['id'] = 32;
+                    }
+                    $field = match ($this->failure) {
+                        'wrong_tenant' => ['tenantId', 2],
+                        'untyped_tenant' => ['tenantId', '1'],
+                        'wrong_connection' => ['ocppConnectionName', 'FOREIGN'],
+                        'wrong_vendor' => ['chargePointVendor', 'Foreign vendor'],
+                        'wrong_model' => ['chargePointModel', 'Foreign model'],
+                        default => null,
+                    };
+                    if ($field !== null) {
+                        $row[$field[0]] = $field[1];
+                    }
+                    if ($this->failure === 'missing_connection') {
+                        unset($row['ocppConnectionName']);
                     }
                 }
 
@@ -132,13 +157,17 @@ class RegisteredDiagnosticLogsTest extends TestCase
         $service = app(ChargerSourceRegistration::class);
         $registration = $service->prepare($request, $company, $charger, ['identity' => 'CB-DIAGNOSTIC-001', 'idempotency_key' => 'register-diagnostic']);
         $service->register($request, $company, $charger, $registration['registration_id']);
+        config(['csms.registered_source_authority_epoch' => 1]);
+        app(DirectSourceAuthority::class)->provision('diagnostics-test-epoch-1');
+        $receipt = DB::table('charger_source_registrations')->find($registration['registration_id']);
+        app(DirectSourceRegistrationEpoch::class)->reconcile($receipt->id, $receipt->source_receipt_hash, 'diagnostics-test-registration-1');
         $profile = AdmissionProfile::where('charger_id', $charger->id)->firstOrFail();
         $profile->update(['enabled' => true, 'credential_version' => 1, 'credential_digest' => hash('sha256', 'private-synthetic-credential'), 'expires_at' => now()->addDay()]);
         $this->ready = true;
         $path = '/api/vendor-ops/companies/'.$company->id.'/chargers/'.$charger->id.'/diagnostic-logs';
         $this->actingAs($owner);
 
-        return compact('owner', 'company', 'charger', 'profile', 'path');
+        return compact('owner', 'company', 'charger', 'profile', 'path', 'receipt');
     }
 
     private function create(array $f): int
@@ -176,6 +205,36 @@ class RegisteredDiagnosticLogsTest extends TestCase
         $this->assertDatabaseCount('charging_sessions', 0);
         $this->assertDatabaseCount('finance_journals', 0);
         $this->assertCount(1, Http::recorded(fn ($r) => str_contains($r->url(), '/reporting/')));
+    }
+
+    #[DataProvider('protocols')]
+    public function test_direct_diagnostics_require_explicit_current_epoch_without_adopting_old_uploads(string $protocol): void
+    {
+        $f = $this->fixture($protocol);
+        $id = $this->create($f);
+        $count = Http::recorded()->count();
+        config(['csms.registered_source_authority_epoch' => 2]);
+        $this->getJson($f['path'])->assertOk()->assertJsonPath('can_request', false);
+        $this->postJson($f['path'].'/'.$id.'/observe')->assertConflict();
+        app(DirectSourceAuthority::class)->provision('diagnostics-test-epoch-2');
+        $this->getJson($f['path'])->assertOk()->assertJsonPath('can_request', false);
+        $this->postJson($f['path'], ['request_key' => (string) Str::uuid(),
+            'reason' => 'Reject unreconciled diagnostic authority'])->assertConflict();
+        app(DirectSourceRegistrationEpoch::class)->reconcile($f['receipt']->id,
+            $f['receipt']->source_receipt_hash, 'diagnostics-test-registration-2');
+        $this->getJson($f['path'])->assertOk()->assertJsonPath('can_request', true);
+        $this->postJson($f['path'].'/'.$id.'/observe')->assertConflict();
+        $this->upload($id, 'expired source authority bytes')->assertNotFound();
+        $this->assertDatabaseHas('charger_diagnostic_logs', ['id' => $id, 'file_ciphertext' => null, 'accepted_at' => null]);
+        $this->deleteJson($f['path'].'/'.$id)->assertOk();
+        $this->assertSame($count, Http::recorded()->count());
+        $new = $this->create($f);
+        $this->assertNotSame($id, $new);
+        $this->upload($new, 'new authorized diagnostic bytes')->assertCreated();
+        $this->postJson($f['path'].'/'.$new.'/observe')->assertOk()->assertJsonPath('can_download', true);
+        $this->assertSame(2, $this->reportingAttempts);
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_journals', 0);
     }
 
     public static function revocations(): array
@@ -225,6 +284,60 @@ class RegisteredDiagnosticLogsTest extends TestCase
         $this->assertContains($r->status(), [409, 503]);
         $this->assertDatabaseHas('charger_diagnostic_logs', ['id' => $id, 'accepted_at' => null, 'source_reply_id' => null]);
         $this->get($f['path'].'/'.$id.'/download')->assertNotFound();
+    }
+
+    public static function sourceIdentityCases(): array
+    {
+        $cases = [];
+        foreach (['1.6', '2.0.1'] as $protocol) {
+            foreach (['wrong_tenant', 'untyped_tenant', 'wrong_connection', 'missing_connection',
+                'wrong_vendor', 'wrong_model', 'wrong_station'] as $failure) {
+                $cases[] = [$protocol, $failure];
+            }
+        }
+
+        return $cases;
+    }
+
+    #[DataProvider('sourceIdentityCases')]
+    public function test_registered_diagnostic_dispatch_requires_exact_source_identity(string $protocol, string $failure): void
+    {
+        $f = $this->fixture($protocol);
+        $this->failure = $failure;
+        $intent = ['request_key' => (string) Str::uuid(), 'reason' => 'Reject foreign source station identity'];
+        $id = $this->postJson($f['path'], $intent)->assertCreated()
+            ->assertJsonPath('dispatch_state', 'not_dispatched')->json('id');
+        $this->assertFalse($this->tokenIssued);
+        $this->assertSame(0, $this->reportingAttempts);
+        $this->failure = null;
+        $this->postJson($f['path'], $intent)->assertOk()
+            ->assertJsonPath('id', $id)->assertJsonPath('dispatch_state', 'not_dispatched');
+        $this->create($f);
+        $this->assertSame(1, $this->reportingAttempts);
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_journals', 0);
+    }
+
+    #[DataProvider('sourceIdentityCases')]
+    public function test_registered_diagnostic_observation_rechecks_source_identity_after_reply(string $protocol, string $failure): void
+    {
+        $f = $this->fixture($protocol);
+        $id = $this->create($f);
+        $this->upload($id, 'private fixture bytes')->assertCreated();
+        $this->onConfirmation = function () use ($failure) {
+            $this->failure = $failure;
+        };
+        $this->postJson($f['path'].'/'.$id.'/observe')->assertConflict();
+        $this->assertDatabaseHas('charger_diagnostic_logs', [
+            'id' => $id, 'source_request_id' => null, 'source_reply_id' => null, 'accepted_at' => null,
+        ]);
+        $this->get($f['path'].'/'.$id.'/download')->assertNotFound();
+        $this->failure = null;
+        $this->onConfirmation = null;
+        $this->postJson($f['path'].'/'.$id.'/observe')->assertOk()->assertJsonPath('can_download', true);
+        $this->assertSame(1, $this->reportingAttempts);
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_journals', 0);
     }
 
     public function test_direct_diagnostics_stays_disabled_for_unsafe_transport_or_inactive_admission(): void
@@ -280,6 +393,22 @@ class RegisteredDiagnosticLogsTest extends TestCase
         $this->assertSame(0, $this->reportingAttempts);
         Http::assertNotSent(fn ($request) => str_contains($request->url(), 'replacement.example.test'));
         $this->assertDatabaseCount('charger_diagnostic_logs', 1);
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_journals', 0);
+    }
+
+    #[DataProvider('protocols')]
+    public function test_signing_key_rotation_after_token_before_diagnostic_wire_blocks_replay(string $protocol): void
+    {
+        $f = $this->fixture($protocol);
+        $keys = config('csms.operations_oauth_public_keys');
+        $this->afterTokenStation = fn () => config(['csms.operations_oauth_public_keys' => []]);
+        $intent = ['request_key' => (string) Str::uuid(), 'reason' => 'Reject revoked signing key after token issuance'];
+        $id = $this->postJson($f['path'], $intent)->assertCreated()->assertJsonPath('dispatch_state', 'not_dispatched')->json('id');
+        config(['csms.operations_oauth_public_keys' => $keys]);
+        $this->postJson($f['path'], $intent)->assertOk()->assertJsonPath('id', $id)->assertJsonPath('dispatch_state', 'not_dispatched');
+        $this->assertSame(0, $this->reportingAttempts);
+        $this->assertCount(1, Http::recorded(fn ($r) => $r->url() === 'https://identity.test/token'));
         $this->assertDatabaseCount('charger_commands', 0);
         $this->assertDatabaseCount('finance_journals', 0);
     }

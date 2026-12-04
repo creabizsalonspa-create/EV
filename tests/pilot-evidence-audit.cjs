@@ -103,3 +103,188 @@ test("CLI rejects malformed, duplicate or oversized input without printing file 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("optional private evidence directory verifies bytes only, never authenticity", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pilot-files-"));
+  const file = path.join(dir, "PRIVATE_MANIFEST.json");
+  const bundle = path.join(dir, "PRIVATE_BUNDLE");
+  const script = path.resolve(__dirname, "../scripts/pilot-evidence-audit.cjs");
+  const { createHash } = require("node:crypto");
+  const content = "synthetic evidence bytes";
+  const sha = createHash("sha256").update(content).digest("hex");
+  const manifest = fixture();
+  manifest.ci_evidence_sha256 = sha;
+  manifest.approval_scope_sha256 = sha;
+  for (const group of [manifest.approvals, manifest.preflight, manifest.signoffs,
+    ...manifest.models.map((model) => model.gates)]) {
+    for (const row of Object.values(group)) row.evidence_sha256 = sha;
+  }
+  const entries = manifest.models.map((model, i) => {
+    const bytes = "synthetic topology " + i;
+    model.model_firmware_topology_sha256 = createHash("sha256").update(bytes).digest("hex");
+    return [model.model_firmware_topology_sha256, bytes];
+  });
+  const run = (directory, expected) => {
+    const reply = spawnSync(process.execPath, [script, file, "--evidence-dir", directory], { encoding: "utf8" });
+    assert.equal(reply.status, expected);
+    assert.equal(reply.stderr, "");
+    assert(!reply.stdout.includes("PRIVATE_"));
+    assert(!reply.stdout.includes(sha));
+    assert(!reply.stdout.includes(content));
+    const result = JSON.parse(reply.stdout);
+    safety(result);
+    return result;
+  };
+  try {
+    fs.mkdirSync(bundle);
+    fs.writeFileSync(file, JSON.stringify(manifest));
+    for (const [name, bytes] of [[sha, content], ...entries]) {
+      fs.writeFileSync(path.join(bundle, name), bytes);
+    }
+    const good = run(bundle, 0);
+    assert.equal(good.evidence_file_integrity_checked, true);
+    assert.equal(good.evidence_file_integrity_verified, true);
+    assert.equal(good.evidence_file_count, 3);
+    assert.equal(good.status, "structurally_complete_requires_independent_review");
+    assert.deepEqual(good.evidence_file_issue_codes, []);
+    const target = path.join(bundle, sha);
+    fs.writeFileSync(target, "changed bytes");
+    assert(run(bundle, 2).evidence_file_issue_codes.includes("evidence_digest_mismatch"));
+    fs.unlinkSync(target);
+    assert(run(bundle, 2).evidence_file_issue_codes.includes("evidence_file_unreadable"));
+    fs.mkdirSync(target);
+    assert(run(bundle, 2).evidence_file_issue_codes.includes("evidence_file_type_or_size"));
+    fs.rmdirSync(target);
+    fs.writeFileSync(target, "");
+    assert(run(bundle, 2).evidence_file_issue_codes.includes("evidence_file_type_or_size"));
+    fs.truncateSync(target, 16 * 1024 * 1024 + 1);
+    assert(run(bundle, 2).evidence_file_issue_codes.includes("evidence_file_type_or_size"));
+    fs.unlinkSync(target);
+    fs.writeFileSync(path.join(dir, "PRIVATE_OUTSIDE"), content);
+    fs.symlinkSync(path.join(dir, "PRIVATE_OUTSIDE"), target);
+    assert(run(bundle, 2).evidence_file_issue_codes.includes("evidence_file_unreadable"));
+    assert(run(path.join(dir, "PRIVATE_MISSING"), 2).evidence_file_issue_codes.includes("evidence_directory_unavailable"));
+    manifest.preflight.pinned_csms.state = "FAIL";
+    fs.writeFileSync(file, JSON.stringify(manifest));
+    const blocked = run(bundle, 2);
+    assert.equal(blocked.evidence_file_integrity_checked, false);
+    assert.deepEqual(blocked.evidence_file_issue_codes, ["manifest_blocked"]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("independent approval inventory comparison binds bytes and exact model set to the release", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pilot-scope-"));
+  const file = path.join(dir, "PRIVATE_MANIFEST");
+  const scopeFile = path.join(dir, "PRIVATE_SCOPE");
+  const script = path.resolve(__dirname, "../scripts/pilot-evidence-audit.cjs");
+  const { createHash } = require("node:crypto");
+  const manifest = fixture();
+  const scope = { schema_version: 1, release_sha: manifest.release_sha,
+    csms_version: manifest.csms_version, scope: manifest.scope,
+    models: manifest.models.map(({scope_id, protocol, model_firmware_topology_sha256}) =>
+      ({scope_id, protocol, model_firmware_topology_sha256})) };
+  const run = (value, expected, bind = true, raw = JSON.stringify(value)) => {
+    if (bind) manifest.approval_scope_sha256 = createHash("sha256").update(raw).digest("hex");
+    fs.writeFileSync(scopeFile, raw);
+    fs.writeFileSync(file, JSON.stringify(manifest));
+    const reply = spawnSync(process.execPath, [script, file, "--approved-scope", scopeFile], {encoding: "utf8"});
+    assert.equal(reply.status, expected);
+    assert.equal(reply.stderr, "");
+    assert(!reply.stdout.includes("PRIVATE_"));
+    assert(!reply.stdout.includes("synthetic_"));
+    const result = JSON.parse(reply.stdout);
+    safety(result);
+    return result;
+  };
+  try {
+    const good = run(scope, 0);
+    assert.equal(good.approval_scope_matches_supplied_inventory, true);
+    assert.equal(good.approval_scope_comparison_checked, true);
+    assert.deepEqual(good.approval_scope_issue_codes, []);
+    assert.equal(run({...scope, models: [...scope.models].reverse()}, 0).approval_scope_matches_supplied_inventory, true);
+    assert(run(scope, 2, false).approval_scope_issue_codes.includes("approval_scope_bytes_mismatch"));
+    assert(run({...scope, release_sha: "c".repeat(40)}, 2).approval_scope_issue_codes.includes("approval_scope_identity"));
+    assert(run({...scope, models: [...scope.models, {scope_id: "extra", protocol: "1.6",
+      model_firmware_topology_sha256: "e".repeat(64)}]}, 2).approval_scope_issue_codes.includes("approved_model_missing"));
+    assert(run({...scope, models: [scope.models[0], {...scope.models[1], scope_id: "replacement"}]}, 2)
+      .approval_scope_issue_codes.includes("manifest_model_not_in_scope"));
+    assert(run({...scope, models: [scope.models[0], {...scope.models[1], protocol: "1.6"}]}, 2)
+      .approval_scope_issue_codes.includes("manifest_model_identity_mismatch"));
+    assert(run({...scope, models: [...scope.models, scope.models[0]]}, 2)
+      .approval_scope_issue_codes.includes("approval_scope_duplicate_model"));
+    assert(run(scope, 2, true, JSON.stringify(scope).replace('"schema_version":1','"schema_version":2,"schema_version":1'))
+      .approval_scope_issue_codes.includes("approval_scope_unreadable_or_invalid"));
+    manifest.preflight.pinned_csms.state = "FAIL";
+    assert.deepEqual(run(scope, 2).approval_scope_issue_codes, ["manifest_blocked"]);
+  } finally {
+    fs.rmSync(dir, {recursive: true, force: true});
+  }
+});
+
+test("approved scope signature binds exact inventory bytes to the supplied Ed25519 public key", (t) => {
+  const { createHash, generateKeyPairSync, sign } = require("node:crypto");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pilot-signature-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const manifestPath = path.join(dir, "PRIVATE_MANIFEST");
+  const scopePath = path.join(dir, "PRIVATE_SCOPE");
+  const signaturePath = path.join(dir, "PRIVATE_SIGNATURE");
+  const keyPath = path.join(dir, "PRIVATE_KEY");
+  const script = path.resolve(__dirname, "../scripts/pilot-evidence-audit.cjs");
+  const manifest = fixture();
+  const scope = {
+    schema_version: 1,
+    release_sha: manifest.release_sha,
+    csms_version: manifest.csms_version,
+    scope: manifest.scope,
+    models: manifest.models.map(({ scope_id, protocol, model_firmware_topology_sha256 }) =>
+      ({ scope_id, protocol, model_firmware_topology_sha256 })),
+  };
+  const bytes = Buffer.from(JSON.stringify(scope));
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+  const detached = sign(null, bytes, privateKey);
+  const pem = publicKey.export({ type: "spki", format: "pem" });
+  const args = [script, manifestPath, "--approved-scope", scopePath,
+    "--scope-signature", signaturePath, "--scope-trusted-key", keyPath];
+
+  const saveScope = (scopeBytes) => {
+    manifest.approval_scope_sha256 = createHash("sha256").update(scopeBytes).digest("hex");
+    fs.writeFileSync(manifestPath, JSON.stringify(manifest));
+    fs.writeFileSync(scopePath, scopeBytes);
+  };
+  const run = (expected, params = args) => {
+    const reply = spawnSync(process.execPath, params, { encoding: "utf8" });
+    assert.equal(reply.status, expected);
+    assert.equal(reply.stderr, "");
+    assert(!reply.stdout.includes("PRIVATE_"));
+    assert(!reply.stdout.includes("synthetic_"));
+    const result = JSON.parse(reply.stdout);
+    safety(result);
+    return result;
+  };
+  saveScope(bytes);
+  fs.writeFileSync(signaturePath, detached);
+  fs.writeFileSync(keyPath, pem);
+  const good = run(0);
+  assert.equal(good.approval_scope_signature_checked, true);
+  assert.equal(good.approval_scope_signature_valid_for_supplied_key, true);
+  assert.deepEqual(good.approval_scope_signature_issue_codes, []);
+
+  // The changed inventory still matches the manifest digest and model set.
+  // Only a valid signature on those exact new bytes could clear this gate.
+  saveScope(Buffer.concat([bytes, Buffer.from("\n")]));
+  const changed = run(2);
+  assert.equal(changed.approval_scope_matches_supplied_inventory, true);
+  assert.equal(changed.approval_scope_signature_valid_for_supplied_key, false);
+  assert.deepEqual(changed.approval_scope_signature_issue_codes, ["approval_scope_signature_mismatch"]);
+
+  saveScope(bytes);
+  const unrelatedKey = generateKeyPairSync("ed25519").publicKey;
+  fs.writeFileSync(keyPath, unrelatedKey.export({ type: "spki", format: "pem" }));
+  assert.deepEqual(run(2).approval_scope_signature_issue_codes, ["approval_scope_signature_mismatch"]);
+  fs.writeFileSync(keyPath, pem);
+  fs.writeFileSync(signaturePath, detached.subarray(1));
+  assert.deepEqual(run(2).approval_scope_signature_issue_codes, ["approval_scope_signature_or_key_invalid"]);
+  assert.deepEqual(run(2, args.slice(0, -2)).issue_codes, ["input_unreadable_or_invalid"]);
+});
