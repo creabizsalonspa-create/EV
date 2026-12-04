@@ -33,14 +33,24 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-# The key never leaves this disposable run; it is not a production signing root.
+# Keep the local integrity and encryption keys independent.
 auth_key="$scratch/backup-hmac.key"
-python3 - "$auth_key" <<'PY_LOCAL_HMAC'
+python3 - "$auth_key" "$scratch/backup-encryption.key" <<'PY_LOCAL_KEYS'
 import os, sys
-fd = os.open(sys.argv[1], os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-with os.fdopen(fd, 'wb') as stream:
-    stream.write(os.urandom(32))
-PY_LOCAL_HMAC
+for path in sys.argv[1:]:
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, 'wb') as stream:
+        stream.write(os.urandom(32))
+PY_LOCAL_KEYS
+
+backup_crypt() {
+  local php_image='php:8.5.12-apache@sha256:107c5995a8d5f8bc53047d158685c1e7af3cba054a9ce6d20867f7341ac961ca'
+  docker run --rm --network none --read-only --cap-drop ALL \
+    --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
+    --mount "type=bind,source=$scratch,target=/backup" \
+    --mount "type=bind,source=$root/scripts/backup-secretstream.php,target=/tool.php,readonly" \
+    --entrypoint php "$php_image" /tool.php "$1" "/backup/$2" "/backup/$3" "/backup/$4"
+}
 
 image='postgis/postgis:16-3.5@sha256:94146ac37bc61e2322f88016056c5920729cb8c64c8542ed590af8fc2abdac07'
 python3 - "$scratch" <<'PY_SETUP'
@@ -137,6 +147,16 @@ docker exec "$source_db" pg_dump -U ev_csms_recovery -d ev_csms_recovery \
 [[ -s "$archive" ]] || { echo 'PostGIS archive is empty.' >&2; exit 1; }
 snapshot_completed_epoch=$(date -u +%s)
 
+backup_crypt encrypt csms-postgis.dump csms.encrypted backup-encryption.key
+backup_crypt decrypt csms.encrypted csms.decrypted backup-encryption.key
+cmp -- "$archive" "$scratch/csms.decrypted"
+if backup_crypt decrypt csms.encrypted wrong-key-output backup-hmac.key >/dev/null 2>&1; then
+  echo 'Wrong key decrypted the PostGIS backup.' >&2; exit 1
+fi
+[[ ! -e "$scratch/wrong-key-output" ]] || { echo 'Failed decryption published plaintext.' >&2; exit 1; }
+rm -- "$archive"
+archive="$scratch/csms.decrypted"
+
 # Verify the target is a distinct clean DB. Mutate the source *after* snapshot
 # to establish that the restore represents an earlier, consistent recovery point.
 [[ "$(query "$target_db" 'SELECT count(*) FROM pg_tables WHERE schemaname = '\''ev_agent3_recovery'\''')" == 0 ]] || {
@@ -199,13 +219,14 @@ drill_completed_epoch=$(date -u +%s)
 root=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$root/artifacts/agent3-csms-recovery"
 dump_hash=$(sha256sum "$archive" | awk '{print $1}')
+cipher_hash=$(sha256sum "$scratch/csms.encrypted" | awk '{print $1}')
 PYTHONPATH="$root/scripts" python3 - "$root/artifacts/agent3-csms-recovery/validation.json" \
-  "$dump_hash" "$source_fingerprint" "$restored_count" \
+  "$dump_hash" "$cipher_hash" "$source_fingerprint" "$restored_count" \
   "$drill_started_epoch" "$snapshot_started_epoch" "$snapshot_completed_epoch" \
   "$restore_started_epoch" "$drill_completed_epoch" <<'PY_EVIDENCE'
 import os, sys
 from recovery_proof_writer import publish
-path, archive_hash, fingerprint, count, \
+path, archive_hash, cipher_hash, fingerprint, count, \
     drill_start, snapshot_start, snapshot_end, restore_start, drill_end = sys.argv[1:]
 record = {
     'status': 'PASS',
@@ -215,6 +236,9 @@ record = {
     'classification': 'disposable synthetic PostGIS recovery, not CitrineOS acceptance',
     'database_image': 'postgis/postgis:16-3.5 digest pinned to CSMS compose',
     'database_archive_sha256': archive_hash,
+    'encrypted_archive_sha256': cipher_hash,
+    'authenticated_decrypted_archive_restored': True,
+    'wrong_encryption_key_rejected': True,
     'synthetic_geospatial_data_md5': fingerprint,
     'recovered_rows': int(count),
     'srid': 4326,

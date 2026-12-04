@@ -4,12 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Models\OcpiProvider;
 use App\Services\Ocpi\CpoCatalogPublisher;
+use App\Services\Ocpi\CpoCatalogQuery;
 use App\Services\Ocpi\CredentialExchange;
 use App\Services\Ocpi\OcpiException;
 use App\Services\Ocpi\OcpiMessageHeaders;
 use DateTimeImmutable;
 use DateTimeZone;
 use Illuminate\Http\Request;
+use InvalidArgumentException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 final class OcpiCpoCatalogController extends Controller
@@ -82,8 +84,13 @@ final class OcpiCpoCatalogController extends Controller
 
     private function window(Request $request): array
     {
-        $window = $request->query();
-        abort_unless(array_diff(array_keys($window), ['date_from', 'date_to', 'offset', 'limit']) === [], 400);
+        // Parsed query parameters silently collapse duplicate keys and
+        // aliases. Preserve the original wire scope before interpreting dates.
+        try {
+            $window = CpoCatalogQuery::parse((string) $request->server->get('QUERY_STRING', ''));
+        } catch (InvalidArgumentException) {
+            abort(400, 'Ambiguous catalog query parameters.');
+        }
         foreach (['date_from', 'date_to'] as $key) {
             if (array_key_exists($key, $window)) {
                 $window[$key] = $this->utc($window[$key]);

@@ -60,11 +60,12 @@ if(require.main===module) {
    assert.equal(JSON.stringify(body).includes('trade_license_number'),false);assert.equal(JSON.stringify(body).includes('password'),false);
    await accounts.getByText(f.owner_name,{exact:true}).waitFor();assert.equal(await accounts.locator('img,script').count(),0);
    stage='mfa-denial-'+language;await reveal(audit);
-   await audit.getByLabel('Audit actor ID').fill(String(f.admin_id));
+   await audit.getByLabel('MFA denial actor ID').fill(String(f.admin_id));
    await audit.getByLabel('MFA denial evidence window').selectOption('1h');
-   read=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/admin/security-denials');
+   read=page.waitForResponse(r=>{const u=new URL(r.url());return u.pathname==='/api/admin/security-denials'&&u.searchParams.get('actor_id')===String(f.admin_id)&&u.searchParams.get('window')==='1h';});
    await audit.getByRole('button',{name:'Review MFA denial evidence / مراجعة رفض المصادقة',exact:true}).click();reply=await read;
    assert.equal(reply.status(),200);const evidence=await reply.json();
+   assert.equal(evidence.actor_id,f.admin_id);assert.equal(evidence.window,'1h');
    assert.equal(evidence.suspicious_activity_verified,false);assert.equal(evidence.incident_confirmed,false);assert.equal(evidence.automated_action_taken,false);
    assert.equal(JSON.stringify(evidence).includes(f.private_marker),false);
    const observation=audit.getByRole('region',{name:'Observed MFA denial evidence'});

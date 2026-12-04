@@ -23,6 +23,12 @@ final class EmailNoticeHistory
             || (int) $parts[4] > 23 || (int) $parts[5] > 59 || (int) $parts[6] > 59) {
             return null;
         }
+        // PostgreSQL UTC offsets may omit minutes; reject offsets beyond
+        // the civil-time range rather than relying on PHP normalization.
+        if (preg_match('/[+-]14(?::?([0-5][0-9]))?\z/', $value, $offset)
+            && isset($offset[1]) && $offset[1] !== '00') {
+            return null;
+        }
         try {
             new DateTimeImmutable($value, new DateTimeZone('UTC'));
 
@@ -32,7 +38,7 @@ final class EmailNoticeHistory
         }
     }
 
-    public static function project(object $row): array
+    public static function project(object $row, DateTimeImmutable $observedAt): array
     {
         $id = $row->id ?? null;
         $id = is_string($id) && preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i', $id) ? $id : null;
@@ -53,15 +59,22 @@ final class EmailNoticeHistory
             $createdInstant = new DateTimeImmutable($created, $utc);
             $claimedInstant = $claimed === null ? null : new DateTimeImmutable($claimed, $utc);
             $completedInstant = $completed === null ? null : new DateTimeImmutable($completed, $utc);
-            $known = ($claimedInstant === null || $claimedInstant >= $createdInstant)
-                && ($completedInstant === null || $completedInstant >= ($claimedInstant ?? $createdInstant));
+            $known = $createdInstant <= $observedAt
+                && ($claimedInstant === null || ($claimedInstant >= $createdInstant && $claimedInstant <= $observedAt))
+                && ($completedInstant === null || ($completedInstant >= ($claimedInstant ?? $createdInstant)
+                    && $completedInstant <= $observedAt));
         }
         if ($known) {
             $known = match ($state) {
                 'queued' => $claimed === null && $completed === null && $failure === null,
                 'claimed' => $claimed !== null && $completed === null && $failure === null,
                 'handed_off' => $claimed !== null && $completed !== null && $failure === null,
-                'cancelled', 'outcome_unknown' => $completed !== null && in_array($failure, self::FAILURES[$state], true),
+                'cancelled' => $completed !== null && in_array($failure, self::FAILURES[$state], true)
+                    && ($failure !== 'user_opted_out' || $claimed === null),
+                'outcome_unknown' => $completed !== null && in_array($failure, self::FAILURES[$state], true)
+                    && ($failure !== 'transport_outcome_unknown' || $claimed !== null)
+                    && ($failure !== 'interrupted_handoff_unknown'
+                        || $completedInstant >= ($claimedInstant ?? $createdInstant)->modify('+15 minutes')),
                 default => false,
             };
         }
