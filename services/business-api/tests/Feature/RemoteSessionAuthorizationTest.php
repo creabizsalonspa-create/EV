@@ -244,6 +244,7 @@ class RemoteSessionAuthorizationTest extends TestCase
         [, , , $command, $link] = $this->fixture();
         Http::fake(function ($request) {
             parse_str(parse_url($request->url(), PHP_URL_QUERY), $query);
+
             return Http::response([
                 'ready' => true, 'remote_session_authorization' => true,
                 'tenant_id' => 1, 'offline_fallback' => false, 'cache_seconds' => 0,
