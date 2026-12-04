@@ -9,6 +9,7 @@ use App\Services\Ocpi\CredentialExchange;
 use App\Services\Ocpi\IncomingEnrollment;
 use App\Services\Ocpi\OcpiException;
 use App\Services\Ocpi\PartnerCapabilityMatrix;
+use App\Services\Ocpi\PartnerClient;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
@@ -99,7 +100,7 @@ class OcpiCredentialsController extends Controller
             if ($tokenBound) {
                 try {
                     $localToken = Crypt::decryptString($link->local_token_ciphertext);
-                    $remoteToken = Crypt::decryptString($link->remote_token_ciphertext);
+                    $remoteToken = app(PartnerClient::class)->remoteCredential($link);
                     $tokenBound = preg_match('/^[\x21-\x7e]{1,64}$/D', $localToken)
                         && preg_match('/^[\x21-\x7e]{1,64}$/D', $remoteToken)
                         && hash_equals($link->local_token_digest, hash('sha256', $localToken));
