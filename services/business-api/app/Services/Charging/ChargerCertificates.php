@@ -7,7 +7,6 @@ use App\Models\User;
 use App\Models\VendorOps\VendorCharger;
 use App\Models\VendorOps\VendorCompany;
 use App\Services\VendorOps\VendorAccess;
-use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -51,11 +50,18 @@ class ChargerCertificates
     public function present(object $cert, ?AdmissionProfile $profile = null): array
     {
         $revoked = DB::table('charger_certificate_actions')->where('certificate_id', $cert->id)->where('action', 'revoke')->where('state', 'completed')->exists();
-        $state = $revoked ? 'revoked' : (CarbonImmutable::parse($cert->not_after)->lte(now()) ? 'expired' : 'registered');
+        $before = FaultRecoveryEvidence::timestamp($cert->not_before ?? null);
+        $after = FaultRecoveryEvidence::timestamp($cert->not_after ?? null);
+        $state = $revoked ? 'revoked' : match (true) {
+            $before === null || $after === null || $before >= $after => 'requires_review',
+            $after <= now()->toImmutable() => 'expired',
+            $before > now()->toImmutable() => 'requires_review',
+            default => 'registered',
+        };
         if ($profile && $profile->managed_certificate_id === $cert->id && $state === 'registered') {
             try {
                 $this->usable($profile);
-                $state = CarbonImmutable::parse($cert->not_after)->lte(now()->addDays(7)) ? 'expiring' : 'current';
+                $state = $after <= now()->addDays(7)->toImmutable() ? 'expiring' : 'current';
             } catch (\Throwable) {
                 $state = 'requires_review';
             }
