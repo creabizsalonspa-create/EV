@@ -3553,13 +3553,6 @@ window.createVendorWorkspace = ({
         const path =
             base +
             `companies/${company.id}/chargers/${charger.id}/connectors/${connector.id}/maintenance-windows`;
-        const result = await api(
-            path + `?page=${page}`,
-            "GET",
-            undefined,
-            controller?.signal,
-        );
-        if (!valid(epoch) || !pane.isConnected) return;
         const refresh = () =>
             maintenanceWindows(
                 company,
@@ -3569,6 +3562,26 @@ window.createVendorWorkspace = ({
                 epoch,
                 page,
             );
+        const status = ui("p", "Loading maintenance windows");
+        status.setAttribute("role", "status");
+        pane.append(status);
+        let result;
+        try {
+            result = await api(
+                path + `?page=${page}`, "GET", undefined, controller?.signal,
+            );
+            if (!Array.isArray(result?.data)) throw Error("Invalid maintenance response.");
+        } catch {
+            if (!valid(epoch) || !pane.isConnected) return;
+            status.replaceChildren(ui("span", "Maintenance windows unavailable"));
+            button(pane, "Refresh", refresh);
+            return;
+        }
+        if (!valid(epoch) || !pane.isConnected) return;
+        if (result.data.length === 0)
+            status.replaceChildren(ui("span", "No scheduled maintenance"));
+        else
+            status.remove();
         button(pane, "Refresh", refresh);
         if (company.capabilities.inventory_write)
             form(

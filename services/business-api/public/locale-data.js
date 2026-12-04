@@ -2956,6 +2956,9 @@ window.EV_MESSAGES = {
         ar: "فترات UTC تمنع الحجوزات والبدء الجديد فقط. يجب معالجة الحجوزات الحالية أولاً. لا تتوقف الجلسات النشطة ولا يُتحقق من جاهزية الصيانة الفعلية.",
     },
     "Charger credential expiry": { en: "Charger credential expiry", ar: "انتهاء بيانات اعتماد الشاحن" },
+    "Loading maintenance windows": { en: "Loading maintenance windows…", ar: "جارٍ تحميل فترات الصيانة…" },
+    "Maintenance windows unavailable": { en: "Maintenance windows are unavailable.", ar: "فترات الصيانة غير متاحة." },
+    "No scheduled maintenance": { en: "No scheduled maintenance.", ar: "لا توجد صيانة مجدولة." },
     "Maintenance window starts": { en: "Maintenance starts", ar: "بدء الصيانة" },
     "Maintenance window ends": { en: "Maintenance ends", ar: "انتهاء الصيانة" },
     "Maintenance starts (UTC ISO)": {

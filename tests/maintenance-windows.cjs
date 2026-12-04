@@ -63,6 +63,7 @@ const { BusinessClient } = require("./helpers/business-client.cjs");
       .first()
       .click();
     const pane = ops.locator("[data-maintenance-windows]");
+    await pane.getByRole("status").filter({ hasText: "No scheduled maintenance." }).waitFor();
     await pane.locator("[name=starts_at]").fill(iso(start));
     await pane.locator("[name=ends_at]").fill(iso(end));
     await pane
