@@ -347,8 +347,16 @@ class CredentialExchange
                 abort_unless($owned === ['endpoint' => $endpoint, 'method' => ['register' => 'POST', 'rotate' => 'PUT', 'unregister' => 'DELETE'][$v['action']], 'body' => $payload], 409);
                 $reply = $this->wire($p, $owned['endpoint'], $token, $owned['method'], $owned['body']);
                 $peer = $v['action'] === 'unregister' ? null : $this->validatePeer($p, is_array($reply['data'] ?? null) ? $reply['data'] : []);
-                if ($v['action'] === 'rotate' && $peer !== null) {
-                    $this->assertFreshRemoteToken($link, $peer['token']);
+                if ($peer !== null) {
+                    // Neither the credential authorizing this exchange nor
+                    // the newly generated local secret may be reflected back
+                    // as the independently issued peer credential.
+                    abort_unless(! hash_equals($token, base64_encode($peer['token']))
+                        && ! hash_equals($localToken, $peer['token']), 409,
+                        'Peer must issue independent credential material.');
+                    if ($v['action'] === 'rotate') {
+                        $this->assertFreshRemoteToken($link, $peer['token']);
+                    }
                 }
                 // No acknowledged receipt can activate a changed claim, even
                 // when a syntactically valid partner response has arrived.
