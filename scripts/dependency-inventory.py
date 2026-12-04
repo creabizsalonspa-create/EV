@@ -35,6 +35,7 @@ RELEASE_INPUTS = {
 }
 EXACT_RELEASE_INPUTS = {
     'docs/evidence/composer-licenses.json': 'composer_license_declarations',
+    'infra/staging/.env.example': 'staging_environment_template',
     'services/business-api/package.json': 'web_build_manifest',
     'services/business-api/vite.config.js': 'web_build_configuration',
     'apps/mobile/third_party/pdfium_flutter/CREABIZ_PATCH.md': 'native_dependency_provenance',
@@ -50,6 +51,8 @@ EXACT_RELEASE_INPUTS = {
 
 
 def release_input_kind(relative):
+    if relative.parent == Path('.github/workflows') and relative.suffix in {'.yml', '.yaml'}:
+        return 'github_workflow'
     if relative.suffix == '.xcconfig':
         return 'xcode_build_configuration'
     return EXACT_RELEASE_INPUTS.get(relative.as_posix(), RELEASE_INPUTS.get(relative.name))
