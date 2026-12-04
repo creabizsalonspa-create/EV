@@ -485,6 +485,53 @@ class CsmsSessionBridgeTest extends TestCase
         }
     }
 
+    #[TestWith(['1.6'])]
+    #[TestWith(['2.0.1'])]
+    public function test_new_meter_and_terminal_events_require_coherent_retained_baseline(string $protocol): void
+    {
+        [, $customer, , $reservation] = $this->fixture($protocol);
+        $this->actingAs($customer)->postJson('/api/reservations/'.$reservation->id.'/csms-start')->assertAccepted();
+        $session = ChargingSession::firstOrFail();
+        $this->send($this->event($session->id, 'started', 0, 1000))->assertOk();
+        $this->send($this->event($session->id, 'meter', 1, 1500))->assertOk()
+            ->assertJsonPath('energy_wh', 500);
+        $link = DB::table('csms_session_links')->where('charging_session_id', $session->id)->firstOrFail();
+        $meter = $this->event($session->id, 'meter', 2, 2000);
+        $end = $this->event($session->id, 'ended', 2, 3500);
+
+        foreach ([
+            ['meter_start_wh' => null],
+            ['last_meter_wh' => null],
+            ['meter_start_wh' => 1600],
+            ['last_meter_wh' => 1400],
+            ['last_event_at' => null],
+        ] as $change) {
+            DB::table('csms_session_links')->where('id', $link->id)->update($change);
+            $this->send($meter)->assertConflict();
+            $this->send($end)->assertConflict();
+            $this->assertDatabaseCount('csms_inbox_events', 2);
+            $this->assertDatabaseCount('finance_invoices', 0);
+            $this->assertSame('charging', $session->fresh()->status);
+            $this->assertSame(500, (int) $session->fresh()->energy_wh);
+            DB::table('csms_session_links')->where('id', $link->id)->update([
+                'meter_start_wh' => $link->meter_start_wh,
+                'last_meter_wh' => $link->last_meter_wh,
+                'last_event_at' => $link->last_event_at,
+            ]);
+        }
+        $session->update(['energy_wh' => 1]);
+        $this->send($end)->assertConflict();
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertSame(1, (int) $session->fresh()->energy_wh);
+
+        $session->update(['energy_wh' => 500]);
+        $this->send($end)->assertOk()->assertJsonPath('outcome', 'applied')
+            ->assertJsonPath('energy_wh', 2500);
+        $this->send($end)->assertOk()->assertJsonPath('outcome', 'duplicate');
+        $this->assertDatabaseCount('csms_inbox_events', 3);
+        $this->assertDatabaseCount('finance_invoices', 1);
+    }
+
     public function test_disabled_or_production_bridge_never_accepts_events(): void
     {
         config(['csms.session_bridge_enabled' => false]);
