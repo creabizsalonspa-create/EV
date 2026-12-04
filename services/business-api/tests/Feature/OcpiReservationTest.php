@@ -225,6 +225,33 @@ class OcpiReservationTest extends TestCase
         $this->assertSame(2, $calls);
     }
 
+    public function test_expired_reservation_cannot_close_using_future_terminal_session_evidence(): void
+    {
+        $f = $this->setupReservation();
+        [$order] = $this->reserve($f);
+        $url = '/api/roaming/sandbox-orders/'.$order->id;
+        $token = $this->writes[0]['body']['token'];
+        $this->travel(6)->minutes();
+        $this->deleteJson($url.'/authority')->assertOk();
+        $this->freshAvailable($f);
+        $raw = $this->sourceSessionFixture($f[3], $order, $token, 'COMPLETED');
+        $raw['start_date_time'] = CarbonImmutable::parse($order->consented_at, 'UTC')->toISOString();
+        $raw['end_date_time'] = now()->addHour()->toISOString();
+        app(RecordSynchronizer::class)->ingest($f[3], 'sessions', [$raw]);
+        $this->postJson($url.'/reconcile')->assertOk()->assertJsonPath('reservation_closed', false);
+        $this->assertNotNull(DB::table('ocpi_roaming_orders')->find($order->id)->active_target_key);
+
+        $this->travel(3)->seconds();
+        $raw['last_updated'] = now()->toISOString();
+        $raw['end_date_time'] = now()->toISOString();
+        app(RecordSynchronizer::class)->ingest($f[3], 'sessions', [$raw]);
+        $this->postJson($url.'/reconcile')->assertOk()->assertJsonPath('reservation_closed', true);
+        $this->assertNull(DB::table('ocpi_roaming_orders')->find($order->id)->active_target_key);
+        $this->assertCount(2, $this->writes);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('charging_sessions', 0);
+    }
+
     public function test_persisted_receipt_clock_preserves_subseconds_without_rounding_into_the_future(): void
     {
         // Seed before every observed instant: newer-source protection must not
