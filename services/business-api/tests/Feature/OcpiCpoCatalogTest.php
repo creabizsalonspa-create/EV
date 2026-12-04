@@ -96,6 +96,46 @@ class OcpiCpoCatalogTest extends TestCase
         return $this->putJson($url, ['confirmed' => true, 'action' => $operation, 'expected' => $expected]);
     }
 
+    #[TestWith(['local_token_digest', 'mismatch'])]
+    #[TestWith(['local_token_ciphertext', 'invalid-ciphertext'])]
+    #[TestWith(['remote_token_ciphertext', 'invalid-ciphertext'])]
+    #[TestWith(['remote_token_ciphertext', 'empty-token'])]
+    public function test_invalid_active_credentials_cannot_publish_or_claim_new_catalog_delivery(string $field, string $kind): void
+    {
+        Http::preventStrayRequests();
+        Http::fake();
+        config(['ocpi.cpo_push_enabled' => true]);
+        $owner = User::factory()->create(['role' => 'vendor']);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $sources = $this->source($owner);
+        [, $tariff] = $sources;
+        [$provider, , $operations] = $this->peer($owner, 'credential-fence', $sources);
+        $url = $operations.'/tariffs/'.$tariff;
+        $this->actingAs($admin);
+        $link = DB::table('ocpi_credential_links')->where('provider_id', $provider->id);
+        $original = $link->value($field);
+        $invalid = match ($kind) {
+            'mismatch' => hash('sha256', 'wrong-synthetic-token'),
+            'empty-token' => Crypt::encryptString(''),
+            default => 'invalid-encrypted-material',
+        };
+        $link->update([$field => $invalid]);
+        $this->publication($url)->assertConflict();
+        $this->assertDatabaseCount('ocpi_cpo_catalog', 0);
+
+        $link->update([$field => $original]);
+        $stamp = $this->publication($url)->assertOk()->json('published_at');
+        $link->update([$field => $invalid]);
+        $this->postJson($url.'/push', ['confirmed' => true, 'published_at' => $stamp,
+            'operation_key' => (string) Str::uuid()])->assertConflict();
+        $this->assertDatabaseCount('ocpi_cpo_publication_operations', 0);
+        $this->assertDatabaseCount('ocpi_cpo_catalog', 1);
+        $this->publication($url, 'withdraw', $stamp)->assertOk()->assertJsonPath('withdrawn', true);
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        Http::assertNothingSent();
+    }
+
     public function test_contract_scopes_sender_objects_and_canonical_publication_and_withdrawal(): void
     {
         Http::preventStrayRequests();

@@ -9,6 +9,7 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
+use Throwable;
 
 final class CpoCatalogPublisher
 {
@@ -40,6 +41,28 @@ final class CpoCatalogPublisher
             && $link?->state === 'active' && $link->owner_id === $provider->owner_id && hash_equals($link->configuration_hash, $this->credentials->configurationHash($provider)), 403);
 
         return [$contract, $link];
+    }
+
+    /** New publication and delivery require usable opaque credentials, not only an active row. */
+    private function assertUsableCredentials(object $link): void
+    {
+        $valid = false;
+        try {
+            if ($link->generation >= 1
+                && is_string($link->local_token_digest)
+                && is_string($link->local_token_ciphertext)
+                && is_string($link->remote_token_ciphertext)) {
+                $local = Crypt::decryptString($link->local_token_ciphertext);
+                $remote = Crypt::decryptString($link->remote_token_ciphertext);
+                $valid = preg_match('/^[\x21-\x7e]{1,64}$/D', $local) === 1
+                    && preg_match('/^[\x21-\x7e]{1,64}$/D', $remote) === 1
+                    && hash_equals($link->local_token_digest, hash('sha256', $local));
+            }
+        } catch (Throwable) {
+            // Do not disclose corrupted credential material.
+        }
+
+        abort_unless($valid, 409, 'Current catalog credentials require reconciliation.');
     }
 
     private function bound(OcpiProvider $provider, object $link): Builder
@@ -243,6 +266,7 @@ final class CpoCatalogPublisher
             abort_if($previous && $previous->owner_id !== $provider->owner_id, 409);
             $withdraw = $operation === 'withdraw';
             if (! $withdraw) {
+                $this->assertUsableCredentials($link);
                 ContractAuthorizationGate::credentialAuthority($provider, 'cpo_publish');
             }
             $sessionRecord = in_array($module, CpoCatalogContract::SESSION_MODULES, true);
@@ -405,6 +429,7 @@ final class CpoCatalogPublisher
 
                 return [$current, $row, $payload, $operation->state, $link, null];
             }
+            $this->assertUsableCredentials($link);
             $reviewAuthority = $row->withdrawn ? null : ContractAuthorizationGate::credentialAuthority($current, 'cpo_publish');
             abort_if($module === 'cdrs' && DB::table(self::OPERATIONS)->where('publication_id', $row->id)->exists(),
                 409, 'An immutable CDR has already been dispatched to this partner.');
@@ -447,6 +472,7 @@ final class CpoCatalogPublisher
             try {
                 $this->admin($actor);
                 [$contract, $link] = $this->authority($current);
+                $this->assertUsableCredentials($link);
                 abort_unless($this->pushEnabled($current) && is_string($current->endpoints[$module.'_receiver'] ?? null)
                     && $this->sameDeliveryAuthority($provider, $claimedLink, $current, $link, $module)
                     && $this->samePublication($current, $link, $row), 409);
