@@ -105,9 +105,13 @@ final class OcpiContractReviewController extends Controller
                 ->where('owner_id', $owner->id)->where('connection_key', $current->connection_key)
                 ->orderByDesc('revision')->paginate(25, [
                     'revision', 'decision', 'reference_id', 'evidence_sha256',
-                    'valid_until', 'reason_ciphertext', 'created_at',
+                    'valid_until', 'reason_ciphertext', 'payload_hash', 'created_at',
                 ]);
             $rows->through(function (object $row) use ($actor) {
+                // Never present changed evidence as an intact audit entry.
+                // Keep the same private failure for owners and administrators.
+                abort_unless(ContractAuthorizationGate::intactReviewPayload($row), 409,
+                    'Contract review audit evidence requires recovery.');
                 $result = [
                     'revision' => (int) $row->revision,
                     'decision' => $row->decision,
@@ -174,7 +178,8 @@ final class OcpiContractReviewController extends Controller
                 abort_unless((int) $prior->owner_id === (int) $owner->id
                     && $prior->connection_key === $current->connection_key
                     && (int) $prior->reviewer_id === (int) $actor->id
-                    && hash_equals($prior->payload_hash, $hash), 409,
+                    && hash_equals($prior->payload_hash, $hash)
+                    && ContractAuthorizationGate::intactReviewPayload($prior), 409,
                     'Contract review idempotency identity is already bound.');
 
                 return [self::status($last, $owner, $current) + ['idempotent_replay' => true], false];
