@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\TestWith;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Tests\Support\CreatesChargerCertificate;
 use Tests\Support\CreatesChargerCertificateChain;
 use Tests\TestCase;
@@ -101,7 +102,7 @@ class ChargerCertificateChainTest extends TestCase
         try {
             app(ChargerCertificateVerifier::class)->issuers();
             $this->fail('A different issuer and subject cannot establish a self-signed root.');
-        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $exception) {
+        } catch (HttpExceptionInterface $exception) {
             $this->assertSame(503, $exception->getStatusCode());
         }
     }
