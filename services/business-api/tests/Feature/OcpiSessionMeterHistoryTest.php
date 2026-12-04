@@ -78,6 +78,46 @@ class OcpiSessionMeterHistoryTest extends TestCase
         $this->actingAs($driver)->getJson($path)->assertOk()->assertJsonPath('observations.total', 1);
     }
 
+    public function test_reassigned_provider_cannot_add_meter_observations_to_original_customer_order(): void
+    {
+        [$owner, $driver, , $p, $order, $raw] = $this->active();
+        $replacement = User::factory()->create(['role' => 'vendor', 'account_status' => 'active']);
+        $p->update(['owner_id' => $replacement->id]);
+        $this->travel(1)->seconds();
+        $raw['last_updated'] = now()->toISOString();
+        $raw['kwh'] = '88';
+        app(RecordSynchronizer::class)->ingest($p, 'sessions', [$raw]);
+        $this->assertDatabaseCount('ocpi_session_meter_history', 2);
+        $this->assertDatabaseHas('ocpi_session_meter_history', ['provider_owner_id' => $replacement->id, 'energy_wh' => 88000]);
+        $path = '/api/roaming/sandbox-orders/'.$order->id.'/meter-history';
+        $this->actingAs($driver)->getJson($path)->assertOk()
+            ->assertJsonPath('observations.total', 1)->assertJsonPath('observations.data.0.reported_energy_kwh', '0.01');
+        $operator = '/api/ocpi/providers/'.$p->id.'/sandbox-orders/'.$order->id.'/meter-history';
+        $this->actingAs(User::factory()->create(['role' => 'admin']))->getJson($operator)->assertOk()
+            ->assertJsonPath('observations.total', 1)->assertJsonPath('observations.data.0.reported_energy_kwh', '0.01');
+        $this->actingAs($replacement)->getJson($operator)->assertNotFound();
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertCount(2, $this->writes);
+    }
+
+    public function test_malformed_historical_meter_clock_cannot_be_rendered_as_valid_evidence(): void
+    {
+        if (DB::getDriverName() !== 'sqlite') {
+            $this->markTestSkipped('PostgreSQL rejects malformed timestamp values at storage.');
+        }
+        [, , , , $order] = $this->active();
+        $history = DB::table('ocpi_session_meter_history')->where('record_id', $order->source_session_record_id);
+        $original = $history->first();
+        $path = '/api/roaming/sandbox-orders/'.$order->id.'/meter-history';
+        foreach (['source_updated_at', 'received_at'] as $field) {
+            $history->update([$field => 'yesterday']);
+            $this->getJson($path)->assertConflict()->assertDontSee('yesterday');
+            $history->update([$field => $original->$field]);
+        }
+        $this->getJson($path)->assertOk()->assertJsonPath('observations.total', 1);
+        $this->assertCount(2, $this->writes);
+    }
+
     public function test_regression_stays_in_reconciliation_after_meter_recovers_without_changing_invoice_totals(): void
     {
         [, , , $p, $order, $raw] = $this->active();
