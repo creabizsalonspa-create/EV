@@ -307,6 +307,45 @@ class SandboxRoamingTest extends TestCase
         $this->assertDatabaseCount('charging_sessions', 0);
     }
 
+    public function test_peer_requests_cannot_inherit_a_changed_same_generation_credential(): void
+    {
+        [, $driver, , $provider, $location] = $this->fixture();
+        [$id] = $this->start($driver, $location);
+        $uid = $this->writes[0]['body']['uid'];
+        $callback = parse_url($this->writes[1]['body']['response_url'], PHP_URL_PATH);
+        $link = DB::table('ocpi_credential_links')->where('provider_id', $provider->id);
+        $original = $link->value('remote_token_ciphertext');
+        $armed = false;
+        // Mutate after the initial authentication query has read the link,
+        // before the transaction reauthenticates the same generation.
+        DB::listen(function ($query) use (&$armed, $provider) {
+            if ($armed && str_contains($query->sql, 'ocpi_credential_links')
+                && str_contains($query->sql, 'local_token_digest')
+                && str_starts_with(strtolower($query->sql), 'select')) {
+                $armed = false;
+                DB::table('ocpi_credential_links')->where('provider_id', $provider->id)
+                    ->update(['remote_token_ciphertext' => \Illuminate\Support\Facades\Crypt::encryptString('changed-synthetic-remote-token')]);
+            }
+        });
+        foreach ([
+            ['POST', $callback, ['result' => 'ACCEPTED']],
+            ['POST', '/api/roaming-protocol/2.2.1/tokens/'.$uid.'/authorize?type=APP_USER', ['location_id' => 'L1', 'evse_uids' => ['E1']]],
+            ['GET', '/api/roaming-protocol/2.2.1/tokens/AE/EVX/'.$uid, []],
+            ['GET', '/api/roaming-protocol/2.2.1/tokens', []],
+        ] as [$method, $path, $body]) {
+            $armed = true;
+            $this->json($method, $path, $body, $this->peer())->assertUnauthorized()->assertJsonPath('data', null);
+            $this->assertFalse($armed);
+            $link->update(['remote_token_ciphertext' => $original]);
+        }
+        $this->assertNull(DB::table('ocpi_roaming_orders')->find($id)->authorized_at);
+        $this->assertNull(DB::table('ocpi_roaming_commands')->where('order_id', $id)->where('action', 'START_SESSION')->value('callback_hash'));
+        $this->postJson($callback, ['result' => 'ACCEPTED'], $this->peer())->assertOk();
+        $this->getJson('/api/roaming-protocol/2.2.1/tokens', $this->peer())->assertOk()->assertJsonCount(1, 'data');
+        $this->assertCount(2, $this->writes);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
     public function test_token_listing_rejects_out_of_range_utc_windows_without_exposing_source_tokens(): void
     {
         [, $driver, , , $location] = $this->fixture();
