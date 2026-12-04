@@ -249,7 +249,11 @@ class PlatformController extends Controller
 
             return $data + ['station_timezone' => $timezone, 'station_times' => $localTimes,
                 'expired_unused_at' => $expired?->toISOString(),
-                'csms_bound' => $csms, 'can_check_in' => app(ReservationLifecycle::class)->eligible($reservation), 'physical_presence_verified' => false];
+                'csms_bound' => $csms,
+                'can_check_in' => $r->user()->role === 'customer'
+                    && $r->user()->id === $reservation->user_id
+                    && app(ReservationLifecycle::class)->eligible($reservation),
+                'physical_presence_verified' => false];
         }))->header('Cache-Control', 'private, no-store');
     }
 
