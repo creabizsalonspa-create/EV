@@ -113,6 +113,83 @@ class OperationalHealthTest extends TestCase
         $this->assertSame(0, DB::table('jobs')->count(), 'Telemetry failure must not abort its caller transaction.');
     }
 
+    public function test_missing_failed_job_store_preserves_independent_queue_observations(): void
+    {
+        $now = now()->timestamp;
+        DB::table('jobs')->insert([
+            'queue' => 'default', 'payload' => 'PRIVATE-READY-PAYLOAD', 'attempts' => 0,
+            'reserved_at' => null, 'available_at' => $now - 5, 'created_at' => $now - 60,
+        ]);
+        config(['queue.failed.driver' => 'database-uuids', 'queue.failed.table' => 'missing_failed_health_table']);
+        $health = app(OperationalHealth::class);
+        $report = $health->report()['queue'];
+        $this->assertSame('available', $report['state']);
+        $this->assertSame(1, $report['ready']);
+        $this->assertSame(0, $report['reserved']);
+        $this->assertSame(0, $report['delayed']);
+        $this->assertSame(60, $report['oldest_ready_age_seconds']);
+        $this->assertNull($report['failed']);
+        $this->assertSame(1, DB::table('jobs')->count());
+        $this->assertStringNotContainsString('PRIVATE', json_encode($report));
+    }
+
+    public function test_contradictory_ready_creation_clock_cannot_supply_backlog_age(): void
+    {
+        $now = now()->timestamp;
+        foreach ([$now - 400, $now + 10] as $created) {
+            DB::table('jobs')->insert([
+                'queue' => 'default', 'payload' => 'PRIVATE-READY-PAYLOAD', 'attempts' => 0,
+                'reserved_at' => null, 'available_at' => $now - 5, 'created_at' => $created,
+            ]);
+        }
+        $health = app(OperationalHealth::class);
+        $report = $health->report()['queue'];
+        $this->assertSame('available', $report['state']);
+        $this->assertSame(2, $report['ready']);
+        $this->assertNull($report['oldest_ready_age_seconds']);
+        $this->assertSame(2, DB::table('jobs')->count());
+        DB::table('jobs')->where('created_at', '>', $now)->delete();
+        $this->assertSame(400, $health->report()['queue']['oldest_ready_age_seconds']);
+    }
+
+    public function test_queue_storage_change_invalidates_worker_observation_without_invalidating_scheduler(): void
+    {
+        $health = app(OperationalHealth::class);
+        $this->assertTrue($health->record('queue_worker'));
+        $this->assertTrue($health->record('scheduler'));
+        $this->assertSame('recent', $health->report()['components'][0]['state']);
+        config(['queue.connections.database.table' => 'replacement_jobs']);
+        $report = $health->report();
+        $this->assertSame('unknown', $report['components'][0]['state']);
+        $this->assertSame('recent', $report['components'][1]['state']);
+        $this->assertSame('unavailable', $report['queue']['state']);
+        $this->assertTrue($health->record('queue_worker'));
+        $this->assertSame('recent', $health->report()['components'][0]['state']);
+        config(['queue.connections.database.connection' => 'replacement_connection']);
+        $this->assertSame('unknown', $health->report()['components'][0]['state']);
+    }
+
+    public function test_fractional_ready_creation_between_valid_extremes_cannot_supply_age(): void
+    {
+        if (DB::getDriverName() !== 'sqlite') {
+            $this->markTestSkipped('SQLite integer affinity permits fractional imported clocks.');
+        }
+        $now = now()->timestamp;
+        foreach ([$now - 400, $now - 200.5, $now - 10] as $created) {
+            DB::table('jobs')->insert([
+                'queue' => 'default', 'payload' => 'SYNTHETIC-PRIVATE-PAYLOAD', 'attempts' => 0,
+                'reserved_at' => null, 'available_at' => $now - 5, 'created_at' => $created,
+            ]);
+        }
+        $health = app(OperationalHealth::class);
+        $report = $health->report()['queue'];
+        $this->assertSame('available', $report['state']);
+        $this->assertSame(3, $report['ready']);
+        $this->assertNull($report['oldest_ready_age_seconds']);
+        DB::table('jobs')->whereRaw("typeof(created_at) = 'real'")->delete();
+        $this->assertSame(400, $health->report()['queue']['oldest_ready_age_seconds']);
+    }
+
     public function test_revoked_admin_snapshot_cannot_read_private_queue_health(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);

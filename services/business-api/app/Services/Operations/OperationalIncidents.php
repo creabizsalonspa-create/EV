@@ -69,6 +69,7 @@ final class OperationalIncidents
             // Bind an explicit offset. The query grammar drops it when binding
             // a DateTime, so a non-UTC PostgreSQL session shifts the observation.
             $now = now('UTC')->toISOString();
+            $observedOpen = [];
 
             foreach (self::KEYS as $key) {
                 $present = $conditions[$key];
@@ -83,6 +84,10 @@ final class OperationalIncidents
                 }
                 $next = $present ? 'open' : 'resolved';
                 if ($state && $state->state === $next) {
+                    if ($present) {
+                        $observedOpen[$key] = (int) $state->transitions;
+                    }
+
                     continue;
                 }
                 if ($state) {
@@ -103,16 +108,56 @@ final class OperationalIncidents
                     'condition_key' => $key, 'transition' => $present ? 'opened' : 'resolved',
                     'observed_at' => $now,
                 ]);
+                if ($present) {
+                    $observedOpen[$key] = $state ? (int) $state->transitions + 1 : 1;
+                }
                 $result[$present ? 'opened' : 'resolved']++;
             }
 
             // Only a fully completed, committed scan refreshes scanner liveness.
             // A separately supervised watchdog never writes this timestamp.
             DB::table('operational_incident_scan_locks')->where('id', 1)
-                ->update(['last_completed_at' => $now]);
+                ->update([
+                    'last_completed_at' => $now,
+                    'observed_open_conditions' => json_encode($observedOpen, JSON_THROW_ON_ERROR),
+                ]);
 
             return $result;
         }, 3);
+    }
+
+    /**
+     * Exact open occurrences positively observed in the last committed scan.
+     * A fresh scanner heartbeat alone cannot establish condition freshness.
+     * Missing, malformed or legacy evidence never authorizes routing.
+     */
+    public function observedOpenConditions(?object $scan): array
+    {
+        $raw = $scan->observed_open_conditions ?? null;
+        if (! is_string($raw) || strlen($raw) > 1024) {
+            return [];
+        }
+        try {
+            $conditions = json_decode($raw, true, 4, JSON_THROW_ON_ERROR);
+        } catch (Throwable) {
+            return [];
+        }
+        if (! is_array($conditions) || count($conditions) > count(self::KEYS)) {
+            return [];
+        }
+        foreach ($conditions as $key => $revision) {
+            if (! in_array($key, self::KEYS, true) || ! is_int($revision)
+                || $revision < 1 || $revision > 2147483647) {
+                return [];
+            }
+        }
+        // The scanner publishes canonical compact JSON. Reject alternate
+        // representations, including duplicate keys lost by JSON decoding.
+        if (json_encode($conditions, JSON_THROW_ON_ERROR) !== $raw) {
+            return [];
+        }
+
+        return $conditions;
     }
 
     /**
