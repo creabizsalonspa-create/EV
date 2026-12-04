@@ -85,7 +85,15 @@ class OcpiProtocolCredentialsController extends Controller
             $claim = $claims->first();
             $attempt = StoredSourceTimestamp::parse($claim->attempted_at);
             $now = CarbonImmutable::now('UTC');
-            if ($attempt === null || $attempt > $now || $attempt < $now->subSeconds(60)) {
+            if ($claim->completed_at !== null || $attempt === null
+                || $attempt > $now || $attempt < $now->subSeconds(60)) {
+                return false;
+            }
+            // The in-flight claim must retain the original approved action
+            // and encrypted reason, not only its peer-facing payload.
+            $reason = Crypt::decryptString($claim->reason);
+            if (! is_string($claim->payload_hash) || ! hash_equals($claim->payload_hash,
+                hash('sha256', json_encode([$claim->action, $reason], JSON_THROW_ON_ERROR)))) {
                 return false;
             }
             $capsule = Crypt::decryptString($claim->source_payload_ciphertext);
