@@ -635,6 +635,36 @@ class OcpiReservationTest extends TestCase
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 
+    public function test_malformed_legacy_reservation_receipt_clocks_cannot_release_capacity(): void
+    {
+        if (DB::connection()->getDriverName() !== 'sqlite') {
+            $this->markTestSkipped('PostgreSQL timestamp columns reject malformed legacy receipt clocks.');
+        }
+        $f = $this->setupReservation();
+        [$order] = $this->reserve($f);
+        $url = '/api/roaming/sandbox-orders/'.$order->id;
+        $this->postJson($url.'/cancel-reservation', ['request_key' => (string) Str::uuid(), 'consent' => true])->assertOk();
+        $this->partnerCallback($order, 'CANCEL_RESERVATION', 'ACCEPTED');
+        $this->freshAvailable($f);
+        $cancel = DB::table('ocpi_roaming_commands')->where('order_id', $order->id)->where('action', 'CANCEL_RESERVATION')->firstOrFail();
+        $deactivation = DB::table('ocpi_roaming_commands')->where('order_id', $order->id)->where('action', 'TOKEN_REVOKE')->firstOrFail();
+        foreach ([
+            [$cancel, 'attempted_at'],
+            [$cancel, 'callback_at'],
+            [$deactivation, 'attempted_at'],
+            [$deactivation, 'updated_at'],
+        ] as [$command, $field]) {
+            DB::table('ocpi_roaming_commands')->where('id', $command->id)->update([$field => 'yesterday']);
+            $this->postJson($url.'/reconcile')->assertOk()->assertJsonPath('reservation_closed', false);
+            $this->assertNotNull(DB::table('ocpi_roaming_orders')->find($order->id)->active_target_key);
+            DB::table('ocpi_roaming_commands')->where('id', $command->id)->update([$field => $command->$field]);
+        }
+        $this->postJson($url.'/reconcile')->assertOk()->assertJsonPath('reservation_closed', true);
+        $this->assertNull(DB::table('ocpi_roaming_orders')->find($order->id)->active_target_key);
+        $this->assertCount(3, $this->writes);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
     public function test_contradictory_cancellation_cannot_close_before_expiry_without_independent_source_notice(): void
     {
         $f = $this->setupReservation();
