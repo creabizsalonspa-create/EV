@@ -326,12 +326,20 @@ final class ReservationRoaming
                 OcpiProvider::whereKey($order->provider_id)->lockForUpdate()->firstOrFail();
                 $row = DB::table('ocpi_roaming_orders')->where('id', $order->id)->lockForUpdate()->firstOrFail();
                 $claim = DB::table('ocpi_roaming_commands')->where('id', $command->id)->lockForUpdate()->firstOrFail();
-                abort_unless($this->sameClaim($claim, $command, $row, $action) && $claim->attempted_at !== null, 409);
+                $attempt = StoredSourceTimestamp::parse($claim->attempted_at);
+                $consent = StoredSourceTimestamp::parse($row->consented_at);
+                $expiry = StoredSourceTimestamp::parse($row->expires_at);
+                abort_unless($this->sameClaim($claim, $command, $row, $action)
+                    && $attempt !== null && $consent !== null && $attempt >= $consent
+                    && $attempt <= now('UTC')
+                    && ($action !== 'RESERVE_NOW' || ($expiry !== null && $attempt <= $expiry)), 409);
                 if ($claim->transport_result !== null) {
-                    abort_unless($claim->transport_result === $result, 409);
+                    abort_unless($claim->transport_result === $result
+                        && in_array($claim->state, ['transport_accepted', 'partner_rejected', 'outcome_unknown'], true), 409);
 
                     return;
                 }
+                abort_unless($claim->state === 'dispatching', 409);
                 $conflicting = $result !== 'ACCEPTED' && ($claim->callback_hash !== null
                     || $claim->callback_result !== null || $claim->callback_at !== null
                     || ($action === 'RESERVE_NOW' && ($row->authorized_at !== null
