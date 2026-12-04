@@ -82,7 +82,7 @@ class CommercialFinanceController extends Controller
         $max = self::MAX_EXACT_MINOR;
         $sum = $sqlite ? 'TOTAL' : 'SUM';
         $evidence = $kind === 'unpaid_credit' ? 'SIMULATED_NONCASH' : 'SIMULATED';
-        $valid = "p.amount_minor BETWEEN 1 AND {$max} AND p.amount_minor <= i.total_minor AND p.evidence = '{$evidence}' AND j.invoice_id = i.id AND j.kind = '{$kind}' AND j.currency = i.currency AND j.amount_minor = p.amount_minor";
+        $valid = "p.amount_minor BETWEEN 1 AND {$max} AND p.amount_minor <= i.total_minor AND p.evidence = '{$evidence}' AND j.invoice_id = i.id AND j.kind = '{$kind}' AND j.currency = i.currency AND j.amount_minor = p.amount_minor AND j.created_at >= i.created_at AND p.created_at >= j.created_at";
         if ($sqlite) {
             $valid .= " AND typeof(p.amount_minor) = 'integer' AND typeof(j.amount_minor) = 'integer'";
         }
@@ -103,7 +103,7 @@ class CommercialFinanceController extends Controller
             ->whereIn('p.invoice_id', (clone $scope)->select('id'))
             ->select('p.invoice_id')->groupBy('p.invoice_id')
             ->selectRaw("MIN(CASE WHEN {$valid} THEN 1 ELSE 0 END) AS source_valid")
-            ->selectRaw('COUNT(*) AS receipt_count')
+            ->selectRaw('COUNT(*) AS receipt_count, COUNT(DISTINCT p.journal_id) AS distinct_journals')
             ->selectRaw("{$sum}(CASE WHEN {$valid} THEN p.amount_minor ELSE 0 END) AS {$alias}");
         if ($kind !== 'payment') {
             foreach (['tax', 'commission', 'vendor'] as $field) {
@@ -146,7 +146,7 @@ class CommercialFinanceController extends Controller
         $valid .= ' AND COALESCE(p.source_valid,1) = 1 AND COALESCE(r.source_valid,1) = 1 AND COALESCE(c.source_valid,1) = 1';
         // Invoice issuance must itself be represented by exactly one matching
         // journal, not merely by an imported invoice with plausible totals.
-        $issuanceValid = 'source_invoice.currency = i.currency AND source_invoice.amount_minor = i.total_minor';
+        $issuanceValid = 'source_invoice.currency = i.currency AND source_invoice.amount_minor = i.total_minor AND source_invoice.created_at >= i.created_at';
         if ($sqlite) {
             $issuanceValid .= " AND typeof(source_invoice.amount_minor) = 'integer'";
         }
@@ -155,7 +155,7 @@ class CommercialFinanceController extends Controller
         // Count the authoritative journals in the same snapshot. An orphaned
         // payment/refund/credit journal must not silently disappear from totals.
         foreach (['payment' => 'p', 'refund' => 'r', 'unpaid_credit' => 'c'] as $kind => $alias) {
-            $valid .= " AND COALESCE({$alias}.receipt_count,0) = (SELECT COUNT(*) FROM finance_journals AS source_journal WHERE source_journal.invoice_id = i.id AND source_journal.kind = '{$kind}')";
+            $valid .= " AND COALESCE({$alias}.receipt_count,0) = COALESCE({$alias}.distinct_journals,0) AND COALESCE({$alias}.receipt_count,0) = (SELECT COUNT(*) FROM finance_journals AS source_journal WHERE source_journal.invoice_id = i.id AND source_journal.kind = '{$kind}')";
         }
         $valid .= ' AND COALESCE(p.paid,0) + COALESCE(c.credited,0) <= i.total_minor AND COALESCE(r.refunded,0) <= COALESCE(p.paid,0)';
         $valid .= ' AND COALESCE(r.commission_refunded,0) + COALESCE(c.commission_credited,0) <= i.commission_minor AND COALESCE(r.vendor_refunded,0) + COALESCE(c.vendor_credited,0) <= i.vendor_minor';
@@ -166,7 +166,7 @@ class CommercialFinanceController extends Controller
             // avoids SQLite signed-64-bit SUM overflow on oversized groups.
             $projection = str_replace('SUM(', 'TOTAL(', $projection);
         }
-        $rows = DB::query()->fromSub($q->select('id', 'currency', 'minor_units', 'total_minor', 'subtotal_minor', 'tax_minor', 'commission_minor', 'vendor_minor', 'evidence'), 'i')
+        $rows = DB::query()->fromSub($q->select('id', 'currency', 'minor_units', 'total_minor', 'subtotal_minor', 'tax_minor', 'commission_minor', 'vendor_minor', 'evidence', 'created_at'), 'i')
             ->leftJoinSub($payments, 'p', 'p.invoice_id', '=', 'i.id')->leftJoinSub($refunds, 'r', 'r.invoice_id', '=', 'i.id')->leftJoinSub($credits, 'c', 'c.invoice_id', '=', 'i.id')
             ->select('i.currency', 'i.minor_units')->selectRaw($projection)
             ->selectRaw("MIN(CASE WHEN {$valid} THEN 1 ELSE 0 END) AS source_valid")
