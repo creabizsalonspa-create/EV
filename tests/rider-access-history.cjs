@@ -134,6 +134,9 @@ async function verifyRiderAccessHistory() {
       ),
       true,
     );
+    const historyButton = await riderToken.getByRole("button", {
+      name: "Charging access activity", exact: true,
+    }).elementHandle();
     await page.evaluate(() => {
       Object.defineProperty(document, "hidden", {
         configurable: true,
@@ -145,6 +148,16 @@ async function verifyRiderAccessHistory() {
       await page.getByText("وافق المشغل على الوصول", { exact: true }).count(),
       0,
     );
+    await page.evaluate(async () => {
+      delete document.hidden;
+      await window.workspace.setActor({ id: 2, role: "customer" });
+    });
+    assert.equal(await historyButton.evaluate(async button => {
+      const before = window.calls.length;
+      await button.onclick();
+      return window.calls.length - before;
+    }), 0, "A retired activity control must not read rider history");
+    await historyButton.dispose();
     await page.evaluate(() => window.workspace.clear());
     assert.equal(await page.locator("#access").textContent(), "");
     assert.equal(
