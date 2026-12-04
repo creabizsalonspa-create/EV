@@ -172,3 +172,15 @@ test("mounted event labels switch through the actual locale engine without sourc
     assert.equal(nodes[0].textContent,nodes[0].dataset.en);
     assert.equal(nodes[1].textContent,"Event time unavailable");
 });
+
+test("station region must be named rather than a fixed offset or abbreviated local clock", () => {
+    const { validZone, toUtc, displayStationTime } = subject();
+    for (const invalid of ["+04:00", "-05:00", "GMT", "EST", " Asia/Dubai ", "Asia/Dubai\n"]) {
+        assert.equal(validZone(invalid), null, invalid);
+        assert.equal(displayStationTime("2026-11-16T06:00:00Z", invalid), null);
+        assert.throws(() => toUtc("2026-11-16T10:00", invalid), /timezone is unavailable/);
+    }
+    assert.equal(validZone("UTC"), "UTC");
+    assert.equal(validZone("Asia/Dubai"), "Asia/Dubai");
+    assert.equal(validZone("Etc/GMT+4"), "Etc/GMT+4");
+});
