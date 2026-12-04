@@ -79,6 +79,71 @@ const { chromium } = require("playwright"),
     await detail
       .getByText("Tax: 5.00% · Commission: 12.50%", { exact: true })
       .waitFor();
+    // Exercise the browser capability without enabling real/shared scheduling.
+    const tariffRead = `**/api/stations/${station.id}/tariffs?page=1`;
+    const schedulePath = `**/api/stations/${station.id}/tariffs/schedule`;
+    await admin.route(tariffRead, async route => {
+      const response = await route.fetch();
+      await route.fulfill({response, json: {...await response.json(), schedule_review_available: true}});
+    });
+    let schedulePosts = 0;
+    await admin.route(schedulePath, async route => {
+      if (route.request().method() === "POST") schedulePosts++;
+      await route.fulfill({status: 200, json: {evidence: "SIMULATED", physical_availability_verified: false,
+        pricing_context: {currency: "USD", minor_units: 2}, active_tariff: null, pending_tariff: null}});
+    });
+    await detail.getByRole("button", {name: "Refresh pricing history", exact: true}).click();
+    await detail.getByRole("button", {name: "Review scheduled pricing", exact: true}).click();
+    await detail.getByText("Schedule unavailable", {exact: true}).waitFor();
+    assert.equal(await detail.locator("[data-scheduled-tariff-form]").count(), 0);
+    assert.equal(schedulePosts, 0);
+    await admin.unroute(schedulePath);
+    const scheduled = {
+      evidence: "SIMULATED", physical_availability_verified: false,
+      pricing_context: {currency: "AED", minor_units: 2},
+      server_time: "2026-11-29T02:00:00+00:00",
+      active_tariff: {id: 101, station_id: station.id, currency: "AED", minor_units: 2,
+        rate_minor_per_kwh: 125, tax_bps: 500, commission_bps: 1250,
+        effective_from: "2026-11-29 01:00:00"},
+      pending_tariff: null, active_tariff_context_matches: true, pending_tariff_context_matches: false,
+    };
+    const intents = [];
+    await admin.route(schedulePath, async route => {
+      if (route.request().method() === "GET") return route.fulfill({status: 200, json: scheduled});
+      const body = route.request().postDataJSON();
+      intents.push(body);
+      scheduled.pending_tariff = {id: 101 + intents.length, station_id: station.id,
+        currency: body.expected_currency, minor_units: body.expected_minor_units,
+        rate_minor_per_kwh: body.rate_minor_per_kwh, tax_bps: body.tax_bps,
+        commission_bps: body.commission_bps, effective_from: body.effective_at.replace("T", " ").replace("Z", "")};
+      scheduled.pending_tariff_context_matches = true;
+      if (intents.length === 2) return route.abort("failed");
+      return route.fulfill({status: 201, json: scheduled.pending_tariff});
+    });
+    await detail.getByRole("button", {name: "Refresh schedule", exact: true}).click();
+    const scheduleForm = detail.locator("[data-scheduled-tariff-form]");
+    await scheduleForm.locator("[name=effective_at]").fill("2026-11-29T03:00:00Z");
+    await scheduleForm.locator("[name=price]").fill("2.50");
+    await scheduleForm.getByRole("button", {name: "Schedule pricing version", exact: true}).click();
+    await scheduleForm.getByRole("button", {name: "Correct scheduled version", exact: true}).waitFor();
+    assert.equal(intents[0].expected_active_tariff_id, 101);
+    assert.equal(intents[0].expected_pending_tariff_id, null);
+    assert.equal(intents[0].rate_minor_per_kwh, 250);
+    assert.equal(intents[0].commission_bps, 1250);
+    assert.match(intents[0].idempotency_key, /^[a-f0-9-]{36}$/);
+    assert.equal(await scheduleForm.locator("[name=effective_at]").getAttribute("readonly"), "");
+    await scheduleForm.locator("[name=price]").fill("2.75");
+    await scheduleForm.getByRole("button", {name: "Correct scheduled version", exact: true}).click();
+    await detail.getByText("Refresh schedule before submitting again; the version may already be saved.", {exact: true}).waitFor();
+    assert.equal(intents[1].expected_pending_tariff_id, 102);
+    assert.equal(intents[1].effective_at, intents[0].effective_at);
+    assert.equal(await scheduleForm.getByRole("button", {name: "Correct scheduled version", exact: true}).isDisabled(), true);
+    await detail.getByRole("button", {name: "Refresh schedule", exact: true}).click();
+    await scheduleForm.locator("[name=price]").waitFor();
+    assert.equal(await scheduleForm.locator("[name=price]").inputValue(), "2.75");
+    assert.equal(intents.length, 2);
+    await admin.unroute(schedulePath);
+    await admin.unroute(tariffRead);
     const vendor = await login("vendor"),
       vroot = vendor.locator("#tariff-operations");
     await vroot

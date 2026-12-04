@@ -40,11 +40,24 @@ final class ScheduledTariffController extends Controller
             $station = Station::whereKey($station->id)->lockForUpdate()->firstOrFail();
             abort_unless($station->source === 'simulator', 409, 'Only simulated tariffs are enabled.');
             $this->requireEnabled();
+            $region = DB::table('regions')->where('country', $station->country)
+                ->where('currency', $station->currency)->lockForUpdate()->first();
             $clock = now('UTC');
+            $active = $finance->activeTariff($station, $clock);
+            $pending = $this->pending($station, $clock);
+            $matches = fn (?TariffVersion $version): bool => $version !== null && $region !== null
+                && $version->currency === $station->currency
+                && (int) $version->minor_units === (int) $region->minor_units;
 
             return response()->json([
-                'active_tariff' => $finance->activeTariff($station, $clock),
-                'pending_tariff' => $this->pending($station, $clock),
+                'active_tariff' => $active,
+                'pending_tariff' => $pending,
+                'active_tariff_context_matches' => $matches($active),
+                'pending_tariff_context_matches' => $matches($pending),
+                'pricing_context' => [
+                    'currency' => $station->currency,
+                    'minor_units' => $region ? (int) $region->minor_units : null,
+                ],
                 'server_time' => $clock->toIso8601String(),
                 'evidence' => 'SIMULATED',
                 'physical_availability_verified' => false,

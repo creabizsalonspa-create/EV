@@ -9,10 +9,12 @@ use App\Models\Station;
 use App\Models\User;
 use App\Security\AdminTotp;
 use App\Services\Finance\FinanceService;
+use App\Services\Finance\PrechargePricing;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\Support\AcceptsPrechargePricing;
 use Tests\TestCase;
 
@@ -73,6 +75,8 @@ class ScheduledTariffTest extends TestCase
             'code' => AdminTotp::codeAtStep($secret, intdiv(now()->timestamp, 30)),
         ])->assertOk()->assertJsonPath('verified', true);
         $this->getJson($f['path'])->assertOk()->assertJsonPath('pending_tariff', null);
+        $this->getJson('/api/stations/'.$f['station']->id.'/tariffs')->assertOk()
+            ->assertJsonPath('schedule_review_available', true);
         // Supply the matching CSRF token after enrollment regenerates session.
         $csrf = Str::random(40);
         $this->withSession(['_token' => $csrf]);
@@ -85,6 +89,18 @@ class ScheduledTariffTest extends TestCase
         }
         $this->assertDatabaseCount('finance_tariff_versions', 1);
         $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
+    public function test_schedule_workspace_capability_is_current_admin_and_explicit_test_flag_only(): void
+    {
+        $f = $this->fixture();
+        $path = '/api/stations/'.$f['station']->id.'/tariffs';
+        $this->actingAs($f['vendor'])->getJson($path)->assertOk()->assertJsonPath('schedule_review_available', false);
+        $this->actingAs($f['admin'])->getJson($path)->assertOk()->assertJsonPath('schedule_review_available', true);
+        config(['charging_tariffs.scheduled_enabled' => false]);
+        $this->getJson($path)->assertOk()->assertJsonPath('schedule_review_available', false);
+        $this->getJson($f['path'])->assertServiceUnavailable();
+        $this->assertDatabaseCount('finance_tariff_versions', 1);
     }
 
     public function test_schedule_requires_current_typed_pricing_context_and_bounded_absolute_utc_time(): void
@@ -122,6 +138,7 @@ class ScheduledTariffTest extends TestCase
         $f = $this->fixture();
         $this->actingAs($f['admin']);
         $this->getJson($f['path'])->assertOk()->assertJsonPath('active_tariff.id', $f['old']->id)
+            ->assertJsonPath('server_time', '2026-11-25T10:00:00+00:00')
             ->assertJsonPath('pending_tariff', null)->assertHeader('Cache-Control', 'no-store, private');
         $first = $this->postJson($f['path'], $f['body'])->assertCreated()->json('id');
         $this->getJson($f['path'])->assertOk()->assertJsonPath('pending_tariff.id', $first)
@@ -172,6 +189,44 @@ class ScheduledTariffTest extends TestCase
         $this->postJson($path, array_replace($immediate, ['idempotency_key' => 'after-activation']))->assertCreated();
         $this->assertDatabaseCount('finance_tariff_versions', 4);
         $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
+    public function test_denomination_change_blocks_new_consent_until_explicit_admin_correction(): void
+    {
+        $f = $this->fixture();
+        $id = $this->actingAs($f['admin'])->postJson($f['path'], $f['body'])->assertCreated()->json('id');
+        $this->getJson($f['path'])->assertOk()->assertJsonPath('active_tariff_context_matches', true)
+            ->assertJsonPath('pending_tariff_context_matches', true)->assertJsonPath('pricing_context.minor_units', 2);
+
+        DB::table('regions')->where('country', 'AE')->update(['minor_units' => 3]);
+        $this->getJson($f['path'])->assertOk()->assertJsonPath('active_tariff_context_matches', false)
+            ->assertJsonPath('pending_tariff_context_matches', false)->assertJsonPath('pricing_context.minor_units', 3);
+        // The old receipt remains readable without converting historical amounts.
+        $this->postJson($f['path'], $f['body'])->assertCreated()->assertJsonPath('id', $id)
+            ->assertJsonPath('minor_units', 2);
+        $this->travelTo(CarbonImmutable::parse('2026-11-25T10:32:00Z'));
+        $pricing = app(PrechargePricing::class);
+        $active = app(FinanceService::class)->activeTariff($f['station']);
+        try {
+            $pricing->canonical($f['station'], $active);
+            $this->fail('Incompatible effective tariff was accepted for a new quote.');
+        } catch (HttpException $error) {
+            $this->assertSame(409, $error->getStatusCode());
+        }
+
+        $path = '/api/stations/'.$f['station']->id.'/tariffs';
+        $body = ['rate_minor_per_kwh' => 2500, 'tax_bps' => 500, 'commission_bps' => 0,
+            'expected_active_tariff_id' => $id, 'expected_currency' => 'AED', 'expected_minor_units' => 3];
+        $this->actingAs($f['vendor'])->postJson($path, $body)->assertConflict();
+        $newId = $this->actingAs($f['admin'])->postJson($path, $body)->assertCreated()
+            ->assertHeader('Cache-Control', 'no-store, private')->json('id');
+        $current = app(FinanceService::class)->activeTariff($f['station']);
+        $this->assertSame($newId, $current->id);
+        $this->assertSame(3, $pricing->canonical($f['station'], $current)['minor_units']);
+        $this->assertSame(2, TariffVersion::findOrFail($id)->minor_units);
+        $this->assertDatabaseCount('finance_tariff_versions', 3);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('finance_payments', 0);
     }
 
     public function test_activation_requires_new_customer_consent_and_preserves_the_session_snapshot(): void
