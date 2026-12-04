@@ -512,7 +512,9 @@ class _ConnectorFleetState extends State<ConnectorFleetView>
           ),
           DropdownButtonFormField<String>(
             initialValue: draftRegistration,
-            key: ValueKey(draftRegistration),
+            // Keep the field alive while its selection overlay closes. Re-key
+            // only after this filter is submitted or explicitly cleared.
+            key: ValueKey(selectedRegistration),
             decoration: InputDecoration(labelText: t('Direct registration workflow', 'مسار التسجيل المباشر')),
             items: [
               DropdownMenuItem(value: '', child: Text(t('All registration states', 'كل حالات التسجيل'))),
