@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
@@ -188,7 +189,7 @@ class RiderAccessTest extends TestCase
         $states = ['inspecting', 'retiring', 'requires_inspection', 'inspecting', 'active'];
         $leases = [];
         foreach ($tokens as $i => $tokenId) {
-            $lease = (string) \Illuminate\Support\Str::uuid();
+            $lease = (string) Str::uuid();
             $leases[] = $lease;
             RiderAccessToken::findOrFail($tokenId)->update([
                 'provisioning_state' => $states[$i], 'provision_lease' => $lease,
