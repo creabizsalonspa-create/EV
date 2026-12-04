@@ -55,7 +55,7 @@ class RiderSourceProvisioner
         abort_unless($envelope instanceof \stdClass && ! property_exists($envelope, 'errors')
             && ($envelope->data ?? null) instanceof \stdClass, 503, 'Source outcome requires inspection.');
 
-        if (str_contains($query, 'Authorizations(where:')) {
+        if (str_starts_with($query, 'query(')) {
             abort_unless(RiderSourceIdentity::validLookupEnvelope($body), 409,
                 'Malformed rider source identity collection.');
         } else {
