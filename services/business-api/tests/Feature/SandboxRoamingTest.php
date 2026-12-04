@@ -307,6 +307,23 @@ class SandboxRoamingTest extends TestCase
         $this->assertDatabaseCount('charging_sessions', 0);
     }
 
+    public function test_token_listing_rejects_out_of_range_utc_windows_without_exposing_source_tokens(): void
+    {
+        [, $driver, , , $location] = $this->fixture();
+        $this->start($driver, $location);
+        $path = '/api/roaming-protocol/2.2.1/tokens';
+        foreach (['0000-01-01T00:00:00Z', '0001-01-01T00:00:00+14:00', '9999-12-31T23:59:59-14:00'] as $invalid) {
+            foreach (['date_from', 'date_to'] as $bound) {
+                $this->getJson($path.'?'.http_build_query([$bound => $invalid]), $this->peer())
+                    ->assertStatus(422)->assertJsonPath('data', null)
+                    ->assertDontSee($this->writes[0]['body']['uid']);
+            }
+        }
+        $this->getJson($path, $this->peer())->assertOk()->assertJsonCount(1, 'data');
+        $this->assertCount(2, $this->writes);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
     public function test_actual_managed_session_and_cdr_receipts_reconcile_owned_progress_and_stop_without_local_billing(): void
     {
         [, $driver, , $p,$location] = $this->fixture();
