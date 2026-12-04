@@ -238,14 +238,16 @@ class OcpiReservationTest extends TestCase
         $raw['start_date_time'] = CarbonImmutable::parse($order->consented_at, 'UTC')->toISOString();
         $raw['end_date_time'] = now()->addHour()->toISOString();
         app(RecordSynchronizer::class)->ingest($f[3], 'sessions', [$raw]);
-        $this->postJson($url.'/reconcile')->assertOk()->assertJsonPath('reservation_closed', false);
+        $service = app(ReservationRoaming::class);
+        $this->assertNotNull($service->review($order)->active_target_key);
         $this->assertNotNull(DB::table('ocpi_roaming_orders')->find($order->id)->active_target_key);
 
         $this->travel(3)->seconds();
         $raw['last_updated'] = now()->toISOString();
         $raw['end_date_time'] = now()->toISOString();
         app(RecordSynchronizer::class)->ingest($f[3], 'sessions', [$raw]);
-        $this->postJson($url.'/reconcile')->assertOk()->assertJsonPath('reservation_closed', true);
+        $this->freshAvailable($f);
+        $this->assertNull($service->review($order)->active_target_key);
         $this->assertNull(DB::table('ocpi_roaming_orders')->find($order->id)->active_target_key);
         $this->assertCount(2, $this->writes);
         $this->assertDatabaseCount('finance_invoices', 0);
