@@ -40,11 +40,8 @@ class EnterpriseController extends Controller
             return $regions;
         }
 
-        return response()->json([
-            'regions' => $regions,
-            'default_language' => 'en',
-            'enabled_languages' => PlatformLanguages::enabled(),
-        ])->header('Cache-Control', 'no-store');
+        return response()->json(['regions' => $regions] + PlatformLanguages::configuration())
+            ->header('Cache-Control', 'no-store');
     }
 
     public function configureRegion(Request $r, string $country)

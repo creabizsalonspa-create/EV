@@ -41,6 +41,7 @@ final class AdminLanguageSettingsController extends Controller
                 return $this->configuration($enabled, $revision);
             }
 
+            abort_unless($revision < 9007199254740991, 409, 'Language settings revision limit reached.');
             $revision++;
             $this->setting()->update(['enabled' => $enabled, 'revision' => $revision]);
             DB::table('audit_events')->insert([

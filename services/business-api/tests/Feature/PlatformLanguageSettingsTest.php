@@ -58,6 +58,26 @@ class PlatformLanguageSettingsTest extends TestCase
         $this->assertSame(2, DB::table('audit_events')->where('action', 'like', 'platform.language.%')->count());
     }
 
+    public function test_missing_policy_fails_closed_without_preventing_english_registration(): void
+    {
+        DB::table('platform_settings')->where('name', 'language.arabic')->delete();
+        $this->getJson('/api/v1/regions?include=languages')->assertOk()
+            ->assertJsonPath('enabled_languages', ['en'])->assertJsonPath('revision', null);
+        $data = ['name' => 'Language test', 'email' => 'locale-test@example.com', 'password' => 'long-example-password'];
+        $this->postJson('/api/v1/register', $data + ['locale' => 'ar'])->assertUnprocessable()->assertJsonValidationErrors('locale');
+        $this->assertDatabaseMissing('users', ['email' => $data['email']]);
+        $this->postJson('/api/v1/register', $data + ['locale' => 'en'])->assertCreated()->assertJsonPath('user.locale', 'en');
+    }
+
+    public function test_native_registration_respects_language_policy(): void
+    {
+        $data = ['name' => 'Native Arabic test', 'email' => 'native-locale@example.com', 'password' => 'long-example-password', 'locale' => 'ar'];
+        $this->postJson('/api/v1/register', $data)->assertUnprocessable()->assertJsonValidationErrors('locale');
+        $this->assertDatabaseMissing('users', ['email' => $data['email']]);
+        $this->enableArabicFixture();
+        $this->postJson('/api/v1/register', $data)->assertCreated()->assertJsonPath('user.locale', 'ar');
+    }
+
     public function test_disabled_preference_is_preserved_and_explicit_selection_is_rejected_until_enabled(): void
     {
         $user = User::factory()->create(['locale' => 'ar']);

@@ -2,7 +2,9 @@
 
 namespace App\Services\Configuration;
 
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\In;
 
@@ -12,9 +14,37 @@ final class PlatformLanguages
 
     public static function enabled(): array
     {
-        $arabic = DB::table('platform_settings')->where('name', self::ARABIC_SETTING)->value('enabled');
+        return self::configuration()['enabled_languages'];
+    }
 
-        return self::languages((bool) $arabic);
+    public static function configuration(): array
+    {
+        try {
+            $setting = DB::table('platform_settings')->where('name', self::ARABIC_SETTING)->first();
+        } catch (QueryException $exception) {
+            report($exception);
+            $setting = null;
+        }
+        $revision = (int) ($setting->revision ?? 0);
+        $valid = $revision >= 1 && $revision <= 9007199254740991;
+
+        return [
+            'default_language' => 'en',
+            'enabled_languages' => self::languages($valid && (bool) ($setting->enabled ?? false)),
+            'revision' => $valid ? $revision : null,
+        ];
+    }
+
+    /** Call within the same transaction as an explicit locale write. */
+    public static function requireEnabled(string $locale): void
+    {
+        if ($locale === 'en') {
+            return;
+        }
+        $setting = DB::table('platform_settings')->where('name', self::ARABIC_SETTING)->lockForUpdate()->first();
+        if ($locale !== 'ar' || ! $setting || ! $setting->enabled || (int) $setting->revision < 1 || (int) $setting->revision > 9007199254740991) {
+            throw ValidationException::withMessages(['locale' => 'This language is not enabled.']);
+        }
     }
 
     public static function selectionRule(): In
