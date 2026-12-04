@@ -153,6 +153,45 @@ class SignedFirmwareTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public static function malformedCatalogCases(): array
+    {
+        return [
+            ['duplicate_key', 503],
+            ['duplicate_model', 503],
+            ['duplicate_policy', 503],
+            ['object_catalog', 503],
+            ['object_protocols', 422],
+            ['object_versions', 422],
+            ['invalid_path', 422],
+            ['oversized', 503],
+            ['invalid_json', 503],
+        ];
+    }
+
+    #[DataProvider('malformedCatalogCases')]
+    public function test_malformed_catalog_cannot_approve_signed_firmware(string $kind, int $status): void
+    {
+        $f = $this->fixture('2.0.1', ['protocols' => ['2.0.1'], 'from_versions' => ['sim-fw-v1']]);
+        $entry = $f['entry'];
+        $row = json_encode($entry, JSON_THROW_ON_ERROR);
+        $raw = match ($kind) {
+            'duplicate_key' => '[{"key":"other",'.substr($row, 1).']',
+            'duplicate_model' => '[{"\\u006dodel":"foreign",'.substr($row, 1).']',
+            'duplicate_policy' => '[{"compatibility":null,'.substr($row, 1).']',
+            'object_catalog' => '{"0":'.$row.'}',
+            'object_protocols' => json_encode([array_replace($entry, ['compatibility' => array_replace($entry['compatibility'], ['protocols' => (object) ['0' => '2.0.1']])])], JSON_THROW_ON_ERROR),
+            'object_versions' => json_encode([array_replace($entry, ['compatibility' => array_replace($entry['compatibility'], ['from_versions' => (object) ['0' => 'sim-fw-v1']])])], JSON_THROW_ON_ERROR),
+            'invalid_path' => json_encode([array_replace($entry, ['file' => ['firmware.bin']])], JSON_THROW_ON_ERROR),
+            'oversized' => '['.$row.str_repeat(' ', 262144).']',
+            'invalid_json' => '[',
+        };
+        file_put_contents($this->catalogRoot.'/catalog.json', $raw);
+        $this->actingAs($f['admin'])->postJson($f['releases'], ['catalog_key' => 'synthetic-v1', 'note' => 'Reject ambiguous firmware catalog'])->assertStatus($status);
+        $this->assertDatabaseCount('charger_firmware_releases', 0);
+        $this->assertDatabaseCount('charger_firmware_operations', 0);
+        Http::assertNothingSent();
+    }
+
     public static function incompatiblePolicies(): array
     {
         return [['1.6', 'version'], ['2.0.1', 'version'], ['1.6', 'protocol'], ['2.0.1', 'protocol'], ['1.6', 'missing'], ['2.0.1', 'missing']];
