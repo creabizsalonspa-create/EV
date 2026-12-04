@@ -464,6 +464,44 @@ class ChargerResetTest extends TestCase
         }
     }
 
+    public function test_older_same_time_conflict_blocks_reset_even_when_newest_status_is_available(): void
+    {
+        foreach (['1.6', '2.0.1'] as $protocol) {
+            $f = $this->fixture($protocol);
+            Http::swap(new Factory);
+            Http::preventStrayRequests();
+            Http::fake(function ($request) use ($protocol) {
+                if (str_contains($request['query'], 'ChargingStations')) {
+                    return Http::response(['data' => ['ChargingStations' => [
+                        ['id' => 9, 'isOnline' => true, 'protocol' => $protocol],
+                    ]]]);
+                }
+                $older = now()->subMinute()->toISOString();
+
+                return Http::response(['data' => [
+                    'Transactions' => [],
+                    'Connectors' => [['id' => 7], ['id' => 8]],
+                    'StatusNotifications' => [
+                        ['connectorDatabaseId' => 7, 'connectorStatus' => 'Available', 'errorCode' => 'NoError', 'timestamp' => now()->toISOString()],
+                        ['connectorDatabaseId' => 8, 'connectorStatus' => 'Available', 'errorCode' => 'NoError', 'timestamp' => $older],
+                        ['connectorDatabaseId' => 7, 'connectorStatus' => 'Faulted', 'errorCode' => 'GroundFailure', 'timestamp' => $older],
+                        ['connectorDatabaseId' => 8, 'connectorStatus' => 'Available', 'errorCode' => 'NoError', 'timestamp' => $older],
+                        ['connectorDatabaseId' => 7, 'connectorStatus' => 'Available', 'errorCode' => 'NoError', 'timestamp' => $older],
+                    ],
+                ]]);
+            });
+            $this->actingAs($f['owner'])->postJson($f['path'], [
+                'reason' => 'Quarantine older contradictory connector history',
+                'idempotency_key' => 'historical-conflict-'.$protocol,
+            ])->assertConflict();
+            $this->assertSame(0, DB::table('charger_reset_operations')->where('binding_id', $f['binding'])->count());
+            Http::assertNotSent(fn ($request) => str_contains($request->url(), '/dev/token')
+                || str_contains($request->url(), '/configuration/reset'));
+            $this->assertDatabaseCount('charger_commands', 0);
+            $this->assertDatabaseCount('finance_invoices', 0);
+        }
+    }
+
     public function test_fault_receipt_prevents_review_of_existing_reset_hold(): void
     {
         foreach (['1.6', '2.0.1'] as $protocol) {

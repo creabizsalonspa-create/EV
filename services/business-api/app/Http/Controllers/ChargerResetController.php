@@ -15,6 +15,7 @@ use App\Services\Charging\FaultMonitor;
 use App\Services\Charging\MaintenanceActor;
 use App\Services\Charging\OperationsCredentials;
 use App\Services\Charging\ResetIdleProjection;
+use App\Services\Charging\ResetStatusHistory;
 use App\Services\Charging\SourceStatusTime;
 use App\Services\VendorOps\VendorAccess;
 use Carbon\CarbonImmutable;
@@ -126,7 +127,7 @@ class ChargerResetController extends Controller
             }
             $latest = [];
             $lastStatusTime = null;
-            $latestStatusTime = [];
+            $history = new ResetStatusHistory;
             // GraphQL orders source observations by descending durable ID.
             // Validate every bounded returned row before trusting the newest
             // item; an object-shaped or string-coerced projection is not proof
@@ -147,15 +148,9 @@ class ChargerResetController extends Controller
                     409, 'Source status chronology requires manual review.');
                 $lastStatusTime = $statusAt;
                 $connectorId = $row['connectorDatabaseId'];
-                if (isset($latest[$connectorId])) {
-                    abort_unless(! $statusAt->equalTo($latestStatusTime[$connectorId]) ||
-                        ($row['connectorStatus'] === $latest[$connectorId]['connectorStatus'] &&
-                            ($row['errorCode'] ?? null) === ($latest[$connectorId]['errorCode'] ?? null)),
-                        409, 'Conflicting same-time source status requires manual review.');
-                } else {
-                    $latest[$connectorId] = $row;
-                    $latestStatusTime[$connectorId] = $statusAt;
-                }
+                abort_unless($history->observe($connectorId, $statusAt, $row['connectorStatus'], $row['errorCode'] ?? null),
+                    409, 'Conflicting same-time source status requires manual review.');
+                $latest[$connectorId] ??= $row;
             }
             foreach ($d['Connectors'] as $connector) {
                 $status = $latest[$connector['id']] ?? null;
