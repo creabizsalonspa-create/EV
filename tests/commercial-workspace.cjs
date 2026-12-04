@@ -150,6 +150,23 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       !(await reviewPanel.innerText()).includes("Browser refund " + run),
       "Private customer refund notes must never leak into Admin review groups",
     );
+    {
+      const approvalExport = reviewPanel.getByRole("link", { name: "Download current approval page CSV" });
+      const approvalHref = new URL(await approvalExport.getAttribute("href"), base);
+      assert.equal(approvalHref.searchParams.get("expected_snapshot_id"), pending.snapshot_id);
+      assert.equal(approvalHref.searchParams.get("kind"), "refund");
+      assert.equal(approvalHref.searchParams.get("page"), "1");
+      const approvalCsv = await admin.request.get(approvalHref.href);
+      assert.equal(approvalCsv.status(), 200);
+      assert.match(approvalCsv.headers()["content-type"], /^text\/csv/);
+      const detachedApproval = await approvalExport.elementHandle();
+      await rootAdmin.getByLabel("Finance approval kind").selectOption("all");
+      assert.equal(await approvalExport.count(), 0);
+      assert.equal(await detachedApproval.evaluate(link => link.dispatchEvent(new MouseEvent("click", {
+        bubbles: true, cancelable: true,
+      }))), false, "Detached review exports must be cancelled");
+      await detachedApproval.dispose();
+    }
     const plan = root.locator(".finance-row").filter({
       has: customer.getByRole("heading", {
         name: "Commercial " + run,
