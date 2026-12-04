@@ -281,10 +281,10 @@ const fs = require("node:fs"),
       base +
         "/reset-password/synthetic-invalid-token?email=synthetic%40example.test",
     );
-    assert.equal(await page.locator("html").getAttribute("dir"), "rtl");
     await page
       .getByRole("heading", { name: "إعادة تعيين كلمة المرور", exact: true })
       .waitFor();
+    assert.equal(await page.locator("html").getAttribute("dir"), "rtl");
     assert.equal(
       await page.locator("input[name=token]").inputValue(),
       "synthetic-invalid-token",

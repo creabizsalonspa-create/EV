@@ -13,7 +13,8 @@ if (($argv[1] ?? null) !== '--synthetic-ci-browser' || ! $app->environment('loca
     || DB::connection()->getDriverName() !== 'sqlite'
     || realpath(DB::connection()->getDatabaseName()) !== realpath(database_path('database.sqlite'))
     || DB::table('users')->exists()) {
-    throw new RuntimeException('The Arabic browser fixture requires a fresh local SQLite test database.');
+    fwrite(STDERR, "The Arabic browser fixture requires a fresh local SQLite test database.\n");
+    exit(1);
 }
 
 DB::table('platform_settings')->where('name', PlatformLanguages::ARABIC_SETTING)->update(['enabled' => true]);
