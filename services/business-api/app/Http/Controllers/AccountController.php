@@ -99,9 +99,18 @@ class AccountController extends Controller
 
     public function profile(Request $r)
     {
-        $v = $r->validate(['name' => 'required|string|max:100', 'locale' => 'required|in:en,ar']);
-        $r->user()->forceFill($v)->save();
+        // Omitting locale preserves the saved preference while the client
+        // temporarily displays English under a global activation restriction.
+        $v = $r->validate(['name' => 'required|string|max:100', 'locale' => 'sometimes|required|in:en,ar']);
 
-        return response()->json($r->user());
+        return DB::transaction(function () use ($r, $v) {
+            $user = app(\App\Security\CurrentFinanceReader::class)->requireCurrent($r);
+            if (isset($v['locale'])) {
+                app(\App\Services\Platform\LanguageActivation::class)->requireEnabled($v['locale']);
+            }
+            $user->forceFill($v)->save();
+
+            return response()->json($user)->header('Cache-Control', 'private, no-store');
+        }, 3);
     }
 }

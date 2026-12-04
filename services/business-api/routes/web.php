@@ -50,6 +50,11 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'platform');
+Route::get('/api/config', [\App\Http\Controllers\PlatformLanguageController::class, 'configuration'])->middleware('throttle:catalog');
+Route::middleware(['auth', RejectAdminPersonalAccessToken::class, 'throttle:platform-api'])->group(function () {
+    Route::get('/api/admin/settings/languages', [\App\Http\Controllers\PlatformLanguageController::class, 'show']);
+    Route::put('/api/admin/settings/languages', [\App\Http\Controllers\PlatformLanguageController::class, 'update']);
+});
 
 // Status/page refreshes are safe and should not consume password/code
 // challenge attempts. Every factor mutation uses the tighter auth limiter.

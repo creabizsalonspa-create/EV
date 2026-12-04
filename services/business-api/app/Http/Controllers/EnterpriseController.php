@@ -34,7 +34,14 @@ class EnterpriseController extends Controller
 
     public function regions()
     {
-        return DB::table('regions')->orderBy('country')->get();
+        $languages = app(\App\Services\Platform\LanguageActivation::class)->configuration();
+
+        // Preserve the existing array contract and regional denominations.
+        return response()->json(DB::table('regions')->orderBy('country')->get())
+            ->header('X-Enabled-Languages', implode(',', $languages['enabled_languages']))
+            ->header('X-Default-Language', $languages['default_language'])
+            ->header('X-Language-Revision', (string) $languages['language_revision'])
+            ->header('Cache-Control', 'no-store');
     }
 
     public function configureRegion(Request $r, string $country)
