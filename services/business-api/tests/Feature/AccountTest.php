@@ -111,6 +111,7 @@ class AccountTest extends TestCase
 
     public function test_profile_cannot_update_role_or_another_account(): void
     {
+        $this->enableArabicFixture();
         $u = User::factory()->create();
         $other = User::factory()->create();
         $this->actingAs($u)->patchJson('/api/profile', ['name' => 'New name', 'locale' => 'ar', 'role' => 'admin', 'id' => $other->id])->assertOk()->assertJsonPath('role', 'customer')->assertJsonPath('locale', 'ar');
