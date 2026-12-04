@@ -372,6 +372,35 @@ class NotificationCenterTest extends TestCase
             ->assertJsonPath('unread_by_category.other', 1);
     }
 
+    public function test_category_prefixes_have_identical_literal_classification_on_both_api_versions(): void
+    {
+        $owner = User::factory()->create();
+        $foreign = User::factory()->create();
+        $expected = [];
+        foreach (['support', 'vehicle', 'charging', 'fleet'] as $category) {
+            $expected[$category] = [$this->makeNotification($owner, $category.'.synthetic')->id];
+            $expected['other'][] = $this->makeNotification($owner, ucfirst($category).'.synthetic')->id;
+            $expected['other'][] = $this->makeNotification($owner, $category.'_synthetic')->id;
+            $this->makeNotification($foreign, $category.'.synthetic');
+        }
+        $read = $this->makeNotification($owner, 'SUPPORT.synthetic');
+        $read->update(['read_at' => now()]);
+        $this->actingAs($owner);
+        foreach (['/api/notifications', '/api/v1/notifications'] as $url) {
+            $summary = $this->getJson($url.'/summary')->assertOk()->assertJsonPath('unread_count', 12);
+            foreach ($expected as $category => $ids) {
+                $summary->assertJsonPath('unread_by_category.'.$category, count($ids));
+                $data = $this->getJson($url.'?category='.$category.'&unread_only=1')
+                    ->assertOk()->assertJsonPath('total', count($ids))->json('data');
+                rsort($ids);
+                $this->assertSame($ids, array_column($data, 'id'));
+            }
+        }
+        $this->assertDatabaseCount('notification_preferences', 0);
+        $this->assertDatabaseCount('audit_events', 0);
+        $this->assertSame(12, DB::table('inbox_notifications')->where('user_id', $owner->id)->whereNull('read_at')->count());
+    }
+
     public function test_summary_high_water_does_not_reset_after_read_and_is_single_account_scoped(): void
     {
         $owner = User::factory()->create();
