@@ -143,10 +143,20 @@ class FinancialDocumentsController extends Controller
             ->header('Cache-Control', 'private, no-store');
     }
 
-    public function show(Request $r, int $document, FinancialDocuments $documents)
+    /** Validate the original route text before any numeric coercion. */
+    private function documentId(string $value): int
+    {
+        abort_unless(preg_match('/\A[1-9][0-9]{0,15}\z/', $value) === 1
+            && (int) $value <= 9_007_199_254_740_991, 404);
+
+        return (int) $value;
+    }
+
+    public function show(Request $r, string $document, FinancialDocuments $documents)
     {
         return DB::transaction(function () use ($r, $document, $documents) {
             $actor = app(CurrentFinanceReader::class)->requireCurrent($r);
+            $document = $this->documentId($document);
             $record = $documents->access($actor, $document);
 
             $response = response()->json($documents->metadata($record, true))
@@ -157,10 +167,11 @@ class FinancialDocumentsController extends Controller
         }, 3);
     }
 
-    public function download(Request $r, int $document, string $format, FinancialDocuments $documents)
+    public function download(Request $r, string $document, string $format, FinancialDocuments $documents)
     {
         return DB::transaction(function () use ($r, $document, $format, $documents) {
             $actor = app(CurrentFinanceReader::class)->requireCurrent($r);
+            $document = $this->documentId($document);
             $row = $documents->access($actor, $document);
             // The downloaded bytes are materialized under the SAME current
             // account lock, so a revoked model cannot read private files

@@ -87,6 +87,26 @@ class ReservationLifecycleTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_expiry_receipt_reports_actual_event_time_only_to_the_scoped_reservation_viewer(): void
+    {
+        $reservation = $this->booking();
+        $recorded = CarbonImmutable::parse($reservation->starts_at, 'UTC')->addMinutes(37);
+        $this->travelTo($recorded);
+        $this->getJson('/api/reservations')->assertOk()->assertJsonPath('data.0.expired_unused_at', null);
+
+        $this->assertSame(1, app(ReservationLifecycle::class)->expire(id: $reservation->id)['expired']);
+        $this->getJson('/api/reservations')->assertOk()->assertHeader('Cache-Control', 'no-store, private')
+            ->assertJsonPath('data.0.expired_unused_at', $recorded->toISOString())
+            ->assertJsonPath('data.0.station_times.expired_unused_at', $recorded->setTimezone('Asia/Dubai')->toIso8601String());
+
+        $this->app['auth']->forgetGuards();
+        $token = User::findOrFail($reservation->user_id)->createToken('native-reservations')->plainTextToken;
+        $this->withToken($token)->getJson('/api/v1/reservations')->assertOk()
+            ->assertJsonPath('data.0.expired_unused_at', $recorded->toISOString());
+        $this->app['auth']->forgetGuards();
+        $this->actingAs(User::factory()->create())->getJson('/api/reservations')->assertOk()->assertJsonCount(0, 'data');
+    }
+
     public function test_existing_session_any_state_and_uncorrelated_commands_require_separate_reconciliation(): void
     {
         $r = $this->booking();
