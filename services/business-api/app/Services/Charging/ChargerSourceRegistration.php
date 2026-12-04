@@ -156,7 +156,7 @@ final class ChargerSourceRegistration
         abort_unless($response->successful() && strlen($body) <= 32768, 503, 'Authenticated source registration requires inspection.');
         // Preserve JSON object/list types. Associative decoding turns an empty
         // object into [], which must never authorize an upstream insert.
-        $envelope = json_decode($body, false, 32, JSON_THROW_ON_ERROR);
+        $envelope = SourceJson::decode($body, 32768, 32);
         abort_unless($envelope instanceof \stdClass && ! property_exists($envelope, 'errors')
             && ($envelope->data ?? null) instanceof \stdClass, 503, 'Authenticated source registration requires inspection.');
 
