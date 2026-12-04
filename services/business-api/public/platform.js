@@ -2812,6 +2812,8 @@ async function refreshInbox() {
     if (session !== client.sessionEpoch || account !== user?.id ||
         requestGeneration !== inboxGeneration) return;
     const view = el("notifications");
+    const actionCurrent = control => control.isConnected && !control.disabled &&
+        session === client.sessionEpoch && account === user?.id;
     view.replaceChildren();
     const refreshButton = ui("button", "Refresh notifications");
     refreshButton.id = "notification-refresh";
@@ -2946,7 +2948,7 @@ async function refreshInbox() {
         settings.append(save);
         settings.onsubmit = async (event) => {
             event.preventDefault();
-            if (session !== client.sessionEpoch || account !== user?.id) return;
+            if (!actionCurrent(save)) return;
             save.disabled = true;
             const desired = {
                 default_category: defaultCategory.value,
@@ -2990,6 +2992,7 @@ async function refreshInbox() {
             button.type = "button";
             button.id = "notification-read-through";
             button.onclick = async () => {
+                if (!actionCurrent(button)) return;
                 button.disabled = true;
                 try {
                     await api("notifications/read-through", "POST", { through_id: throughId });
@@ -3290,7 +3293,7 @@ async function refreshInbox() {
             const b = ui("button", markRead ? "Mark read" : "Mark unread");
             b.type = "button";
             b.onclick = async () => {
-                if (session !== client.sessionEpoch || account !== user?.id) return;
+                if (!actionCurrent(b)) return;
                 b.disabled = true;
                 try {
                     await api("notifications/" + m.id + (markRead ? "/read" : "/unread"), "POST");
