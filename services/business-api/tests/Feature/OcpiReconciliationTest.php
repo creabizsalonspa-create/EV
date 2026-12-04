@@ -109,6 +109,47 @@ class OcpiReconciliationTest extends TestCase
         $this->assertContains('partner_not_authorized_and_negotiated', app(CdrReconciler::class)->inspect($provider, $cdr)['issues']);
     }
 
+    #[TestWith(['authorization_reference', 'authorization_reference_mismatch'])]
+    #[TestWith(['auth_method', 'auth_method_mismatch'])]
+    #[TestWith(['cdr_token', 'cdr_token_identity_mismatch'])]
+    public function test_contradictory_private_authorization_evidence_requires_review(string $field, string $issue): void
+    {
+        $sessionFields = [
+            'authorization_reference' => 'PRIVATE-REFERENCE-A',
+            'auth_method' => 'AUTH_REQUEST',
+            'cdr_token' => ['uid' => 'PRIVATE-DRIVER-IDENTITY', 'type' => 'RFID'],
+        ];
+        $cdrFields = $sessionFields;
+        $cdrFields[$field] = match ($field) {
+            'authorization_reference' => 'PRIVATE-REFERENCE-B',
+            'auth_method' => 'WHITELIST',
+            'cdr_token' => ['uid' => 'PRIVATE-OTHER-DRIVER', 'type' => 'RFID'],
+        };
+        [$provider, $cdr] = $this->source($sessionFields, $cdrFields);
+        $report = app(CdrReconciler::class)->inspect($provider, $cdr);
+        $this->assertSame('requires_review', $report['status']);
+        $this->assertContains($issue, $report['issues']);
+        $this->assertStringNotContainsString('PRIVATE-', json_encode($report, JSON_THROW_ON_ERROR));
+        $this->assertFalse($report['billing_eligible']);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('finance_journals', 0);
+    }
+
+    public function test_credit_cannot_match_original_with_a_different_private_token(): void
+    {
+        [$provider, $original, $raw] = $this->source();
+        app(RecordSynchronizer::class)->ingest($provider, 'cdrs', [array_replace($raw, [
+            'id' => 'credit-other-token', 'credit' => true, 'credit_reference_id' => $original->external_id,
+            'cdr_token' => ['uid' => 'PRIVATE-DIFFERENT-DRIVER'],
+        ])]);
+        $credit = OcpiRecord::where('external_id', 'credit-other-token')->firstOrFail();
+        $report = app(CdrReconciler::class)->inspect($provider, $credit);
+        $this->assertSame('identity_mismatch', $report['credit_review']['reference_state']);
+        $this->assertFalse($report['credit_review']['financial_authority']);
+        $this->assertStringNotContainsString('PRIVATE-', json_encode($report, JSON_THROW_ON_ERROR));
+        $this->assertDatabaseCount('finance_refunds', 0);
+    }
+
     public function test_cross_provider_or_party_session_never_matches_and_missing_reference_never_uses_heuristics(): void
     {
         [$provider, $cdr] = $this->source([], ['party_id' => 'ALT']);
