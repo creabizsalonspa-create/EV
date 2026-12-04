@@ -901,6 +901,23 @@ class OcpiCredentialsTest extends TestCase
         $this->assertDatabaseHas('ocpi_credential_links', ['provider_id' => $provider->id, 'state' => 'unregistered']);
     }
 
+    public function test_restored_legacy_bootstrap_history_survives_replacement(): void
+    {
+        [$provider, $admin, , $url] = $this->incomingFixture();
+        $this->actingAs($admin)->postJson($url, $this->intent('prepare_incoming', 'legacy'))->assertOk();
+        // Model a restored pre-history link without inventing an old secret.
+        DB::table('ocpi_bootstrap_history')->where('provider_id', $provider->id)->delete();
+        config(['ocpi.connections.managed.inbound_authorization_token' => base64_encode('FRESH-RESTORED-A')]);
+        $this->postJson($url, $this->intent('prepare_incoming', 'fresh-restored'))->assertOk();
+        $this->assertDatabaseHas('ocpi_bootstrap_history', ['provider_id' => $provider->id,
+            'bootstrap_hash' => hash('sha256', base64_encode('INCOMING-A-SYNTHETIC'))]);
+        $this->assertDatabaseCount('ocpi_bootstrap_history', 2);
+        config(['ocpi.connections.managed.inbound_authorization_token' => base64_encode('INCOMING-A-SYNTHETIC')]);
+        $this->postJson($url, $this->intent('prepare_incoming', 'legacy-reuse'))->assertConflict();
+        $this->assertDatabaseCount('ocpi_credential_operations', 2);
+        Http::assertNothingSent();
+    }
+
     public function test_existing_outbound_credentials_keep_their_published_fingerprint_after_upgrade(): void
     {
         [$p] = $this->fixture();

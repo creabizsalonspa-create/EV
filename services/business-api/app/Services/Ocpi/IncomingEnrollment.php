@@ -39,6 +39,7 @@ class IncomingEnrollment
             $link = DB::table('ocpi_credential_links')->where('provider_id', $p->id)->lockForUpdate()->first();
             abort_unless(! $link || in_array($link->state, ['revoked', 'unregistered', 'awaiting_registration'], true), 409, 'Active or uncertain credentials must not be overwritten.');
             abort_unless(! $link || ! hash_equals($link->bootstrap_hash, hash('sha256', $encoded)), 409, 'A fresh server-provisioned bootstrap token is required.');
+            app(BootstrapHistory::class)->preserve($p->id, $link);
             app(BootstrapHistory::class)->claim($p->id, hash('sha256', $encoded));
             DB::table('ocpi_credential_operations')->where('provider_id', $p->id)->where('action', 'prepare_incoming')->where('state', 'awaiting_peer')->update(['state' => 'superseded', 'completed_at' => now(), 'updated_at' => now()]);
             $generation = (int) ($link->generation ?? 0) + 1;

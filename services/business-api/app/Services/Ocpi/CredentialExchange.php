@@ -332,6 +332,7 @@ class CredentialExchange
             abort_unless($this->sameLink($link, $existing), 409, 'Credential state changed before dispatch.');
             abort_if(DB::table('ocpi_credential_operations')->where('provider_id', $p->id)->where('idempotency_key', $v['idempotency_key'])->exists(), 409);
             if ($v['action'] === 'register') {
+                app(BootstrapHistory::class)->preserve($p->id, $existing);
                 app(BootstrapHistory::class)->claim($p->id, $expectedLink['bootstrap_hash']);
             }
             $id = DB::table('ocpi_credential_operations')->insertGetId($expectedOperation + [
