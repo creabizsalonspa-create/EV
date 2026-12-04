@@ -37,7 +37,7 @@ class OcpiProtocolCredentialsController extends Controller
         // read-only discovery, never credentials reads/updates or any modules.
         $provisional = $link->state === 'dispatching' && $r->isMethod('GET') && in_array($resource, ['versions', 'details'], true)
             && $this->provisionalDiscovery($link, $raw);
-        $enrolling = $link->state === 'awaiting_registration' && $link->bootstrap_expires_at && CarbonImmutable::parse($link->bootstrap_expires_at)->isFuture() && (($r->isMethod('GET') && in_array($resource, ['versions', 'details'], true)) || ($r->isMethod('POST') && $resource === 'credentials'));
+        $enrolling = $link->state === 'awaiting_registration' && IncomingEnrollment::bootstrapCurrent($link) && (($r->isMethod('GET') && in_array($resource, ['versions', 'details'], true)) || ($r->isMethod('POST') && $resource === 'credentials'));
         abort_unless($link->state === 'active' || $provisional || $enrolling, 401);
         // All module requests share this authentication boundary. A digest
         // without matching encrypted token material cannot grant data access.
