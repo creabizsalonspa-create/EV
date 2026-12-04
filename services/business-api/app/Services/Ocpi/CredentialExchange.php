@@ -4,7 +4,6 @@ namespace App\Services\Ocpi;
 
 use App\Models\OcpiProvider;
 use App\Models\User;
-use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Crypt;
@@ -169,7 +168,7 @@ class CredentialExchange
                 && $currentLink && $currentLink->owner_id === $p->owner_id
                 && $this->sameLink($peerLink, $currentLink)
                 && ($currentLink->state === 'active' || ($currentLink->state === 'awaiting_registration'
-                    && $currentLink->bootstrap_expires_at && CarbonImmutable::parse($currentLink->bootstrap_expires_at)->isFuture()))
+                    && IncomingEnrollment::bootstrapCurrent($currentLink)))
                 && hash_equals($peerLink->configuration_hash, $currentLink->configuration_hash)
                 && hash_equals($peerLink->configuration_hash, $this->configurationHash($current)), 401);
         }
