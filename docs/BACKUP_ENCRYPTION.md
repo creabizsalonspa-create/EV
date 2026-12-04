@@ -72,3 +72,17 @@ operator must inspect it before cleanup. Archive format checks are not database
 restore validation. A post-publication filesystem sync failure requires manual
 inspection before retry. No live database connections or coordinated snapshot
 claims are made.
+
+## Isolated recovery preparation
+
+`backup-prepare.py` authenticates an existing backup and decrypts its three
+archives into a separate owner-private recovery root. It validates private tar
+contents with the existing bounded archive guard, never extracts them, checks
+archive formats and fingerprints, and publishes a signed preparation receipt
+with the archives atomically without replacement. The destination contains
+plaintext: use an explicitly authorized encrypted recovery filesystem with
+restricted access and operator-managed disposal. Interrupted jobs can leave
+private scratch; inspect it before retry. The tool does not connect to a
+server or execute SQL. PostgreSQL headers alone do not prove restorability;
+actual isolated database restore, service consistency and acceptance remain
+separate. No production readiness is asserted.
