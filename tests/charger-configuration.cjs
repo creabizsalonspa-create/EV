@@ -10,9 +10,13 @@ const { BusinessClient } = require("./helpers/business-client.cjs");
 const { SimulatedCharger } = require("./helpers/csms-local.cjs");
 const { operatingSettings } = require("./helpers/operating-settings.cjs");
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+// Fixed diagnostic stage labels; never print source replies, URLs or credentials.
+let stage = "setup", protocol = "unknown";
 async function main() {
   execFileSync("./scripts/configuration-read-setup", { stdio: "pipe" });
   for (const prefix of ["16", "20"]) {
+    protocol = prefix === "16" ? "1.6" : "2.0.1";
+    stage = "fixture";
     const run = prefix + randomBytes(3).toString("hex"),
       password = randomBytes(24).toString("hex") + "aA9!";
     const f = JSON.parse(
@@ -22,6 +26,8 @@ async function main() {
         { encoding: "utf8" },
       ),
     );
+    assert.equal(f.protocol, protocol);
+    stage = "owner-login";
     let client = new BusinessClient();
     client.csrf = (await client.request("csrf")).token;
     await client.request("login", "POST", {
@@ -32,8 +38,11 @@ async function main() {
     const device = new SimulatedCharger(f.protocol, f.identity);
     device.configurationHandler = operatingSettings(f.protocol);
     try {
+      stage = "device-connect";
       await device.connect();
+      stage = "device-boot";
       await device.boot();
+      stage = "device-status";
       await device.status();
       const path =
         "vendor-ops/companies/" +
@@ -45,11 +54,14 @@ async function main() {
         idempotency_key: randomUUID(),
         reason: "Inspect synthetic device operating settings",
       };
+      stage = "configuration-dispatch";
       const created = await client.request(path, "POST", intent);
       assert.equal(created.status, "transport_submitted");
       assert.equal(created.settings_changed, false);
+      stage = "idempotent-replay";
       const replay = await client.request(path, "POST", intent);
       assert.equal(replay.id, created.id);
+      stage = "source-observation";
       let observed;
       const deadline = Date.now() + 20000;
       do {
@@ -62,6 +74,7 @@ async function main() {
         await sleep(1000);
       } while (Date.now() < deadline);
       assert.equal(observed.status, "source_observed");
+      stage = "snapshot-validation";
       assert.equal(observed.snapshot.length, 3);
       assert(
         observed.snapshot.every(
@@ -84,6 +97,7 @@ async function main() {
       );
       let expectedReads = 1;
       if (process.env.EV_CONFIGURATION_NATIVE === "1") {
+        stage = "native-settings";
         const dir = fs.mkdtempSync(
           pathUtil.join(os.tmpdir(), "ev-native-settings-"),
         );
@@ -134,6 +148,7 @@ async function main() {
         });
         client.csrf = (await client.request("csrf")).token;
       }
+      stage = "browser-launch";
       const browser = await chromium.launch({
         headless: true,
         executablePath: process.env.EV_CHROMIUM_PATH || undefined,
@@ -153,6 +168,7 @@ async function main() {
         const page = await context.newPage(),
           errors = [];
         page.on("pageerror", (error) => errors.push(error.message));
+        stage = "browser-navigation";
         await page.goto(client.base);
         const ops = page.locator("#vendor-operations");
         await ops
@@ -172,10 +188,12 @@ async function main() {
             exact: true,
           })
           .click();
+        stage = "browser-read";
         const pane = ops.locator("[data-configuration-reads]");
         await pane
           .getByRole("button", { name: "Read device settings", exact: true })
           .click();
+        stage = "browser-observation";
         await pane
           .locator("article")
           .first()
@@ -204,6 +222,7 @@ async function main() {
           ).length,
           0,
         );
+        stage = "browser-localization";
         await page.locator("#language").click();
         if (await ops.locator("[data-configuration-reads]").count())
           await ops
@@ -229,6 +248,7 @@ async function main() {
           "Settings phone overflow",
         );
         assert.deepEqual(errors, []);
+        stage = "browser-logout";
         await page.locator("#logout").click();
         await page.waitForFunction(
           () => document.querySelector("#vendor-operations").hidden,
@@ -253,12 +273,12 @@ async function main() {
     }
   }
 }
-main().catch((error) => {
-  console.error(
-    "Device configuration integration failed: " +
-      (error.message?.startsWith("POST ")
-        ? error.message
-        : "source assertion or fixture unavailable; private data withheld"),
-  );
+main().catch(() => {
+  console.error(JSON.stringify({
+    failure: "device_configuration_integration",
+    protocol,
+    stage,
+    private_data_withheld: true,
+  }));
   process.exitCode = 1;
 });
