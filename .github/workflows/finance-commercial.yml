@@ -136,9 +136,12 @@ jobs:
       - run: ./scripts/php /usr/bin/composer validate --strict
       - run: ./scripts/php /usr/bin/composer audit --no-interaction
       - run: npm ci
-      - name: Install Playwright Chromium and required OS dependencies
+      - name: Install Chromium OS dependencies
+        timeout-minutes: 20
+        run: npx playwright install-deps chromium
+      - name: Download pinned Playwright Chromium
         timeout-minutes: 10
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install chromium
       - run: ./scripts/payout-test-setup
       - run: ./scripts/campaign-test-setup
       - run: ./scripts/start > /tmp/finance-commercial-start.txt

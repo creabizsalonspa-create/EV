@@ -74,9 +74,12 @@ jobs:
         run: node --test integrations/hasone-express/tests/ocppConnectorObservation.test.mjs
       - name: Verify Agent 9 offline security regression guards
         run: node --test tests/agent9-*.test.cjs tests/client-demo-failure.test.cjs
-      - name: Install Playwright Chromium and required OS dependencies
+      - name: Install Chromium OS dependencies
+        timeout-minutes: 20
+        run: npx playwright install-deps chromium
+      - name: Download pinned Playwright Chromium
         timeout-minutes: 10
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install chromium
       - run: ./scripts/start
       - run: EV_ROLE_SQLITE_PROBE=1 npm run test:e2e
       - run: npm run test:frontend
