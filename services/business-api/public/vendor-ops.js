@@ -1274,7 +1274,7 @@ window.createVendorWorkspace = ({
                 raw("h4", `#${operation.id} · ${operation.version}`),
                 operation.status === "not_dispatched" ? ui("p", "Blocked before firmware command submission; review or cancel") : raw("p", operation.status),
                 raw("p", operation.sha256),
-                raw("p", operation.created_at),
+                eventClock(operation.created_at),
             );
             if (
                 !operation.reviewed_at &&
@@ -1379,7 +1379,7 @@ window.createVendorWorkspace = ({
                 raw("h4", `#${operation.id}`),
                 ui("p", operation.requested_state),
                 ui("p", outcomes[operation.status] || "Outcome unknown"),
-                raw("p", operation.created_at),
+                eventClock(operation.created_at),
             );
             if (operation.can_observe)
                 button(row, "Check simulator response", async () => {
@@ -1429,7 +1429,7 @@ window.createVendorWorkspace = ({
             row.append(
                 raw("h4", `#${operation.id} · ${operation.reset_type}`),
                 raw("p", operation.status),
-                raw("p", operation.created_at),
+                eventClock(operation.created_at),
             );
             if (operation.reviewed_at)
                 row.append(ui("p", "Reset source reviewed"));
@@ -1620,7 +1620,7 @@ window.createVendorWorkspace = ({
                     ui("p", state(row.status)),
                 );
                 if (row.observed_at)
-                    card.append(raw("p", row.observed_at + " UTC"));
+                    card.append(eventClock(row.observed_at));
                 for (const setting of row.snapshot || [])
                     if (labels[setting.key]) {
                         card.append(
@@ -2600,7 +2600,7 @@ window.createVendorWorkspace = ({
                 card.append(
                     raw("h4", `#${row.id} · ${row.alert_id}`),
                     ui("p", states[row.state] || "Repair state unavailable"),
-                    raw("p", row.updated_at),
+                    eventClock(row.updated_at),
                 );
                 card.append(
                     ui(
@@ -2625,7 +2625,7 @@ window.createVendorWorkspace = ({
                                     "Repair state unavailable",
                             ),
                             raw("p", item.note),
-                            raw("p", item.created_at),
+                            eventClock(item.created_at),
                         );
                     pager(history, events, loadHistory);
                 }
@@ -2883,7 +2883,7 @@ window.createVendorWorkspace = ({
                         : "Fault monitor not observed",
                 ),
             );
-            if (monitor?.checked_at) pane.append(raw("p", monitor.checked_at));
+            if (monitor?.checked_at) pane.append(eventClock(monitor.checked_at));
             pane.append(raw("p", result.protocol));
             pane.append(
                 ui(
@@ -2911,7 +2911,7 @@ window.createVendorWorkspace = ({
                     ),
                 );
                 pane.append(
-                    raw("p", result.last_message_at || "—"),
+                    eventClock(result.last_message_at),
                     raw("p", result.firmware_version || "—"),
                 );
             }
@@ -2922,7 +2922,7 @@ window.createVendorWorkspace = ({
                         "p",
                         `${event.evseId ?? "—"}/${event.connectorId ?? "—"} · ${event.connectorStatus} · ${event.errorCode ?? "—"}`,
                     ),
-                    raw("p", event.timestamp),
+                    eventClock(event.timestamp),
                 );
                 pane.append(card);
             }
@@ -2980,7 +2980,7 @@ window.createVendorWorkspace = ({
                     "p",
                     `${alert.evse_number}/${alert.connector_number} · ${alert.status} · ${alert.error_code ?? "—"}`,
                 ),
-                raw("p", alert.occurred_at),
+                eventClock(alert.occurred_at),
             );
             row.append(
                 ui(
@@ -3147,7 +3147,7 @@ window.createVendorWorkspace = ({
                             ? "System operation"
                             : "Operator action",
                     ),
-                    raw("time", event.created_at),
+                    eventClock(event.created_at),
                 );
                 history.append(item);
             }
