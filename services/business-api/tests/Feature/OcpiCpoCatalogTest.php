@@ -136,6 +136,48 @@ class OcpiCpoCatalogTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_catalog_status_distinguishes_usable_credentials_from_historical_publication_authority(): void
+    {
+        Http::preventStrayRequests();
+        $owner = User::factory()->create(['role' => 'vendor']);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $sources = $this->source($owner);
+        [, $tariff] = $sources;
+        [$provider, , $operations] = $this->peer($owner, 'catalog-authority-status', $sources);
+        config(['ocpi.contract_review_authorization_required' => false]);
+        $this->actingAs($admin)->publication($operations.'/tariffs/'.$tariff)->assertOk();
+        $this->getJson($operations)->assertOk()
+            ->assertJsonPath('credentials_usable', true)
+            ->assertJsonPath('new_publication_ready', true)
+            ->assertJsonPath('history.data.0.authority_current', true)
+            ->assertJsonMissingPath('history.data.0.configuration_hash');
+
+        $link = DB::table('ocpi_credential_links')->where('provider_id', $provider->id);
+        $remote = $link->value('remote_token_ciphertext');
+        $link->update(['remote_token_ciphertext' => 'invalid-encrypted-material']);
+        $this->getJson($operations)->assertOk()
+            ->assertJsonPath('credentials_usable', false)
+            ->assertJsonPath('new_publication_ready', false)
+            ->assertJsonPath('history.data.0.authority_current', false);
+        $link->update(['remote_token_ciphertext' => $remote]);
+
+        DB::table('ocpi_cpo_catalog')->where('provider_id', $provider->id)
+            ->update(['configuration_hash' => str_repeat('b', 64)]);
+        $this->getJson($operations)->assertOk()
+            ->assertJsonPath('credentials_usable', true)
+            ->assertJsonPath('new_publication_ready', true)
+            ->assertJsonPath('history.data.0.authority_current', false)
+            ->assertJsonMissingPath('history.data.0.configuration_hash');
+
+        config(['ocpi.contract_review_authorization_required' => true]);
+        $this->getJson($operations)->assertOk()
+            ->assertJsonPath('credentials_usable', true)
+            ->assertJsonPath('new_publication_ready', false);
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('ocpi_cpo_catalog', 1);
+        $this->assertDatabaseCount('ocpi_cpo_publication_operations', 0);
+    }
+
     public function test_contract_scopes_sender_objects_and_canonical_publication_and_withdrawal(): void
     {
         Http::preventStrayRequests();

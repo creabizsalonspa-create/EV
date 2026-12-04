@@ -44,7 +44,7 @@ final class CpoCatalogPublisher
     }
 
     /** New publication and delivery require usable opaque credentials, not only an active row. */
-    private function assertUsableCredentials(object $link): void
+    private function credentialsUsable(object $link): bool
     {
         $valid = false;
         try {
@@ -62,7 +62,12 @@ final class CpoCatalogPublisher
             // Do not disclose corrupted credential material.
         }
 
-        abort_unless($valid, 409, 'Current catalog credentials require reconciliation.');
+        return $valid;
+    }
+
+    private function assertUsableCredentials(object $link): void
+    {
+        abort_unless($this->credentialsUsable($link), 409, 'Current catalog credentials require reconciliation.');
     }
 
     private function bound(OcpiProvider $provider, object $link): Builder
@@ -89,14 +94,17 @@ final class CpoCatalogPublisher
             } catch (OcpiException) {
                 $reviewPermitted = false;
             }
+            $credentialsUsable = $this->credentialsUsable($link);
             $history = DB::table(self::TABLE)->where('provider_id', $provider->id)->where('owner_id', $provider->owner_id)
-                ->orderByDesc('published_at')->paginate(25, ['id', 'module', 'source_id', 'withdrawn', 'published_at', 'generation', 'authorization_revision']);
-            $history->through(function (object $row) use ($provider, $link) {
-                $row->authority_current = $row->generation === $link->generation && $row->authorization_revision === $provider->authorization_revision;
+                ->orderByDesc('published_at')->paginate(25, ['id', 'module', 'source_id', 'withdrawn', 'published_at', 'generation', 'authorization_revision', 'configuration_hash']);
+            $history->through(function (object $row) use ($provider, $link, $credentialsUsable) {
+                $row->authority_current = $credentialsUsable && $row->generation === $link->generation
+                    && $row->authorization_revision === $provider->authorization_revision
+                    && is_string($row->configuration_hash) && hash_equals($link->configuration_hash, $row->configuration_hash);
                 $row->delivery = DB::table(self::OPERATIONS)->where(['publication_id' => $row->id, 'published_at' => $row->published_at])->value('state');
                 $row->source_id = (string) $row->source_id;
                 $row->withdrawn = (bool) $row->withdrawn;
-                unset($row->generation, $row->authorization_revision);
+                unset($row->generation, $row->authorization_revision, $row->configuration_hash);
 
                 return $row;
             });
@@ -114,6 +122,8 @@ final class CpoCatalogPublisher
                 'sandbox_push' => $this->pushEnabled($provider),
                 'contract_review_required' => ContractAuthorizationGate::required(),
                 'contract_review_permits_new_publication' => $reviewPermitted,
+                'credentials_usable' => $credentialsUsable,
+                'new_publication_ready' => $credentialsUsable && $reviewPermitted,
             ];
         }, 3);
     }
@@ -550,6 +560,7 @@ final class CpoCatalogPublisher
         if (in_array($operation->state, ['acknowledged', 'reconciled'], true)) {
             return ['delivery' => $operation->state, 'published_at' => $publishedAt];
         }
+        $this->assertUsableCredentials($claimedLink);
         abort_if($module === 'cdrs' && $cdrReceipt === null, 409, 'An uncertain CDR delivery requires a peer-assigned receipt.');
         $payload = $this->decode($row);
         $deleted = $module === 'tariffs' && $row->withdrawn;
