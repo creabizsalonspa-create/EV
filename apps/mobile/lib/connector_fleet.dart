@@ -511,7 +511,8 @@ class _ConnectorFleetState extends State<ConnectorFleetView>
             child: Text(t('Read connector snapshot', 'قراءة لقطة الموصلات')),
           ),
           DropdownButtonFormField<String>(
-            value: draftRegistration,
+            initialValue: draftRegistration,
+            key: ValueKey(draftRegistration),
             decoration: InputDecoration(labelText: t('Direct registration workflow', 'مسار التسجيل المباشر')),
             items: [
               DropdownMenuItem(value: '', child: Text(t('All registration states', 'كل حالات التسجيل'))),
