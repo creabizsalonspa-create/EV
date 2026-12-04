@@ -176,6 +176,11 @@ jobs:
           npm run build
           test -s public/build/manifest.json
 
+      # This fixture enables local ingress authentication in the disposable
+      # Laravel environment, so run it after the other platform suites.
+      - name: Verify concurrent charger admission through Laravel and CitrineOS
+        run: node tests/charger-ingress.cjs
+
   finance-postgres:
     runs-on: ubuntu-latest
     timeout-minutes: 60

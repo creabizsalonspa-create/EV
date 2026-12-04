@@ -84,6 +84,7 @@ const { createIngress } = require("../services/charger-ingress/server.cjs");
       }
       function boot(socket, protocol) {
         return new Promise((resolve, reject) => {
+          const messageId = "admission-boot-" + randomBytes(8).toString("hex");
           let buffer = Buffer.alloc(0);
           const timeout = setTimeout(
             () => reject(Error("No upstream OCPP boot response")),
@@ -107,9 +108,11 @@ const { createIngress } = require("../services/charger-ingress/server.cjs");
             clearTimeout(timeout);
             socket.off("data", callback);
             try {
-              resolve(
-                JSON.parse(buffer.subarray(offset, offset + length).toString()),
+              const reply = JSON.parse(
+                buffer.subarray(offset, offset + length).toString(),
               );
+              assert.deepEqual(reply.slice(0, 2), [3, messageId]);
+              resolve(reply);
             } catch (e) {
               reject(e);
             }
@@ -129,7 +132,7 @@ const { createIngress } = require("../services/charger-ingress/server.cjs");
                   },
                 };
           const bytes = Buffer.from(
-              JSON.stringify([2, "admission-boot", "BootNotification", body]),
+            JSON.stringify([2, messageId, "BootNotification", body]),
             ),
             mask = randomBytes(4),
             header =
@@ -146,16 +149,50 @@ const { createIngress } = require("../services/charger-ingress/server.cjs");
           socket.write(Buffer.concat([header, mask, payload]));
         });
       }
-      for (const protocol of ["1.6", "2.0.1"]) {
+
+      function seed(protocol, fingerprint) {
         const run = randomBytes(4).toString("hex"),
           password = randomBytes(24).toString("hex") + "aA9!";
-        const f = JSON.parse(
+        return JSON.parse(
           execFileSync(
             "./scripts/php",
-            ["tests/Fixtures/charger-admission.php", run, password, protocol],
+            [
+              "tests/Fixtures/charger-admission.php", run, password, protocol,
+              ...(fingerprint ? [fingerprint] : []),
+            ],
             { encoding: "utf8" },
           ),
         );
+      }
+
+      const protocols = ["1.6", "2.0.1"];
+      const fixtures = protocols.map((protocol) => ({
+        protocol,
+        charger: seed(protocol),
+      }));
+      const established = await Promise.all(
+        fixtures.map(async ({ protocol, charger }) => {
+          const accepted = await connect(charger, protocol, charger.secret);
+          assert.equal(accepted.status, 101);
+          const reply = await boot(accepted.socket, protocol);
+          assert.equal(reply[2].status, "Accepted");
+          return accepted.socket;
+        }),
+      );
+      for (const socket of established) {
+        assert.equal(socket.destroyed, false);
+        socket.destroy();
+      }
+      console.log(
+        JSON.stringify({
+          concurrent_protocols: protocols,
+          source: "actual loopback CitrineOS BootNotification via signed Laravel admission",
+          physical_charging_verified: false,
+        }),
+      );
+
+      for (const protocol of protocols) {
+        const f = seed(protocol);
         assert.equal((await connect(f, protocol, "0".repeat(40))).status, 401);
         assert.equal(
           (await connect(f, protocol === "1.6" ? "2.0.1" : "1.6", f.secret))
@@ -165,7 +202,6 @@ const { createIngress } = require("../services/charger-ingress/server.cjs");
         const accepted = await connect(f, protocol, f.secret);
         assert.equal(accepted.status, 101);
         const reply = await boot(accepted.socket, protocol);
-        assert.equal(reply[0], 3);
         assert.equal(reply[2].status, "Accepted");
         const rotated = JSON.parse(
           execFileSync(
@@ -247,24 +283,10 @@ const { createIngress } = require("../services/charger-ingress/server.cjs");
         recheckMs: 1000,
       });
       await new Promise((r) => server.listen(0, "127.0.0.1", r));
-      const run = randomBytes(4).toString("hex"),
-        password = randomBytes(24).toString("hex") + "aA9!";
       const fingerprint = new X509Certificate(cert).fingerprint256
         .replaceAll(":", "")
         .toLowerCase();
-      const f = JSON.parse(
-        execFileSync(
-          "./scripts/php",
-          [
-            "tests/Fixtures/charger-admission.php",
-            run,
-            password,
-            "2.0.1",
-            fingerprint,
-          ],
-          { encoding: "utf8" },
-        ),
-      );
+      const f = seed("2.0.1", fingerprint);
       assert.equal(f.certificate_sha256, fingerprint);
       await assert.rejects(
         connect(f, "2.0.1", f.secret),
