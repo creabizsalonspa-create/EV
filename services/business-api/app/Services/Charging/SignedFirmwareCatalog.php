@@ -36,6 +36,7 @@ class SignedFirmwareCatalog
 
     private function path(string $relative): string
     {
+        abort_unless($relative !== '' && strlen($relative) <= 1024 && ! preg_match('/[\x00-\x1f\x7f]/', $relative), 422, 'Invalid configured artifact path.');
         $root = realpath(config('csms.firmware_catalog_root'));
         $path = $root ? realpath($root.'/'.$relative) : false;
         abort_unless($root && $path && str_starts_with($path, $root.DIRECTORY_SEPARATOR) && is_file($path), 422, 'Artifact must remain inside the configured private catalog.');
@@ -57,8 +58,9 @@ class SignedFirmwareCatalog
         $size = filesize($file);
         abort_unless($size > 0 && $size <= 16 * 1024 * 1024, 413, 'Supported firmware artifacts are bounded to16MiB.');
         $certPath = $this->path($v['certificate']);
-        abort_unless(filesize($certPath) <= 5500, 422);
-        $cert = file_get_contents($certPath);
+        // Read a bounded certificate snapshot even if the file changes after path resolution.
+        $cert = @file_get_contents($certPath, false, null, 0, 5501);
+        abort_unless(is_string($cert) && strlen($cert) <= 5500, 422, 'Signing certificate exceeds its bound or is unavailable.');
         abort_unless(preg_match('/\A-----BEGIN CERTIFICATE-----\s+[A-Za-z0-9+\/=\s]+-----END CERTIFICATE-----\s*\z/D', $cert), 422, 'One public signing certificate is required.');
         $parsed = openssl_x509_parse($cert);
         $fingerprint = openssl_x509_fingerprint($cert, 'sha256');
