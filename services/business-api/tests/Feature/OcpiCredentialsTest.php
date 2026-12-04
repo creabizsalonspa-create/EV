@@ -51,7 +51,7 @@ class OcpiCredentialsTest extends TestCase
     #[TestWith([''])]
     #[TestWith(['   '])]
     #[TestWith([123])]
-    #[TestWith(["bad\\nidentity"])]
+    #[TestWith(["bad\nidentity"])]
     public function test_peer_business_identity_is_required_for_credential_acceptance(mixed $name): void
     {
         [$provider] = $this->fixture();
@@ -87,6 +87,25 @@ class OcpiCredentialsTest extends TestCase
 
         $this->actingAs($admin)->postJson($url, $this->intent())->assertConflict();
         Http::assertSentCount(2);
+        $this->assertDatabaseCount('ocpi_credential_links', 0);
+        $this->assertDatabaseCount('ocpi_credential_operations', 0);
+    }
+
+    #[TestWith(['ocpi.local_credentials.url', []])]
+    #[TestWith(['ocpi.local_credentials.roles.0.country_code', []])]
+    #[TestWith(['ocpi.local_credentials.roles.0.party_id', 123])]
+    #[TestWith(['ocpi.local_credentials.roles.0.business_details.name', '   '])]
+    #[TestWith(['ocpi.local_credentials.roles.0.business_details.name', "bad\nidentity"])]
+    #[TestWith(['ocpi.connections.managed.party_country', []])]
+    #[TestWith(['ocpi.connections.managed.party_id', 123])]
+    public function test_malformed_approved_identity_fails_before_any_credential_request(string $key, mixed $value): void
+    {
+        [, $admin, , $url] = $this->fixture();
+        config([$key => $value]);
+        Http::fake();
+
+        $this->actingAs($admin)->postJson($url, $this->intent())->assertConflict();
+        Http::assertNothingSent();
         $this->assertDatabaseCount('ocpi_credential_links', 0);
         $this->assertDatabaseCount('ocpi_credential_operations', 0);
     }
