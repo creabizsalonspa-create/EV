@@ -68,6 +68,13 @@ final class SessionMeterHistory
         if (! (clone $history)->exists()) {
             return false;
         }
+        // Observations created under a different owner are not current
+        // reconciliation authority. Do not silently certify a reused source
+        // identity after a provider transfer, even with matching energy.
+        $owner = DB::table('ocpi_providers')->where('id', $session->ocpi_provider_id)->value('owner_id');
+        if ($owner === null || (clone $history)->where('provider_owner_id', '<>', $owner)->exists()) {
+            return true;
+        }
         $query = $history->where('lineage_hash', $this->lineage($session->payload, $session->normalized));
         $current = (clone $query)->where('content_hash', $session->content_hash)->limit(2)->get();
         if ($current->count() !== 1) {
