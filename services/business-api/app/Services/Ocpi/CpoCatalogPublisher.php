@@ -420,6 +420,16 @@ final class CpoCatalogPublisher
             && config('ocpi.connections.'.$provider->connection_key.'.environment') === 'sandbox';
     }
 
+    /** Validate deterministic receiver configuration errors before claiming a send. */
+    private function assertReceiverReady(OcpiProvider $provider, string $module): void
+    {
+        $endpoint = $provider->endpoints[$module.'_receiver'] ?? null;
+        abort_unless(in_array($module, $this->contracts->modules($provider), true)
+            && is_string($endpoint) && $endpoint !== '', 409, 'Approved sandbox receiver is unavailable.');
+        $url = $this->partner->guardedUrl($provider, $endpoint);
+        abort_unless(parse_url($url, PHP_URL_QUERY) === null, 409, 'Approved sandbox receiver is unavailable.');
+    }
+
     public function push(User $actor, OcpiProvider $provider, string $module, int $source, string $publishedAt, string $key): array
     {
         [$provider, $row, $payload, $existing, $claimedLink, $reviewAuthority] = DB::transaction(function () use ($actor, $provider, $module, $source, $publishedAt, $key) {
@@ -440,6 +450,7 @@ final class CpoCatalogPublisher
                 return [$current, $row, $payload, $operation->state, $link, null];
             }
             $this->assertUsableCredentials($link);
+            $this->assertReceiverReady($current, $module);
             $reviewAuthority = $row->withdrawn ? null : ContractAuthorizationGate::credentialAuthority($current, 'cpo_publish');
             abort_if($module === 'cdrs' && DB::table(self::OPERATIONS)->where('publication_id', $row->id)->exists(),
                 409, 'An immutable CDR has already been dispatched to this partner.');
@@ -483,6 +494,7 @@ final class CpoCatalogPublisher
                 $this->admin($actor);
                 [$contract, $link] = $this->authority($current);
                 $this->assertUsableCredentials($link);
+                $this->assertReceiverReady($current, $module);
                 abort_unless($this->pushEnabled($current) && is_string($current->endpoints[$module.'_receiver'] ?? null)
                     && $this->sameDeliveryAuthority($provider, $claimedLink, $current, $link, $module)
                     && $this->samePublication($current, $link, $row), 409);
@@ -561,6 +573,11 @@ final class CpoCatalogPublisher
             return ['delivery' => $operation->state, 'published_at' => $publishedAt];
         }
         $this->assertUsableCredentials($claimedLink);
+        try {
+            $this->assertReceiverReady($current, $module);
+        } catch (OcpiException) {
+            abort(409, 'Approved sandbox receiver is unavailable.');
+        }
         abort_if($module === 'cdrs' && $cdrReceipt === null, 409, 'An uncertain CDR delivery requires a peer-assigned receipt.');
         $payload = $this->decode($row);
         $deleted = $module === 'tariffs' && $row->withdrawn;

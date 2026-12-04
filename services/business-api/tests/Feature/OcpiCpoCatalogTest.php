@@ -178,6 +178,46 @@ class OcpiCpoCatalogTest extends TestCase
         $this->assertDatabaseCount('ocpi_cpo_publication_operations', 0);
     }
 
+    #[TestWith([''])]
+    #[TestWith(['https://foreign.example/tariffs'])]
+    #[TestWith(['http://emsp.example/tariffs'])]
+    #[TestWith(['https://emsp.example/tariffs?private=1'])]
+    #[TestWith(['https://emsp.example/tariffs#fragment'])]
+    public function test_invalid_receiver_is_rejected_before_claiming_immutable_delivery(string $endpoint): void
+    {
+        Http::preventStrayRequests();
+        Http::fake(function (Request $request) {
+            $this->assertSame('PUT', $request->method());
+            $this->assertStringStartsWith('https://emsp.example/tariffs/AE/EVX/T', $request->url());
+
+            return Http::response(['status_code' => 1000, 'timestamp' => now()->toISOString()], 200, [
+                'X-Request-ID' => $request->header('X-Request-ID')[0],
+                'X-Correlation-ID' => $request->header('X-Correlation-ID')[0],
+            ]);
+        });
+        config(['ocpi.cpo_push_enabled' => true]);
+        $owner = User::factory()->create(['role' => 'vendor']);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $sources = $this->source($owner);
+        [, $tariff] = $sources;
+        [$provider, , $operations] = $this->peer($owner, 'receiver-fence', $sources);
+        $url = $operations.'/tariffs/'.$tariff;
+        $stamp = $this->actingAs($admin)->publication($url)->assertOk()->json('published_at');
+        $original = $provider->endpoints;
+        $provider->update(['endpoints' => array_replace($original, ['tariffs_receiver' => $endpoint])]);
+        $intent = ['confirmed' => true, 'published_at' => $stamp, 'operation_key' => (string) Str::uuid()];
+        $this->postJson($url.'/push', $intent)->assertConflict();
+        $this->assertDatabaseCount('ocpi_cpo_publication_operations', 0);
+        Http::assertNothingSent();
+
+        $provider->update(['endpoints' => $original]);
+        $this->postJson($url.'/push', $intent)->assertOk()->assertJsonPath('delivery', 'acknowledged');
+        $this->postJson($url.'/push', $intent)->assertOk()->assertJsonPath('delivery', 'acknowledged');
+        $this->assertDatabaseCount('ocpi_cpo_publication_operations', 1);
+        Http::assertSentCount(1);
+        $this->assertDatabaseCount('finance_payments', 0);
+    }
+
     public function test_contract_scopes_sender_objects_and_canonical_publication_and_withdrawal(): void
     {
         Http::preventStrayRequests();
