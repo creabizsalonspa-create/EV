@@ -16,6 +16,8 @@ const guarded = src.split(/\r?\n/).filter(line => line.startsWith('Route::') && 
 test('all inventoried charger-operation numeric routes retain bounded integer matchers', () => {
   assert.doesNotMatch(src, /->whereNumber\(/, 'unbounded route digit constraints must not return');
   const actions = [
+    ['get', '/companies/{company}/chargers/{charger}/direct-connector-reviews', 'company', 'charger'],
+    ['post', '/companies/{company}/chargers/{charger}/direct-connector-reviews', 'company', 'charger'],
     ['get', '/companies/{company}/chargers/{charger}/source-registration', 'company', 'charger'],
     ['post', '/companies/{company}/chargers/{charger}/source-registration', 'company', 'charger'],
     ['post', '/companies/{company}/chargers/{charger}/source-registration/{registration}/register', 'company', 'charger', 'registration'],
@@ -28,6 +30,7 @@ test('all inventoried charger-operation numeric routes retain bounded integer ma
     ['post', '/companies/{company}/chargers/{charger}/availability-operations', 'company', 'charger'],
     ['post', '/companies/{company}/chargers/{charger}/availability-operations/{operation}/observe', 'company', 'charger', 'operation'],
     ['post', '/companies/{company}/chargers/{charger}/reset-operations/{operation}/review', 'operation'],
+    ['get', '/companies/{company}/chargers/{charger}/firmware-compatibility', 'company', 'charger'],
     ['delete', '/companies/{company}/firmware-releases/{release}', 'release'],
     ['post', '/companies/{company}/chargers/{charger}/firmware-operations/{operation}/review', 'operation'],
     ['post', '/companies/{company}/chargers/{charger}/firmware-operations/{operation}/cancel', 'operation'],

@@ -467,3 +467,32 @@ test('one grant cannot submit concurrent restriction and emergency hold decision
   await pending;
   assert.equal(calls.length,1);
 });
+
+test('a removed final grant returns to the first page with the mutation receipt', async () => {
+  const ui = fixture();
+  const viewedPages = [];
+  let revoked = false;
+  ui.setActor({role:'admin'}, async (url, method) => {
+    if (method === 'POST') {
+      revoked = true;
+      return {id:17, status:'revoked', invitation_version:5, admin_emergency_hold:true};
+    }
+    const current = Number(new URLSearchParams(url.split('?')[1]).get('page'));
+    viewedPages.push(current);
+    if (revoked) return {...page([], url), last_page:1, total:0};
+    return page([grant], url);
+  });
+  await tick();
+  const initialNext = nodes(ui.root, 'button').find(item => item.textContent.startsWith('Next'));
+  await initialNext.onclick();
+  nodes(ui.root, 'button').find(item => item.textContent.includes('Emergency revoke')).onclick();
+  const form = nodes(ui.root, 'form').find(item => nodes(item, 'textarea').length);
+  nodes(form, 'textarea')[0].value = 'Documented staff review reason';
+  await form.onsubmit({preventDefault() {}});
+
+  assert.deepEqual(viewedPages, [1, 2, 2, 1]);
+  assert.match(ui.root.textContent, /Staff access revoked\./);
+  assert.match(ui.root.textContent, /Page 1 \/ 1/);
+  await initialNext.onclick();
+  assert.deepEqual(viewedPages, [1, 2, 2, 1]);
+});

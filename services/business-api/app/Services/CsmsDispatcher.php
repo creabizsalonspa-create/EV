@@ -15,9 +15,11 @@ use App\Models\VendorOps\VendorCompany;
 use App\Models\VendorOps\VendorSite;
 use App\Services\Charging\ChargingActorConsent;
 use App\Services\Charging\CommandReconciler;
+use App\Services\Charging\CommandTransportReceipt;
 use App\Services\Charging\OcppTransactionId;
 use App\Services\Charging\OperatingCalendar;
 use App\Services\Charging\OperationsCredentials;
+use App\Services\Charging\RemoteCommandWire;
 use App\Services\Charging\StationGate;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -38,6 +40,22 @@ class CsmsDispatcher
         if ($sessionId !== null && (! $link || $link->closed_without_dispatch_at !== null
             || ($command->action === 'start' ? $link->start_command_id : $link->stop_command_id) !== $command->id)) {
             return false;
+        }
+        if ($link) {
+            $session = ChargingSession::find($link->charging_session_id);
+            $reservation = $session ? Reservation::find($session->reservation_id) : null;
+            if (! is_int($sessionId) || $sessionId !== $link->charging_session_id
+                || ! $session || ! $reservation || $session->roaming_order_id !== null
+                || $reservation->station_id !== $station->id
+                || $reservation->connector_mapping_id !== $link->connector_mapping_id
+                || $reservation->charging_evse_id !== $session->charging_evse_id) {
+                return false;
+            }
+            if ($command->action === 'start'
+                && ! RemoteCommandWire::matchesSessionToken($sessionId, $command->payload['id_token'] ?? null,
+                    $link->remote_token_digest, $link->remote_registration_nonce)) {
+                return false;
+            }
         }
         // The transport payload is frozen at stop request time. A changed
         // canonical transaction cannot authorize stopping its former ID.
@@ -160,7 +178,7 @@ class CsmsDispatcher
             abort_unless($c->station_id === $stationId && $c->actor_id === $actorId, 409, 'Command station changed.');
             // Never overwrite a retained authority/lineage fence with a
             // transient station-source failure that could later be cleared.
-            if ($c->status === 'pending' && in_array($c->failure_code, ['pre_dispatch_authority_changed', 'pre_dispatch_source_lineage_changed'], true)) {
+            if ($c->status === 'pending' && in_array($c->failure_code, ['pre_dispatch_authority_changed', 'pre_dispatch_source_lineage_changed', 'pre_dispatch_invalid_wire_intent'], true)) {
                 return null;
             }
             // An accepted simulator command is never transportable after
@@ -175,6 +193,12 @@ class CsmsDispatcher
                 return null;
             }
             if ($c->status === 'pending') {
+                if (! in_array($c->action, ['start', 'stop'], true)) {
+                    $c->failure_code = 'pre_dispatch_invalid_wire_intent';
+                    $c->save();
+
+                    return null;
+                }
                 // Repointed canonical inventory or source identity must not
                 // redirect an existing pending command to a different owner
                 // or device. Keep the outbox pending, provably unsent.
@@ -262,18 +286,19 @@ class CsmsDispatcher
             if (! $b || ! preg_match('/^ev-test-[a-zA-Z0-9-]{1,80}$/', $b->identifier)) {
                 throw new \RuntimeException('Invalid simulator binding');
             }
-            $base = config('csms.base_url');
-            $token = app(OperationsCredentials::class)->token($base);
-            if ($b->protocol === '1.6') {
-                $action = $command->action === 'start' ? 'remoteStartTransaction' : 'remoteStopTransaction';
-                if ($command->action === 'stop' && ! OcppTransactionId::valid16($command->payload['transaction_id'] ?? null)) {
-                    throw new \RuntimeException('OCPP 1.6 transaction id must be numeric');
-                }
-                $payload = $command->action === 'start' ? ['idTag' => $command->payload['id_token'] ?? 'EV-SIMULATOR', 'connectorId' => $sourceConnector] : ['transactionId' => (int) $command->payload['transaction_id']];
-            } else {
-                $action = $command->action === 'start' ? 'requestStartTransaction' : 'requestStopTransaction';
-                $payload = $command->action === 'start' ? ['idToken' => ['idToken' => $command->payload['id_token'] ?? 'EV-SIMULATOR', 'type' => 'Central'], 'remoteStartId' => $command->id, 'evseId' => $sourceEvse] : ['transactionId' => $command->payload['transaction_id']];
+            $wire = RemoteCommandWire::build($b->protocol, $command->action, $command->id,
+                $command->payload, $sourceConnector, $sourceEvse);
+            if ($wire === null) {
+                ChargerCommand::whereKey($command->id)->where('status', 'dispatching')->update([
+                    'status' => 'pending', 'failure_code' => 'pre_dispatch_invalid_wire_intent',
+                ]);
+
+                return $command->fresh();
             }
+            $action = $wire['action'];
+            $payload = $wire['payload'];
+            $base = config('csms.base_url');
+            $credential = app(OperationsCredentials::class)->tokenForDispatch($base);
             // Source lineage can be repointed after the claim transaction
             // but before the slow, authenticated token fetch completes.
             // This second check prevents a proved-unsent remote command
@@ -329,11 +354,15 @@ class CsmsDispatcher
                 $verifiedPrewireAuthorityMismatch = true;
                 throw new \RuntimeException('Pre-dispatch authority changed');
             }
+            // Recheck the exact issuing policy and remaining JWT lifetime after
+            // the final local authorization transaction, without a new token request.
+            $token = $credential();
+            abort_unless(config('csms.base_url') === $base && config('csms.simulator_enabled') && ! app()->environment('production'), 503);
             $wireAttempted = true;
             $response = Http::withToken($token)->timeout(25)->withoutRedirecting()->post($base.'/ocpp/'.$b->protocol.'/evdriver/'.$action.'?'.http_build_query(['identifier' => $b->identifier, 'tenantId' => 1]), $payload)->throw();
-            $confirmation = $response->json();
-            $submitted = is_array($confirmation) && count($confirmation) === 1 && ($confirmation[0]['success'] ?? null) === true;
-            $rejected = is_array($confirmation) && count($confirmation) === 1 && ($confirmation[0]['success'] ?? null) === false;
+            $confirmation = $response->successful() ? CommandTransportReceipt::decode($response->body()) : null;
+            $submitted = ($confirmation[0]['success'] ?? null) === true;
+            $rejected = ($confirmation[0]['success'] ?? null) === false;
             DB::transaction(function () use ($command, $submitted, $rejected, $confirmation) {
                 $current = ChargerCommand::whereKey($command->id)->lockForUpdate()->firstOrFail();
                 if (! in_array($current->status, ['dispatching', 'source_observed'], true)) {

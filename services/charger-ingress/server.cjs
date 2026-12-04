@@ -48,23 +48,31 @@ function createIngress(config) {
   server.maxConnections = 512;
   server.headersTimeout = 10000;
   server.requestTimeout = 15000;
+  const activeIdentities = new Map();
   server.on("upgrade", async (request, socket, head) => {
     let proxy,
       remote,
       timer,
+      upstreamDeadline,
+      identityLease,
       authPending = false;
-    const close = () => {
+    const disconnected = new AbortController();
+    const release = () => {
+      disconnected.abort();
       clearInterval(timer);
+      clearTimeout(upstreamDeadline);
       proxy?.destroy();
       remote?.destroy();
+      if (identityLease && activeIdentities.get(identity) === identityLease) {
+        activeIdentities.delete(identity);
+      }
+    };
+    const close = () => {
+      release();
       socket.destroy();
     };
     socket.on("error", close);
-    socket.on("close", () => {
-      clearInterval(timer);
-      proxy?.destroy();
-      remote?.destroy();
-    });
+    socket.on("close", release);
     const deny = (code = 401) => {
       if (!socket.destroyed)
         socket.end(
@@ -87,6 +95,7 @@ function createIngress(config) {
       return deny();
     const identity = path.slice(1);
     async function admitted() {
+      if (disconnected.signal.aborted) return false;
       const fingerprint = request.socket
         .getPeerCertificate()
         ?.fingerprint256?.replaceAll(":", "")
@@ -106,7 +115,10 @@ function createIngress(config) {
         const response = await fetch(auth, {
           method: "POST",
           redirect: "error",
-          signal: AbortSignal.timeout(5000),
+          signal: AbortSignal.any([
+            disconnected.signal,
+            AbortSignal.timeout(5000),
+          ]),
           headers: {
             "Content-Type": "application/json",
             Accept: "application/json",
@@ -121,12 +133,20 @@ function createIngress(config) {
         await response.body?.cancel();
         return response.status === 204;
       } catch (e) {
-        config.onAuthStatus?.(0);
+        if (!disconnected.signal.aborted) config.onAuthStatus?.(0);
         return false;
       }
     }
     if (!(await admitted())) return deny();
-    if (socket.destroyed) return;
+    if (socket.destroyed || disconnected.signal.aborted) return;
+    // A pending upstream handshake has a fixed deadline. An admitted
+    // reconnect may replace an established tunnel whose client disappeared
+    // without closing TCP. The previous tunnel closes before a new one dials.
+    const previous = activeIdentities.get(identity);
+    if (previous && !previous.established) return deny(409);
+    previous?.close();
+    identityLease = { close, established: false };
+    activeIdentities.set(identity, identityLease);
     const transport = upstream.protocol === "https:" ? https : http;
     proxy = transport.request(upstream, {
       method: "GET",
@@ -139,16 +159,23 @@ function createIngress(config) {
         "Sec-WebSocket-Version": "13",
         "Sec-WebSocket-Protocol": protocol,
       },
-      timeout: 10000,
     });
-    proxy.on("timeout", close);
+    // ClientRequest's socket timeout does not cover DNS lookup or connecting.
+    upstreamDeadline = setTimeout(close, 10000);
+    upstreamDeadline.unref();
     proxy.on("error", close);
     proxy.on("response", (r) => {
+      clearTimeout(upstreamDeadline);
       config.onUpstreamStatus?.(r.statusCode);
-      r.resume();
+      r.destroy();
       deny(502);
     });
     proxy.on("upgrade", (response, source, sourceHead) => {
+      clearTimeout(upstreamDeadline);
+      if (socket.destroyed || disconnected.signal.aborted) {
+        source.destroy();
+        return;
+      }
       remote = source;
       remote.on("error", close);
       remote.on("close", () => socket.destroy());
@@ -165,6 +192,7 @@ function createIngress(config) {
         close();
         return;
       }
+      identityLease.established = true;
       socket.write(
         "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " +
           response.headers["sec-websocket-accept"] +

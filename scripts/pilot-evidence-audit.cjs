@@ -1,4 +1,6 @@
 const fs = require("node:fs");
+const { createHash, createPublicKey, verify } = require("node:crypto");
+const { verifyEvidenceFiles } = require("./pilot-evidence-files.cjs");
 
 const GATES = Object.freeze([
   "admission", "boot_clock", "evse_topology", "authorization",
@@ -132,36 +134,146 @@ function parseManifest(text) {
   return manifest;
 }
 
-function readManifest(path) {
+// The operator supplies an independently retained approval inventory, not
+// a model list derived from the manifest. Byte binding is not signature proof.
+function compareApprovedScope(manifest, scope, byteDigest) {
+  const issues = new Set();
+  const add = (code) => issues.add(code);
+  if (byteDigest !== manifest.approval_scope_sha256) add("approval_scope_bytes_mismatch");
+  if (!exactKeys(scope, ["schema_version", "release_sha", "csms_version", "scope", "models"]) ||
+      scope.schema_version !== 1 || scope.release_sha !== manifest.release_sha ||
+      scope.csms_version !== manifest.csms_version || scope.scope !== manifest.scope) {
+    add("approval_scope_identity");
+  }
+  const approved = new Map();
+  const tuples = new Set();
+  if (!Array.isArray(scope?.models) || scope.models.length < 2 || scope.models.length > 100) {
+    add("approval_scope_model_coverage");
+  } else {
+    for (const entry of scope.models) {
+      if (!exactKeys(entry, ["scope_id", "protocol", "model_firmware_topology_sha256"]) ||
+          !id(entry.scope_id) || !["1.6", "2.0.1"].includes(entry.protocol) ||
+          !digest(entry.model_firmware_topology_sha256)) {
+        add("approval_scope_model_shape"); continue;
+      }
+      const tuple = entry.protocol + ":" + entry.model_firmware_topology_sha256;
+      if (approved.has(entry.scope_id) || tuples.has(tuple)) add("approval_scope_duplicate_model");
+      approved.set(entry.scope_id, tuple);
+      tuples.add(tuple);
+    }
+  }
+  for (const entry of manifest.models) {
+    if (!approved.has(entry.scope_id)) add("manifest_model_not_in_scope");
+    else if (approved.get(entry.scope_id) !== entry.protocol + ":" + entry.model_firmware_topology_sha256)
+      add("manifest_model_identity_mismatch");
+    approved.delete(entry.scope_id);
+  }
+  if (approved.size) add("approved_model_missing");
+  return { approval_scope_comparison_checked: true,
+    approval_scope_matches_supplied_inventory: issues.size === 0,
+    approval_scope_issue_codes: [...issues].sort() };
+}
+
+function readBoundedBytes(path, maxBytes) {
   // Read at most one extra byte rather than loading an unbounded file.
   const fd = fs.openSync(path, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK);
   try {
     if (!fs.fstatSync(fd).isFile()) throw Error("not a regular file");
-    const buffer = Buffer.alloc(MAX_BYTES + 1);
+    const buffer = Buffer.alloc(maxBytes + 1);
     let length = 0;
     while (length < buffer.length) {
       const count = fs.readSync(fd, buffer, length, buffer.length - length, null);
       if (count === 0) break;
       length += count;
     }
-    if (length > MAX_BYTES) throw Error("oversized manifest");
-    return parseManifest(new TextDecoder("utf-8", { fatal: true }).decode(buffer.subarray(0, length)));
+    if (length > maxBytes) throw Error("oversized input");
+    return buffer.subarray(0, length);
   } finally {
     fs.closeSync(fd);
+  }
+}
+
+function readBoundedJson(path) {
+  const bytes = readBoundedBytes(path, MAX_BYTES);
+  return { value: parseManifest(new TextDecoder("utf-8", { fatal: true }).decode(bytes)),
+    sha256: createHash("sha256").update(bytes).digest("hex"), bytes };
+}
+
+function checkScopeSignature(scope, keyPath, signaturePath) {
+  try {
+    const pem = new TextDecoder("utf-8", { fatal: true }).decode(readBoundedBytes(keyPath, 1024)).trim();
+    if (!/^-----BEGIN PUBLIC KEY-----\r?\n[A-Za-z0-9+/=\r\n]+\r?\n-----END PUBLIC KEY-----$/.test(pem))
+      throw Error("expected one SPKI public key");
+    const key = createPublicKey(pem);
+    const signature = readBoundedBytes(signaturePath, 64);
+    if (key.asymmetricKeyType !== "ed25519" || signature.length !== 64)
+      throw Error("expected Ed25519 public key and detached signature");
+    const verified = verify(null, scope.bytes, key, signature);
+    return { approval_scope_signature_checked: true,
+      approval_scope_signature_valid_for_supplied_key: verified,
+      approval_scope_signature_issue_codes: verified ? [] : ["approval_scope_signature_mismatch"] };
+  } catch {
+    return { approval_scope_signature_checked: false,
+      approval_scope_signature_valid_for_supplied_key: false,
+      approval_scope_signature_issue_codes: ["approval_scope_signature_or_key_invalid"] };
   }
 }
 
 if (require.main === module) {
   let result;
   try {
-    if (process.argv.length !== 3) throw Error("one input required");
-    result = audit(readManifest(process.argv[2]));
+    const options = new Map();
+    if (process.argv.length < 3 || (process.argv.length - 3) % 2) throw Error("invalid arguments");
+    for (let i = 3; i < process.argv.length; i += 2) {
+      const option = process.argv[i];
+      if (!["--evidence-dir", "--approved-scope", "--scope-signature", "--scope-trusted-key"].includes(option) || options.has(option))
+        throw Error("invalid arguments");
+      options.set(option, process.argv[i + 1]);
+    }
+    const signedScope = options.has("--scope-signature") || options.has("--scope-trusted-key");
+    if (signedScope && !["--approved-scope", "--scope-signature", "--scope-trusted-key"].every((option) => options.has(option)))
+      throw Error("scope signature requires the approved scope and trusted key");
+    const manifest = readBoundedJson(process.argv[2]).value;
+    result = audit(manifest);
+    if (options.has("--approved-scope")) {
+      let comparison = { approval_scope_comparison_checked: false,
+        approval_scope_matches_supplied_inventory: false,
+        approval_scope_issue_codes: ["manifest_blocked"] };
+      let scope;
+      if (result.structurally_complete) {
+        try {
+          scope = readBoundedJson(options.get("--approved-scope"));
+          comparison = compareApprovedScope(manifest, scope.value, scope.sha256);
+        } catch {
+          comparison.approval_scope_issue_codes = ["approval_scope_unreadable_or_invalid"];
+        }
+      }
+      Object.assign(result, comparison);
+      if (!comparison.approval_scope_matches_supplied_inventory) result.status = "blocked";
+      if (signedScope) {
+        const signature = comparison.approval_scope_matches_supplied_inventory
+          ? checkScopeSignature(scope, options.get("--scope-trusted-key"), options.get("--scope-signature"))
+          : { approval_scope_signature_checked: false,
+              approval_scope_signature_valid_for_supplied_key: false,
+              approval_scope_signature_issue_codes: ["approval_scope_not_matched"] };
+        Object.assign(result, signature);
+        if (!signature.approval_scope_signature_valid_for_supplied_key) result.status = "blocked";
+      }
+    }
+    if (options.has("--evidence-dir")) {
+      const fileResult = result.structurally_complete
+        ? verifyEvidenceFiles(manifest, options.get("--evidence-dir"))
+        : { evidence_file_integrity_checked: false, evidence_file_integrity_verified: false,
+            evidence_file_count: 0, evidence_file_issue_codes: ["manifest_blocked"] };
+      Object.assign(result, fileResult);
+      if (!fileResult.evidence_file_integrity_verified) result.status = "blocked";
+    }
   } catch {
     result = audit(null);
     result.issue_codes = ["input_unreadable_or_invalid"];
   }
   console.log(JSON.stringify(result));
-  process.exitCode = result.structurally_complete ? 0 : 2;
+  process.exitCode = result.status === "blocked" ? 2 : 0;
 }
 
-module.exports = { audit, parseManifest, GATES, SIGNOFFS, PREFLIGHT, APPROVALS };
+module.exports = { audit, parseManifest, compareApprovedScope, GATES, SIGNOFFS, PREFLIGHT, APPROVALS };

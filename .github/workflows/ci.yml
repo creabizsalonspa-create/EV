@@ -71,7 +71,9 @@ jobs:
       - run: ./scripts/php artisan test --compact
       - run: npm ci
       - name: Verify exact-source OCPP connector receipt and fault safety
-        run: node --test integrations/hasone-express/tests/ocppConnectorObservation.test.mjs
+        run: |
+          node --test integrations/hasone-express/tests/ocppConnectorObservation.test.mjs
+          node --test tests/charger-ingress-lifecycle.test.cjs
       - name: Verify Agent 9 offline security regression guards
         run: node --test tests/agent9-*.test.cjs tests/client-demo-failure.test.cjs
       - name: Install Playwright Chromium and required OS dependencies

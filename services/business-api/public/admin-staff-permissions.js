@@ -313,8 +313,13 @@ window.EvAdminStaffPermissions = (() => {
             if (!validPage(response, page) || !response.filters
                 || !Object.keys(scope).every(key => response.filters[key] === scope[key])
                 || !response.data.every(grant => validGrant(grant, scope))
-                || new Set(response.data.map(grant => grant.id)).size !== response.data.length) {
+                || new Set(response.data.map(grant => grant.id)).size !== response.data.length
+                || (page > response.last_page && response.data.length !== 0)) {
                 throw new Error("Invalid permission grant page");
+            }
+
+            if (page > response.last_page) {
+                return load(1, notice);
             }
 
             for (const grant of response.data) {
@@ -341,11 +346,15 @@ window.EvAdminStaffPermissions = (() => {
                 results.append(card);
             }
             if (!response.data.length) results.append(node("p", "No grants match these filters."));
-            results.append(pagination(page, response.last_page, load));
+            results.append(pagination(page, response.last_page, next => {
+                if (active(controller)) return load(next);
+            }));
             message.textContent = [notice, response.total + " staff permission records."].filter(Boolean).join(" ");
         } catch {
             if (active(controller)) {
-                results.replaceChildren(button("Retry / إعادة المحاولة", () => load(page, notice)));
+                results.replaceChildren(button("Retry / إعادة المحاولة", () => {
+                    if (active(controller)) return load(page, notice);
+                }));
                 message.textContent = [notice, "Staff permission records unavailable."].filter(Boolean).join(" ");
             }
         }
