@@ -505,6 +505,29 @@ final class OcpiContractEvidenceLedgerTest extends TestCase
         $this->assertCount(4, $reads);
     }
 
+    public function test_public_discovery_excludes_modified_contract_reviews_before_pagination(): void
+    {
+        [, $admin, $provider, $path] = $this->fixture();
+        config(['ocpi.contract_review_authorization_required' => true]);
+        $this->actingAs($admin)->postJson($path, $this->review())->assertCreated();
+        $provider->forceFill(['authorized' => true])->save();
+        $this->assertTrue(OcpiProvider::publiclyDiscoverable()->whereKey($provider->id)->exists());
+        $row = DB::table('ocpi_partner_contract_reviews')->where('provider_id', $provider->id);
+        $original = $row->first();
+        foreach ([
+            'reference_id' => 'UNAPPROVED-REPLACEMENT',
+            'evidence_sha256' => str_repeat('b', 64),
+            'reason_ciphertext' => Crypt::encryptString('Different synthetic internal review note.'),
+        ] as $field => $replacement) {
+            $row->update([$field => $replacement]);
+            $this->assertFalse(OcpiProvider::publiclyDiscoverable()->whereKey($provider->id)->exists());
+            $this->assertSame(0, OcpiProvider::publiclyDiscoverable()->whereKey($provider->id)->paginate(25)->total());
+            $row->update([$field => $original->$field]);
+        }
+        $this->assertSame(1, OcpiProvider::publiclyDiscoverable()->whereKey($provider->id)->paginate(25)->total());
+        Http::assertNothingSent();
+    }
+
     public function test_expired_review_and_suspended_owner_cannot_be_reported_as_current(): void
     {
         [$owner, $admin, $provider, $path] = $this->fixture();
