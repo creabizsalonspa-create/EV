@@ -24,7 +24,7 @@ return new class extends Migration
             DB::unprepared("CREATE TRIGGER rider_secret_retirement_no_update BEFORE UPDATE ON rider_service_credential_retirements BEGIN SELECT RAISE(ABORT, 'Immutable rider retirement'); END");
             DB::unprepared("CREATE TRIGGER rider_secret_retirement_no_delete BEFORE DELETE ON rider_service_credential_retirements BEGIN SELECT RAISE(ABORT, 'Immutable rider retirement'); END");
         } else {
-            DB::unprepared("CREATE FUNCTION prevent_rider_secret_retirement_mutation() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Immutable rider retirement'; END; $$");
+            DB::unprepared("CREATE OR REPLACE FUNCTION prevent_rider_secret_retirement_mutation() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Immutable rider retirement'; END; $$");
             DB::unprepared('CREATE TRIGGER rider_secret_retirement_immutable BEFORE UPDATE OR DELETE OR TRUNCATE ON rider_service_credential_retirements FOR EACH STATEMENT EXECUTE FUNCTION prevent_rider_secret_retirement_mutation()');
         }
     }
