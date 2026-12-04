@@ -14,7 +14,7 @@ final class RiderSourceLookupEnvelopeTest extends TestCase
             'additionalInfo' => [['type' => 'CREABIZ_RIDER', 'additionalIdToken' => 'nonce']]];
         $envelope = fn ($value) => json_encode(['data' => ['Authorizations' => $value]], JSON_THROW_ON_ERROR);
         $this->assertTrue(RiderSourceIdentity::validLookupEnvelope($envelope([$row])));
-        foreach ([null, new \stdClass(), (object) ['0' => $row], [$row, $row], [null],
+        foreach ([null, new \stdClass, (object) ['0' => $row], [$row, $row], [null],
             [array_replace($row, ['id' => 2147483648])], [array_replace($row, ['id' => '1'])],
             [array_replace($row, ['additionalInfo' => (object) $row['additionalInfo']])],
             [array_replace($row, ['additionalInfo' => [['CREABIZ_RIDER', 'nonce']]])]] as $invalid) {
