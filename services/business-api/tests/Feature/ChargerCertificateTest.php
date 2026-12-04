@@ -7,6 +7,7 @@ use App\Models\VendorOps\VendorCharger;
 use App\Models\VendorOps\VendorCompany;
 use App\Models\VendorOps\VendorCompanyStaff;
 use App\Models\VendorOps\VendorSite;
+use App\Services\Charging\ChargerCertificateVerifier;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -101,6 +102,37 @@ class ChargerCertificateTest extends TestCase
         $this->assertDatabaseHas('charger_admission_profiles', ['id' => $profile['id'], 'enabled' => false, 'credential_digest' => null]);
         $this->assertDatabaseCount('charger_commands', 0);
         $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
+    #[TestWith(['1.6'])]
+    #[TestWith(['2.0.1'])]
+    public function test_verified_certificate_validity_must_match_retained_metadata(string $protocol): void
+    {
+        [, $base, $profile, $intent] = $this->fixture($protocol);
+        $cert = $this->postJson($base.'/certificates/enroll', $intent)->assertOk()->json('certificate');
+        $rotation = $this->postJson($base.'/credential', ['expected_version' => 1, 'days' => 1])->assertCreated()->json();
+        $this->ingress($protocol, $rotation['secret'], $cert['fingerprint'])->assertNoContent();
+        $verified = app(ChargerCertificateVerifier::class)->verify(
+            $intent['public_certificate'], 'ev-test-certificate');
+        // Simulate disagreement between the immutable stored validity and the
+        // independently verified certificate evidence, without changing history.
+        $verified['not_after'] = $verified['not_after']->subSecond();
+        $this->mock(ChargerCertificateVerifier::class, function ($mock) use ($verified) {
+            $mock->shouldReceive('verify')->andReturn($verified);
+        });
+
+        $this->getJson($base.'/certificates')->assertOk()->assertJsonPath('data.0.state', 'requires_review');
+        $this->postJson($base.'/credential', ['expected_version' => 2, 'days' => 90])->assertConflict();
+        $this->ingress($protocol, $rotation['secret'], $cert['fingerprint'])->assertUnauthorized();
+        $this->assertDatabaseHas('charger_admission_profiles', [
+            'id' => $profile['id'], 'credential_version' => 2,
+            'credential_digest' => hash('sha256', $rotation['secret']),
+        ]);
+        $this->assertDatabaseCount('charger_certificates', 1);
+        $this->assertDatabaseCount('charger_certificate_actions', 1);
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_journals', 0);
+        Http::assertNothingSent();
     }
 
     public function test_renewal_retains_history_invalidates_old_pin_and_does_not_restore_old_credentials(): void
