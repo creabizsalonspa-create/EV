@@ -8,11 +8,7 @@ final class RiderSourceIdentity
     /** Distinguish JSON objects from lists before associative decoding loses that distinction. */
     public static function validLookupEnvelope(string $body): bool
     {
-        try {
-            $decoded = json_decode($body, false, 32, JSON_THROW_ON_ERROR);
-        } catch (\JsonException) {
-            return false;
-        }
+        $decoded = SourceJson::decode($body, 65536, 32);
         if (! $decoded instanceof \stdClass || ! ($decoded->data ?? null) instanceof \stdClass
             || ! is_array($decoded->data->Authorizations ?? null)
             || count($decoded->data->Authorizations) > 1) {
