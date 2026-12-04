@@ -16,7 +16,8 @@ class CommercialCampaignController extends Controller
 
     private static function exactId(mixed $value): int
     {
-        abort_unless(is_int($value) || is_string($value), 409, 'Invalid campaign identity.');
+        abort_unless(is_int($value) || (is_string($value)
+            && preg_match('/\A[1-9][0-9]{0,15}\z/', $value) === 1), 409, 'Invalid campaign identity.');
         $id = filter_var($value, FILTER_VALIDATE_INT);
         abort_unless($id !== false && $id >= 1 && $id <= self::MAX_EXACT, 409, 'Invalid campaign identity.');
 
@@ -233,8 +234,21 @@ class CommercialCampaignController extends Controller
                 })->exists();
             abort_if($invalidLineage, 409, 'Campaign delivery lineage cannot be verified.');
             $duplicateClick = DB::table('commercial_campaign_deliveries')->where('campaign_id', $campaign)
-                ->where('kind', 'click')->groupBy('parent_delivery_id')->havingRaw('COUNT(*) > 1')->exists();
+                ->where('kind', 'click')->select('parent_delivery_id')->groupBy('parent_delivery_id')->havingRaw('COUNT(*) > 1')->exists();
             abort_if($duplicateClick, 409, 'Campaign click attribution cannot be verified.');
+
+            // Check the immutable campaign interval across all receipts, not
+            // just visible rows. A structurally valid imported receipt outside
+            // the purchased window is not evidence of campaign delivery.
+            $outsideWindow = DB::table('commercial_campaign_deliveries as d')
+                ->join('commercial_campaigns as c', 'c.id', '=', 'd.campaign_id')
+                ->where('d.campaign_id', $campaign)
+                ->where(function ($q) {
+                    $q->whereColumn('d.occurred_at', '<', 'c.starts_at')
+                        ->orWhereColumn('d.occurred_at', '<', 'c.created_at')
+                        ->orWhereColumn('d.occurred_at', '>=', 'c.ends_at');
+                })->exists();
+            abort_if($outsideWindow, 409, 'Campaign delivery interval cannot be verified.');
 
             $deliveries = DB::table('commercial_campaign_deliveries as d')
                 ->leftJoin('commercial_campaign_deliveries as parent', 'parent.id', '=', 'd.parent_delivery_id')

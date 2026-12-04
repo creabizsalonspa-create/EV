@@ -47,7 +47,15 @@ final class CommandSecretFields
         }
         $raw = self::json($json);
         self::walk($raw, $attributes, [$field], false);
-        $counts = ['encrypted_fields' => 0, 'legacy_fields' => 0, 'shape_known' => $field !== 'payload' || is_array($raw)];
+        // Only structured containers are recognized. A null confirmation is
+        // the legitimate absence of a reply, but a scalar or root envelope
+        // is not evidence that the command has no recognized secrets.
+        $counts = ['encrypted_fields' => 0, 'legacy_fields' => 0,
+            'shape_known' => (is_array($raw) && ! array_key_exists(self::MARKER, $raw))
+                || ($field === 'confirmation' && $raw === null)];
+        if (! $counts['shape_known']) {
+            return $counts;
+        }
         $count = function (mixed $value) use (&$count, &$counts): void {
             if (! is_array($value)) {
                 return;
