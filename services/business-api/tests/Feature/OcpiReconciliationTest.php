@@ -150,6 +150,33 @@ class OcpiReconciliationTest extends TestCase
         $this->assertDatabaseCount('finance_refunds', 0);
     }
 
+    public function test_transferred_provider_cannot_certify_previous_owner_meter_evidence(): void
+    {
+        [$provider, $cdr] = $this->source();
+        $reconciler = app(CdrReconciler::class);
+        $this->assertSame('source_consistent', $reconciler->inspect($provider, $cdr)['status']);
+        $originalOwner = $provider->owner_id;
+        $replacement = User::factory()->create(['role' => 'vendor', 'account_status' => 'active']);
+        $provider->update(['owner_id' => $replacement->id]);
+        $report = $reconciler->inspect($provider->fresh(), $cdr);
+        $this->assertSame('requires_review', $report['status']);
+        $this->assertContains('session_meter_history_requires_review', $report['issues']);
+        $this->assertFalse($report['billing_eligible']);
+
+        $session = OcpiRecord::where('ocpi_provider_id', $provider->id)->where('module', 'sessions')->firstOrFail();
+        $raw = $session->payload;
+        $raw['last_updated'] = now()->toISOString();
+        app(RecordSynchronizer::class)->ingest($provider->fresh(), 'sessions', [$raw]);
+        $this->assertDatabaseHas('ocpi_session_meter_history', ['record_id' => $session->id, 'provider_owner_id' => $originalOwner]);
+        $this->assertDatabaseHas('ocpi_session_meter_history', ['record_id' => $session->id, 'provider_owner_id' => $replacement->id]);
+        $report = $reconciler->inspect($provider->fresh(), $cdr);
+        $this->assertContains('session_meter_history_requires_review', $report['issues']);
+        $this->assertSame('requires_review', $report['status']);
+        $this->assertDatabaseCount('ocpi_session_meter_history', 2);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('finance_journals', 0);
+    }
+
     public function test_cross_provider_or_party_session_never_matches_and_missing_reference_never_uses_heuristics(): void
     {
         [$provider, $cdr] = $this->source([], ['party_id' => 'ALT']);
