@@ -12,7 +12,7 @@
     "5.3.7"
   ],
   "branch": "development/agent1-registration-readback-recovery-20261202",
-  "last_pushed_source_sha": "e5f0112fdc6b69bf5f73614ae3d2c94866955639",
+  "last_pushed_source_sha": "979527776ab123d351cdf4f40e6561baf009592f",
   "completed_implementation": [
     "Persist source-bound repair closure snapshots at close transition, including fault/recovery/latest receipt identifiers, digest and historical timestamp.",
     "History API exposes scoped historical evidence, excludes digests, marks legacy absence requires_review; recurrent faults and reopening cannot overwrite original closure.",
@@ -46,9 +46,17 @@
       "locale_blob": "f3da57a4db34bbd59f587320d1abc7db718c0a3d",
       "scope": "Actual fetched committed loadHistory function with stub DOM/API/locale; not full browser test"
     },
-    "connected_browser_native": "New assertions authored; not executed in this session."
+    "connected_browser_native": "Latest hosted run reached the added connector registration-filter test on both Ubuntu and macOS; its selection-overlay failure was corrected at 97952777 and requires exact-head hosted rerun.",
+    "latest_ci_repair": {
+      "failed_candidate_sha": "6d2290916f57ecc933ea1ee21487f4682270af00",
+      "business_platform_cause": "New bounded recover-readback route was absent from the explicit offline charger-route audit inventory.",
+      "native_cause": "The analyzer-compatible dropdown key changed while its selection overlay was closing, so the submitted registration filter did not render its paginated result.",
+      "repair_source_sha": "979527776ab123d351cdf4f40e6561baf009592f",
+      "local_route_audit": "2/2 passed",
+      "flutter_execution": "Not executed locally because the available Flutter bootstrap attempted prohibited instance-metadata access; hosted exact-head rerun remains mandatory."
+    }
   },
-  "pending_ci": "Freeze successor and request hosted checks on new successor PR after merged #783.",
+  "pending_ci": "Run mandatory exact-head checks for PR #834 after the route-audit and native filter repair; do not integrate until green.",
   "pending_integration": "Agent 5 protected integration of verified successor; #792 dependency correction remains shared.",
   "blockers": [
     "Local Composer unavailable; no full Laravel execution evidence.",
@@ -56,7 +64,7 @@
   ],
   "next_executable_action": "Resolve actual successor CI failures, then complete remaining operational readiness and production incident gaps using canonical source.",
   "resume_status": "existing hourly Agent 1 automation enabled and references exact PR #824 directive; no extra agent created",
-  "canonical_observed": "7a9a310ce98a92b4bd25922f1834e44d090ed421",
+  "canonical_observed": "0a4672579f83e2c8f15960f647c8377908c39f50",
   "coverage": {
     "verified_requirements": 203,
     "total": 312,
