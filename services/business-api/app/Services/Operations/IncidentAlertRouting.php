@@ -49,13 +49,24 @@ final class IncidentAlertRouting
             return $result;
         }
         $maximum = min(100, max(1, $maximum));
+        $incidents = app(OperationalIncidents::class);
+        $observed = $incidents->observedOpenConditions(DB::table('operational_incident_scan_locks')->where('id', 1)->first());
+        if ($observed === []) {
+            return $result;
+        }
         // Only eligible recipients with unreviewed, unrecorded work consume
         // bounded candidate slots. Recheck all authority under locks below.
         $ids = DB::table('operational_incident_alert_preferences as pref')->join('users as recipient', 'recipient.id', '=', 'pref.user_id')
             ->where('pref.enabled', true)->where('recipient.role', 'admin')->where('recipient.account_status', 'active')
             ->whereColumn('pref.consent_epoch', 'recipient.auth_epoch')
-            ->whereExists(function ($query) {
+            ->whereExists(function ($query) use ($observed) {
                 $query->selectRaw('1')->from('operational_incident_states as incident')->where('incident.state', 'open')
+                    ->where(function ($occurrences) use ($observed) {
+                        foreach ($observed as $key => $revision) {
+                            $occurrences->orWhere(fn ($occurrence) => $occurrence
+                                ->where('incident.condition_key', $key)->where('incident.transitions', $revision));
+                        }
+                    })
                     ->whereNotExists(fn ($review) => $review->selectRaw('1')->from('operational_incident_acknowledgements as ack')
                         ->whereColumn('ack.condition_key', 'incident.condition_key')->whereColumn('ack.transition_revision', 'incident.transitions'))
                     ->whereNotExists(fn ($receipt) => $receipt->selectRaw('1')->from('operational_incident_alert_receipts as sent')
@@ -75,13 +86,19 @@ final class IncidentAlertRouting
                 if (! $scan || ! $scan->last_completed_at) {
                     return 0;
                 }
-                $summary = app(OperationalIncidents::class)->summary();
-                if (($summary['scanner']['state'] ?? null) !== 'recent') {
+                $incidents = app(OperationalIncidents::class);
+                $summary = $incidents->summary();
+                $observed = $incidents->observedOpenConditions($scan);
+                if (($summary['scanner']['state'] ?? null) !== 'recent' || $observed === []) {
                     return 0;
                 }
                 $count = 0;
-                $states = DB::table('operational_incident_states')->where('state', 'open')->orderBy('condition_key')->limit(6)->lockForUpdate()->get();
+                $states = DB::table('operational_incident_states')->where('state', 'open')
+                    ->whereIn('condition_key', array_keys($observed))->orderBy('condition_key')->limit(6)->lockForUpdate()->get();
                 foreach ($states as $state) {
+                    if ($observed[$state->condition_key] !== (int) $state->transitions) {
+                        continue;
+                    }
                     $identity = ['condition_key' => $state->condition_key, 'transition_revision' => $state->transitions];
                     if (DB::table('operational_incident_acknowledgements')->where($identity)->exists()) {
                         continue;

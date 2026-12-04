@@ -39,6 +39,8 @@ final class FinanceReconciliationAuditController extends Controller
             abort_if($vendor !== null && $vendor !== $user->id, 404);
             $vendor = $user->id;
         }
+        abort_unless($vendor === null || ($vendor > 0 && $vendor <= 9_007_199_254_740_991),
+            409, 'Financial reconciliation vendor identity exceeds exact integer bounds.');
         if ($vendor !== null) {
             $query->where('vendor_id', $vendor);
         }
@@ -80,7 +82,8 @@ final class FinanceReconciliationAuditController extends Controller
             return null;
         }
         // Access audit is separate from the immutable financial ledger.
-        // Bind disclosure to current authority and exact validated scope.
+        // Bind disclosure to current authority, exact validated scope and
+        // the prepared projection's content digest, not a bank receipt.
         DB::table('audit_events')->insert([
             'actor_id' => $user->id,
             'action' => 'finance.private_reconciliation.'.$format.'_prepared',
@@ -88,6 +91,7 @@ final class FinanceReconciliationAuditController extends Controller
                 'vendor', $vendor ?? 'all', 'currency', $values['currency'] ?? 'all',
                 'from', $values['from'] ?? 'all', 'to', $values['to'] ?? 'all',
                 'page', $page->currentPage(), 'limit', $page->perPage(),
+                'snapshot', $payload['snapshot_id'],
             ]),
             'created_at' => now(),
         ]);

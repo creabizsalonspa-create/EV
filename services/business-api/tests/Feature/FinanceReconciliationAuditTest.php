@@ -294,6 +294,8 @@ class FinanceReconciliationAuditTest extends TestCase
         $this->actingAs($vendor)->getJson($this->url().'?vendor_id='.$foreignVendor->id)->assertNotFound();
         $this->getJson($this->url().'?vendor_id=9007199254740992')->assertUnprocessable();
         $snapshot = $this->getJson($this->url().$scope)->assertOk()->json('snapshot_id');
+        $this->assertMatchesRegularExpression('/\A[a-f0-9]{64}\z/', $snapshot);
+        $subject .= ':snapshot:'.$snapshot;
         foreach (['export', 'pdf'] as $endpoint) {
             $this->get($this->url().'/'.$endpoint.$scope.'&expected_snapshot_id='.str_repeat('0', 64))
                 ->assertConflict();
@@ -309,12 +311,22 @@ class FinanceReconciliationAuditTest extends TestCase
             ]);
         }
         $this->assertStringNotContainsString($invoice->number, $events->toJson());
+        $this->assertLessThanOrEqual(255, strlen($subject));
+        // A different reviewed scope must leave distinct content evidence.
+        $otherScope = '?currency=USD&per_page=1&page=1';
+        $otherSnapshot = $this->getJson($this->url().$otherScope)->assertOk()->json('snapshot_id');
+        $this->assertNotSame($snapshot, $otherSnapshot);
+        $this->assertDatabaseHas('audit_events', [
+            'actor_id' => $vendor->id,
+            'action' => 'finance.private_reconciliation.json_prepared',
+            'subject' => 'vendor:'.$vendor->id.':currency:USD:from:all:to:all:page:1:limit:1:snapshot:'.$otherSnapshot,
+        ]);
         $before = DB::table('finance_journals')->count();
         DB::table('users')->where('id', $vendor->id)->increment('auth_epoch');
         $this->getJson($this->url().$scope)->assertConflict();
         $this->get($this->url().'/export'.$scope)->assertConflict();
         $this->get($this->url().'/pdf'.$scope)->assertConflict();
-        $this->assertSame(3, DB::table('audit_events')->where('action', 'like', 'finance.private_reconciliation.%')->count());
+        $this->assertSame(4, DB::table('audit_events')->where('action', 'like', 'finance.private_reconciliation.%')->count());
         $this->assertSame($before, DB::table('finance_journals')->count());
         $this->assertDatabaseCount('finance_payments', 0);
         $this->assertDatabaseCount('finance_refunds', 0);
