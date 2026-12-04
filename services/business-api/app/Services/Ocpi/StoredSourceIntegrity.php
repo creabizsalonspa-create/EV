@@ -4,7 +4,6 @@ namespace App\Services\Ocpi;
 
 use App\Models\OcpiProvider;
 use App\Models\OcpiRecord;
-use Carbon\CarbonImmutable;
 use InvalidArgumentException;
 use Throwable;
 
@@ -117,7 +116,9 @@ final class StoredSourceIntegrity
             $findings[] = 'identity_mismatch';
         }
         try {
-            if (! $row->source_updated_at || ! $row->source_updated_at->equalTo(CarbonImmutable::parse($expected['last_updated'], 'UTC'))) {
+            // The model's general-purpose date cast may normalize corrupt
+            // SQLite or historical values into an apparently equal instant.
+            if (! StoredSourceTimestamp::matches($row->getAttributes()['source_updated_at'] ?? null, $expected['last_updated'])) {
                 $findings[] = 'source_timestamp_mismatch';
             }
         } catch (Throwable) {

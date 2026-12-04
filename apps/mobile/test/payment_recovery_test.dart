@@ -153,13 +153,16 @@ Widget app(RecoveryApi api, {VoidCallback? expired, bool ar = false}) =>
     );
 
 void main() {
-  testWidgets('recovery history rejects foreign events and mismatched pages',
-      (tester) async {
+  testWidgets('recovery history rejects foreign events and mismatched pages', (
+    tester,
+  ) async {
     final api = RecoveryApi()..eventIntent = 10;
     addTearDown(api.close);
-    await tester.pumpWidget(MaterialApp(home: PaymentRecoveryView(
-      api: api, intent: 9, onExpired: () {},
-    )));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PaymentRecoveryView(api: api, intent: 9, onExpired: () {}),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.textContaining('· \u2068UTC\u2069'), findsNothing);
     api.eventIntent = 9;
@@ -175,43 +178,51 @@ void main() {
   });
 
   for (final arabic in [false, true]) {
-    testWidgets('recovery renders the correct localized UTC instant ($arabic)',
-        (tester) async {
-      final api = RecoveryApi();
-      addTearDown(api.close);
-      await tester.pumpWidget(app(api, ar: arabic));
-      await tester.pumpAndSettle();
-      final context = tester.element(find.byType(PaymentRecoveryView));
-      final clock = MaterialLocalizations.of(context);
-      final date = clock.formatCompactDate(DateTime.utc(2026, 11, 14));
-      final time = clock.formatTimeOfDay(
-        const TimeOfDay(hour: 4, minute: 0),
-        alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
-      );
-      expect(find.text('$date · $time · \u2068UTC\u2069'), findsOneWidget);
-      expect(find.text('2026-11-14T08:00:00+04:00'), findsNothing);
-      expect(api.posts, 0);
-    });
+    testWidgets(
+      'recovery renders the correct localized UTC instant ($arabic)',
+      (tester) async {
+        final api = RecoveryApi();
+        addTearDown(api.close);
+        await tester.pumpWidget(app(api, ar: arabic));
+        await tester.pumpAndSettle();
+        final context = tester.element(find.byType(PaymentRecoveryView));
+        final clock = MaterialLocalizations.of(context);
+        final date = clock.formatCompactDate(DateTime.utc(2026, 11, 14));
+        final time = clock.formatTimeOfDay(
+          const TimeOfDay(hour: 4, minute: 0),
+          alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+        );
+        expect(find.text('$date · $time · \u2068UTC\u2069'), findsOneWidget);
+        expect(find.text('2026-11-14T08:00:00+04:00'), findsNothing);
+        expect(api.posts, 0);
+      },
+    );
   }
 
-  testWidgets('an expired history response signs out after the original fence is revoked',
-      (tester) async {
-    final pending = Completer<dynamic>();
-    final api = RecoveryApi()..pending = pending;
-    addTearDown(api.close);
-    var expirations = 0;
-    await tester.pumpWidget(app(api, expired: () => expirations++));
-    await tester.pump();
-    api.revoke();
-    final epoch = api.epoch;
-    pending.completeError(ApiException(401, 'expired',
-      expirationIsCurrent: () => api.epoch == epoch,
-    ));
-    await tester.pumpAndSettle();
-    expect(expirations, 1);
-    expect(find.textContaining('9.99 AED'), findsNothing);
-    expect(api.posts, 0);
-  });
+  testWidgets(
+    'an expired history response signs out after the original fence is revoked',
+    (tester) async {
+      final pending = Completer<dynamic>();
+      final api = RecoveryApi()..pending = pending;
+      addTearDown(api.close);
+      var expirations = 0;
+      await tester.pumpWidget(app(api, expired: () => expirations++));
+      await tester.pump();
+      api.revoke();
+      final epoch = api.epoch;
+      pending.completeError(
+        ApiException(
+          401,
+          'expired',
+          expirationIsCurrent: () => api.epoch == epoch,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(expirations, 1);
+      expect(find.textContaining('9.99 AED'), findsNothing);
+      expect(api.posts, 0);
+    },
+  );
 
   testWidgets(
     'subscription reminder opens its scoped subscription without collection or mutation',
@@ -335,26 +346,25 @@ void main() {
       expect(find.textContaining('Outcome remains uncertain'), findsNothing);
     },
   );
-  testWidgets(
-    'a mismatched inspection receipt requires read-only recovery',
-    (t) async {
-      final api = RecoveryApi()..receiptIntent = 10;
-      await t.pumpWidget(app(api));
-      await t.pumpAndSettle();
-      await t.tap(find.text('Inspect provider status'));
-      await t.pumpAndSettle();
-      await t.tap(find.widgetWithText(FilledButton, 'Inspect provider status'));
-      await t.pumpAndSettle();
+  testWidgets('a mismatched inspection receipt requires read-only recovery', (
+    t,
+  ) async {
+    final api = RecoveryApi()..receiptIntent = 10;
+    await t.pumpWidget(app(api));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Inspect provider status'));
+    await t.pumpAndSettle();
+    await t.tap(find.widgetWithText(FilledButton, 'Inspect provider status'));
+    await t.pumpAndSettle();
 
-      expect(api.posts, 1);
-      expect(api.pages, [1]);
-      expect(find.textContaining('Outcome remains uncertain'), findsOneWidget);
-      await t.tap(find.text('Refresh status'));
-      await t.pumpAndSettle();
-      expect(api.posts, 1);
-      expect(api.pages, [1, 1]);
-    },
-  );
+    expect(api.posts, 1);
+    expect(api.pages, [1]);
+    expect(find.textContaining('Outcome remains uncertain'), findsOneWidget);
+    await t.tap(find.text('Refresh status'));
+    await t.pumpAndSettle();
+    expect(api.posts, 1);
+    expect(api.pages, [1, 1]);
+  });
   testWidgets(
     'expired authentication clears rows and invokes session invalidation',
     (t) async {

@@ -246,10 +246,12 @@ class _RecoveryState extends State<PaymentRecoveryView>
         throw const ApiException(502, 'Invalid recovery page.');
       }
       if (widget.intent != null) {
-        if (result.items.any((row) =>
-            row['intent_id'] is! int ||
-            row['intent_id'] != widget.intent ||
-            row['status'] is! String)) {
+        if (result.items.any(
+          (row) =>
+              row['intent_id'] is! int ||
+              row['intent_id'] != widget.intent ||
+              row['status'] is! String,
+        )) {
           throw const ApiException(502, 'Invalid recovery event.');
         }
       } else {
@@ -326,7 +328,10 @@ class _RecoveryState extends State<PaymentRecoveryView>
           receipt['id'] != id ||
           receipt['evidence'] != 'STRIPE_TEST_CONTRACT' ||
           receipt['external_provider_verified'] != false) {
-        throw const ApiException(502, 'Recovery receipt could not be verified.');
+        throw const ApiException(
+          502,
+          'Recovery receipt could not be verified.',
+        );
       }
       setState(() => busy = false);
       await load(page: originalPage);
