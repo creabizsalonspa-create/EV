@@ -311,7 +311,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.directQueries.last, {'page': '1', 'registration_state': 'requires_inspection'});
     expect(find.text('Requires registration inspection'), findsWidgets);
-    await tester.ensureVisible(find.text('Next'));
+    await tester.scrollUntilVisible(
+      find.text('Next'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
     expect(api.directQueries.last, {'page': '2', 'registration_state': 'requires_inspection'});
