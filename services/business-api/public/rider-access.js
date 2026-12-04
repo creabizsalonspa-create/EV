@@ -35,11 +35,14 @@ window.createRiderAccessWorkspace = ({ root, api, ui, notice, expired }) => {
     function button(parent, key, action) {
         const b = ui("button", key);
         b.type = "button";
+        const epoch = generation;
         b.onclick = async () => {
+            if (!live(epoch) || !b.isConnected || b.disabled) return;
             b.disabled = true;
             try {
                 await action();
             } catch (e) {
+                if (!live(epoch) || !b.isConnected) return;
                 if (e.status === 401 || e.status === 419) expired();
                 else notice(e);
             } finally {
@@ -81,7 +84,7 @@ window.createRiderAccessWorkspace = ({ root, api, ui, notice, expired }) => {
         f.append(send);
         f.onsubmit = async (e) => {
             e.preventDefault();
-            if (!live(epoch) || send.disabled) return;
+            if (!live(epoch) || !f.isConnected || send.disabled) return;
             frozen ??= {
                 ...Object.fromEntries(new FormData(f)),
                 idempotency_key: key,
