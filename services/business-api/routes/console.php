@@ -7,7 +7,10 @@ use App\Models\Station;
 use App\Models\User;
 use App\Models\VendorOps\VendorCharger;
 use App\Models\VendorOps\VendorCompany;
+use App\Services\Charging\ChargerSourceRegistration;
 use App\Services\Charging\CsmsPreflight;
+use App\Services\Charging\DirectSourceAuthority;
+use App\Services\Charging\DirectSourceRegistrationEpoch;
 use App\Services\Charging\FaultMonitor;
 use App\Services\Charging\FaultReminderEscalator;
 use App\Services\Charging\SessionBridge;
@@ -17,6 +20,7 @@ use App\Services\Notifications\EmailNotices;
 use App\Services\Ocpi\CatalogQualityHistory;
 use App\Services\Ocpi\CatalogQualitySampler;
 use App\Services\Ocpi\ScheduledSync;
+use App\Services\Operations\IncidentAlertRouting;
 use App\Services\Operations\OperationalHealth;
 use App\Services\Operations\OperationalIncidents;
 use App\Services\Operations\OperationalWatchdog;
@@ -91,6 +95,47 @@ Artisan::command('csms:dispatch {id}', function () {
 
     return $c->status === 'submitted' ? 0 : 1;
 })->purpose('Dispatch one simulator-only outbox command; never auto-retry uncertain outcomes');
+
+Artisan::command('csms:provision-direct-source-authority {--ticket=}', function () {
+    $ticket = $this->option('ticket');
+    if (! is_string($ticket) || ! preg_match('/^[A-Za-z0-9._:-]{1,100}$/D', $ticket)) {
+        $this->error('A valid operator ticket reference is required.');
+
+        return 1;
+    }
+    try {
+        $changed = app(DirectSourceAuthority::class)->provision($ticket);
+    } catch (Throwable) {
+        $this->error('Direct source authority not provisioned. Review configuration and immutable history.');
+
+        return 1;
+    }
+    $this->info($changed ? 'Direct source authority epoch recorded.' : 'Direct source authority unchanged.');
+
+    return 0;
+})->purpose('Operator-only local source authority provisioning; never contacts a charger');
+
+Artisan::command('csms:reconcile-direct-registration {registration} {--receipt=} {--ticket=}', function () {
+    $registration = $this->argument('registration');
+    $receipt = $this->option('receipt');
+    $ticket = $this->option('ticket');
+    if (! is_string($registration) || ! preg_match('/^[1-9][0-9]{0,15}$/D', $registration)
+        || (int) $registration > 9007199254740991 || ! is_string($receipt) || ! is_string($ticket)) {
+        $this->error('An exact registration, receipt hash and operator ticket are required.');
+
+        return 1;
+    }
+    try {
+        $changed = app(DirectSourceRegistrationEpoch::class)->reconcile((int) $registration, $receipt, $ticket);
+    } catch (Throwable) {
+        $this->error('Registration not reconciled. Review immutable source evidence.');
+
+        return 1;
+    }
+    $this->info($changed ? 'Registration reconciliation recorded.' : 'Registration reconciliation unchanged.');
+
+    return 0;
+})->purpose('Record reviewed direct registration for current authority; no upstream or charger action');
 
 Artisan::command('csms:preflight', function () {
     // Offline read-only diagnostics. This does not connect to a charger,
@@ -231,6 +276,8 @@ Artisan::command('notifications:remind-faults {--limit=50} {--after=} {--older-t
     return 0;
 })->purpose('Bounded, owner-only, simulator in-app fault reminders; never hardware/external delivery');
 
+Schedule::call(fn () => app(ChargerSourceRegistration::class)->recoverInterruptedAttempts())
+    ->name('charger-source-registration-inspection')->everyFiveMinutes()->withoutOverlapping();
 Schedule::command('csms:expire-diagnostic-files --limit=100')->everyTenMinutes()->withoutOverlapping();
 if (app()->environment(['local', 'testing'])) {
     Schedule::command('notifications:remind-faults --limit=50 --older-than=15')
@@ -364,6 +411,19 @@ Artisan::command('operations:scan-incidents', function () {
     }
 })->purpose('Record idempotent read-only operational incident transitions; no retries or external actions');
 Schedule::command('operations:scan-incidents')->everyMinute()->withoutOverlapping();
+
+Artisan::command('operations:route-incident-alerts', function () {
+    try {
+        $this->line(json_encode(app(IncidentAlertRouting::class)->run(), JSON_THROW_ON_ERROR));
+
+        return 0;
+    } catch (Throwable) {
+        $this->error('Local incident alert routing requires operator review.');
+
+        return 1;
+    }
+})->purpose('Route bounded local incident inbox notices to current opted-in Admin accounts');
+Schedule::command('operations:route-incident-alerts')->everyMinute()->withoutOverlapping();
 
 Artisan::command('operations:watchdog-check', function () {
     // Must be launched by a separately supervised host/external monitor.

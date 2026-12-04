@@ -223,7 +223,7 @@ class OperatingCalendarTest extends TestCase
         $binding = DB::table('csms_bindings')->insertGetId(['station_id' => $this->station->id, 'vendor_charger_id' => $charger->id, 'identifier' => 'ev-test-calendar-source', 'protocol' => $protocol, 'created_at' => now(), 'updated_at' => now()]);
         $evse = Evse::create(['charger_id' => $charger->id, 'number' => 1, 'mode' => 'csms', 'binding_id' => $binding, 'source_evse_number' => $protocol === '1.6' ? 0 : 1]);
         $connector = VendorConnector::create(['charger_id' => $charger->id, 'connector_number' => 1, 'connector_type' => 'CCS2', 'max_power_kw' => 50]);
-        $map = ConnectorMapping::create(['station_id' => $this->station->id, 'evse_id' => $evse->id, 'connector_id' => $connector->id, 'source_connector_number' => 1, 'source_target_key' => hash('sha256', 'calendar-source')]);
+        $map = ConnectorMapping::create(['station_id' => $this->station->id, 'evse_id' => $evse->id, 'connector_id' => $connector->id, 'source_connector_number' => 1, 'source_target_key' => hash('sha256', $binding.':'.$evse->source_evse_number.':1')]);
         $this->publish($this->details());
         $id = $this->book('2026-11-16T04:00:00Z', 'source-booking', ['connector_mapping_id' => $map->id])->assertCreated()->json('id');
         $this->travelTo(CarbonImmutable::parse('2026-11-16 04:00:00 UTC'));
@@ -243,7 +243,8 @@ class OperatingCalendarTest extends TestCase
         $link = SessionLink::firstOrFail();
         // This is a controlled GraphQL protocol contract, not a source observation.
         $link->update(['remote_authorization_id' => 42]);
-        Http::fake(function ($request) use ($protocol, $command, $link) {
+        $sourceStatus = 'Available';
+        Http::fake(function ($request) use ($protocol, $command, $link, &$sourceStatus) {
             if (str_contains($request['query'], 'Authorizations')) {
                 return Http::response(['data' => ['Authorizations' => [['id' => 42, 'idToken' => $command->payload['id_token'], 'idTokenType' => 'Central', 'status' => 'Accepted', 'additionalInfo' => [['type' => 'CREABIZ_REMOTE', 'additionalIdToken' => $link->remote_registration_nonce]], 'realTimeAuth' => 'Never', 'realTimeAuthUrl' => RemoteSessionAuthorization::CALLBACK, 'realTimeAuthTimeout' => 0, 'cacheExpiryDateTime' => now()->addMinutes(30)->toISOString(), 'concurrentTransaction' => false, 'isPrepaid' => false]]]]);
             }
@@ -251,7 +252,7 @@ class OperatingCalendarTest extends TestCase
                 return Http::response(['data' => ['ChargingStations' => [['id' => 10, 'isOnline' => true, 'protocol' => $protocol]]]]);
             }
 
-            return Http::response(['data' => ['Connectors' => [['id' => 7]], 'StatusNotifications' => [['evseId' => $protocol === '1.6' ? 0 : 1, 'connectorId' => 1, 'connectorStatus' => 'Available', 'timestamp' => now()->toISOString()]]]]);
+            return Http::response(['data' => ['Connectors' => [['id' => 7, 'evseId' => 77]], 'StatusNotifications' => [['evseId' => $protocol === '1.6' ? 0 : 1, 'connectorId' => 1, 'connectorStatus' => $sourceStatus, 'errorCode' => $protocol === '1.6' ? 'NoError' : null, 'timestamp' => now()->toISOString()]]]]);
         });
         $token = $this->postJson('/api/internal/rider-oauth/token', ['grant_type' => 'client_credentials', 'client_id' => 'calendar-source', 'client_secret' => str_repeat('s', 64), 'audience' => 'creabiz-rider-authorize'])->assertOk()->json('access_token');
         $body = ['idToken' => $command->payload['id_token'], 'idTokenType' => 'Central', 'ocppConnectionName' => $link->identifier, 'connectorId' => 7];
@@ -263,9 +264,12 @@ class OperatingCalendarTest extends TestCase
         $session = ChargingSession::findOrFail($link->charging_session_id);
         $this->assertSame('pending_start', $session->status);
         foreach (['charging', 'stopping'] as $state) {
+            $sourceStatus = $protocol === '1.6' ? ($state === 'charging' ? 'Charging' : 'Finishing') : 'Occupied';
             $session->update(['status' => $state]);
             $this->withToken($token)->postJson('/api/internal/remote-session-authorize', $body)->assertOk()->assertJsonPath('data.allowed', 'ALLOWED');
         }
+        $sourceStatus = 'Faulted';
+        $this->withToken($token)->postJson('/api/internal/remote-session-authorize', $body)->assertOk()->assertJsonPath('data.allowed', 'NOT_ALLOWED');
         $this->assertSame('submitted', $command->fresh()->status);
         $this->assertDatabaseCount('command_source_observations', 0);
         $this->assertDatabaseCount('finance_invoices', 0);

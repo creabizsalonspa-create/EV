@@ -9,6 +9,9 @@ import 'test_support.dart';
 Map<String, dynamic> receipt() => {
   'id': 7,
   'invoice_id': 19,
+  'amount_minor': 1250,
+  'minor_units': 2,
+  'currency': 'AED',
   'evidence': 'STRIPE_TEST_CONTRACT',
   'real_money_moved': false,
   'settlement_hold': true,
@@ -77,16 +80,52 @@ class DisputeApi extends FixtureApi {
               ]
             : [],
       };
-    return listResponse ?? {
-      'data': [receipt()],
-      'current_page': 1,
-      'last_page': 1,
-      'total': 1,
+    return {
+      'scope': {'attention': query['attention'] == '1', 'currency': null,
+        'invoice_id': null, 'status': null},
+      'evidence': 'STRIPE_TEST_CONTRACT', 'real_money_moved': false,
+      ...?listResponse,
+      if (listResponse == null) ...{
+        'data': [receipt()], 'current_page': 1, 'last_page': 1, 'total': 1,
+      },
     };
   }
 }
 
 void main() {
+  test('invalid monetary receipt cannot enter rendering', () {
+    for (final bad in [
+      {'amount_minor': -1}, {'amount_minor': 0}, {'amount_minor': 1250.0},
+      {'amount_minor': 9007199254740992}, {'minor_units': 4},
+      {'minor_units': -1}, {'currency': 'aed'}, {'currency': null},
+    ]) {
+      expect(() => providerDispute({...receipt(), ...bad}), throwsFormatException);
+    }
+  });
+
+  testWidgets('attention filter rejects a mismatched response scope and recovers', (tester) async {
+    final api = DisputeApi();
+    addTearDown(api.close);
+    addTearDown(api.changes.close);
+    await tester.pumpWidget(MaterialApp(home: ProviderDisputesView(api: api, onExpired: () {})));
+    await tester.pumpAndSettle();
+    expect(find.text('12.50 AED'), findsOneWidget);
+    api.listResponse = {
+      'data': [receipt()], 'current_page': 1, 'last_page': 1, 'total': 1,
+      'scope': {'attention': false, 'invoice_id': null, 'currency': null, 'status': null},
+    };
+    await tester.tap(find.text('Needs attention'));
+    await tester.pumpAndSettle();
+    expect(find.text('Invoice #19'), findsNothing);
+    expect(find.text('Could not load provider receipts. Refresh to retry.'), findsOneWidget);
+    api.listResponse = null;
+    await tester.tap(find.text('Refresh list'));
+    await tester.pumpAndSettle();
+    expect(find.text('Invoice #19'), findsOneWidget);
+    expect(api.queries.last['attention'], '1');
+    expect(api.methods.every((method) => method == 'GET'), isTrue);
+  });
+
   for (final ar in [false, true]) {
     testWidgets('provider receipt labels and source clocks are localized ($ar)', (tester) async {
       final api = DisputeApi()
