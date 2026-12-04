@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Security\AdminTransactionAuthority;
 use App\Services\Operations\ObservationClock;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -151,7 +152,7 @@ final class AdminRegionalRolloutController extends Controller
     }
 
     /** Historical/imported evidence must satisfy the same contract as new decisions. */
-    private function assertReview(object $review, \Carbon\CarbonImmutable $observedAt): void
+    private function assertReview(object $review, CarbonImmutable $observedAt): void
     {
         $recorded = ObservationClock::parse($review->recorded_at);
         abort_unless((int) $review->id >= 1 && (int) $review->id <= 9007199254740991
