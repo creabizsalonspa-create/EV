@@ -23,6 +23,9 @@ test('repository inventory covers every current language lock and never infers a
  assert(data.lockfiles.some(lock => lock.path === 'services/business-api/package-lock.json' && lock.matches_source_commit));
  assert(!data.manifests_without_inventory_lock.includes('services/business-api/package.json'));
  for (const [file, kind] of [
+  ['.github/workflows/ci.yml', 'github_workflow'],
+  ['.github/workflows/mobile.yml', 'github_workflow'],
+  ['infra/staging/.env.example', 'staging_environment_template'],
   ['infra/staging/Dockerfile', 'container_build'],
   ['infra/staging/compose.yaml', 'container_deployment'],
   ['apps/mobile/android/gradle/wrapper/gradle-wrapper.properties', 'android_toolchain'],
@@ -47,7 +50,7 @@ test('repository inventory covers every current language lock and never infers a
   ['apps/mobile/third_party/pdfium_flutter/darwin/pdfium_flutter.podspec', 'native_binary_artifact_pins'],
   ['apps/mobile/third_party/pdfium_flutter/darwin/pdfium_flutter/Package.swift', 'native_binary_artifact_pins'],
  ]) {
-  assert(data.release_inputs.some(input => input.path === file && input.kind === kind));
+  assert(data.release_inputs.some(input => input.path === file && input.kind === kind && input.matches_source_commit));
  }
 });
 test('duplicate JSON keys and malformed Flutter structure reject the entire inventory without source text',t=>{
