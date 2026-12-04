@@ -49,5 +49,23 @@ final class DirectRegistrationReceiptTest extends TestCase
             $digest($fields), 0, 'DIRECT-4', $protocol, 'Synthetic', 'Fixture'));
         $this->assertFalse(DirectRegistrationReceipt::matches(
             $digest($fields), 42, 'DIRECT-4', '3.0', 'Synthetic', 'Fixture'));
+        foreach ([2147483647 => true, 2147483648 => false] as $station => $valid) {
+            $this->assertSame($valid, DirectRegistrationReceipt::matches(
+                $digest(array_replace($fields, ['id' => $station])), $station,
+                'DIRECT-4', $protocol, 'Synthetic', 'Fixture'));
+        }
+    }
+
+    public function test_registration_time_requires_a_real_nonfuture_instant(): void
+    {
+        $now = new \DateTimeImmutable('2026-12-04T00:00:00.123456Z');
+        foreach (['2026-12-04 00:00:00.123456', '2026-12-04T04:00:00.123456+04:00',
+            '2026-12-03T23:59:59Z', '2026-12-04 00:00:00.123455'] as $valid) {
+            $this->assertTrue(DirectRegistrationReceipt::validTimestamp($valid, $now));
+        }
+        foreach ([null, 123, 'now', '2026-02-30 00:00:00', '2026-12-04 00:00:00.123457',
+            '2026-12-04T00:00:00.123457Z', '2026-12-04T04:00:00.123457+04:00'] as $invalid) {
+            $this->assertFalse(DirectRegistrationReceipt::validTimestamp($invalid, $now));
+        }
     }
 }
