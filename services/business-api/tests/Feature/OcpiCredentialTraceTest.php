@@ -254,6 +254,31 @@ class OcpiCredentialTraceTest extends TestCase
         $this->assertDatabaseCount('ocpi_records', 0);
     }
 
+    #[TestWith(['0000-01-01T00:00:00Z'])]
+    #[TestWith(['0001-01-01T00:00:00+14:00'])]
+    #[TestWith(['9999-12-31T23:59:59-14:00'])]
+    public function test_invalid_utc_window_bounds_are_rejected_before_partner_traffic(string $date): void
+    {
+        $provider = $this->fixture();
+        config([
+            'ocpi.connections.trace-contract.managed_credentials' => false,
+        ]);
+        $provider->update(['version' => '2.2.1', 'endpoints' => [
+            'sessions' => 'https://partner.example/ocpi/2.2.1/sessions',
+        ]]);
+        Http::fake();
+        foreach (['date_from', 'date_to'] as $bound) {
+            try {
+                app(PartnerClient::class)->pull($provider, 'sessions', [$bound => $date]);
+                $this->fail('An out-of-range UTC source window was accepted.');
+            } catch (OcpiException $error) {
+                $this->assertSame('Invalid OCPI source window timestamp.', $error->getMessage());
+            }
+        }
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('ocpi_records', 0);
+    }
+
     public function test_production_mode_requires_both_peer_credential_trace_echoes(): void
     {
         $provider = $this->fixture();
