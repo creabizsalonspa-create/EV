@@ -43,3 +43,7 @@ Production key custody/rotation/escrow, encrypted offsite storage, retention,
 PITR/WAL and coordinated real-service restore remain independent unfinished
 operational requirements. This tool and synthetic drill do not authorize a
 production deployment or promote whole requirement9.1.10.
+
+## Offline encrypted bundle manifest
+
+Run `python3 scripts/backup-bundle.py seal --directory /private/backup-set --manifest-key /private/keys/manifest.key --backup-id backup-1 --source-sha <40-character-source-sha> --key-id key-1 --snapshot-epoch <UTC-epoch>` after independently staging the three encrypted archives named business.encrypted, private.encrypted and csms.encrypted. Use a separate 32-byte random manifest HMAC key in a private directory. Use the same independently recorded identity arguments with `verify` after copying the archive set and manifest to private storage. Never replace an existing manifest. The manifest binds ciphertext lengths and hashes to the declared source, backup and key identity; it checks format prefix and integrity, not successful decryption. It does not certify cross-service consistency or restore, enforce retention, or authorize any live operation. A real restore must still independently authenticate the ciphertext with the encryption keys, validate the underlying archives, and execute the isolated restore gates. Files must remain immutable and under exclusive operator control during sealing and verification.

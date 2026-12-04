@@ -1,0 +1,96 @@
+import importlib.util
+from pathlib import Path
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location('bundle', ROOT / 'scripts/backup-bundle.py')
+bundle = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(bundle)
+
+
+class BackupBundleTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.directory = Path(self.temp.name) / 'backup'
+        self.directory.mkdir(mode=0o700)
+        self.keys = Path(self.temp.name) / 'keys'
+        self.keys.mkdir(mode=0o700)
+        self.key = self.keys / 'manifest.key'
+        self.key.write_bytes(b'k' * 32)
+        self.key.chmod(0o600)
+        for index, name in enumerate(bundle.ARCHIVES):
+            path = self.directory / name
+            path.write_bytes(bundle.MAGIC + bytes([index]) * 64)
+            path.chmod(0o600)
+        self.fields = bundle.metadata('backup-1', 'a' * 40, 'key-1', 1790000000)
+
+    def test_seal_and_verify_never_assert_restore(self):
+        sealed = bundle.seal(self.directory, self.fields, bundle.key_bytes(self.key))
+        verified = bundle.verify(self.directory, self.fields, bundle.key_bytes(self.key))
+        self.assertFalse(sealed['restore_verified'])
+        self.assertFalse(verified['production_ready'])
+        self.assertFalse(verified['cross_service_consistency_verified'])
+        self.assertEqual(set(sealed['archives']), set(bundle.ARCHIVES))
+        self.assertEqual((self.directory / 'bundle.json').stat().st_mode & 0o777, 0o600)
+
+    def test_wrong_key_identity_and_ciphertext_rejected(self):
+        key = bundle.key_bytes(self.key)
+        bundle.seal(self.directory, self.fields, key)
+        for fields, selected_key in [(self.fields, b'x' * 32), ({**self.fields, 'backup_id': 'other'}, key),
+                                     ({**self.fields, 'source_sha': 'b' * 40}, key),
+                                     ({**self.fields, 'snapshot_epoch': 1790000001}, key)]:
+            with self.assertRaises(bundle.BundleError):
+                bundle.verify(self.directory, fields, selected_key)
+        path = self.directory / bundle.ARCHIVES[0]
+        path.write_bytes(bundle.MAGIC + b'x' * 64)
+        with self.assertRaises(bundle.BundleError):
+            bundle.verify(self.directory, self.fields, key)
+
+    def test_duplicate_seal_does_not_replace_manifest(self):
+        key = bundle.key_bytes(self.key)
+        bundle.seal(self.directory, self.fields, key)
+        manifest = self.directory / 'bundle.json'
+        before = manifest.read_bytes()
+        with self.assertRaises(bundle.BundleError):
+            bundle.seal(self.directory, self.fields, key)
+        self.assertEqual(manifest.read_bytes(), before)
+
+    def test_missing_plaintext_symlink_and_shared_files_rejected(self):
+        path = self.directory / bundle.ARCHIVES[0]
+        original = path.read_bytes()
+        for data, mode in [(b'PGDMP' + b'x' * 64, 0o600), (original, 0o640)]:
+            path.write_bytes(data)
+            path.chmod(mode)
+            with self.assertRaises(bundle.BundleError):
+                bundle.seal(self.directory, self.fields, b'k' * 32)
+        path.unlink()
+        with self.assertRaises(OSError):
+            bundle.seal(self.directory, self.fields, b'k' * 32)
+        path.symlink_to(self.key)
+        with self.assertRaises(bundle.BundleError):
+            bundle.seal(self.directory, self.fields, b'k' * 32)
+        self.assertFalse((self.directory / 'bundle.json').exists())
+
+    def test_modified_manifest_rejected_without_parsing(self):
+        key = bundle.key_bytes(self.key)
+        bundle.seal(self.directory, self.fields, key)
+        path = self.directory / 'bundle.json'
+        path.write_bytes(path.read_bytes().replace(b'false', b'0', 1))
+        with self.assertRaises(bundle.BundleError):
+            bundle.verify(self.directory, self.fields, key)
+
+    def test_cli_key_must_be_outside_backup_set(self):
+        key = self.directory / 'manifest.key'
+        key.write_bytes(b'k' * 32)
+        key.chmod(0o600)
+        args = ['seal', '--directory', str(self.directory), '--manifest-key', str(key),
+                '--backup-id', 'backup-1', '--source-sha', 'a'*40, '--key-id', 'key-1',
+                '--snapshot-epoch', '1790000000']
+        self.assertEqual(bundle.main(args), 1)
+        self.assertFalse((self.directory / 'bundle.json').exists())
+
+
+if __name__ == '__main__':
+    unittest.main()
