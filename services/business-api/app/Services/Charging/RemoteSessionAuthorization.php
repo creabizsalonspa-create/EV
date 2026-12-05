@@ -51,6 +51,25 @@ class RemoteSessionAuthorization
             $this->requireAuthority($authority);
         }
         abort_unless($r->successful() && ! $r->json('errors') && is_array($data), 503, 'Authenticated source outcome requires inspection.');
+        // PHP associative JSON decoding collapses {} and [] into the same
+        // empty array. Only an actual list may establish an absent remote
+        // authorization, and only an object may establish an owned marker.
+        if (array_key_exists('Authorizations', $data)) {
+            try {
+                $raw = json_decode($r->body(), false, 32, JSON_THROW_ON_ERROR);
+            } catch (Throwable) {
+                abort(503, 'Authenticated source outcome requires inspection.');
+            }
+            $rows = $raw->data->Authorizations ?? null;
+            abort_unless($raw instanceof \stdClass && ($raw->data ?? null) instanceof \stdClass
+                && is_array($rows), 409, 'Malformed remote source identity collection.');
+            foreach ($rows as $row) {
+                abort_unless($row instanceof \stdClass, 409, 'Malformed remote source identity.');
+                $marker = $row->additionalInfo ?? null;
+                abort_unless(is_array($marker) && count($marker) === 1 && $marker[0] instanceof \stdClass,
+                    409, 'Malformed remote source ownership marker.');
+            }
+        }
 
         return $data;
     }
@@ -69,7 +88,7 @@ class RemoteSessionAuthorization
         abort_unless(is_array($rows) && array_is_list($rows) && count($rows) <= 1, 409, 'Malformed or ambiguous remote source identity.');
         if ($rows !== []) {
             abort_unless(is_array($rows[0]) && is_int($rows[0]['id'] ?? null)
-                && $rows[0]['id'] > 0 && is_string($rows[0]['idToken'] ?? null)
+                && $rows[0]['id'] > 0 && $rows[0]['id'] <= 2147483647 && is_string($rows[0]['idToken'] ?? null)
                 && is_string($rows[0]['idTokenType'] ?? null),
                 409, 'Malformed remote source identity.');
         }
@@ -124,7 +143,7 @@ class RemoteSessionAuthorization
         if (! $row) {
             $object = ['tenantId' => 1, 'idToken' => $tag, 'idTokenType' => 'Central', 'status' => 'Blocked', 'additionalInfo' => [['additionalIdToken' => $link->remote_registration_nonce, 'type' => 'CREABIZ_REMOTE']], 'realTimeAuth' => 'Never', 'realTimeAuthUrl' => self::CALLBACK, 'realTimeAuthTimeout' => 0, 'cacheExpiryDateTime' => $expiry->toISOString(), 'concurrentTransaction' => false, 'isPrepaid' => false, 'createdAt' => now()->toISOString(), 'updatedAt' => now()->toISOString()];
             $created = $this->graph('mutation($object:Authorizations_insert_input!){insert_Authorizations_one(object:$object){id}}', compact('object'), $authority)['insert_Authorizations_one']['id'] ?? null;
-            abort_unless(is_int($created) && $created > 0, 409, 'Malformed remote source creation identity.');
+            abort_unless(is_int($created) && $created > 0 && $created <= 2147483647, 409, 'Malformed remote source creation identity.');
             $row = $this->source($link, $tag, $authority);
             abort_unless($row !== null && $row['id'] === $created, 409, 'Remote source creation identity changed.');
         }

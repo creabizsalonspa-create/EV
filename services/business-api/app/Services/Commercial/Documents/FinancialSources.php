@@ -58,6 +58,35 @@ class FinancialSources
         'corporate_statement' => 'corporate_statements',
     ];
 
+    private function requireSubscriptionCreditSource(object $credit, object $invoice): void
+    {
+        $amount = self::exactMoney($credit->amount_minor);
+        abort_unless($amount > 0 && $amount <= self::exactMoney($invoice->total_minor)
+            && self::exactMoney($credit->subtotal_minor) <= self::exactMoney($invoice->subtotal_minor)
+            && self::exactMoney($credit->tax_minor) <= self::exactMoney($invoice->tax_minor)
+            && (int) $credit->subscription_id === (int) $invoice->subscription_id
+            && $credit->currency === $invoice->currency
+            && self::exactMoney($credit->minor_units) === self::exactMoney($invoice->minor_units),
+            409, 'Subscription credit does not reconcile to its immutable invoice.');
+
+        $linked = DB::table('subscription_credit_requests as request')
+            ->join('commercial_subscription_receipts as receipt', 'receipt.id', '=', 'request.receipt_id')
+            ->where('request.id', $credit->request_id)
+            ->where('request.subscription_id', $invoice->subscription_id)
+            ->where('request.invoice_id', $invoice->id)
+            ->where('request.receipt_id', $credit->receipt_id)
+            ->where('request.actor_id', $credit->actor_id)
+            ->where('request.amount_minor', $amount)
+            ->where('request.currency', $invoice->currency)
+            ->where('request.reason', $credit->reason)
+            ->where('receipt.invoice_id', $invoice->id)
+            ->where('receipt.currency', $invoice->currency)
+            ->where('receipt.amount_minor', self::exactMoney($invoice->total_minor))
+            ->where('receipt.evidence', $credit->evidence)
+            ->exists();
+        abort_unless($linked, 409, 'Subscription credit request or receipt requires reconciliation.');
+    }
+
     public function read(User $actor, string $kind, int $id, bool $lock = false): array
     {
         abort_unless(isset(self::TABLES[$kind]), 422);
@@ -153,9 +182,15 @@ class FinancialSources
             ];
         } else {
             $invoice = $credit ? DB::table('commercial_subscription_invoices')->find($row->invoice_id) : $row;
+            abort_unless($invoice, 409, 'Subscription document invoice source requires reconciliation.');
             $subscription = DB::table('commercial_subscriptions')->find($invoice->subscription_id);
-            $plan = DB::table('commercial_plan_versions')->find($invoice->plan_id);
+            abort_unless($subscription, 409, 'Subscription document account source requires reconciliation.');
             $user = (int) $subscription->user_id;
+            abort_unless($actor->id === $user || $actor->role === 'admin', 404);
+            if ($credit) {
+                $this->requireSubscriptionCreditSource($row, $invoice);
+            }
+            $plan = DB::table('commercial_plan_versions')->find($invoice->plan_id);
             $vendor = null;
             $values = [
                 'country' => null, 'tax_bps' => (int) $plan->tax_bps,

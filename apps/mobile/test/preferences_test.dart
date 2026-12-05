@@ -18,6 +18,12 @@ class MemoryStore implements PreferenceStore {
 }
 
 void main() {
+  Future<dynamic> arabicEnabled() async => {
+    'default_language': 'en',
+    'enabled_languages': ['en', 'ar'],
+    'revision': 1,
+  };
+
   test(
     'device storage persists only validated appearance fields across controllers',
     () async {
@@ -25,10 +31,43 @@ void main() {
       final first = AppPreferences(DevicePreferenceStore());
       await first.load();
       expect(first.theme, ThemeMode.system);
+      await first.refreshLanguages(arabicEnabled);
       await first.update(theme: ThemeMode.dark, locale: const Locale('ar'));
       final restored = AppPreferences(DevicePreferenceStore());
       await restored.load();
       expect(restored.theme, ThemeMode.dark);
+      expect(restored.locale.languageCode, 'en');
+      expect(restored.supportedLocales, [const Locale('en')]);
+      await restored.update(theme: ThemeMode.dark);
+      await restored.update(locale: const Locale('ar'));
+      expect(restored.locale.languageCode, 'en');
+      await restored.refreshLanguages(arabicEnabled);
+      expect(restored.locale.languageCode, 'ar');
+      await restored.refreshLanguages(
+        () async => {
+          'default_language': 'en',
+          'enabled_languages': ['en'],
+          'revision': 2,
+        },
+      );
+      expect(restored.locale.languageCode, 'en');
+      await restored.refreshLanguages(arabicEnabled);
+      expect(restored.locale.languageCode, 'en');
+      await restored.refreshLanguages(
+        () async => {
+          'default_language': 'en',
+          'enabled_languages': ['en', 'ar'],
+          'revision': 2,
+        },
+      );
+      expect(restored.locale.languageCode, 'en');
+      await restored.refreshLanguages(
+        () async => {
+          'default_language': 'en',
+          'enabled_languages': ['en', 'ar'],
+          'revision': 3,
+        },
+      );
       expect(restored.locale.languageCode, 'ar');
       final stored = (await SharedPreferences.getInstance()).getString(
         DevicePreferenceStore.key,
@@ -58,6 +97,7 @@ void main() {
       expect(preferences.theme, ThemeMode.system);
       expect(preferences.saving, isFalse);
       store.fail = false;
+      await preferences.refreshLanguages(arabicEnabled);
       await preferences.update(locale: const Locale('ar'));
       expect(preferences.storageError, isFalse);
       expect(preferences.locale.languageCode, 'ar');

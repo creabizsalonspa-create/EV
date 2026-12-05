@@ -281,6 +281,34 @@ class FinancialDocumentsTest extends TestCase
         $this->assertSame($subscriptionBefore, DB::table('commercial_subscription_ledger')->count());
     }
 
+    public function test_subscription_credit_documents_require_reconciled_source_identity(): void
+    {
+        $f = $this->documentFixture();
+        [, $validCredit] = $this->subscriptionDocumentFixture($f);
+        $row = (array) DB::table('subscription_credits')->find($validCredit);
+        $request = (array) DB::table('subscription_credit_requests')->find($row['request_id']);
+        unset($row['id'], $request['id']);
+        $before = DB::table('commercial_subscription_ledger')->count();
+
+        $this->actingAs($f['customer']);
+        foreach (['currency' => 'USD', 'reason' => 'Unreconciled synthetic reason'] as $field => $value) {
+            $request['request_key'] = hash('sha256', 'document-reconciliation-'.$field);
+            $import = DB::table('subscription_credits')->insertGetId(array_replace($row, [
+                'request_id' => DB::table('subscription_credit_requests')->insertGetId($request),
+                'number' => 'TEST-CN-RECONCILIATION-'.$field,
+                'provider_reference' => 'synthetic-document-reconciliation-'.$field,
+                $field => $value,
+            ]));
+            $this->generate($import, 'subscription_credit')->assertConflict();
+        }
+        $this->assertDatabaseCount('financial_documents', 0);
+        $this->assertDatabaseCount('financial_document_sequences', 0);
+        $this->generate($validCredit, 'subscription_credit')->assertCreated()
+            ->assertJsonPath('snapshot.source.currency', 'AED');
+        $this->assertSame($before, DB::table('commercial_subscription_ledger')->count());
+        Http::assertNothingSent();
+    }
+
     public function test_wrong_tenants_cannot_generate_list_read_or_download_and_issuer_controls_are_admin_only(): void
     {
         $f = $this->documentFixture();
@@ -366,6 +394,7 @@ class FinancialDocumentsTest extends TestCase
 
     public function test_english_arabic_documents_are_distinct_unicode_pdf_assets_with_immutable_snapshots(): void
     {
+        $this->enableArabicFixture();
         $f = $this->documentFixture();
         $this->actingAs($f['customer']);
         $en = $this->generate($f['invoice']->id, 'charging_invoice', 'en')->assertCreated()->json();
@@ -418,6 +447,7 @@ class FinancialDocumentsTest extends TestCase
 
     public function test_vendor_settlement_statements_snapshot_signed_lines_and_state_without_claiming_bank_payment(): void
     {
+        $this->enableArabicFixture();
         $f = $this->documentFixture();
         $finance = app(FinanceService::class);
         $finance->pay($f['invoice'], $f['customer']->id, $f['invoice']->total_minor, 'statement-payment');
@@ -449,6 +479,7 @@ class FinancialDocumentsTest extends TestCase
 
     public function test_corporate_document_permissions_follow_current_company_owner_and_keep_issued_source_snapshots(): void
     {
+        $this->enableArabicFixture();
         $f = $this->documentFixture();
         [$owner, $fleet, $corporate, $statement] = $this->corporateDocumentFixture($f);
         $this->actingAs($f['customer']);
