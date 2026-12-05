@@ -106,6 +106,58 @@ class _RoamingViewState extends State<RoamingView> {
   Map<String, String> filters = {};
   String tr(String en, String ar) =>
       Localizations.localeOf(context).languageCode == 'ar' ? ar : en;
+  List<Widget> connectorDetails(Map connector) {
+    final format = connector['format'];
+    final powerType = connector['power_type'];
+    final ratings = <String>[
+      if (format == 'SOCKET') tr('Socket', 'مقبس'),
+      if (format == 'CABLE') tr('Cable', 'كابل'),
+      if (powerType is String &&
+          const ['AC_1_PHASE', 'AC_2_PHASE', 'AC_2_PHASE_SPLIT', 'AC_3_PHASE', 'DC']
+              .contains(powerType))
+        powerType,
+    ];
+    final units = {
+      'max_voltage': tr('V', 'فولت'),
+      'max_amperage': tr('A', 'أمبير'),
+      'max_electric_power': tr('W', 'واط'),
+    };
+    for (final entry in units.entries) {
+      final value = connector[entry.key];
+      if (value is int && value > 0 && value <= 2147483647) {
+        ratings.add('$value ${entry.value}');
+      }
+    }
+
+    return [
+      Text('${connector['id']} · ${connector['standard']}'),
+      if (ratings.isNotEmpty)
+        Text(
+          tr('Partner-reported ratings: ', 'مواصفات الشريك المعلنة: ') +
+              ratings.join(' · '),
+        ),
+    ];
+  }
+  Widget? evseCapabilities(Map evse) {
+    const allowed = {
+      'CHARGING_PROFILE_CAPABLE', 'CHARGING_PREFERENCES_CAPABLE',
+      'CHIP_CARD_SUPPORT', 'CONTACTLESS_CARD_SUPPORT', 'CREDIT_CARD_PAYABLE',
+      'DEBIT_CARD_PAYABLE', 'PED_TERMINAL', 'REMOTE_START_STOP_CAPABLE',
+      'RESERVABLE', 'RFID_READER', 'START_SESSION_CONNECTOR_REQUIRED',
+      'TOKEN_GROUP_CAPABLE', 'UNLOCK_CAPABLE',
+    };
+    final values = evse['capabilities'];
+    if (values is! List || values.length > allowed.length ||
+        values.any((value) => value is! String || !allowed.contains(value)) ||
+        values.toSet().length != values.length || values.isEmpty) {
+      return null;
+    }
+    return Text(
+      tr('Partner-reported EVSE capabilities: ',
+          'إمكانات نقطة الشحن المعلنة من الشريك: ') + values.join(' · '),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
@@ -662,10 +714,10 @@ class _RoamingViewState extends State<RoamingView> {
                                 'value': '${evse['reported_status']}',
                               }),
                             ),
+                            if (evseCapabilities(evse) case final capability?)
+                              capability,
                             for (final connector in evse['connectors'] as List)
-                              Text(
-                                '${connector['id']} · ${connector['standard']}',
-                              ),
+                              ...connectorDetails(connector),
                           ],
                           Text(s.t('roamingUnknown')),
                         ],
