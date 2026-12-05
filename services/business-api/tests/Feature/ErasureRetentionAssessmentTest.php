@@ -2,8 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Models\AccountPrivacyRequest;
 use App\Models\User;
 use App\Models\VendorOps\VendorCompany;
+use App\Services\Privacy\ErasureRetentionAssessment;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -66,6 +69,45 @@ class ErasureRetentionAssessmentTest extends TestCase
         ])->assertCreated()->json('id');
         $this->getJson('/api/admin/privacy-requests/'.$own.'/erasure-assessment')->assertForbidden();
         $this->assertSame(0, DB::table('audit_events')->where('action', 'privacy.erasure.retention_assessed')->count());
+    }
+
+    public function test_credentials_assessment_uses_configured_local_session_store_and_does_not_infer_external_absence(): void
+    {
+        $owner = User::factory()->create();
+        $other = User::factory()->create();
+        $case = $this->actingAs($owner)->postJson('/api/account/privacy-requests', [
+            'kind' => 'erasure', 'details' => 'Review my retained account data.',
+        ])->assertCreated()->json('id');
+        $request = AccountPrivacyRequest::findOrFail($case);
+        $state = function () use ($owner, $request) {
+            $report = DB::transaction(fn () => app(ErasureRetentionAssessment::class)->inspect($owner, $request));
+
+            return array_column($report['dependencies'], 'state', 'key')['active_credentials'];
+        };
+
+        Schema::create('retention_test_sessions', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('user_id');
+        });
+        try {
+            config(['session.driver' => 'database', 'session.connection' => null, 'session.table' => 'retention_test_sessions']);
+            DB::table('retention_test_sessions')->insert(['user_id' => $other->id]);
+            $this->assertSame('not_observed', $state());
+            DB::table('retention_test_sessions')->insert(['user_id' => $owner->id]);
+            $this->assertSame('present', $state());
+
+            config(['session.table' => 'retention_missing_sessions']);
+            $this->assertSame('unknown', $state());
+            config(['session.table' => 'retention_test_sessions', 'session.connection' => 'unassessed_external_store']);
+            $this->assertSame('unknown', $state());
+            config(['session.driver' => 'file', 'session.connection' => null]);
+            $this->assertSame('unknown', $state());
+
+            $owner->createToken('retention-review');
+            $this->assertSame('present', $state());
+        } finally {
+            Schema::dropIfExists('retention_test_sessions');
+        }
     }
 
     public function test_missing_store_preserves_positive_evidence_from_other_store_and_unknown_without_it(): void
