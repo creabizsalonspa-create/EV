@@ -69,6 +69,8 @@ jobs:
           python3 scripts/requirement-coverage --check
           python3 -B -m unittest discover -s tests -p requirement_coverage_test.py
       - run: ./scripts/php artisan test --compact
+      - name: Enable Arabic for disposable connected browser fixtures
+        run: ./scripts/php tests/Fixtures/enable-browser-arabic.php --synthetic-ci-browser
       - run: npm ci
       - name: Verify exact-source OCPP connector receipt and fault safety
         run: |
@@ -87,6 +89,7 @@ jobs:
       - name: Verify every discovery browser suite within the production catalog budget
         run: npm run test:discovery-connected
       - run: npm run test:localization
+      - run: node tests/language-activation.cjs
       - run: npm run test:web-session
       - run: npm run test:vehicle-models
       - run: npm run test:driver-preferences

@@ -287,6 +287,24 @@ async function login(base, email, password) {
       before,
       "Diagnostic RPCs must not alter charging commands/inbox/sessions/finance",
     );
+    // The registered-diagnostic harness owns a freshly migrated, separate
+    // SQLite database. The shared browser CI fixture cannot enable its Arabic.
+    // Exercise the real MFA-authorized policy endpoint on this isolated source.
+    const initialLanguagePolicy = await admin.request("admin/settings/languages");
+    assert.deepEqual(initialLanguagePolicy.enabled_languages, ["en"]);
+    const activeLanguagePolicy = await admin.request(
+      "admin/settings/languages",
+      "PUT",
+      {
+        arabic_enabled: true,
+        expected_revision: initialLanguagePolicy.revision,
+      },
+    );
+    assert.deepEqual(activeLanguagePolicy.enabled_languages, ["en", "ar"]);
+    assert.equal(activeLanguagePolicy.revision, initialLanguagePolicy.revision + 1);
+    const ownerLanguagePolicy = await owner.request("regions?include=languages");
+    assert.deepEqual(ownerLanguagePolicy.enabled_languages, ["en", "ar"]);
+    assert.equal(ownerLanguagePolicy.revision, activeLanguagePolicy.revision);
     const { chromium } = require("playwright");
     const browser = await chromium.launch({
       executablePath:
