@@ -83,6 +83,23 @@ class OperationalAnalyticsTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_reversed_source_completion_is_excluded_from_reported_energy_and_invoices(): void
+    {
+        [$owner, , , $binding, $map, $evse, $url] = $this->setupReport();
+        $this->sourceSession($binding, $map, $evse, '2026-11-06 10:00:00', '2026-11-06 09:59:00');
+        $this->sourceSession($binding, $map, $evse, '2026-11-06 10:30:00', '2026-11-06 11:30:00');
+        $journals = DB::table('finance_journals')->count();
+
+        $this->actingAs($owner)->getJson($url.'?from=2026-11-06&to=2026-11-06')->assertOk()
+            ->assertJsonPath('sites.0.excluded_sessions', 1)
+            ->assertJsonPath('sites.0.source_completed', 1)
+            ->assertJsonPath('sites.0.completed_energy_wh', 1000)
+            ->assertJsonPath('sites.0.observed_busy_seconds', 3600)
+            ->assertJsonPath('invoice_facts.0.invoiced_minor', 100);
+        $this->assertSame($journals, DB::table('finance_journals')->count());
+        Http::assertNothingSent();
+    }
+
     public function test_non_fault_unavailable_is_reported_separately_and_stops_at_freshness_limit(): void
     {
         $this->enableArabicFixture();

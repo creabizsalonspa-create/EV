@@ -110,7 +110,13 @@ class OperationalAnalytics
                 $rows[$site]['source_started']++;
             }
             $end = $source->first(fn ($e) => $e->type === 'ended' && $e->sequence === $l->last_sequence);
-            $completed = $l->ended_at && $end && $this->seconds($end->occurred_at) === $this->seconds($l->ended_at) && $l->session_status === 'stopped' && $end->meter_wh === $l->last_meter_wh && $l->last_meter_wh >= $l->meter_start_wh && $l->energy_wh === $l->last_meter_wh - $l->meter_start_wh;
+            $completed = $l->ended_at && $end
+                && $this->seconds($end->occurred_at) === $this->seconds($l->ended_at)
+                && CarbonImmutable::parse($end->occurred_at)->gte(CarbonImmutable::parse($start->occurred_at))
+                && $l->session_status === 'stopped'
+                && $end->meter_wh === $l->last_meter_wh
+                && $l->last_meter_wh >= $l->meter_start_wh
+                && $l->energy_wh === $l->last_meter_wh - $l->meter_start_wh;
             if ($l->ended_at && ! $completed) {
                 $rows[$site]['excluded_sessions']++;
 
