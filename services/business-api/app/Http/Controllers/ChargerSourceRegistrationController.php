@@ -16,7 +16,7 @@ class ChargerSourceRegistrationController extends Controller
             $registration->scope($request, $company, $charger);
             $row = DB::table('charger_source_registrations')->where('charger_id', $charger->id)->first();
 
-            return response()->json($registration->present($row) + ['current_inventory_matches_registration' => $row?->state === 'registered' && $registration->verified($company, $charger), 'can_prepare' => $request->user()->role === 'admin' && (bool) config('csms.upstream_registration_enabled'), 'can_register' => $request->user()->role === 'admin' && (bool) config('csms.upstream_registration_enabled') && $row?->state === 'prepared'])->header('Cache-Control', 'private, no-store');
+            return response()->json($registration->present($row) + ['current_inventory_matches_registration' => $row?->state === 'registered' && $registration->verified($company, $charger), 'retained_mutation_receipt_pending' => $registration->canRecoverReadback($row), 'can_recover_readback' => $request->user()->role === 'admin' && (bool) config('csms.upstream_registration_enabled') && $registration->canRecoverReadback($row), 'can_prepare' => $request->user()->role === 'admin' && (bool) config('csms.upstream_registration_enabled'), 'can_register' => $request->user()->role === 'admin' && (bool) config('csms.upstream_registration_enabled') && $row?->state === 'prepared'])->header('Cache-Control', 'private, no-store');
         }, 3);
     }
 
@@ -27,6 +27,13 @@ class ChargerSourceRegistrationController extends Controller
         $result = $registration->prepare($request, $company, $charger, $value);
 
         return response()->json($result, $result['created'] ? 201 : 200)->header('Cache-Control', 'private, no-store');
+    }
+
+    public function recoverReadback(Request $request, VendorCompany $company, VendorCharger $charger, int $registration, ChargerSourceRegistration $source)
+    {
+        abort_unless($request->user()->role === 'admin', 403);
+
+        return response()->json($source->recoverReadback($request, $company, $charger, $registration))->header('Cache-Control', 'private, no-store');
     }
 
     public function register(Request $request, VendorCompany $company, VendorCharger $charger, int $registration, ChargerSourceRegistration $source)

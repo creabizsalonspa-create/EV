@@ -5,6 +5,28 @@ namespace App\Services\Charging;
 /** Typed source projections for a single explicitly scoped connector. */
 final class RiderSourceTarget
 {
+    /** Validate the wire shape before associative decoding can erase it. */
+    public static function projection(string $body): ?array
+    {
+        $envelope = SourceJson::decode($body, 65536, 32);
+        if (! $envelope instanceof \stdClass || property_exists($envelope, 'errors')
+            || ! ($envelope->data ?? null) instanceof \stdClass) {
+            return null;
+        }
+        foreach (get_object_vars($envelope->data) as $rows) {
+            if (! is_array($rows)) {
+                return null;
+            }
+            foreach ($rows as $row) {
+                if (! $row instanceof \stdClass) {
+                    return null;
+                }
+            }
+        }
+
+        return json_decode($body, true, 32, JSON_THROW_ON_ERROR)['data'];
+    }
+
     public static function stationId(mixed $rows, string $protocol): ?int
     {
         if (! is_array($rows) || ! array_is_list($rows) || count($rows) !== 1 || ! is_array($rows[0])) {

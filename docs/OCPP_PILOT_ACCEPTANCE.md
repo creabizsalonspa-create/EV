@@ -62,7 +62,7 @@ php artisan csms:preflight
 php artisan csms:pilot-probe <canonical_binding_id>
 ```
 
-The pilot probe is deliberately unavailable in production. It requires a unique typed OCPP 1.6 or 2.0.1 source station, current approved vendor ownership, an exact observed vendor/model and nonempty firmware identity, a fresh absolute CSMS heartbeat, complete bounded source connector rows, recent safe idle status for every connector, exact **typed OCPP EVSE/connector target** parity with current local canonical mappings (not just count parity), verified canonical source-target digests for a bounded local inventory, consistent consecutive same-connector historical receipts, no unresolved local charging or reset/firmware command hold, and no active source transactions. The source-to-mapping equality is software-lineage evidence only: it does **not** verify physical connector numbering, rewiring, power contactors or meter calibration. Unexpected connector identities, duplicate/contradictory events, clock regression, malformed status, an active transaction or an occupied/faulted connector **block** a successful software-only source inspection. It independently re-reads the authenticated CSMS station after the connector inventory; changes to source identity, model, firmware or a regressing station clock fail closed, and an interim disconnect cannot produce a successful report. It then rechecks current binding and licensed-owner lineage. The operator probe never generates a token, uploads firmware, changes reservations, sends a reset or writes charging/finance state.
+The pilot probe is deliberately unavailable in production. It requires a unique typed OCPP 1.6 or 2.0.1 source station, current approved vendor ownership, an exact observed vendor/model and nonempty firmware identity, a fresh absolute CSMS heartbeat, complete bounded source connector rows, recent safe idle status for every connector, exact **typed OCPP EVSE/connector target** parity with current local canonical mappings (not just count parity), verified canonical source-target digests for a bounded local inventory, consistent consecutive same-connector historical receipts, no unresolved local charging or reset/firmware command hold, and no active source transactions. The source-to-mapping equality is software-lineage evidence only: it does **not** verify physical connector numbering, rewiring, power contactors or meter calibration. Unexpected connector identities, duplicate/contradictory events, clock regression, malformed status, an active transaction or an occupied/faulted connector **block** a successful software-only source inspection. It independently re-reads the authenticated CSMS station after the connector inventory; changes to source identity, model, firmware or a regressing station clock fail closed, and an interim disconnect cannot produce a successful report. An advanced message watermark also blocks the earlier idle snapshot (`source_inventory_message_watermark_stable=false`): the intervening message might indicate a transaction or connector change. Inspect again explicitly during a stable observation window; this does not prove atomic physical state. It then rechecks current binding and licensed-owner lineage. The operator probe never generates a token, uploads firmware, changes reservations, sends a reset or writes charging/finance state.
 
 **Protocol-specific idle receipt gate:** CitrineOS may project an explicit `null` EVSE in a 1.6 status row because the protocol has no wire EVSE field. Normalize only that explicit null to canonical zero for target/history comparison; an omitted field, a string, a nonzero 1.6 EVSE or a null/nonpositive 2.0.1 EVSE is invalid. OCPP 1.6 `StatusNotification` must explicitly report `Available` with `errorCode=NoError` for each connector. Missing/null errorCode is *unknown*, never safe idle. OCPP 2.0.1 uses the distinct `Available / Occupied / Reserved / Unavailable / Faulted` vocabulary; OCPP 1.6 `Charging / Preparing / SuspendedEV / SuspendedEVSE / Finishing` are **not** OCPP 2.0.1 states. An out-of-protocol status must block a pilot source probe. An operator may run `csms:preflight` with the reviewed internal `charging-graphql` service hostname in a local/test network; that **never** authorizes sending Hasura secrets to arbitrary plaintext HTTP hosts.
 
@@ -182,6 +182,27 @@ whitespace. A missing option, unreadable key, malformed signature or mismatch
 blocks this invocation. A verified result establishes that the key signed the
 supplied inventory bytes. The reviewer still confirms operator authority,
 review period and each approval, sign-off and physical evidence record.
+
+### Detached review manifest signature
+
+An independent reviewer may additionally sign the exact completed manifest
+bytes, including all gate states, release identity and evidence references.
+Use a separately retained reviewer Ed25519 SPKI public key and its 64-byte
+detached signature:
+
+```sh
+node scripts/pilot-evidence-audit.cjs /private/path/manifest.json \
+  --manifest-signature /private/path/manifest.sig \
+  --manifest-trusted-key /private/trust/reviewer-public.pem
+```
+
+Both options are required together. They can be combined with the existing
+scope signature, independent inventory comparison and evidence-directory checks.
+Changing any referenced digest or even whitespace invalidates the signature.
+The result reports signature validity for the supplied key only; it does not
+establish signer authority, evidence authenticity, physical execution, or
+production acceptance. Preserve the reviewer's approved trust record separately
+from the evidence bundle. Do not treat this optional check as an approval.
 
 Exit code 2 means blocked; exit code 0 means **structurally complete, independent review still required**. Both results explicitly keep hardware, pilot, production, evidence authenticity and approved inventory acceptance false. Never use this exit code as an approval or deployment trigger. `npm run test:pilot-evidence` exercises the schema and redaction behavior with synthetic data only; the existing OCPP validation script also runs these tests.
 

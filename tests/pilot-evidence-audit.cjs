@@ -288,3 +288,45 @@ test("approved scope signature binds exact inventory bytes to the supplied Ed255
   assert.deepEqual(run(2).approval_scope_signature_issue_codes, ["approval_scope_signature_or_key_invalid"]);
   assert.deepEqual(run(2, args.slice(0, -2)).issue_codes, ["input_unreadable_or_invalid"]);
 });
+
+test("detached manifest signature binds every gate and evidence digest without granting acceptance", (t) => {
+  const { generateKeyPairSync, sign } = require("node:crypto");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pilot-manifest-signature-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, "PRIVATE_MANIFEST");
+  const keyFile = path.join(dir, "PRIVATE_KEY");
+  const signatureFile = path.join(dir, "PRIVATE_SIGNATURE");
+  const script = path.resolve(__dirname, "../scripts/pilot-evidence-audit.cjs");
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+  const manifest = fixture();
+  const bytes = Buffer.from(JSON.stringify(manifest));
+  fs.writeFileSync(file, bytes);
+  fs.writeFileSync(keyFile, publicKey.export({ type: "spki", format: "pem" }));
+  fs.writeFileSync(signatureFile, sign(null, bytes, privateKey));
+  const args = [script, file, "--manifest-signature", signatureFile, "--manifest-trusted-key", keyFile];
+  const run = (expected, params = args) => {
+    const reply = spawnSync(process.execPath, params, { encoding: "utf8" });
+    assert.equal(reply.status, expected);
+    assert.equal(reply.stderr, "");
+    assert(!reply.stdout.includes("PRIVATE_"));
+    const result = JSON.parse(reply.stdout);
+    safety(result);
+    return result;
+  };
+  const good = run(0);
+  assert.equal(good.manifest_signature_checked, true);
+  assert.equal(good.manifest_signature_valid_for_supplied_key, true);
+  assert.deepEqual(good.manifest_signature_issue_codes, []);
+  manifest.models[0].gates.stop.evidence_sha256 = "f".repeat(64);
+  fs.writeFileSync(file, JSON.stringify(manifest));
+  const changed = run(2);
+  assert.equal(changed.structurally_complete, true);
+  assert.deepEqual(changed.manifest_signature_issue_codes, ["manifest_signature_mismatch"]);
+  fs.writeFileSync(file, bytes);
+  fs.writeFileSync(signatureFile, Buffer.alloc(63));
+  assert.deepEqual(run(2).manifest_signature_issue_codes, ["manifest_signature_or_key_invalid"]);
+  assert.deepEqual(run(2, args.slice(0, -2)).issue_codes, ["input_unreadable_or_invalid"]);
+  manifest.models[0].gates.stop.state = "FAIL";
+  fs.writeFileSync(file, JSON.stringify(manifest));
+  assert.deepEqual(run(2).manifest_signature_issue_codes, ["manifest_blocked"]);
+});

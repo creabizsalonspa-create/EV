@@ -1,5 +1,6 @@
 const fs = require("node:fs");
-const { createHash, createPublicKey, verify } = require("node:crypto");
+const { createHash } = require("node:crypto");
+const { verifyReviewSignature } = require("./pilot-review-signature.cjs");
 const { verifyEvidenceFiles } = require("./pilot-evidence-files.cjs");
 
 const GATES = Object.freeze([
@@ -199,23 +200,17 @@ function readBoundedJson(path) {
     sha256: createHash("sha256").update(bytes).digest("hex"), bytes };
 }
 
-function checkScopeSignature(scope, keyPath, signaturePath) {
+function checkReviewSignature(snapshot, keyPath, signaturePath, prefix) {
   try {
-    const pem = new TextDecoder("utf-8", { fatal: true }).decode(readBoundedBytes(keyPath, 1024)).trim();
-    if (!/^-----BEGIN PUBLIC KEY-----\r?\n[A-Za-z0-9+/=\r\n]+\r?\n-----END PUBLIC KEY-----$/.test(pem))
-      throw Error("expected one SPKI public key");
-    const key = createPublicKey(pem);
-    const signature = readBoundedBytes(signaturePath, 64);
-    if (key.asymmetricKeyType !== "ed25519" || signature.length !== 64)
-      throw Error("expected Ed25519 public key and detached signature");
-    const verified = verify(null, scope.bytes, key, signature);
-    return { approval_scope_signature_checked: true,
-      approval_scope_signature_valid_for_supplied_key: verified,
-      approval_scope_signature_issue_codes: verified ? [] : ["approval_scope_signature_mismatch"] };
+    const verified = verifyReviewSignature(snapshot.bytes, readBoundedBytes(keyPath, 1024),
+      readBoundedBytes(signaturePath, 64));
+    return { [prefix + "_signature_checked"]: true,
+      [prefix + "_signature_valid_for_supplied_key"]: verified,
+      [prefix + "_signature_issue_codes"]: verified ? [] : [prefix + "_signature_mismatch"] };
   } catch {
-    return { approval_scope_signature_checked: false,
-      approval_scope_signature_valid_for_supplied_key: false,
-      approval_scope_signature_issue_codes: ["approval_scope_signature_or_key_invalid"] };
+    return { [prefix + "_signature_checked"]: false,
+      [prefix + "_signature_valid_for_supplied_key"]: false,
+      [prefix + "_signature_issue_codes"]: [prefix + "_signature_or_key_invalid"] };
   }
 }
 
@@ -226,15 +221,27 @@ if (require.main === module) {
     if (process.argv.length < 3 || (process.argv.length - 3) % 2) throw Error("invalid arguments");
     for (let i = 3; i < process.argv.length; i += 2) {
       const option = process.argv[i];
-      if (!["--evidence-dir", "--approved-scope", "--scope-signature", "--scope-trusted-key"].includes(option) || options.has(option))
+      if (!["--evidence-dir", "--approved-scope", "--scope-signature", "--scope-trusted-key", "--manifest-signature", "--manifest-trusted-key"].includes(option) || options.has(option))
         throw Error("invalid arguments");
       options.set(option, process.argv[i + 1]);
     }
     const signedScope = options.has("--scope-signature") || options.has("--scope-trusted-key");
     if (signedScope && !["--approved-scope", "--scope-signature", "--scope-trusted-key"].every((option) => options.has(option)))
       throw Error("scope signature requires the approved scope and trusted key");
-    const manifest = readBoundedJson(process.argv[2]).value;
+    const signedManifest = options.has("--manifest-signature") || options.has("--manifest-trusted-key");
+    if (signedManifest && !["--manifest-signature", "--manifest-trusted-key"].every((option) => options.has(option)))
+      throw Error("manifest signature requires the signature and trusted key");
+    const snapshot = readBoundedJson(process.argv[2]);
+    const manifest = snapshot.value;
     result = audit(manifest);
+    if (signedManifest) {
+      const signature = result.structurally_complete
+        ? checkReviewSignature(snapshot, options.get("--manifest-trusted-key"), options.get("--manifest-signature"), "manifest")
+        : { manifest_signature_checked: false, manifest_signature_valid_for_supplied_key: false,
+            manifest_signature_issue_codes: ["manifest_blocked"] };
+      Object.assign(result, signature);
+      if (!signature.manifest_signature_valid_for_supplied_key) result.status = "blocked";
+    }
     if (options.has("--approved-scope")) {
       let comparison = { approval_scope_comparison_checked: false,
         approval_scope_matches_supplied_inventory: false,
@@ -252,7 +259,7 @@ if (require.main === module) {
       if (!comparison.approval_scope_matches_supplied_inventory) result.status = "blocked";
       if (signedScope) {
         const signature = comparison.approval_scope_matches_supplied_inventory
-          ? checkScopeSignature(scope, options.get("--scope-trusted-key"), options.get("--scope-signature"))
+          ? checkReviewSignature(scope, options.get("--scope-trusted-key"), options.get("--scope-signature"), "approval_scope")
           : { approval_scope_signature_checked: false,
               approval_scope_signature_valid_for_supplied_key: false,
               approval_scope_signature_issue_codes: ["approval_scope_not_matched"] };

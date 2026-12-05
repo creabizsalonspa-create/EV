@@ -3197,6 +3197,30 @@ window.EV_MESSAGES = {
         ar: "لم يُرصد تعافي المصدر",
     },
     "Repair history": { en: "Repair history", ar: "سجل الإصلاح" },
+    "Closure evidence requires review": {
+        en: "Closure evidence requires review",
+        ar: "دليل إغلاق المراجعة يتطلب التحقق",
+    },
+    "Historical source recovery recorded": {
+        en: "Historical source recovery recorded",
+        ar: "تم تسجيل تعافي المصدر تاريخياً",
+    },
+    "Physical repair not verified": {
+        en: "Physical repair not verified",
+        ar: "الإصلاح الفعلي غير متحقق",
+    },
+    "Fault #{id} · {at}": {
+        en: "Fault #{id} · {at}",
+        ar: "العطل رقم {id} · {at}",
+    },
+    "Recovery #{id} · {at}": {
+        en: "Recovery #{id} · {at}",
+        ar: "التعافي رقم {id} · {at}",
+    },
+    "Latest observation #{id} · {at}": {
+        en: "Latest observation #{id} · {at}",
+        ar: "آخر رصد رقم {id} · {at}",
+    },
     "Begin repair": { en: "Begin repair", ar: "بدء الإصلاح" },
     "Submit repair review": {
         en: "Submit repair review",

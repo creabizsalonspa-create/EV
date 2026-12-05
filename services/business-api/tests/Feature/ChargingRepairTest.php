@@ -187,6 +187,70 @@ class ChargingRepairTest extends TestCase
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 
+    #[TestWith(['1.6'])]
+    #[TestWith(['2.0.1'])]
+    public function test_closed_repair_history_pins_source_evidence_and_never_invents_legacy_proof(string $protocol): void
+    {
+        [$owner, , $charger, $diagnostics] = $this->fixture($protocol);
+        $binding = DB::table('csms_bindings')->where('vendor_charger_id', $charger->id)->firstOrFail();
+        $generation = FaultMonitor::generation($binding);
+        $monitor = app(FaultMonitor::class);
+        $evse = $protocol === '1.6' ? 0 : 1;
+        foreach ([
+            [10, 'Faulted', 'GroundFailure', now()->subMinutes(3)],
+            [11, 'Available', 'NoError', now()->subMinutes(2)],
+            [12, 'Available', 'NoError', now()->subMinute()],
+        ] as [$eventId, $status, $code, $at]) {
+            $monitor->ingest($binding, ['source_generation' => $generation, 'events' => [[
+                'id' => $eventId, 'evseId' => $evse, 'connectorId' => 1,
+                'connectorStatus' => $status, 'errorCode' => $code,
+                'timestamp' => $at->toISOString(),
+            ]]]);
+        }
+        $alert = DB::table('charging_fault_alerts')->value('id');
+        $url = str_replace('source-diagnostics', 'repair-orders', $diagnostics);
+        $this->actingAs($owner);
+        $id = $this->postJson($url, $this->intent($alert, 0, 'open'))->assertOk()->json('id');
+        $this->postJson($url, $this->intent($alert, 1, 'in_progress'))->assertOk();
+        $this->postJson($url, $this->intent($alert, 2, 'review'))->assertOk();
+        $close = $this->intent($alert, 3, 'closed');
+        $this->postJson($url, $close)->assertOk();
+        $this->postJson($url, $close)->assertOk()->assertJsonPath('replayed', true);
+        $history = $url.'/'.$id.'/history';
+        $proof = $this->getJson($history)->assertOk()
+            ->assertJsonPath('data.0.closure_evidence.status', 'source_recovery_recorded')
+            ->assertJsonPath('data.0.closure_evidence.fault.source_event_id', 10)
+            ->assertJsonPath('data.0.closure_evidence.recovery.source_event_id', 11)
+            ->assertJsonPath('data.0.closure_evidence.latest.source_event_id', 12)
+            ->assertJsonPath('data.0.closure_evidence.physical_repair_verified', false)
+            ->assertJsonMissingPath('data.0.closure_evidence.source_generation')
+            ->assertJsonMissingPath('data.0.closure_evidence.latest.fingerprint')
+            ->json('data.0.closure_evidence');
+        $this->getJson(str_replace('/api/', '/api/v1/', $history))->assertOk()
+            ->assertJsonPath('data.0.closure_evidence', $proof);
+        $stored = DB::table('charging_repair_events')->where('order_id', $id)->where('version', 4)->value('closure_evidence');
+        $this->assertNotNull($stored);
+
+        $monitor->ingest($binding, ['source_generation' => $generation, 'events' => [[
+            'id' => 13, 'evseId' => $evse, 'connectorId' => 1,
+            'connectorStatus' => 'Faulted', 'errorCode' => 'GroundFailure',
+            'timestamp' => now()->toISOString(),
+        ]]]);
+        $this->postJson($url, $this->intent($alert, 4, 'open'))->assertOk();
+        $this->getJson($history)->assertOk()
+            ->assertJsonPath('data.0.closure_evidence', null)
+            ->assertJsonPath('data.1.closure_evidence', $proof);
+        $this->assertSame($stored, DB::table('charging_repair_events')->where('order_id', $id)->where('version', 4)->value('closure_evidence'));
+        DB::table('charging_repair_events')->where('order_id', $id)->where('version', 4)->update(['closure_evidence' => null]);
+        $this->getJson($history)->assertOk()
+            ->assertJsonPath('data.1.closure_evidence.status', 'requires_review')
+            ->assertJsonPath('data.1.closure_evidence.physical_repair_verified', false);
+        $this->assertDatabaseCount('charging_repair_events', 5);
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        Http::assertNothingSent();
+    }
+
     public function test_old_healthy_source_receipt_cannot_close_repair_without_new_fresh_evidence(): void
     {
         [$owner, , , $url, $alert, $binding] = $this->repairFixture();
