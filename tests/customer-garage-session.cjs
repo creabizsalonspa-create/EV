@@ -21,7 +21,7 @@ function harness() {
         if (!elements.has(id)) elements.set(id,{
             children:[],
             isConnected:true,
-            elements:{name:{value:""},locale:{value:""},subject:{value:"Reviewed support issue",readOnly:false},body:{value:"Exact support request",readOnly:false},namedItem(name){return this[name]??null;}},
+            elements:{name:{value:""},locale:{value:"",dataset:{}},subject:{value:"Reviewed support issue",readOnly:false},body:{value:"Exact support request",readOnly:false},namedItem(name){return this[name]??null;}},
             setAttribute(){},removeAttribute(){},dataset:{},
             replaceChildren(...children){this.children=children;},
             append(...children){this.children.push(...children);},
@@ -55,6 +55,7 @@ function harness() {
         document:{createElement:tag=>node(tag),documentElement:{lang:"en"}},
         notice:e=>notices.push(e),
         EvLocale:{set:value=>localeUpdates.push(value)},
+        EvLanguages:{arabicEnabled:true,updateSelector:(selector,value)=>{selector.value=value;}},
         identity:async()=>{},
         support:async()=>{supportReloads++;},
         ticketDetail:async id=>{openedTickets.push(id);},
