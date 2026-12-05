@@ -23,6 +23,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
+use ReflectionMethod;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
@@ -123,6 +124,7 @@ class CorporateBillingTest extends TestCase
 
     public function test_malformed_approved_claim_is_not_consolidated_even_when_credit_limit_allows_it(): void
     {
+        $this->travelTo(Carbon::parse('2026-11-15T10:00:00Z'));
         $a = $this->agreement();
         $invoice = $this->invoice();
         $id = DB::table('corporate_claims')->insertGetId([
@@ -140,6 +142,9 @@ class CorporateBillingTest extends TestCase
         ]);
         $before = DB::table('finance_journals')->count();
         $this->issue($a, [['id' => $id]])->assertConflict();
+        $url = '/api/fleets/'.$this->fleet->id.'/report?from=2026-11-15&through=2026-11-15';
+        $this->getJson($url)->assertConflict();
+        $this->getJson($url.'&format=csv')->assertConflict();
         $this->assertDatabaseCount('corporate_statements', 0);
         $this->assertDatabaseCount('corporate_statement_lines', 0);
         $this->assertDatabaseCount('corporate_receipts', 0);
@@ -795,6 +800,108 @@ class CorporateBillingTest extends TestCase
         $this->actingAs(User::factory()->create())->getJson($url)->assertNotFound();
         $this->assertDatabaseCount('finance_payments', $payments);
         $this->assertDatabaseCount('corporate_statements', 0);
+    }
+
+    public function test_fleet_report_excludes_approvals_after_its_utc_cutoff(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-15T10:00:00Z'));
+        $agreement = $this->agreement();
+        $this->approved($agreement, $this->invoice());
+        $this->travelTo(Carbon::parse('2026-11-15T10:15:00Z'));
+        $pending = $this->claim($agreement, $this->invoice());
+        $this->travelTo(Carbon::parse('2026-11-15T11:00:00Z'));
+        $this->actingAs($this->owner)->postJson($this->url('claims/'.$pending['id'].'/review'), [
+            'decision' => 'approved', 'reason' => 'Authorized business charging',
+        ])->assertOk();
+
+        $url = '/api/fleets/'.$this->fleet->id.'/report?from=2026-11-15&through=2026-11-15';
+        $this->travelTo(Carbon::parse('2026-11-15T10:30:00.123456Z'));
+        $this->actingAs($this->owner)->getJson($url)->assertOk()
+            ->assertJsonPath('approved_claims', 1)
+            ->assertJsonPath('groups.0.amount_minor', '1050')
+            ->assertJsonPath('as_of', '2026-11-15T10:30:00.123456Z');
+        $csv = $this->get($url.'&format=csv')->assertOk()->getContent();
+        $this->assertStringContainsString(',1050', $csv);
+        $this->assertStringNotContainsString(',2100', $csv);
+
+        $this->travelTo(Carbon::parse('2026-11-15T11:00:00Z'));
+        $this->getJson($url)->assertOk()
+            ->assertJsonPath('approved_claims', 2)
+            ->assertJsonPath('groups.0.amount_minor', '2100');
+        $this->assertDatabaseCount('corporate_claim_decisions', 2);
+        $this->assertDatabaseCount('finance_payments', 0);
+    }
+
+    public function test_fleet_report_rejects_imported_approval_after_agreement_expiry(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-15T10:00:00Z'));
+        $agreement = $this->agreement();
+        $this->approved($agreement, $this->invoice());
+        $pending = $this->claim($agreement, $this->invoice());
+        $url = '/api/fleets/'.$this->fleet->id.'/report?from=2026-11-15&through=2026-11-15';
+        $this->actingAs($this->owner)->getJson($url)->assertOk()->assertJsonPath('approved_claims', 1);
+
+        $this->travelTo(Carbon::parse($agreement['expires_at'])->addSecond());
+        $this->postJson($this->url('claims/'.$pending['id'].'/review'), [
+            'decision' => 'approved', 'reason' => 'Expired agreement',
+        ])->assertConflict();
+        DB::table('corporate_claim_decisions')->insert([
+            'claim_id' => $pending['id'], 'actor_id' => $this->owner->id,
+            'decision' => 'approved', 'reason' => 'Imported expired agreement approval',
+            'created_at' => now(),
+        ]);
+        $before = DB::table('finance_journals')->count();
+        $this->getJson($url)->assertConflict();
+        $this->getJson($url.'&format=csv')->assertConflict();
+        $this->assertSame($before, DB::table('finance_journals')->count());
+        $this->assertDatabaseCount('corporate_statements', 0);
+        $this->assertDatabaseCount('finance_payments', 0);
+    }
+
+    public function test_fleet_report_contract_clock_normalizes_legacy_iso_terms_without_permissive_parsing(): void
+    {
+        $clock = new ReflectionMethod(FleetReport::class, 'termClock');
+        $report = app(FleetReport::class);
+        foreach ([
+            '2026-11-15 10:00:00.100000',
+            '2026-11-15T10:00:00.1Z',
+            '2026-11-15T14:00:00.100+04:00',
+            '2026-11-15T05:00:00.1-05:00',
+        ] as $valid) {
+            $this->assertSame('2026-11-15 10:00:00.100000', $clock->invoke($report, $valid));
+        }
+        foreach ([
+            '2026-02-30T10:00:00Z', '2026-11-15T24:00:00Z',
+            '2026-11-15T10:00:00+14:01', '2026-11-15T10:00:00+04:60',
+            '2026-11-15T10:00:00.1234567Z', 'tomorrow',
+        ] as $invalid) {
+            try {
+                $clock->invoke($report, $invalid);
+                $this->fail('Invalid corporate agreement term clock was accepted.');
+            } catch (HttpException $error) {
+                $this->assertSame(409, $error->getStatusCode());
+            }
+        }
+    }
+
+    public function test_fleet_report_clock_rejects_invalid_dates_and_preserves_subsecond_order(): void
+    {
+        $clock = new ReflectionMethod(FleetReport::class, 'sourceClock');
+        $report = app(FleetReport::class);
+        $this->assertSame('2026-11-15 10:00:00.000000', $clock->invoke($report, '2026-11-15 10:00:00'));
+        $this->assertSame('2026-11-15 10:00:00.100000', $clock->invoke($report, '2026-11-15 10:00:00.1'));
+        $this->assertLessThan(
+            $clock->invoke($report, '2026-11-15 10:00:00.100001'),
+            $clock->invoke($report, '2026-11-15 10:00:00.1')
+        );
+        foreach ([null, '', 'tomorrow', '2026-02-30 10:00:00', '2026-11-15 24:00:00', '2026-11-15 10:60:00', '2026-11-15 10:00:00.0000001'] as $invalid) {
+            try {
+                $clock->invoke($report, $invalid);
+                $this->fail('Invalid fleet source timestamp was accepted.');
+            } catch (HttpException $exception) {
+                $this->assertSame(409, $exception->getStatusCode());
+            }
+        }
     }
 
     public function test_fleet_report_bounds_filters_and_neutralizes_csv_formulas(): void
