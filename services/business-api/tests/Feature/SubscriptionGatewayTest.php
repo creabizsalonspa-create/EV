@@ -236,6 +236,32 @@ class SubscriptionGatewayTest extends TestCase
         $this->assertDatabaseCount('commercial_subscription_receipts', 1);
     }
 
+    public function test_authorization_webhook_requires_exact_integer_amounts(): void
+    {
+        $f = $this->fixture();
+        $checkout = DB::table('subscription_gateway_checkouts')->find($f[2]['id']);
+        $metadata = ['creabiz_checkout' => $checkout->provider_reference];
+        $this->webhook($this->event($this->authResult([
+            'metadata' => $metadata, 'amount' => 1050.5, 'amount_capturable' => 1050,
+        ]), 'payment_intent.amount_capturable_updated', 'evt_FractionalAuthorization'))->assertConflict();
+        $this->webhook($this->event($this->authResult([
+            'metadata' => $metadata, 'amount_capturable' => 1050.5,
+        ]), 'payment_intent.amount_capturable_updated', 'evt_FractionalCapturable'))->assertConflict();
+        $this->assertDatabaseHas('subscription_gateway_checkouts', ['id' => $checkout->id, 'status' => 'pending']);
+        $this->assertDatabaseCount('subscription_gateway_webhooks', 0);
+        $this->assertDatabaseCount('commercial_subscription_receipts', 0);
+
+        $event = $this->event($this->authResult([
+            'metadata' => $metadata, 'amount_capturable' => 1050,
+        ]), 'payment_intent.amount_capturable_updated', 'evt_ExactAuthorization');
+        $this->webhook($event)->assertOk()->assertJsonPath('duplicate', false);
+        $this->webhook($event)->assertOk()->assertJsonPath('duplicate', true);
+        $this->assertDatabaseHas('subscription_gateway_checkouts', ['id' => $checkout->id, 'status' => 'authorized']);
+        $this->assertDatabaseCount('subscription_gateway_webhooks', 1);
+        $this->assertDatabaseCount('commercial_subscription_receipts', 0);
+        Http::assertNothingSent();
+    }
+
     public function test_out_of_order_events_do_not_downgrade_capture_and_gateway_evidence_is_immutable(): void
     {
         Http::fake(['https://api.stripe.com/v1/payment_intents' => Http::response($this->authResult())]);
