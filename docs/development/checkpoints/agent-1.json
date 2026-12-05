@@ -12,13 +12,14 @@
     "5.3.7"
   ],
   "branch": "development/agent1-registration-readback-recovery-20261202",
-  "last_pushed_source_sha": "979527776ab123d351cdf4f40e6561baf009592f",
+  "last_pushed_source_sha": "d5739654997bf22655cf13ed1ff2334b5745789c",
   "completed_implementation": [
     "Persist source-bound repair closure snapshots at close transition, including fault/recovery/latest receipt identifiers, digest and historical timestamp.",
     "History API exposes scoped historical evidence, excludes digests, marks legacy absence requires_review; recurrent faults and reopening cannot overwrite original closure.",
     "Both OCPP protocol feature scenarios and focused pure PHP unit method added.",
     "Web and Flutter repair history render whitelisted retained closure evidence; legacy missing or malformed proof is marked requires review; browser uses canonical locale bindings.",
-    "Existing connected browser and native HTTP repair scenarios assert closure receipt privacy, event references and historical evidence without physical repair claims."
+    "Existing connected browser and native HTTP repair scenarios assert closure receipt privacy, event references and historical evidence without physical repair claims.",
+    "Require every live connector status receipt to be no newer than both authenticated station heartbeat reads; newer source events remain stale and cannot present availability."
   ],
   "remaining_implementation": [
     "Run exact-head successor CI; resolve formatting, Laravel, migration, connected OCPP browser and native defects.",
@@ -46,7 +47,7 @@
       "locale_blob": "f3da57a4db34bbd59f587320d1abc7db718c0a3d",
       "scope": "Actual fetched committed loadHistory function with stub DOM/API/locale; not full browser test"
     },
-    "connected_browser_native": "Latest hosted run reached the added connector registration-filter test on both Ubuntu and macOS; its selection-overlay failure was corrected at 97952777 and requires exact-head hosted rerun.",
+    "connected_browser_native": "Native run 47431193742 passed on prior head e5c2b254; final current-base head requires a fresh exact-head rerun.",
     "latest_ci_repair": {
       "failed_candidate_sha": "6d2290916f57ecc933ea1ee21487f4682270af00",
       "business_platform_cause": "New bounded recover-readback route was absent from the explicit offline charger-route audit inventory.",
@@ -54,17 +55,26 @@
       "repair_source_sha": "979527776ab123d351cdf4f40e6561baf009592f",
       "local_route_audit": "2/2 passed",
       "flutter_execution": "Not executed locally because the available Flutter bootstrap attempted prohibited instance-metadata access; hosted exact-head rerun remains mandatory."
+    },
+    "latest_exact_head": {
+      "failed_source_sha": "e5c2b254cac0463a9f58dfeb030bc31a03aff69a",
+      "native_run": 47431193742,
+      "native_result": "passed (Ubuntu and macOS)",
+      "platform_run": 47431193683,
+      "platform_result": "failed only 4 heartbeat-coverage datasets; 3,562 tests passed, 2 skipped",
+      "repaired_source_sha": "d5739654997bf22655cf13ed1ff2334b5745789c",
+      "repair": "Merged canonical a6283195 and bound status recency to both authenticated heartbeat snapshots; fresh exact-head Platform and Native validation required."
     }
   },
-  "pending_ci": "Run mandatory exact-head checks for PR #834 after the route-audit and native filter repair; do not integrate until green.",
-  "pending_integration": "Agent 5 protected integration of verified successor; #792 dependency correction remains shared.",
+  "pending_ci": "Fresh mandatory Platform and Native checks are required on the final checkpoint head after canonical reconciliation and heartbeat-coverage repair.",
+  "pending_integration": "Agent 5 protected integration only after the final exact head is fully green.",
   "blockers": [
     "Local Composer unavailable; no full Laravel execution evidence.",
     "No approved production/physical charger evidence."
   ],
-  "next_executable_action": "Resolve actual successor CI failures, then complete remaining operational readiness and production incident gaps using canonical source.",
-  "resume_status": "existing hourly Agent 1 automation enabled and references exact PR #824 directive; no extra agent created",
-  "canonical_observed": "0a4672579f83e2c8f15960f647c8377908c39f50",
+  "next_executable_action": "Inspect fresh exact-head Platform and Native results; repair any real regression, then hand the frozen candidate to Agent 5.",
+  "resume_status": "CONTINUE_REQUIRED",
+  "canonical_observed": "a6283195d3e3fcd12b5b20efea9df58dd27488e9",
   "coverage": {
     "verified_requirements": 203,
     "total": 312,
