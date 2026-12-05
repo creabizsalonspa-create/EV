@@ -174,6 +174,26 @@ class SourceStatusDurationsTest extends TestCase
         $this->assertFalse($report['physical_uptime_verified']);
     }
 
+    public function test_fractional_observations_never_round_backwards_into_known_uptime(): void
+    {
+        foreach (['1.6', '2.0.1'] as $protocol) {
+            $binding = $this->binding($protocol);
+            $this->observe($binding, 2, 'Available');
+            DB::table('charging_status_observations')->where('binding_id', $binding->id)
+                ->update(['occurred_at' => '2026-11-28 11:59:58.900000']);
+            $this->observe($binding, 1, 'Faulted');
+            DB::table('charging_status_observations')->where('binding_id', $binding->id)
+                ->where('status', 'Faulted')->update(['occurred_at' => '2026-11-28 11:59:59.100000']);
+            $report = app(SourceStatusDurations::class)->report($binding);
+            $this->assertSame('observed', $report['state']);
+            $this->assertSame([], (array) $report['components'][0]['observed_status_seconds']);
+            $this->assertSame(86400, $report['components'][0]['unknown_seconds']);
+            $this->assertFalse($report['physical_uptime_verified']);
+        }
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
     public function test_current_fractional_second_is_observed_without_counting_future_or_unelapsed_time(): void
     {
         $binding = $this->binding();

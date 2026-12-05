@@ -21,6 +21,7 @@ test('all inventoried charger-operation numeric routes retain bounded integer ma
     ['get', '/companies/{company}/chargers/{charger}/source-registration', 'company', 'charger'],
     ['post', '/companies/{company}/chargers/{charger}/source-registration', 'company', 'charger'],
     ['post', '/companies/{company}/chargers/{charger}/source-registration/{registration}/register', 'company', 'charger', 'registration'],
+    ['post', '/companies/{company}/chargers/{charger}/source-registration/{registration}/recover-readback', 'company', 'charger', 'registration'],
     ['get', '/companies/{company}/charging-sessions', 'company'],
     ['get', '/companies/{company}/charging-sessions/{session}/meter-history', 'company', 'session'],
     ['delete', '/companies/{company}/chargers/{charger}/connectors/{connector}/maintenance-windows/{window}', 'window'],

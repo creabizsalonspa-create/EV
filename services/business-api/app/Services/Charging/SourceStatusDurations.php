@@ -101,35 +101,30 @@ final class SourceStatusDurations
         $components = [];
         foreach ($rows as $row) {
             $key = $row->evse_number.':'.$row->connector_number;
-            $instant = CarbonImmutable::parse($row->occurred_at, 'UTC');
-            $time = $instant->getTimestamp();
-            $prior = $components[$key][$time] ?? null;
+            $at = FaultRecoveryEvidence::timestamp($row->occurred_at);
+            if ($at === null || $at > $asOf) {
+                return $base + ['state' => 'requires_review', 'reason' => 'invalid_observation_time'];
+            }
+            $second = $at->getTimestamp();
+            $prior = $components[$key][$second] ?? null;
             $observation = self::mergeObservation(
                 $prior, $binding->protocol, $row->status, $row->error_code
             );
-            // A partial first second cannot prove a full second of status.
-            // Retain the earliest observation in each second; conflicting
-            // observations in that second still invalidate the entire bucket.
-            $observation['whole_second_start'] = $prior['whole_second_start']
-                ?? ($time + ((int) $instant->format('u') > 0 ? 1 : 0));
-            $components[$key][$time] = $observation;
+            $observation['instant'] = $prior['instant'] ?? ObservedStatusTimeline::instant($at);
+            $components[$key][$second] = $observation;
         }
         if (count($components) > 64) {
             return $base + ['state' => 'requires_review', 'reason' => 'component_budget_exceeded'];
         }
         foreach ($components as $key => $timeline) {
-            ksort($timeline, SORT_NUMERIC);
-            $times = array_keys($timeline);
-            $durations = [];
-            foreach ($times as $index => $time) {
-                $until = min($times[$index + 1] ?? $end->getTimestamp(), $time + self::MAX_HOLD_SECONDS, $end->getTimestamp());
-                $event = $timeline[$time];
-                $seconds = max(0, $until - max($event['whole_second_start'], $start->getTimestamp()));
-                if (! $event['ambiguous'] && $event['status'] !== null && $seconds > 0) {
-                    $status = $event['status'];
-                    $durations[$status] = ($durations[$status] ?? 0) + $seconds;
-                }
+            $statuses = [];
+            foreach ($timeline as $observation) {
+                $statuses[$observation['instant']] = $observation['ambiguous']
+                    ? 'Unknown' : ($observation['status'] ?? 'Unknown');
             }
+            $durations = ObservedStatusTimeline::durations($statuses,
+                ObservedStatusTimeline::instant($start), ObservedStatusTimeline::instant($end),
+                self::MAX_HOLD_SECONDS, wholeClockSeconds: true);
             [$evse, $connector] = array_map('intval', explode(':', $key));
             $base['components'][] = ['evse_number' => $evse, 'connector_number' => $connector,
                 'observed_status_seconds' => (object) $durations, 'unknown_seconds' => self::WINDOW_SECONDS - array_sum($durations)];

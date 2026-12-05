@@ -20,6 +20,7 @@ use App\Services\Charging\OcppTransactionId;
 use App\Services\Charging\OperatingCalendar;
 use App\Services\Charging\OperationsCredentials;
 use App\Services\Charging\RemoteCommandWire;
+use App\Services\Charging\SourceTargetIdentity;
 use App\Services\Charging\StationGate;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -111,7 +112,10 @@ class CsmsDispatcher
             $map = ConnectorMapping::find($link->connector_mapping_id);
             $evse = $map ? Evse::find($map->evse_id) : null;
             if (! $map || ! $evse || $map->station_id !== $station->id
-                || $evse->binding_id !== $binding->id || $evse->charger_id !== $charger->id) {
+                || $evse->binding_id !== $binding->id || $evse->charger_id !== $charger->id
+                || $map->evse_id !== $session->charging_evse_id
+                || ! SourceTargetIdentity::matches($binding->protocol, $binding->id,
+                    $evse->source_evse_number, $map->source_connector_number, $map->source_target_key)) {
                 return false;
             }
         }

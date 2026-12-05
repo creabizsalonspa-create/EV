@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\TestWith;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Tests\Support\CreatesChargerCertificate;
 use Tests\Support\CreatesChargerCertificateChain;
 use Tests\TestCase;
@@ -80,6 +81,54 @@ class ChargerCertificateChainTest extends TestCase
         $this->assertSame(openssl_x509_fingerprint($root, 'sha256'), $verified['trust_anchor_fingerprint']);
         $this->assertSame(1, $verified['chain_length']);
         $this->travelBack();
+    }
+
+    public function test_pinned_same_key_certificate_with_different_issuer_is_not_a_self_signed_root(): void
+    {
+        $this->certificatePair();
+        $path = config('csms.certificate_issuer_bundle');
+        $config = dirname($path).'/openssl.cnf';
+        $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]);
+        $options = ['config' => $config, 'digest_alg' => 'sha256'];
+        $signing = $options + ['x509_extensions' => 'v3_ca'];
+        $csr = openssl_csr_new(['commonName' => 'Synthetic issuer'], $key, $options);
+        $issuer = openssl_csr_sign($csr, null, $key, 10, $signing, 1);
+        $other = openssl_csr_new(['commonName' => 'Distinct synthetic subject'], $key, $options);
+        $cross = openssl_csr_sign($other, $issuer, $key, 5, $signing, 2);
+        openssl_x509_export($cross, $crossPem);
+        $this->assertSame(1, openssl_x509_verify($crossPem, openssl_pkey_get_public($crossPem)));
+        file_put_contents($path, $crossPem);
+        config(['csms.certificate_issuer_pins' => [openssl_x509_fingerprint($crossPem, 'sha256')]]);
+        try {
+            app(ChargerCertificateVerifier::class)->issuers();
+            $this->fail('A different issuer and subject cannot establish a self-signed root.');
+        } catch (HttpExceptionInterface $exception) {
+            $this->assertSame(503, $exception->getStatusCode());
+        }
+    }
+
+    #[TestWith(['empty'])]
+    #[TestWith(['oversized'])]
+    #[TestWith(['missing'])]
+    #[TestWith(['invalid_path'])]
+    #[TestWith(['non_certificate'])]
+    public function test_invalid_server_issuer_bundle_cannot_change_certificate_admission(string $kind): void
+    {
+        [$owner, $base, $profile] = $this->fixture();
+        [$pem, $chain, $root] = $this->certificateChain();
+        $path = config('csms.certificate_issuer_bundle');
+        match ($kind) {
+            'empty' => file_put_contents($path, ''),
+            'oversized' => file_put_contents($path, $root.str_repeat(' ', 65536)),
+            'missing' => config(['csms.certificate_issuer_bundle' => $path.'.missing']),
+            'invalid_path' => config(['csms.certificate_issuer_bundle' => $path."\0"]),
+            'non_certificate' => file_put_contents($path, $root."\n-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----"),
+        };
+        $this->postJson($base.'/certificates/enroll', $this->intent($owner, $profile, $pem, $chain))->assertServiceUnavailable();
+        $this->assertDatabaseCount('charger_certificates', 0);
+        $this->assertDatabaseCount('charger_certificate_actions', 0);
+        $this->assertDatabaseHas('charger_admission_profiles', ['id' => $profile['id'], 'credential_version' => 0, 'managed_certificate_id' => null]);
+        $this->assertDatabaseCount('charger_commands', 0);
     }
 
     #[TestWith(['missing'])]
