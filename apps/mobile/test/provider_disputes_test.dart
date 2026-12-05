@@ -144,7 +144,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(ar ? 'حالة المزود: تم خسارة النزاع' : 'Provider status: Lost'), findsOneWidget);
       expect(find.textContaining(ar ? 'تم إنشاء النزاع' : 'Dispute created'), findsOneWidget);
-      expect(find.textContaining(ar ? 'وقت الحدث غير متاح' : 'Event time unavailable'), findsOneWidget);
+      final unavailable = ar ? 'وقت الحدث غير متاح' : 'Event time unavailable';
+      final operationLabel =
+          ar ? 'وقت تسجيل العملية (UTC)' : 'Operation recorded (UTC)';
+      expect(find.textContaining(unavailable), findsNWidgets(2));
+      expect(find.text('$operationLabel: $unavailable'), findsOneWidget);
       expect(find.textContaining('2026-02-30'), findsNothing);
       expect(find.textContaining('charge.dispute.created'), findsNothing);
       expect(find.textContaining('needs_response'), findsNothing);
