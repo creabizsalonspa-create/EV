@@ -48,27 +48,66 @@ function createIngress(config) {
   server.maxConnections = 512;
   server.headersTimeout = 10000;
   server.requestTimeout = 15000;
+  const activeIdentities = new Map();
+  const sockets = new Set();
+  const tunnels = new Set();
+  let shuttingDown = false;
+  let shutdownPromise;
+  server.on("connection", (socket) => {
+    if (shuttingDown) return socket.destroy();
+    sockets.add(socket);
+    socket.once("close", () => sockets.delete(socket));
+  });
+  // A process stop is transport teardown, not a charging-session stop.
+  // Node's server.close() alone does not close upgraded WebSockets.
+  server.shutdown = () => {
+    if (shutdownPromise) return shutdownPromise;
+    shuttingDown = true;
+    shutdownPromise = new Promise((resolve, reject) => {
+      server.close((error) => {
+        if (error && error.code !== "ERR_SERVER_NOT_RUNNING") reject(error);
+        else resolve();
+      });
+      for (const close of tunnels) close();
+      for (const socket of sockets) socket.destroy();
+    });
+    return shutdownPromise;
+  };
   server.on("upgrade", async (request, socket, head) => {
     let proxy,
       remote,
       timer,
+      upstreamDeadline,
+      identityLease,
       authPending = false;
-    const close = () => {
+    if (shuttingDown) return socket.destroy();
+    const disconnected = new AbortController();
+    const release = () => {
+      disconnected.abort();
+      tunnels.delete(close);
       clearInterval(timer);
+      clearTimeout(upstreamDeadline);
       proxy?.destroy();
       remote?.destroy();
+      if (identityLease && activeIdentities.get(identity) === identityLease) {
+        activeIdentities.delete(identity);
+      }
+    };
+    const close = () => {
+      release();
       socket.destroy();
     };
+    tunnels.add(close);
     socket.on("error", close);
-    socket.on("close", () => {
-      clearInterval(timer);
-      proxy?.destroy();
-      remote?.destroy();
-    });
+    socket.on("close", release);
     const deny = (code = 401) => {
+      // Rejected handshakes must release their source lease even if the peer
+      // keeps its read side open. Flush the HTTP rejection, then close TLS.
+      release();
       if (!socket.destroyed)
         socket.end(
           `HTTP/1.1 ${code} Rejected\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`,
+          close,
         );
     };
     const path = request.url,
@@ -87,6 +126,7 @@ function createIngress(config) {
       return deny();
     const identity = path.slice(1);
     async function admitted() {
+      if (disconnected.signal.aborted) return false;
       const fingerprint = request.socket
         .getPeerCertificate()
         ?.fingerprint256?.replaceAll(":", "")
@@ -106,7 +146,10 @@ function createIngress(config) {
         const response = await fetch(auth, {
           method: "POST",
           redirect: "error",
-          signal: AbortSignal.timeout(5000),
+          signal: AbortSignal.any([
+            disconnected.signal,
+            AbortSignal.timeout(5000),
+          ]),
           headers: {
             "Content-Type": "application/json",
             Accept: "application/json",
@@ -121,12 +164,20 @@ function createIngress(config) {
         await response.body?.cancel();
         return response.status === 204;
       } catch (e) {
-        config.onAuthStatus?.(0);
+        if (!disconnected.signal.aborted) config.onAuthStatus?.(0);
         return false;
       }
     }
     if (!(await admitted())) return deny();
-    if (socket.destroyed) return;
+    if (socket.destroyed || disconnected.signal.aborted) return;
+    // A pending upstream handshake has a fixed deadline. An admitted
+    // reconnect may replace an established tunnel whose client disappeared
+    // without closing TCP. The previous tunnel closes before a new one dials.
+    const previous = activeIdentities.get(identity);
+    if (previous && !previous.established) return deny(409);
+    previous?.close();
+    identityLease = { close, established: false };
+    activeIdentities.set(identity, identityLease);
     const transport = upstream.protocol === "https:" ? https : http;
     proxy = transport.request(upstream, {
       method: "GET",
@@ -139,16 +190,23 @@ function createIngress(config) {
         "Sec-WebSocket-Version": "13",
         "Sec-WebSocket-Protocol": protocol,
       },
-      timeout: 10000,
     });
-    proxy.on("timeout", close);
+    // ClientRequest's socket timeout does not cover DNS lookup or connecting.
+    upstreamDeadline = setTimeout(close, 10000);
+    upstreamDeadline.unref();
     proxy.on("error", close);
     proxy.on("response", (r) => {
+      clearTimeout(upstreamDeadline);
       config.onUpstreamStatus?.(r.statusCode);
-      r.resume();
+      r.destroy();
       deny(502);
     });
     proxy.on("upgrade", (response, source, sourceHead) => {
+      clearTimeout(upstreamDeadline);
+      if (socket.destroyed || disconnected.signal.aborted) {
+        source.destroy();
+        return;
+      }
       remote = source;
       remote.on("error", close);
       remote.on("close", () => socket.destroy());
@@ -165,6 +223,7 @@ function createIngress(config) {
         close();
         return;
       }
+      identityLease.established = true;
       socket.write(
         "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " +
           response.headers["sec-websocket-accept"] +
@@ -209,6 +268,13 @@ if (require.main === module) {
       : undefined,
     localTest: process.env.EV_INGRESS_LOCAL_TEST === "1",
   });
+  const stop = () => {
+    server.shutdown().catch(() => {
+      process.exitCode = 1;
+    });
+  };
+  process.once("SIGTERM", stop);
+  process.once("SIGINT", stop);
   server.listen(
     Number(process.env.EV_INGRESS_PORT || 8443),
     process.env.EV_INGRESS_HOST || "127.0.0.1",

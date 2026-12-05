@@ -33,8 +33,13 @@ void main() {
 
     final prefs = AppPreferences(TestStore());
     await prefs.load();
+    await prefs.refreshLanguages(() async => {
+        'default_language': 'en',
+        'enabled_languages': ['en', 'ar'],
+        'revision': 1,
+      });
     await prefs.update(locale: const Locale('ar'));
-    final api = FixtureApi();
+    final api = FixtureApi(arabicEnabled: true);
     addTearDown(api.close);
     await tester.pumpWidget(EvApp(preferences: prefs, api: api));
     await tester.pumpAndSettle();

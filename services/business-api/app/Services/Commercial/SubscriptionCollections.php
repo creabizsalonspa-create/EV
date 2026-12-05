@@ -87,6 +87,14 @@ class SubscriptionCollections
             if (! $j) {
                 return;
             }
+            if ($state === 'collected') {
+                $invoice = DB::table('commercial_subscription_invoices')->find($j->invoice_id);
+                $receipt = DB::table('commercial_subscription_receipts')->where('invoice_id', $j->invoice_id)->first();
+                if (! $invoice || ! $receipt || ! $this->receiptMatchesInvoice($receipt, $invoice)) {
+                    $state = 'recovery_required';
+                    $failure = 'receipt_source_mismatch';
+                }
+            }
             DB::table('subscription_collections')->where('id', $id)->update(['state' => $state, 'failure_code' => $failure, 'next_attempt_at' => $delay ? now()->addDays($delay) : null, 'lease' => null, 'lease_until' => null, 'updated_at' => now()]);
             app(PaymentMandates::class)->event($j->user_id, 'collection:'.$id, $state);
         });
@@ -110,6 +118,13 @@ class SubscriptionCollections
                 && (int) $checkout->policy_version > 0
                 && $checkout->currency === $invoice->currency
                 && (string) $checkout->amount_minor === (string) $invoice->total_minor));
+    }
+
+    private function receiptMatchesInvoice(object $receipt, object $invoice): bool
+    {
+        return $receipt->currency === $invoice->currency
+            && (string) $receipt->amount_minor === (string) $invoice->total_minor
+            && in_array($receipt->evidence, ['MOCK_PROVIDER', 'STRIPE_TEST_CONTRACT'], true);
     }
 
     public function collect(int $invoice): void
@@ -139,8 +154,16 @@ class SubscriptionCollections
                     return null;
                 }
             }
-            if (DB::table('commercial_subscription_receipts')->where('invoice_id', $invoice)->exists()) {
-                DB::table('subscription_collections')->where('invoice_id', $invoice)->update(['state' => 'collected', 'lease' => null, 'lease_until' => null, 'next_attempt_at' => null, 'updated_at' => now()]);
+            $receipt = DB::table('commercial_subscription_receipts')->where('invoice_id', $invoice)->first();
+            if ($receipt) {
+                if ($this->receiptMatchesInvoice($receipt, $i)) {
+                    DB::table('subscription_collections')->where('invoice_id', $invoice)->update(['state' => 'collected', 'failure_code' => null, 'lease' => null, 'lease_until' => null, 'next_attempt_at' => null, 'updated_at' => now()]);
+                } elseif ($j && (! $j->lease_until || ! CarbonImmutable::parse($j->lease_until)->isFuture())) {
+                    DB::table('subscription_collections')->where('id', $j->id)->update([
+                        'state' => 'recovery_required', 'failure_code' => 'receipt_source_mismatch',
+                        'lease' => null, 'lease_until' => null, 'updated_at' => now(),
+                    ]);
+                }
 
                 return null;
             }
@@ -304,7 +327,9 @@ class SubscriptionCollections
         foreach ($subscriptions as $id) {
             app(SubscriptionService::class)->renew($id);
         }
-        $settled = DB::table('subscription_collections as j')->join('commercial_subscription_receipts as r', 'r.invoice_id', '=', 'j.invoice_id')->where('j.state', '!=', 'collected')->orderBy('j.id')->limit($limit)->pluck('j.invoice_id');
+        $settled = DB::table('subscription_collections as j')->join('commercial_subscription_receipts as r', 'r.invoice_id', '=', 'j.invoice_id')->where('j.state', '!=', 'collected')
+            ->orderByRaw('CASE WHEN j.failure_code = ? THEN 1 ELSE 0 END', ['receipt_source_mismatch'])
+            ->orderBy('j.id')->limit($limit)->pluck('j.invoice_id');
         foreach ($settled as $id) {
             $this->collect($id);
         }

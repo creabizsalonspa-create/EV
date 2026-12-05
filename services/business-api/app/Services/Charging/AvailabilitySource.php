@@ -35,11 +35,11 @@ final class AvailabilitySource
         abort_unless($this->authority($dispatch) === $authority, 503, 'Availability source authority changed.');
     }
 
-    public function token(array $authority): string
+    public function dispatchCredential(array $authority): \Closure
     {
         $this->requireAuthority($authority, true);
 
-        return app(OperationsCredentials::class)->token($authority[0]);
+        return app(OperationsCredentials::class)->tokenForDispatch($authority[0]);
     }
 
     public function watermark(int $station): int
@@ -53,16 +53,16 @@ final class AvailabilitySource
         return $rows[0]['id'] ?? 0;
     }
 
-    public function submit(object $binding, string $token, array $payload, array $authority): bool
+    public function submit(object $binding, \Closure $credential, array $payload, array $authority): bool
     {
         $this->requireAuthority($authority, true);
         $query = http_build_query(['identifier' => $binding->identifier, 'tenantId' => 1, 'staleAfterSeconds' => 8]);
         $url = $authority[0].'/ocpp/'.$binding->protocol.'/configuration/changeAvailability?'.$query;
+        $token = $credential();
         $response = Http::connectTimeout(3)->timeout(8)->withoutRedirecting()->withToken($token)->post($url, $payload);
-        $reply = $response->json();
+        $reply = $response->successful() ? CommandTransportReceipt::decode($response->body()) : null;
 
-        return $response->successful() && is_array($reply) && array_is_list($reply) && count($reply) === 1
-            && is_array($reply[0]) && ($reply[0]['success'] ?? null) === true;
+        return ($reply[0]['success'] ?? null) === true;
     }
 
     public function confirmation(object $operation, array $authority): ?array

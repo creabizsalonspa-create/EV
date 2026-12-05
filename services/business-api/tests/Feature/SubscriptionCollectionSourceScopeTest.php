@@ -15,6 +15,60 @@ class SubscriptionCollectionSourceScopeTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_receipt_without_matching_invoice_denomination_cannot_complete_collection(): void
+    {
+        config(['payments.provider' => 'mock']);
+        Http::preventStrayRequests();
+        $admin = User::factory()->create(['role' => 'admin']);
+        $owner = User::factory()->create();
+        $subscriptions = app(SubscriptionService::class);
+        $plan = $subscriptions->publish($admin, [
+            'code' => 'receipt-denomination', 'name' => 'Receipt reconciliation plan', 'audience' => 'customer',
+            'currency' => 'AED', 'minor_units' => 2, 'price_minor' => 1000,
+            'tax_bps' => 500, 'interval' => 'month', 'entitlements' => '{}',
+        ]);
+        $summary = $subscriptions->subscribe($owner, $plan->id, 'receipt-owner');
+        $invoice = $summary['invoices']->first();
+        $job = DB::table('subscription_collections')->insertGetId([
+            'invoice_id' => $invoice->id, 'subscription_id' => $summary['subscription']->id,
+            'user_id' => $owner->id, 'state' => 'queued', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('commercial_subscription_receipts')->insert([
+            'invoice_id' => $invoice->id, 'provider_reference' => 'synthetic-imported-receipt',
+            'amount_minor' => $invoice->total_minor, 'currency' => 'USD',
+            'evidence' => 'MOCK_PROVIDER', 'created_at' => now(),
+        ]);
+        $ledger = DB::table('commercial_subscription_ledger')->count();
+
+        app(SubscriptionCollections::class)->collect($invoice->id);
+
+        $this->assertDatabaseHas('subscription_collections', [
+            'id' => $job, 'state' => 'recovery_required',
+            'failure_code' => 'receipt_source_mismatch', 'lease' => null,
+        ]);
+        $this->assertDatabaseCount('commercial_subscription_ledger', $ledger);
+        $this->assertDatabaseCount('commercial_subscription_receipts', 1);
+        $this->assertDatabaseCount('subscription_gateway_operations', 0);
+
+        // An already flagged receipt must not consume the bounded reconciliation
+        // slot ahead of an independent valid payment.
+        $otherOwner = User::factory()->create();
+        $other = $subscriptions->subscribe($otherOwner, $plan->id, 'second-receipt-owner');
+        $otherInvoice = $other['invoices']->first()->id;
+        $otherJob = DB::table('subscription_collections')->insertGetId([
+            'invoice_id' => $otherInvoice, 'subscription_id' => $other['subscription']->id,
+            'user_id' => $otherOwner->id, 'state' => 'queued', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $subscriptions->mockPay($otherOwner, $other['subscription']->id, $otherInvoice, 'succeeded', 'second-receipt-payment');
+        config(['payments.provider' => 'stripe_test', 'payments.collection_enabled' => true]);
+
+        app(SubscriptionCollections::class)->scan(1);
+
+        $this->assertDatabaseHas('subscription_collections', ['id' => $otherJob, 'state' => 'collected']);
+        $this->assertDatabaseHas('subscription_collections', ['id' => $job, 'state' => 'recovery_required']);
+        Http::assertNothingSent();
+    }
+
     public function test_collection_worker_cannot_cancel_a_manual_checkout_for_the_same_invoice(): void
     {
         config(['payments.provider' => 'mock']);

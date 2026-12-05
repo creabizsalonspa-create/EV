@@ -5,6 +5,7 @@ namespace App\Services\Notifications;
 use App\Mail\GenericInboxNotice;
 use App\Models\InboxNotification;
 use App\Models\User;
+use App\Services\Configuration\PlatformLanguages;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\ConfigurationUrlParser;
 use Illuminate\Support\Facades\DB;
@@ -288,7 +289,7 @@ final class EmailNotices
                 }
                 config(['mail.mailers.notification-email' => $configuration['transport']]);
                 Mail::purge('notification-email');
-                Mail::mailer('notification-email')->to($user->email)->send(new GenericInboxNotice($user->locale === 'ar' ? 'ar' : 'en', $configuration['origin'], $row->id));
+                Mail::mailer('notification-email')->to($user->email)->send(new GenericInboxNotice($user->locale === 'ar' && in_array('ar', PlatformLanguages::enabled(), true) ? 'ar' : 'en', $configuration['origin'], $row->id));
                 DB::table('notification_email_outbox')->where('id', $row->id)->update(['state' => 'handed_off', 'completed_at' => now(), 'updated_at' => now()]);
 
                 return 'handed_off';

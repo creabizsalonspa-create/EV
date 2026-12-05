@@ -34,6 +34,8 @@ class ChargerSourceRegistrationTest extends TestCase
 
     private int $writes = 0;
 
+    private bool $restoreReadback = false;
+
     private function fixture(string $protocol = '1.6'): array
     {
         config(['csms.upstream_registration_enabled' => true, 'csms.upstream_registration_allow_local_http' => true, 'csms.graphql_secret' => str_repeat('s', 64), 'csms.graphql_url' => 'http://127.0.0.1:8095/v1/graphql']);
@@ -76,7 +78,7 @@ class ChargerSourceRegistrationTest extends TestCase
             $rows = $this->remote ? [$this->remote] : [];
             if ($this->writes > 0 && $failure === 'changed_id') {
                 $rows[0]['id'] = 402;
-            } elseif ($this->writes > 0 && $failure === 'missing_readback') {
+            } elseif ($this->writes > 0 && $failure === 'missing_readback' && ! $this->restoreReadback) {
                 $rows = [];
             } elseif ($failure === 'object_rows') {
                 $rows = ['unexpected' => ['id' => 401]];
@@ -89,6 +91,48 @@ class ChargerSourceRegistrationTest extends TestCase
     private function prepare(array $f): int
     {
         return $this->actingAs($f['admin'])->postJson($f['path'], ['identity' => 'CB-OWNED-001', 'idempotency_key' => 'prepare-source-once'])->assertCreated()->assertJsonPath('state', 'prepared')->assertJsonPath('device_commands_sent', 0)->json('registration_id');
+    }
+
+    #[DataProvider('protocols')]
+    public function test_interrupted_registration_is_durably_flagged_without_an_upstream_retry(string $protocol): void
+    {
+        $f = $this->fixture($protocol);
+        $id = $this->prepare($f);
+        $attemptActor = User::factory()->create(['role' => 'admin']);
+        $attempt = now()->subMinute()->format('Y-m-d H:i:s.u');
+        DB::table('charger_source_registrations')->where('id', $id)
+            ->update(['state' => 'registering', 'attempted_at' => $attempt]);
+        DB::table('audit_events')->insert([
+            'actor_id' => $attemptActor->id,
+            'action' => 'charger.source_registration_attempted',
+            'subject' => (string) $id,
+            'created_at' => $attempt,
+        ]);
+        $registration = app(ChargerSourceRegistration::class);
+
+        $this->assertSame(0, $registration->recoverInterruptedAttempts());
+        $this->getJson($f['path'])->assertOk()->assertJsonPath('state', 'registering');
+
+        $this->travel(4)->minutes();
+        $this->assertSame(1, $registration->recoverInterruptedAttempts());
+        $this->assertSame(0, $registration->recoverInterruptedAttempts());
+        $this->getJson($f['path'])->assertOk()->assertJsonPath('state', 'requires_inspection')
+            ->assertJsonPath('can_register', false)->assertJsonPath('automatic_retry_allowed', false);
+        $this->postJson($f['path'].'/'.$id.'/register')->assertOk()->assertJsonPath('state', 'requires_inspection');
+
+        $this->assertDatabaseHas('charger_source_registrations', [
+            'id' => $id,
+            'attempted_at' => $attempt,
+            'source_station_id' => null,
+            'source_receipt_hash' => null,
+        ]);
+        $this->assertDatabaseHas('audit_events', [
+            'actor_id' => $attemptActor->id,
+            'action' => 'charger.source_registration_interrupted',
+            'subject' => (string) $id,
+        ]);
+        $this->assertFalse(AdmissionProfile::firstOrFail()->enabled);
+        Http::assertNothingSent();
     }
 
     public static function protocols(): array
@@ -106,6 +150,8 @@ class ChargerSourceRegistrationTest extends TestCase
         $this->assertFalse(app(AdmissionIdentity::class)->compatible($f['company'], $f['charger'], 'CB-OWNED-001', $protocol, true));
         $this->postJson($f['path'], ['identity' => 'CB-OWNED-001', 'idempotency_key' => 'prepare-source-once'])->assertOk()->assertJsonPath('created', false);
         $this->postJson($f['path'].'/'.$id.'/register')->assertOk()->assertJsonPath('state', 'registered')->assertJsonPath('source_station_id', 401)->assertJsonPath('upstream_registration_verified', true)->assertJsonPath('charging_capability_granted', false)->assertJsonPath('charger_hardware_verified', false);
+        $this->travel(10)->minutes();
+        $this->assertSame(0, app(ChargerSourceRegistration::class)->recoverInterruptedAttempts());
         $this->postJson($f['path'].'/'.$id.'/register')->assertOk()->assertJsonPath('state', 'registered');
         Http::assertSentCount(3);
         $this->assertSame(1, $this->writes);
@@ -115,12 +161,73 @@ class ChargerSourceRegistrationTest extends TestCase
         $this->actingAs($f['owner'])->getJson($f['path'])->assertOk()->assertHeader('Cache-Control', 'no-store, private')->assertJsonPath('can_prepare', false)->assertJsonPath('source_snapshot_only', true);
         $this->assertDatabaseCount('csms_bindings', 1);
         $this->assertDatabaseCount('charger_source_registrations', 1);
+        $this->assertDatabaseHas('charger_source_registrations', [
+            'id' => $id,
+            'source_receipt_hash' => hash('sha256', json_encode([
+                'id' => 401,
+                'tenantId' => 1,
+                'ocppConnectionName' => 'CB-OWNED-001',
+                'protocol' => 'ocpp'.$protocol,
+                'isOnline' => false,
+                'chargePointVendor' => $f['charger']->manufacturer,
+                'chargePointModel' => $f['charger']->model,
+            ], JSON_THROW_ON_ERROR)),
+        ]);
         $this->assertDatabaseCount('charger_admission_events', 1);
         $this->assertDatabaseCount('charger_commands', 0);
         $this->assertDatabaseCount('charging_sessions', 0);
         $this->assertDatabaseCount('finance_invoices', 0);
         $this->assertDatabaseCount('finance_journals', 0);
         $this->assertDatabaseHas('stations', ['id' => $f['station']->id, 'source' => 'direct_unverified']);
+    }
+
+    public static function invalidRegisteredReceipts(): array
+    {
+        $cases = [];
+        foreach (['1.6', '2.0.1'] as $protocol) {
+            foreach (['digest', 'station', 'future_time', 'country'] as $change) {
+                $cases[] = [$protocol, $change];
+            }
+        }
+
+        return $cases;
+    }
+
+    #[DataProvider('invalidRegisteredReceipts')]
+    public function test_registered_receipt_integrity_is_required_for_bound_admission(string $protocol, string $change): void
+    {
+        $f = $this->fixture($protocol);
+        $this->source();
+        $id = $this->prepare($f);
+        $this->postJson($f['path'].'/'.$id.'/register')->assertOk()->assertJsonPath('state', 'registered');
+        $service = app(ChargerSourceRegistration::class);
+        $query = DB::table('charger_source_registrations')->where('id', $id);
+        $original = $query->first();
+        $this->assertTrue($service->verified($f['company'], $f['charger']));
+        match ($change) {
+            'digest' => $query->update(['source_receipt_hash' => str_repeat('a', 64)]),
+            'station' => $query->update(['source_station_id' => 402]),
+            'future_time' => $query->update(['verified_at' => now()->addHour()->format('Y-m-d H:i:s.u')]),
+            'country' => $f['site']->update(['country' => 'US']),
+        };
+        $this->assertFalse($service->verified($f['company'], $f['charger']));
+        $this->assertFalse($service->verified($f['company'], $f['charger'], false));
+        $this->assertFalse(app(AdmissionIdentity::class)->compatible($f['company'], $f['charger'], 'CB-OWNED-001', $protocol, true));
+        if ($change !== 'country') {
+            $this->postJson($f['path'].'/'.$id.'/register')->assertConflict();
+        }
+        $query->update(['source_receipt_hash' => $original->source_receipt_hash,
+            'source_station_id' => $original->source_station_id, 'verified_at' => $original->verified_at]);
+        $f['site']->update(['country' => 'AE']);
+        $this->assertTrue($service->verified($f['company'], $f['charger']));
+        $this->assertTrue(app(AdmissionIdentity::class)->compatible($f['company'], $f['charger'], 'CB-OWNED-001', $protocol, true));
+        $this->postJson($f['path'].'/'.$id.'/register')->assertOk()->assertJsonPath('state', 'registered');
+        Http::assertSentCount(3);
+        $this->assertSame(1, $this->writes);
+        $this->assertFalse(AdmissionProfile::firstOrFail()->enabled);
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('charging_sessions', 0);
+        $this->assertDatabaseCount('finance_journals', 0);
     }
 
     #[DataProvider('protocols')]
@@ -246,10 +353,121 @@ class ChargerSourceRegistrationTest extends TestCase
         $this->postJson($f['path'].'/'.$id.'/register')->assertOk()->assertJsonPath('state', 'requires_inspection')->assertJsonPath('automatic_retry_allowed', false);
         $this->assertSame($requests, Http::recorded()->count());
         $this->assertSame($failure === 'object_rows' ? 0 : 1, $this->writes);
+        if (! in_array($failure, ['changed_id', 'missing_readback'], true)) {
+            $this->postJson($f['path'].'/'.$id.'/recover-readback')->assertConflict();
+            $this->assertSame($requests, Http::recorded()->count());
+        }
         $this->assertDatabaseHas('charger_source_registrations', ['id' => $id, 'state' => 'requires_inspection', 'source_station_id' => null, 'verified_at' => null]);
         $this->assertDatabaseCount('charger_commands', 0);
         $this->assertDatabaseCount('finance_journals', 0);
         $this->assertFalse(AdmissionProfile::firstOrFail()->enabled);
+    }
+
+    #[DataProvider('protocols')]
+    public function test_acknowledged_registration_can_recover_readback_without_repeating_source_write(string $protocol): void
+    {
+        $f = $this->fixture($protocol);
+        $this->source('missing_readback');
+        $id = $this->prepare($f);
+        $this->postJson($f['path'].'/'.$id.'/register')->assertConflict();
+        $row = DB::table('charger_source_registrations')->find($id);
+        $this->assertSame('requires_inspection', $row->state);
+        $this->assertSame(401, $row->mutation_station_id);
+        $this->assertNull($row->source_station_id);
+        $this->getJson($f['path'])->assertOk()
+            ->assertJsonPath('retained_mutation_receipt_pending', true)->assertJsonPath('can_recover_readback', true);
+        $this->actingAs($f['owner'])->getJson($f['path'])->assertOk()
+            ->assertJsonPath('retained_mutation_receipt_pending', true)->assertJsonPath('can_recover_readback', false)
+            ->assertJsonMissingPath('mutation_receipt_hash')->assertJsonMissingPath('mutation_authority_fingerprint')
+            ->assertJsonMissingPath('mutation_station_id');
+        $path = $f['path'].'/'.$id.'/recover-readback';
+        $this->postJson($path)->assertForbidden();
+        $this->actingAs($f['admin']);
+        config(['csms.graphql_secret' => str_repeat('r', 64)]);
+        $this->postJson($path)->assertConflict();
+        config(['csms.graphql_secret' => str_repeat('s', 64)]);
+        Http::assertSentCount(3);
+        $this->restoreReadback = true;
+        $this->remote['id'] = 402;
+        $this->postJson($path)->assertConflict();
+        $this->remote['id'] = 401;
+        $this->postJson($path)->assertOk()->assertJsonPath('state', 'registered')
+            ->assertJsonPath('source_station_id', 401)->assertJsonPath('charging_capability_granted', false);
+        $count = Http::recorded()->count();
+        $this->postJson($path)->assertOk()->assertJsonPath('state', 'registered');
+        $this->assertSame($count, Http::recorded()->count());
+        $this->assertSame(1, $this->writes);
+        $this->getJson($f['path'])->assertOk()->assertJsonPath('retained_mutation_receipt_pending', false)
+            ->assertJsonPath('can_recover_readback', false);
+        $this->assertFalse(AdmissionProfile::firstOrFail()->enabled);
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_journals', 0);
+    }
+
+    public static function malformedEnvelopeCases(): array
+    {
+        $cases = [];
+        foreach (['1.6', '2.0.1'] as $protocol) {
+            foreach ([
+                [1, '{"data":{"ChargingStations":{}}}'],
+                [1, '{"data":{"ChargingStations":[]}, "errors":false}'],
+                [1, '{"data":{"ChargingStations":[]}, "errors":null}'],
+                [1, '{"data":{"ChargingStations":[]}, "errors":[]}'],
+                [1, '{"data":[]}'],
+                [1, '{"data":'],
+                [1, '{"data":{"ChargingStations":[{}],"ChargingStations":[]}}'],
+                [1, '{"data":{"ChargingStations":[{}],"\u0043hargingStations":[]}}'],
+                [1, '{"data":{"ChargingStations":[{}]},"\u0064ata":{"ChargingStations":[]}}'],
+                [2, '{"data":{"insert_ChargingStations_one":null,"insert_ChargingStations_one":__VALID_ROW__}}'],
+                [3, '{"data":{"ChargingStations":[],"\u0043hargingStations":[__VALID_ROW__]}}'],
+                [2, '{"data":{"insert_ChargingStations_one":[]}}'],
+                [3, '{"data":{"ChargingStations":{}}}'],
+                [3, '{"data":{"ChargingStations":[]}, "errors":[]}'],
+            ] as [$phase, $body]) {
+                $cases[] = [$protocol, $phase, $body];
+            }
+        }
+
+        return $cases;
+    }
+
+    #[DataProvider('malformedEnvelopeCases')]
+    public function test_malformed_source_envelope_is_never_absence_or_verified_registration(string $protocol, int $phase, string $body): void
+    {
+        $f = $this->fixture($protocol);
+        $id = $this->prepare($f);
+        $calls = 0;
+        Http::fake(function (Request $request) use ($phase, $body, &$calls) {
+            $calls++;
+            if (str_contains($request['query'], 'insert_ChargingStations_one')) {
+                $this->writes++;
+                $this->remote = $request['variables']['object'] + ['id' => 401];
+            }
+            if ($calls === $phase) {
+                return Http::response(str_replace('__VALID_ROW__', json_encode($this->remote, JSON_THROW_ON_ERROR), $body), 200, ['Content-Type' => 'application/json']);
+            }
+            if ($calls === 2) {
+                return Http::response(['data' => ['insert_ChargingStations_one' => $this->remote]]);
+            }
+
+            return Http::response(['data' => ['ChargingStations' => $this->remote ? [$this->remote] : []]]);
+        });
+
+        $response = $this->postJson($f['path'].'/'.$id.'/register');
+        $this->assertContains($response->status(), [409, 503]);
+        $this->assertSame($phase, $calls);
+        $this->assertSame($phase === 1 ? 0 : 1, $this->writes);
+        $this->assertDatabaseHas('charger_source_registrations', [
+            'id' => $id, 'state' => 'requires_inspection', 'source_station_id' => null,
+            'source_receipt_hash' => null, 'verified_at' => null,
+        ]);
+        $this->postJson($f['path'].'/'.$id.'/register')->assertOk()
+            ->assertJsonPath('state', 'requires_inspection')->assertJsonPath('automatic_retry_allowed', false);
+        $this->assertSame($phase, $calls);
+        $this->assertFalse(AdmissionProfile::firstOrFail()->enabled);
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('charging_sessions', 0);
+        $this->assertDatabaseCount('finance_journals', 0);
     }
 
     public function test_existing_upstream_identity_is_never_adopted_or_overwritten(): void
