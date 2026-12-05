@@ -53,9 +53,27 @@ class FinancialProfiles
                 $query->where('country', $source['country']);
             }
         }
-        $profiles = $query->orderByDesc('effective_from')->orderByDesc('version')->get()->unique('scope_key');
+        // Determine ambiguity by actual jurisdiction AND stored scope,
+        // not scope_key alone: imported data can incorrectly give two
+        // jurisdictions the same sequence key. Select only the latest row
+        // per scope in one database snapshot, bounded to two candidates.
+        $ranked = $query->select('financial_profile_versions.*')
+            ->selectRaw('ROW_NUMBER() OVER (PARTITION BY country, scope_key ORDER BY effective_from DESC, version DESC, id DESC) AS profile_rank');
+        $profiles = DB::query()->fromSub($ranked, 'eligible_profiles')
+            ->where('profile_rank', 1)->limit(2)->get();
         abort_unless($profiles->count() === 1, 409, 'Exactly one matching effective financial issuer jurisdiction is required. Ask an administrator to configure issuer disclosure; subscription billing country is not inferred from language or device location.');
 
-        return $profiles->first();
+        $profile = $profiles->first();
+        $expectedScope = ($issuerVendor ? 'vendor:'.$issuerVendor : 'platform').':'.$profile->country;
+        abort_unless(is_string($profile->country)
+            && preg_match('/^[A-Z]{2}$/D', $profile->country) === 1
+            && $profile->scope_key === $expectedScope
+            && (is_int($profile->version) || is_string($profile->version))
+            && preg_match('/\A[1-9][0-9]{0,15}\z/', (string) $profile->version) === 1
+            && (int) $profile->version <= 9_007_199_254_740_991,
+            409, 'Financial issuer profile scope or version requires reconciliation.');
+        unset($profile->profile_rank);
+
+        return $profile;
     }
 }
