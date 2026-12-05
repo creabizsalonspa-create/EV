@@ -218,6 +218,7 @@ class FinanceReconciliationAuditTest extends TestCase
 
     public function test_private_reconciliation_pdf_uses_the_same_page_and_access_as_the_audit(): void
     {
+        $this->enableArabicFixture();
         [$vendor, $customer, $invoice] = $this->fixture();
         [$foreignVendor] = $this->fixture();
         $pdf = $this->url().'/pdf';

@@ -8,6 +8,7 @@ use App\Models\VendorOps\VendorCompany;
 use App\Services\VendorOps\VendorAccess;
 use Carbon\CarbonImmutable;
 use DateTimeImmutable;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -20,12 +21,18 @@ class RiderSourceProvisioner
     private function sourceAuthority(?array $expected = null): array
     {
         abort_unless(config('csms.rider_enabled') && config('csms.session_bridge_enabled') && app()->environment(['local', 'testing']), 503, 'Local rider source adapter is not configured.');
+        $client = (string) config('csms.rider_client_id');
+        $secret = (string) config('csms.rider_client_secret');
+        $credential = RiderServiceCredential::fingerprint($client, $secret);
+        abort_unless($credential !== null, 503, 'Rider service credential is unavailable.');
+        RiderServiceCredential::requireActive($secret);
         $url = app(CsmsGraphqlTransport::class)->requireApproved();
         $authority = [
             $url, (string) config('csms.graphql_secret'),
             (string) config('csms.rider_source_api_url'),
-            (string) config('csms.rider_client_secret'),
+            $secret,
             (string) config('csms.rider_callback_url'),
+            $credential,
         ];
         abort_unless($expected === null || $authority === $expected, 409, 'Rider source changed during inspection.');
 
@@ -39,17 +46,45 @@ class RiderSourceProvisioner
         abort_unless(strlen($key) >= 32, 503, 'Authenticated source is unavailable.');
         try {
             $r = Http::timeout(10)->withoutRedirecting()->withHeaders(['x-hasura-admin-secret' => $key])->post($url, compact('query', 'variables'));
-            $data = $r->json('data');
+            $body = $r->body();
         } catch (Throwable) {
             abort(503, 'Source outcome requires inspection.');
         }
-        abort_unless($r->successful() && ! $r->json('errors') && is_array($data), 503, 'Source outcome requires inspection.');
-
         if ($authority !== null) {
             $this->sourceAuthority($authority);
         }
+        abort_unless(app(CsmsGraphqlTransport::class)->requireApproved() === $url
+            && hash_equals($key, (string) config('csms.graphql_secret')), 503, 'Rider source changed during inspection.');
+        abort_unless($r->successful(), 503, 'Source outcome requires inspection.');
+        $envelope = SourceJson::decode($body, 65536, 32);
+        abort_unless($envelope instanceof \stdClass && ! property_exists($envelope, 'errors')
+            && ($envelope->data ?? null) instanceof \stdClass, 503, 'Source outcome requires inspection.');
 
-        return $data;
+        if (str_starts_with($query, 'query(')) {
+            abort_unless(RiderSourceIdentity::validLookupEnvelope($body), 409,
+                'Malformed rider source identity collection.');
+        } else {
+            $field = str_contains($query, 'insert_Authorizations_one')
+                ? 'insert_Authorizations_one' : 'update_Authorizations';
+            abort_unless(($envelope->data->{$field} ?? null) instanceof \stdClass,
+                409, 'Malformed rider source mutation receipt.');
+        }
+
+        return json_decode($body, true, 32, JSON_THROW_ON_ERROR)['data'];
+    }
+
+    private function tokenValue(RiderAccessToken $token): string
+    {
+        try {
+            $value = Crypt::decryptString($token->token_ciphertext);
+        } catch (DecryptException) {
+            abort(503, 'Local rider token identity requires inspection.');
+        }
+        abort_unless(preg_match('/^[A-Z0-9]{6,20}$/D', $value)
+            && hash_equals($token->token_digest, hash('sha256', $value))
+            && hash_equals($token->suffix, substr($value, -4)), 503, 'Local rider token identity requires inspection.');
+
+        return $value;
     }
 
     private function lookup(string $raw, array $authority): ?array
@@ -68,6 +103,7 @@ class RiderSourceProvisioner
 
     private function owned(array $row, RiderAccessToken $token, string $raw): void
     {
+        abort_unless(RiderSourceIdentity::matches($token->source_authorization_id, $row), 409, 'Previously verified rider source identity changed.');
         $marker = ['additionalIdToken' => $token->source_registration_nonce, 'type' => 'CREABIZ_RIDER'];
         $info = $row['additionalInfo'] ?? null;
         abort_unless(is_int($row['id'] ?? null) && $row['id'] > 0 && strtoupper($row['idToken'] ?? '') === $raw && ($row['idTokenType'] ?? null) === $token->token_type && is_array($info) && array_is_list($info) && count($info) >= 1 && count($info) <= 2 && $this->marker($info[0] ?? null, $marker), 409, 'Source authorization is not owned by this registry.');
@@ -93,6 +129,18 @@ class RiderSourceProvisioner
         return is_array($value) && count($value) === 2 && is_string($value['additionalIdToken'] ?? null) && ($value['type'] ?? null) === $expected['type'] && hash_equals($expected['additionalIdToken'], $value['additionalIdToken']);
     }
 
+    /** The source mutation and receipt must describe the same local credential. */
+    private function requireSameToken(RiderAccessToken $current, RiderAccessToken $expected): void
+    {
+        foreach (['id', 'user_id', 'token_type', 'token_ciphertext', 'token_digest', 'suffix',
+            'source_registration_nonce', 'source_authorization_id', 'payload_hash', 'idempotency_key'] as $field) {
+            abort_unless($current->getAttribute($field) === $expected->getAttribute($field), 409,
+                'Local rider token identity changed during source inspection.');
+        }
+        abort_unless($current->expires_at->equalTo($expected->expires_at), 409,
+            'Local rider token expiry changed during source inspection.');
+    }
+
     /** Short local authorization checkpoint; no source HTTP call holds these locks. */
     private function currentPublication(User $actor, VendorCompany $company, ?RiderAccessToken $token = null, ?string $lease = null): void
     {
@@ -105,8 +153,10 @@ class RiderSourceProvisioner
                 return;
             }
             $current = RiderAccessToken::whereKey($token->id)->lockForUpdate()->firstOrFail();
+            $this->requireSameToken($current, $token);
             abort_unless($current->provision_lease === $lease && $current->provision_lease_until?->isFuture()
                 && $current->revoked_at === null && $current->expires_at->isFuture() && $current->expires_at->equalTo($token->expires_at)
+                && $current->source_authorization_id === $token->source_authorization_id
                 && DB::table('rider_charging_grants')->where('token_id', $current->id)->where('company_id', $company->id)->where('state', 'approved')->whereNull('revoked_at')->where('expires_at', '>', now())->exists(), 409, 'Approval changed during source publication.');
         }, 3);
     }
@@ -120,12 +170,13 @@ class RiderSourceProvisioner
         $nonce = (string) Str::uuid();
         try {
             $cap = Http::timeout(10)->withoutRedirecting()->get(rtrim($authority[2], '/').'/creabiz/rider-auth/capabilities', ['nonce' => $nonce]);
-            $proof = $cap->json('proof');
+            $receipt = SourceJson::decode($cap->body(), 32768, 16);
+            $proof = $receipt instanceof \stdClass ? ($receipt->proof ?? null) : null;
         } catch (Throwable) {
             abort(503, 'Source rider authorizer is not verified.');
         }
         $this->sourceAuthority($authority);
-        abort_unless($cap->successful() && $cap->json('ready') === true && $cap->json('adapter_version') === 'creabiz-rider-v1' && $cap->json('tenant_id') === 1 && $cap->json('offline_fallback') === false && $cap->json('cache_seconds') === 0 && is_string($proof) && hash_equals(hash_hmac('sha256', "creabiz-rider-v1\n".$nonce, $authority[3]), $proof), 503, 'Source rider authorizer is not verified.');
+        abort_unless($cap->successful() && $receipt instanceof \stdClass && ($receipt->ready ?? null) === true && ($receipt->adapter_version ?? null) === 'creabiz-rider-v1' && ($receipt->tenant_id ?? null) === 1 && ($receipt->offline_fallback ?? null) === false && ($receipt->cache_seconds ?? null) === 0 && is_string($proof) && hash_equals(hash_hmac('sha256', "creabiz-rider-v1\n".$nonce, $authority[3]), $proof), 503, 'Source rider authorizer is not verified.');
 
         return $callback;
     }
@@ -148,6 +199,44 @@ class RiderSourceProvisioner
         return $token;
     }
 
+    /**
+     * Recover abandoned local claims without contacting the source.
+     * A late response must never finalize an expired or cleared lease.
+     */
+    public function recoverInterruptedInspections(): int
+    {
+        $cutoff = now();
+        $pending = RiderAccessToken::query()
+            ->whereIn('provisioning_state', ['inspecting', 'retiring', 'requires_inspection'])
+            ->whereNotNull('provision_lease')
+            ->whereNotNull('provision_lease_until')
+            ->where('provision_lease_until', '<=', $cutoff);
+        $claims = (clone $pending)->orderBy('provision_lease_until')->orderBy('id')
+            ->limit(100)->get(['id', 'provision_lease']);
+        $count = 0;
+        foreach ($claims as $claim) {
+            $count += DB::transaction(function () use ($claim, $cutoff) {
+                $current = RiderAccessToken::whereKey($claim->id)->lockForUpdate()->first();
+                if (! $current || $current->provision_lease !== $claim->provision_lease
+                    || $current->provision_lease_until === null || $current->provision_lease_until->gt($cutoff)
+                    || ! in_array($current->provisioning_state, ['inspecting', 'retiring', 'requires_inspection'], true)) {
+                    return 0;
+                }
+                $previous = $current->provisioning_state;
+                $current->update(['provisioning_state' => 'requires_inspection',
+                    'provisioned_at' => null, 'provision_lease' => null, 'provision_lease_until' => null]);
+                if ($previous !== 'requires_inspection') {
+                    app(RiderTokenRegistry::class)->event($current->id, null, null,
+                        $previous === 'retiring' ? 'source.retirement_interrupted' : 'source.publication_interrupted');
+                }
+
+                return 1;
+            }, 3);
+        }
+
+        return $count;
+    }
+
     public function retire(User $actor, VendorCompany $company, int $tokenId): array
     {
         abort_unless(config('csms.rider_enabled') && config('csms.session_bridge_enabled') && ! app()->environment('production'), 503, 'Local rider source adapter is not configured.');
@@ -165,12 +254,15 @@ class RiderSourceProvisioner
             return $token;
         }, 3);
         try {
-            $raw = Crypt::decryptString($token->token_ciphertext);
+            $raw = $this->tokenValue($token);
             $source = $this->lookup($raw, $authority);
+            abort_unless(RiderSourceIdentity::matches($token->source_authorization_id, $source, true), 409, 'Previously verified rider source identity changed.');
             if ($source !== null) {
                 $this->owned($source, $token, $raw);
                 if (($source['status'] ?? null) !== 'Blocked') {
-                    DB::transaction(fn () => $this->inactiveToken($actor, $company, $tokenId, $lease), 3);
+                    DB::transaction(function () use ($actor, $company, $tokenId, $lease, $token) {
+                        $this->requireSameToken($this->inactiveToken($actor, $company, $tokenId, $lease), $token);
+                    }, 3);
                     $marker = [['additionalIdToken' => $token->source_registration_nonce, 'type' => 'CREABIZ_RIDER'], ['additionalIdToken' => $lease, 'type' => 'CREABIZ_LEASE']];
                     $set = ['status' => 'Blocked', 'additionalInfo' => $marker, 'updatedAt' => now()->toISOString()];
                     $sourceId = $source['id'];
@@ -184,9 +276,10 @@ class RiderSourceProvisioner
                 }
             }
 
-            return DB::transaction(function () use ($actor, $company, $tokenId, $lease, $source, $authority) {
+            return DB::transaction(function () use ($actor, $company, $tokenId, $lease, $source, $authority, $token) {
                 $this->sourceAuthority($authority);
                 $current = $this->inactiveToken($actor, $company, $tokenId, $lease);
+                $this->requireSameToken($current, $token);
                 $current->update(['provisioning_state' => 'retired', 'provisioned_at' => null, 'provision_lease' => null, 'provision_lease_until' => null]);
                 app(RiderTokenRegistry::class)->event($current->id, null, $actor->id, $source === null ? 'source.retired_absent' : 'source.retired');
 
@@ -224,16 +317,17 @@ class RiderSourceProvisioner
 
             return $token;
         }, 3);
-        $raw = Crypt::decryptString($token->token_ciphertext);
-        $marker = ['additionalIdToken' => $token->source_registration_nonce, 'type' => 'CREABIZ_RIDER'];
         try {
+            $raw = $this->tokenValue($token);
+            $marker = ['additionalIdToken' => $token->source_registration_nonce, 'type' => 'CREABIZ_RIDER'];
             $this->currentPublication($actor, $company, $token, $lease);
             $source = $this->lookup($raw, $authority);
+            abort_unless(RiderSourceIdentity::matches($token->source_authorization_id, $source), 409, 'Previously verified rider source is missing or replaced; retain the original identity for review.');
             if ($source === null) {
                 $object = ['tenantId' => 1, 'idToken' => $raw, 'idTokenType' => $token->token_type, 'status' => 'Blocked', 'additionalInfo' => [$marker], 'realTimeAuth' => 'Never', 'realTimeAuthUrl' => $callback, 'realTimeAuthTimeout' => 0, 'concurrentTransaction' => false, 'isPrepaid' => false, 'cacheExpiryDateTime' => $token->expires_at->toISOString(), 'createdAt' => now()->toISOString(), 'updatedAt' => now()->toISOString()];
                 $this->currentPublication($actor, $company, $token, $lease);
                 $created = $this->graph('mutation($object:Authorizations_insert_input!){insert_Authorizations_one(object:$object){id}}', compact('object'), $authority)['insert_Authorizations_one']['id'] ?? null;
-                abort_unless(is_int($created) && $created > 0, 409, 'Malformed source creation identity.');
+                abort_unless(is_int($created) && $created > 0 && $created <= 2147483647, 409, 'Malformed source creation identity.');
                 $source = $this->lookup($raw, $authority);
                 abort_unless($source !== null && $source['id'] === $created, 409, 'Source creation identity changed.');
             }
@@ -259,15 +353,22 @@ class RiderSourceProvisioner
                 app(VendorAccess::class)->operational($company);
                 abort_unless($actor->role === 'admin' || $actor->id === $company->owner_id, 404);
                 $current = RiderAccessToken::whereKey($token->id)->lockForUpdate()->firstOrFail();
-                abort_unless($current->provision_lease === $lease && $current->provision_lease_until?->isFuture() && $current->revoked_at === null && $current->expires_at->isFuture() && $current->expires_at->equalTo($token->expires_at) && DB::table('rider_charging_grants')->where('token_id', $current->id)->where('company_id', $company->id)->where('state', 'approved')->whereNull('revoked_at')->where('expires_at', '>', now())->exists(), 409, 'Approval changed during source publication.');
+                $this->requireSameToken($current, $token);
+                abort_unless($current->provision_lease === $lease && $current->provision_lease_until?->isFuture() && $current->revoked_at === null && $current->expires_at->isFuture() && $current->expires_at->equalTo($token->expires_at) && $current->source_authorization_id === $token->source_authorization_id && DB::table('rider_charging_grants')->where('token_id', $current->id)->where('company_id', $company->id)->where('state', 'approved')->whereNull('revoked_at')->where('expires_at', '>', now())->exists(), 409, 'Approval changed during source publication.');
                 $current->update(['source_authorization_id' => $verified['id'], 'provisioned_at' => now(), 'provisioning_state' => 'active', 'provision_lease' => null, 'provision_lease_until' => null]);
                 app(RiderTokenRegistry::class)->event($current->id, null, $actor->id, 'source.provisioned');
 
                 return ['source_provisioned' => true, 'hardware_verified' => false, 'evidence' => 'SIMULATED_SOURCE'];
             }, 3);
-        } catch (Throwable $e) {
-            RiderAccessToken::whereKey($token->id)->where('provision_lease', $lease)->update(['provisioning_state' => 'requires_inspection']);
-            throw $e;
+        } catch (Throwable $error) {
+            DB::transaction(function () use ($token, $lease, $actor) {
+                $changed = RiderAccessToken::whereKey($token->id)->where('provision_lease', $lease)
+                    ->update(['provisioning_state' => 'requires_inspection', 'provisioned_at' => null]);
+                if ($changed) {
+                    app(RiderTokenRegistry::class)->event($token->id, null, $actor->id, 'source.publication_requires_inspection');
+                }
+            }, 3);
+            throw $error;
         }
     }
 }

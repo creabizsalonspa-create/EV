@@ -14,7 +14,6 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
-use Laravel\Sanctum\Sanctum;
 use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
@@ -186,6 +185,70 @@ class ChargingRepairTest extends TestCase
         ]);
         $this->assertDatabaseCount('charger_commands', 0);
         $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
+    #[TestWith(['1.6'])]
+    #[TestWith(['2.0.1'])]
+    public function test_closed_repair_history_pins_source_evidence_and_never_invents_legacy_proof(string $protocol): void
+    {
+        [$owner, , $charger, $diagnostics] = $this->fixture($protocol);
+        $binding = DB::table('csms_bindings')->where('vendor_charger_id', $charger->id)->firstOrFail();
+        $generation = FaultMonitor::generation($binding);
+        $monitor = app(FaultMonitor::class);
+        $evse = $protocol === '1.6' ? 0 : 1;
+        foreach ([
+            [10, 'Faulted', 'GroundFailure', now()->subMinutes(3)],
+            [11, 'Available', 'NoError', now()->subMinutes(2)],
+            [12, 'Available', 'NoError', now()->subMinute()],
+        ] as [$eventId, $status, $code, $at]) {
+            $monitor->ingest($binding, ['source_generation' => $generation, 'events' => [[
+                'id' => $eventId, 'evseId' => $evse, 'connectorId' => 1,
+                'connectorStatus' => $status, 'errorCode' => $code,
+                'timestamp' => $at->toISOString(),
+            ]]]);
+        }
+        $alert = DB::table('charging_fault_alerts')->value('id');
+        $url = str_replace('source-diagnostics', 'repair-orders', $diagnostics);
+        $this->actingAs($owner);
+        $id = $this->postJson($url, $this->intent($alert, 0, 'open'))->assertOk()->json('id');
+        $this->postJson($url, $this->intent($alert, 1, 'in_progress'))->assertOk();
+        $this->postJson($url, $this->intent($alert, 2, 'review'))->assertOk();
+        $close = $this->intent($alert, 3, 'closed');
+        $this->postJson($url, $close)->assertOk();
+        $this->postJson($url, $close)->assertOk()->assertJsonPath('replayed', true);
+        $history = $url.'/'.$id.'/history';
+        $proof = $this->getJson($history)->assertOk()
+            ->assertJsonPath('data.0.closure_evidence.status', 'source_recovery_recorded')
+            ->assertJsonPath('data.0.closure_evidence.fault.source_event_id', 10)
+            ->assertJsonPath('data.0.closure_evidence.recovery.source_event_id', 11)
+            ->assertJsonPath('data.0.closure_evidence.latest.source_event_id', 12)
+            ->assertJsonPath('data.0.closure_evidence.physical_repair_verified', false)
+            ->assertJsonMissingPath('data.0.closure_evidence.source_generation')
+            ->assertJsonMissingPath('data.0.closure_evidence.latest.fingerprint')
+            ->json('data.0.closure_evidence');
+        $this->getJson(str_replace('/api/', '/api/v1/', $history))->assertOk()
+            ->assertJsonPath('data.0.closure_evidence', $proof);
+        $stored = DB::table('charging_repair_events')->where('order_id', $id)->where('version', 4)->value('closure_evidence');
+        $this->assertNotNull($stored);
+
+        $monitor->ingest($binding, ['source_generation' => $generation, 'events' => [[
+            'id' => 13, 'evseId' => $evse, 'connectorId' => 1,
+            'connectorStatus' => 'Faulted', 'errorCode' => 'GroundFailure',
+            'timestamp' => now()->toISOString(),
+        ]]]);
+        $this->postJson($url, $this->intent($alert, 4, 'open'))->assertOk();
+        $this->getJson($history)->assertOk()
+            ->assertJsonPath('data.0.closure_evidence', null)
+            ->assertJsonPath('data.1.closure_evidence', $proof);
+        $this->assertSame($stored, DB::table('charging_repair_events')->where('order_id', $id)->where('version', 4)->value('closure_evidence'));
+        DB::table('charging_repair_events')->where('order_id', $id)->where('version', 4)->update(['closure_evidence' => null]);
+        $this->getJson($history)->assertOk()
+            ->assertJsonPath('data.1.closure_evidence.status', 'requires_review')
+            ->assertJsonPath('data.1.closure_evidence.physical_repair_verified', false);
+        $this->assertDatabaseCount('charging_repair_events', 5);
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        Http::assertNothingSent();
     }
 
     public function test_old_healthy_source_receipt_cannot_close_repair_without_new_fresh_evidence(): void
@@ -374,11 +437,15 @@ class ChargingRepairTest extends TestCase
     {
         [, , , $url, $alert] = $this->repairFixture();
         $admin = User::factory()->create(['role' => 'admin']);
-        Sanctum::actingAs($admin);
+        // A real persisted bearer exercises the current-token guard. Sanctum's
+        // actingAs helper installs a Mockery token with no database identity.
+        $issued = $admin->createToken('repair-native-fixture');
+        $this->actingAs($admin->fresh()->withAccessToken($issued->accessToken), 'sanctum');
         $native = str_replace('/api/', '/api/v1/', $url);
         $this->postJson($native, $this->intent($alert, 0, 'open'))->assertForbidden();
         $this->getJson($native)->assertForbidden();
-        $this->actingAs($admin, 'web')->postJson($url, $this->intent($alert, 0, 'open'))->assertOk();
+        // The separate browser credential must not retain the native token.
+        $this->actingAs($admin->fresh(), 'web')->postJson($url, $this->intent($alert, 0, 'open'))->assertOk();
         $this->getJson($url)->assertOk()->assertJsonPath('can_manage', true);
         $this->postJson($url, $this->intent($alert, 1, 'review'))->assertConflict();
     }

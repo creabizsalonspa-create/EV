@@ -60,8 +60,10 @@ test('signed firmware downloads require verified token, expiry, release state, i
   assert.match(body, /where\(['"]download_expires_at['"],\s*['"]>['"],\s*now\(\)\)/);
   assert.match(body, /whereIn\(['"]status['"]/);
   assert.match(body, /whereNull\(['"]revoked_at['"]\)/);
-  assert.match(body, /\$this->bytes\(\$release\)/);
-  for (const expected of [/response\(\)->download\(/, /application\/octet-stream/, /private, no-store/, /no-referrer/, /nosniff/]) {
+  assert.match(body, /hash_equals\(\$op->source_generation,\s*FaultMonitor::generation\(\$binding\)\)/);
+  assert.match(body, /\$bytes\s*=\s*\$this->bytes\(\$release\)/);
+  assert.doesNotMatch(body, /response\(\)->download\(/);
+  for (const expected of [/response\(\$bytes\)->withHeaders\(/, /Content-Disposition/, /attachment;/, /Content-Length.*strlen\(\$bytes\)/, /application\/octet-stream/, /private, no-store/, /no-referrer/, /nosniff/]) {
     assert.match(body, expected);
   }
   denyExternalSideEffects(body, 'signed firmware');
