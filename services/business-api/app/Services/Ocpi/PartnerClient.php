@@ -113,7 +113,8 @@ class PartnerClient
     private function validEnvelopeTimestamp(mixed $value): bool
     {
         if (! is_string($value)
-            || ! preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z?$/D', $value)) {
+            || ! preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z?$/D', $value)
+            || str_starts_with($value, '0000-')) {
             return false;
         }
         $format = '!Y-m-d\TH:i:s'
@@ -372,8 +373,12 @@ REGEX;
             if (! $instant || \DateTimeImmutable::getLastErrors() !== false) {
                 throw new OcpiException('Invalid OCPI source window timestamp.');
             }
+            $utc = $instant->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\\TH:i:s.u\\Z');
+            if (str_starts_with($value, '0000-') || ! $this->validEnvelopeTimestamp($utc)) {
+                throw new OcpiException('Invalid OCPI source window timestamp.');
+            }
             $instants[$field] = $instant;
-            $window[$field] = $instant->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\\TH:i:s.u\\Z');
+            $window[$field] = $utc;
         }
         if (isset($instants['date_from'], $instants['date_to']) && $instants['date_from'] >= $instants['date_to']) {
             throw new OcpiException('OCPI source window must have a later exclusive end.');
@@ -392,8 +397,7 @@ REGEX;
         $to = isset($window['date_to']) ? new \DateTimeImmutable($window['date_to']) : null;
         foreach ($records as $record) {
             $value = is_array($record) ? ($record['last_updated'] ?? null) : null;
-            if (! is_string($value)
-                || ! preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z?$/D', $value)) {
+            if (! $this->validEnvelopeTimestamp($value)) {
                 throw new OcpiException('Partner source record lacks a valid OCPI window timestamp.');
             }
             $format = '!Y-m-d\TH:i:s'
@@ -471,11 +475,26 @@ REGEX;
         $url = $this->guardedUrl($provider, $provider->endpoints[$module]);
         $path = parse_url($url, PHP_URL_PATH) ?? '/';
         $existing = $this->sourceQuery($url);
+        $negotiatedBounds = [];
+        foreach (['date_from', 'date_to'] as $bound) {
+            if (! array_key_exists($bound, $existing)) {
+                continue;
+            }
+            if ($existing[$bound][0] !== $bound) {
+                throw new OcpiException('Negotiated endpoint contains an ambiguous source-window bound.');
+            }
+            $negotiatedBounds[$bound] = $existing[$bound][1];
+        }
         if ($window !== []) {
-            if (array_key_exists('date_from', $existing) || array_key_exists('date_to', $existing)) {
+            if ($negotiatedBounds !== []) {
                 throw new OcpiException('Negotiated endpoint already contains source-window bounds.');
             }
             $url .= (str_contains($url, '?') ? '&' : '?').http_build_query($window, '', '&', PHP_QUERY_RFC3986);
+        } elseif ($negotiatedBounds !== []) {
+            // A pre-scoped endpoint must enforce its own date contract too.
+            // Keep the negotiated query bytes unchanged for pagination, but
+            // compare every returned record against the normalized UTC bounds.
+            $window = $this->pullWindow($negotiatedBounds);
         }
         $scope = array_filter($this->sourceQuery($url), fn ($pair) => ! in_array($pair[0], ['offset', 'limit', 'page', 'cursor'], true));
         $records = [];
@@ -497,7 +516,8 @@ REGEX;
             }
             if (isset($seen[$url])) {
                 throw new OcpiException('Operator pagination loop detected.');
-            }$seen[$url] = true;
+            }
+            $seen[$url] = true;
             if ($consent !== null && ! $consent()) {
                 throw new OcpiException('Source polling consent changed.');
             }
