@@ -38,7 +38,19 @@ def open_regular_archive(path):
         info = os.fstat(stream.fileno())
         require(stat.S_ISREG(info.st_mode) and 0 < info.st_size <= 8 * 1024**3,
                 'Archive type or size invalid')
+        def identity(value):
+            return (value.st_dev, value.st_ino, value.st_size, value.st_mode,
+                    value.st_uid, value.st_gid, value.st_nlink,
+                    value.st_mtime_ns, value.st_ctime_ns)
+        require(info.st_nlink == 1, 'Archive must have a single filesystem link')
+        require(identity(path.lstat()) == identity(info),
+                'Archive path changed before reading')
         yield stream
+        after = os.fstat(stream.fileno())
+        require(identity(after) == identity(info),
+                'Archive changed during reading')
+        require(identity(path.lstat()) == identity(info),
+                'Archive path changed during reading')
 
 def fingerprint(path, magic):
     with open_regular_archive(path) as stream:
@@ -46,8 +58,13 @@ def fingerprint(path, magic):
         h = hashlib.sha256()
         require(stream.read(len(magic)) == magic, 'Archive magic mismatch')
         stream.seek(0)
-        for block in iter(lambda: stream.read(1048576), b''):
+        remaining = info.st_size
+        while remaining:
+            block = stream.read(min(1048576, remaining))
+            require(0 < len(block) <= remaining, 'Archive read length changed during reading')
             h.update(block)
+            remaining -= len(block)
+        require(not stream.read(1), 'Archive grew during reading')
     return {'sha256':h.hexdigest(),'bytes':info.st_size}
 
 def safe_tar(path):
@@ -192,6 +209,15 @@ def main(argv=None):
     args=parser.parse_args(argv)
     try:
         if args.action=='record':
+            # Never delete an archive or authentication key if the manifest
+            # destination was misconfigured to alias an input.
+            for source in (args.pg_dump, args.private_tar, args.auth_key_file):
+                if source is None:
+                    continue
+                require(args.manifest.resolve() != source.resolve()
+                        and not (args.manifest.exists() and source.exists()
+                                 and args.manifest.samefile(source)),
+                        'Manifest destination aliases an input')
             args.manifest.unlink(missing_ok=True)
             actual=inspect(args.pg_dump,args.private_tar)
             if args.auth_key_file is not None:
@@ -223,8 +249,12 @@ def main(argv=None):
                 require('authentication' not in saved and 'manifest_hmac_sha256' not in saved,
                         'Signed manifest requires run-local HMAC key')
                 expected = inspect(args.pg_dump,args.private_tar)
-            require(saved == expected, 'Backup bytes differ from integrity record')
-    except (OSError, ValueError, ArchiveError) as exc:
+            # Python equality conflates booleans and integers. The serialized
+            # canonical structure must match, including exact JSON types.
+            require(json.dumps(saved, sort_keys=True, separators=(',', ':')) ==
+                    json.dumps(expected, sort_keys=True, separators=(',', ':')),
+                    'Backup bytes differ from integrity record')
+    except (OSError, ValueError, ArchiveError, RecursionError, RuntimeError) as exc:
         print(f'FAIL: {exc}',file=sys.stderr)
         return 1
     print('PASS: synthetic archive digest and optional run-local HMAC; no independent authenticity')
