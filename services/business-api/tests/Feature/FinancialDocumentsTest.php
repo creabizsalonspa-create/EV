@@ -11,6 +11,7 @@ use App\Services\Commercial\Documents\FinancialProfiles;
 use App\Services\Commercial\Documents\FinancialSources;
 use App\Services\Commercial\SettlementService;
 use App\Services\Finance\FinanceService;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -48,6 +49,32 @@ class FinancialDocumentsTest extends TestCase
     private function generate(int $source, string $kind = 'charging_invoice', string $locale = 'en')
     {
         return $this->postJson('/document-test/financial/documents', ['source_kind' => $kind, 'source_id' => $source, 'locale' => $locale]);
+    }
+
+    public function test_document_number_and_counter_share_the_year_when_issuance_crosses_midnight(): void
+    {
+        $this->travelTo(now()->setDate(2026, 12, 31)->setTime(23, 59, 59));
+        $f = $this->documentFixture();
+        $crossedYear = false;
+        DB::listen(function (QueryExecuted $query) use (&$crossedYear) {
+            if (! $crossedYear && str_contains($query->sql, 'financial_document_sequences')) {
+                $crossedYear = true;
+                $this->travelTo(now()->addSecond());
+            }
+        });
+        $this->actingAs($f['customer']);
+
+        $document = $this->generate($f['invoice']->id)->assertCreated()->json();
+
+        $this->assertTrue($crossedYear, 'The clock must advance after choosing the sequence.');
+        $this->assertSame('2027', now()->format('Y'));
+        $this->assertStringEndsWith('-2026-000000001', $document['number']);
+        $this->assertSame('2026-12-31T23:59:59+00:00', $document['snapshot']['captured_at']);
+        $this->assertDatabaseHas('financial_document_sequences', [
+            'sequence_key' => $f['profile']->scope_key.':2026', 'next_number' => 2,
+        ]);
+        $this->generate($f['invoice']->id)->assertCreated()->assertJsonPath('number', $document['number']);
+        $this->assertDatabaseCount('financial_document_sequences', 1);
     }
 
     public function test_real_pdf_csv_private_encryption_exact_amounts_and_natural_replay(): void
