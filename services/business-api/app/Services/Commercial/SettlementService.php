@@ -90,11 +90,28 @@ class SettlementService
         return $total;
     }
 
+    /** Normalize immutable database UTC timestamps without permissive date parsing. */
+    private static function sourceClock(mixed $value): string
+    {
+        abort_unless(is_string($value)
+            && preg_match('/\A([0-9]{4})-([0-9]{2})-([0-9]{2}) ([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.([0-9]{1,6}))?\z/', $value, $parts)
+            && checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1])
+            && (int) $parts[4] <= 23 && (int) $parts[5] <= 59 && (int) $parts[6] <= 59,
+            409, 'Settlement adjustment clock requires reconciliation.');
+
+        return substr($value, 0, 19).'.'.str_pad($parts[7] ?? '', 6, '0');
+    }
+
     /** Only a separately approved, exactly posted adjustment affects payables. */
     private function approvedAdjustmentAmount(object $adjustment): int
     {
         $amount = self::exactMinor($adjustment->amount_minor, true);
-        abort_unless($amount !== 0 && (int) $adjustment->created_by !== (int) $adjustment->approved_by,
+        $creator = self::exactMinor($adjustment->created_by);
+        $approver = self::exactMinor($adjustment->approved_by);
+        $approvedAt = self::sourceClock($adjustment->approved_at);
+        abort_unless($amount !== 0 && $creator > 0 && $approver > 0 && $creator !== $approver
+            && self::sourceClock($adjustment->created_at) <= $approvedAt
+            && $approvedAt <= self::sourceClock(now()->format('Y-m-d H:i:s.u')),
             409, 'Settlement adjustment approval requires reconciliation.');
         $absolute = abs($amount);
         $expected = [
@@ -103,7 +120,9 @@ class SettlementService
         ];
         foreach (DB::table('commercial_adjustment_entries')->where('adjustment_id', $adjustment->id)->get() as $entry) {
             abort_unless(isset($expected[$entry->account])
-                && $expected[$entry->account] === [self::exactMinor($entry->debit_minor), self::exactMinor($entry->credit_minor)],
+                && $expected[$entry->account] === [self::exactMinor($entry->debit_minor), self::exactMinor($entry->credit_minor)]
+                && $approvedAt <= self::sourceClock($entry->created_at)
+                && self::sourceClock($entry->created_at) <= self::sourceClock(now()->format('Y-m-d H:i:s.u')),
                 409, 'Settlement adjustment journal requires reconciliation.');
             unset($expected[$entry->account]);
         }
@@ -246,7 +265,7 @@ class SettlementService
             $tax = self::addMinor($tax, $invoiceTax);
             $refunded = self::addMinor($refunded, $refund);
         }
-        $adjustments = DB::table('commercial_adjustments as a')->join('commercial_adjustment_approvals as p', 'p.adjustment_id', '=', 'a.id')->where('a.vendor_id', $vendor)->where('a.currency', $currency)->select('a.*', 'p.approved_by')->orderBy('a.id')->get();
+        $adjustments = DB::table('commercial_adjustments as a')->join('commercial_adjustment_approvals as p', 'p.adjustment_id', '=', 'a.id')->where('a.vendor_id', $vendor)->where('a.currency', $currency)->select('a.*', 'p.approved_by', 'p.created_at as approved_at')->orderBy('a.id')->get();
         foreach ($adjustments as $adjustment) {
             $approved = $this->approvedAdjustmentAmount($adjustment);
             $reserved = $this->reservedSource('adjustment_id', self::exactMinor($adjustment->id),
