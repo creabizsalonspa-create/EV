@@ -86,6 +86,7 @@ jobs:
       - run: npm run test:frontend
       - run: node --test tests/loyalty-read-privacy.cjs
       - run: npm run test:privacy
+      - run: node tests/notification-rendered-actions.cjs
       - name: Verify every discovery browser suite within the production catalog budget
         run: npm run test:discovery-connected
       - run: npm run test:localization
