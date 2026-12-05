@@ -281,6 +281,34 @@ class FinancialDocumentsTest extends TestCase
         $this->assertSame($subscriptionBefore, DB::table('commercial_subscription_ledger')->count());
     }
 
+    public function test_subscription_credit_documents_require_reconciled_source_identity(): void
+    {
+        $f = $this->documentFixture();
+        [, $validCredit] = $this->subscriptionDocumentFixture($f);
+        $row = (array) DB::table('subscription_credits')->find($validCredit);
+        $request = (array) DB::table('subscription_credit_requests')->find($row['request_id']);
+        unset($row['id'], $request['id']);
+        $before = DB::table('commercial_subscription_ledger')->count();
+
+        $this->actingAs($f['customer']);
+        foreach (['currency' => 'USD', 'reason' => 'Unreconciled synthetic reason'] as $field => $value) {
+            $request['request_key'] = hash('sha256', 'document-reconciliation-'.$field);
+            $import = DB::table('subscription_credits')->insertGetId(array_replace($row, [
+                'request_id' => DB::table('subscription_credit_requests')->insertGetId($request),
+                'number' => 'TEST-CN-RECONCILIATION-'.$field,
+                'provider_reference' => 'synthetic-document-reconciliation-'.$field,
+                $field => $value,
+            ]));
+            $this->generate($import, 'subscription_credit')->assertConflict();
+        }
+        $this->assertDatabaseCount('financial_documents', 0);
+        $this->assertDatabaseCount('financial_document_sequences', 0);
+        $this->generate($validCredit, 'subscription_credit')->assertCreated()
+            ->assertJsonPath('snapshot.source.currency', 'AED');
+        $this->assertSame($before, DB::table('commercial_subscription_ledger')->count());
+        Http::assertNothingSent();
+    }
+
     public function test_wrong_tenants_cannot_generate_list_read_or_download_and_issuer_controls_are_admin_only(): void
     {
         $f = $this->documentFixture();
