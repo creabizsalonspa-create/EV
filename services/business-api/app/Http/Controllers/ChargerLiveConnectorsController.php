@@ -367,7 +367,10 @@ final class ChargerLiveConnectorsController extends Controller
         $reviewSources = [];
         foreach ($local as $row) {
             $event = $latest[$row['target']] ?? null;
-            $eventRecent = $event && LiveObservationWindow::covers($event['observed_at'], $cutoff, $asOf);
+            $eventRecent = $event &&
+                LiveObservationWindow::covers($event['observed_at'], $cutoff, $asOf) &&
+                ! $event['observed_at']->gt($station['heartbeat']) &&
+                ! $event['observed_at']->gt($after['heartbeat']);
             // An OCPP1.6 Available status without an explicit NoError
             // receipt cannot establish a healthy charger; stale/missing
             // fault evidence remains unknown, not a green source status.

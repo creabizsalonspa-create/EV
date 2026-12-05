@@ -20,6 +20,14 @@ require("./vendor-invitation-verification.test.cjs");
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     const base = process.env.EV_TEST_URL || "http://127.0.0.1:8000";
+    const enabledLanguagePolicy = {
+      default_language: "en",
+      enabled_languages: ["en", "ar"],
+      revision: 1,
+    };
+    await page.route("**/api/regions?include=languages", (route) =>
+      route.fulfill({ json: enabledLanguagePolicy }),
+    );
     let fail = false;
     await page.route("**/api/stations*", async (route) => {
       const url = new URL(route.request().url());
@@ -153,7 +161,8 @@ require("./vendor-invitation-verification.test.cjs");
     const admin = await context.newPage();
     admin.on("pageerror", (error) => errors.push(error.message));
     await admin.route("**/api/**", async (route) => {
-      const path = new URL(route.request().url()).pathname;
+      const url = new URL(route.request().url());
+      const path = url.pathname;
       let body = { data: [], current_page: 1, last_page: 1, total: 0 };
       if (path === "/api/me")
         body = {
@@ -162,7 +171,10 @@ require("./vendor-invitation-verification.test.cjs");
           role: fixtureRole,
           email_verified_at: null,
         };
-      if (path === "/api/regions") body = [];
+      if (path === "/api/regions")
+        body = url.searchParams.get("include") === "languages"
+          ? enabledLanguagePolicy
+          : [];
       if (path === "/api/simulations")
         body = {
           data: [

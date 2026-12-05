@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Configuration\PlatformLanguages;
 use App\Services\Discovery\DiscoveryLookups;
 use App\Services\Discovery\LookupFailure;
 use Illuminate\Http\Request;
@@ -15,14 +16,14 @@ final class DiscoveryLookupController extends Controller
 
     public function addresses(Request $request, DiscoveryLookups $lookups)
     {
-        $input = $request->validate(['consent' => 'required|accepted', 'query' => 'required|string|min:3|max:180', 'language' => 'required|in:en,ar', 'country' => 'nullable|string|regex:/^[a-zA-Z]{2}$/']);
+        $input = $request->validate(['consent' => 'required|accepted', 'query' => 'required|string|min:3|max:180', 'language' => ['required', PlatformLanguages::selectionRule()], 'country' => 'nullable|string|regex:/^[a-zA-Z]{2}$/']);
 
         return $this->respond(fn () => $lookups->addresses($input));
     }
 
     public function route(Request $request, DiscoveryLookups $lookups)
     {
-        $input = $request->validate(['consent' => 'required|accepted', 'language' => 'required|in:en,ar', 'points' => 'required|array|min:2|max:5', 'points.*' => 'required|array:latitude,longitude', 'points.*.latitude' => 'required|numeric|between:-90,90', 'points.*.longitude' => 'required|numeric|between:-180,180']);
+        $input = $request->validate(['consent' => 'required|accepted', 'language' => ['required', PlatformLanguages::selectionRule()], 'points' => 'required|array|min:2|max:5', 'points.*' => 'required|array:latitude,longitude', 'points.*.latitude' => 'required|numeric|between:-90,90', 'points.*.longitude' => 'required|numeric|between:-180,180']);
 
         return $this->respond(fn () => $lookups->route($input));
     }
