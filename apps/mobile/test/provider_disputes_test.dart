@@ -19,6 +19,7 @@ Map<String, dynamic> receipt() => {
   'requires_financial_resolution': true,
   'status': 'lost',
   'evidence_due_at': '2026-11-12 10:00:00',
+  'provider_observed_at': '2026-11-12T18:00:00+04:00',
 };
 
 class DisputeApi extends FixtureApi {
@@ -75,6 +76,7 @@ class DisputeApi extends FixtureApi {
                 {
                   'status': operationStatus,
                   'submit': 0,
+       'created_at': '2026-02-30T08:00:00Z',
                   'retry_until': '2026-11-15 10:00:00',
                 },
               ]
@@ -301,6 +303,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Inspect receipt'));
       await tester.pumpAndSettle();
+      expect(find.textContaining('Provider observation (UTC):'), findsOneWidget);
+      expect(find.textContaining('2026-11-12T18:00:00+04:00'), findsNothing);
+      expect(find.textContaining('Operation recorded (UTC): Event time unavailable'), findsOneWidget);
+      expect(find.textContaining('Retry window ends (UTC):'), findsOneWidget);
       expect(find.text('Reconcile provider status'), findsNothing);
       expect(api.methods.every((method) => method == 'GET'), isTrue);
     },
