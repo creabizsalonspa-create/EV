@@ -4,6 +4,7 @@ use App\Models\User;
 use App\Models\VendorOps\VendorCharger;
 use App\Models\VendorOps\VendorCompany;
 use App\Models\VendorOps\VendorSite;
+use App\Services\Configuration\PlatformLanguages;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -19,6 +20,9 @@ if (($argv[2] ?? '') === 'counts') {
 
     return;
 }
+// The connected browser covers Arabic layout on this guarded fixture database.
+DB::table('platform_settings')->where('name', PlatformLanguages::ARABIC_SETTING)->update(['enabled' => true]);
+
 $owner = User::create(['name' => 'Synthetic certificate owner', 'email' => "cert-owner-{$run}@example.test", 'password' => Hash::make(env('EV_CERT_FIXTURE_PASSWORD'))]);
 $owner->forceFill(['role' => 'vendor'])->save();
 $other = User::create(['name' => 'Synthetic other customer', 'email' => "cert-other-{$run}@example.test", 'password' => Hash::make(env('EV_CERT_FIXTURE_PASSWORD'))]);

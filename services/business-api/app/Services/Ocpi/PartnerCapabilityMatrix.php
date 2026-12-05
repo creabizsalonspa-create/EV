@@ -77,12 +77,7 @@ final class PartnerCapabilityMatrix
         if ($configured) {
             try {
                 $contract = app(CpoCatalogContract::class);
-                // The later, independently reviewed CPO session/CDR branch
-                // introduces modules() behind explicit sandbox exports.
-                // Preserve parity in either dependency merge order.
-                $cpoModules = method_exists($contract, 'modules')
-                    ? $contract->modules($provider)
-                    : ($contract->approved($provider) === null ? [] : CpoCatalogContract::MODULES);
+                $cpoModules = $contract->modules($provider);
             } catch (Throwable) {
                 // An invalid/missing CPO contract never advertises senders.
             }
@@ -96,10 +91,12 @@ final class PartnerCapabilityMatrix
             $catalog = in_array($module, ['locations', 'tariffs'], true);
             $readNegotiated = $outbound && PartnerReadProfile::allows($connection, $module)
                 && $this->approvedEndpoint($provider, $module);
+            $receiverNegotiated = $senderCurrent && $this->approvedEndpoint($provider, $module.'_receiver', true);
             $modules[] = [
                 'module' => $module,
                 'partner_sender_negotiated' => $readNegotiated,
                 'partner_read_request_ready' => $readNegotiated && (! $catalog || $reviewPermitted),
+                'partner_receiver_negotiated' => $receiverNegotiated,
                 'local_receiver_configured' => in_array($module, $configuredReceivers, true),
                 'local_receiver_active' => in_array($module, $activeReceivers, true),
                 // Active credential reception can precede version negotiation.
@@ -113,7 +110,7 @@ final class PartnerCapabilityMatrix
                 'sandbox_delivery_software_enabled' => $reviewPermitted && $sandbox && $senderCurrent
                     && config('ocpi.cpo_push_enabled') === true
                     && in_array($module, $cpoModules, true)
-                    && $this->approvedEndpoint($provider, $module.'_receiver', true),
+                    && $receiverNegotiated,
             ];
         }
 

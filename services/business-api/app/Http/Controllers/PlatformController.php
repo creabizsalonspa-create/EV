@@ -16,6 +16,7 @@ use App\Services\Charging\ReservationLifecycle;
 use App\Services\Charging\ReservationPolicy;
 use App\Services\Charging\SessionBridge;
 use App\Services\Charging\StationGate;
+use App\Services\Configuration\PlatformLanguages;
 use App\Services\Discovery\CatalogGeo;
 use App\Services\Discovery\CatalogPriceFilter;
 use App\Services\Discovery\CatalogTextFilters;
@@ -40,10 +41,16 @@ class PlatformController extends Controller
 
     public function register(Request $r)
     {
-        $v = $r->validate(['name' => 'required|string|max:100', 'email' => 'required|email|max:254|unique:users', 'password' => 'required|string|min:12|max:128', 'locale' => 'sometimes|in:en,ar']);
-        $u = User::create(['name' => $v['name'], 'email' => $v['email'], 'password' => Hash::make($v['password'])]);
-        $u->locale = $v['locale'] ?? 'en';
-        $u->save();
+        $v = $r->validate(['name' => 'required|string|max:100', 'email' => 'required|email|max:254|unique:users', 'password' => 'required|string|min:12|max:128', 'locale' => 'sometimes|required|in:en,ar']);
+        $u = DB::transaction(function () use ($v) {
+            $locale = $v['locale'] ?? 'en';
+            PlatformLanguages::requireEnabled($locale);
+            $user = User::create(['name' => $v['name'], 'email' => $v['email'], 'password' => Hash::make($v['password'])]);
+            $user->locale = $locale;
+            $user->save();
+
+            return $user;
+        }, 3);
         Auth::guard('web')->login($u);
         $r->session()->regenerate();
         $r->session()->put('account_auth_epoch', (int) $u->auth_epoch);

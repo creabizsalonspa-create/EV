@@ -223,6 +223,13 @@ const fs = require("node:fs"),
     await page.reload();
     await page.locator("#stations h3").waitFor();
     assert.equal(await page.locator("html").getAttribute("lang"), "ar");
+    // Station rendering can finish while the anonymous session is still
+    // resolving. Wait for the actual account controls to become interactive.
+    await page.waitForFunction(() => {
+      const account = document.querySelector("#account");
+      const email = account?.querySelector('input[name="email"]');
+      return account?.getAttribute("aria-busy") === "false" && email && !email.disabled;
+    });
     // Test the actual account keyboard path at narrow reflow widths, in
     // both directions. A wrapping sticky header must not cover focused inputs.
     for (const width of [320, 390]) {
@@ -281,10 +288,10 @@ const fs = require("node:fs"),
       base +
         "/reset-password/synthetic-invalid-token?email=synthetic%40example.test",
     );
-    assert.equal(await page.locator("html").getAttribute("dir"), "rtl");
     await page
       .getByRole("heading", { name: "إعادة تعيين كلمة المرور", exact: true })
       .waitFor();
+    assert.equal(await page.locator("html").getAttribute("dir"), "rtl");
     assert.equal(
       await page.locator("input[name=token]").inputValue(),
       "synthetic-invalid-token",
