@@ -5,6 +5,7 @@ const { createHash, randomBytes } = require("node:crypto");
 const { once } = require("node:events");
 const { mkdtempSync, readFileSync, rmSync } = require("node:fs");
 const http = require("node:http");
+const net = require("node:net");
 const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 const { after, before, test } = require("node:test");
@@ -43,7 +44,7 @@ async function listen(t, server) {
   return server.address().port;
 }
 
-async function ingress(t, auth, upstream) {
+async function ingress(t, auth, upstream, admissionLimit) {
   const [authPort, upstreamPort] = await Promise.all([
     listen(t, auth), listen(t, upstream),
   ]);
@@ -54,6 +55,7 @@ async function ingress(t, auth, upstream) {
     authUrl: "http://127.0.0.1:" + authPort + "/admit",
     upstreamUrl: "http://127.0.0.1:" + upstreamPort,
     localTest: true,
+    admissionLimit,
   }));
 }
 
@@ -108,7 +110,7 @@ for (const protocol of ["1.6", "2.0.1"]) {
     const auth = http.createServer();
     const upstream = http.createServer();
     const authStarted = once(auth, "request");
-    const port = await ingress(t, auth, upstream);
+    const port = await ingress(t, auth, upstream, 1);
     const socket = await connect(port, protocol);
     const [request, response] = await authStarted;
     request.resume();
@@ -116,6 +118,13 @@ for (const protocol of ["1.6", "2.0.1"]) {
     socket.destroy();
     await admissionClosed;
     assert.equal(response.writableEnded, false);
+
+    const nextAdmission = once(auth, "request");
+    const retry = await connect(port, protocol);
+    const [nextRequest, nextResponse] = await nextAdmission;
+    nextRequest.resume();
+    nextResponse.writeHead(401).end();
+    assert.equal(await status(retry), 401);
   });
 
   test("accepted OCPP " + protocol + " preserves upstream frames and closes both transports", { timeout: 2500 }, async (t) => {
@@ -181,7 +190,7 @@ test("stalled upstream handshake releases the identity for a later attempt", { t
   const auth = http.createServer((_, response) => response.writeHead(204).end());
   const upstream = http.createServer();
   const hanging = once(upstream, "upgrade");
-  const port = await ingress(t, auth, upstream);
+  const port = await ingress(t, auth, upstream, 1);
   const socket = await connect(port, "2.0.1");
   const [_, source] = await hanging;
   const sourceEnded = once(source, "end");
@@ -216,4 +225,77 @@ test("upstream rejection closes the response stream and returns 502", { timeout:
   socket.on("data", (chunk) => { reply += chunk.toString(); });
   await Promise.all([once(socket, "end"), upstreamClosed]);
   assert.match(reply, /^HTTP\/1\.1 502 Rejected\r\n/);
+});
+
+test("mixed OCPP admissions shed load during backend stalls and recover", { timeout: 4500 }, async (t) => {
+  let authCalls = 0;
+  const auth = http.createServer(() => { authCalls++; });
+  const upstream = http.createServer();
+  const port = await ingress(t, auth, upstream, 1);
+
+  const firstAuth = once(auth, "request");
+  const active = await connect(port, "1.6", "ActiveCharger");
+  const [activeRequest, activeResponse] = await firstAuth;
+  activeRequest.resume();
+  const firstUpgrade = once(upstream, "upgrade");
+  activeResponse.writeHead(204).end();
+  const [activeUpgrade, activeSource] = await firstUpgrade;
+  acceptUpgrade(activeUpgrade, activeSource);
+  assert.equal(await status(active), 101);
+
+  const stalledAuth = once(auth, "request");
+  const stalled = await connect(port, "2.0.1", "PendingCharger");
+  const [pendingRequest, pendingResponse] = await stalledAuth;
+  pendingRequest.resume();
+  assert.equal(await status(await connect(port, "1.6", "OtherCharger")), 503);
+  assert.equal(authCalls, 2);
+
+  const stalledUpgrade = once(upstream, "upgrade");
+  pendingResponse.writeHead(204).end();
+  const [, pendingSource] = await stalledUpgrade;
+  assert.equal(await status(await connect(port, "1.6", "OtherCharger")), 503);
+  assert.equal(authCalls, 2);
+
+  const frame = Buffer.from([0x81, 0x02, 0x6f, 0x6b]);
+  const received = once(active, "data");
+  activeSource.write(frame);
+  assert.deepEqual((await received)[0], frame);
+
+  pendingSource.end("HTTP/1.1 503 Unavailable\r\nContent-Length: 0\r\n\r\n");
+  assert.equal(await status(stalled), 502);
+
+  const retryAuth = once(auth, "request");
+  const retry = await connect(port, "1.6", "OtherCharger");
+  const [retryRequest, retryResponse] = await retryAuth;
+  retryRequest.resume();
+  const retryUpgrade = once(upstream, "upgrade");
+  retryResponse.writeHead(204).end();
+  const [retryRequestToSource, retrySource] = await retryUpgrade;
+  acceptUpgrade(retryRequestToSource, retrySource);
+  assert.equal(await status(retry), 101);
+  active.destroy();
+  retry.destroy();
+});
+
+test("the ingress closes incomplete TLS and WebSocket handshakes", { timeout: 17000 }, async (t) => {
+  let authCalls = 0;
+  const auth = http.createServer((_, response) => {
+    authCalls++;
+    response.writeHead(401).end();
+  });
+  const upstream = http.createServer();
+  const port = await ingress(t, auth, upstream);
+
+  const transport = net.connect({ host: "127.0.0.1", port });
+  const transportClosed = once(transport, "close");
+  transport.resume();
+  const upgrading = tls.connect({ host: "127.0.0.1", port, ca: cert });
+  await once(upgrading, "secureConnect");
+  upgrading.write("GET /SyntheticCharger HTTP/1.1\r\n");
+
+  const [headerStatus] = await Promise.all([status(upgrading), transportClosed]);
+  assert.equal(headerStatus, 408);
+  assert.equal(authCalls, 0);
+  assert.equal(await status(await connect(port, "2.0.1")), 401);
+  assert.equal(authCalls, 1);
 });
