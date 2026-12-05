@@ -199,7 +199,7 @@ function readBoundedJson(path) {
     sha256: createHash("sha256").update(bytes).digest("hex"), bytes };
 }
 
-function checkScopeSignature(scope, keyPath, signaturePath) {
+function checkSignature(bytes, keyPath, signaturePath, label) {
   try {
     const pem = new TextDecoder("utf-8", { fatal: true }).decode(readBoundedBytes(keyPath, 1024)).trim();
     if (!/^-----BEGIN PUBLIC KEY-----\r?\n[A-Za-z0-9+/=\r\n]+\r?\n-----END PUBLIC KEY-----$/.test(pem))
@@ -208,14 +208,14 @@ function checkScopeSignature(scope, keyPath, signaturePath) {
     const signature = readBoundedBytes(signaturePath, 64);
     if (key.asymmetricKeyType !== "ed25519" || signature.length !== 64)
       throw Error("expected Ed25519 public key and detached signature");
-    const verified = verify(null, scope.bytes, key, signature);
-    return { approval_scope_signature_checked: true,
-      approval_scope_signature_valid_for_supplied_key: verified,
-      approval_scope_signature_issue_codes: verified ? [] : ["approval_scope_signature_mismatch"] };
+    const verified = verify(null, bytes, key, signature);
+    return { [label + "_signature_checked"]: true,
+      [label + "_signature_valid_for_supplied_key"]: verified,
+      [label + "_signature_issue_codes"]: verified ? [] : [label + "_signature_mismatch"] };
   } catch {
-    return { approval_scope_signature_checked: false,
-      approval_scope_signature_valid_for_supplied_key: false,
-      approval_scope_signature_issue_codes: ["approval_scope_signature_or_key_invalid"] };
+    return { [label + "_signature_checked"]: false,
+      [label + "_signature_valid_for_supplied_key"]: false,
+      [label + "_signature_issue_codes"]: [label + "_signature_or_key_invalid"] };
   }
 }
 
@@ -226,15 +226,28 @@ if (require.main === module) {
     if (process.argv.length < 3 || (process.argv.length - 3) % 2) throw Error("invalid arguments");
     for (let i = 3; i < process.argv.length; i += 2) {
       const option = process.argv[i];
-      if (!["--evidence-dir", "--approved-scope", "--scope-signature", "--scope-trusted-key"].includes(option) || options.has(option))
+      if (!["--evidence-dir", "--approved-scope", "--scope-signature", "--scope-trusted-key",
+        "--manifest-signature", "--manifest-trusted-key"].includes(option) || options.has(option))
         throw Error("invalid arguments");
       options.set(option, process.argv[i + 1]);
     }
     const signedScope = options.has("--scope-signature") || options.has("--scope-trusted-key");
     if (signedScope && !["--approved-scope", "--scope-signature", "--scope-trusted-key"].every((option) => options.has(option)))
       throw Error("scope signature requires the approved scope and trusted key");
-    const manifest = readBoundedJson(process.argv[2]).value;
+    const signedManifest = options.has("--manifest-signature");
+    if (signedManifest !== options.has("--manifest-trusted-key"))
+      throw Error("manifest signature requires the trusted key");
+    const { value: manifest, bytes: manifestBytes } = readBoundedJson(process.argv[2]);
     result = audit(manifest);
+    if (signedManifest) {
+      const signature = result.structurally_complete
+        ? checkSignature(manifestBytes, options.get("--manifest-trusted-key"), options.get("--manifest-signature"), "manifest")
+        : { manifest_signature_checked: false,
+            manifest_signature_valid_for_supplied_key: false,
+            manifest_signature_issue_codes: ["manifest_blocked"] };
+      Object.assign(result, signature);
+      if (!signature.manifest_signature_valid_for_supplied_key) result.status = "blocked";
+    }
     if (options.has("--approved-scope")) {
       let comparison = { approval_scope_comparison_checked: false,
         approval_scope_matches_supplied_inventory: false,
@@ -252,7 +265,7 @@ if (require.main === module) {
       if (!comparison.approval_scope_matches_supplied_inventory) result.status = "blocked";
       if (signedScope) {
         const signature = comparison.approval_scope_matches_supplied_inventory
-          ? checkScopeSignature(scope, options.get("--scope-trusted-key"), options.get("--scope-signature"))
+          ? checkSignature(scope.bytes, options.get("--scope-trusted-key"), options.get("--scope-signature"), "approval_scope")
           : { approval_scope_signature_checked: false,
               approval_scope_signature_valid_for_supplied_key: false,
               approval_scope_signature_issue_codes: ["approval_scope_not_matched"] };

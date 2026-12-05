@@ -183,6 +183,15 @@ blocks this invocation. A verified result establishes that the key signed the
 supplied inventory bytes. The reviewer still confirms operator authority,
 review period and each approval, sign-off and physical evidence record.
 
+A reviewer can also verify the final manifest using
+`--manifest-signature /private/path/manifest.sig --manifest-trusted-key /private/trust/evidence-reviewer-public.pem`.
+Supply both options together. The detached raw Ed25519 signature covers the
+exact manifest bytes, including the CI, preflight, model-gate and sign-off
+artifact digests. Use the reviewer key from the approved trust record. These
+options can accompany the signed approval scope and evidence-directory checks.
+The manifest signature verifies the supplied bytes against the reviewer key.
+Continue to review the artifacts, delegation, and acceptance records separately.
+
 Exit code 2 means blocked; exit code 0 means **structurally complete, independent review still required**. Both results explicitly keep hardware, pilot, production, evidence authenticity and approved inventory acceptance false. Never use this exit code as an approval or deployment trigger. `npm run test:pilot-evidence` exercises the schema and redaction behavior with synthetic data only; the existing OCPP validation script also runs these tests.
 
 **Unexecuted/blocked gates are not passes.** Track simulator code/test/merge evidence separately from physical-pilot acceptance and production sign-off; do not mark requirement `5.4.5` or overall production readiness complete merely because this runbook exists.

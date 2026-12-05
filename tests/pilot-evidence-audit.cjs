@@ -288,3 +288,59 @@ test("approved scope signature binds exact inventory bytes to the supplied Ed255
   assert.deepEqual(run(2).approval_scope_signature_issue_codes, ["approval_scope_signature_or_key_invalid"]);
   assert.deepEqual(run(2, args.slice(0, -2)).issue_codes, ["input_unreadable_or_invalid"]);
 });
+
+test("final pilot manifest signature binds evidence digests and exact manifest bytes", (t) => {
+  const { generateKeyPairSync, sign } = require("node:crypto");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pilot-manifest-signature-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const manifestPath = path.join(dir, "PRIVATE_MANIFEST");
+  const signaturePath = path.join(dir, "PRIVATE_SIGNATURE");
+  const keyPath = path.join(dir, "PRIVATE_PUBLIC_KEY");
+  const script = path.resolve(__dirname, "../scripts/pilot-evidence-audit.cjs");
+  const manifest = fixture();
+  const bytes = Buffer.from(JSON.stringify(manifest));
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+  const pem = publicKey.export({ type: "spki", format: "pem" });
+  fs.writeFileSync(keyPath, pem);
+  fs.writeFileSync(signaturePath, sign(null, bytes, privateKey));
+  const args = [script, manifestPath, "--manifest-signature", signaturePath,
+    "--manifest-trusted-key", keyPath];
+  const run = (expected, params = args) => {
+    const reply = spawnSync(process.execPath, params, { encoding: "utf8" });
+    assert.equal(reply.status, expected);
+    assert.equal(reply.stderr, "");
+    assert(!reply.stdout.includes("PRIVATE_"));
+    assert(!reply.stdout.includes(manifest.release_sha));
+    const result = JSON.parse(reply.stdout);
+    safety(result);
+    return result;
+  };
+
+  fs.writeFileSync(manifestPath, bytes);
+  const good = run(0);
+  assert.equal(good.manifest_signature_checked, true);
+  assert.equal(good.manifest_signature_valid_for_supplied_key, true);
+  assert.deepEqual(good.manifest_signature_issue_codes, []);
+
+  for (const modified of [
+    Buffer.concat([bytes, Buffer.from("\n")]),
+    JSON.stringify({ ...manifest, ci_evidence_sha256: "e".repeat(64) }),
+  ]) {
+    fs.writeFileSync(manifestPath, modified);
+    const changed = run(2);
+    assert.equal(changed.structurally_complete, true);
+    assert.equal(changed.manifest_signature_valid_for_supplied_key, false);
+    assert.deepEqual(changed.manifest_signature_issue_codes, ["manifest_signature_mismatch"]);
+  }
+
+  fs.writeFileSync(manifestPath, bytes);
+  fs.writeFileSync(keyPath, generateKeyPairSync("ed25519").publicKey.export({ type: "spki", format: "pem" }));
+  assert.deepEqual(run(2).manifest_signature_issue_codes, ["manifest_signature_mismatch"]);
+  fs.writeFileSync(keyPath, pem);
+  fs.writeFileSync(signaturePath, Buffer.alloc(65));
+  assert.deepEqual(run(2).manifest_signature_issue_codes, ["manifest_signature_or_key_invalid"]);
+  assert.deepEqual(run(2, args.slice(0, -2)).issue_codes, ["input_unreadable_or_invalid"]);
+
+  fs.writeFileSync(manifestPath, JSON.stringify({ ...manifest, models: [] }));
+  assert.deepEqual(run(2).manifest_signature_issue_codes, ["manifest_blocked"]);
+});
