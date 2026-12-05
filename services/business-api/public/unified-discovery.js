@@ -2,6 +2,18 @@
 (() => {
  const text=(tag,en,ar)=>{const n=document.createElement(tag);if(tag==='label'){n.append(text('span',en,ar));return n;}n.dataset.en=en;n.dataset.ar=ar;n.textContent=document.documentElement.lang==='ar'?ar:en;return n;};
  const button=(en,ar,action)=>{const n=text('button',en,ar);n.type='button';n.onclick=action;return n;};
+ function highestReportedConnectorWatts(location) {
+  let highest = 0;
+  if (!Array.isArray(location.evses)) return highest;
+  for (const evse of location.evses.slice(0, 100)) {
+   if (evse?.reported_status === 'REMOVED' || !Array.isArray(evse?.connectors)) continue;
+   for (const connector of evse.connectors.slice(0, 20)) {
+    const watts = connector?.max_electric_power;
+    if (Number.isInteger(watts) && watts > highest && watts <= 2147483647) highest = watts;
+   }
+  }
+  return highest;
+ }
  function install(root,api,onCatalog){
   let advancedQuery={},viewportQuery={},generation=0,page=1,query='',scope='all',country='',connector='',mapRows=[],mapPublished=false,recentStatus='',maxSourceAge='',savedOnly=false,customer=false,owner=null,favoriteWriter=null,writing=false,uncertain=false,recentPresets=[];
   const form=document.createElement('form'),input=document.createElement('input'),source=document.createElement('select'),plug=document.createElement('select'),state=document.createElement('p'),list=document.createElement('div'),nav=document.createElement('nav');
@@ -175,6 +187,9 @@
        text('p',address||'Address details unavailable',address||'تفاصيل العنوان غير متاحة'),
        text('p','Partner reported · availability unknown · no booking or remote control','تقرير شريك · التوفر غير معروف · لا حجز أو تحكم عن بُعد'),
       );
+      const watts = partnerSource ? highestReportedConnectorWatts(l) : 0;
+      if (watts > 0)
+       card.append(text('p', `Highest partner-reported connector rating: ${watts} W`, `أعلى قدرة موصل أبلغ عنها الشريك: ${watts} واط`));
       if(!canMap)card.append(text('p','Map coordinates unavailable; this record can only be inspected in the list.','إحداثيات الخريطة غير متاحة؛ يمكن عرض هذا السجل في القائمة فقط.'));
       card.append(text('p','Reported source time: '+String(row.source_updated_at||'unknown'),'وقت المصدر المبلغ عنه: '+String(row.source_updated_at||'غير معروف')));
       const age=row.source_timestamp_evidence==='PARTNER_REPORTED_ONLY'&&row.source_clock_evidence==='PARTNER_REPORTED_TIME'&&Number.isSafeInteger(row.reported_source_age_minutes)&&row.reported_source_age_minutes>=0?row.reported_source_age_minutes:null;

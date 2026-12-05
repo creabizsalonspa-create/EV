@@ -13,7 +13,7 @@ Map<String,dynamic> catalogRow()=>{'key':'catalog:7','kind':'catalog','station':
 Map<String,dynamic> partnerRow()=>{'key':'partner:7','kind':'partner','record_id':7,'provider_label':'Synthetic operator','location':{'name':'Synthetic partner','address':'<img src=x>','country':'ARE','availability':'unknown','remote_control':false,'reservable':false},'evidence':'PARTNER_REPORTED_UNVERIFIED','availability':'unknown','reservable':false,'remote_control':false};
 class UnifiedApi extends FixtureApi {
   Completer<dynamic>? pending;
-  bool invalid=false;
+  bool invalid=false, connectorRatings=false;
   bool mapFixtures=false, forgedMapAuthority=false, duplicateIdentity=false;
   int epoch=0;
   final changes=StreamController<int>.broadcast(sync:true);
@@ -30,7 +30,16 @@ class UnifiedApi extends FixtureApi {
       if(mapFixtures) {...catalogRow(),'station':{...Map<String,dynamic>.from(catalogRow()['station'] as Map),'latitude':25.2,'longitude':55.3,if(forgedMapAuthority)'evidence':'LIVE_VERIFIED'}}
       else catalogRow(),
       if(mapFixtures) {...partnerRow(),if(forgedMapAuthority)'evidence':'LIVE_PROVIDER_VERIFIED','location':{...Map<String,dynamic>.from(partnerRow()['location'] as Map),'latitude':'25.25','longitude':'55.35'}}
-      else {...partnerRow(),if(invalid)'reservable':true},
+      else {...partnerRow(),if(invalid)'reservable':true,if(connectorRatings)'location':{
+        ...Map<String,dynamic>.from(partnerRow()['location'] as Map),
+        'evses': [
+          {'reported_status':'AVAILABLE','connectors': [
+            {'max_electric_power':50000}, {'max_electric_power':95000}, {'max_electric_power':'100000'},
+          ]},
+          {'reported_status':'REMOVED','connectors':[{'max_electric_power':250000}]},
+          {'reported_status':'UNKNOWN','connectors':[{'max_electric_power':2147483648},null]},
+        ],
+      }},
       if(duplicateIdentity) catalogRow(),
     ]:[partnerRow()],'current_page':int.parse(query['page']!),'last_page':2,'total':3};
   }
@@ -285,10 +294,14 @@ void main(){
   testWidgets('unified query and typed source results in both languages ($ar)',(tester)async{
   roomy(tester);
 
-   final api=UnifiedApi();addTearDown(api.close);final chosen=<Station>[];
+   final api=UnifiedApi()..connectorRatings=true;addTearDown(api.close);final chosen=<Station>[];
    await tester.pumpWidget(app(api,chosen.add,ar:ar));expect(api.calls,isEmpty);
    await tester.enterText(find.byKey(const Key('unified-query')),'Shared');await tester.tap(find.byType(FilledButton));await tester.pumpAndSettle();
    expect(api.queries.single['q'],'Shared');expect(find.text('Synthetic catalog'),findsOneWidget);expect(find.text('Synthetic partner'),findsOneWidget);expect(find.text('<img src=x> · ARE'),findsOneWidget);
+   expect(find.text(ar
+     ? 'أعلى قدرة موصل أبلغ عنها الشريك: 95000 واط'
+     : 'Highest partner-reported connector rating: 95000 W'), findsOneWidget);
+   expect(find.textContaining(RegExp(r'100000|250000|2147483648')), findsNothing);
    final open=find.text(ar?'عرض المحطة وخيارات الحجز':'View station and booking options');await tester.ensureVisible(open);await tester.tap(open);expect(chosen.single.id,7);
    expect(find.byType(FilledButton),findsOneWidget);expect(api.calls.every((path)=>path=='GET discovery/search'),true);
    final next=find.text(ar?'التالي':'Next');await tester.ensureVisible(next);await tester.tap(next);await tester.pumpAndSettle();expect(api.queries.last['page'],'2');expect(find.text('Synthetic catalog'),findsNothing);
