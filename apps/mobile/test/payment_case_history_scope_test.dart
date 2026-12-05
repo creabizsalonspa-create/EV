@@ -62,6 +62,26 @@ Widget screen(ScopedCaseApi api) => app(
 );
 
 void main() {
+  testWidgets('dispute history announces loading and empty results',
+      (t) async {
+    final api = ScopedCaseApi();
+    addTearDown(() => api.events.close());
+    final pending = Completer<dynamic>();
+    api.waiting = pending;
+    await t.pumpWidget(screen(api));
+    await t.pump();
+    expect(t.widget<CircularProgressIndicator>(
+      find.byType(CircularProgressIndicator)).semanticsLabel,
+      'Loading payment disputes');
+    pending.complete({...api.response(), 'data': [], 'total': 0});
+    await t.pumpAndSettle();
+    final empty = find.text('No records.');
+    expect(empty, findsOneWidget);
+    expect(find.ancestor(of: empty, matching: find.byWidgetPredicate(
+      (w) => w is Semantics && w.properties.liveRegion == true)), findsOneWidget);
+    expect(api.reads, 1);
+  });
+
   testWidgets('case history mounts inactive without private reads', (t) async {
     final api = ScopedCaseApi();
     addTearDown(() {
