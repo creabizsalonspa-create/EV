@@ -44,14 +44,15 @@ test('rendered reservation mutation authority survives neither account replaceme
   addEventListener(name,fn){this['on'+name]=fn;}
  }
  function setup(overrides={}){
-  const list=new Row('section'),calls=[],errors=[];
+  const list=new Row('section'),status=new Row('p'),heading=new Row('h2'),calls=[],errors=[];
+  const elements={'reservation-list':list,'reservation-status':status,'reservation-heading':heading};
   let finish,failRead=false,confirmHook=()=>true,priceHook=async()=>true;
   const context={reservationPage:1,reservationGeneration:0,reservationRequest:null,reservationOwner:null,reservationMutationOwners:new Map(),
    user:{id:1,role:'customer'},client:{sessionEpoch:1},AbortController,
    document:{visibilityState:'visible',documentElement:{lang:'en'},createElement:tag=>new Row(tag)},
    window:{EvStationTime:{displayStationTime:()=>null},EvReservationPolicy:{attach:()=>{}},
     EvPrechargePricing:{review:args=>priceHook(args)}},
-   EvLocale:{text:x=>x},confirm:()=>confirmHook(),el:()=>list,
+   EvLocale:{text:x=>x},confirm:()=>confirmHook(),el:id=>elements[id],
    ui:(tag,label)=>{const n=new Row(tag);n.textContent=label;return n;},
    batteryNode:(tag,label)=>{const n=new Row(tag);n.textContent=label;return n;},
    node:(tag,label)=>{const n=new Row(tag);n.textContent=label;return n;},

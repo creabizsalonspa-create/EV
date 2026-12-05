@@ -1232,8 +1232,11 @@ async function bookings(page = reservationPage, focusAction = null) {
             pager.append(button);
         }
         list.append(pager);
-        restoreFocus(pager.querySelector(`[data-reservation-page-action="${focusAction}"]:enabled`) ??
-            pager.querySelector('[data-reservation-page-action="refresh"]'));
+        if (focusAction) {
+            const focusControl = ([button, disabled]) =>
+                !disabled && button.dataset.reservationPageAction === focusAction;
+            restoreFocus((pageControls.find(focusControl) ?? pageControls.at(-1))?.[0]);
+        }
     } catch (error) {
         if (!active()) return;
         status.replaceChildren(batteryNode("span", "Reservations could not be loaded. Refresh to retry.",
