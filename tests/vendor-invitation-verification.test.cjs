@@ -22,7 +22,7 @@ class Element {
   }
 }
 function fixture(user) {
-  const window = {},
+  const window = new EventTarget(),
     root = new Element(),
     calls = [],
     notices = [];
@@ -33,7 +33,7 @@ function fixture(user) {
     fs.readFileSync("services/business-api/public/vendor-ops.js", "utf8"),
     {
       window,
-      document: { createElement: node },
+      document: Object.assign(new EventTarget(), { createElement: node }),
       AbortController,
       URLSearchParams,
       URL,
