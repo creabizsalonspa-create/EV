@@ -1007,6 +1007,15 @@ async function supportCreateReceiptRegression() {
     const oldNotification = customer.page.locator(
       '[data-notification-id="' + observed.latest_id + '"]',
     );
+    const originalLanguage = await customer.page.evaluate(() => EvLocale.language);
+    for (const language of [originalLanguage === "ar" ? "en" : "ar", originalLanguage]) {
+      await customer.page.evaluate(value => EvLocale.set(value), language);
+      assert.equal(await customer.page.evaluate(() => EvLocale.language), language);
+      assert.equal(await oldNotification.getByRole("button", {
+        name: await customer.page.evaluate(() => EvLocale.text("Mark unread")),
+        exact: true,
+      }).count(), 1);
+    }
     const unreadResponse = customer.page.waitForResponse(
       (response) => response.url().endsWith(
         '/api/notifications/' + observed.latest_id + '/unread',

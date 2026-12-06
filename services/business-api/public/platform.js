@@ -2440,10 +2440,8 @@ function batteryText(element, en, ar) {
 }
 function batteryNode(tag, en, ar) { return batteryText(node(tag, ""), en, ar); }
 function batteryNotification(message) {
-    const row = node("p", "");
     const suffix = message.metadata.vehicle_id + " · " + message.metadata.battery_percent + "%";
-    row.append(batteryNode("span", "Simulated low battery · Vehicle " + suffix, "محاكاة بطارية منخفضة · المركبة " + suffix));
-    return row;
+    return batteryNode("span", "Simulated low battery · Vehicle " + suffix, "محاكاة بطارية منخفضة · المركبة " + suffix);
 }
 
 
@@ -3009,105 +3007,107 @@ async function refreshInbox() {
     }
     for (const m of n.data) {
         const securityLabels = {"account.security.enabled": "Authenticator enabled for your account. If this was not you, change your password and contact support.", "account.security.disabled": "Authenticator disabled for your account. If this was not you, change your password and contact support.", "account.security.recovery_rotated": "Authenticator recovery codes replaced. If this was not you, change your password and contact support.", "account.security.recovery_used": "An authenticator recovery code was used. If this was not you, change your password and contact support."};
-        const row = Object.hasOwn(securityLabels, m.kind)
-            ? ui("p", securityLabels[m.kind])
+        const label = Object.hasOwn(securityLabels, m.kind)
+            ? ui("span", securityLabels[m.kind])
             : m.kind === "payment.provider_dispute.test"
-            ? ui("p", "Test-provider dispute updated · invoice #{id}", {id: m.metadata?.invoice_id ?? "?"})
+            ? ui("span", "Test-provider dispute updated · invoice #{id}", {id: m.metadata?.invoice_id ?? "?"})
             : m.kind === "vehicle.battery.simulated"
             ? batteryNotification(m)
             : m.kind === "charging.fault.simulated"
-                ? ui("p", "Observed simulated charger fault · station #{id}", {
+                ? ui("span", "Observed simulated charger fault · station #{id}", {
                     id: m.metadata?.station_id ?? "?",
                 })
                 : m.kind === "charging.fault.recovered.simulated"
-                    ? ui("p", "Simulator source reported recovery · station #{id}", {
+                    ? ui("span", "Simulator source reported recovery · station #{id}", {
                         id: m.metadata?.station_id ?? "?",
                     })
                     : m.kind === "charging.fault.reminder.simulated"
-                        ? ui("p", "Unacknowledged simulated charger fault reminder · station #{id}", {
+                        ? ui("span", "Unacknowledged simulated charger fault reminder · station #{id}", {
                             id: m.metadata?.station_id ?? "?",
                         })
                     : m.kind === "charging.fault.escalated.simulated"
-                        ? ui("p", "Unresolved simulated charger fault escalated to on-call Admin · station #{id}", {
+                        ? ui("span", "Unresolved simulated charger fault escalated to on-call Admin · station #{id}", {
                             id: m.metadata?.station_id ?? "?",
                         })
                     : m.kind === "charging.fault.escalation_closed.simulated"
-                        ? ui("p", m.metadata?.resolution_source === "source_recovered"
+                        ? ui("span", m.metadata?.resolution_source === "source_recovered"
                             ? "Simulator source fault escalation resolved · station #{id}"
                             : "Operator acknowledged simulator fault escalation · station #{id}", {
                                 id: m.metadata?.station_id ?? "?",
                             })
                     : m.kind === "charging.repair.opened.simulated"
-                        ? ui("p", "Simulated charger repair opened · station #{id}", {
+                        ? ui("span", "Simulated charger repair opened · station #{id}", {
                             id: m.metadata?.station_id ?? "?",
                         })
                     : m.kind === "charging.repair.work_started.simulated"
-                        ? ui("p", "Simulated charger repair work started · station #{id}", {
+                        ? ui("span", "Simulated charger repair work started · station #{id}", {
                             id: m.metadata?.station_id ?? "?",
                         })
                     : m.kind === "charging.repair.reopened.simulated"
-                        ? ui("p", "Simulated charger repair reopened · station #{id}", {
+                        ? ui("span", "Simulated charger repair reopened · station #{id}", {
                             id: m.metadata?.station_id ?? "?",
                         })
                     : m.kind === "charging.repair.review_requested.simulated"
-                        ? ui("p", "Simulated charger repair review requested · station #{id}", {
+                        ? ui("span", "Simulated charger repair review requested · station #{id}", {
                             id: m.metadata?.station_id ?? "?",
                         })
                     : m.kind === "charging.repair.review_closed.simulated"
-                        ? ui("p", "Simulator source repair review closed · station #{id}", {
+                        ? ui("span", "Simulator source repair review closed · station #{id}", {
                             id: m.metadata?.station_id ?? "?",
                         })
                     : m.kind === "charging.operational_case.opened"
-                        ? ui("p", "Charging command requires operator recovery · station #{id}", {
+                        ? ui("span", "Charging command requires operator recovery · station #{id}", {
                             id: m.metadata?.station_id ?? "?",
                         })
                         : m.kind === "charging.operational_case.source_observed"
-                            ? ui("p", "Charging command source evidence recorded · station #{id}", {
+                            ? ui("span", "Charging command source evidence recorded · station #{id}", {
                                 id: m.metadata?.station_id ?? "?",
                             })
                             : m.kind === "charging.operational_case.review_resolved"
-                                ? ui("p", "Source-based operator review closed · station #{id}", {
+                                ? ui("span", "Source-based operator review closed · station #{id}", {
                                     id: m.metadata?.station_id ?? "?",
                                 })
                             : m.kind === "charging.monitor.requires_review.simulated"
-                                ? ui("p", "Simulator charger monitor requires review · station #{id}", {
+                                ? ui("span", "Simulator charger monitor requires review · station #{id}", {
                                     id: m.metadata?.station_id ?? "?",
                                 })
                         : m.kind === "charging.monitor.resumed.simulated"
-                            ? ui("p", "Simulator charger monitor caught up · station #{id}", {
+                            ? ui("span", "Simulator charger monitor caught up · station #{id}", {
                                 id: m.metadata?.station_id ?? "?",
                             })
                     : m.kind === "fleet.invitation"
-                        ? ui("p", "Fleet invitation · fleet #{id}", {
+                        ? ui("span", "Fleet invitation · fleet #{id}", {
                             id: m.metadata?.fleet_id ?? "?",
                         })
                         : m.kind === "fleet.invitation.accepted"
-                            ? ui("p", "Fleet invitation accepted · fleet #{id}", {
+                            ? ui("span", "Fleet invitation accepted · fleet #{id}", {
                                 id: m.metadata?.fleet_id ?? "?",
                             })
                             : m.kind === "fleet.membership.revoked"
-                                ? ui("p", "Fleet access revoked · fleet #{id}", {
+                                ? ui("span", "Fleet access revoked · fleet #{id}", {
                                     id: m.metadata?.fleet_id ?? "?",
                                 })
                                 : m.kind === "fleet.invitation.withdrawn"
-                                    ? ui("p", "Fleet invitation withdrawn · fleet #{id}", {
+                                    ? ui("span", "Fleet invitation withdrawn · fleet #{id}", {
                                         id: m.metadata?.fleet_id ?? "?",
                                     })
                                 : m.kind === "fleet.vehicle.assigned"
-                                    ? ui("p", "Vehicle assigned to fleet #{id}", {
+                                    ? ui("span", "Vehicle assigned to fleet #{id}", {
                                         id: m.metadata?.fleet_id ?? "?",
                                     })
                                     : m.kind === "fleet.vehicle.cost_center_changed"
-                                        ? ui("p", "Fleet vehicle cost center changed · fleet #{id}", {
+                                        ? ui("span", "Fleet vehicle cost center changed · fleet #{id}", {
                                             id: m.metadata?.fleet_id ?? "?",
                                         })
                                         : (typeof m.kind === "string" &&
                                             m.kind.startsWith("support."))
-                                            ? ui("p", "{kind} · ticket #{id}", {
+                                            ? ui("span", "{kind} · ticket #{id}", {
                                                 kind: { translate: m.kind },
                                                 id: m.support_ticket_id,
                                             })
-                                            : ui("p", "Other operational notification");
+                                            : ui("span", "Other operational notification");
+        const row = document.createElement("p");
+        row.append(label);
         if (m.kind === "vehicle.battery.simulated") {
             const discover = batteryNode("button", "Find compatible chargers", "البحث عن شواحن متوافقة");
             discover.onclick = () => {
