@@ -34,20 +34,27 @@ window.EvOcpiSyncPlans = {
         };
         function button(parent, label, action) {
             const b = node('button', label); b.type = 'button'; parent.append(b);
+            const rendered = sequence;
             b.onclick = async () => {
-                if (busy || !valid(sequence)) return;
-                busy = true; b.disabled = true; const n = sequence;
-                try { await action(); } catch { fail(n); }
+                if (busy || !b.isConnected || !valid(rendered)) return;
+                busy = true; b.disabled = true;
+                try { await action(); } catch { fail(rendered); }
                 finally { busy = false; if (b.isConnected) b.disabled = false; }
             }; return b;
         }
-        function fail(n) {
+        function fail(n, page = null) {
             if (!valid(n)) return;
-            root.replaceChildren(node('p', t('Outcome unavailable. Refresh recorded plans before another change.', 'النتيجة غير متاحة. حدّث الخطط المسجلة قبل أي تغيير آخر.')));
-            button(root, t('Refresh', 'تحديث'), () => load());
+            const message = page === null
+                ? t('Outcome unavailable. Refresh recorded plans before another change.', 'النتيجة غير متاحة. حدّث الخطط المسجلة قبل أي تغيير آخر.')
+                : t('Polling plans unavailable. Refresh to try again.', 'خطط القراءة غير متاحة. حدّث للمحاولة مرة أخرى.');
+            root.replaceChildren(node('p', message));
+            button(root, t('Refresh', 'تحديث'), () => load(page ?? 1));
         }
         async function load(page = 1) {
             const n = ++sequence; root.replaceChildren();
+            try { await renderPage(page, n); } catch { fail(n, page); }
+        }
+        async function renderPage(page, n) {
             const data = await api(`${base}?page=${page}`);
             if (!valid(n)) return;
             if (data.read_only_polling !== true || data.remote_control !== false || data.billing_authority !== false) throw Error('Invalid polling scope');
@@ -84,6 +91,6 @@ window.EvOcpiSyncPlans = {
         }
         const hide = () => { if (document.hidden || !current()) { sequence++; root.replaceChildren(); } if (!root.isConnected) document.removeEventListener('visibilitychange', hide); };
         document.addEventListener('visibilitychange', hide);
-        try { await load(); } catch { fail(sequence); }
+        await load();
     },
 };
