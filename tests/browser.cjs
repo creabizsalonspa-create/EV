@@ -816,6 +816,7 @@ async function supportCreateReceiptRegression() {
     messagesOutage = false;
     await customer.page.locator("#ticket-detail [data-support-message-retry]").click();
     await customer.page.getByText("Synthetic last visible message").waitFor();
+    await customer.page.waitForFunction(() => document.activeElement === document.querySelector("#ticket-detail h3"));
     await customer.page.unroute(conversationRoute);
     await customer.page.evaluate((id) => ticketDetail(id), createdTicket.id);
 

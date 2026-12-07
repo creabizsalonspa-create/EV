@@ -3361,6 +3361,11 @@ async function ticketDetail(id, page = 1, showNewest = false, focusFrom = null) 
         ticketDetailRequest === controller && !controller.signal.aborted;
     const d = el("ticket-detail");
     let focusDestination;
+    if (focusFrom && document.activeElement === focusFrom && d.contains(focusFrom)) {
+        d.tabIndex = -1;
+        d.focus();
+        focusFrom = d;
+    }
     d.setAttribute("aria-busy", "true");
     d.replaceChildren(batteryNode("p", "Loading ticket messages…", "جارٍ تحميل رسائل الدعم…"));
     try {
@@ -3565,7 +3570,7 @@ async function ticketDetail(id, page = 1, showNewest = false, focusFrom = null) 
         const retry = batteryNode("button", "Retry support messages", "إعادة تحميل رسائل الدعم");
         retry.type = "button";
         retry.dataset.supportMessageRetry = "true";
-        retry.onclick = () => { if (active()) void ticketDetail(id, page, showNewest); };
+        retry.onclick = () => { if (active()) void ticketDetail(id, page, showNewest, retry); };
         d.append(retry);
         focusDestination = retry;
     } finally {
