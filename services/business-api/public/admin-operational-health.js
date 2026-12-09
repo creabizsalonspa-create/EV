@@ -78,10 +78,12 @@ window.EvAdminOperationalHealth = (() => {
             }
         }finally{if(own===revision&&attempt===sequence)refresh.disabled=false;}
     }
-    async function acknowledge(item, own, run) {
+    async function acknowledge(item, own, run, control) {
         if(!api||document.hidden||own!==revision||run!==sequence)return;
+        const restoreFocus = document.activeElement === control;
         erase();const attempt=sequence, controller=new AbortController();request=controller;refresh.disabled=true;
         status.replaceChildren(n('span','Recording operator review…','جارٍ تسجيل مراجعة المشغل…'));
+        if(restoreFocus)status.focus();
         try {
             const d=await api('admin/operational-health/acknowledge','POST',{
                 condition_key:item.condition_key,transition_revision:item.transition_revision
@@ -161,7 +163,7 @@ window.EvAdminOperationalHealth = (() => {
                             if(item.acknowledged_at!==null)a.append(n('p','Operator review acknowledged; incident remains open.','تم تأكيد مراجعة المشغل؛ الحادث ما زال مفتوحاً.'),plain('time',item.acknowledged_at));
                             else {
                                 const review=n('button','Acknowledge operator review','تأكيد مراجعة المشغل');review.type='button';
-                                review.onclick=()=>acknowledge(item,own,run);a.append(review);
+                                review.onclick=()=>acknowledge(item,own,run,review);a.append(review);
                             }
                         }
                         output.append(a);
@@ -187,7 +189,7 @@ window.EvAdminOperationalHealth = (() => {
         root.append(n('p','Read-only snapshots of the configured default queue and scheduler. A recent process heartbeat does not prove successful jobs, all workers, charger connectivity or production readiness. No job contents are displayed and no retries are dispatched.',
             'لقطات للقراءة فقط لقائمة الانتظار الافتراضية والجدولة. لا تثبت نبضة حديثة نجاح المهام أو جميع العاملين أو اتصال الشواحن أو جاهزية الإنتاج. لا تُعرض محتويات المهام ولا تُرسل إعادة محاولات.'));
         refresh=n('button','Refresh process observations','تحديث ملاحظات العمليات');refresh.type='button';refresh.onclick=load;
-        status=document.createElement('p');status.setAttribute('role','status');status.setAttribute('aria-live','polite');output=document.createElement('div');root.append(refresh,status,output);
+        status=document.createElement('p');status.tabIndex=-1;status.setAttribute('role','status');status.setAttribute('aria-live','polite');output=document.createElement('div');root.append(refresh,status,output);
     }
     document.addEventListener('visibilitychange',()=>{if(document.hidden&&api){erase();status.replaceChildren(n('span','Private snapshot cleared. Refresh when ready.','تم مسح اللقطة الخاصة. حدّث عندما تكون مستعداً.'));}});
     window.addEventListener('pagehide',clear);
