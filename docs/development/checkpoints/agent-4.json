@@ -3,10 +3,10 @@
   "requirement_ids": [
     "2.6.6"
   ],
-  "canonical_sha": "0a4672579f83e2c8f15960f647c8377908c39f50",
+  "canonical_sha": "c5aecb3a6cde298faffa1965618c7d6d53a3cbfb",
   "branch": "agent4/reservation-viewer-capabilities-20261204",
   "pr": 795,
-  "last_pushed_source_sha": "e295e8233dd0b038cf8a1f1128d5ca362bf32412",
+  "last_pushed_source_sha": "201269c133058203a8cc59232bb5a859e9c35eb8",
   "completed_implementation": "Vendor reservation history and customer check-in authority candidate.",
   "remaining_implementation": "Verify the complete original reservation acceptance after integration.",
   "test_status": "Hosted Platform and Native passed on the candidate head.",
@@ -27,14 +27,14 @@
   },
   "hosted_evidence": [
     {
-      "id": 47275014440,
-      "name": "Platform validation",
+      "id": 47439507416,
+      "name": "Native client validation",
       "status": "completed",
       "conclusion": "success"
     },
     {
-      "id": 47275014434,
-      "name": "Native client validation",
+      "id": 47439507458,
+      "name": "Platform validation",
       "status": "completed",
       "conclusion": "success"
     }
@@ -62,5 +62,6 @@
         "conclusion": "success"
       }
     ]
-  }
+  },
+  "prior_evidence_source_sha": "e295e8233dd0b038cf8a1f1128d5ca362bf32412"
 }

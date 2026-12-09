@@ -49,6 +49,30 @@ function createIngress(config) {
   server.headersTimeout = 10000;
   server.requestTimeout = 15000;
   const activeIdentities = new Map();
+  const sockets = new Set();
+  const tunnels = new Set();
+  let shuttingDown = false;
+  let shutdownPromise;
+  server.on("connection", (socket) => {
+    if (shuttingDown) return socket.destroy();
+    sockets.add(socket);
+    socket.once("close", () => sockets.delete(socket));
+  });
+  // A process stop is transport teardown, not a charging-session stop.
+  // Node's server.close() alone does not close upgraded WebSockets.
+  server.shutdown = () => {
+    if (shutdownPromise) return shutdownPromise;
+    shuttingDown = true;
+    shutdownPromise = new Promise((resolve, reject) => {
+      server.close((error) => {
+        if (error && error.code !== "ERR_SERVER_NOT_RUNNING") reject(error);
+        else resolve();
+      });
+      for (const close of tunnels) close();
+      for (const socket of sockets) socket.destroy();
+    });
+    return shutdownPromise;
+  };
   server.on("upgrade", async (request, socket, head) => {
     let proxy,
       remote,
@@ -56,9 +80,11 @@ function createIngress(config) {
       upstreamDeadline,
       identityLease,
       authPending = false;
+    if (shuttingDown) return socket.destroy();
     const disconnected = new AbortController();
     const release = () => {
       disconnected.abort();
+      tunnels.delete(close);
       clearInterval(timer);
       clearTimeout(upstreamDeadline);
       proxy?.destroy();
@@ -71,12 +97,17 @@ function createIngress(config) {
       release();
       socket.destroy();
     };
+    tunnels.add(close);
     socket.on("error", close);
     socket.on("close", release);
     const deny = (code = 401) => {
+      // Rejected handshakes must release their source lease even if the peer
+      // keeps its read side open. Flush the HTTP rejection, then close TLS.
+      release();
       if (!socket.destroyed)
         socket.end(
           `HTTP/1.1 ${code} Rejected\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`,
+          close,
         );
     };
     const path = request.url,
@@ -237,6 +268,13 @@ if (require.main === module) {
       : undefined,
     localTest: process.env.EV_INGRESS_LOCAL_TEST === "1",
   });
+  const stop = () => {
+    server.shutdown().catch(() => {
+      process.exitCode = 1;
+    });
+  };
+  process.once("SIGTERM", stop);
+  process.once("SIGINT", stop);
   server.listen(
     Number(process.env.EV_INGRESS_PORT || 8443),
     process.env.EV_INGRESS_HOST || "127.0.0.1",

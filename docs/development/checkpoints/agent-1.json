@@ -4,10 +4,10 @@
     "5.3.8",
     "5.4.4"
   ],
-  "canonical_sha": "0a4672579f83e2c8f15960f647c8377908c39f50",
+  "canonical_sha": "c5aecb3a6cde298faffa1965618c7d6d53a3cbfb",
   "branch": "agent1/charging-continuation-20261204",
   "pr": 830,
-  "last_pushed_source_sha": "719fabe29e416bab83ca9bdbf016d937513fe99b",
+  "last_pushed_source_sha": "8ad4aaaf03da6cdf106a74265ba4a70cde0f53ed",
   "completed_implementation": "Bounded pending charger admission with load shedding and recovery for OCPP 1.6 and 2.0.1. Bounded the pre-authentication TLS and HTTP header phase.",
   "remaining_implementation": "Verify full-stack mixed protocol load, failure and recovery with the pinned CSMS and durable stores.",
   "test_status": "64 focused Node tests passed, including loopback TLS and HTTP header deadlines.",
@@ -18,10 +18,15 @@
   "resume_status": "Candidate CI complete. Protected integration remains pending.",
   "hosted_evidence": [
     {
-      "id": 47274812789,
+      "id": 47474130213,
       "name": "Platform validation",
       "status": "completed",
       "conclusion": "success"
     }
-  ]
+  ],
+  "prior_evidence_source_sha": "719fabe29e416bab83ca9bdbf016d937513fe99b",
+  "previous_canonical_checkpoint": {
+    "commit": "c5aecb3a6cde298faffa1965618c7d6d53a3cbfb",
+    "path": "docs/development/checkpoints/agent-1.json"
+  }
 }

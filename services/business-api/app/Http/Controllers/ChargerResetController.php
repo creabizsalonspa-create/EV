@@ -14,6 +14,8 @@ use App\Services\Charging\CsmsGraphqlTransport;
 use App\Services\Charging\FaultMonitor;
 use App\Services\Charging\MaintenanceActor;
 use App\Services\Charging\OperationsCredentials;
+use App\Services\Charging\ResetIdleProjection;
+use App\Services\Charging\ResetStatusHistory;
 use App\Services\Charging\SourceStatusTime;
 use App\Services\VendorOps\VendorAccess;
 use Carbon\CarbonImmutable;
@@ -79,6 +81,14 @@ class ChargerResetController extends Controller
     public function requireLocalIdle(object $b): void
     {
         abort_if(SessionLink::where('binding_id', $b->id)->whereNull('ended_at')->whereNull('closed_without_dispatch_at')->exists(), 409, 'An unresolved charging session owns this charger.');
+        // Legacy or interrupted starts may have a local session but no
+        // source link or outstanding command. Neither reset nor firmware
+        // maintenance may treat that missing provenance as idle capacity.
+        abort_if(DB::table('charging_sessions as session')
+            ->join('reservations as reservation', 'reservation.id', '=', 'session.reservation_id')
+            ->where('reservation.station_id', $b->station_id)
+            ->whereIn('session.status', ['pending_start', 'charging', 'stopping'])
+            ->exists(), 409, 'An unresolved local charging session owns this station.');
         abort_if(Reservation::where('station_id', $b->station_id)->where('status', 'confirmed')->where('starts_at', '<', now()->addMinutes(5))->where('starts_at', '>', now()->subMinutes(30))->exists(), 409, 'A current or imminent reservation owns this station.');
         // Unresolved commands without session links also own this station.
         abort_if(DB::table('charger_commands')->where('station_id', $b->station_id)
@@ -103,15 +113,15 @@ class ChargerResetController extends Controller
         try {
             $r = Http::timeout(8)->withoutRedirecting()->withHeaders(['x-hasura-admin-secret' => $key])->post($url, ['query' => 'query($name:String!){ChargingStations(where:{tenantId:{_eq:1},ocppConnectionName:{_eq:$name}},limit:2){id isOnline protocol} }', 'variables' => ['name' => $b->identifier]]);
             $requireAuthority();
-            $rows = $r->json('data.ChargingStations');
-            abort_unless($r->successful() && ! $r->json('errors') && is_array($rows) && array_is_list($rows) && count($rows) === 1 &&
+            $rows = ResetIdleProjection::decode($r->body())['ChargingStations'] ?? null;
+            abort_unless($r->successful() && is_array($rows) && array_is_list($rows) && count($rows) === 1 &&
                 is_array($rows[0]) && is_int($rows[0]['id'] ?? null) && $rows[0]['id'] > 0 && $rows[0]['id'] <= 2147483647 &&
                 ($rows[0]['isOnline'] ?? null) === true &&
                 in_array($rows[0]['protocol'] ?? null, [$b->protocol, 'ocpp'.$b->protocol], true), 409, 'A current typed online source is required.');
             $r = Http::timeout(8)->withoutRedirecting()->withHeaders(['x-hasura-admin-secret' => $key])->post($url, ['query' => 'query($station:Int!){Transactions(where:{tenantId:{_eq:1},stationId:{_eq:$station},isActive:{_eq:true}},limit:1){id} Connectors(where:{tenantId:{_eq:1},stationId:{_eq:$station}},limit:101){id} StatusNotifications(where:{tenantId:{_eq:1},stationId:{_eq:$station}},order_by:{id:desc},limit:1000){connectorDatabaseId connectorStatus errorCode timestamp}}', 'variables' => ['station' => $rows[0]['id']]]);
             $requireAuthority();
-            $d = $r->json('data');
-            abort_unless($r->successful() && ! $r->json('errors') && is_array($d) &&
+            $d = ResetIdleProjection::decode($r->body());
+            abort_unless($r->successful() && is_array($d) &&
                 ($d['Transactions'] ?? null) === [] &&
                 is_array($d['Connectors'] ?? null) && array_is_list($d['Connectors']) &&
                 count($d['Connectors']) > 0 && count($d['Connectors']) <= 100 &&
@@ -125,7 +135,7 @@ class ChargerResetController extends Controller
             }
             $latest = [];
             $lastStatusTime = null;
-            $latestStatusTime = [];
+            $history = new ResetStatusHistory;
             // GraphQL orders source observations by descending durable ID.
             // Validate every bounded returned row before trusting the newest
             // item; an object-shaped or string-coerced projection is not proof
@@ -146,15 +156,9 @@ class ChargerResetController extends Controller
                     409, 'Source status chronology requires manual review.');
                 $lastStatusTime = $statusAt;
                 $connectorId = $row['connectorDatabaseId'];
-                if (isset($latest[$connectorId])) {
-                    abort_unless(! $statusAt->equalTo($latestStatusTime[$connectorId]) ||
-                        ($row['connectorStatus'] === $latest[$connectorId]['connectorStatus'] &&
-                            ($row['errorCode'] ?? null) === ($latest[$connectorId]['errorCode'] ?? null)),
-                        409, 'Conflicting same-time source status requires manual review.');
-                } else {
-                    $latest[$connectorId] = $row;
-                    $latestStatusTime[$connectorId] = $statusAt;
-                }
+                abort_unless($history->observe($connectorId, $statusAt, $row['connectorStatus'], $row['errorCode'] ?? null),
+                    409, 'Conflicting same-time source status requires manual review.');
+                $latest[$connectorId] ??= $row;
             }
             foreach ($d['Connectors'] as $connector) {
                 $status = $latest[$connector['id']] ?? null;

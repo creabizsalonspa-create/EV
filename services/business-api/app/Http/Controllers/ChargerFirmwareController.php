@@ -11,6 +11,7 @@ use App\Services\Charging\CsmsGraphqlTransport;
 use App\Services\Charging\FaultMonitor;
 use App\Services\Charging\FirmwareArtifact;
 use App\Services\Charging\FirmwareCompatibility;
+use App\Services\Charging\FirmwareSourceCapability;
 use App\Services\Charging\MaintenanceActor;
 use App\Services\Charging\OperationsCredentials;
 use App\Services\Charging\RemoteSessionAuthorization;
@@ -318,20 +319,14 @@ class ChargerFirmwareController extends Controller
             && config('csms.graphql_url') === $graphql
             && hash_equals($sourceKey, (string) config('csms.graphql_secret')), 503,
             'Firmware capability authority changed during inspection.');
-        $proof = $reply->json('firmware_proof');
-        $protocols = $reply->json('signed_firmware_protocols');
-        abort_unless($reply->successful() && $reply->json('ready') === true && $reply->json('tenant_id') === 1
-            && is_array($protocols) && array_is_list($protocols) && count($protocols) <= 2
-            && count(array_filter($protocols, fn ($protocol) => in_array($protocol, ['1.6', '2.0.1'], true))) === count($protocols)
-            && count(array_unique($protocols)) === count($protocols)
-            && in_array($binding->protocol, $protocols, true) && is_string($proof)
-            && hash_equals(hash_hmac('sha256', "creabiz-firmware-capability-v2\n".$nonce."\ntrue\n1\n".implode(',', $protocols), $secret), $proof), 503,
+        abort_unless($reply->successful()
+            && FirmwareSourceCapability::valid($reply->body(), $binding->protocol, $nonce, $secret), 503,
             'Supported signed firmware source is not verified.');
     }
 
     private function compatibleSource(object $binding, VendorCharger $charger, object $release): array
     {
-        $data = app(RemoteSessionAuthorization::class)->graph('query($name:String!){ChargingStations(where:{tenantId:{_eq:1},ocppConnectionName:{_eq:$name}},limit:2){id chargePointVendor chargePointModel firmwareVersion protocol}}', ['name' => $binding->identifier]);
+        $data = app(RemoteSessionAuthorization::class)->graph('query($name:String!){ChargingStations(where:{tenantId:{_eq:1},ocppConnectionName:{_eq:$name}},limit:2){id chargePointVendor chargePointModel firmwareVersion protocol}}', ['name' => $binding->identifier], firmwareEvidence: true);
         $rows = $data['ChargingStations'] ?? null;
         abort_unless(is_array($rows) && array_is_list($rows) && count($rows) === 1 &&
             is_array($rows[0]) && is_int($rows[0]['id'] ?? null) && $rows[0]['id'] > 0 &&
@@ -578,7 +573,7 @@ class ChargerFirmwareController extends Controller
                     'Firmware source station differs from the original dispatch target.');
                 $this->sourceAuthority($authority);
                 $release = DB::table('charger_firmware_releases')->where('id', $op->release_id)->firstOrFail();
-                $stationData = $source->graph('query($name:String!){ChargingStations(where:{tenantId:{_eq:1},ocppConnectionName:{_eq:$name}},limit:2){id firmwareVersion}}', ['name' => $b->identifier]);
+                $stationData = $source->graph('query($name:String!){ChargingStations(where:{tenantId:{_eq:1},ocppConnectionName:{_eq:$name}},limit:2){id firmwareVersion}}', ['name' => $b->identifier], firmwareEvidence: true);
                 $this->sourceAuthority($authority);
                 $station = $stationData['ChargingStations'] ?? null;
                 abort_unless(is_array($station) && array_is_list($station) && count($station) === 1
@@ -589,7 +584,7 @@ class ChargerFirmwareController extends Controller
                 abort_unless(hash_equals($op->source_payload_digest, hash('sha256', $serialized)), 409);
                 $payload = json_decode($serialized, true, 32, JSON_THROW_ON_ERROR);
                 $action = $b->protocol === '1.6' ? 'SignedUpdateFirmware' : 'UpdateFirmware';
-                $requestData = $source->graph('query($station:Int!,$action:String!,$after:timestamptz!,$match:jsonb!){OCPPMessages(where:{tenantId:{_eq:1},stationId:{_eq:$station},origin:{_eq:"csms"},type:{_eq:2},action:{_eq:$action},createdAt:{_gte:$after},payload:{_contains:$match}},limit:2){id createdAt}}', ['station' => $station[0]['id'], 'action' => $action, 'after' => CarbonImmutable::parse($op->attempted_at)->toISOString(), 'match' => ['requestId' => (int) $op->id, 'firmware' => ['location' => $payload['firmware']['location'], 'signature' => $payload['firmware']['signature']]]]);
+                $requestData = $source->graph('query($station:Int!,$action:String!,$after:timestamptz!,$match:jsonb!){OCPPMessages(where:{tenantId:{_eq:1},stationId:{_eq:$station},origin:{_eq:"csms"},type:{_eq:2},action:{_eq:$action},createdAt:{_gte:$after},payload:{_contains:$match}},limit:2){id createdAt}}', ['station' => $station[0]['id'], 'action' => $action, 'after' => CarbonImmutable::parse($op->attempted_at)->toISOString(), 'match' => ['requestId' => (int) $op->id, 'firmware' => ['location' => $payload['firmware']['location'], 'signature' => $payload['firmware']['signature']]]], firmwareEvidence: true);
                 $this->sourceAuthority($authority);
                 $requests = $requestData['OCPPMessages'] ?? null;
                 abort_unless(is_array($requests) && array_is_list($requests) && count($requests) === 1
@@ -599,7 +594,7 @@ class ChargerFirmwareController extends Controller
                 $requestAt = SourceStatusTime::parse($requests[0]['createdAt'], 300);
                 abort_unless($requestAt->gte(CarbonImmutable::parse($op->attempted_at)), 409, 'Source firmware request predates its operation.');
                 $statusAction = $b->protocol === '1.6' ? 'SignedFirmwareStatusNotification' : 'FirmwareStatusNotification';
-                $messageData = $source->graph('query($station:Int!,$action:String!,$after:timestamptz!,$match:jsonb!){OCPPMessages(where:{tenantId:{_eq:1},stationId:{_eq:$station},origin:{_eq:"cs"},type:{_eq:2},createdAt:{_gte:$after},action:{_eq:$action},payload:{_contains:$match}},order_by:{id:asc},limit:51){id createdAt action payload}}', ['station' => $station[0]['id'], 'action' => $statusAction, 'after' => $requests[0]['createdAt'], 'match' => ['requestId' => (int) $op->id]]);
+                $messageData = $source->graph('query($station:Int!,$action:String!,$after:timestamptz!,$match:jsonb!){OCPPMessages(where:{tenantId:{_eq:1},stationId:{_eq:$station},origin:{_eq:"cs"},type:{_eq:2},createdAt:{_gte:$after},action:{_eq:$action},payload:{_contains:$match}},order_by:{id:asc},limit:51){id createdAt action payload}}', ['station' => $station[0]['id'], 'action' => $statusAction, 'after' => $requests[0]['createdAt'], 'match' => ['requestId' => (int) $op->id]], firmwareEvidence: true);
                 $this->sourceAuthority($authority);
                 $messages = $messageData['OCPPMessages'] ?? null;
                 abort_unless(is_array($messages) && array_is_list($messages) && count($messages) >= 1 && count($messages) <= 50, 409,
@@ -632,7 +627,7 @@ class ChargerFirmwareController extends Controller
                 $installed = $terminal === 'Installed';
                 // Both success and failure release a maintenance hold. Bind
                 // either outcome to the original station after the status read.
-                $currentStation = $source->graph('query($name:String!){ChargingStations(where:{tenantId:{_eq:1},ocppConnectionName:{_eq:$name}},limit:2){id firmwareVersion}}', ['name' => $b->identifier])['ChargingStations'] ?? null;
+                $currentStation = $source->graph('query($name:String!){ChargingStations(where:{tenantId:{_eq:1},ocppConnectionName:{_eq:$name}},limit:2){id firmwareVersion}}', ['name' => $b->identifier], firmwareEvidence: true)['ChargingStations'] ?? null;
                 $this->sourceAuthority($authority);
                 abort_unless(is_array($currentStation) && array_is_list($currentStation) && count($currentStation) === 1
                     && is_array($currentStation[0]) && ($currentStation[0]['id'] ?? null) === $idleStation

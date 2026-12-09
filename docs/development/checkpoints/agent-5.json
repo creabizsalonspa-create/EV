@@ -3,10 +3,10 @@
   "requirement_ids": [
     "4.1.5"
   ],
-  "canonical_sha": "0a4672579f83e2c8f15960f647c8377908c39f50",
+  "canonical_sha": "c5aecb3a6cde298faffa1965618c7d6d53a3cbfb",
   "branch": "integration/agent5-staff-permissions-20261129",
   "pr": 709,
-  "last_pushed_source_sha": "15037209ea2aefd4f742cf99530355cc6e2ac1f0",
+  "last_pushed_source_sha": "842d03d17f55333e782739649ff336c157c2538f",
   "completed_implementation": "Refreshed staff permissions candidate on canonical. Recover the list after a grant mutation empties its last result page and ignore detached pagination controls.",
   "remaining_implementation": "Verify canonical authorization, private history and covered review workflows under hosted Platform checks.",
   "test_status": "20 Node tests, 20 Laravel tests with 233 assertions independently on SQLite and PostgreSQL 17.12, and targeted Pint passed. Locked audit reported zero advisories.",
@@ -17,10 +17,11 @@
   "resume_status": "Candidate CI complete. Protected integration remains pending.",
   "hosted_evidence": [
     {
-      "id": 47274557893,
+      "id": 47448203031,
       "name": "Platform validation",
       "status": "completed",
       "conclusion": "success"
     }
-  ]
+  ],
+  "prior_evidence_source_sha": "15037209ea2aefd4f742cf99530355cc6e2ac1f0"
 }

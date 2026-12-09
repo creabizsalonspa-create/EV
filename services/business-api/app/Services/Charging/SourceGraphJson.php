@@ -13,8 +13,39 @@ final class SourceGraphJson
         if (strlen($body) > 2097152) {
             throw new RuntimeException('Authenticated source projection exceeds its byte limit.');
         }
+        $typed = SourceJson::decode($body, 2097152, 32);
+        if (! $typed instanceof \stdClass || property_exists($typed, 'errors')
+            || ! ($typed->data ?? null) instanceof \stdClass) {
+            throw new RuntimeException('Malformed authenticated source JSON projection.');
+        }
+        // Validate the actual wire containers before associative decoding can
+        // reinterpret a numeric-key object as an ordered list of evidence.
+        foreach (['ChargingStations', 'Authorizations', 'Transactions', 'Connectors', 'OCPPMessages', 'MeterValues'] as $field) {
+            if (! property_exists($typed->data, $field)) {
+                continue;
+            }
+            $rows = $typed->data->{$field};
+            if (! is_array($rows)) {
+                throw new RuntimeException('Malformed authenticated source collection.');
+            }
+            foreach ($rows as $row) {
+                if (! $row instanceof \stdClass) {
+                    throw new RuntimeException('Malformed authenticated source row.');
+                }
+                if ($field === 'MeterValues') {
+                    if (! is_array($row->sampledValue ?? null)) {
+                        throw new RuntimeException('Malformed authenticated source samples.');
+                    }
+                    foreach ($row->sampledValue as $sample) {
+                        if (! $sample instanceof \stdClass) {
+                            throw new RuntimeException('Malformed authenticated source sample.');
+                        }
+                    }
+                }
+            }
+        }
         try {
-            $decoded = json_decode($body, true, 512, JSON_THROW_ON_ERROR | JSON_BIGINT_AS_STRING);
+            $decoded = json_decode($body, true, 32, JSON_THROW_ON_ERROR | JSON_BIGINT_AS_STRING);
             // Match complete quoted strings first, so embedded JSON/escaped
             // quotes cannot be mistaken for a numeric token. Keep the original
             // decimal lexeme; never format a decoded binary float back to text.
@@ -24,7 +55,7 @@ final class SourceGraphJson
                     ? json_encode($token[0], JSON_THROW_ON_ERROR) : $token[0],
                 $body,
             );
-            $exact = json_decode($exactBody ?? '', true, 512, JSON_THROW_ON_ERROR | JSON_BIGINT_AS_STRING);
+            $exact = json_decode($exactBody ?? '', true, 32, JSON_THROW_ON_ERROR | JSON_BIGINT_AS_STRING);
         } catch (JsonException) {
             throw new RuntimeException('Malformed authenticated source JSON projection.');
         }

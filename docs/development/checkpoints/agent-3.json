@@ -3,10 +3,10 @@
   "requirement_ids": [
     "2.8.8"
   ],
-  "canonical_sha": "0a4672579f83e2c8f15960f647c8377908c39f50",
+  "canonical_sha": "c5aecb3a6cde298faffa1965618c7d6d53a3cbfb",
   "branch": "development/agent3-payment-recovery-scan-fairness",
   "pr": 575,
-  "last_pushed_source_sha": "84c270285170f4f63f55c34da31930413d2c54c1",
+  "last_pushed_source_sha": "911ef8a0861bd7c9922fce42b7f7da024d509641",
   "completed_implementation": "Fair recovery scans and terminal dispute evidence. Reject signed subscription authorization and capturable amounts that are not whole minor units before writing evidence.",
   "remaining_implementation": "Confirm provider dispute submission and automated reconciliation acceptance against the original PRD after the candidate passes CI.",
   "test_status": "102 Laravel tests and 1,390 assertions passed independently on SQLite and PostgreSQL 17.12. Repository-wide Pint passed.",
@@ -17,22 +17,23 @@
   "resume_status": "Candidate CI complete. Protected integration remains pending.",
   "hosted_evidence": [
     {
-      "id": 47275010727,
+      "id": 47479833092,
       "name": "Platform validation",
       "status": "completed",
       "conclusion": "success"
     },
     {
-      "id": 47275010541,
+      "id": 47479833103,
       "name": "Finance commercial validation",
       "status": "completed",
       "conclusion": "success"
     },
     {
-      "id": 47275010665,
+      "id": 47479833106,
       "name": "Native client validation",
       "status": "completed",
       "conclusion": "success"
     }
-  ]
+  ],
+  "prior_evidence_source_sha": "84c270285170f4f63f55c34da31930413d2c54c1"
 }

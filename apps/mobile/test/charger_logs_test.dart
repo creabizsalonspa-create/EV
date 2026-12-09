@@ -10,6 +10,7 @@ import 'test_support.dart';
 class LogsApi extends FixtureApi {
   bool lose = false, unsafe = false, wrongBytes = false, deny = false;
   int attempts = 0;
+  String? failureStage;
   Map<String, dynamic>? first;
   final bytes = Uint8List.fromList(
     'Private synthetic device diagnostic log'.codeUnits,
@@ -54,8 +55,9 @@ class LogsApi extends FixtureApi {
           'protocol': '1.6',
           'evidence': 'SIMULATED_SOURCE',
           'physical_device_verified': false,
-          'can_download': true,
-          'dispatch_state': 'transport_submitted',
+          'can_download': failureStage == null,
+          'dispatch_state': failureStage == null ? 'transport_submitted' : 'not_dispatched',
+          'dispatch_failure_stage': failureStage,
           'expired': false,
           'cancelled_at': null,
           'device_status': 'legacy_status_unattributed',
@@ -162,6 +164,20 @@ void main() {
       expect(find.textContaining('PRIVATE'), findsNothing);
     },
   );
+  testWidgets('diagnostic failure stages are actionable and provider text is not rendered', (tester) async {
+    final api = LogsApi()..failureStage = 'source_preflight';
+    await tester.pumpWidget(app(api, () {}));
+    await tester.pumpAndSettle();
+    expect(find.text('Source identity or connection requires review'), findsOneWidget);
+    expect(find.text('Save private diagnostic file'), findsNothing);
+    api.failureStage = 'PRIVATE-UPSTREAM-ERROR';
+    await tester.tap(find.text('Refresh diagnostic history'));
+    await tester.pumpAndSettle();
+    expect(find.text('Source identity or connection requires review'), findsNothing);
+    expect(find.textContaining('PRIVATE-UPSTREAM-ERROR'), findsNothing);
+    expect(api.attempts, 0);
+  });
+
   testWidgets('unexpected charger capability fails closed', (tester) async {
     final api = LogsApi()..unsafe = true;
     await tester.pumpWidget(app(api, () {}));
