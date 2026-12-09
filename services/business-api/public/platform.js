@@ -3436,11 +3436,11 @@ async function ticketDetail(id, page = 1, showNewest = false) {
         EvLocale.attribute(body, "aria-label", "Reply message");
         f.append(body, ui("button", "Reply"));
         if (user.role === "admin") {
-            const label = ui("label", "Internal note"),
+            const label = document.createElement("label"),
                 check = document.createElement("input");
             check.type = "checkbox";
             check.name = "internal";
-            label.append(check);
+            label.append(ui("span", "Internal note"), check);
             f.append(label);
         }
         // Freeze the submitted reply until an exact acknowledgement.
