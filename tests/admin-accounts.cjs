@@ -148,6 +148,43 @@ test('Admin moderation requires confirmation, sends expected status and refreshe
   assert.ok(nodes(ui.root, 'button').some(button => button.textContent.includes('Restore')));
 });
 
+test('a moderation that empties the last filtered page returns to the current last page', async () => {
+  const ui = fixture();
+  const calls = [];
+  let suspended = false;
+  ui.setActor({role:'admin'}, async (path, method, payload) => {
+    if (method === 'PATCH') {
+      assert.equal(payload.account_status, 'suspended');
+      suspended = true;
+      return {id:42, account_status:'suspended', moderation_revision:'1'};
+    }
+    const params = new URLSearchParams(path.split('?')[1]);
+    const page = Number(params.get('page'));
+    calls.push([page, params.get('account_status')]);
+    return {current_page:page, last_page:suspended ? 1 : 2, total:suspended ? 25 : 26,
+      data:page === 1 ? [{...data.data[0], id:41}] : suspended ? [] : data.data};
+  });
+  await tick();
+  nodes(ui.root, 'select')[2].value = 'active';
+  nodes(ui.root, 'form')[0].onsubmit({preventDefault() {}});
+  await tick();
+  const next = nodes(ui.root, 'button').find(button => button.textContent.includes('Next'));
+  await next.onclick();
+  await tick();
+  nodes(ui.root, 'button').find(button => button.textContent.includes('Suspend')).onclick();
+  const moderation = nodes(ui.root, 'form').find(form => nodes(form, 'textarea').length);
+  nodes(moderation, 'textarea')[0].value = 'Verified account suspension reason';
+  await moderation.onsubmit({preventDefault() {}});
+  await tick();
+
+  assert.deepEqual(calls, [[1,null], [1,'active'], [2,'active'], [2,'active'], [1,'active']]);
+  assert.match(ui.root.textContent, /Page 1 \/ 1/);
+  assert.match(ui.root.textContent, /#41/);
+  assert.doesNotMatch(ui.root.textContent, /#42/);
+  await next.onclick();
+  assert.equal(calls.length, 5, 'Old pagination controls cannot issue a request');
+});
+
 test('Admin moderation history stays text-only and is cleared on signout', async () => {
   const ui = fixture();
   const marker = '<img src=x onerror=alert(1)>';
