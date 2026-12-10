@@ -18,16 +18,6 @@ window.mountVendorPayouts = ({ container, api, ui, actor }) => {
         }
     });
     observer.observe(container.parentNode || container, { childList: true });
-    const localizeDates = () => {
-        if (!alive()) return;
-        for (const time of container.querySelectorAll("time[data-payout-date]"))
-            time.textContent = new Date(time.dateTime).toLocaleString(
-                document.documentElement.lang === "ar" ? "ar" : "en",
-            );
-    };
-    window.addEventListener("ev:locale", localizeDates, {
-        signal: controller.signal,
-    });
     function t(tag, en, ar) {
         window.EV_MESSAGES[en] ||= { en, ar };
         return ui(tag, en);
@@ -205,23 +195,22 @@ window.mountVendorPayouts = ({ container, api, ui, actor }) => {
             raw = raw.replace(" ", "T") + "Z";
         return new Date(raw);
     }
-    function date(parent, en, ar, raw) {
-        if (!raw) return;
-        const d = parseDate(raw);
-        const line = document.createElement("p");
-        const time = literal(
-            "time",
-            Number.isNaN(d.getTime())
-                ? raw
-                : d.toLocaleString(
-                      document.documentElement.lang === "ar" ? "ar" : "en",
-                  ),
+    function eventClock(raw) {
+        const clocks = window.EvStationTime;
+        const valid = clocks.displayStationTime(raw, "UTC", "en") !== null;
+        const time = clocks.bindServerEventTime(
+            document.createElement(valid ? "time" : "span"), raw,
         );
-        if (!Number.isNaN(d.getTime())) {
-            time.dateTime = d.toISOString();
+        if (valid) {
+            time.dateTime = parseDate(raw).toISOString();
             time.dataset.payoutDate = "true";
         }
-        line.append(t("span", en, ar), literal("span", " · "), time);
+        return time;
+    }
+    function date(parent, en, ar, raw) {
+        if (raw == null || raw === "") return;
+        const line = document.createElement("p");
+        line.append(t("span", en, ar), literal("span", " · "), eventClock(raw));
         parent.append(line);
     }
     function amount(row) {
@@ -342,7 +331,8 @@ window.mountVendorPayouts = ({ container, api, ui, actor }) => {
         );
     }
     function hosted(parent, url, expires) {
-        if (!Number.isFinite(expires) || expires <= Date.now())
+        const expiration = new Date(expires);
+        if (!Number.isFinite(expiration.getTime()) || expires <= Date.now())
             throw Error("Hosted payout onboarding link has expired");
         const link = new URL(url);
         if (
@@ -367,7 +357,7 @@ window.mountVendorPayouts = ({ container, api, ui, actor }) => {
             parent,
             "Provider link expires",
             "تنتهي صلاحية رابط المزود",
-            expires,
+            expiration.toISOString(),
         );
         parent.append(
             t(
@@ -591,10 +581,9 @@ window.mountVendorPayouts = ({ container, api, ui, actor }) => {
             );
         for (const event of r.events) {
             const item = document.createElement("p");
-            item.append(
-                literal("span", event.kind || event.action),
-                literal("span", " · " + (event.created_at || "")),
-            );
+            item.append(literal("span", event.kind || event.action));
+            if (event.created_at != null)
+                item.append(literal("span", " · "), eventClock(event.created_at));
             history.append(item);
         }
         const latest = r.attempts[r.attempts.length - 1];

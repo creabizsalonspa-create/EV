@@ -132,6 +132,16 @@ const assert = require("node:assert/strict");
       })
       .click();
     await vc.locator('[data-payout-state="pending_verification"]').waitFor();
+    const consentClock = vc.locator("time[data-payout-date]").first();
+    const consentInstant = await consentClock.getAttribute("datetime");
+    assert.match(consentInstant, /Z$/);
+    assert.match(await consentClock.textContent(), /UTC/);
+    await vendor.evaluate(() => EvLocale.set("ar"));
+    assert.equal(await vendor.evaluate(() => EvLocale.language), "ar");
+    assert.equal(await consentClock.textContent(), await vendor.evaluate(
+      stamp => EvStationTime.serverEventTime(stamp, "ar"), consentInstant,
+    ));
+    await vendor.evaluate(() => EvLocale.set("en"));
     await mp
       .getByRole("button", { name: "Refresh payouts", exact: true })
       .click();
