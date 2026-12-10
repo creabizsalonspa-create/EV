@@ -1011,6 +1011,13 @@ async function supportCreateReceiptRegression() {
     for (const language of [originalLanguage === "ar" ? "en" : "ar", originalLanguage]) {
       await customer.page.evaluate(value => EvLocale.set(value), language);
       assert.equal(await customer.page.evaluate(() => EvLocale.language), language);
+      const expectedClock = await customer.page.evaluate(
+        ({ stamp, locale }) => EvStationTime.serverEventTime(stamp, locale),
+        { stamp: oldRow.created_at, locale: language },
+      );
+      assert.match(expectedClock, /UTC/);
+      assert.equal(await oldNotification.locator("[data-notification-recorded-at]").textContent(),
+        expectedClock);
       assert.equal(await oldNotification.getByRole("button", {
         name: await customer.page.evaluate(() => EvLocale.text("Mark unread")),
         exact: true,

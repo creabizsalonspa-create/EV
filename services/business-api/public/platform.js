@@ -3108,6 +3108,13 @@ async function refreshInbox() {
                                             : ui("span", "Other operational notification");
         const row = document.createElement("p");
         row.append(label);
+        if (m.created_at != null) {
+            const clock = window.EvStationTime.bindServerEventTime(
+                document.createElement("small"), m.created_at,
+            );
+            clock.dataset.notificationRecordedAt = "true";
+            row.append(document.createTextNode(" · "), clock);
+        }
         if (m.kind === "vehicle.battery.simulated") {
             const discover = batteryNode("button", "Find compatible chargers", "البحث عن شواحن متوافقة");
             discover.onclick = () => {
