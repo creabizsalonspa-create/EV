@@ -117,7 +117,11 @@ export function mountFinancialAnalytics({ container, api, ui, actor }) {
                 kind +
                 "?" +
                 new URLSearchParams(q);
-            a.onclick = () => {
+            a.onclick = (event) => {
+                if (!alive() || !report || !a.isConnected) {
+                    event.preventDefault();
+                    return;
+                }
                 if (kind === "pdf") {
                     const current = {
                         ...filters,
@@ -172,6 +176,7 @@ export function mountFinancialAnalytics({ container, api, ui, actor }) {
             perform(() => load(v));
         };
         content.append(form);
+        if (!report) return;
         links(content);
         const scope = t(
             "p",
@@ -385,6 +390,9 @@ export function mountFinancialAnalytics({ container, api, ui, actor }) {
     }
     async function load(query = filters) {
         const version = ++epoch;
+        report = null;
+        filters = { ...query };
+        display();
         const result = await api(
             "financial/analytics?" + new URLSearchParams(query),
             "GET",
@@ -392,6 +400,14 @@ export function mountFinancialAnalytics({ container, api, ui, actor }) {
             controller.signal,
         );
         if (!alive() || version !== epoch) return;
+        if (!result?.period ||
+            (query.from && result.period.from !== query.from) ||
+            (query.to && result.period.to !== query.to) ||
+            !Array.isArray(result.groups) || !Array.isArray(result.recurring_run_rates) ||
+            (query.currency && [...result.groups, ...result.recurring_run_rates]
+                .some(row => row?.currency !== query.currency))) {
+            throw new Error("Financial report does not match the requested filters.");
+        }
         report = result;
         filters = { ...query, from: result.period.from, to: result.period.to };
         display();
