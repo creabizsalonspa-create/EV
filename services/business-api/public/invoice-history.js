@@ -64,7 +64,7 @@ window.createInvoiceHistory = ({ root, api, ui, actor }) => {
             ["from", "Invoice from UTC", "date"],
             ["to", "Invoice through UTC", "date"],
         ]) {
-            const l = ui("label", label),
+            const l = document.createElement("label"),
                 input = document.createElement("input");
             input.name = name;
             input.type = type;
@@ -72,7 +72,7 @@ window.createInvoiceHistory = ({ root, api, ui, actor }) => {
             if (pattern) input.pattern = pattern;
             if (name === "q") input.maxLength = 80;
             if (name === "currency") input.maxLength = 3;
-            l.append(input);
+            l.append(ui("span", label), input);
             form.append(l);
         }
         const search = ui("button", "Search");
@@ -86,8 +86,10 @@ window.createInvoiceHistory = ({ root, api, ui, actor }) => {
             load();
         };
         root.append(form);
-        const state = ui("p", "Loading…");
+        const state = document.createElement("p");
         state.setAttribute("role", "status");
+        state.setAttribute("aria-atomic", "true");
+        state.append(ui("span", "Loading…"));
         root.append(state);
         try {
             const result = await api(
@@ -99,7 +101,6 @@ window.createInvoiceHistory = ({ root, api, ui, actor }) => {
             if (epoch !== generation || signal.aborted) return;
             if (result.data.some((row) => row.evidence !== "SIMULATED"))
                 throw new Error("Unsupported finance evidence.");
-            state.replaceChildren();
             const detail = document.createElement("div");
             detail.dataset.invoiceDetail = "";
             for (const invoice of result.data) {
@@ -117,8 +118,8 @@ window.createInvoiceHistory = ({ root, api, ui, actor }) => {
             }
             if (!result.data.length)
                 root.append(ui("p", "No matching invoices"));
-            root.append(
-                ui("p", "Page {page} of {last} · {total} records", {
+            state.replaceChildren(
+                ui("span", "Page {page} of {last} · {total} records", {
                     page: result.current_page,
                     last: result.last_page,
                     total: result.total,
