@@ -75,19 +75,19 @@
             ]
         },
         "guzzlehttp/guzzle": {
-            "version": "7.16.1",
+            "version": "7.17.4",
             "license": [
                 "MIT"
             ]
         },
         "guzzlehttp/promises": {
-            "version": "2.6.0",
+            "version": "2.6.2",
             "license": [
                 "MIT"
             ]
         },
         "guzzlehttp/psr7": {
-            "version": "2.13.2",
+            "version": "2.13.7",
             "license": [
                 "MIT"
             ]
@@ -105,7 +105,7 @@
             ]
         },
         "laravel/framework": {
-            "version": "v12.75.0",
+            "version": "v12.77.0",
             "license": [
                 "MIT"
             ]
