@@ -10,6 +10,11 @@ window.createInvoiceHistory = ({ root, api, ui, actor }) => {
         n.textContent = value ?? "—";
         return n;
     };
+    function eventClock(value) {
+        const node = document.createElement("p");
+        node.dataset.invoiceEventTime = "";
+        return window.EvStationTime.bindServerEventTime(node, value);
+    }
     function clear() {
         generation++;
         detailVersion++;
@@ -107,7 +112,7 @@ window.createInvoiceHistory = ({ root, api, ui, actor }) => {
                 card.className = "station-card";
                 card.append(
                     raw("h3", invoice.number),
-                    raw("p", invoice.created_at),
+                    eventClock(invoice.created_at),
                 );
                 amount(card, "Total", invoice.total_minor, invoice.currency);
                 button(card, "View invoice", () =>
@@ -331,7 +336,7 @@ window.createInvoiceHistory = ({ root, api, ui, actor }) => {
                     const card = document.createElement("article");
                     card.className = "station-card";
                     amount(card, label, row.amount_minor, invoice.currency);
-                    card.append(raw("p", row.created_at));
+                    card.append(eventClock(row.created_at));
                     if (key === "refunds") card.append(raw("p", row.reason));
                     target.append(card);
                 }
