@@ -74,6 +74,8 @@ test("financial analytics suppresses stale exports and mismatched response filte
         });
         const apply = page.getByRole("button", { name: "Apply financial filters" });
         await page.locator("[name=from]").fill("2026-12-02");
+        assert.equal(await page.getByRole("link").count(), 0);
+        assert.equal(await page.locator("[name=from]").evaluate(input => input === document.activeElement), true);
         await apply.click();
         await page.getByRole("status").getByText(/could not be loaded/).waitFor({ timeout: 2000 });
         assert.equal(await csv.count(), 0);
@@ -120,4 +122,23 @@ test("financial analytics suppresses stale exports and mismatched response filte
     } finally {
         await browser.close();
     }
+});
+
+test("financial comparisons reject duplicate, unsafe and unknown period facts", async () => {
+    const { validComparisonRows } = await import(moduleUrl);
+    const row = {
+        category: "charging_collected", currency: "AED", minor_units: 2,
+        state: "posted", evidence: "SIMULATED", period: "current",
+        amount_minor: 1050, record_count: 1,
+    };
+    const valid = (rows, points = []) => validComparisonRows({ groups: rows, points: { groups: points } });
+    assert.equal(valid([row, { ...row, period: "previous" }, { ...row, currency: "USD" }]), true);
+    assert.equal(valid([row, { ...row, amount_minor: 300 }]), false);
+    for (const bad of [
+        { period: "estimate" }, { amount_minor: Number.MAX_SAFE_INTEGER + 1 },
+        { record_count: 0 }, { minor_units: 4 }, { currency: "aed" },
+    ]) assert.equal(valid([{ ...row, ...bad }]), false);
+    assert.equal(valid([], [{ period: "previous", points: -20 }]), true);
+    assert.equal(valid([], [{ period: "other", points: -20 }]), false);
+    assert.equal(validComparisonRows({ groups: [] }), false);
 });

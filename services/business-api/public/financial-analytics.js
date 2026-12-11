@@ -15,6 +15,28 @@ export function validReportPeriod(period) {
         utcDay(period.previous_to) === start - 1;
 }
 
+function comparisonKey(row) {
+    return JSON.stringify([row.category, row.currency, row.minor_units, row.state, row.evidence]);
+}
+
+export function validComparisonRows(result) {
+    if (!Array.isArray(result?.groups) || !Array.isArray(result.points?.groups)) return false;
+    const periods = new Set(["current", "previous"]);
+    const seen = new Set();
+    for (const row of result.groups) {
+        if (!periods.has(row?.period) || typeof row.currency !== "string" ||
+            !/^[A-Z]{3}$/.test(row.currency) || !Number.isInteger(row.minor_units) ||
+            row.minor_units < 0 || row.minor_units > 3 ||
+            !Number.isSafeInteger(row.amount_minor) ||
+            !Number.isSafeInteger(row.record_count) || row.record_count < 1) return false;
+        const key = row.period + comparisonKey(row);
+        if (seen.has(key)) return false;
+        seen.add(key);
+    }
+    return result.points.groups.every(row =>
+        periods.has(row?.period) && Number.isSafeInteger(row.points));
+}
+
 export function mountFinancialAnalytics({ container, api, ui, actor }) {
     const identity = actor()?.id,
         controller = new AbortController();
@@ -185,15 +207,23 @@ export function mountFinancialAnalytics({ container, api, ui, actor }) {
         );
         apply.type = "submit";
         form.append(apply);
+        form.oninput = () => {
+            if (!form.isConnected || !report) return;
+            report = null;
+            while (form.nextSibling) form.nextSibling.remove();
+            status.replaceChildren(t("span", "Apply filters to refresh the report.", "طبّق المرشحات لتحديث التقرير."));
+        };
         form.onsubmit = (e) => {
             e.preventDefault();
+            if (!form.isConnected) return;
             const v = Object.fromEntries(new FormData(form));
             for (const k of Object.keys(v)) if (!v[k]) delete v[k];
             perform(() => load(v));
         };
         content.append(form);
         if (!report) return;
-        links(content);
+        const detail = document.createDocumentFragment();
+        links(detail);
         const scope = t(
             "p",
             "Current and previous equal-length periods. Instruction states and receivable aging reflect the current state, not historical reconstruction.",
@@ -209,7 +239,7 @@ export function mountFinancialAnalytics({ container, api, ui, actor }) {
             line.append(t("span", en, ar), document.createTextNode(" · "), dates);
             scope.append(line);
         }
-        content.append(scope);
+        detail.append(scope);
         const categoryFilter = document.createElement("select"),
             filterLabel = t("label", "Financial activity", "النشاط المالي");
         accessibleLabel(categoryFilter, "Financial activity", "النشاط المالي");
@@ -229,22 +259,16 @@ export function mountFinancialAnalytics({ container, api, ui, actor }) {
             categoryFilter.append(option);
         }
         filterLabel.append(categoryFilter);
-        content.append(filterLabel);
+        detail.append(filterLabel);
         const rows = n("div", "");
-        content.append(rows);
+        detail.append(rows);
         function draw() {
             rows.replaceChildren();
             const pairs = new Map();
             for (const g of report.groups) {
                 if (categoryFilter.value && g.category !== categoryFilter.value)
                     continue;
-                const key = [
-                    g.category,
-                    g.currency,
-                    g.minor_units,
-                    g.state,
-                    g.evidence,
-                ].join(":");
+                const key = comparisonKey(g);
                 const pair = pairs.get(key) || {
                     meta: g,
                     current: 0,
@@ -354,7 +378,7 @@ export function mountFinancialAnalytics({ container, api, ui, actor }) {
             );
             run.append(line);
         }
-        content.append(run);
+        detail.append(run);
         const points = n("article", "");
         points.className = "finance-row";
         points.append(
@@ -402,7 +426,8 @@ export function mountFinancialAnalytics({ container, api, ui, actor }) {
                     "لا توجد حركات نقاط مسجلة في هاتين الفترتين.",
                 ),
             );
-        content.append(points);
+        detail.append(points);
+        content.append(detail);
     }
     async function load(query = filters) {
         const version = ++epoch;
@@ -419,7 +444,7 @@ export function mountFinancialAnalytics({ container, api, ui, actor }) {
         if (!validReportPeriod(result?.period) ||
             (query.from && result.period.from !== query.from) ||
             (query.to && result.period.to !== query.to) ||
-            !Array.isArray(result.groups) || !Array.isArray(result.recurring_run_rates) ||
+            !validComparisonRows(result) || !Array.isArray(result.recurring_run_rates) ||
             (query.currency && [...result.groups, ...result.recurring_run_rates]
                 .some(row => row?.currency !== query.currency))) {
             throw new Error("Financial report does not match the requested filters.");
