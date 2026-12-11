@@ -2727,8 +2727,9 @@ async function refreshSupportTickets(page = supportPage) {
             });
             b.dataset.supportTicketId = String(t.id);
             b.type = "button";
+            b.setAttribute("aria-controls", "ticket-detail");
             b.onclick = () => {
-                if (active()) void ticketDetail(t.id).catch((error) => {
+                if (active()) void ticketDetail(t.id, 1, false, b).catch((error) => {
                     if (active()) notice(error);
                 });
             };
@@ -3346,7 +3347,7 @@ async function refreshInbox() {
         view.append(pages);
     }
 }
-async function ticketDetail(id, page = 1, showNewest = false) {
+async function ticketDetail(id, page = 1, showNewest = false, focusFrom = null) {
     if (!user || !Number.isSafeInteger(id) || id < 1 ||
         !Number.isSafeInteger(page) || page < 1) return;
     ticketDetailRequest?.abort();
@@ -3359,6 +3360,12 @@ async function ticketDetail(id, page = 1, showNewest = false) {
         epoch === client.sessionEpoch && owner === user?.id && role === user?.role &&
         ticketDetailRequest === controller && !controller.signal.aborted;
     const d = el("ticket-detail");
+    let focusDestination;
+    if (focusFrom && document.activeElement === focusFrom && d.contains(focusFrom)) {
+        d.tabIndex = -1;
+        d.focus();
+        focusFrom = d;
+    }
     d.setAttribute("aria-busy", "true");
     d.replaceChildren(batteryNode("p", "Loading ticket messages…", "جارٍ تحميل رسائل الدعم…"));
     try {
@@ -3373,15 +3380,16 @@ async function ticketDetail(id, page = 1, showNewest = false) {
         messages.total < 0)
         throw new Error("Unrecognized support conversation response.");
     if (page > messages.last_page || (showNewest && page < messages.last_page)) {
-        await ticketDetail(id, messages.last_page);
+        await ticketDetail(id, messages.last_page, false, focusFrom);
         return;
     }
-    d.replaceChildren(
-        ui("h3", "{subject} · {status}", {
-            subject: j.ticket.subject,
-            status: { translate: j.ticket.status },
-        }),
-    );
+    const heading = ui("h3", "{subject} · {status}", {
+        subject: j.ticket.subject,
+        status: { translate: j.ticket.status },
+    });
+    heading.tabIndex = -1;
+    d.replaceChildren(heading);
+    focusDestination = heading;
     // Support clocks are server UTC, not the browser timezone or station
     // wall clock. Keep an unavailable clock separate from the message body.
     // Non-admin clients never display an internal or unknown visibility row,
@@ -3562,10 +3570,14 @@ async function ticketDetail(id, page = 1, showNewest = false) {
         const retry = batteryNode("button", "Retry support messages", "إعادة تحميل رسائل الدعم");
         retry.type = "button";
         retry.dataset.supportMessageRetry = "true";
-        retry.onclick = () => { if (active()) void ticketDetail(id, page, showNewest); };
+        retry.onclick = () => { if (active()) void ticketDetail(id, page, showNewest, retry); };
         d.append(retry);
+        focusDestination = retry;
     } finally {
-        if (active()) d.removeAttribute("aria-busy");
+        if (active()) {
+            d.removeAttribute("aria-busy");
+            if (focusFrom && document.activeElement === focusFrom) focusDestination?.focus();
+        }
     }
 }
 el("support-create").onsubmit = async (e) => {
