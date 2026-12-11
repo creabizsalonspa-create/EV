@@ -9,32 +9,30 @@
   "last_pushed_source_sha": "44b43c9a50c71693e364cf7a28d98ca266ce1ca1",
   "completed_implementation": "Remove stale financial downloads on draft edits, reject duplicate and unsafe comparison rows and publish only fully rendered reports.",
   "remaining_implementation": "Reconcile remaining earnings and settlement reporting across clients.",
-  "test_status": "Two local Node tests and a DOM simulation passed. Finance 48817315369 success. Platform 48817315341 in_progress.",
-  "pending_ci": [
-    48817315341
-  ],
+  "test_status": "Two local Node tests and DOM simulation passed. Platform validation 48817315341 success. Finance commercial validation 48817315369 success.",
+  "pending_ci": [],
   "pending_integration": true,
   "blockers": [
     "Protected integration review pending."
   ],
   "next_action": "Check browser assertions and connected reporting on #852, reconcile #838 and #853, then verify cross-client acceptance and protected review.",
-  "resume_status": "Check new hosted runs and review. Track #858 separately under 3.6.2.",
+  "resume_status": "Hosted validation passed. Protected review and original acceptance pending.",
   "hosted_evidence": [
+    {
+      "id": 48817315341,
+      "name": "Platform validation",
+      "status": "completed",
+      "conclusion": "success"
+    },
     {
       "id": 48817315369,
       "name": "Finance commercial validation",
       "status": "completed",
       "conclusion": "success"
-    },
-    {
-      "id": 48817315341,
-      "name": "Platform validation",
-      "status": "in_progress",
-      "conclusion": null
     }
   ],
   "previous_candidate_checkpoint": {
-    "commit": "96f73e9fb49ee0f17ae4c2fd5336d72dcd3ae693",
+    "commit": "416ea5e9bde855d2cfbd64a7e6052f69e088232c",
     "path": "docs/development/checkpoints/agent-3.json"
   }
 }

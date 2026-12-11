@@ -24,12 +24,12 @@
     "language_validation": "Platform, Native, Finance and offline QA passed on the merge commit. Original scope remains subject to acceptance.",
     "security_patch_candidate": {
       "pr": 853,
-      "sha": "2ba784899ed3229c1147cb28cd184e05e827a329",
+      "sha": "552040b98820d7e5037d50a221dc9225bf08cc6b",
       "runs": [
-        48701043995,
-        48701043986,
-        48701043989
-      ]
+        48848967904,
+        48848967902
+      ],
+      "status": "Reconciled to the current integration base. Composer lock and license inventory only. Hosted audit and validation pending."
     },
     "station_clock_fixture_candidate": {
       "pr": 838,
@@ -37,7 +37,7 @@
       "runs": [
         48828050003
       ],
-      "status": "Platform validation in progress. Base includes #860 and #840. Only tests/charger-operations.cjs differs. 65 adjacent local tests passed. Protected review pending."
+      "status": "Platform passed on this source. Protected review pending."
     }
   },
   "requirements": [
@@ -501,7 +501,7 @@
       "active_branch": "agent3/finance-report-period-verification",
       "active_pr": 852,
       "latest_source_sha": "44b43c9a50c71693e364cf7a28d98ca266ce1ca1",
-      "applicable_tests": "Two local Node tests and a DOM simulation passed. Finance 48817315369 success. Platform 48817315341 in_progress.",
+      "applicable_tests": "Two local Node tests and DOM simulation passed. Platform validation 48817315341 success. Finance commercial validation 48817315369 success.",
       "external_dependency": null,
       "next_action": "Check browser assertions and connected reporting on #852, reconcile #838 and #853, then verify cross-client acceptance and protected review."
     },
@@ -1124,10 +1124,10 @@
       "remaining_functionality": "Exercise mixed protocol outage and recovery against the pinned CSMS and durable stores.",
       "active_branch": "agent1/charging-continuation-20261204",
       "active_pr": 830,
-      "latest_source_sha": "bc4dc54480f590d1559d8bfcc67933ceb0160c4b",
-      "applicable_tests": "15 local ingress lifecycle tests passed. Platform validation 48785172385 success.",
+      "latest_source_sha": "23c20e060f1a751023b5e4d53262da28d77793dc",
+      "applicable_tests": "Platform validation 48837724833 in_progress.",
       "external_dependency": null,
-      "next_action": "Verify mixed-protocol recovery and review the additional #838 station-clock assertion retained over integrated #860."
+      "next_action": "Carry forward the tested WebSocket upgrade validation from bc4dc544 without reintroducing the #860 fixture overlap. Verify mixed-protocol recovery and protected review."
     },
     {
       "id": "5.4.4",
@@ -1140,10 +1140,10 @@
       "remaining_functionality": "Exercise mixed protocol outage and recovery against the pinned CSMS and durable stores.",
       "active_branch": "agent1/charging-continuation-20261204",
       "active_pr": 830,
-      "latest_source_sha": "bc4dc54480f590d1559d8bfcc67933ceb0160c4b",
-      "applicable_tests": "15 local ingress lifecycle tests passed. Platform validation 48785172385 success.",
+      "latest_source_sha": "23c20e060f1a751023b5e4d53262da28d77793dc",
+      "applicable_tests": "Platform validation 48837724833 in_progress.",
       "external_dependency": null,
-      "next_action": "Verify mixed-protocol recovery and review the additional #838 station-clock assertion retained over integrated #860."
+      "next_action": "Carry forward the tested WebSocket upgrade validation from bc4dc544 without reintroducing the #860 fixture overlap. Verify mixed-protocol recovery and protected review."
     },
     {
       "id": "5.4.5",
@@ -1188,8 +1188,8 @@
       "remaining_functionality": "Verify sandbox role coverage and obtain explicit human review of the authentication inventory change.",
       "active_branch": "agent2/ocpi-token-receiver-20261205",
       "active_pr": 835,
-      "latest_source_sha": "d9a89f1c25634499d378aa1ec7b4595cd68867a5",
-      "applicable_tests": "Platform validation 48729343022 success. Native client validation 48729343127 success.",
+      "latest_source_sha": "6f6ec20ad19fb23e7c9853ee18d466cf26c19920",
+      "applicable_tests": "Platform validation 48837816756 in_progress. Native client validation 48837816754 success.",
       "external_dependency": null,
       "next_action": "Obtain human review of the CPO token route inventory and verify sandbox role coverage."
     },

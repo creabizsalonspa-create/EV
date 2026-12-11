@@ -7,27 +7,29 @@
   "canonical_sha": "3f6be38ff3314a2af79e79b1c4c026fa0c3e0d2f",
   "branch": "agent1/charging-continuation-20261204",
   "pr": 830,
-  "last_pushed_source_sha": "bc4dc54480f590d1559d8bfcc67933ceb0160c4b",
-  "completed_implementation": "Bound pending admissions and reject non-WebSocket upgrades on both legs. Verify reconnect after rejection for both OCPP versions.",
+  "last_pushed_source_sha": "23c20e060f1a751023b5e4d53262da28d77793dc",
+  "completed_implementation": "Bound pending admissions and recover from TLS and HTTP handshake timeout. The current branch contains the canonical #860 heartbeat fixture.",
   "remaining_implementation": "Exercise mixed protocol outage and recovery against the pinned CSMS and durable stores.",
-  "test_status": "15 local ingress lifecycle tests passed. Platform validation 48785172385 success.",
-  "pending_ci": [],
+  "test_status": "Platform validation 48837724833 in_progress.",
+  "pending_ci": [
+    48837724833
+  ],
   "pending_integration": true,
   "blockers": [
     "Protected integration review pending."
   ],
-  "next_action": "Verify mixed-protocol recovery and review the additional #838 station-clock assertion retained over integrated #860.",
-  "resume_status": "Hosted checks passed on the candidate. Protected review and current-base verification pending.",
+  "next_action": "Carry forward the tested WebSocket upgrade validation from bc4dc544 without reintroducing the #860 fixture overlap. Verify mixed-protocol recovery and protected review.",
+  "resume_status": "Verify hosted validation and review.",
   "hosted_evidence": [
     {
-      "id": 48785172385,
+      "id": 48837724833,
       "name": "Platform validation",
-      "status": "completed",
-      "conclusion": "success"
+      "status": "in_progress",
+      "conclusion": null
     }
   ],
   "previous_candidate_checkpoint": {
-    "commit": "1c26fe2d47461ee606ee7d6651e6c3626b24b990",
+    "commit": "416ea5e9bde855d2cfbd64a7e6052f69e088232c",
     "path": "docs/development/checkpoints/agent-1.json"
   },
   "prior_failure": {
