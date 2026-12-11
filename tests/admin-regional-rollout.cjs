@@ -75,6 +75,40 @@ test('stale account results cannot render private rollout evidence', async () =>
     assert.equal(find(panel, 'form').length, 0);
 });
 
+test('saving a rollout review keeps other drafts bound to their original review', async () => {
+    let current = report();
+    const {panel} = fixture(async (url, method, values) => {
+        if (method === 'POST') {
+            current.checks[0] = {...current.checks[0], review_id: 8,
+                decision: values.decision, evidence_reference: values.evidence_reference};
+        }
+        return current;
+    });
+    const refresh = find(panel, 'button')[0];
+    await refresh.onclick();
+    const [legal, payments] = find(panel, 'form');
+    const paymentEvidence = find(payments, 'input')[0];
+    paymentEvidence.value = 'PSP-AE-PENDING';
+    paymentEvidence.oninput?.();
+    const decision = find(payments, 'select')[0];
+    decision.value = 'blocked';
+    decision.onchange?.();
+    find(legal, 'input')[0].value = 'LEGAL-AE-008';
+    legal.onsubmit({preventDefault() {}});
+    await flush();
+
+    const [, retained] = find(panel, 'form');
+    assert.equal(find(retained, 'input')[0].value, 'PSP-AE-PENDING');
+    assert.equal(find(retained, 'select')[0].value, 'blocked');
+
+    current.checks[1] = {...current.checks[1], review_id: 9,
+        decision: 'reviewed', evidence_reference: 'PSP-AE-009'};
+    await refresh.onclick();
+    const [, updated] = find(panel, 'form');
+    assert.equal(find(updated, 'input')[0].value, 'PSP-AE-009');
+    assert.equal(find(updated, 'select')[0].value, 'reviewed');
+});
+
 function history(changes = {}) {
     return {country: 'AE', configuration_revision: 1, current_configuration_revision: 1,
         domain: 'legal', before_id: null, entries: [
