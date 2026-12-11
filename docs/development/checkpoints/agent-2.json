@@ -1,39 +1,42 @@
 {
   "agent": 2,
   "requirement_ids": [
-    "6.3.4"
+    "6.4.7"
   ],
   "canonical_sha": "d6fa70b9d023a7f168d1d952f1116bcd64d20e60",
-  "branch": "agent2/ocpi-token-receiver-20261205",
-  "pr": 835,
-  "last_pushed_source_sha": "d9a89f1c25634499d378aa1ec7b4595cd68867a5",
-  "completed_implementation": "Sandbox CPO token receiver for scoped GET, PUT and PATCH requests.",
-  "remaining_implementation": "Verify sandbox role coverage and obtain explicit human review of the authentication inventory change.",
-  "test_status": "Platform validation 48729343022 success. Native client validation 48729343127 success.",
-  "pending_ci": [],
+  "branch": "agent2/polling-workspace-recovery",
+  "pr": 843,
+  "last_pushed_source_sha": "28e330485634a1b9094844714a5fbeae94412757",
+  "completed_implementation": "Restore hidden-tab polling refresh. The simulator waits for matching retained configuration requests before acknowledging them.",
+  "remaining_implementation": "Verify remaining authorized adapter scope.",
+  "test_status": "12 local simulator and client tests passed. Platform 48765566121 and Native 48765566067 in_progress.",
+  "pending_ci": [
+    48765566121,
+    48765566067
+  ],
   "pending_integration": true,
   "blockers": [
     "Protected integration review pending.",
-    "Human review of the CPO token route inventory entry required."
+    "Separate #835 human review of the CPO token route inventory remains required."
   ],
-  "next_action": "Obtain human review of the CPO token route inventory and verify sandbox role coverage.",
-  "resume_status": "Hosted checks passed. Protected review pending.",
+  "next_action": "Verify configuration observation after simulator ordering fix, polling recovery and adapter scope. Platform 48746804747 failed on prior 52ab6db3.",
+  "resume_status": "Check pending CI and review.",
   "hosted_evidence": [
     {
-      "id": 48729343022,
+      "id": 48765566121,
       "name": "Platform validation",
-      "status": "completed",
-      "conclusion": "success"
+      "status": "in_progress",
+      "conclusion": null
     },
     {
-      "id": 48729343127,
+      "id": 48765566067,
       "name": "Native client validation",
-      "status": "completed",
-      "conclusion": "success"
+      "status": "in_progress",
+      "conclusion": null
     }
   ],
   "previous_candidate_checkpoint": {
-    "commit": "20477ccfd279a3fbb340d4a5a2251a3443d5e1c0",
+    "commit": "fbbd58685a19e48f8f14ec46d29f28cd78ad2877",
     "path": "docs/development/checkpoints/agent-2.json"
   }
 }

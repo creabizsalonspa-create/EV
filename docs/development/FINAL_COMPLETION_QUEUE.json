@@ -268,10 +268,10 @@
       "remaining_functionality": "Verify remaining accessibility and device journeys.",
       "active_branch": "agent4/invoice-filter-language",
       "active_pr": 859,
-      "latest_source_sha": "9c16c51fcd0cdd4ea117e0464dd356e3c823baa9",
-      "applicable_tests": "Platform validation 48692614477 success.",
+      "latest_source_sha": "c733ffce9b3287b7759a87f136b0f464e4677766",
+      "applicable_tests": "4 local DOM simulation checks passed. Platform validation 48758488891 in_progress.",
       "external_dependency": null,
-      "next_action": "Check keyboard and assistive technology coverage across clients and revalidate after #838."
+      "next_action": "Verify connected keyboard focus assertions, assistive technology and device journeys. Revalidate after #838."
     },
     {
       "id": "2.10.7",
@@ -1276,10 +1276,10 @@
       "remaining_functionality": "Verify remaining authorized adapter scope.",
       "active_branch": "agent2/polling-workspace-recovery",
       "active_pr": 843,
-      "latest_source_sha": "52ab6db37f209ea2c49995ef1de9f74f5d6b4c76",
-      "applicable_tests": "Platform validation 48746804747 in_progress.",
+      "latest_source_sha": "28e330485634a1b9094844714a5fbeae94412757",
+      "applicable_tests": "12 local simulator and client tests passed. Platform 48765566121 and Native 48765566067 in_progress.",
       "external_dependency": null,
-      "next_action": "Verify hidden-tab polling recovery and provider-specific acceptance before protected integration."
+      "next_action": "Verify configuration observation after simulator ordering fix, polling recovery and adapter scope. Platform 48746804747 failed on prior 52ab6db3."
     },
     {
       "id": "6.4.8",

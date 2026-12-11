@@ -6,27 +6,29 @@
   "canonical_sha": "d6fa70b9d023a7f168d1d952f1116bcd64d20e60",
   "branch": "agent4/invoice-filter-language",
   "pr": 859,
-  "last_pushed_source_sha": "9c16c51fcd0cdd4ea117e0464dd356e3c823baa9",
-  "completed_implementation": "Preserve invoice filters, focus and status through English and Arabic switches.",
+  "last_pushed_source_sha": "c733ffce9b3287b7759a87f136b0f464e4677766",
+  "completed_implementation": "Preserve invoice filters across language changes and restore keyboard focus for search, paging and detail results.",
   "remaining_implementation": "Verify remaining accessibility and device journeys.",
-  "test_status": "Platform validation 48692614477 success.",
-  "pending_ci": [],
+  "test_status": "4 local DOM simulation checks passed. Platform validation 48758488891 in_progress.",
+  "pending_ci": [
+    48758488891
+  ],
   "pending_integration": true,
   "blockers": [
     "Protected integration review pending."
   ],
-  "next_action": "Check keyboard and assistive technology coverage across clients and revalidate after #838.",
-  "resume_status": "Hosted checks passed. Protected review pending.",
+  "next_action": "Verify connected keyboard focus assertions, assistive technology and device journeys. Revalidate after #838.",
+  "resume_status": "Check pending CI and review.",
   "hosted_evidence": [
     {
-      "id": 48692614477,
+      "id": 48758488891,
       "name": "Platform validation",
-      "status": "completed",
-      "conclusion": "success"
+      "status": "in_progress",
+      "conclusion": null
     }
   ],
   "previous_candidate_checkpoint": {
-    "commit": "20477ccfd279a3fbb340d4a5a2251a3443d5e1c0",
+    "commit": "fbbd58685a19e48f8f14ec46d29f28cd78ad2877",
     "path": "docs/development/checkpoints/agent-4.json"
   }
 }
