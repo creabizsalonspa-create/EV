@@ -78,9 +78,16 @@ class RecordSynchronizer
                     }
                 }
                 if ($existing) {
-                    if (($connection['managed_credentials'] ?? false) === true
+                    $managed = ($connection['managed_credentials'] ?? false) === true;
+                    // Historical session and CDR records are financial source
+                    // evidence even for an unmanaged approved connection.
+                    // A matching inbound digest alone cannot certify a corrupt
+                    // stored projection, clock or encrypted payload.
+                    if (($managed || in_array($module, ['sessions', 'cdrs'], true))
                         && ! app(StoredSourceIntegrity::class)->consistent($existing)) {
-                        throw new OcpiException('Stored managed operator record requires integrity review before synchronization.');
+                        throw new OcpiException($managed
+                            ? 'Stored managed operator record requires integrity review before synchronization.'
+                            : 'Stored session or CDR requires integrity review before synchronization.');
                     }
                     if (hash_equals($existing->content_hash, $hash)) {
                         $counts['duplicate']++;
