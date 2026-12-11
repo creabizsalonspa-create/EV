@@ -34,30 +34,39 @@ final class ConnectorFreshness
         if (! $latestBySource || (int) $latestBySource->source_event_id !== (int) $latest->source_event_id) {
             return $result;
         }
-        $observed = CarbonImmutable::parse($latest->occurred_at, 'UTC');
+        $observedAt = FaultRecoveryEvidence::timestamp($latest->occurred_at);
+        $createdAt = FaultRecoveryEvidence::timestamp($latest->created_at);
+        if ($observedAt === null || $createdAt === null) {
+            return $result;
+        }
+        $observed = CarbonImmutable::instance($observedAt);
         $result['observed_at'] = $observed->toISOString();
         $result['valid_until'] = $observed->addSeconds(300)->toISOString();
         // Conflicting reports at the same instant cannot be resolved by row ID.
         $conflict = (clone $query)->where('occurred_at', $latest->occurred_at)
-            ->where(fn ($q) => $q->where('status', '!=', $latest->status)
-                ->orWhereRaw('COALESCE(error_code, ?) <> ?', ['NoError', $latest->error_code ?? 'NoError']))->exists();
-        if ($conflict || $observed->gt($now) || CarbonImmutable::parse($latest->created_at, 'UTC')->gt($now)) {
+            ->where(function ($q) use ($latest, $binding) {
+                $q->where('status', '!=', $latest->status);
+                if ($binding->protocol === '1.6') {
+                    if ($latest->error_code === null) {
+                        $q->orWhereNotNull('error_code');
+                    } else {
+                        $q->orWhereNull('error_code')->orWhere('error_code', '!=', $latest->error_code);
+                    }
+                } else {
+                    $q->orWhereRaw('COALESCE(error_code, ?) <> ?', ['NoError', $latest->error_code ?? 'NoError']);
+                }
+            })->exists();
+        if ($conflict || $observed->gt($now) || $createdAt > $now) {
             return $result;
         }
         if ($observed->addSeconds(300)->lte($now)) {
             return array_replace($result, ['state' => 'stale']);
         }
-        $status = $latest->status;
-        if (! in_array($status, self::STATUSES, true)) {
-            return $result;
-        }
-        // OCPP 1.6 explicitly transmits a fault code on every connector
-        // status. An absent code cannot clear a fault or advertise Available.
-        // OCPP 2.0.1 has no equivalent mandatory errorCode field.
-        if ($binding->protocol === '1.6' && $status === 'Available' && $latest->error_code === null) {
+        $status = RecordedConnectorStatus::report($binding->protocol, $latest->status, $latest->error_code);
+        if ($status === null) {
             return $result;
         }
 
-        return array_replace($result, ['state' => 'recent', 'reported_status' => ! in_array($latest->error_code, [null, 'NoError'], true) ? 'Faulted' : $status]);
+        return array_replace($result, ['state' => 'recent', 'reported_status' => $status]);
     }
 }

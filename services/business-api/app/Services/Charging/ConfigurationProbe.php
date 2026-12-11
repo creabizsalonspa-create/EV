@@ -4,6 +4,7 @@ namespace App\Services\Charging;
 
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
+use stdClass;
 
 /** Fixed non-secret device keys. No generic configuration writes or credentials. */
 class ConfigurationProbe
@@ -34,12 +35,34 @@ class ConfigurationProbe
         // This public helper must remain safe even when a future caller
         // forgets to invoke the stricter dispatch-only enabled() gate.
         $url = app(CsmsGraphqlTransport::class)->requireApproved();
-        $r = Http::connectTimeout(3)->timeout(8)->withoutRedirecting()->withHeaders(['x-hasura-admin-secret' => config('csms.graphql_secret')])->post($url, compact('query', 'variables'));
-        if (! $r->successful() || $r->json('errors') || ! is_array($r->json('data'))) {
-            throw new RuntimeException('Authenticated source is unavailable.');
+        $key = (string) config('csms.graphql_secret');
+        abort_unless(strlen($key) >= 32, 503);
+        $r = Http::connectTimeout(3)->timeout(8)->withoutRedirecting()->withHeaders(['x-hasura-admin-secret' => $key])->post($url, compact('query', 'variables'));
+        abort_unless(app(CsmsGraphqlTransport::class)->requireApproved() === $url
+            && hash_equals($key, (string) config('csms.graphql_secret')), 503, 'Configuration source authority changed.');
+        abort_unless($r->successful(), 503, 'Authenticated source is unavailable.');
+
+        return $this->decodeProjection($r->body());
+    }
+
+    private function decodeProjection(string $body): array
+    {
+        // Bounded maintenance projections may include up to 51 source events.
+        // Duplicate members, including nested device payload fields, cannot
+        // establish station identity or correlated command evidence.
+        $envelope = SourceJson::decode($body, 2 * 1024 * 1024, 32);
+        abort_unless($envelope instanceof stdClass && ! property_exists($envelope, 'errors')
+            && ($envelope->data ?? null) instanceof stdClass, 503, 'Authenticated source is unavailable.');
+        // Validate collection and row types before associative decoding loses
+        // the distinction between an empty JSON object and an empty list.
+        foreach (get_object_vars($envelope->data) as $rows) {
+            abort_unless(is_array($rows), 503, 'Malformed source projection.');
+            foreach ($rows as $row) {
+                abort_unless($row instanceof stdClass, 503, 'Malformed source projection.');
+            }
         }
 
-        return $r->json('data');
+        return json_decode($body, true, 32, JSON_THROW_ON_ERROR)['data'];
     }
 
     /**
@@ -67,7 +90,7 @@ class ConfigurationProbe
 
     public function station(object $binding, bool $online = true): int
     {
-        $data = $this->graph('query($name:String!){ChargingStations(where:{tenantId:{_eq:1},ocppConnectionName:{_eq:$name}},limit:2){id isOnline protocol}}', ['name' => $binding->identifier]);
+        $data = $this->graph('query($name:String!){ChargingStations(where:{tenantId:{_eq:1},ocppConnectionName:{_eq:$name}},limit:2){id isOnline protocol tenantId ocppConnectionName chargePointVendor chargePointModel}}', ['name' => $binding->identifier]);
         $rows = $data['ChargingStations'] ?? null;
         // A malformed Hasura projection must never become an online charger
         // identity. Fail closed before retrieving an operations token or
@@ -75,20 +98,32 @@ class ConfigurationProbe
         abort_unless(is_array($rows) && array_is_list($rows) && count($rows) <= 2, 503, 'Malformed source station projection.');
         abort_unless(count($rows) === 1, 409, 'Source station identity is absent or ambiguous.');
         $station = $rows[0];
-        abort_unless(is_array($station) && is_int($station['id'] ?? null) && $station['id'] > 0
+        abort_unless(is_array($station) && is_int($station['id'] ?? null) && $station['id'] > 0 && $station['id'] <= 2147483647
             && is_string($station['protocol'] ?? null) && is_bool($station['isOnline'] ?? null),
             503, 'Malformed source station identity.');
         abort_unless(in_array($station['protocol'], [$binding->protocol, 'ocpp'.$binding->protocol], true)
             && (! $online || $station['isOnline'] === true), 409, 'Source station protocol or connection is not ready.');
 
+        // Direct diagnostics use the approved offline registration as the
+        // identity anchor. A filtered source response is not proof of its
+        // tenant, connection name or registered manufacturer/model.
+        if (! empty($binding->diagnostic_direct)) {
+            abort_unless(($station['tenantId'] ?? null) === 1
+                && ($station['ocppConnectionName'] ?? null) === $binding->identifier
+                && $station['id'] === $binding->diagnostic_source_station_id
+                && ($station['chargePointVendor'] ?? null) === $binding->diagnostic_manufacturer
+                && ($station['chargePointModel'] ?? null) === $binding->diagnostic_model, 409,
+                'Registered diagnostic source identity requires review.');
+        }
+
         return $station['id'];
     }
 
-    public function serviceToken(string $operationsBase): string
+    public function dispatchCredential(string $operationsBase): \Closure
     {
         $this->requireOperationsBase($operationsBase);
 
-        return app(OperationsCredentials::class)->token($operationsBase);
+        return app(OperationsCredentials::class)->tokenForDispatch($operationsBase);
 
     }
 
@@ -98,18 +133,19 @@ class ConfigurationProbe
         abort_unless(rtrim((string) config('csms.operations_base_url'), '/') === $operationsBase, 409, 'Operations authority changed before configuration dispatch.');
     }
 
-    public function submit(object $binding, string $token, array $payload, string $operationsBase): bool
+    public function submit(object $binding, \Closure $credential, array $payload, string $operationsBase): bool
     {
         $this->requireOperationsBase($operationsBase);
         $path = $binding->protocol === '1.6' ? 'configuration/getConfiguration' : 'monitoring/getVariables';
+        $token = $credential();
         $r = Http::connectTimeout(3)->timeout(10)->withoutRedirecting()->withToken($token)->post($operationsBase.'/ocpp/'.$binding->protocol.'/'.$path.'?'.http_build_query(['identifier' => $binding->identifier, 'tenantId' => 1, 'staleAfterSeconds' => 10]), $payload);
 
-        $reply = $r->json();
+        $reply = $r->successful() ? CommandTransportReceipt::decode($r->body()) : null;
 
         // CitrineOS permits an optional diagnostic payload in its confirmation.
         // Only the single explicit success flag acknowledges transport; values
         // still require the separately correlated device reply below.
-        return $r->successful() && is_array($reply) && array_is_list($reply) && count($reply) === 1 && ($reply[0]['success'] ?? null) === true;
+        return ($reply[0]['success'] ?? null) === true;
     }
 
     public function snapshot(string $protocol, array $reply): array
@@ -151,7 +187,9 @@ class ConfigurationProbe
                 $status = $matches === [] ? (in_array($key, $unknown, true) ? 'unsupported' : 'missing') : (count($matches) === 1 && ! in_array($key, $unknown, true) ? 'observed' : 'ambiguous');
             } else {
                 [$component, $variable] = explode('.', $key);
-                $matches = array_values(array_filter($reply['getVariableResult'] ?? [], fn ($row) => is_array($row) && ($row['component']['name'] ?? null) === $component && ($row['variable']['name'] ?? null) === $variable && ($row['attributeType'] ?? 'Actual') === 'Actual' && ! isset($row['component']['instance']) && ! isset($row['component']['evse']) && ! isset($row['variable']['instance'])));
+                // Omitted attributeType defaults to Actual; explicit null does not.
+                // A present instance or EVSE selector never proves a global setting.
+                $matches = array_values(array_filter($reply['getVariableResult'] ?? [], fn ($row) => is_array($row) && ($row['component']['name'] ?? null) === $component && ($row['variable']['name'] ?? null) === $variable && (! array_key_exists('attributeType', $row) || $row['attributeType'] === 'Actual') && ! array_key_exists('instance', $row['component']) && ! array_key_exists('evse', $row['component']) && ! array_key_exists('instance', $row['variable'])));
                 $value = count($matches) === 1 && ($matches[0]['attributeStatus'] ?? null) === 'Accepted' ? ($matches[0]['attributeValue'] ?? null) : null;
                 $status = count($matches) > 1 ? 'ambiguous' : ($matches === [] ? 'missing' : ($value !== null ? 'observed' : (in_array($matches[0]['attributeStatus'] ?? null, ['UnknownComponent', 'UnknownVariable', 'NotSupportedAttributeType', 'Rejected'], true) ? 'unsupported' : 'invalid_value')));
             }
