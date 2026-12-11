@@ -24,12 +24,12 @@
     "language_validation": "Platform, Native, Finance and offline QA passed on the merge commit. Original scope remains subject to acceptance.",
     "security_patch_candidate": {
       "pr": 853,
-      "sha": "552040b98820d7e5037d50a221dc9225bf08cc6b",
+      "sha": "0de9772ce586ec61344c42c7fe3ceabac08bf704",
       "runs": [
-        48848967904,
-        48848967902
+        48881985786,
+        48881985772
       ],
-      "status": "Finance and Platform passed on 552040b9. Protected review and reconciliation with the #835 base pending."
+      "status": "Local lock and license checks and hosted Finance passed. Platform and protected review pending."
     },
     "station_clock_fixture_candidate": {
       "pr": 838,
@@ -52,7 +52,7 @@
         48859339534,
         48859339617
       ],
-      "status": "Sandbox receiver integrated. Full role and push API scope remains open."
+      "status": "Sandbox receiver integrated. Post-merge Native and offline QA passed. Platform in progress. Full role and push API scope remains open."
     }
   },
   "requirements": [
@@ -1140,7 +1140,7 @@
       "active_branch": "agent1/charging-continuation-20261204",
       "active_pr": 830,
       "latest_source_sha": "56bb0022473a186663742921ad2e0c18cb4b5e42",
-      "applicable_tests": "15 local ingress lifecycle tests passed. Platform validation 48871650879 queued.",
+      "applicable_tests": "15 local ingress tests passed. Platform 48871650879 attempt 1 failed at log artifact finalization after test steps passed. Retrying failed jobs on the same source.",
       "external_dependency": null,
       "next_action": "Verify hosted validation, mixed-protocol recovery and protected review on the reconciled ingress candidate."
     },
@@ -1156,7 +1156,7 @@
       "active_branch": "agent1/charging-continuation-20261204",
       "active_pr": 830,
       "latest_source_sha": "56bb0022473a186663742921ad2e0c18cb4b5e42",
-      "applicable_tests": "15 local ingress lifecycle tests passed. Platform validation 48871650879 queued.",
+      "applicable_tests": "15 local ingress tests passed. Platform 48871650879 attempt 1 failed at log artifact finalization after test steps passed. Retrying failed jobs on the same source.",
       "external_dependency": null,
       "next_action": "Verify hosted validation, mixed-protocol recovery and protected review on the reconciled ingress candidate."
     },
@@ -1204,9 +1204,9 @@
       "active_branch": null,
       "active_pr": null,
       "latest_source_sha": "ee991bc369b1bfadcff8c09c872f656f8270b406",
-      "applicable_tests": "Candidate Platform 48837816756 and Native 48837816754 passed. Post-merge offline QA 48859339617 passed. Platform 48859339531 and Native 48859339534 in progress.",
+      "applicable_tests": "Candidate Platform 48837816756 and Native 48837816754 passed. Post-merge offline QA 48859339617 and Native 48859339534 passed. Platform 48859339531 in progress.",
       "external_dependency": null,
-      "next_action": "Verify post-merge runs and identify the next unimplemented sandbox role or push API."
+      "next_action": "Verify post-merge Platform, then compare live session push and its source evidence against the final-session sandbox publisher documented in docs/OCPI.md."
     },
     {
       "id": "6.3.5",
@@ -1299,10 +1299,10 @@
       "remaining_functionality": "Verify remaining authorized adapter scope.",
       "active_branch": "agent2/polling-workspace-recovery",
       "active_pr": 843,
-      "latest_source_sha": "28e330485634a1b9094844714a5fbeae94412757",
-      "applicable_tests": "12 local simulator and client tests passed. Platform validation 48765566121 success. Native client validation 48765566067 success.",
+      "latest_source_sha": "22c106cc225e2a1fc00e35088373d15ba497c150",
+      "applicable_tests": "12 local simulator and client tests passed. Platform 48891091458 queued. Native 48891091464 in_progress.",
       "external_dependency": null,
-      "next_action": "Review authorized adapter and polling acceptance against the current integration branch. Reconcile #838 before integration."
+      "next_action": "Verify current hosted evidence on the integrated #835 base and review remaining adapter acceptance."
     },
     {
       "id": "6.4.8",
