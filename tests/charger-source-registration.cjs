@@ -197,17 +197,50 @@ async function login(email) {
       await panel
         .getByText("Prepared; no source request sent", { exact: true })
         .waitFor();
-      await panel.locator("input[type=checkbox]").check();
-      await panel
-        .getByRole("button", {
-          name: "Register source metadata once",
-          exact: true,
-        })
-        .click();
-      await panel
-        .getByText("Source record observed", { exact: true })
-        .waitFor();
       const endpoint = `vendor-ops/companies/${f.company_id}/chargers/${charger.id}/source-registration`;
+      const registrationPath = "/api/" + endpoint;
+      let registrationRequests = 0;
+      const registrationResponses = [], receiptResponses = [];
+      const isRegistration = (request) => {
+        const url = new URL(request.url());
+        return url.origin === base && request.method() === "POST"
+          && url.pathname.startsWith(registrationPath + "/")
+          && /^\/\d+\/register$/.test(url.pathname.slice(registrationPath.length));
+      };
+      const captureRequest = (request) => {
+        if (isRegistration(request)) registrationRequests++;
+      };
+      const captureResponse = (response) => {
+        const request = response.request();
+        if (isRegistration(request)) registrationResponses.push(response.status());
+        else if (request.method() === "GET" && response.url() === base + registrationPath)
+          receiptResponses.push(response.status());
+      };
+      page.on("request", captureRequest);
+      page.on("response", captureResponse);
+      try {
+        await panel.locator("input[type=checkbox]").check();
+        await panel
+          .getByRole("button", {
+            name: "Register source metadata once",
+            exact: true,
+          })
+          .click();
+        await panel
+          .getByText("Source record observed", { exact: true })
+          .waitFor();
+        assert.equal(registrationRequests, 1, "Browser must send exactly one registration request");
+      } catch (error) {
+        throw new Error(
+          `Source-registration browser failure for OCPP ${charger.protocol}. ` +
+          `Register requests ${registrationRequests}. Register HTTP statuses ${registrationResponses.join(",") || "none"}. ` +
+          `Receipt HTTP statuses ${receiptResponses.join(",") || "none"}. ` +
+          error.message,
+        );
+      } finally {
+        page.off("request", captureRequest);
+        page.off("response", captureResponse);
+      }
       const observed = await admin.request(endpoint);
       assert.equal(observed.state, "registered");
       assert.equal(observed.current_inventory_matches_registration, true);
