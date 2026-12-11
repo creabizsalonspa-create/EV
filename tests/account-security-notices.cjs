@@ -16,7 +16,7 @@ for(const ar of [false,true])test('actual private inbox renders security events 
  vm.runInNewContext(actual,context);await context.refreshInbox();
  assert.equal(root.children.filter(n=>n.dataset.notificationId).length,4);
  for(const row of root.children.filter(n=>n.dataset.notificationId)){assert.match(row.textContent,ar?/الدعم/:/contact support/);assert.doesNotMatch(row.textContent,/PRIVATE-RECOVERY-CODE|<img/);assert.equal(row.children.filter(n=>n.tag==='button').length,1);}
- const before=calls.length,retained=root.children.find(n=>n.dataset.notificationId).children[0].onclick;context.user={id:8,role:'customer'};await retained();assert.equal(calls.length,before,'Old-account notice controls must not write');
+ const before=calls.length,retained=root.children.find(n=>n.dataset.notificationId).children.find(n=>n.tag==='button').onclick;context.user={id:8,role:'customer'};await retained();assert.equal(calls.length,before,'Old-account notice controls must not write');
 });
 
 const wrapper=source.slice(source.indexOf('async function api('),source.indexOf('window.dispatchEvent('));
