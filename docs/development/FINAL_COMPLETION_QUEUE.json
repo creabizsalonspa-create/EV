@@ -30,6 +30,14 @@
         48701043986,
         48701043989
       ]
+    },
+    "station_clock_fixture_candidate": {
+      "pr": 838,
+      "sha": "68210dafa3bdbc85e651ba4c6af23204d756ca2c",
+      "runs": [
+        48828050003
+      ],
+      "status": "Platform validation in progress. Base includes #860 and #840. Only tests/charger-operations.cjs differs. 65 adjacent local tests passed. Protected review pending."
     }
   },
   "requirements": [
@@ -492,10 +500,10 @@
       "remaining_functionality": "Reconcile remaining earnings and settlement reporting across clients.",
       "active_branch": "agent3/finance-report-period-verification",
       "active_pr": 852,
-      "latest_source_sha": "405d8edf6ee3b8b48eb662cb888f295e61266d0f",
-      "applicable_tests": "Finance commercial validation 48715159795 success. Native client validation 48715159781 success. Platform validation 48715159807 success.",
+      "latest_source_sha": "44b43c9a50c71693e364cf7a28d98ca266ce1ca1",
+      "applicable_tests": "Two local Node tests and a DOM simulation passed. Finance 48817315369 success. Platform 48817315341 in_progress.",
       "external_dependency": null,
-      "next_action": "Revalidate after #838 and #853 integration."
+      "next_action": "Check browser assertions and connected reporting on #852, reconcile #838 and #853, then verify cross-client acceptance and protected review."
     },
     {
       "id": "3.6.2",
@@ -669,9 +677,9 @@
       "active_branch": "agent5/admin-account-page-recovery",
       "active_pr": 851,
       "latest_source_sha": "e59783db3e906fd28a50f070edf9bd6edadbc479",
-      "applicable_tests": "19 local Node directory tests passed. Platform validation 48805164280 in_progress.",
+      "applicable_tests": "19 local Node directory tests passed. Platform validation 48805164280 success.",
       "external_dependency": null,
-      "next_action": "Check hosted validation, review remaining account journeys and reconcile #838. The current candidate includes #840."
+      "next_action": "Check remaining account journeys and protected review after #838 reconciliation."
     },
     {
       "id": "4.1.5",
