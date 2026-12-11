@@ -1,32 +1,34 @@
 {
   "agent": 5,
   "requirement_ids": [
-    "4.1.5"
+    "4.1.4"
   ],
-  "canonical_sha": "7022fa10d2a57d9ea9668fec7f5fe01c66a3ded7",
-  "branch": "integration/agent5-staff-permissions-20261129",
-  "pr": 709,
-  "last_pushed_source_sha": "d6a4440ee95a6431ca060927d287e00b9a114dd5",
-  "completed_implementation": "Isolate permission searches by admin session and serialize decisions across grants sharing a page.",
-  "remaining_implementation": "Verify canonical authorization, private history and covered review workflows under hosted Platform checks.",
-  "test_status": "22 local Node staff permission tests passed. Platform validation 48757319035 success.",
-  "pending_ci": [],
+  "canonical_sha": "3f6be38ff3314a2af79e79b1c4c026fa0c3e0d2f",
+  "branch": "agent5/admin-account-page-recovery",
+  "pr": 851,
+  "last_pushed_source_sha": "e59783db3e906fd28a50f070edf9bd6edadbc479",
+  "completed_implementation": "Retain verified moderation outcomes through failed reads and retries. Protect pending decisions from concurrent submission, search and paging.",
+  "remaining_implementation": "Verify remaining customer and vendor administration journeys.",
+  "test_status": "19 local Node directory tests passed. Platform validation 48805164280 in_progress.",
+  "pending_ci": [
+    48805164280
+  ],
   "pending_integration": true,
   "blockers": [
     "Protected integration review pending."
   ],
-  "next_action": "Check permission administration acceptance and protected review against #860. Track #851 under 4.1.4.",
-  "resume_status": "Hosted checks passed on the candidate. Protected review and current-base verification pending.",
+  "next_action": "Check hosted validation, review remaining account journeys and reconcile #838. The current candidate includes #840.",
+  "resume_status": "Check pending CI and review.",
   "hosted_evidence": [
     {
-      "id": 48757319035,
+      "id": 48805164280,
       "name": "Platform validation",
-      "status": "completed",
-      "conclusion": "success"
+      "status": "in_progress",
+      "conclusion": null
     }
   ],
   "previous_candidate_checkpoint": {
-    "commit": "421370e19897c7b95e2e17dd3c20c33fa80dd274",
+    "commit": "1c26fe2d47461ee606ee7d6651e6c3626b24b990",
     "path": "docs/development/checkpoints/agent-5.json"
   }
 }

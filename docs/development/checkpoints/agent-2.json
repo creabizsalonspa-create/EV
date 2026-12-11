@@ -3,7 +3,7 @@
   "requirement_ids": [
     "6.4.7"
   ],
-  "canonical_sha": "7022fa10d2a57d9ea9668fec7f5fe01c66a3ded7",
+  "canonical_sha": "3f6be38ff3314a2af79e79b1c4c026fa0c3e0d2f",
   "branch": "agent2/polling-workspace-recovery",
   "pr": 843,
   "last_pushed_source_sha": "28e330485634a1b9094844714a5fbeae94412757",
@@ -16,7 +16,7 @@
     "Protected integration review pending.",
     "Separate #835 human review of the CPO token route inventory remains required."
   ],
-  "next_action": "Review authorized adapter and polling acceptance against #860. Reconcile #838 before integration.",
+  "next_action": "Review authorized adapter and polling acceptance against the current integration branch. Reconcile #838 before integration.",
   "resume_status": "Hosted checks passed on the candidate. Protected review and current-base verification pending.",
   "hosted_evidence": [
     {
@@ -33,7 +33,7 @@
     }
   ],
   "previous_candidate_checkpoint": {
-    "commit": "421370e19897c7b95e2e17dd3c20c33fa80dd274",
+    "commit": "1c26fe2d47461ee606ee7d6651e6c3626b24b990",
     "path": "docs/development/checkpoints/agent-2.json"
   }
 }

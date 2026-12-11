@@ -1,5 +1,5 @@
 {
-  "canonical_sha": "7022fa10d2a57d9ea9668fec7f5fe01c66a3ded7",
+  "canonical_sha": "3f6be38ff3314a2af79e79b1c4c026fa0c3e0d2f",
   "inventory": "docs/evidence/requirements/inventory.json",
   "coverage": {
     "original_requirements": 312,
@@ -495,7 +495,7 @@
       "latest_source_sha": "405d8edf6ee3b8b48eb662cb888f295e61266d0f",
       "applicable_tests": "Finance commercial validation 48715159795 success. Native client validation 48715159781 success. Platform validation 48715159807 success.",
       "external_dependency": null,
-      "next_action": "Revalidate after #838, #840 and #853 integration."
+      "next_action": "Revalidate after #838 and #853 integration."
     },
     {
       "id": "3.6.2",
@@ -511,7 +511,7 @@
       "latest_source_sha": "97bb871df7ecbed5d4d4dc4a775e317ede44a81f",
       "applicable_tests": "Native client validation 48706925314 success. Finance commercial validation 48706925297 success. Platform validation 48706925313 success.",
       "external_dependency": null,
-      "next_action": "Reconcile #833 trend coverage and revalidate after #838, #840 and #853 integration."
+      "next_action": "Reconcile #833 trend coverage and revalidate after #838 and #853 integration."
     },
     {
       "id": "3.6.3",
@@ -668,10 +668,10 @@
       "remaining_functionality": "Verify remaining customer and vendor administration journeys.",
       "active_branch": "agent5/admin-account-page-recovery",
       "active_pr": 851,
-      "latest_source_sha": "3fc0bedb6b93bb8e14645c6c33af71fdecef3af1",
-      "applicable_tests": "Native client validation 48722626505 success. Platform validation 48722626494 success.",
+      "latest_source_sha": "e59783db3e906fd28a50f070edf9bd6edadbc479",
+      "applicable_tests": "19 local Node directory tests passed. Platform validation 48805164280 in_progress.",
       "external_dependency": null,
-      "next_action": "Revalidate against the reviewed charger prerequisites #838 and #840 and check remaining directory scope."
+      "next_action": "Check hosted validation, review remaining account journeys and reconcile #838. The current candidate includes #840."
     },
     {
       "id": "4.1.5",
@@ -687,7 +687,7 @@
       "latest_source_sha": "d6a4440ee95a6431ca060927d287e00b9a114dd5",
       "applicable_tests": "22 local Node staff permission tests passed. Platform validation 48757319035 success.",
       "external_dependency": null,
-      "next_action": "Check permission administration acceptance and protected review against #860. Track #851 under 4.1.4."
+      "next_action": "Check permission administration acceptance and protected review against the current integration branch. Track #851 under 4.1.4."
     },
     {
       "id": "4.1.6",
@@ -1117,7 +1117,7 @@
       "active_branch": "agent1/charging-continuation-20261204",
       "active_pr": 830,
       "latest_source_sha": "bc4dc54480f590d1559d8bfcc67933ceb0160c4b",
-      "applicable_tests": "15 local ingress lifecycle tests passed. Platform validation 48785172385 in_progress.",
+      "applicable_tests": "15 local ingress lifecycle tests passed. Platform validation 48785172385 success.",
       "external_dependency": null,
       "next_action": "Verify mixed-protocol recovery and review the additional #838 station-clock assertion retained over integrated #860."
     },
@@ -1133,7 +1133,7 @@
       "active_branch": "agent1/charging-continuation-20261204",
       "active_pr": 830,
       "latest_source_sha": "bc4dc54480f590d1559d8bfcc67933ceb0160c4b",
-      "applicable_tests": "15 local ingress lifecycle tests passed. Platform validation 48785172385 in_progress.",
+      "applicable_tests": "15 local ingress lifecycle tests passed. Platform validation 48785172385 success.",
       "external_dependency": null,
       "next_action": "Verify mixed-protocol recovery and review the additional #838 station-clock assertion retained over integrated #860."
     },
@@ -1279,7 +1279,7 @@
       "latest_source_sha": "28e330485634a1b9094844714a5fbeae94412757",
       "applicable_tests": "12 local simulator and client tests passed. Platform validation 48765566121 success. Native client validation 48765566067 success.",
       "external_dependency": null,
-      "next_action": "Review authorized adapter and polling acceptance against #860. Reconcile #838 before integration."
+      "next_action": "Review authorized adapter and polling acceptance against the current integration branch. Reconcile #838 before integration."
     },
     {
       "id": "6.4.8",
