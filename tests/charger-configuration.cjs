@@ -7,7 +7,8 @@ const { chromium } = require("playwright");
 const { randomBytes, randomUUID } = require("node:crypto");
 const assert = require("node:assert/strict");
 const { BusinessClient } = require("./helpers/business-client.cjs");
-const { SimulatedCharger } = require("./helpers/csms-local.cjs");
+const { retainedConfigurationHandler } = require("./helpers/diagnostic-source-ready.cjs");
+const { graph, SimulatedCharger } = require("./helpers/csms-local.cjs");
 const { operatingSettings } = require("./helpers/operating-settings.cjs");
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // Fixed diagnostic stage labels; never print source replies, URLs or credentials.
@@ -36,7 +37,12 @@ async function main() {
     });
     client.csrf = (await client.request("csrf")).token;
     const device = new SimulatedCharger(f.protocol, f.identity);
-    device.configurationHandler = operatingSettings(f.protocol);
+    device.configurationHandler = retainedConfigurationHandler({
+      graph,
+      identity: f.identity,
+      protocol: f.protocol,
+      respond: operatingSettings(f.protocol),
+    });
     try {
       stage = "device-connect";
       await device.connect();
@@ -273,11 +279,14 @@ async function main() {
     }
   }
 }
-main().catch(() => {
+main().catch((error) => {
+  const rejected = stage === "source-observation" &&
+    /^POST vendor-ops\/companies\/\d+\/chargers\/\d+\/configuration-reads\/\d+\/observe failed \(([45]\d{2})\):/.exec(error?.message);
   console.error(JSON.stringify({
     failure: "device_configuration_integration",
     protocol,
     stage,
+    ...(rejected ? { observation_http_status: Number(rejected[1]) } : {}),
     private_data_withheld: true,
   }));
   process.exitCode = 1;
