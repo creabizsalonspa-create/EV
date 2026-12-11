@@ -1,4 +1,80 @@
 /* Read-only source-to-ledger workbench; no source price becomes payment authority. */
+function validatePartnerBillingPage(result, providerId, page) {
+    const object = (value) => value && typeof value === "object" && !Array.isArray(value);
+    const amount = (value) => Number.isSafeInteger(value) && value >= 0;
+    if (
+        !object(result) ||
+        result.schema_version !== 1 ||
+        result.provider_id !== providerId ||
+        result.read_only !== true ||
+        result.billing_authority !== false ||
+        result.payment_execution !== false ||
+        result.current_page !== page ||
+        !Number.isSafeInteger(result.last_page) ||
+        result.last_page < page ||
+        result.last_page > 100000 ||
+        !Number.isInteger(result.per_page) ||
+        result.per_page < 1 ||
+        result.per_page > 25 ||
+        !amount(result.total) ||
+        !Array.isArray(result.data)
+    ) {
+        throw Error("Unverified report");
+    }
+
+    const remaining = result.total - (page - 1) * result.per_page;
+    const expected = Math.max(0, Math.min(remaining, result.per_page));
+    if (
+        result.last_page !== Math.max(1, Math.ceil(result.total / result.per_page)) ||
+        result.data.length !== expected
+    ) {
+        throw Error("Inconsistent source pagination");
+    }
+
+    const allowedFields = new Set([
+        "id", "external_id", "country_code", "party_id", "currency",
+        "credit", "received_at", "source", "billing",
+    ]);
+    for (const row of result.data) {
+        if (
+            !object(row) ||
+            Object.keys(row).some((key) => !allowedFields.has(key)) ||
+            typeof row.external_id !== "string" ||
+            typeof row.country_code !== "string" ||
+            typeof row.party_id !== "string" ||
+            typeof row.credit !== "boolean" ||
+            !object(row.source) ||
+            !object(row.billing)
+        ) {
+            throw Error("Invalid CDR source");
+        }
+        const billing = row.billing;
+        if (billing.status !== "test_invoice_linked") {
+            if (Object.hasOwn(billing, "invoice")) throw Error("Unlinked invoice evidence");
+            continue;
+        }
+        const invoice = billing.invoice;
+        if (
+            !object(invoice) ||
+            !Number.isSafeInteger(invoice.id) ||
+            invoice.id < 1 ||
+            typeof invoice.number !== "string" ||
+            invoice.number === "" ||
+            typeof invoice.currency !== "string" ||
+            !/^[A-Z]{3}$/.test(invoice.currency) ||
+            !Number.isInteger(invoice.minor_units) ||
+            invoice.minor_units < 0 ||
+            invoice.minor_units > 3 ||
+            !amount(invoice.total_minor) ||
+            !["paid_minor", "refunded_minor", "unpaid_credited_minor", "due_minor", "refund_review_count"]
+                .every((key) => amount(billing[key])) ||
+            typeof billing.ledger_balanced !== "boolean"
+        ) {
+            throw Error("Inexact canonical invoice");
+        }
+    }
+}
+
 window.mountPartnerBilling = ({
     root,
     provider,
@@ -122,15 +198,8 @@ window.mountPartnerBilling = ({
                 signal,
             );
             if (!live() || epoch !== generation) return;
-            if (
-                result.schema_version !== 1 ||
-                result.provider_id !== provider.id ||
-                result.read_only !== true ||
-                result.billing_authority !== false ||
-                result.payment_execution !== false ||
-                !Array.isArray(result.data)
-            )
-                throw Error("Unverified report");
+            // Validate every row before mounting invoice documents or enabling exports.
+            validatePartnerBillingPage(result, provider.id, page);
             const exports = document.createElement("nav");
             exports.setAttribute(
                 "aria-label",
@@ -196,14 +265,6 @@ window.mountPartnerBilling = ({
                 card.append(el("p", label(billing.status)));
                 if (billing.status === "test_invoice_linked") {
                     const invoice = billing.invoice;
-                    if (
-                        !Number.isSafeInteger(invoice?.id) ||
-                        !Number.isInteger(invoice.minor_units) ||
-                        invoice.minor_units < 0 ||
-                        invoice.minor_units > 3 ||
-                        !/^[A-Z]{3}$/.test(invoice.currency)
-                    )
-                        throw Error("Invalid ledger dimensions");
                     card.append(
                         el("p", invoice.number),
                         el("p", label(billing.state)),
@@ -239,8 +300,6 @@ window.mountPartnerBilling = ({
                     ]) {
                         const amount =
                             key === "total_minor" ? invoice[key] : billing[key];
-                        if (!Number.isSafeInteger(amount) || amount < 0)
-                            throw Error("Invalid canonical amount");
                         card.append(
                             el(
                                 "p",
