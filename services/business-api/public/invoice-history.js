@@ -10,6 +10,10 @@ window.createInvoiceHistory = ({ root, api, ui, actor }) => {
         n.textContent = value ?? "—";
         return n;
     };
+    function focusResult(element) {
+        element.tabIndex = -1;
+        element.focus();
+    }
     function clear() {
         generation++;
         detailVersion++;
@@ -91,6 +95,7 @@ window.createInvoiceHistory = ({ root, api, ui, actor }) => {
         state.setAttribute("aria-atomic", "true");
         state.append(ui("span", "Loading…"));
         root.append(state);
+        if (!reset) focusResult(state);
         try {
             const result = await api(
                 "finance/invoices?" + new URLSearchParams({ ...query, page }),
@@ -112,7 +117,7 @@ window.createInvoiceHistory = ({ root, api, ui, actor }) => {
                 );
                 amount(card, "Total", invoice.total_minor, invoice.currency);
                 button(card, "View invoice", () =>
-                    show(invoice.id, detail, epoch),
+                    show(invoice.id, detail, epoch, true),
                 );
                 root.append(card);
             }
@@ -149,9 +154,17 @@ window.createInvoiceHistory = ({ root, api, ui, actor }) => {
             }
         }
     }
-    async function show(id, target, epoch) {
+    async function show(id, target, epoch, moveFocus = false) {
+        if (epoch !== generation) return;
         const version = ++detailVersion;
-        target.replaceChildren(ui("p", "Loading…"));
+        const loading = ui("p", "Loading…");
+        target.replaceChildren(loading);
+        if (moveFocus) focusResult(loading);
+        function display(first, ...rest) {
+            const stillWaiting = document.activeElement === loading;
+            target.replaceChildren(first, ...rest);
+            if (stillWaiting) focusResult(first);
+        }
         try {
             const summary = await api(
                 `finance/invoices/${id}`,
@@ -167,7 +180,7 @@ window.createInvoiceHistory = ({ root, api, ui, actor }) => {
             )
                 throw new Error("Unsupported finance evidence.");
             const invoice = summary.invoice;
-            target.replaceChildren(
+            display(
                 ui("h3", "Invoice details"),
                 raw("h4", invoice.number),
                 ui("p", "Invoice simulation disclaimer"),
@@ -339,8 +352,8 @@ window.createInvoiceHistory = ({ root, api, ui, actor }) => {
             }
         } catch (e) {
             if (epoch === generation && version === detailVersion) {
-                target.replaceChildren(ui("p", "Invoice history load failed"));
-                button(target, "Retry", () => show(id, target, epoch));
+                display(ui("p", "Invoice history load failed"));
+                button(target, "Retry", () => show(id, target, epoch, true));
             }
         }
     }
