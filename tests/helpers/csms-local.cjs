@@ -86,11 +86,26 @@ class SimulatedCharger {
     this.diagnosticHandler = null;
   }
   async connect() {
-    this.socket = new WebSocket(
+    const socket = new WebSocket(
       "ws://127.0.0.1:8081/" + this.name,
       "ocpp" + this.version,
     );
-    this.socket.addEventListener("message", (event) => {
+    this.socket = socket;
+    // A delayed handler must only answer the connection that delivered its CALL.
+    const sendReply = (frame) => {
+      if (this.socket === socket && socket.readyState === WebSocket.OPEN)
+        socket.send(frame);
+    };
+    socket.addEventListener("close", () => {
+      for (const [id, call] of this.pending) {
+        if (call.socket === socket) {
+          this.pending.delete(id);
+          call.reject(Error("Simulator connection closed before RPC reply"));
+        }
+      }
+    });
+    socket.addEventListener("message", (event) => {
+      if (this.socket !== socket || socket.readyState !== WebSocket.OPEN) return;
       const m = JSON.parse(event.data);
       if (m[0] === 2) {
         this.commands.push({ action: m[2], payload: m[3] });
@@ -100,9 +115,9 @@ class SimulatedCharger {
         ) {
           Promise.resolve()
             .then(() => this.diagnosticHandler(m[3], m[2]))
-            .then((reply) => this.socket.send(JSON.stringify([3, m[1], reply])))
+            .then((reply) => sendReply(JSON.stringify([3, m[1], reply])))
             .catch(() =>
-              this.socket.send(
+              sendReply(
                 JSON.stringify([
                   4,
                   m[1],
@@ -118,9 +133,9 @@ class SimulatedCharger {
         ) {
           Promise.resolve()
             .then(() => this.configurationHandler(m[3], m[2]))
-            .then((reply) => this.socket.send(JSON.stringify([3, m[1], reply])))
+            .then((reply) => sendReply(JSON.stringify([3, m[1], reply])))
             .catch(() =>
-              this.socket.send(
+              sendReply(
                 JSON.stringify([
                   4,
                   m[1],
@@ -131,18 +146,18 @@ class SimulatedCharger {
               ),
             );
         } else if (m[2] === "ChangeAvailability" && this.availabilityReply) {
-          this.socket.send(JSON.stringify([3, m[1], { status: this.availabilityReply }]));
+          sendReply(JSON.stringify([3, m[1], { status: this.availabilityReply }]));
         } else if (m[2] === "Reset" && this.acceptSafeReset) {
           assert(["Soft", "OnIdle"].includes(m[3].type), "Unsafe reset mode");
-          this.socket.send(JSON.stringify([3, m[1], { status: "Accepted" }]));
+          sendReply(JSON.stringify([3, m[1], { status: "Accepted" }]));
         } else if (
           ["SignedUpdateFirmware", "UpdateFirmware"].includes(m[2]) &&
           this.firmwareHandler
         ) {
           Promise.resolve(this.firmwareHandler(m[3], m[2]))
-            .then((reply) => this.socket.send(JSON.stringify([3, m[1], reply])))
+            .then((reply) => sendReply(JSON.stringify([3, m[1], reply])))
             .catch(() =>
-              this.socket.send(
+              sendReply(
                 JSON.stringify([
                   4,
                   m[1],
@@ -160,9 +175,9 @@ class SimulatedCharger {
             "RequestStopTransaction",
           ].includes(m[2])
         )
-          this.socket.send(JSON.stringify([3, m[1], { status: "Accepted" }]));
+          sendReply(JSON.stringify([3, m[1], { status: "Accepted" }]));
         else
-          this.socket.send(
+          sendReply(
             JSON.stringify([
               4,
               m[1],
@@ -173,7 +188,7 @@ class SimulatedCharger {
           );
       } else if (m[0] === 3 || m[0] === 4) {
         const p = this.pending.get(m[1]);
-        if (p) {
+        if (p && p.socket === socket) {
           this.pending.delete(m[1]);
           m[0] === 3 ? p.resolve(m[2]) : p.reject(Error(JSON.stringify(m)));
         }
@@ -223,12 +238,16 @@ class SimulatedCharger {
     throw new Error("Simulator reconnect did not converge: " + last.message);
   }
   call(action, payload, id = randomUUID()) {
+    const socket = this.socket;
     return new Promise((resolve, reject) => {
+      if (!socket || socket.readyState !== WebSocket.OPEN) throw Error("Simulator connection is closed");
+      if (this.pending.has(id)) throw Error("Simulator RPC ID already pending");
       const timer = setTimeout(() => {
         this.pending.delete(id);
         reject(Error(action + " timed out"));
       }, RPC_TIMEOUT_MS);
       this.pending.set(id, {
+        socket,
         resolve: (x) => {
           clearTimeout(timer);
           resolve(x);
@@ -238,7 +257,13 @@ class SimulatedCharger {
           reject(e);
         },
       });
-      this.socket.send(JSON.stringify([2, id, action, payload]));
+      try {
+        socket.send(JSON.stringify([2, id, action, payload]));
+      } catch (error) {
+        this.pending.delete(id);
+        clearTimeout(timer);
+        reject(error);
+      }
     });
   }
   async boot({

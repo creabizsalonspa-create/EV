@@ -2,6 +2,7 @@
   "name": "creabiz-ev-workspace",
   "private": true,
   "scripts": {
+    "pretest:ocpp": "node --test tests/helpers/simulator-reconnect.test.cjs",
     "test:e2e": "node --test tests/browser-role.test.cjs && node tests/browser.cjs",
     "test:ocpp": "node --test tests/pilot-evidence-audit.cjs tests/pilot-review-signature.test.cjs tests/helpers/ocpp-source-matrix.test.cjs && node tests/ocpp.cjs",
     "test:pilot-evidence": "node --test tests/pilot-evidence-audit.cjs tests/pilot-review-signature.test.cjs",
