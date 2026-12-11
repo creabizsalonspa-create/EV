@@ -32,6 +32,24 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
   await refresh.click();
   await page.getByRole('button',{name:ar?'السابق':'Previous',exact:true}).waitFor();
   assert.deepEqual(await page.evaluate(()=>window.reads),[1,1,2,2]);
+  await page.getByRole('checkbox').check();
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', {configurable:true, value:true});
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  assert.equal(await page.locator('#host').textContent(), '');
+  await page.evaluate(() => {
+    delete document.hidden;
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await refresh.waitFor({timeout:2000});
+  assert.equal(await disable.count(), 0);
+  assert.equal(await page.locator('[data-catalog-health]').count(), 0);
+  assert.deepEqual(await page.evaluate(() => window.reads), [1,1,2,2]);
+  await refresh.click();
+  await disable.waitFor();
+  assert.equal(await page.getByRole('checkbox').isChecked(), false);
+  assert.deepEqual(await page.evaluate(() => window.reads), [1,1,2,2,1]);
   await page.evaluate(()=>window.active=false);await disable.click();assert.equal(await page.evaluate(()=>window.writes.length),1);await page.close();
  }
  console.log('PASS scheduled OCPI EN/AR consent, interval reset, exact revision, safe rendering, unknown response, page recovery, detached controls and account fence');

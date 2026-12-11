@@ -15,7 +15,7 @@ window.EvOcpiSyncPlans = {
 
     async open({host, providerId, api, current}) {
         const root = document.createElement('section'); host.replaceChildren(root);
-        let sequence = 0, busy = false;
+        let sequence = 0, busy = false, needsRefresh = false;
         const t = (en, ar) => document.documentElement.lang === 'ar' ? ar : en;
         const node = (tag, value) => { const n = document.createElement(tag); if (value !== undefined) n.textContent = value; return n; };
         const valid = n => root.isConnected && current() && !document.hidden && n === sequence;
@@ -39,7 +39,11 @@ window.EvOcpiSyncPlans = {
                 if (busy || !b.isConnected || !valid(rendered)) return;
                 busy = true; b.disabled = true;
                 try { await action(); } catch { fail(rendered); }
-                finally { busy = false; if (b.isConnected) b.disabled = false; }
+                finally {
+                    busy = false;
+                    if (b.isConnected) b.disabled = false;
+                    offerRefresh();
+                }
             }; return b;
         }
         function fail(n, page = null) {
@@ -89,8 +93,29 @@ window.EvOcpiSyncPlans = {
             if (page > 1) button(root, t('Previous', 'السابق'), () => load(page - 1));
             if (data.history.current_page < data.history.last_page) button(root, t('Next', 'التالي'), () => load(page + 1));
         }
-        const hide = () => { if (document.hidden || !current()) { sequence++; root.replaceChildren(); } if (!root.isConnected) document.removeEventListener('visibilitychange', hide); };
-        document.addEventListener('visibilitychange', hide);
-        await load();
+        function offerRefresh() {
+            if (!needsRefresh || busy || !valid(sequence)) return;
+            needsRefresh = false;
+            root.replaceChildren(node('p', t('Refresh to review current polling plans.', 'حدّث لمراجعة خطط القراءة الحالية.')));
+            button(root, t('Refresh', 'تحديث'), () => load());
+        }
+        function visibilityChanged() {
+            if (!root.isConnected || !current()) {
+                sequence++;
+                root.replaceChildren();
+                document.removeEventListener('visibilitychange', visibilityChanged);
+                return;
+            }
+            if (document.hidden) {
+                sequence++;
+                needsRefresh = true;
+                root.replaceChildren();
+                return;
+            }
+            offerRefresh();
+        }
+        document.addEventListener('visibilitychange', visibilityChanged);
+        if (document.hidden || !current() || !root.isConnected) visibilityChanged();
+        else await load();
     },
 };
