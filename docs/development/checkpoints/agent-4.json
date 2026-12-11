@@ -1,67 +1,32 @@
 {
   "agent": 4,
   "requirement_ids": [
-    "2.6.6"
+    "2.10.6"
   ],
-  "canonical_sha": "c5aecb3a6cde298faffa1965618c7d6d53a3cbfb",
-  "branch": "agent4/reservation-viewer-capabilities-20261204",
-  "pr": 795,
-  "last_pushed_source_sha": "201269c133058203a8cc59232bb5a859e9c35eb8",
-  "completed_implementation": "Vendor reservation history and customer check-in authority candidate.",
-  "remaining_implementation": "Verify the complete original reservation acceptance after integration.",
-  "test_status": "Hosted Platform and Native passed on the candidate head.",
+  "canonical_sha": "d6fa70b9d023a7f168d1d952f1116bcd64d20e60",
+  "branch": "agent4/invoice-filter-language",
+  "pr": 859,
+  "last_pushed_source_sha": "9c16c51fcd0cdd4ea117e0464dd356e3c823baa9",
+  "completed_implementation": "Preserve invoice filters, focus and status through English and Arabic switches.",
+  "remaining_implementation": "Verify remaining accessibility and device journeys.",
+  "test_status": "Platform validation 48692614477 success.",
   "pending_ci": [],
   "pending_integration": true,
-  "blockers": [],
-  "next_action": "Obtain recorded integration review and verify applicability on the current base before merge.",
-  "resume_status": "Candidate CI complete. Protected integration remains pending.",
-  "secondary_candidate": {
-    "pr": 795,
-    "branch": "agent4/reservation-viewer-capabilities-20261204",
-    "last_pushed_source_sha": "e295e8233dd0b038cf8a1f1128d5ca362bf32412",
-    "pending_ci": [
-      47275014440,
-      47275014434
-    ],
-    "test_status": "Laravel ReservationLifecycleTest passed (7 tests, 81 assertions), 13 station-time Node tests passed, and targeted Pint passed."
-  },
+  "blockers": [
+    "Protected integration review pending."
+  ],
+  "next_action": "Check keyboard and assistive technology coverage across clients and revalidate after #838.",
+  "resume_status": "Hosted checks passed. Protected review pending.",
   "hosted_evidence": [
     {
-      "id": 47439507416,
-      "name": "Native client validation",
-      "status": "completed",
-      "conclusion": "success"
-    },
-    {
-      "id": 47439507458,
+      "id": 48692614477,
       "name": "Platform validation",
       "status": "completed",
       "conclusion": "success"
     }
   ],
-  "language_integration": {
-    "pr": 818,
-    "merge_sha": "0a4672579f83e2c8f15960f647c8377908c39f50",
-    "hosted_result": "Platform, Native, Finance and offline QA passed on canonical. Original requirement credit remains subject to complete acceptance."
-  },
-  "native_payment_candidate": {
-    "pr": 583,
-    "sha": "53b2a11d8aa4d6d86bfd9529c828654bebbb2bf9",
-    "branch": "development/native-payment-recovery-session-scope",
-    "runs": [
-      {
-        "id": 47275374188,
-        "name": "Platform validation",
-        "status": "completed",
-        "conclusion": "success"
-      },
-      {
-        "id": 47275374161,
-        "name": "Native client validation",
-        "status": "completed",
-        "conclusion": "success"
-      }
-    ]
-  },
-  "prior_evidence_source_sha": "e295e8233dd0b038cf8a1f1128d5ca362bf32412"
+  "previous_candidate_checkpoint": {
+    "commit": "20477ccfd279a3fbb340d4a5a2251a3443d5e1c0",
+    "path": "docs/development/checkpoints/agent-4.json"
+  }
 }

@@ -1,39 +1,44 @@
 {
   "agent": 3,
   "requirement_ids": [
-    "2.8.8"
+    "3.6.2"
   ],
-  "canonical_sha": "c5aecb3a6cde298faffa1965618c7d6d53a3cbfb",
-  "branch": "development/agent3-payment-recovery-scan-fairness",
-  "pr": 575,
-  "last_pushed_source_sha": "911ef8a0861bd7c9922fce42b7f7da024d509641",
-  "completed_implementation": "Fair recovery scans and terminal dispute evidence. Reject signed subscription authorization and capturable amounts that are not whole minor units before writing evidence.",
-  "remaining_implementation": "Confirm provider dispute submission and automated reconciliation acceptance against the original PRD after the candidate passes CI.",
-  "test_status": "102 Laravel tests and 1,390 assertions passed independently on SQLite and PostgreSQL 17.12. Repository-wide Pint passed.",
+  "canonical_sha": "d6fa70b9d023a7f168d1d952f1116bcd64d20e60",
+  "branch": "agent3/revenue-quote-economics",
+  "pr": 858,
+  "last_pushed_source_sha": "97bb871df7ecbed5d4d4dc4a775e317ede44a81f",
+  "completed_implementation": "Revenue allocation checks against frozen quote rates for JSON and CSV.",
+  "remaining_implementation": "Complete dashboard trend and original financial acceptance across clients.",
+  "test_status": "Native client validation 48706925314 success. Finance commercial validation 48706925297 success. Platform validation 48706925313 success.",
   "pending_ci": [],
   "pending_integration": true,
-  "blockers": [],
-  "next_action": "Obtain recorded integration review and verify applicability on the current base before merge.",
-  "resume_status": "Candidate CI complete. Protected integration remains pending.",
+  "blockers": [
+    "Protected integration review pending."
+  ],
+  "next_action": "Reconcile #833 trend coverage and revalidate after #838, #840 and #853 integration.",
+  "resume_status": "Hosted checks passed. Protected review pending.",
   "hosted_evidence": [
     {
-      "id": 47479833092,
-      "name": "Platform validation",
+      "id": 48706925314,
+      "name": "Native client validation",
       "status": "completed",
       "conclusion": "success"
     },
     {
-      "id": 47479833103,
+      "id": 48706925297,
       "name": "Finance commercial validation",
       "status": "completed",
       "conclusion": "success"
     },
     {
-      "id": 47479833106,
-      "name": "Native client validation",
+      "id": 48706925313,
+      "name": "Platform validation",
       "status": "completed",
       "conclusion": "success"
     }
   ],
-  "prior_evidence_source_sha": "84c270285170f4f63f55c34da31930413d2c54c1"
+  "previous_candidate_checkpoint": {
+    "commit": "20477ccfd279a3fbb340d4a5a2251a3443d5e1c0",
+    "path": "docs/development/checkpoints/agent-3.json"
+  }
 }

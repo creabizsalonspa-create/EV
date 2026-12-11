@@ -1,27 +1,38 @@
 {
   "agent": 5,
   "requirement_ids": [
-    "4.1.5"
+    "4.1.4"
   ],
-  "canonical_sha": "c5aecb3a6cde298faffa1965618c7d6d53a3cbfb",
-  "branch": "integration/agent5-staff-permissions-20261129",
-  "pr": 709,
-  "last_pushed_source_sha": "842d03d17f55333e782739649ff336c157c2538f",
-  "completed_implementation": "Refreshed staff permissions candidate on canonical. Recover the list after a grant mutation empties its last result page and ignore detached pagination controls.",
-  "remaining_implementation": "Verify canonical authorization, private history and covered review workflows under hosted Platform checks.",
-  "test_status": "20 Node tests, 20 Laravel tests with 233 assertions independently on SQLite and PostgreSQL 17.12, and targeted Pint passed. Locked audit reported zero advisories.",
+  "canonical_sha": "d6fa70b9d023a7f168d1d952f1116bcd64d20e60",
+  "branch": "agent5/admin-account-page-recovery",
+  "pr": 851,
+  "last_pushed_source_sha": "3fc0bedb6b93bb8e14645c6c33af71fdecef3af1",
+  "completed_implementation": "Recover shortened account lists and scope filter and retry controls to the active Admin search.",
+  "remaining_implementation": "Verify remaining customer and vendor administration journeys.",
+  "test_status": "Native client validation 48722626505 success. Platform validation 48722626494 success.",
   "pending_ci": [],
   "pending_integration": true,
-  "blockers": [],
-  "next_action": "Obtain recorded integration review and verify applicability on the current base before merge.",
-  "resume_status": "Candidate CI complete. Protected integration remains pending.",
+  "blockers": [
+    "Protected integration review pending."
+  ],
+  "next_action": "Revalidate against the reviewed charger prerequisites #838 and #840 and check remaining directory scope.",
+  "resume_status": "Hosted checks passed. Protected review pending.",
   "hosted_evidence": [
     {
-      "id": 47448203031,
+      "id": 48722626505,
+      "name": "Native client validation",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 48722626494,
       "name": "Platform validation",
       "status": "completed",
       "conclusion": "success"
     }
   ],
-  "prior_evidence_source_sha": "15037209ea2aefd4f742cf99530355cc6e2ac1f0"
+  "previous_candidate_checkpoint": {
+    "commit": "20477ccfd279a3fbb340d4a5a2251a3443d5e1c0",
+    "path": "docs/development/checkpoints/agent-5.json"
+  }
 }
