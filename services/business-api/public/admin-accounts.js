@@ -62,6 +62,7 @@ window.EvAdminAccounts = (() => {
         const controller = new AbortController();
         currentRequest = controller;
         const expected = revision;
+        const current = () => active(expected, controller.signal) && currentRequest === controller;
         const params = new URLSearchParams({ page: String(page) });
         const q = search.value.trim();
         if (q) params.set("q", q);
@@ -75,7 +76,7 @@ window.EvAdminAccounts = (() => {
         output.replaceChildren();
         try {
             const response = await request("admin/accounts?" + params.toString(), "GET", undefined, controller.signal);
-            if (!active(expected, controller.signal) || currentRequest !== controller) return;
+            if (!current()) return;
             if (response?.current_page !== page || !Number.isSafeInteger(response.last_page) || response.last_page < 1 ||
                 !Number.isSafeInteger(response.total) || response.total < 0 || !Array.isArray(response.data) || response.data.length > 25 ||
                 new Set(response.data.map(account => account?.id)).size !== response.data.length ||
@@ -118,7 +119,6 @@ window.EvAdminAccounts = (() => {
                 tr.append(businesses);
 
                 const actionCell = element("td");
-                const current = () => active(expected, controller.signal) && currentRequest === controller;
                 let actionRevision = 0;
                 let decisionUnconfirmed = false;
                 if (account.role === "admin") {
@@ -234,7 +234,7 @@ window.EvAdminAccounts = (() => {
             const nav = element("div");
             nav.className = "pagination";
             const paginate = (target) => {
-                if (active(expected, controller.signal) && currentRequest === controller && target >= 1 &&
+                if (current() && target >= 1 &&
                     target <= Math.min(response.last_page, 100000)) return load(target);
             };
             const prev = button("Previous / السابق", () => paginate(page - 1));
@@ -245,10 +245,12 @@ window.EvAdminAccounts = (() => {
             output.replaceChildren(scroller, nav);
             state.textContent = response.total + " matching accounts / حساب مطابق. Admin review actions are audited.";
         } catch (error) {
-            if (active(expected, controller.signal)) {
+            if (current()) {
                 output.replaceChildren();
                 state.textContent = "Account directory unavailable. Retry / تعذر التحميل.";
-                const retry = button("Retry / إعادة المحاولة", () => load(page));
+                const retry = button("Retry / إعادة المحاولة", () => {
+                    if (current()) return load(page);
+                });
                 output.append(retry);
             }
         }
@@ -262,6 +264,7 @@ window.EvAdminAccounts = (() => {
         root.replaceChildren();
         if (account?.role !== "admin") return;
         request = api;
+        const actorRevision = revision;
         const form = element("form");
         form.setAttribute("aria-label", "Account filters");
         search = element("input");
@@ -298,6 +301,7 @@ window.EvAdminAccounts = (() => {
             field("Business country / الدولة", companyCountry),
             field("Business review / حالة الشركة", companyStatus), submit);
         form.oninput = () => {
+            if (revision !== actorRevision) return;
             currentRequest?.abort();
             currentRequest = null;
             output.replaceChildren();
@@ -305,7 +309,7 @@ window.EvAdminAccounts = (() => {
         };
         form.onsubmit = event => {
             event.preventDefault();
-            load(1);
+            if (revision === actorRevision) load(1);
         };
         state = element("p");
         state.setAttribute("role", "status");

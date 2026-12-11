@@ -114,6 +114,53 @@ test('search and pagination are scoped to current admin identity and text-only',
 });
 
 
+test('a replaced Admin filter form cannot clear or reload the next directory', async () => {
+  const ui = fixture();
+  ui.setActor({ role: 'admin', id: 1 }, async () => data);
+  await tick();
+  const oldForm = nodes(ui.root, 'form')[0];
+  let reads = 0;
+  ui.setActor({ role: 'admin', id: 2 }, async () => {
+    reads++;
+    return data;
+  });
+  await tick();
+  oldForm.oninput();
+  const retained = ui.root.textContent.includes('private@example.test');
+  oldForm.onsubmit({ preventDefault() {} });
+  await tick();
+  assert.equal(reads, 1);
+  assert.equal(retained, true);
+});
+
+test('retry only belongs to the failed search and cannot repeat or apply draft filters', async () => {
+  const ui = fixture();
+  const paths = [];
+  ui.setActor({ role: 'admin' }, async path => {
+    paths.push(path);
+    if (paths.length <= 2) throw Error('Temporary failure');
+    return data;
+  });
+  await tick();
+  const retry = () => nodes(ui.root, 'button').find(b => b.textContent.startsWith('Retry'));
+  const first = retry();
+  await first.onclick();
+  const second = retry();
+  assert.ok(second);
+  await first.onclick();
+  assert.equal(paths.length, 2);
+  const form = nodes(ui.root, 'form')[0];
+  nodes(form, 'input')[0].value = 'draft';
+  form.oninput();
+  await second.onclick();
+  assert.equal(paths.length, 2);
+  assert.match(ui.root.textContent, /Search to apply/);
+  form.onsubmit({ preventDefault() {} });
+  await tick();
+  assert.deepEqual(paths, ['admin/accounts?page=1', 'admin/accounts?page=1', 'admin/accounts?page=1&q=draft']);
+  assert.match(ui.root.textContent, /private@example.test/);
+});
+
 test('Admin moderation requires confirmation, sends expected status and refreshes result', async () => {
   const ui = fixture();
   let state = 'active';

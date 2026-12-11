@@ -14,14 +14,20 @@ final class ObservedStatusTimeline
         return $at->getTimestamp() * self::MICROS + (int) $at->format('u');
     }
 
-    public static function durations(array $timeline, int $start, int $end, int $holdSeconds): array
+    public static function durations(array $timeline, int $start, int $end, int $holdSeconds, bool $wholeClockSeconds = false): array
     {
         ksort($timeline, SORT_NUMERIC);
         $times = array_keys($timeline);
         $elapsed = [];
         foreach ($times as $index => $at) {
             $until = min($times[$index + 1] ?? $end, $at + $holdSeconds * self::MICROS, $end);
-            $micros = max(0, $until - max($at, $start));
+            $from = max($at, $start);
+            if ($wholeClockSeconds) {
+                // Trim partial boundary seconds before accumulating a status.
+                $from += (self::MICROS - $from % self::MICROS) % self::MICROS;
+                $until -= ($until % self::MICROS + self::MICROS) % self::MICROS;
+            }
+            $micros = max(0, $until - $from);
             $status = $timeline[$at];
             if ($status !== 'Unknown' && $micros > 0) {
                 $elapsed[$status] = ($elapsed[$status] ?? 0) + $micros;
