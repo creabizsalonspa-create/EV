@@ -1908,7 +1908,7 @@ window.createVendorWorkspace = ({
                         "?" +
                         new URLSearchParams(query);
                     link.onclick = (event) => {
-                        if (!current()) {
+                        if (!current() || version !== own || !link.isConnected || document.hidden) {
                             event.preventDefault();
                             return;
                         }
