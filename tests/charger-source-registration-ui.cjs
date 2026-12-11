@@ -150,6 +150,38 @@ test("unconfirmed source POST is followed only by receipt GET and quarantined ou
     await page.close();
   }
 });
+
+test("unchanged language policy keeps current consent while a language change requires new consent", async () => {
+  const page = await pageWith([
+    { data: snapshot() },
+    { data: snapshot() },
+    { data: snapshot("registered") },
+    { data: snapshot("registered") },
+  ]);
+  try {
+    const consent = page.locator("input[type=checkbox]");
+    await consent.check();
+    await page.evaluate(() => dispatchEvent(new Event("ev:locale")));
+    assert.deepEqual(await page.evaluate(() => calls.map((entry) => entry.method)), ["GET"]);
+    assert.equal(await consent.isChecked(), true);
+
+    await page.evaluate(() => {
+      document.documentElement.lang = "ar";
+      dispatchEvent(new Event("ev:locale"));
+    });
+    const register = page.getByRole("button", { name: "تسجيل بيانات المصدر مرة واحدة", exact: true });
+    await register.waitFor();
+    assert.equal(await consent.isChecked(), false);
+    await register.click();
+    assert.deepEqual(await page.evaluate(() => calls.map((entry) => entry.method)), ["GET", "GET"]);
+    await consent.check();
+    await register.click();
+    await page.getByText("تمت ملاحظة سجل المصدر", { exact: true }).waitFor();
+    assert.deepEqual(await page.evaluate(() => calls.map((entry) => entry.method)), ["GET", "GET", "POST", "GET"]);
+  } finally {
+    await page.close();
+  }
+});
 test("only explicitly acknowledged registration offers readback recovery, never a second registration", async () => {
   const page = await pageWith([
     { data: snapshot("requires_inspection", { can_recover_readback: true }) },
