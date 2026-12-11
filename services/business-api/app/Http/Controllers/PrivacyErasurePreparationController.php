@@ -112,6 +112,12 @@ final class PrivacyErasurePreparationController extends Controller
                     abort_unless((int) $approval->reviewer_id === $actor->id
                         && Crypt::decryptString($approval->reason_encrypted) === $input['reason'], 409);
                 } else {
+                    // Independent confirmation is valid only while both
+                    // reviewers retain current Admin authority.
+                    $proposer = User::whereKey($plan->reviewer_id)->lockForUpdate()->first();
+                    abort_unless($proposer && $proposer->role === 'admin'
+                        && $proposer->account_status === 'active',
+                        409, 'The original reviewer is no longer eligible.');
                     DB::table('privacy_erasure_preparation_approvals')->insert([
                         'preparation_id' => $plan->id, 'reviewer_id' => $actor->id,
                         'reason_encrypted' => Crypt::encryptString($input['reason']), 'created_at' => now(),
