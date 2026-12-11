@@ -684,10 +684,10 @@
       "remaining_functionality": "Verify canonical authorization, private history and covered review workflows under hosted Platform checks.",
       "active_branch": "integration/agent5-staff-permissions-20261129",
       "active_pr": 709,
-      "latest_source_sha": "842d03d17f55333e782739649ff336c157c2538f",
-      "applicable_tests": "Platform validation 47448203031 success.",
+      "latest_source_sha": "d6a4440ee95a6431ca060927d287e00b9a114dd5",
+      "applicable_tests": "22 local Node staff permission tests passed. Platform validation 48757319035 in_progress.",
       "external_dependency": null,
-      "next_action": "Verify original acceptance scope and recorded integration review before credit."
+      "next_action": "Check Platform 48757319035, then verify permission acceptance and protected review. Track #851 separately under 4.1.4."
     },
     {
       "id": "4.1.6",
@@ -1117,9 +1117,9 @@
       "active_branch": "agent1/charging-continuation-20261204",
       "active_pr": 830,
       "latest_source_sha": "18a67e3b40d4e252719468f19fa0ce9a81e972dc",
-      "applicable_tests": "Platform validation 48737629135 in_progress.",
+      "applicable_tests": "Platform validation 48737629135 success.",
       "external_dependency": null,
-      "next_action": "Verify the charger operations step and recovery acceptance. Resolve the overlapping #838 and #860 fixtures before integration."
+      "next_action": "Verify mixed protocol recovery and reconcile #838 and #860 before protected integration."
     },
     {
       "id": "5.4.4",
@@ -1133,9 +1133,9 @@
       "active_branch": "agent1/charging-continuation-20261204",
       "active_pr": 830,
       "latest_source_sha": "18a67e3b40d4e252719468f19fa0ce9a81e972dc",
-      "applicable_tests": "Platform validation 48737629135 in_progress.",
+      "applicable_tests": "Platform validation 48737629135 success.",
       "external_dependency": null,
-      "next_action": "Verify the charger operations step and recovery acceptance. Resolve the overlapping #838 and #860 fixtures before integration."
+      "next_action": "Verify mixed protocol recovery and reconcile #838 and #860 before protected integration."
     },
     {
       "id": "5.4.5",
@@ -1181,9 +1181,9 @@
       "active_branch": "agent2/ocpi-token-receiver-20261205",
       "active_pr": 835,
       "latest_source_sha": "d9a89f1c25634499d378aa1ec7b4595cd68867a5",
-      "applicable_tests": "Platform validation 48729343022 in_progress. Native client validation 48729343127 success.",
+      "applicable_tests": "Platform validation 48729343022 success. Native client validation 48729343127 success.",
       "external_dependency": null,
-      "next_action": "Check Platform and record the required human review before integration."
+      "next_action": "Obtain human review of the CPO token route inventory and verify sandbox role coverage."
     },
     {
       "id": "6.3.5",
@@ -1276,10 +1276,10 @@
       "remaining_functionality": "Verify remaining authorized adapter scope.",
       "active_branch": "agent2/polling-workspace-recovery",
       "active_pr": 843,
-      "latest_source_sha": "ffcb136aaff9262e0b615c666ef52eb7b35ee44e",
-      "applicable_tests": "Platform validation 47618851540 success.",
+      "latest_source_sha": "52ab6db37f209ea2c49995ef1de9f74f5d6b4c76",
+      "applicable_tests": "Platform validation 48746804747 in_progress.",
       "external_dependency": null,
-      "next_action": "Review provider-specific polling acceptance."
+      "next_action": "Verify hidden-tab polling recovery and provider-specific acceptance before protected integration."
     },
     {
       "id": "6.4.8",

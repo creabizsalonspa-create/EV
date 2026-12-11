@@ -10,22 +10,20 @@
   "last_pushed_source_sha": "18a67e3b40d4e252719468f19fa0ce9a81e972dc",
   "completed_implementation": "Bounded charger admissions with a synthetic fixture that waits for a covering station clock.",
   "remaining_implementation": "Exercise mixed protocol outage and recovery against the pinned CSMS and durable stores.",
-  "test_status": "13 local ingress lifecycle tests passed. Platform validation 48737629135 in_progress.",
-  "pending_ci": [
-    48737629135
-  ],
+  "test_status": "13 local ingress lifecycle tests passed. Platform validation 48737629135 success.",
+  "pending_ci": [],
   "pending_integration": true,
   "blockers": [
     "Protected integration review pending."
   ],
-  "next_action": "Verify the charger operations step and recovery acceptance. Resolve the overlapping #838 and #860 fixtures before integration.",
-  "resume_status": "Check pending CI and review.",
+  "next_action": "Verify mixed protocol recovery and reconcile #838 and #860 before protected integration.",
+  "resume_status": "Hosted checks passed. Protected review pending.",
   "hosted_evidence": [
     {
       "id": 48737629135,
       "name": "Platform validation",
-      "status": "in_progress",
-      "conclusion": null
+      "status": "completed",
+      "conclusion": "success"
     }
   ],
   "previous_candidate_checkpoint": {

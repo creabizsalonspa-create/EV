@@ -9,23 +9,21 @@
   "last_pushed_source_sha": "d9a89f1c25634499d378aa1ec7b4595cd68867a5",
   "completed_implementation": "Sandbox CPO token receiver for scoped GET, PUT and PATCH requests.",
   "remaining_implementation": "Verify sandbox role coverage and obtain explicit human review of the authentication inventory change.",
-  "test_status": "Platform validation 48729343022 in_progress. Native client validation 48729343127 success.",
-  "pending_ci": [
-    48729343022
-  ],
+  "test_status": "Platform validation 48729343022 success. Native client validation 48729343127 success.",
+  "pending_ci": [],
   "pending_integration": true,
   "blockers": [
     "Protected integration review pending.",
     "Human review of the CPO token route inventory entry required."
   ],
-  "next_action": "Check Platform and record the required human review before integration.",
-  "resume_status": "Check pending CI and review.",
+  "next_action": "Obtain human review of the CPO token route inventory and verify sandbox role coverage.",
+  "resume_status": "Hosted checks passed. Protected review pending.",
   "hosted_evidence": [
     {
       "id": 48729343022,
       "name": "Platform validation",
-      "status": "in_progress",
-      "conclusion": null
+      "status": "completed",
+      "conclusion": "success"
     },
     {
       "id": 48729343127,
