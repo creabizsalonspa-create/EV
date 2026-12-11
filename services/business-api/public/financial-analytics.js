@@ -1,4 +1,20 @@
 /* Financial facts stay separate. No browser-side accounting or fabricated analytics. */
+function utcDay(value) {
+    if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return NaN;
+    const date = new Date(value + "T00:00:00Z");
+    if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value) return NaN;
+    return date.getTime() / 86400000;
+}
+
+export function validReportPeriod(period) {
+    if (period?.timezone !== "UTC") return false;
+    const start = utcDay(period.from);
+    const days = utcDay(period.to) - start + 1;
+    return days >= 1 && days <= 366 &&
+        utcDay(period.previous_from) === start - days &&
+        utcDay(period.previous_to) === start - 1;
+}
+
 export function mountFinancialAnalytics({ container, api, ui, actor }) {
     const identity = actor()?.id,
         controller = new AbortController();
@@ -400,7 +416,7 @@ export function mountFinancialAnalytics({ container, api, ui, actor }) {
             controller.signal,
         );
         if (!alive() || version !== epoch) return;
-        if (!result?.period ||
+        if (!validReportPeriod(result?.period) ||
             (query.from && result.period.from !== query.from) ||
             (query.to && result.period.to !== query.to) ||
             !Array.isArray(result.groups) || !Array.isArray(result.recurring_run_rates) ||

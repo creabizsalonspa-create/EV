@@ -4,6 +4,30 @@ const { resolve } = require("node:path");
 const { test } = require("node:test");
 const { chromium } = require("playwright");
 
+const source = readFileSync(resolve(
+    __dirname, "../services/business-api/public/financial-analytics.js",
+), "utf8");
+const moduleUrl = "data:text/javascript;base64," + Buffer.from(source).toString("base64");
+
+test("financial periods must be adjacent, equal-length UTC calendar ranges", async () => {
+    const { validReportPeriod } = await import(moduleUrl);
+    const period = {
+        timezone: "UTC", from: "2024-03-01", to: "2024-03-02",
+        previous_from: "2024-02-28", previous_to: "2024-02-29",
+    };
+    assert.equal(validReportPeriod(period), true);
+    assert.equal(validReportPeriod({
+        ...period, from: "2024-01-01", to: "2024-12-31",
+        previous_from: "2022-12-31", previous_to: "2023-12-31",
+    }), true);
+    for (const invalid of [
+        { timezone: "Asia/Dubai" }, { from: "2024-02-30" }, { to: "2024-02-29" },
+        { previous_from: "2024-02-27" }, { previous_to: "2024-03-01" },
+        { previous_from: "2024-02-27", previous_to: "2024-02-28" },
+        { to: "2025-03-02", previous_from: "2023-02-28" },
+    ]) assert.equal(validReportPeriod({ ...period, ...invalid }), false);
+});
+
 test("financial analytics suppresses stale exports and mismatched response filters", async () => {
     const browser = await chromium.launch({
         executablePath: process.env.EV_CHROMIUM_PATH || undefined,
@@ -12,10 +36,6 @@ test("financial analytics suppresses stale exports and mismatched response filte
     try {
         const page = await browser.newPage();
         await page.setContent('<main id="report"></main>');
-        const source = readFileSync(resolve(
-            __dirname, "../services/business-api/public/financial-analytics.js",
-        ), "utf8");
-        const moduleUrl = "data:text/javascript;base64," + Buffer.from(source).toString("base64");
         await page.evaluate(async url => {
             const { mountFinancialAnalytics } = await import(url);
             window.EV_MESSAGES = {};
@@ -23,6 +43,7 @@ test("financial analytics suppresses stale exports and mismatched response filte
             window.reportQueries = [];
             window.response = (query) => ({
                 period: {
+                    timezone: "UTC",
                     from: query.get("from") || "2026-12-01",
                     to: query.get("to") || "2026-12-07",
                     previous_from: "2026-11-24", previous_to: "2026-11-30",
@@ -47,7 +68,7 @@ test("financial analytics suppresses stale exports and mismatched response filte
             const exact = window.response;
             window.response = query => {
                 const report = exact(query);
-                report.period.from = "2026-11-01";
+                report.period.from = "2026-12-01";
                 return report;
             };
         });
@@ -60,7 +81,10 @@ test("financial analytics suppresses stale exports and mismatched response filte
 
         await page.evaluate(() => {
             window.response = query => ({
-                period: { from: query.get("from"), to: query.get("to") },
+                period: {
+                    timezone: "UTC", from: query.get("from"), to: query.get("to"),
+                    previous_from: "2026-11-26", previous_to: "2026-12-01",
+                },
                 groups: [], recurring_run_rates: [{ currency: "USD" }], points: { groups: [] },
             });
         });
@@ -72,6 +96,7 @@ test("financial analytics suppresses stale exports and mismatched response filte
         await page.evaluate(() => {
             window.response = query => ({
                 period: {
+                    timezone: "UTC",
                     from: query.get("from"), to: query.get("to"),
                     previous_from: "2026-11-26", previous_to: "2026-12-01",
                 },
@@ -81,6 +106,17 @@ test("financial analytics suppresses stale exports and mismatched response filte
         await apply.click();
         await csv.waitFor();
         assert.match(await csv.getAttribute("href"), /from=2026-12-02&to=2026-12-07&currency=AED$/);
+        await page.evaluate(() => {
+            const exact = window.response;
+            window.response = query => {
+                const report = exact(query);
+                report.period.previous_to = report.period.from;
+                return report;
+            };
+        });
+        await apply.click();
+        await page.getByRole("status").getByText(/could not be loaded/).waitFor({ timeout: 2000 });
+        assert.equal(await page.getByRole("link").count(), 0);
     } finally {
         await browser.close();
     }
