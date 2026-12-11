@@ -1,5 +1,5 @@
 {
-  "canonical_sha": "3f6be38ff3314a2af79e79b1c4c026fa0c3e0d2f",
+  "canonical_sha": "ee991bc369b1bfadcff8c09c872f656f8270b406",
   "inventory": "docs/evidence/requirements/inventory.json",
   "coverage": {
     "original_requirements": 312,
@@ -29,7 +29,7 @@
         48848967904,
         48848967902
       ],
-      "status": "Reconciled to the current integration base. Composer lock and license inventory only. Hosted audit and validation pending."
+      "status": "Finance and Platform passed on 552040b9. Protected review and reconciliation with the #835 base pending."
     },
     "station_clock_fixture_candidate": {
       "pr": 838,
@@ -38,6 +38,21 @@
         48828050003
       ],
       "status": "Platform passed on this source. Protected review pending."
+    },
+    "sandbox_cpo_token_receiver": {
+      "pr": 835,
+      "source_sha": "6f6ec20ad19fb23e7c9853ee18d466cf26c19920",
+      "source_runs": [
+        48837816754,
+        48837816756
+      ],
+      "merge_sha": "ee991bc369b1bfadcff8c09c872f656f8270b406",
+      "post_merge_runs": [
+        48859339531,
+        48859339534,
+        48859339617
+      ],
+      "status": "Sandbox receiver integrated. Full role and push API scope remains open."
     }
   },
   "requirements": [
@@ -1124,10 +1139,10 @@
       "remaining_functionality": "Exercise mixed protocol outage and recovery against the pinned CSMS and durable stores.",
       "active_branch": "agent1/charging-continuation-20261204",
       "active_pr": 830,
-      "latest_source_sha": "23c20e060f1a751023b5e4d53262da28d77793dc",
-      "applicable_tests": "Platform validation 48837724833 in_progress.",
+      "latest_source_sha": "56bb0022473a186663742921ad2e0c18cb4b5e42",
+      "applicable_tests": "15 local ingress lifecycle tests passed. Platform validation 48871650879 queued.",
       "external_dependency": null,
-      "next_action": "Carry forward the tested WebSocket upgrade validation from bc4dc544 without reintroducing the #860 fixture overlap. Verify mixed-protocol recovery and protected review."
+      "next_action": "Verify hosted validation, mixed-protocol recovery and protected review on the reconciled ingress candidate."
     },
     {
       "id": "5.4.4",
@@ -1140,10 +1155,10 @@
       "remaining_functionality": "Exercise mixed protocol outage and recovery against the pinned CSMS and durable stores.",
       "active_branch": "agent1/charging-continuation-20261204",
       "active_pr": 830,
-      "latest_source_sha": "23c20e060f1a751023b5e4d53262da28d77793dc",
-      "applicable_tests": "Platform validation 48837724833 in_progress.",
+      "latest_source_sha": "56bb0022473a186663742921ad2e0c18cb4b5e42",
+      "applicable_tests": "15 local ingress lifecycle tests passed. Platform validation 48871650879 queued.",
       "external_dependency": null,
-      "next_action": "Carry forward the tested WebSocket upgrade validation from bc4dc544 without reintroducing the #860 fixture overlap. Verify mixed-protocol recovery and protected review."
+      "next_action": "Verify hosted validation, mixed-protocol recovery and protected review on the reconciled ingress candidate."
     },
     {
       "id": "5.4.5",
@@ -1182,16 +1197,16 @@
       "scope": "Complete CPO/eMSP roles and push APIs",
       "primary_agent": 2,
       "supporting_agent": null,
-      "status": "TESTING",
-      "implementation_reference": "PR #835",
+      "status": "MERGED_PENDING_EVIDENCE",
+      "implementation_reference": "Sandbox CPO token receiver integrated in #835 at ee991bc3.",
       "historical_lead": "#351, #314",
-      "remaining_functionality": "Verify sandbox role coverage and obtain explicit human review of the authentication inventory change.",
-      "active_branch": "agent2/ocpi-token-receiver-20261205",
-      "active_pr": 835,
-      "latest_source_sha": "6f6ec20ad19fb23e7c9853ee18d466cf26c19920",
-      "applicable_tests": "Platform validation 48837816756 in_progress. Native client validation 48837816754 success.",
+      "remaining_functionality": "Complete remaining CPO/eMSP role coverage and push APIs against original acceptance criteria.",
+      "active_branch": null,
+      "active_pr": null,
+      "latest_source_sha": "ee991bc369b1bfadcff8c09c872f656f8270b406",
+      "applicable_tests": "Candidate Platform 48837816756 and Native 48837816754 passed. Post-merge offline QA 48859339617 passed. Platform 48859339531 and Native 48859339534 in progress.",
       "external_dependency": null,
-      "next_action": "Obtain human review of the CPO token route inventory and verify sandbox role coverage."
+      "next_action": "Verify post-merge runs and identify the next unimplemented sandbox role or push API."
     },
     {
       "id": "6.3.5",
