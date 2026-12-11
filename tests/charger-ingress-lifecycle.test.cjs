@@ -59,14 +59,14 @@ async function ingress(t, auth, upstream, options = {}) {
   }));
 }
 
-async function connect(port, protocol, identity = "SyntheticCharger", password = "fixture") {
+async function connect(port, protocol, identity = "SyntheticCharger", password = "fixture", upgrade = "websocket") {
   const socket = tls.connect({ host: "127.0.0.1", port, ca: cert });
   await once(socket, "secureConnect");
   socket.write([
     "GET /" + identity + " HTTP/1.1",
     "Host: 127.0.0.1:" + port,
     "Connection: Upgrade",
-    "Upgrade: websocket",
+    "Upgrade: " + upgrade,
     "Sec-WebSocket-Key: " + randomBytes(16).toString("base64"),
     "Sec-WebSocket-Version: 13",
     "Sec-WebSocket-Protocol: ocpp" + protocol,
@@ -76,14 +76,14 @@ async function connect(port, protocol, identity = "SyntheticCharger", password =
   return socket;
 }
 
-function acceptUpgrade(request, source, frame = Buffer.alloc(0)) {
+function acceptUpgrade(request, source, frame = Buffer.alloc(0), upgrade = "websocket") {
   const accept = createHash("sha1")
     .update(request.headers["sec-websocket-key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")
     .digest("base64");
   const reply = Buffer.from([
     "HTTP/1.1 101 Switching Protocols",
     "Connection: Upgrade",
-    "Upgrade: websocket",
+    "Upgrade: " + upgrade,
     "Sec-WebSocket-Protocol: " + request.headers["sec-websocket-protocol"],
     "Sec-WebSocket-Accept: " + accept,
     "", "",
@@ -405,3 +405,29 @@ test("the ingress closes incomplete TLS and WebSocket handshakes", { timeout: 17
   assert.equal(await status(await connect(port, "2.0.1")), 401);
   assert.equal(authCalls, 1);
 });
+
+for (const protocol of ["1.6", "2.0.1"]) {
+  test("reject non-WebSocket upgrades on either leg and recover OCPP " + protocol, { timeout: 4000 }, async (t) => {
+    let authCalls = 0;
+    const auth = http.createServer((request, response) => {
+      authCalls++;
+      request.resume();
+      response.writeHead(204).end();
+    });
+    const upstream = http.createServer();
+    let attempts = 0;
+    upstream.on("upgrade", (request, socket) => {
+      acceptUpgrade(request, socket, Buffer.alloc(0), ++attempts === 1 ? "h2c" : "WebSocket");
+    });
+    const port = await ingress(t, auth, upstream, { admissionLimit: 1 });
+    const dial = upgrade => connect(port, protocol, "SyntheticCharger", "fixture", upgrade);
+    assert.equal(await status(await dial("h2c")), 401);
+    assert.equal(authCalls, 0);
+    assert.equal(await status(await dial("websocket")), 502);
+    const recovered = await dial("WebSocket");
+    assert.equal(await status(recovered), 101);
+    assert.equal(authCalls, 2);
+    assert.equal(attempts, 2);
+    recovered.destroy();
+  });
+}

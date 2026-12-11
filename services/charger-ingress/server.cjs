@@ -136,6 +136,7 @@ function createIngress(config) {
     // Require one explicit protocol, not an ambiguous client-selected fallback.
     if (
       request.method !== "GET" ||
+      request.headers.upgrade?.toLowerCase() !== "websocket" ||
       !/^\/[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/.test(path) ||
       !["ocpp1.6", "ocpp2.0.1"].includes(protocol) ||
       !authorization.startsWith("Basic ") ||
@@ -235,6 +236,9 @@ function createIngress(config) {
       remote = source;
       remote.on("error", close);
       remote.on("close", () => socket.destroy());
+      if (response.statusCode !== 101 || response.headers.upgrade?.toLowerCase() !== "websocket") {
+        return deny(502);
+      }
       if (
         response.headers["sec-websocket-protocol"] !== protocol ||
         response.headers["sec-websocket-accept"] !==
