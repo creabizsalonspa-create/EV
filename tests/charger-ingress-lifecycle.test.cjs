@@ -43,7 +43,7 @@ async function listen(t, server) {
   return server.address().port;
 }
 
-async function ingress(t, auth, upstream) {
+async function ingress(t, auth, upstream, options = {}) {
   const [authPort, upstreamPort] = await Promise.all([
     listen(t, auth), listen(t, upstream),
   ]);
@@ -54,6 +54,7 @@ async function ingress(t, auth, upstream) {
     authUrl: "http://127.0.0.1:" + authPort + "/admit",
     upstreamUrl: "http://127.0.0.1:" + upstreamPort,
     localTest: true,
+    ...options,
   }));
 }
 
@@ -216,4 +217,110 @@ test("upstream rejection closes the response stream and returns 502", { timeout:
   socket.on("data", (chunk) => { reply += chunk.toString(); });
   await Promise.all([once(socket, "end"), upstreamClosed]);
   assert.match(reply, /^HTTP\/1\.1 502 Rejected\r\n/);
+});
+
+for (const protocol of ["1.6", "2.0.1"]) {
+  test("revoked active admission closes only the affected OCPP " + protocol + " tunnel", { timeout: 4000 }, async (t) => {
+    let revoked = false;
+    const decisions = [];
+    const auth = http.createServer(async (request, response) => {
+      let raw = "";
+      for await (const part of request) raw += part;
+      const body = JSON.parse(raw);
+      const permitted = body.identity !== "RevocableCharger" || !revoked;
+      decisions.push([body.identity, body.protocol, permitted]);
+      response.writeHead(permitted ? 204 : 401).end();
+    });
+    const upstream = http.createServer();
+    const port = await ingress(t, auth, upstream, { recheckMs: 50 });
+    const waiting = once(upstream, "upgrade");
+    const first = await connect(port, protocol, "RevocableCharger");
+    const [request, source] = await waiting;
+    acceptUpgrade(request, source);
+    assert.equal(await status(first), 101);
+    const peerWaiting = once(upstream, "upgrade");
+    const otherProtocol = protocol === "1.6" ? "2.0.1" : "1.6";
+    const peer = await connect(port, otherProtocol, "UnaffectedCharger");
+    const [peerRequest, peerSource] = await peerWaiting;
+    acceptUpgrade(peerRequest, peerSource);
+    assert.equal(await status(peer), 101);
+    const disconnected = Promise.all([once(source, "end"), once(first, "close")]);
+    first.resume();
+    revoked = true;
+    await disconnected;
+    assert.equal(peer.destroyed, false);
+    assert.equal(peerSource.destroyed, false);
+    assert.ok(decisions.some(([id, p, allowed]) => id === "RevocableCharger" && p === protocol && !allowed));
+    assert.equal(await status(await connect(port, protocol, "RevocableCharger")), 401);
+    assert.equal(peer.destroyed, false);
+    peer.destroy();
+  });
+}
+
+test("upstream rejection releases the same identity before the next admitted attempt", { timeout: 4000 }, async (t) => {
+  const auth = http.createServer((_, response) => response.writeHead(204).end());
+  const upstream = http.createServer();
+  let attempts = 0;
+  upstream.on("upgrade", (request, source) => {
+    attempts++;
+    if (attempts === 1) {
+      source.on("error", () => {});
+      source.resume();
+      source.write("HTTP/1.1 503 Unavailable\r\nContent-Length: 0\r\n\r\n");
+    } else {
+      acceptUpgrade(request, source);
+    }
+  });
+  const port = await ingress(t, auth, upstream);
+  const failed = await connect(port, "1.6");
+  assert.equal(await status(failed), 502);
+  const replacement = await connect(port, "1.6");
+  assert.equal(await status(replacement), 101);
+  assert.equal(attempts, 2);
+  failed.destroy();
+  replacement.destroy();
+});
+
+
+test("shutdown aborts pending admission and both established protocol tunnels", { timeout: 4000 }, async (t) => {
+  const auth = http.createServer(async (request, response) => {
+    let raw = "";
+    for await (const chunk of request) raw += chunk;
+    if (JSON.parse(raw).identity === "PendingCharger") return;
+    response.writeHead(204).end();
+  });
+  const upstream = http.createServer();
+  const [authPort, upstreamPort] = await Promise.all([listen(t, auth), listen(t, upstream)]);
+  const gateway = createIngress({
+    key, cert, secret: randomBytes(32).toString("hex"),
+    authUrl: "http://127.0.0.1:" + authPort + "/admit",
+    upstreamUrl: "http://127.0.0.1:" + upstreamPort,
+    localTest: true,
+  });
+  const port = await listen(t, gateway);
+  const closed = [];
+  for (const protocol of ["1.6", "2.0.1"]) {
+    const waiting = once(upstream, "upgrade");
+    const client = await connect(port, protocol, "Shutdown" + protocol.replaceAll(".", ""));
+    const [request, source] = await waiting;
+    acceptUpgrade(request, source);
+    assert.equal(await status(client), 101);
+    closed.push(once(client, "close"), once(source, "end"));
+    client.resume();
+  }
+  const pending = once(auth, "request");
+  const client = await connect(port, "2.0.1", "PendingCharger");
+  const [, response] = await pending;
+  closed.push(once(response, "close"), once(client, "close"));
+  client.resume();
+  const stopped = gateway.shutdown();
+  assert.equal(gateway.shutdown(), stopped);
+  await Promise.all([stopped, ...closed]);
+  assert.equal(response.writableEnded, false);
+  assert.equal(gateway.listening, false);
+  await assert.rejects(async () => {
+    const socket = tls.connect({ host: "127.0.0.1", port, ca: cert });
+    await once(socket, "secureConnect");
+    socket.destroy();
+  }, { code: "ECONNREFUSED" });
 });

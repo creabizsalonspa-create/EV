@@ -22,6 +22,7 @@ window.EvAdminStaffPermissions = (() => {
         if (!grant.user.email_verified) return "email_unverified";
         return grant.permissions.length ? "stored_scopes_present" : "no_recognized_scopes";
     }
+    let currentFilters = null;
     let currentRequest = null;
     let request = null;
     let status = null;
@@ -145,6 +146,7 @@ window.EvAdminStaffPermissions = (() => {
                         return;
                     }
                     mutation.pending = true;
+                    message.textContent = "Saving permission change… / جارٍ حفظ تغيير الصلاحيات…";
                     confirm.disabled = true;
                     cancel.disabled = true;
                     let notice;
@@ -207,6 +209,7 @@ window.EvAdminStaffPermissions = (() => {
                 return;
             }
             mutation.pending = true;
+            message.textContent = "Saving permission change… / جارٍ حفظ تغيير الصلاحيات…";
             submit.disabled = true;
             let outcome;
             try {
@@ -322,6 +325,8 @@ window.EvAdminStaffPermissions = (() => {
                 return load(1, notice);
             }
 
+            // A decision refreshes the whole page and aborts its shared controller.
+            const mutation = {pending: false};
             for (const grant of response.data) {
                 const card = node("article");
                 card.append(
@@ -336,7 +341,6 @@ window.EvAdminStaffPermissions = (() => {
                 } else if (grant.status === "revoked") {
                     card.append(node("p", "Company access is revoked. Place an Admin hold to block re-invitation."));
                 }
-                const mutation = {pending: false};
                 card.append(actionControl(grant, controller, outcome => load(page, outcome), mutation));
                 if (!grant.admin_emergency_hold && grant.status === "active"
                     && grant.permissions_integrity && grant.permissions.length > 1) {
@@ -362,6 +366,7 @@ window.EvAdminStaffPermissions = (() => {
 
     function setActor(user, api) {
         invalidate();
+        currentFilters = null;
         request = null;
         root.replaceChildren();
         if (user?.role !== "admin") return;
@@ -386,8 +391,13 @@ window.EvAdminStaffPermissions = (() => {
         submit.type = "submit";
         filters.append(field("Status", status), field("Company ID (optional)", company),
             field("Staff account ID / معرف حساب الموظف", staff), field("Admin hold", hold), submit);
-        filters.onsubmit = event => { event.preventDefault(); load(); };
+        currentFilters = filters;
+        filters.onsubmit = event => {
+            event.preventDefault();
+            if (filters === currentFilters) return load();
+        };
         filters.oninput = () => {
+            if (filters !== currentFilters) return;
             invalidate();
             results.replaceChildren();
             message.textContent = "Search to apply the filters.";

@@ -1946,7 +1946,10 @@ window.createVendorWorkspace = ({
                         row.demand_observed_seconds > data.window_seconds ||
                         (row.maximum_observed_site_interval_average_w === null && row.demand_observed_seconds !== 0))
                         throw Error("Inconsistent source coverage.");
-                    if (row.reported_downtime_seconds !== row.reported_fault_seconds + row.reported_non_fault_unavailable_seconds ||
+                    const unavailableSeconds = Object.hasOwn(row, "reported_non_fault_unavailable_seconds")
+                        ? row.reported_non_fault_unavailable_seconds
+                        : 0;
+                    if (row.reported_downtime_seconds !== row.reported_fault_seconds + unavailableSeconds ||
                         row.other_known_status_seconds + row.reported_downtime_seconds !== row.status_known_seconds ||
                         row.status_known_seconds + row.status_unknown_seconds !== row.possible_connector_seconds)
                         throw Error("Inconsistent source coverage.");
@@ -2379,6 +2382,28 @@ window.createVendorWorkspace = ({
                 not_dispatched: "Diagnostic not dispatched",
                 device_rejected: "Diagnostic device rejected",
             };
+            const failureLabels = {
+    "source_preflight": [
+        "Source identity or connection requires review",
+        "تتطلب هوية المصدر أو الاتصال مراجعة"
+    ],
+    "service_credentials": [
+        "Service credentials require review",
+        "تتطلب بيانات اعتماد الخدمة مراجعة"
+    ],
+    "source_recheck": [
+        "Source changed before dispatch; inspect registration and connection",
+        "تغير المصدر قبل الإرسال؛ افحص التسجيل والاتصال"
+    ],
+    "local_consent": [
+        "Current local authorization or request requires review",
+        "يتطلب التفويض المحلي أو الطلب الحالي مراجعة"
+    ],
+    "transport_unconfirmed": [
+        "Transport outcome unconfirmed; inspect the original request before any new request",
+        "نتيجة النقل غير مؤكدة؛ افحص الطلب الأصلي قبل أي طلب جديد"
+    ]
+};
             const statusLabels = {
                 Uploading: "Diagnostic device uploading",
                 Uploaded: "Diagnostic source uploaded",
@@ -2407,6 +2432,10 @@ window.createVendorWorkspace = ({
                     ),
                     raw("p", row.expires_at),
                 );
+                if (Object.hasOwn(failureLabels, row.dispatch_failure_stage)) {
+                    const label = failureLabels[row.dispatch_failure_stage];
+                    card.append(raw("p", label[document.documentElement.lang === "ar" ? 1 : 0]));
+                }
                 if (row.repair_order_id)
                     card.append(
                         ui("p", "Repair work order #{id}", {
@@ -2675,7 +2704,7 @@ window.createVendorWorkspace = ({
                     );
                     if (!current()) return;
                     history.replaceChildren();
-                    for (const item of events.data)
+                    for (const item of events.data) {
                         history.append(
                             ui(
                                 "p",
@@ -2685,6 +2714,52 @@ window.createVendorWorkspace = ({
                             raw("p", item.note),
                             raw("p", item.created_at),
                         );
+                        if (item.state !== "closed") continue;
+                        const receipt = item.closure_evidence;
+                        const labels = [
+                            ["fault", "Fault #{id} · {at}"],
+                            ["recovery", "Recovery #{id} · {at}"],
+                            ["latest", "Latest observation #{id} · {at}"],
+                        ];
+                        const absoluteTime = (value) =>
+                            typeof value === "string" &&
+                            Number.isFinite(Date.parse(value));
+                        const complete =
+                            receipt?.status === "source_recovery_recorded" &&
+                            receipt.physical_repair_verified === false &&
+                            absoluteTime(receipt.reviewed_at) &&
+                            labels.every(([key]) => {
+                                const row = receipt[key];
+                                return (
+                                    Number.isInteger(row?.source_event_id) &&
+                                    row.source_event_id > 0 &&
+                                    row.source_event_id <= 2147483647 &&
+                                    absoluteTime(row.occurred_at)
+                                );
+                            });
+                        if (!complete) {
+                            history.append(
+                                ui("p", "Closure evidence requires review"),
+                            );
+                            continue;
+                        }
+                        history.append(
+                            ui("p", "Historical source recovery recorded"),
+                            raw("p", receipt.reviewed_at),
+                        );
+                        for (const [key, label] of labels) {
+                            const row = receipt[key];
+                            history.append(
+                                ui("p", label, {
+                                    id: row.source_event_id,
+                                    at: row.occurred_at,
+                                }),
+                            );
+                        }
+                        history.append(
+                            ui("p", "Physical repair not verified"),
+                        );
+                    }
                     pager(history, events, loadHistory);
                 }
                 button(card, "Diagnostic files", () =>
@@ -3599,10 +3674,10 @@ window.createVendorWorkspace = ({
                     },
                 );
             if (
-                result.source_adapter_enabled &&
-                grant.state === "approved" &&
-                !grant.revoked_at &&
-                !grant.token_revoked_at
+                result.source_adapter_enabled === true &&
+                (Object.hasOwn(grant, "can_publish_source")
+                    ? grant.can_publish_source === true
+                    : grant.state === "approved" && !grant.revoked_at && !grant.token_revoked_at)
             )
                 button(row, "Provision rider source", async () => {
                     if (!confirm(EvLocale.text("Confirm rider source publication")) || !valid(epoch) || !pane.isConnected) return;
@@ -3615,7 +3690,9 @@ window.createVendorWorkspace = ({
                     );
                     if (valid(epoch) && pane.isConnected) await refresh();
                 });
-            if (result.source_adapter_enabled && (grant.token_revoked_at || (grant.token_expires_at && Number.isFinite(Date.parse(grant.token_expires_at)) && Date.parse(grant.token_expires_at) <= Date.now()))) {
+            if (result.source_adapter_enabled === true && (Object.hasOwn(grant, "can_retire_source")
+                ? grant.can_retire_source === true
+                : (grant.token_revoked_at || (grant.token_expires_at && Number.isFinite(Date.parse(grant.token_expires_at)) && Date.parse(grant.token_expires_at) <= Date.now())))) {
                 row.append(ui("p", "Rider retirement snapshot disclaimer"));
                 button(row, "Retire inactive rider source", async () => {
                     if (!confirm(EvLocale.text("Confirm inactive rider retirement")) || !valid(epoch) || !pane.isConnected) return;

@@ -126,7 +126,30 @@ window.mountChargerSourceRegistration = ({
                 !Number.isFinite(Date.parse(data.verified_at)))
         )
             throw Error("Invalid source timestamp");
+        if (
+            Object.hasOwn(data, "retained_mutation_receipt_pending") &&
+            (typeof data.retained_mutation_receipt_pending !== "boolean" ||
+                (data.retained_mutation_receipt_pending &&
+                    data.state !== "requires_inspection"))
+        )
+            throw Error("Conflicting retained mutation evidence");
         return data;
+    }
+    // A POST response can be lost after the source receipt commits. Only
+    // the current authoritative GET, not a transport acknowledgement,
+    // determines whether the admission panel should refresh.
+    async function refreshAfterRegistration() {
+        if (!live()) return;
+        const expected = generation + 1;
+        const latest = await load();
+        if (
+            live() &&
+            generation === expected &&
+            latest?.state === "registered" &&
+            latest.current_inventory_matches_registration === true &&
+            refreshAdmission
+        )
+            await refreshAdmission();
     }
     async function load() {
         if (!live()) return;
@@ -176,8 +199,16 @@ window.mountChargerSourceRegistration = ({
                     "يلزم مراجعة المخزون أو إعداد المصدر. هذا الإيصال التاريخي لا يمنح صلاحية تشغيلية حالية.",
                 ),
             );
+        if (data.retained_mutation_receipt_pending === true)
+            root.append(
+                node(
+                    "p",
+                    "A source creation acknowledgement is retained; registration is not verified. Authorized web administration can inspect the original record without repeating creation.",
+                    "تم حفظ إقرار إنشاء المصدر؛ التسجيل غير متحقق منه. يمكن لإدارة الويب المصرح لها فحص السجل الأصلي دون تكرار الإنشاء.",
+                ),
+            );
         button(root, "Refresh registration", "تحديث التسجيل", load);
-        if (role !== "admin") return;
+        if (role !== "admin") return data;
         if (data.state === "not_prepared" && data.can_prepare === true) {
             const form = document.createElement("form"),
                 label = node(
@@ -225,6 +256,29 @@ window.mountChargerSourceRegistration = ({
                 }
             };
         }
+        if (
+            data.state === "requires_inspection" &&
+            data.can_recover_readback === true
+        ) {
+            button(
+                root,
+                "Verify acknowledged source record (read only)",
+                "التحقق من سجل المصدر المؤكد (قراءة فقط)",
+                async () => {
+                    try {
+                        await api(
+                            endpoint + "/" + data.registration_id + "/recover-readback",
+                            "POST",
+                            undefined,
+                            signal,
+                        );
+                    } catch (error) {
+                        if (ownedExpiry(error)) return;
+                    }
+                    await refreshAfterRegistration();
+                },
+            );
+        }
         if (data.state === "prepared" && data.can_register === true) {
             const label = node(
                     "label",
@@ -242,7 +296,6 @@ window.mountChargerSourceRegistration = ({
                 async () => {
                     if (!consent.checked) return;
                     const id = data.registration_id;
-                    let confirmed = false;
                     try {
                         await api(
                             endpoint + "/" + id + "/register",
@@ -250,16 +303,14 @@ window.mountChargerSourceRegistration = ({
                             undefined,
                             signal,
                         );
-                        confirmed = true;
                     } catch (error) {
                         if (ownedExpiry(error)) return;
                     }
-                    if (live()) await load();
-                    if (confirmed && live() && refreshAdmission)
-                        await refreshAdmission();
+                    await refreshAfterRegistration();
                 },
             );
         }
+        return data;
     }
     const dispose = () => {
         if (lifetime.signal.aborted) return;

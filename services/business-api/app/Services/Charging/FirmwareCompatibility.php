@@ -55,10 +55,25 @@ final class FirmwareCompatibility
             return null;
         }
         try {
-            $policy = ['protocols' => json_decode($release->compatibility_protocols, true, 8, JSON_THROW_ON_ERROR), 'from_versions' => json_decode($release->compatibility_from_versions, true, 8, JSON_THROW_ON_ERROR)];
+            // Persisted JSON is also untrusted. A numeric-key JSON object
+            // must not normalize into the original signed list.
+            $policy = [];
+            foreach (['protocols', 'from_versions'] as $field) {
+                $value = $release->{'compatibility_'.$field};
+                abort_unless(is_string($value), 409);
+                $decoded = SourceJson::decode($value, 4096, 8);
+                abort_unless(is_array($decoded), 409);
+                $policy[$field] = $decoded;
+            }
+            abort_unless(is_string($release->compatibility_manifest_sha256)
+                && preg_match('/^[a-f0-9]{64}$/D', $release->compatibility_manifest_sha256)
+                && is_string($release->compatibility_signature)
+                && strlen($release->compatibility_signature) <= 800
+                && is_string($release->signing_certificate)
+                && strlen($release->signing_certificate) <= 65536, 409);
             $message = $this->message((array) $release, $policy);
             $raw = base64_decode($release->compatibility_signature, true);
-            $valid = hash_equals($release->compatibility_manifest_sha256, hash('sha256', $message)) && $raw !== false && openssl_verify($message, $raw, $release->signing_certificate, OPENSSL_ALGO_SHA256) === 1;
+            $valid = hash_equals($release->compatibility_manifest_sha256, hash('sha256', $message)) && $raw !== false && $raw !== '' && openssl_verify($message, $raw, $release->signing_certificate, OPENSSL_ALGO_SHA256) === 1;
         } catch (\Throwable) {
             $valid = false;
         }

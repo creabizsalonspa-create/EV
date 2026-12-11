@@ -496,3 +496,43 @@ test('a removed final grant returns to the first page with the mutation receipt'
   await initialNext.onclick();
   assert.deepEqual(viewedPages, [1, 2, 2, 1]);
 });
+
+test('obsolete search events cannot clear or reload a replacement admin session', async () => {
+  const ui = fixture();
+  ui.setActor({role:'admin'}, async () => page());
+  await tick();
+  const old = nodes(ui.root, 'form')[0];
+  let reads = 0;
+  ui.setActor({role:'admin'}, async () => { reads++; return page(); });
+  await tick();
+  const card = nodes(ui.root, 'article')[0];
+  old.oninput();
+  old.onsubmit({preventDefault() {}});
+  await tick();
+  assert.equal(reads, 1);
+  assert.equal(nodes(ui.root, 'article')[0], card);
+});
+
+test('a page refresh cannot interrupt another grant decision on the same page', async () => {
+  const ui = fixture(), writes = [];
+  let finish;
+  ui.setActor({role:'admin'}, async (url, method) => {
+    if (method !== 'POST') return page([grant, {...grant, id:18}], url);
+    writes.push(url);
+    if (writes.length === 1) return new Promise(resolve => { finish = resolve; });
+    throw Error('unexpected competing mutation');
+  });
+  await tick();
+  const forms = nodes(ui.root, 'article').map(card => {
+    nodes(card, 'button').find(b => b.textContent.includes('Emergency revoke')).onclick();
+    const form = nodes(card, 'form').find(f => f.attributes['aria-label'].startsWith('Revoke'));
+    nodes(form, 'textarea')[0].value = 'Documented staff security review';
+    return form;
+  });
+  const pending = forms[0].onsubmit({preventDefault() {}});
+  await forms[1].onsubmit({preventDefault() {}});
+  finish({id:17, status:'revoked', invitation_version:5, admin_emergency_hold:true});
+  await pending;
+  assert.deepEqual(writes, ['admin/permission-grants/17/revoke']);
+  assert.match(ui.root.textContent, /Staff access revoked/);
+});
