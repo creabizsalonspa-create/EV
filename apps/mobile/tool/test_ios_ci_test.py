@@ -1,6 +1,12 @@
 """Host-independent checks for the simulator retry safety boundary."""
 import importlib.util
+import io
+import json
+import subprocess
+import tempfile
 import unittest
+from contextlib import redirect_stderr
+from unittest.mock import patch
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
 
@@ -48,6 +54,31 @@ class SimulatorBoundaryTest(unittest.TestCase):
         self.assertFalse(module.verified_success(0, proof.replace('DEVICE: scoped Arabic vendor revenue dashboard and private CSV verified; synthetic TLS fixture', '')))
         self.assertTrue(module.verified_success(0, proof))
         self.assertFalse(module.verified_success(1, proof))
+
+    def test_missing_diagnostics_do_not_block_owned_simulator_reboot(self):
+        device = '11111111-1111-1111-1111-111111111111'
+        inventory = json.dumps({
+            "devices": {"runtime": [{"udid": device, "name": "CreaBiz-123-1"}]},
+        })
+        results = [
+            subprocess.CompletedProcess([], 0, stdout=inventory),
+            subprocess.TimeoutExpired(['simctl', 'screenshot'], 30),
+            subprocess.CalledProcessError(1, ['simctl', 'log']),
+            subprocess.CompletedProcess([], 0),
+            subprocess.CompletedProcess([], 0),
+            subprocess.CompletedProcess([], 0),
+        ]
+        with tempfile.TemporaryDirectory() as directory, redirect_stderr(io.StringIO()) as stderr:
+            with patch.dict(module.os.environ, {'GITHUB_RUN_ID': '123', 'GITHUB_RUN_ATTEMPT': '1'}):
+                with patch.object(module.subprocess, 'run', side_effect=results) as run:
+                    module.reboot_owned(device, Path(directory), 1)
+
+        self.assertIn('screenshot unavailable', stderr.getvalue())
+        self.assertIn('Runner log unavailable', stderr.getvalue())
+        self.assertEqual(
+            [call.args[0][2] for call in run.call_args_list],
+            ['list', 'io', 'spawn', 'shutdown', 'boot', 'bootstatus'],
+        )
 
     def test_only_this_ci_runs_named_simulator_can_be_rebooted(self):
         device = '11111111-1111-1111-1111-111111111111'
