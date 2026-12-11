@@ -353,8 +353,11 @@ async function verifyPublicOperationalNotice(browser, vendorPage, fixture) {
       },
     });
     assert.equal(boot.status, "Accepted");
-    await simulator.call("Heartbeat", {});
     await simulator.status("Available", 7, 5);
+    // The authenticated station watermark must cover the status receipt.
+    // Sending this after StatusNotification keeps the positive fixture
+    // deterministic while preserving the fail-closed production invariant.
+    await simulator.call("Heartbeat", {});
     await poll(async () => {
       const stations = await graph(
         "query($name:String!){ChargingStations(where:{tenantId:{_eq:1},ocppConnectionName:{_eq:$name}},limit:2){id isOnline protocol chargePointVendor chargePointModel latestOcppMessageTimestamp}}",
