@@ -1197,11 +1197,14 @@ window.createVendorWorkspace = ({
                 // source read must never populate a replacement login, even
                 // if the workspace has not yet been torn down.
                 const sourceViewer = actor();
-                if (!sourceViewer || !valid(epoch)) return;
+                if (!sourceViewer || !valid(epoch) || !pane.isConnected || document.hidden)
+                    return;
                 pane.querySelector("[data-firmware-compatibility]")?.remove();
                 const preview = document.createElement("section");
                 preview.dataset.firmwareCompatibility = "";
                 pane.append(preview);
+                const current = () => valid(epoch) && actor() === sourceViewer &&
+                    preview.isConnected && !document.hidden;
                 try {
                     const matrix = await api(
                         path.replace(/firmware-operations$/, "firmware-compatibility"),
@@ -1209,8 +1212,7 @@ window.createVendorWorkspace = ({
                         undefined,
                         controller?.signal,
                     );
-                    if (!valid(epoch) || actor() !== sourceViewer ||
-                        !preview.isConnected) return;
+                    if (!current()) return;
                     if (!matrix || matrix.source_snapshot_verified !== true ||
                         matrix.charger_id !== charger.id ||
                         matrix.manufacturer !== charger.manufacturer ||
@@ -1246,8 +1248,7 @@ window.createVendorWorkspace = ({
                         ));
                     }
                 } catch (_) {
-                    if (valid(epoch) && actor() === sourceViewer &&
-                        preview.isConnected) {
+                    if (current()) {
                         preview.replaceChildren(ui(
                             "p",
                             "Source compatibility unavailable; no release recommended.",
@@ -4162,6 +4163,16 @@ window.createVendorWorkspace = ({
         if (!user) return;
         root.hidden = false;
         controller = new AbortController();
+        const clearFirmwareSource = () => {
+            root.querySelectorAll("[data-firmware-compatibility]").forEach(
+                (preview) => preview.remove(),
+            );
+        };
+        const lifecycle = { signal: controller.signal };
+        document.addEventListener("visibilitychange", () => {
+            if (document.hidden) clearFirmwareSource();
+        }, lifecycle);
+        window.addEventListener("pagehide", clearFirmwareSource, lifecycle);
         const epoch = generation;
         root.append(
             ui("h2", "Company workspace"),
