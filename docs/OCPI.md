@@ -104,3 +104,9 @@ New CDRs record their session claim index in the same transaction as the immutab
 Reconciliation uses indexed exact-session comparisons across the full provider, country and party history after that scope is indexed. Unlinked and duplicate claims still require review. Unindexed histories retain the preceding bounded comparison. Indexing changes only internal index fields and does not create invoices, adjust balances or call partners.
 
 The indexed comparison also cross-checks typed normalized session identity independently of claim metadata and revalidates up to two matching immutable sources. A damaged key or projection cannot independently hide a duplicate claim. This is targeted reconciliation, not an exhaustive archive-integrity audit; coordinated corruption of both lookup representations requires the separate bounded source inspection/backfill.
+
+## Sandbox CPO token reception
+
+A managed sandbox connection from an approved eMSP to the local CPO can opt in with a server-provisioned `test_token_receiver_contract` identifier. The identifier is part of its credential configuration fingerprint. The sandbox advertises the Tokens Receiver endpoint through OCPI version details. It accepts only synthetic `TEST-` identities. GET returns an existing token, PUT creates or replaces it, and PATCH applies fields to an existing token. `type` defaults to `RFID`. A newer source timestamp is required for changes. An exact timestamp and body replay leaves the stored record untouched.
+
+The cache is bounded and encrypted. Access depends on the current provider, owner, contract scope, and peer credential generation. The cache is independent of station admission, remote commands, and billing.
