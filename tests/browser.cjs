@@ -891,11 +891,20 @@ async function supportCreateReceiptRegression() {
     await admin.page
       .locator("#ticket-detail textarea")
       .fill("Internal secret QA note " + run);
-    await admin.page.locator("#ticket-detail input[name=internal]").check();
-    await admin.page
-      .locator("#ticket-detail button")
-      .filter({ hasText: "Reply" })
-      .click();
+    const noteCheckbox = admin.page.locator("#ticket-detail input[name=internal]");
+    await noteCheckbox.check();
+    await admin.page.evaluate(() => EvLocale.set("ar"));
+    assert.equal(await admin.page.evaluate(() => EvLocale.language), "ar");
+    assert.equal(await noteCheckbox.isChecked(), true);
+    assert.equal(await admin.page.locator("#ticket-detail textarea").inputValue(),
+      "Internal secret QA note " + run);
+    await admin.page.evaluate(() => EvLocale.set("en"));
+    assert.equal(await noteCheckbox.isChecked(), true);
+    const noteRequest = admin.page.waitForRequest(request =>
+      request.method() === "POST" &&
+      new URL(request.url()).pathname === "/api/support/" + createdTicket.id + "/messages");
+    await admin.page.locator("#ticket-detail").getByRole("button", { name: "Reply", exact: true }).click();
+    assert.equal((await noteRequest).postDataJSON().internal, true);
     await admin.page.waitForFunction(
       (text) =>
         document.querySelector("#ticket-detail").textContent.includes(text),
