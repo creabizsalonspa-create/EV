@@ -405,3 +405,76 @@ test('missing or noncanonical account revision blocks private action rendering',
     assert(!nodes(ui.root,'button').some(b=>b.textContent.includes('Suspend')));
   }
 });
+
+test('a confirmed decision survives directory refresh failure and read-only retry', async () => {
+  const ui = fixture();
+  let writes = 0, reads = 0;
+  ui.setActor({role:'admin'}, async (path, method) => {
+    if (method === 'PATCH') {
+      writes++;
+      return {id:42, account_status:'suspended', moderation_revision:'1'};
+    }
+    if (++reads === 2) throw Error('directory unavailable');
+    return data;
+  });
+  await tick();
+  nodes(ui.root, 'button').find(b => b.textContent.includes('Suspend')).onclick();
+  const form = nodes(ui.root, 'form').find(f => nodes(f, 'textarea').length);
+  nodes(form, 'textarea')[0].value = 'Verified moderation incident';
+  await form.onsubmit({preventDefault() {}});
+  assert.match(ui.root.textContent, /Moderation saved/);
+  assert.match(ui.root.textContent, /Account directory unavailable/);
+  await nodes(ui.root, 'button').find(b => b.textContent.startsWith('Retry')).onclick();
+  assert.match(ui.root.textContent, /Moderation saved/);
+  assert.equal(writes, 1);
+  assert.equal(reads, 3);
+});
+
+test('a pending decision cannot be interrupted by a second account, paging or search', async () => {
+  const ui = fixture(), calls = [];
+  let finish;
+  ui.setActor({role:'admin'}, async (path, method) => {
+    calls.push(method);
+    if (method === 'PATCH') {
+      if (finish) throw Error('competing moderation');
+      return new Promise(resolve => { finish = resolve; });
+    }
+    return {...data, data:[...data.data, {...data.data[0], id:43}]};
+  });
+  await tick();
+  nodes(ui.root, 'button').filter(b => b.textContent.includes('Suspend')).forEach(b => b.onclick());
+  const [search, first, second] = nodes(ui.root, 'form');
+  for (const form of [first, second]) nodes(form, 'textarea')[0].value = 'Verified account incident';
+  const pending = first.onsubmit({preventDefault() {}});
+  await second.onsubmit({preventDefault() {}});
+  await nodes(ui.root, 'button').find(b => b.textContent.startsWith('Next')).onclick();
+  search.oninput();
+  search.onsubmit({preventDefault() {}});
+  finish({id:42, account_status:'suspended', moderation_revision:'1'});
+  await pending;
+  assert.deepEqual(calls, ['GET','PATCH','GET']);
+  assert.match(ui.root.textContent, /Moderation saved/);
+  assert.equal(nodes(search, 'input')[0].disabled, false);
+});
+
+test('uncertain moderation releases filters so a fresh directory read can reconcile status', async () => {
+  const ui = fixture();
+  let reads = 0;
+  ui.setActor({role:'admin'}, async (path, method) => {
+    if (method === 'PATCH') throw Error('unknown outcome');
+    reads++;
+    return data;
+  });
+  await tick();
+  const search = nodes(ui.root, 'form')[0];
+  nodes(ui.root, 'button').find(b => b.textContent.includes('Suspend')).onclick();
+  const form = nodes(ui.root, 'form')[1];
+  nodes(form, 'textarea')[0].value = 'Verified account incident';
+  await form.onsubmit({preventDefault() {}});
+  assert.match(ui.root.textContent, /outcome unconfirmed/);
+  assert.equal(nodes(search, 'button')[0].disabled, false);
+  search.onsubmit({preventDefault() {}});
+  await tick();
+  assert.equal(reads, 2);
+  assert.doesNotMatch(ui.root.textContent, /Moderation saved/);
+});
