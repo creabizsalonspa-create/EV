@@ -1,0 +1,44 @@
+{
+  "agent": 3,
+  "requirement_ids": [
+    "3.6.2"
+  ],
+  "canonical_sha": "32dd111686a8e8047280752e594858a938a2ee35",
+  "branch": "agent3/revenue-quote-economics",
+  "pr": 858,
+  "last_pushed_source_sha": "6af334c4518f71b7802358e97c7de44efaadf687",
+  "completed_implementation": "Verify tax and commission allocations against frozen quote rates for JSON and CSV.",
+  "remaining_implementation": "Complete dashboard trend and original financial acceptance across clients.",
+  "test_status": "Finance commercial validation 48986682286 success. Native client validation 48986682316 success. Platform validation 48986682293 success.",
+  "pending_ci": [],
+  "pending_integration": true,
+  "blockers": [
+    "Protected integration review pending."
+  ],
+  "next_action": "Verify hosted controller and PDF reporting tests, remaining revenue trends and protected review.",
+  "resume_status": "Candidate validation passed.",
+  "hosted_evidence": [
+    {
+      "id": 48986682286,
+      "name": "Finance commercial validation",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 48986682316,
+      "name": "Native client validation",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 48986682293,
+      "name": "Platform validation",
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "previous_candidate_checkpoint": {
+    "commit": "5338b11bf6e6af32fc2d1e8f7755e4708f38fa79",
+    "path": "docs/development/checkpoints/agent-3.json"
+  }
+}

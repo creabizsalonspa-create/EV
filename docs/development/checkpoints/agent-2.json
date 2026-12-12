@@ -1,39 +1,38 @@
 {
-  "agent_id": 2,
-  "updated_at": "2026-12-04T11:03:00Z",
-  "state": "TESTING",
-  "current_original_requirement_ids": [
-    "6.1.6"
+  "agent": 2,
+  "requirement_ids": [
+    "6.4.7"
   ],
-  "branch": "agent2/network-next-20261204",
-  "last_pushed_source_sha": "737b94bb8674a4571c372f09b765ad12908dc73d",
-  "completed_implementation": [
-    "Preserves a bounded whitelist of OCPI 2.2.1 EVSE capability declarations beside the existing connector nameplate projection.",
-    "Projects the declarations through the public partner catalog and renders them in web and Flutter without granting reservation, remote-command, availability, charging or billing authority.",
-    "Keeps historical stored rows verifiable through an explicit projection marker and adds backend, web-browser fixture and Flutter regression coverage."
+  "canonical_sha": "32dd111686a8e8047280752e594858a938a2ee35",
+  "branch": "agent2/polling-workspace-recovery",
+  "pr": 843,
+  "last_pushed_source_sha": "aad808d9b207da566a54f61458b7237a6eeb3521",
+  "completed_implementation": "Restore hidden-tab polling refresh. The simulator waits for matching retained configuration requests before acknowledging them.",
+  "remaining_implementation": "Verify remaining authorized adapter scope.",
+  "test_status": "Candidate Platform 48926584518 and Native 48926584519 passed. Post-merge Platform 48936634106, Native 48936634137 and offline QA 48936634115 passed.",
+  "pending_ci": [],
+  "pending_integration": false,
+  "blockers": [
+    "Remaining original adapter acceptance pending."
   ],
-  "remaining_implementation": [
-    "Complete exact-head hosted Platform and Native validation and resolve any real regression.",
-    "Protected Agent 5 integration and official requirement evidence review; requirement 6.1.6 remains uncredited until those gates pass.",
-    "Continue the remaining 6.3/6.4 OCPI lifecycle, command, reservation, reconciliation, adapter and onboarding atoms after this candidate is frozen."
+  "next_action": "Verify canonical recovery and identify the next unimplemented authorized adapter behavior.",
+  "resume_status": "Partial scope integrated with post-merge validation passed.",
+  "hosted_evidence": [
+    {
+      "id": 48926584518,
+      "name": "Platform validation",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 48926584519,
+      "name": "Native client validation",
+      "status": "completed",
+      "conclusion": "success"
+    }
   ],
-  "test_status": {
-    "passed": [
-      "git diff --check",
-      "Node syntax: services/business-api/public/roaming.js",
-      "Node syntax: tests/roaming-workspace.cjs"
-    ],
-    "not_run_locally": [
-      "PHP/Laravel tests: PHP runtime unavailable in this executor",
-      "Flutter analysis/tests: Dart/Flutter runtime unavailable in this executor"
-    ],
-    "prior_candidate_evidence": "Parent dd7384e1148e5242987fc986eeb9b2dc8b75ed56 passed Platform and Native workflows; it does not validate this new source."
-  },
-  "pending_ci": true,
-  "pending_integration": true,
-  "genuine_blockers": [
-    "Live partner authorization, credentials and conformance remain external and were not activated or claimed."
-  ],
-  "exact_next_executable_action": "Run exact-head Platform and Native workflows for the branch head, repair any failure, then hand the frozen candidate to Agent 5 for protected integration.",
-  "resume_status": "CONTINUE_REQUIRED"
+  "previous_candidate_checkpoint": {
+    "commit": "5338b11bf6e6af32fc2d1e8f7755e4708f38fa79",
+    "path": "docs/development/checkpoints/agent-2.json"
+  }
 }

@@ -1,84 +1,37 @@
 {
-  "agent_id": 1,
-  "directive": {
-    "issue": 825,
-    "pr": 824,
-    "source_sha": "85f3977ce7a26b59a8a240a9e97286b86c017c00",
-    "document_blob": "e6989531617c9d8a2ff26056552b1a2b8ccaf453",
-    "queue_issue": 141
-  },
+  "agent": 1,
   "requirement_ids": [
-    "3.8.6",
-    "5.3.7"
+    "5.2.9"
   ],
-  "branch": "development/agent1-registration-readback-recovery-20261202",
-  "last_pushed_source_sha": "d5739654997bf22655cf13ed1ff2334b5745789c",
-  "completed_implementation": [
-    "Persist source-bound repair closure snapshots at close transition, including fault/recovery/latest receipt identifiers, digest and historical timestamp.",
-    "History API exposes scoped historical evidence, excludes digests, marks legacy absence requires_review; recurrent faults and reopening cannot overwrite original closure.",
-    "Both OCPP protocol feature scenarios and focused pure PHP unit method added.",
-    "Web and Flutter repair history render whitelisted retained closure evidence; legacy missing or malformed proof is marked requires review; browser uses canonical locale bindings.",
-    "Existing connected browser and native HTTP repair scenarios assert closure receipt privacy, event references and historical evidence without physical repair claims.",
-    "Require every live connector status receipt to be no newer than both authenticated station heartbeat reads; newer source events remain stale and cannot present availability."
-  ],
-  "remaining_implementation": [
-    "Run exact-head successor CI; resolve formatting, Laravel, migration, connected OCPP browser and native defects.",
-    "Integrate verified successor via Agent 5; canonical #783 already merged.",
-    "Complete remaining original production incident and transport acceptance criteria without hardware claims."
-  ],
-  "test_status": {
-    "isolated_assertions": 22,
-    "isolated_assertions_passed": 22,
-    "syntax_checks": 4,
-    "syntax_passed": 4,
-    "exact_blob_verified": [
-      "3085443a5819eb880c0270cbc63bc600f5206b28",
-      "6386071f8e560de4f9ac9824fb73abfa0fcc687e",
-      "4b7c3a565b19166803b417d949d89437c4694d54"
-    ],
-    "full_laravel": "not executed; local Composer unavailable",
-    "new_feature_datasets": 2,
-    "latest_isolated_browser": {
-      "assertions": 28,
-      "passed": 28,
-      "syntax_checks": 2,
-      "locale_key_uniqueness_checks": 6,
-      "source_blob": "d818894c83648162e88f134233a859d3eb7f1f4e",
-      "locale_blob": "f3da57a4db34bbd59f587320d1abc7db718c0a3d",
-      "scope": "Actual fetched committed loadHistory function with stub DOM/API/locale; not full browser test"
-    },
-    "connected_browser_native": "Native run 47431193742 passed on prior head e5c2b254; final current-base head requires a fresh exact-head rerun.",
-    "latest_ci_repair": {
-      "failed_candidate_sha": "6d2290916f57ecc933ea1ee21487f4682270af00",
-      "business_platform_cause": "New bounded recover-readback route was absent from the explicit offline charger-route audit inventory.",
-      "native_cause": "The analyzer-compatible dropdown key changed while its selection overlay was closing, so the submitted registration filter did not render its paginated result.",
-      "repair_source_sha": "979527776ab123d351cdf4f40e6561baf009592f",
-      "local_route_audit": "2/2 passed",
-      "flutter_execution": "Not executed locally because the available Flutter bootstrap attempted prohibited instance-metadata access; hosted exact-head rerun remains mandatory."
-    },
-    "latest_exact_head": {
-      "failed_source_sha": "e5c2b254cac0463a9f58dfeb030bc31a03aff69a",
-      "native_run": 47431193742,
-      "native_result": "passed (Ubuntu and macOS)",
-      "platform_run": 47431193683,
-      "platform_result": "failed only 4 heartbeat-coverage datasets; 3,562 tests passed, 2 skipped",
-      "repaired_source_sha": "d5739654997bf22655cf13ed1ff2334b5745789c",
-      "repair": "Merged canonical a6283195 and bound status recency to both authenticated heartbeat snapshots; fresh exact-head Platform and Native validation required."
-    }
-  },
-  "pending_ci": "Fresh mandatory Platform and Native checks are required on the final checkpoint head after canonical reconciliation and heartbeat-coverage repair.",
-  "pending_integration": "Agent 5 protected integration only after the final exact head is fully green.",
+  "canonical_sha": "32dd111686a8e8047280752e594858a938a2ee35",
+  "branch": "agent1/diagnostic-history-lifetime",
+  "pr": 857,
+  "last_pushed_source_sha": "1311215084e3a7b7a070b38a40507d9d5b82f406",
+  "completed_implementation": "Require a fresh authorized diagnostic history read on returning to the browser view.",
+  "remaining_implementation": "Verify remaining diagnostics scope against the original requirement.",
+  "test_status": "Candidate Platform 48957975358 passed. Post-merge Platform 48964808803 and offline QA 48964808785 passed.",
+  "pending_ci": [],
+  "pending_integration": false,
   "blockers": [
-    "Local Composer unavailable; no full Laravel execution evidence.",
-    "No approved production/physical charger evidence."
+    "Remaining original diagnostics acceptance pending."
   ],
-  "next_executable_action": "Inspect fresh exact-head Platform and Native results; repair any real regression, then hand the frozen candidate to Agent 5.",
-  "resume_status": "CONTINUE_REQUIRED",
-  "canonical_observed": "a6283195d3e3fcd12b5b20efea9df58dd27488e9",
-  "coverage": {
-    "verified_requirements": 203,
-    "total": 312,
-    "weighted_percent": 64.75,
-    "production_accepted_percent": 0
+  "next_action": "Compare remaining diagnostics scope with original acceptance before assigning the next implementation.",
+  "resume_status": "Partial diagnostics scope integrated and post-merge validation passed.",
+  "hosted_evidence": [
+    {
+      "id": 48957975358,
+      "name": "Platform validation",
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "previous_candidate_checkpoint": {
+    "commit": "5338b11bf6e6af32fc2d1e8f7755e4708f38fa79",
+    "path": "docs/development/checkpoints/agent-1.json"
+  },
+  "prior_failure": {
+    "source_sha": "38708f08413dd3c5342d5f9d3cc192dd3fd09333",
+    "run": 48729466746,
+    "reason": "Charger operation fixture returned stale before station clock coverage."
   }
 }
