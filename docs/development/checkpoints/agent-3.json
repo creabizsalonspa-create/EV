@@ -40,5 +40,45 @@
   "previous_candidate_checkpoint": {
     "commit": "5338b11bf6e6af32fc2d1e8f7755e4708f38fa79",
     "path": "docs/development/checkpoints/agent-3.json"
+  },
+  "parallel_candidate": {
+    "requirement_id": "3.5.9",
+    "pr": 852,
+    "source_sha": "2220a932072f050e49ecff6e20525f425325645d",
+    "change": "The existing connected test checks the exact browser-created operation again only while its simulated reply is pending. It retains strict observation and no-redispatch assertions.",
+    "test_status": "Ten adjacent Node cases and two mocked browser observation paths passed. Connected browser requires hosted validation. Finance 49017751450 and Platform 49017751458 running.",
+    "hosted_evidence": [
+      {
+        "id": 49017751450,
+        "name": "Finance commercial validation",
+        "status": "in_progress",
+        "conclusion": null
+      },
+      {
+        "id": 49017751458,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null
+      }
+    ],
+    "previous_source": {
+      "source_sha": "0d71be52799e031fa68774351b81e0e4b5cccd3c",
+      "hosted_evidence": [
+        {
+          "id": 49004234269,
+          "name": "Finance commercial validation",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 49004234215,
+          "name": "Platform validation",
+          "status": "completed",
+          "conclusion": "failure"
+        }
+      ],
+      "failure": "Paced charger configuration test failed in OCPP 1.6 browser observation."
+    },
+    "next_action": "Verify paced OCPP 1.6 and 2.0.1 browser observation and remaining hosted jobs, then confirm protected review and original cross-client scope."
   }
 }

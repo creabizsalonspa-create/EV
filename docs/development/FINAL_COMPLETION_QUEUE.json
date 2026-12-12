@@ -543,10 +543,10 @@
       "remaining_functionality": "Reconcile remaining earnings and settlement reporting across clients.",
       "active_branch": "agent3/finance-report-period-verification",
       "active_pr": 852,
-      "latest_source_sha": "0d71be52799e031fa68774351b81e0e4b5cccd3c",
-      "applicable_tests": "Finance commercial validation 49004234269 success. Platform validation 49004234215 in_progress.",
+      "latest_source_sha": "2220a932072f050e49ecff6e20525f425325645d",
+      "applicable_tests": "Ten adjacent Node cases and two mocked browser observation paths passed. Connected browser requires hosted validation. Finance 49017751450 and Platform 49017751458 running.",
       "external_dependency": null,
-      "next_action": "Verify Platform on the Pint baseline and confirm cross-client acceptance before protected review."
+      "next_action": "Verify paced OCPP 1.6 and 2.0.1 browser observation and remaining hosted jobs, then confirm protected review and original cross-client scope."
     },
     {
       "id": "3.6.2",
@@ -720,9 +720,9 @@
       "active_branch": "agent5/admin-account-page-recovery",
       "active_pr": 851,
       "latest_source_sha": "c8e3951012ec2d45018cfebbde2ad45d1738e414",
-      "applicable_tests": "Platform validation 49004228798 in_progress.",
+      "applicable_tests": "Platform validation 49004228798 passed on c8e3951012ec2d45018cfebbde2ad45d1738e414.",
       "external_dependency": null,
-      "next_action": "Verify current hosted Platform, remaining account journeys and protected review."
+      "next_action": "Verify remaining account journeys and protected review."
     },
     {
       "id": "4.1.5",
