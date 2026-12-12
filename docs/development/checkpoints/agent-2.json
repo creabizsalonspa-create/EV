@@ -3,36 +3,39 @@
   "requirement_ids": [
     "6.4.7"
   ],
-  "canonical_sha": "ee991bc369b1bfadcff8c09c872f656f8270b406",
+  "canonical_sha": "f3b9f281dbbe61e6182384e3e3adac880ddbc8d8",
   "branch": "agent2/polling-workspace-recovery",
   "pr": 843,
-  "last_pushed_source_sha": "22c106cc225e2a1fc00e35088373d15ba497c150",
+  "last_pushed_source_sha": "aad808d9b207da566a54f61458b7237a6eeb3521",
   "completed_implementation": "Restore hidden-tab polling refresh. The simulator waits for matching retained configuration requests before acknowledging them.",
   "remaining_implementation": "Verify remaining authorized adapter scope.",
-  "test_status": "12 local tests passed. Platform 48891091458 and Native 48891091464 passed on 22c106cc.",
-  "pending_ci": [],
+  "test_status": "12 local tests passed. Native client validation 48926584519 in_progress. Platform validation 48926584518 in_progress.",
+  "pending_ci": [
+    48926584519,
+    48926584518
+  ],
   "pending_integration": true,
   "blockers": [
     "Protected integration review pending."
   ],
-  "next_action": "Review original adapter acceptance and wait for canonical recovery evidence and protected review.",
-  "resume_status": "Hosted checks passed. Canonical recovery and protected review pending.",
+  "next_action": "Confirm current Platform and Native results, including the OCPP configuration regression. Verify original adapter acceptance and protected review.",
+  "resume_status": "Current-source validation pending.",
   "hosted_evidence": [
     {
-      "id": 48891091458,
-      "name": "Platform validation",
-      "status": "completed",
-      "conclusion": "success"
+      "id": 48926584519,
+      "name": "Native client validation",
+      "status": "in_progress",
+      "conclusion": null
     },
     {
-      "id": 48891091464,
-      "name": "Native client validation",
-      "status": "completed",
-      "conclusion": "success"
+      "id": 48926584518,
+      "name": "Platform validation",
+      "status": "in_progress",
+      "conclusion": null
     }
   ],
   "previous_candidate_checkpoint": {
-    "commit": "9c01f6edae7679d3d19bd9d31f683799e5a2172a",
+    "commit": "02b6146c85286401b5175281bb4fb89c1ad16dd8",
     "path": "docs/development/checkpoints/agent-2.json"
   }
 }

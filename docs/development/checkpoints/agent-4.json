@@ -3,7 +3,7 @@
   "requirement_ids": [
     "2.10.6"
   ],
-  "canonical_sha": "ee991bc369b1bfadcff8c09c872f656f8270b406",
+  "canonical_sha": "f3b9f281dbbe61e6182384e3e3adac880ddbc8d8",
   "branch": "agent4/invoice-filter-language",
   "pr": 859,
   "last_pushed_source_sha": "c733ffce9b3287b7759a87f136b0f464e4677766",
@@ -26,7 +26,7 @@
     }
   ],
   "previous_candidate_checkpoint": {
-    "commit": "a56284ab79ccbf6b8d621820e338c0462eceddc4",
+    "commit": "02b6146c85286401b5175281bb4fb89c1ad16dd8",
     "path": "docs/development/checkpoints/agent-4.json"
   }
 }
