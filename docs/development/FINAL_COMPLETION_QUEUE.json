@@ -29,7 +29,7 @@
         48881985786,
         48881985772
       ],
-      "status": "Local lock and license checks and hosted Finance passed. Platform and protected review pending."
+      "status": "Finance and Platform passed on the current source. Protected review and canonical recovery acceptance pending."
     },
     "station_clock_fixture_candidate": {
       "pr": 838,
@@ -52,7 +52,7 @@
         48859339534,
         48859339617
       ],
-      "status": "Sandbox receiver integrated. Post-merge Native and offline QA passed. Platform in progress. Full role and push API scope remains open."
+      "status": "Sandbox receiver integrated. Native and offline QA passed. Platform recovery acceptance rejected mixed workflow attempts. A full rerun is required."
     }
   },
   "requirements": [
@@ -1139,8 +1139,8 @@
       "remaining_functionality": "Exercise mixed protocol outage and recovery against the pinned CSMS and durable stores.",
       "active_branch": "agent1/charging-continuation-20261204",
       "active_pr": 830,
-      "latest_source_sha": "56bb0022473a186663742921ad2e0c18cb4b5e42",
-      "applicable_tests": "15 local ingress tests passed. Platform 48871650879 attempt 1 failed at log artifact finalization after test steps passed. Retrying failed jobs on the same source.",
+      "latest_source_sha": "bd3f37c5d10eed94b031d3119fd88e6465f342f5",
+      "applicable_tests": "15 local ingress lifecycle tests passed. Platform 48913840163 in progress. Prior 48871650879 recovery acceptance rejected mixed workflow attempts.",
       "external_dependency": null,
       "next_action": "Verify hosted validation, mixed-protocol recovery and protected review on the reconciled ingress candidate."
     },
@@ -1155,8 +1155,8 @@
       "remaining_functionality": "Exercise mixed protocol outage and recovery against the pinned CSMS and durable stores.",
       "active_branch": "agent1/charging-continuation-20261204",
       "active_pr": 830,
-      "latest_source_sha": "56bb0022473a186663742921ad2e0c18cb4b5e42",
-      "applicable_tests": "15 local ingress tests passed. Platform 48871650879 attempt 1 failed at log artifact finalization after test steps passed. Retrying failed jobs on the same source.",
+      "latest_source_sha": "bd3f37c5d10eed94b031d3119fd88e6465f342f5",
+      "applicable_tests": "15 local ingress lifecycle tests passed. Platform 48913840163 in progress. Prior 48871650879 recovery acceptance rejected mixed workflow attempts.",
       "external_dependency": null,
       "next_action": "Verify hosted validation, mixed-protocol recovery and protected review on the reconciled ingress candidate."
     },
@@ -1204,9 +1204,9 @@
       "active_branch": null,
       "active_pr": null,
       "latest_source_sha": "ee991bc369b1bfadcff8c09c872f656f8270b406",
-      "applicable_tests": "Candidate Platform 48837816756 and Native 48837816754 passed. Post-merge offline QA 48859339617 and Native 48859339534 passed. Platform 48859339531 in progress.",
+      "applicable_tests": "Candidate Platform and Native passed. Canonical Native 48859339534 and offline QA 48859339617 passed. Platform 48859339531 recovery acceptance rejected mixed workflow attempts.",
       "external_dependency": null,
-      "next_action": "Verify post-merge Platform, then compare live session push and its source evidence against the final-session sandbox publisher documented in docs/OCPI.md."
+      "next_action": "Obtain a full canonical Platform rerun with artifacts from one attempt. Continue sandbox session push acceptance review."
     },
     {
       "id": "6.3.5",
@@ -1300,9 +1300,9 @@
       "active_branch": "agent2/polling-workspace-recovery",
       "active_pr": 843,
       "latest_source_sha": "22c106cc225e2a1fc00e35088373d15ba497c150",
-      "applicable_tests": "12 local simulator and client tests passed. Platform 48891091458 queued. Native 48891091464 in_progress.",
+      "applicable_tests": "12 local tests passed. Platform 48891091458 and Native 48891091464 passed on 22c106cc.",
       "external_dependency": null,
-      "next_action": "Verify current hosted evidence on the integrated #835 base and review remaining adapter acceptance."
+      "next_action": "Review original adapter acceptance and wait for canonical recovery evidence and protected review."
     },
     {
       "id": "6.4.8",

@@ -7,29 +7,29 @@
   "canonical_sha": "ee991bc369b1bfadcff8c09c872f656f8270b406",
   "branch": "agent1/charging-continuation-20261204",
   "pr": 830,
-  "last_pushed_source_sha": "56bb0022473a186663742921ad2e0c18cb4b5e42",
+  "last_pushed_source_sha": "bd3f37c5d10eed94b031d3119fd88e6465f342f5",
   "completed_implementation": "Bound pending admissions, recover from handshake timeouts and reject non-WebSocket upgrades for both OCPP versions.",
   "remaining_implementation": "Exercise mixed protocol outage and recovery against the pinned CSMS and durable stores.",
-  "test_status": "15 local ingress tests passed. Platform 48871650879 attempt 1 failed at log artifact finalization after test steps passed. Retrying failed jobs on the same source.",
+  "test_status": "15 local ingress lifecycle tests passed. Platform 48913840163 in progress. Prior 48871650879 recovery acceptance rejected mixed workflow attempts.",
   "pending_ci": [
-    48871650879
+    48913840163
   ],
   "pending_integration": true,
   "blockers": [
     "Protected integration review pending."
   ],
   "next_action": "Verify hosted validation, mixed-protocol recovery and protected review on the reconciled ingress candidate.",
-  "resume_status": "Check the retry after GitHub artifact finalization failed.",
+  "resume_status": "Verify full validation on the documented ingress source.",
   "hosted_evidence": [
     {
-      "id": 48871650879,
+      "id": 48913840163,
       "name": "Platform validation",
       "status": "in_progress",
       "conclusion": null
     }
   ],
   "previous_candidate_checkpoint": {
-    "commit": "0f1d6ab9c1052b45415bfa05e25fe58eb1235837",
+    "commit": "9c01f6edae7679d3d19bd9d31f683799e5a2172a",
     "path": "docs/development/checkpoints/agent-1.json"
   },
   "prior_failure": {

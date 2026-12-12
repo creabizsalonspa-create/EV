@@ -9,33 +9,30 @@
   "last_pushed_source_sha": "22c106cc225e2a1fc00e35088373d15ba497c150",
   "completed_implementation": "Restore hidden-tab polling refresh. The simulator waits for matching retained configuration requests before acknowledging them.",
   "remaining_implementation": "Verify remaining authorized adapter scope.",
-  "test_status": "12 local simulator and client tests passed. Platform 48891091458 queued. Native 48891091464 in_progress.",
-  "pending_ci": [
-    48891091458,
-    48891091464
-  ],
+  "test_status": "12 local tests passed. Platform 48891091458 and Native 48891091464 passed on 22c106cc.",
+  "pending_ci": [],
   "pending_integration": true,
   "blockers": [
     "Protected integration review pending."
   ],
-  "next_action": "Verify current hosted evidence on the integrated #835 base and review remaining adapter acceptance.",
-  "resume_status": "Check fresh hosted validation and protected review.",
+  "next_action": "Review original adapter acceptance and wait for canonical recovery evidence and protected review.",
+  "resume_status": "Hosted checks passed. Canonical recovery and protected review pending.",
   "hosted_evidence": [
     {
       "id": 48891091458,
       "name": "Platform validation",
-      "status": "queued",
-      "conclusion": null
+      "status": "completed",
+      "conclusion": "success"
     },
     {
       "id": 48891091464,
       "name": "Native client validation",
-      "status": "in_progress",
-      "conclusion": null
+      "status": "completed",
+      "conclusion": "success"
     }
   ],
   "previous_candidate_checkpoint": {
-    "commit": "0f1d6ab9c1052b45415bfa05e25fe58eb1235837",
+    "commit": "9c01f6edae7679d3d19bd9d31f683799e5a2172a",
     "path": "docs/development/checkpoints/agent-2.json"
   }
 }
