@@ -45,7 +45,11 @@ final class AdminRegionalRolloutController extends Controller
                 ->orderByDesc('id')->first();
             $latestId = $latest ? (int) $latest->id : null;
             $expectedId = $values['expected_review_id'] === null ? null : (int) $values['expected_review_id'];
-            if ($latest && $latest->decision === $values['decision']
+            // A retry is idempotent only for the Admin who recorded it. A
+            // different current Admin must acknowledge the latest review and
+            // create their own audit record, even for identical evidence.
+            if ($latest && (int) $latest->reviewer_id === $actor->id
+                && $latest->decision === $values['decision']
                 && $latest->evidence_reference === $values['evidence_reference']) {
                 return response()->json($this->report($region))->header('Cache-Control', 'private, no-store');
             }
