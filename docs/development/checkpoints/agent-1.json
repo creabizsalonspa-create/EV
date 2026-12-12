@@ -1,35 +1,32 @@
 {
   "agent": 1,
   "requirement_ids": [
-    "5.3.8",
-    "5.4.4"
+    "5.2.9"
   ],
-  "canonical_sha": "f189cd6fd54cb048f5cbd7cf3e87d1e1fe80e77a",
-  "branch": "agent1/charging-continuation-20261204",
-  "pr": 830,
-  "last_pushed_source_sha": "2706c1723111ad360241468938d0097d74e4bc58",
-  "completed_implementation": "Bound pending admissions, recover from handshake timeouts and reject non-WebSocket upgrades for both OCPP versions.",
-  "remaining_implementation": "Exercise mixed protocol outage and recovery against the pinned CSMS and durable stores.",
-  "test_status": "Platform validation 48936808877 in_progress.",
-  "pending_ci": [
-    48936808877
-  ],
+  "canonical_sha": "537d810fa673207bd849d0b4dfa7a5b367a9025e",
+  "branch": "agent1/diagnostic-history-lifetime",
+  "pr": 857,
+  "last_pushed_source_sha": "08c20747c92fe97f7a5a682bbdbe349b50416048",
+  "completed_implementation": "Require a fresh authorized diagnostic history read on returning to the browser view.",
+  "remaining_implementation": "Verify remaining diagnostics scope against the original requirement.",
+  "test_status": "Platform validation 48947152254 success.",
+  "pending_ci": [],
   "pending_integration": true,
   "blockers": [
     "Protected integration review pending."
   ],
-  "next_action": "Verify current hosted Platform, original mixed-protocol recovery coverage and protected review.",
-  "resume_status": "Hosted validation pending.",
+  "next_action": "Verify protected review and compare remaining diagnostics functionality with the original scope.",
+  "resume_status": "Hosted validation passed. Protected review and original acceptance pending.",
   "hosted_evidence": [
     {
-      "id": 48936808877,
+      "id": 48947152254,
       "name": "Platform validation",
-      "status": "in_progress",
-      "conclusion": null
+      "status": "completed",
+      "conclusion": "success"
     }
   ],
   "previous_candidate_checkpoint": {
-    "commit": "2b441d1011a871a04896e864fa6cfd400707d1a0",
+    "commit": "64f813d0048ef640032a5d2a7c9840ce4fe2f9c3",
     "path": "docs/development/checkpoints/agent-1.json"
   },
   "prior_failure": {

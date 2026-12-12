@@ -1,5 +1,5 @@
 {
-  "canonical_sha": "f189cd6fd54cb048f5cbd7cf3e87d1e1fe80e77a",
+  "canonical_sha": "537d810fa673207bd849d0b4dfa7a5b367a9025e",
   "inventory": "docs/evidence/requirements/inventory.json",
   "coverage": {
     "original_requirements": 312,
@@ -24,12 +24,12 @@
     "language_validation": "Platform, Native, Finance and offline QA passed on the merge commit. Original scope remains subject to acceptance.",
     "security_patch_candidate": {
       "pr": 853,
-      "sha": "85e0eba98552dad5666fa7581f283e704e08f85c",
+      "sha": "7288b60dbc5458c4d0812664b6c18857842dd272",
       "runs": [
-        48942807099,
-        48942807076
+        48953568981,
+        48953568984
       ],
-      "status": "Reconciled after #843. Local lockfile and license checks passed. Hosted validation and protected review pending."
+      "status": "Reconciled after #830. Local lock and license checks passed. Hosted verification and protected review pending."
     },
     "station_clock_fixture_candidate": {
       "pr": 838,
@@ -55,12 +55,11 @@
       "status": "Sandbox receiver integrated. Native and offline QA passed. Platform recovery acceptance rejected mixed workflow attempts. A full rerun is required."
     },
     "canonical_validation": {
-      "sha": "f189cd6fd54cb048f5cbd7cf3e87d1e1fe80e77a",
-      "pr": 843,
-      "platform_run": 48936634106,
-      "native_run": 48936634137,
-      "offline_run": 48936634115,
-      "status": "Native and offline QA passed. Platform and recovery acceptance pending."
+      "sha": "537d810fa673207bd849d0b4dfa7a5b367a9025e",
+      "pr": 830,
+      "platform_run": 48947013938,
+      "offline_run": 48947013943,
+      "status": "All six Platform jobs passed in one attempt, including recovery acceptance. Offline QA passed."
     }
   },
   "requirements": [
@@ -1061,16 +1060,16 @@
       "scope": "Diagnostics",
       "primary_agent": 1,
       "supporting_agent": null,
-      "status": "READY",
-      "implementation_reference": null,
+      "status": "TESTING",
+      "implementation_reference": "PR #857. Refresh private diagnostic history when returning to the browser view.",
       "historical_lead": "#326 merged; #290/#347; #234 prepared successor",
       "remaining_functionality": null,
-      "active_branch": null,
-      "active_pr": null,
-      "latest_source_sha": null,
-      "applicable_tests": null,
+      "active_branch": "agent1/diagnostic-history-lifetime",
+      "active_pr": 857,
+      "latest_source_sha": "08c20747c92fe97f7a5a682bbdbe349b50416048",
+      "applicable_tests": "Platform validation 48947152254 success.",
       "external_dependency": null,
-      "next_action": "Compare the original PRD acceptance criteria with canonical source and existing candidates before implementing the first missing behavior."
+      "next_action": "Verify protected review and compare remaining diagnostics functionality with the original scope."
     },
     {
       "id": "5.2.10",
@@ -1141,32 +1140,32 @@
       "scope": "Broader outage/load hardening",
       "primary_agent": 1,
       "supporting_agent": null,
-      "status": "TESTING",
-      "implementation_reference": "PR #830",
+      "status": "MERGED_PENDING_EVIDENCE",
+      "implementation_reference": "Bounded ingress admission and WebSocket rejection integrated in #830 at 537d810f.",
       "historical_lead": "#326; #348/#283/#347; #234 prepared successor",
       "remaining_functionality": "Exercise mixed protocol outage and recovery against the pinned CSMS and durable stores.",
-      "active_branch": "agent1/charging-continuation-20261204",
-      "active_pr": 830,
-      "latest_source_sha": "2706c1723111ad360241468938d0097d74e4bc58",
-      "applicable_tests": "Platform validation 48936808877 in_progress.",
+      "active_branch": null,
+      "active_pr": null,
+      "latest_source_sha": "537d810fa673207bd849d0b4dfa7a5b367a9025e",
+      "applicable_tests": "Candidate Platform 48936808877 passed. Canonical Platform 48947013938 and offline QA 48947013943 passed.",
       "external_dependency": null,
-      "next_action": "Verify current hosted Platform, original mixed-protocol recovery coverage and protected review."
+      "next_action": "Verify remaining mixed-protocol outage and durable store recovery against original acceptance."
     },
     {
       "id": "5.4.4",
       "scope": "Expanded fault/load/model test matrix",
       "primary_agent": 1,
       "supporting_agent": null,
-      "status": "TESTING",
-      "implementation_reference": "PR #830",
+      "status": "MERGED_PENDING_EVIDENCE",
+      "implementation_reference": "Bounded ingress admission and WebSocket rejection integrated in #830 at 537d810f.",
       "historical_lead": "#224/#348; #234 prepared successor",
       "remaining_functionality": "Exercise mixed protocol outage and recovery against the pinned CSMS and durable stores.",
-      "active_branch": "agent1/charging-continuation-20261204",
-      "active_pr": 830,
-      "latest_source_sha": "2706c1723111ad360241468938d0097d74e4bc58",
-      "applicable_tests": "Platform validation 48936808877 in_progress.",
+      "active_branch": null,
+      "active_pr": null,
+      "latest_source_sha": "537d810fa673207bd849d0b4dfa7a5b367a9025e",
+      "applicable_tests": "Candidate Platform 48936808877 passed. Canonical Platform 48947013938 and offline QA 48947013943 passed.",
       "external_dependency": null,
-      "next_action": "Verify current hosted Platform, original mixed-protocol recovery coverage and protected review."
+      "next_action": "Verify remaining mixed-protocol outage and durable store recovery against original acceptance."
     },
     {
       "id": "5.4.5",
@@ -1308,7 +1307,7 @@
       "active_branch": null,
       "active_pr": null,
       "latest_source_sha": "f189cd6fd54cb048f5cbd7cf3e87d1e1fe80e77a",
-      "applicable_tests": "Candidate Platform 48926584518 and Native 48926584519 passed. Post-merge Native 48936634137 and offline QA 48936634115 passed. Platform 48936634106 in progress.",
+      "applicable_tests": "Candidate Platform 48926584518 and Native 48926584519 passed. Post-merge Platform 48936634106, Native 48936634137 and offline QA 48936634115 passed.",
       "external_dependency": null,
       "next_action": "Verify canonical recovery and identify the next unimplemented authorized adapter behavior."
     },
