@@ -1,5 +1,5 @@
 {
-  "canonical_sha": "9d31e608a10aa64a9fbd2f76843e9db44e1bc28d",
+  "canonical_sha": "352afae1b09be067314b1c340c6526ec8322ec77",
   "inventory": "docs/evidence/requirements/inventory.json",
   "coverage": {
     "original_requirements": 312,
@@ -56,11 +56,12 @@
       "status": "Sandbox receiver integrated. Native and offline QA passed. Platform recovery acceptance rejected mixed workflow attempts. A full rerun is required."
     },
     "canonical_validation": {
-      "sha": "9d31e608a10aa64a9fbd2f76843e9db44e1bc28d",
-      "pr": 851,
-      "platform_run": 49022798681,
-      "offline_run": 49022798684,
-      "status": "Offline QA passed. Platform in_progress."
+      "sha": "352afae1b09be067314b1c340c6526ec8322ec77",
+      "pr": 852,
+      "platform_run": 49034995255,
+      "finance_run": 49034995291,
+      "offline_run": 49034995271,
+      "status": "Finance and offline QA passed. Platform in_progress."
     },
     "language_settings_candidate": {
       "pr": 848,
@@ -536,16 +537,16 @@
       "scope": "Complete earnings/settlement reporting",
       "primary_agent": 3,
       "supporting_agent": null,
-      "status": "TESTING",
-      "implementation_reference": "PR #852",
+      "status": "MERGED_PENDING_EVIDENCE",
+      "implementation_reference": "PR #852 merged at 352afae1b09be067314b1c340c6526ec8322ec77",
       "historical_lead": "#247; #378/#372/#362/#359/#398",
       "remaining_functionality": "Reconcile remaining earnings and settlement reporting across clients.",
-      "active_branch": "agent3/finance-report-period-verification",
-      "active_pr": 852,
+      "active_branch": null,
+      "active_pr": null,
       "latest_source_sha": "5b5e5ac0ccd92d323ec7ac19206db450af92b4af",
-      "applicable_tests": "Finance 49023010569 passed. Platform 49023010542 running.",
+      "applicable_tests": "Candidate Finance 49023010569 and Platform 49023010542 passed. Post-merge Finance and offline QA passed. Platform 49034995255 in_progress.",
       "external_dependency": null,
-      "next_action": "Verify Platform on the Pint baseline and confirm cross-client acceptance before protected review."
+      "next_action": "Verify post-merge Platform and reconcile remaining cross-client earnings and settlement scope."
     },
     {
       "id": "3.6.2",
@@ -558,8 +559,8 @@
       "remaining_functionality": "Complete dashboard trend and original financial acceptance across clients.",
       "active_branch": "agent3/revenue-quote-economics",
       "active_pr": 858,
-      "latest_source_sha": "6031aa18c228bdcd2eb5ed92c92c8b87f5c20c5f",
-      "applicable_tests": "8,217 local SQLite half-up allocation cases and monetary input checks passed. Platform 49029646115, Native 49029646119 and Finance 49029646177 pending.",
+      "latest_source_sha": "3750874b298b6580bf3803967dd25f349667bf60",
+      "applicable_tests": "Candidate Finance 49035160645 and Native 49035160691 passed. Platform 49035160627 running.",
       "external_dependency": null,
       "next_action": "Verify hosted controller and PDF reporting tests, remaining revenue trends and protected review."
     },
@@ -734,8 +735,8 @@
       "remaining_functionality": "Verify canonical authorization, private history and covered review workflows under hosted Platform checks.",
       "active_branch": "integration/agent5-staff-permissions-20261129",
       "active_pr": 709,
-      "latest_source_sha": "c2f645ec1759155e0265cc854250ed12cbdbde1e",
-      "applicable_tests": "23 local permission tests passed. Candidate Platform 49011097350 passed on c2f645ec1759155e0265cc854250ed12cbdbde1e.",
+      "latest_source_sha": "27213ed2b4cdb6d2c9a33d68f5ef3f3a38123c92",
+      "applicable_tests": "24 local staff permission tests passed, including keyboard focus. Candidate Platform 49040990281 pending.",
       "external_dependency": null,
       "next_action": "Verify receipt handling and original permission administration acceptance, then protected review."
     },

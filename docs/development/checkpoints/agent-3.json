@@ -3,46 +3,44 @@
   "requirement_ids": [
     "3.6.2"
   ],
-  "canonical_sha": "9d31e608a10aa64a9fbd2f76843e9db44e1bc28d",
+  "canonical_sha": "352afae1b09be067314b1c340c6526ec8322ec77",
   "branch": "agent3/revenue-quote-economics",
   "pr": 858,
-  "last_pushed_source_sha": "6031aa18c228bdcd2eb5ed92c92c8b87f5c20c5f",
+  "last_pushed_source_sha": "3750874b298b6580bf3803967dd25f349667bf60",
   "completed_implementation": "Verify tax and commission allocations against frozen quote rates for JSON and CSV.",
   "remaining_implementation": "Complete dashboard trend and original financial acceptance across clients.",
-  "test_status": "8,217 local SQLite half-up allocation cases and monetary input checks passed. Platform 49029646115, Native 49029646119 and Finance 49029646177 pending.",
+  "test_status": "Candidate Finance 49035160645 and Native 49035160691 passed. Platform 49035160627 running.",
   "pending_ci": [
-    49029646115,
-    49029646119,
-    49029646177
+    49035160627
   ],
   "pending_integration": true,
   "blockers": [
     "Protected integration review pending."
   ],
   "next_action": "Verify hosted controller and PDF reporting tests, remaining revenue trends and protected review.",
-  "resume_status": "Revised candidate matches the current canonical base; hosted validation pending.",
+  "resume_status": "Verify remaining Platform job and original dashboard scope.",
   "hosted_evidence": [
     {
-      "id": 49029646115,
+      "id": 49035160627,
       "name": "Platform validation",
-      "status": "queued",
+      "status": "in_progress",
       "conclusion": null
     },
     {
-      "id": 49029646119,
-      "name": "Native client validation",
-      "status": "queued",
-      "conclusion": null
-    },
-    {
-      "id": 49029646177,
+      "id": 49035160645,
       "name": "Finance commercial validation",
-      "status": "queued",
-      "conclusion": null
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 49035160691,
+      "name": "Native client validation",
+      "status": "completed",
+      "conclusion": "success"
     }
   ],
   "previous_candidate_checkpoint": {
-    "commit": "5b99304592282ab2efd7466a03993abbd532faef",
+    "commit": "6a07af7efd32e97e972805cb5eabef7e8e94f663",
     "path": "docs/development/checkpoints/agent-3.json"
   },
   "previous_source_evidence": {
@@ -72,7 +70,7 @@
     "requirement_id": "3.5.9",
     "pr": 852,
     "source_sha": "5b5e5ac0ccd92d323ec7ac19206db450af92b4af",
-    "test_status": "Finance 49023010569 passed. Platform 49023010542 running.",
+    "test_status": "Candidate Finance 49023010569 and Platform 49023010542 passed. Post-merge Finance and offline QA passed. Platform 49034995255 in_progress.",
     "hosted_evidence": [
       {
         "id": 49023010569,
@@ -83,8 +81,8 @@
       {
         "id": 49023010542,
         "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null
+        "status": "completed",
+        "conclusion": "success"
       }
     ],
     "previous_source": {
@@ -126,6 +124,30 @@
         "failure": "Paced charger configuration test failed in OCPP 1.6 browser observation."
       },
       "next_action": "Verify paced OCPP 1.6 and 2.0.1 browser observation and remaining hosted jobs, then confirm protected review and original cross-client scope."
-    }
+    },
+    "merge_sha": "352afae1b09be067314b1c340c6526ec8322ec77"
+  },
+  "prior_refresh_evidence": {
+    "source_sha": "6031aa18c228bdcd2eb5ed92c92c8b87f5c20c5f",
+    "hosted_evidence": [
+      {
+        "id": 49029646177,
+        "status": "completed",
+        "conclusion": "success",
+        "name": "Finance commercial validation"
+      },
+      {
+        "id": 49029646119,
+        "status": "completed",
+        "conclusion": "failure",
+        "name": "Native client validation"
+      },
+      {
+        "id": 49029646115,
+        "status": "completed",
+        "conclusion": "cancelled",
+        "name": "Platform validation"
+      }
+    ]
   }
 }
