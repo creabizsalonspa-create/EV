@@ -22,10 +22,23 @@
         } catch {}
         notify();
     }
-    function refresh({ force = false } = {}) {
+    function applyPolicy(policy) {
+        const languages = policy?.enabled_languages;
+        const valid = policy?.default_language === "en" &&
+            Number.isSafeInteger(policy.revision) && policy.revision > 0 &&
+            Array.isArray(languages) && languages[0] === "en" &&
+            (languages.length === 1 || (languages.length === 2 && languages[1] === "ar"));
+        const enabled = valid && languages.length === 2;
+        if (valid && policy.revision > revision) {
+            revision = policy.revision;
+            revisionAllowsArabic = enabled;
+        }
+        arabicEnabled = enabled && policy.revision === revision && revisionAllowsArabic;
+    }
+    function refresh({ force = false, confirmedPolicy } = {}) {
         if (pending && !force) return pending;
         const generation = ++request;
-        pending = Promise.resolve().then(async () => {
+        const current = Promise.resolve().then(async () => {
             let policy;
             try {
                 const response = await fetch("/api/regions?include=languages", {
@@ -36,21 +49,17 @@
                 if (response.ok) policy = await response.json();
             } catch {}
             if (generation !== request) return;
-            const languages = policy?.enabled_languages;
-            const valid = policy?.default_language === "en" &&
-                Number.isSafeInteger(policy.revision) && policy.revision > 0 &&
-                Array.isArray(languages) && languages[0] === "en" &&
-                (languages.length === 1 || (languages.length === 2 && languages[1] === "ar"));
-            const enabled = valid && languages.length === 2;
-            if (valid && policy.revision > revision) {
-                revision = policy.revision;
-                revisionAllowsArabic = enabled;
-            }
-            arabicEnabled = enabled && policy.revision === revision && revisionAllowsArabic;
+            applyPolicy(policy);
             pending = undefined;
             notify();
         });
-        return pending;
+        pending = current;
+        if (confirmedPolicy) {
+            const wasArabicEnabled = arabicEnabled;
+            applyPolicy(confirmedPolicy);
+            if (arabicEnabled !== wasArabicEnabled) notify();
+        }
+        return current;
     }
     function updateSelector(control, value = effective()) {
         if (!control) return;

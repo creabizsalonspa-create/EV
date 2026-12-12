@@ -1,34 +1,34 @@
 {
   "agent": 5,
   "requirement_ids": [
-    "4.1.4"
+    "4.1.5"
   ],
-  "canonical_sha": "65f4a8a300bdf0c3a9eb55c1077b0f40ee801158",
-  "branch": "agent5/admin-account-page-recovery",
-  "pr": 851,
-  "last_pushed_source_sha": "6c5926bef5e01100e576501274c3d55d8fdeb4a4",
-  "completed_implementation": "Retain verified moderation outcomes through failed reads and retries. Protect pending decisions from concurrent submission, search and paging.",
-  "remaining_implementation": "Verify remaining customer and vendor administration journeys.",
-  "test_status": "Platform validation 48982868137 in_progress.",
+  "canonical_sha": "2be05ea6a478b881b451bc21dd04ddd2e9728518",
+  "branch": "integration/agent5-staff-permissions-20261129",
+  "pr": 709,
+  "last_pushed_source_sha": "d80053893113d69001a3ec75a5d05b7377a892f3",
+  "completed_implementation": "Preserve permission decision receipts through pending paging and filter changes. Scope directory state to the active administrator.",
+  "remaining_implementation": "Verify original permission administration acceptance and protected review.",
+  "test_status": "23 local permission tests passed. Platform validation 48998668208 in_progress.",
   "pending_ci": [
-    48982868137
+    48998668208
   ],
   "pending_integration": true,
   "blockers": [
     "Protected integration review pending."
   ],
-  "next_action": "Verify current hosted Platform, remaining account journeys and protected review.",
+  "next_action": "Verify receipt handling and original permission administration acceptance, then protected review.",
   "resume_status": "Check hosted validation and protected review.",
   "hosted_evidence": [
     {
-      "id": 48982868137,
+      "id": 48998668208,
       "name": "Platform validation",
       "status": "in_progress",
       "conclusion": null
     }
   ],
   "previous_candidate_checkpoint": {
-    "commit": "e314197554fdc2ddf1bf5a8a117466438483e9c1",
+    "commit": "98e5fca62f9b7f0437586d6c64a3dd008e421a5c",
     "path": "docs/development/checkpoints/agent-5.json"
   }
 }

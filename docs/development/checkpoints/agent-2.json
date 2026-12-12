@@ -3,7 +3,7 @@
   "requirement_ids": [
     "6.4.7"
   ],
-  "canonical_sha": "65f4a8a300bdf0c3a9eb55c1077b0f40ee801158",
+  "canonical_sha": "2be05ea6a478b881b451bc21dd04ddd2e9728518",
   "branch": "agent2/polling-workspace-recovery",
   "pr": 843,
   "last_pushed_source_sha": "aad808d9b207da566a54f61458b7237a6eeb3521",
@@ -32,7 +32,7 @@
     }
   ],
   "previous_candidate_checkpoint": {
-    "commit": "e314197554fdc2ddf1bf5a8a117466438483e9c1",
+    "commit": "98e5fca62f9b7f0437586d6c64a3dd008e421a5c",
     "path": "docs/development/checkpoints/agent-2.json"
   }
 }
