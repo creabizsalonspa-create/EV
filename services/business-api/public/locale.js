@@ -76,7 +76,7 @@
         bind,
         attribute,
         set: value => EvLanguages.select(value),
-        refreshLanguages: () => EvLanguages.refresh({ force: true }),
+        refreshLanguages: confirmedPolicy => EvLanguages.refresh({ force: true, confirmedPolicy }),
         get language() {
             return language;
         },
