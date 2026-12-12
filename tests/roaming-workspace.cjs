@@ -73,9 +73,11 @@ const assert = require("node:assert/strict");
       )
         initialCatalogLoads++;
     });
-    const startupFinished = page.waitForResponse(
-      (response) => new URL(response.url()).pathname === "/api/regions",
-    );
+    const startupFinished = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      // The language policy can respond before the roaming catalog starts.
+      return url.pathname === "/api/regions" && !url.searchParams.has("include");
+    });
     await page.goto(base);
     await startupFinished;
     assert.equal(
