@@ -399,6 +399,11 @@ class SubscriptionCreditTest extends TestCase
         $f = $this->fixture(true);
         $this->refund($f, 1050)->assertStatus(503);
         $object = ['id' => 're_WebhookCredit', 'payment_intent' => 'pi_SubscriptionCredit', 'amount' => 1050, 'currency' => 'aed', 'status' => 'succeeded', 'livemode' => false, 'metadata' => ['creabiz_recovery' => (string) $recoveryId]];
+        DB::table('payment_recovery_intents')->where('id', $recoveryId)->update([
+            'observation' => '{"id":"re_WebhookCredit","import":'.str_repeat('[', 512).'null'.str_repeat(']', 512).'}',
+        ]);
+        $this->webhook(array_replace($object, ['metadata' => []]), 'evt_MissingRecoveryIdentity')->assertConflict();
+        $this->assertDatabaseCount('subscription_credits', 0);
         $this->webhook($object)->assertOk()->assertJsonPath('duplicate', false);
         $this->webhook($object)->assertOk()->assertJsonPath('duplicate', true);
         $this->webhook(array_replace($object, ['amount' => 1049]))->assertConflict();

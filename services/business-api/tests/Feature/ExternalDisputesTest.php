@@ -533,6 +533,46 @@ class ExternalDisputesTest extends TestCase
         Http::assertNotSent(fn ($r) => $r->method() === 'POST');
     }
 
+    public function test_noninteger_provider_submission_count_cannot_confirm_final_evidence(): void
+    {
+        $id = $this->providerEvent()->assertOk()->json('dispute_id');
+        $base = '/dispute-test/commercial/external-disputes/'.$id;
+        $this->actingAs($this->admin);
+        $payload = ['idempotency_key' => 'exact-final-count', 'submit' => true,
+            'evidence' => ['product_description' => 'Private approved evidence']];
+        $this->fakeProvider(function ($request) use ($payload) {
+            if (str_contains($request->url(), '/charges/')) {
+                return Http::response(['id' => 'ch_Dispute', 'livemode' => false, 'payment_intent' => 'pi_Dispute', 'paid' => true, 'captured' => true, 'amount_captured' => 1000, 'currency' => 'aed']);
+            }
+            $body = $this->body;
+            if ($request->method() === 'POST') {
+                $body['status'] = 'under_review';
+                $body['evidence'] = $payload['evidence'];
+                $body['evidence_details']['submission_count'] = '1';
+            }
+
+            return Http::response($body);
+        });
+        $before = DB::table('finance_journals')->count();
+        $this->postJson($base.'/evidence', $payload)->assertStatus(502);
+        $this->assertDatabaseHas('external_dispute_evidence', ['dispute_id' => $id, 'status' => 'uncertain']);
+        $this->body['status'] = 'under_review';
+        $this->body['evidence'] = $payload['evidence'];
+        $this->fakeProvider(fn ($request) => str_contains($request->url(), '/charges/')
+            ? Http::response(['id' => 'ch_Dispute', 'livemode' => false, 'payment_intent' => 'pi_Dispute', 'paid' => true, 'captured' => true, 'amount_captured' => 1000, 'currency' => 'aed'])
+            : Http::response($this->body));
+        foreach ([true, '1', 1.5, -1, 0, 9_007_199_254_740_992] as $invalid) {
+            $this->body['evidence_details']['submission_count'] = $invalid;
+            $this->postJson($base.'/reconcile')->assertOk()->assertJsonPath('evidence_submissions.0.status', 'uncertain');
+        }
+        $this->body['evidence_details']['submission_count'] = 1;
+        $this->postJson($base.'/reconcile')->assertOk()->assertJsonPath('evidence_submissions.0.status', 'confirmed');
+        Http::assertNotSent(fn ($request) => $request->method() === 'POST');
+        $this->assertDatabaseCount('external_dispute_evidence', 1);
+        $this->assertDatabaseCount('finance_journals', $before);
+        $this->assertDatabaseCount('finance_refunds', 0);
+    }
+
     public function test_live_provider_evidence_and_keys_are_never_accepted(): void
     {
         $this->body['livemode'] = true;
@@ -650,6 +690,31 @@ class ExternalDisputesTest extends TestCase
         $this->body['status'] = 'lost';
         $this->artisan('commercial:reconcile-disputes', ['--provider' => true])->assertFailed();
         Http::assertNotSent(fn ($r) => $r->method() === 'POST');
+        $this->assertDatabaseCount('finance_refunds', 0);
+    }
+
+    public function test_scan_recovers_lost_evidence_receipt_after_provider_closes_the_settlement_hold(): void
+    {
+        [$id, $operation] = $this->uncertainStoredEvidence();
+        $this->body['status'] = 'won';
+        $this->body['evidence'] = ['product_description' => 'Original encrypted private evidence'];
+        $this->providerEvent('evt_WonWithUncertainEvidence')->assertOk();
+        $this->assertDatabaseHas('external_disputes', ['id' => $id, 'status' => 'won', 'settlement_hold' => false]);
+        $this->assertDatabaseHas('external_dispute_evidence', ['id' => $operation->id, 'status' => 'uncertain']);
+
+        $this->fakeProvider(fn ($request) => str_contains($request->url(), '/charges/')
+            ? Http::response(['id' => 'ch_Dispute', 'livemode' => false, 'payment_intent' => 'pi_Dispute', 'paid' => true, 'captured' => true, 'amount_captured' => 1000, 'currency' => 'aed'])
+            : Http::response($this->body));
+        $service = app(ExternalDisputes::class);
+        $this->freezeTime();
+        DB::table('external_dispute_evidence')->where('id', $operation->id)->update(['status' => 'sending', 'lease_until' => now()->addMinute()]);
+        $this->assertSame(['inspected' => 0, 'attention' => 0, 'failed' => 0], $service->scan(1));
+        $this->assertDatabaseHas('external_dispute_evidence', ['id' => $operation->id, 'status' => 'sending']);
+        $this->travel(1)->minutes();
+        $this->assertSame(['inspected' => 1, 'attention' => 0, 'failed' => 0], $service->scan(1));
+        $this->assertDatabaseHas('external_dispute_evidence', ['id' => $operation->id, 'status' => 'confirmed', 'lease_until' => null]);
+        $this->assertSame(['inspected' => 0, 'attention' => 0, 'failed' => 0], $service->scan(1));
+        Http::assertNotSent(fn ($request) => $request->method() === 'POST');
         $this->assertDatabaseCount('finance_refunds', 0);
     }
 
