@@ -82,7 +82,7 @@ window.EvAdminLanguageSettings = (() => {
             if (epoch !== generation) return;
             render(settings);
             showStatus("Language settings saved.", "تم حفظ إعدادات اللغة.");
-            await window.EvLocale?.refreshLanguages?.();
+            await window.EvLocale?.refreshLanguages?.(settings);
         } catch {
             if (epoch !== generation) return;
             revision = null;
