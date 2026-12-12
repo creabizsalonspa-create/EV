@@ -75,19 +75,19 @@
             ]
         },
         "guzzlehttp/guzzle": {
-            "version": "7.16.1",
+            "version": "7.17.4",
             "license": [
                 "MIT"
             ]
         },
         "guzzlehttp/promises": {
-            "version": "2.6.0",
+            "version": "2.6.2",
             "license": [
                 "MIT"
             ]
         },
         "guzzlehttp/psr7": {
-            "version": "2.13.2",
+            "version": "2.13.7",
             "license": [
                 "MIT"
             ]
@@ -105,7 +105,7 @@
             ]
         },
         "laravel/framework": {
-            "version": "v12.75.0",
+            "version": "v12.77.0",
             "license": [
                 "MIT"
             ]
@@ -153,7 +153,7 @@
             ]
         },
         "league/commonmark": {
-            "version": "2.10.4",
+            "version": "2.10.9",
             "license": [
                 "BSD-3-Clause"
             ]
@@ -213,7 +213,7 @@
             ]
         },
         "nesbot/carbon": {
-            "version": "3.15.1",
+            "version": "3.15.2",
             "license": [
                 "MIT"
             ]
@@ -673,7 +673,7 @@
             ]
         },
         "tecnickcom/tc-lib-color": {
-            "version": "3.0.13",
+            "version": "3.2.2",
             "license": [
                 "LGPL-3.0-or-later"
             ]
@@ -685,7 +685,7 @@
             ]
         },
         "tecnickcom/tc-lib-pdf": {
-            "version": "8.82.2",
+            "version": "8.85.1",
             "license": [
                 "LGPL-3.0-or-later"
             ]
@@ -703,7 +703,7 @@
             ]
         },
         "tecnickcom/tc-lib-pdf-font": {
-            "version": "4.6.2",
+            "version": "4.12.0",
             "license": [
                 "LGPL-3.0-or-later"
             ]
@@ -739,7 +739,7 @@
             ]
         },
         "tecnickcom/tc-lib-unicode": {
-            "version": "3.2.2",
+            "version": "3.3.3",
             "license": [
                 "LGPL-3.0-or-later"
             ]
