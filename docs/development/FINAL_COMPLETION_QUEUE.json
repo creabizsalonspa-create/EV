@@ -1,5 +1,5 @@
 {
-  "canonical_sha": "58b92fd315f7c3f4f54b31cc45548938821eacb1",
+  "canonical_sha": "05931941d5c51e32f2692460057fb533a2775711",
   "inventory": "docs/evidence/requirements/inventory.json",
   "coverage": {
     "original_requirements": 312,
@@ -29,7 +29,8 @@
         48964973076,
         48964973073
       ],
-      "status": "Reconciled after #857. Hosted Finance passed. Platform and protected review pending."
+      "merge_sha": "05931941d5c51e32f2692460057fb533a2775711",
+      "status": "Integrated. Candidate and post-merge audit and Platform passed."
     },
     "station_clock_fixture_candidate": {
       "pr": 838,
@@ -55,11 +56,12 @@
       "status": "Sandbox receiver integrated. Native and offline QA passed. Platform recovery acceptance rejected mixed workflow attempts. A full rerun is required."
     },
     "canonical_validation": {
-      "sha": "58b92fd315f7c3f4f54b31cc45548938821eacb1",
-      "pr": 857,
-      "platform_run": 48964808803,
-      "offline_run": 48964808785,
-      "status": "Offline QA passed. Platform in progress."
+      "sha": "05931941d5c51e32f2692460057fb533a2775711",
+      "pr": 853,
+      "platform_run": 48972944619,
+      "finance_run": 48972944620,
+      "offline_run": 48972944605,
+      "status": "Platform, Finance and offline QA passed on this merge commit."
     }
   },
   "requirements": [
@@ -298,8 +300,8 @@
       "remaining_functionality": "Verify remaining accessibility and device journeys.",
       "active_branch": "agent4/invoice-filter-language",
       "active_pr": 859,
-      "latest_source_sha": "9f2adfda6c20f149c046d51909c68dd0285e41e4",
-      "applicable_tests": "Platform validation 48964979595 in_progress.",
+      "latest_source_sha": "79013c1b27a86b067e271f9f44576c199852e78e",
+      "applicable_tests": "Platform validation 48974701870 in_progress.",
       "external_dependency": null,
       "next_action": "Verify remaining device and assistive technology acceptance and protected review."
     },
@@ -522,10 +524,10 @@
       "remaining_functionality": "Reconcile remaining earnings and settlement reporting across clients.",
       "active_branch": "agent3/finance-report-period-verification",
       "active_pr": 852,
-      "latest_source_sha": "44b43c9a50c71693e364cf7a28d98ca266ce1ca1",
-      "applicable_tests": "Two local Node tests and DOM simulation passed. Platform validation 48817315341 success. Finance commercial validation 48817315369 success.",
+      "latest_source_sha": "32adda340664ca98ecdbcd44c43909ee35ed32d7",
+      "applicable_tests": "Two local financial period and comparison tests passed. Platform validation 48980591548 in_progress. Finance commercial validation 48980591556 in_progress.",
       "external_dependency": null,
-      "next_action": "Check browser assertions and connected reporting on #852, reconcile #838 and #853, then verify cross-client acceptance and protected review."
+      "next_action": "Verify Finance and Platform on the current source with #853 integrated, then check remaining cross-client acceptance and protected review."
     },
     {
       "id": "3.6.2",
@@ -699,7 +701,7 @@
       "active_branch": "agent5/admin-account-page-recovery",
       "active_pr": 851,
       "latest_source_sha": "1fc959d4cf651c7cf4507b661533787ae0decfe4",
-      "applicable_tests": "19 local directory tests passed. Platform validation 48969574433 in_progress.",
+      "applicable_tests": "Platform validation 48969574433 success.",
       "external_dependency": null,
       "next_action": "Verify current hosted Platform, remaining account journeys and protected review."
     },
@@ -1067,9 +1069,9 @@
       "active_branch": null,
       "active_pr": null,
       "latest_source_sha": "58b92fd315f7c3f4f54b31cc45548938821eacb1",
-      "applicable_tests": "Candidate Platform 48957975358 passed. Post-merge offline QA 48964808785 passed. Platform 48964808803 pending.",
+      "applicable_tests": "Candidate Platform 48957975358 passed. Post-merge Platform 48964808803 and offline QA 48964808785 passed.",
       "external_dependency": null,
-      "next_action": "Verify canonical Platform, then compare remaining diagnostics scope against the original acceptance."
+      "next_action": "Compare remaining diagnostics scope with original acceptance before assigning the next implementation."
     },
     {
       "id": "5.2.10",

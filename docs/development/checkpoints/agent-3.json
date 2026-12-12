@@ -3,36 +3,39 @@
   "requirement_ids": [
     "3.5.9"
   ],
-  "canonical_sha": "58b92fd315f7c3f4f54b31cc45548938821eacb1",
+  "canonical_sha": "05931941d5c51e32f2692460057fb533a2775711",
   "branch": "agent3/finance-report-period-verification",
   "pr": 852,
-  "last_pushed_source_sha": "44b43c9a50c71693e364cf7a28d98ca266ce1ca1",
+  "last_pushed_source_sha": "32adda340664ca98ecdbcd44c43909ee35ed32d7",
   "completed_implementation": "Remove stale financial downloads on draft edits, reject duplicate and unsafe comparison rows and publish only fully rendered reports.",
   "remaining_implementation": "Reconcile remaining earnings and settlement reporting across clients.",
-  "test_status": "Two local Node tests and DOM simulation passed. Platform validation 48817315341 success. Finance commercial validation 48817315369 success.",
-  "pending_ci": [],
+  "test_status": "Two local financial period and comparison tests passed. Platform validation 48980591548 in_progress. Finance commercial validation 48980591556 in_progress.",
+  "pending_ci": [
+    48980591548,
+    48980591556
+  ],
   "pending_integration": true,
   "blockers": [
     "Protected integration review pending."
   ],
-  "next_action": "Check browser assertions and connected reporting on #852, reconcile #838 and #853, then verify cross-client acceptance and protected review.",
-  "resume_status": "Hosted validation passed. Protected review and original acceptance pending.",
+  "next_action": "Verify Finance and Platform on the current source with #853 integrated, then check remaining cross-client acceptance and protected review.",
+  "resume_status": "Check hosted validation and protected review.",
   "hosted_evidence": [
     {
-      "id": 48817315341,
+      "id": 48980591548,
       "name": "Platform validation",
-      "status": "completed",
-      "conclusion": "success"
+      "status": "in_progress",
+      "conclusion": null
     },
     {
-      "id": 48817315369,
+      "id": 48980591556,
       "name": "Finance commercial validation",
-      "status": "completed",
-      "conclusion": "success"
+      "status": "in_progress",
+      "conclusion": null
     }
   ],
   "previous_candidate_checkpoint": {
-    "commit": "ebb29a9df5cb8a0fdeeec6710ff87a63f34c14e5",
+    "commit": "d459b94be9b4fb3e511f06e2a9e56f01788c3d93",
     "path": "docs/development/checkpoints/agent-3.json"
   }
 }

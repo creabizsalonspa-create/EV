@@ -3,20 +3,20 @@
   "requirement_ids": [
     "5.2.9"
   ],
-  "canonical_sha": "58b92fd315f7c3f4f54b31cc45548938821eacb1",
+  "canonical_sha": "05931941d5c51e32f2692460057fb533a2775711",
   "branch": "agent1/diagnostic-history-lifetime",
   "pr": 857,
   "last_pushed_source_sha": "1311215084e3a7b7a070b38a40507d9d5b82f406",
   "completed_implementation": "Require a fresh authorized diagnostic history read on returning to the browser view.",
   "remaining_implementation": "Verify remaining diagnostics scope against the original requirement.",
-  "test_status": "Candidate Platform 48957975358 passed. Post-merge offline QA 48964808785 passed. Platform 48964808803 pending.",
+  "test_status": "Candidate Platform 48957975358 passed. Post-merge Platform 48964808803 and offline QA 48964808785 passed.",
   "pending_ci": [],
   "pending_integration": false,
   "blockers": [
-    "Canonical Platform validation and remaining original diagnostics acceptance pending."
+    "Remaining original diagnostics acceptance pending."
   ],
-  "next_action": "Verify canonical Platform, then compare remaining diagnostics scope against the original acceptance.",
-  "resume_status": "Partial diagnostics scope integrated.",
+  "next_action": "Compare remaining diagnostics scope with original acceptance before assigning the next implementation.",
+  "resume_status": "Partial diagnostics scope integrated and post-merge validation passed.",
   "hosted_evidence": [
     {
       "id": 48957975358,
@@ -26,7 +26,7 @@
     }
   ],
   "previous_candidate_checkpoint": {
-    "commit": "ebb29a9df5cb8a0fdeeec6710ff87a63f34c14e5",
+    "commit": "d459b94be9b4fb3e511f06e2a9e56f01788c3d93",
     "path": "docs/development/checkpoints/agent-1.json"
   },
   "prior_failure": {
