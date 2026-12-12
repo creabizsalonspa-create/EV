@@ -1,5 +1,5 @@
 {
-  "canonical_sha": "2be05ea6a478b881b451bc21dd04ddd2e9728518",
+  "canonical_sha": "32dd111686a8e8047280752e594858a938a2ee35",
   "inventory": "docs/evidence/requirements/inventory.json",
   "coverage": {
     "original_requirements": 312,
@@ -56,11 +56,12 @@
       "status": "Sandbox receiver integrated. Native and offline QA passed. Platform recovery acceptance rejected mixed workflow attempts. A full rerun is required."
     },
     "canonical_validation": {
-      "sha": "2be05ea6a478b881b451bc21dd04ddd2e9728518",
-      "pr": 848,
-      "platform_run": 48990737124,
-      "offline_run": 48990737084,
-      "status": "Platform and offline QA passed."
+      "sha": "32dd111686a8e8047280752e594858a938a2ee35",
+      "pr": 861,
+      "platform_run": 49004004960,
+      "finance_run": 49004004995,
+      "offline_run": 49004004991,
+      "status": "Finance and offline QA passed. Platform running."
     },
     "language_settings_candidate": {
       "pr": 848,
@@ -78,7 +79,8 @@
         48991294364,
         48991294353
       ],
-      "status": "Finance audit passed on this source. Platform and protected review pending."
+      "status": "Integrated. Candidate Platform and Finance passed. Post-merge Finance and offline QA passed. Post-merge Platform pending.",
+      "merge_sha": "32dd111686a8e8047280752e594858a938a2ee35"
     }
   },
   "requirements": [
@@ -541,10 +543,10 @@
       "remaining_functionality": "Reconcile remaining earnings and settlement reporting across clients.",
       "active_branch": "agent3/finance-report-period-verification",
       "active_pr": 852,
-      "latest_source_sha": "066d62ab01bc8406293aa4fb7cc7ce9fa370dfcc",
-      "applicable_tests": "Finance commercial validation 48990931106 failure. Platform validation 48990931095 success.",
+      "latest_source_sha": "0d71be52799e031fa68774351b81e0e4b5cccd3c",
+      "applicable_tests": "Finance commercial validation 49004234269 success. Platform validation 49004234215 in_progress.",
       "external_dependency": null,
-      "next_action": "Reconcile with #861 after integration and rerun mandatory Finance and Platform. Current Finance failed the Pint audit."
+      "next_action": "Verify Platform on the Pint baseline and confirm cross-client acceptance before protected review."
     },
     {
       "id": "3.6.2",
@@ -717,8 +719,8 @@
       "remaining_functionality": "Verify remaining customer and vendor administration journeys.",
       "active_branch": "agent5/admin-account-page-recovery",
       "active_pr": 851,
-      "latest_source_sha": "93e754ca7d59f0a9002a7bea13bc2c2a92a9c370",
-      "applicable_tests": "Platform validation 48990876584 success.",
+      "latest_source_sha": "c8e3951012ec2d45018cfebbde2ad45d1738e414",
+      "applicable_tests": "Platform validation 49004228798 in_progress.",
       "external_dependency": null,
       "next_action": "Verify current hosted Platform, remaining account journeys and protected review."
     },
@@ -733,8 +735,8 @@
       "remaining_functionality": "Verify canonical authorization, private history and covered review workflows under hosted Platform checks.",
       "active_branch": "integration/agent5-staff-permissions-20261129",
       "active_pr": 709,
-      "latest_source_sha": "d80053893113d69001a3ec75a5d05b7377a892f3",
-      "applicable_tests": "23 local permission tests passed. Platform validation 48998668208 in_progress.",
+      "latest_source_sha": "c2f645ec1759155e0265cc854250ed12cbdbde1e",
+      "applicable_tests": "23 local permission tests passed. Platform validation 49011097350 queued.",
       "external_dependency": null,
       "next_action": "Verify receipt handling and original permission administration acceptance, then protected review."
     },

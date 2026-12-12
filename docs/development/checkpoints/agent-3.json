@@ -3,7 +3,7 @@
   "requirement_ids": [
     "3.6.2"
   ],
-  "canonical_sha": "2be05ea6a478b881b451bc21dd04ddd2e9728518",
+  "canonical_sha": "32dd111686a8e8047280752e594858a938a2ee35",
   "branch": "agent3/revenue-quote-economics",
   "pr": 858,
   "last_pushed_source_sha": "6af334c4518f71b7802358e97c7de44efaadf687",
@@ -38,7 +38,7 @@
     }
   ],
   "previous_candidate_checkpoint": {
-    "commit": "98e5fca62f9b7f0437586d6c64a3dd008e421a5c",
+    "commit": "5338b11bf6e6af32fc2d1e8f7755e4708f38fa79",
     "path": "docs/development/checkpoints/agent-3.json"
   }
 }
