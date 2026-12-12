@@ -1,5 +1,5 @@
 {
-  "canonical_sha": "f3b9f281dbbe61e6182384e3e3adac880ddbc8d8",
+  "canonical_sha": "f189cd6fd54cb048f5cbd7cf3e87d1e1fe80e77a",
   "inventory": "docs/evidence/requirements/inventory.json",
   "coverage": {
     "original_requirements": 312,
@@ -24,12 +24,12 @@
     "language_validation": "Platform, Native, Finance and offline QA passed on the merge commit. Original scope remains subject to acceptance.",
     "security_patch_candidate": {
       "pr": 853,
-      "sha": "0de9772ce586ec61344c42c7fe3ceabac08bf704",
+      "sha": "85e0eba98552dad5666fa7581f283e704e08f85c",
       "runs": [
-        48881985786,
-        48881985772
+        48942807099,
+        48942807076
       ],
-      "status": "Finance and Platform passed on the current source. Protected review and canonical recovery acceptance pending."
+      "status": "Reconciled after #843. Local lockfile and license checks passed. Hosted validation and protected review pending."
     },
     "station_clock_fixture_candidate": {
       "pr": 838,
@@ -55,11 +55,12 @@
       "status": "Sandbox receiver integrated. Native and offline QA passed. Platform recovery acceptance rejected mixed workflow attempts. A full rerun is required."
     },
     "canonical_validation": {
-      "sha": "f3b9f281dbbe61e6182384e3e3adac880ddbc8d8",
-      "directive_pr": 826,
-      "platform_run": 48919164075,
-      "offline_run": 48919164068,
-      "status": "Offline QA passed. Platform failed at the OCPP 2.0.1 browser configuration observation. Recovery acceptance was skipped. Validate the simulator ordering in #843 separately."
+      "sha": "f189cd6fd54cb048f5cbd7cf3e87d1e1fe80e77a",
+      "pr": 843,
+      "platform_run": 48936634106,
+      "native_run": 48936634137,
+      "offline_run": 48936634115,
+      "status": "Native and offline QA passed. Platform and recovery acceptance pending."
     }
   },
   "requirements": [
@@ -299,9 +300,9 @@
       "active_branch": "agent4/invoice-filter-language",
       "active_pr": 859,
       "latest_source_sha": "90b89e734d4f34de076bc1796b52653535a98be3",
-      "applicable_tests": "Local DOM simulation verified direct invoice focus, preserved user focus and logout cleanup. Platform 48932196139 queued.",
+      "applicable_tests": "Platform validation 48932196139 success.",
       "external_dependency": null,
-      "next_action": "Check connected browser assertions for keyboard invoice opening and remaining device acceptance."
+      "next_action": "Verify remaining device and assistive technology acceptance and protected review."
     },
     {
       "id": "2.10.7",
@@ -1146,10 +1147,10 @@
       "remaining_functionality": "Exercise mixed protocol outage and recovery against the pinned CSMS and durable stores.",
       "active_branch": "agent1/charging-continuation-20261204",
       "active_pr": 830,
-      "latest_source_sha": "d923c27a964fb3aa2dd45e5376d2df665e55fdcd",
-      "applicable_tests": "15 local lifecycle tests passed on bd3f37c5 before reconciliation. Platform validation 48919330684 success.",
+      "latest_source_sha": "2706c1723111ad360241468938d0097d74e4bc58",
+      "applicable_tests": "Platform validation 48936808877 in_progress.",
       "external_dependency": null,
-      "next_action": "Platform passed on current head. Verify canonical recovery, original mixed-protocol acceptance and protected review."
+      "next_action": "Verify current hosted Platform, original mixed-protocol recovery coverage and protected review."
     },
     {
       "id": "5.4.4",
@@ -1162,10 +1163,10 @@
       "remaining_functionality": "Exercise mixed protocol outage and recovery against the pinned CSMS and durable stores.",
       "active_branch": "agent1/charging-continuation-20261204",
       "active_pr": 830,
-      "latest_source_sha": "d923c27a964fb3aa2dd45e5376d2df665e55fdcd",
-      "applicable_tests": "15 local lifecycle tests passed on bd3f37c5 before reconciliation. Platform validation 48919330684 success.",
+      "latest_source_sha": "2706c1723111ad360241468938d0097d74e4bc58",
+      "applicable_tests": "Platform validation 48936808877 in_progress.",
       "external_dependency": null,
-      "next_action": "Platform passed on current head. Verify canonical recovery, original mixed-protocol acceptance and protected review."
+      "next_action": "Verify current hosted Platform, original mixed-protocol recovery coverage and protected review."
     },
     {
       "id": "5.4.5",
@@ -1300,16 +1301,16 @@
       "scope": "Network-specific authorized adapters",
       "primary_agent": 2,
       "supporting_agent": null,
-      "status": "TESTING",
-      "implementation_reference": "PR #843",
+      "status": "MERGED_PENDING_EVIDENCE",
+      "implementation_reference": "Polling refresh and simulator configuration ordering integrated in #843 at f189cd6f.",
       "historical_lead": "Not linked yet",
       "remaining_functionality": "Verify remaining authorized adapter scope.",
-      "active_branch": "agent2/polling-workspace-recovery",
-      "active_pr": 843,
-      "latest_source_sha": "aad808d9b207da566a54f61458b7237a6eeb3521",
-      "applicable_tests": "12 local tests passed. Native client validation 48926584519 success. Platform validation 48926584518 in_progress.",
+      "active_branch": null,
+      "active_pr": null,
+      "latest_source_sha": "f189cd6fd54cb048f5cbd7cf3e87d1e1fe80e77a",
+      "applicable_tests": "Candidate Platform 48926584518 and Native 48926584519 passed. Post-merge Native 48936634137 and offline QA 48936634115 passed. Platform 48936634106 in progress.",
       "external_dependency": null,
-      "next_action": "Confirm current Platform and Native results, including the OCPP configuration regression. Verify original adapter acceptance and protected review."
+      "next_action": "Verify canonical recovery and identify the next unimplemented authorized adapter behavior."
     },
     {
       "id": "6.4.8",

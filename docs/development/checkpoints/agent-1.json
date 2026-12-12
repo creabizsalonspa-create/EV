@@ -4,30 +4,32 @@
     "5.3.8",
     "5.4.4"
   ],
-  "canonical_sha": "f3b9f281dbbe61e6182384e3e3adac880ddbc8d8",
+  "canonical_sha": "f189cd6fd54cb048f5cbd7cf3e87d1e1fe80e77a",
   "branch": "agent1/charging-continuation-20261204",
   "pr": 830,
-  "last_pushed_source_sha": "d923c27a964fb3aa2dd45e5376d2df665e55fdcd",
+  "last_pushed_source_sha": "2706c1723111ad360241468938d0097d74e4bc58",
   "completed_implementation": "Bound pending admissions, recover from handshake timeouts and reject non-WebSocket upgrades for both OCPP versions.",
   "remaining_implementation": "Exercise mixed protocol outage and recovery against the pinned CSMS and durable stores.",
-  "test_status": "15 local lifecycle tests passed on bd3f37c5 before reconciliation. Platform validation 48919330684 success.",
-  "pending_ci": [],
+  "test_status": "Platform validation 48936808877 in_progress.",
+  "pending_ci": [
+    48936808877
+  ],
   "pending_integration": true,
   "blockers": [
     "Protected integration review pending."
   ],
-  "next_action": "Platform passed on current head. Verify canonical recovery, original mixed-protocol acceptance and protected review.",
-  "resume_status": "Hosted checks passed. Canonical recovery and protected review pending.",
+  "next_action": "Verify current hosted Platform, original mixed-protocol recovery coverage and protected review.",
+  "resume_status": "Hosted validation pending.",
   "hosted_evidence": [
     {
-      "id": 48919330684,
+      "id": 48936808877,
       "name": "Platform validation",
-      "status": "completed",
-      "conclusion": "success"
+      "status": "in_progress",
+      "conclusion": null
     }
   ],
   "previous_candidate_checkpoint": {
-    "commit": "02b6146c85286401b5175281bb4fb89c1ad16dd8",
+    "commit": "2b441d1011a871a04896e864fa6cfd400707d1a0",
     "path": "docs/development/checkpoints/agent-1.json"
   },
   "prior_failure": {

@@ -3,32 +3,30 @@
   "requirement_ids": [
     "2.10.6"
   ],
-  "canonical_sha": "f3b9f281dbbe61e6182384e3e3adac880ddbc8d8",
+  "canonical_sha": "f189cd6fd54cb048f5cbd7cf3e87d1e1fe80e77a",
   "branch": "agent4/invoice-filter-language",
   "pr": 859,
   "last_pushed_source_sha": "90b89e734d4f34de076bc1796b52653535a98be3",
   "completed_implementation": "Restore keyboard focus for invoice navigation, including the direct simulated invoice link from the roaming workspace.",
   "remaining_implementation": "Verify remaining accessibility and device journeys.",
-  "test_status": "Local DOM simulation verified direct invoice focus, preserved user focus and logout cleanup. Platform 48932196139 queued.",
-  "pending_ci": [
-    48932196139
-  ],
+  "test_status": "Platform validation 48932196139 success.",
+  "pending_ci": [],
   "pending_integration": true,
   "blockers": [
     "Protected integration review pending."
   ],
-  "next_action": "Check connected browser assertions for keyboard invoice opening and remaining device acceptance.",
-  "resume_status": "Hosted checks passed on the candidate. Protected review and current-base verification pending.",
+  "next_action": "Verify remaining device and assistive technology acceptance and protected review.",
+  "resume_status": "Hosted candidate validation passed.",
   "hosted_evidence": [
     {
       "id": 48932196139,
       "name": "Platform validation",
-      "status": "queued",
-      "conclusion": null
+      "status": "completed",
+      "conclusion": "success"
     }
   ],
   "previous_candidate_checkpoint": {
-    "commit": "9c89d7a0f14fb8b3b7ff73cc815f4d4e44bd8086",
+    "commit": "2b441d1011a871a04896e864fa6cfd400707d1a0",
     "path": "docs/development/checkpoints/agent-4.json"
   }
 }

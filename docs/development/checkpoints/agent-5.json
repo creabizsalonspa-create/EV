@@ -3,7 +3,7 @@
   "requirement_ids": [
     "4.1.4"
   ],
-  "canonical_sha": "f3b9f281dbbe61e6182384e3e3adac880ddbc8d8",
+  "canonical_sha": "f189cd6fd54cb048f5cbd7cf3e87d1e1fe80e77a",
   "branch": "agent5/admin-account-page-recovery",
   "pr": 851,
   "last_pushed_source_sha": "e59783db3e906fd28a50f070edf9bd6edadbc479",
@@ -26,7 +26,7 @@
     }
   ],
   "previous_candidate_checkpoint": {
-    "commit": "02b6146c85286401b5175281bb4fb89c1ad16dd8",
+    "commit": "2b441d1011a871a04896e864fa6cfd400707d1a0",
     "path": "docs/development/checkpoints/agent-5.json"
   }
 }
