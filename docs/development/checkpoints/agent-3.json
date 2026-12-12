@@ -1,41 +1,48 @@
 {
   "agent": 3,
   "requirement_ids": [
-    "3.5.9"
+    "3.6.2"
   ],
-  "canonical_sha": "05931941d5c51e32f2692460057fb533a2775711",
-  "branch": "agent3/finance-report-period-verification",
-  "pr": 852,
-  "last_pushed_source_sha": "32adda340664ca98ecdbcd44c43909ee35ed32d7",
-  "completed_implementation": "Remove stale financial downloads on draft edits, reject duplicate and unsafe comparison rows and publish only fully rendered reports.",
-  "remaining_implementation": "Reconcile remaining earnings and settlement reporting across clients.",
-  "test_status": "Two local financial period and comparison tests passed. Platform validation 48980591548 in_progress. Finance commercial validation 48980591556 in_progress.",
+  "canonical_sha": "65f4a8a300bdf0c3a9eb55c1077b0f40ee801158",
+  "branch": "agent3/revenue-quote-economics",
+  "pr": 858,
+  "last_pushed_source_sha": "6af334c4518f71b7802358e97c7de44efaadf687",
+  "completed_implementation": "Verify tax and commission allocations against frozen quote rates for JSON and CSV.",
+  "remaining_implementation": "Complete dashboard trend and original financial acceptance across clients.",
+  "test_status": "PHP syntax and 1048 SQLite arithmetic cases passed. Platform validation 48986682293 queued. Finance commercial validation 48986682286 queued. Native client validation 48986682316 queued.",
   "pending_ci": [
-    48980591548,
-    48980591556
+    48986682293,
+    48986682286,
+    48986682316
   ],
   "pending_integration": true,
   "blockers": [
     "Protected integration review pending."
   ],
-  "next_action": "Verify Finance and Platform on the current source with #853 integrated, then check remaining cross-client acceptance and protected review.",
+  "next_action": "Verify hosted controller and PDF reporting tests, remaining revenue trends and protected review.",
   "resume_status": "Check hosted validation and protected review.",
   "hosted_evidence": [
     {
-      "id": 48980591548,
+      "id": 48986682293,
       "name": "Platform validation",
-      "status": "in_progress",
+      "status": "queued",
       "conclusion": null
     },
     {
-      "id": 48980591556,
+      "id": 48986682286,
       "name": "Finance commercial validation",
-      "status": "in_progress",
+      "status": "queued",
+      "conclusion": null
+    },
+    {
+      "id": 48986682316,
+      "name": "Native client validation",
+      "status": "queued",
       "conclusion": null
     }
   ],
   "previous_candidate_checkpoint": {
-    "commit": "d459b94be9b4fb3e511f06e2a9e56f01788c3d93",
+    "commit": "e314197554fdc2ddf1bf5a8a117466438483e9c1",
     "path": "docs/development/checkpoints/agent-3.json"
   }
 }

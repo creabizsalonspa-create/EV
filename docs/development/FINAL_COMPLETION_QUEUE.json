@@ -1,5 +1,5 @@
 {
-  "canonical_sha": "05931941d5c51e32f2692460057fb533a2775711",
+  "canonical_sha": "65f4a8a300bdf0c3a9eb55c1077b0f40ee801158",
   "inventory": "docs/evidence/requirements/inventory.json",
   "coverage": {
     "original_requirements": 312,
@@ -56,12 +56,19 @@
       "status": "Sandbox receiver integrated. Native and offline QA passed. Platform recovery acceptance rejected mixed workflow attempts. A full rerun is required."
     },
     "canonical_validation": {
-      "sha": "05931941d5c51e32f2692460057fb533a2775711",
-      "pr": 853,
-      "platform_run": 48972944619,
-      "finance_run": 48972944620,
-      "offline_run": 48972944605,
-      "status": "Platform, Finance and offline QA passed on this merge commit."
+      "sha": "65f4a8a300bdf0c3a9eb55c1077b0f40ee801158",
+      "pr": 859,
+      "platform_run": 48982497783,
+      "offline_run": 48982497839,
+      "status": "Offline QA passed. Platform in progress."
+    },
+    "language_settings_candidate": {
+      "pr": 848,
+      "sha": "761cc3c2b6e3f7335a437e518940ce51ffbf577c",
+      "runs": [
+        48982681111
+      ],
+      "status": "Reconciled after #859. Platform and protected review pending."
     }
   },
   "requirements": [
@@ -294,16 +301,16 @@
       "scope": "Full accessibility/device acceptance",
       "primary_agent": 4,
       "supporting_agent": null,
-      "status": "TESTING",
-      "implementation_reference": "PR #859",
+      "status": "MERGED_PENDING_EVIDENCE",
+      "implementation_reference": "Invoice keyboard focus and language-switch recovery integrated in #859 at 65f4a8a3.",
       "historical_lead": "#401 exact 638117b1 Platform passed",
       "remaining_functionality": "Verify remaining accessibility and device journeys.",
-      "active_branch": "agent4/invoice-filter-language",
-      "active_pr": 859,
-      "latest_source_sha": "79013c1b27a86b067e271f9f44576c199852e78e",
-      "applicable_tests": "Platform validation 48974701870 in_progress.",
+      "active_branch": null,
+      "active_pr": null,
+      "latest_source_sha": "65f4a8a300bdf0c3a9eb55c1077b0f40ee801158",
+      "applicable_tests": "Candidate Platform 48974701870 passed. Post-merge offline QA 48982497839 passed. Platform 48982497783 in progress.",
       "external_dependency": null,
-      "next_action": "Verify remaining device and assistive technology acceptance and protected review."
+      "next_action": "Verify canonical Platform and remaining assistive technology and device scope."
     },
     {
       "id": "2.10.7",
@@ -525,7 +532,7 @@
       "active_branch": "agent3/finance-report-period-verification",
       "active_pr": 852,
       "latest_source_sha": "32adda340664ca98ecdbcd44c43909ee35ed32d7",
-      "applicable_tests": "Two local financial period and comparison tests passed. Platform validation 48980591548 in_progress. Finance commercial validation 48980591556 in_progress.",
+      "applicable_tests": "Platform validation 48980591548 in_progress. Finance commercial validation 48980591556 success.",
       "external_dependency": null,
       "next_action": "Verify Finance and Platform on the current source with #853 integrated, then check remaining cross-client acceptance and protected review."
     },
@@ -540,10 +547,10 @@
       "remaining_functionality": "Complete dashboard trend and original financial acceptance across clients.",
       "active_branch": "agent3/revenue-quote-economics",
       "active_pr": 858,
-      "latest_source_sha": "97bb871df7ecbed5d4d4dc4a775e317ede44a81f",
-      "applicable_tests": "Native client validation 48706925314 success. Finance commercial validation 48706925297 success. Platform validation 48706925313 success.",
+      "latest_source_sha": "6af334c4518f71b7802358e97c7de44efaadf687",
+      "applicable_tests": "PHP syntax and 1048 SQLite arithmetic cases passed. Platform validation 48986682293 queued. Finance commercial validation 48986682286 queued. Native client validation 48986682316 queued.",
       "external_dependency": null,
-      "next_action": "Reconcile #833 trend coverage and revalidate after #838 and #853 integration."
+      "next_action": "Verify hosted controller and PDF reporting tests, remaining revenue trends and protected review."
     },
     {
       "id": "3.6.3",
@@ -700,8 +707,8 @@
       "remaining_functionality": "Verify remaining customer and vendor administration journeys.",
       "active_branch": "agent5/admin-account-page-recovery",
       "active_pr": 851,
-      "latest_source_sha": "1fc959d4cf651c7cf4507b661533787ae0decfe4",
-      "applicable_tests": "Platform validation 48969574433 success.",
+      "latest_source_sha": "6c5926bef5e01100e576501274c3d55d8fdeb4a4",
+      "applicable_tests": "Platform validation 48982868137 in_progress.",
       "external_dependency": null,
       "next_action": "Verify current hosted Platform, remaining account journeys and protected review."
     },

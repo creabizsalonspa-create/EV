@@ -3,30 +3,32 @@
   "requirement_ids": [
     "4.1.4"
   ],
-  "canonical_sha": "05931941d5c51e32f2692460057fb533a2775711",
+  "canonical_sha": "65f4a8a300bdf0c3a9eb55c1077b0f40ee801158",
   "branch": "agent5/admin-account-page-recovery",
   "pr": 851,
-  "last_pushed_source_sha": "1fc959d4cf651c7cf4507b661533787ae0decfe4",
+  "last_pushed_source_sha": "6c5926bef5e01100e576501274c3d55d8fdeb4a4",
   "completed_implementation": "Retain verified moderation outcomes through failed reads and retries. Protect pending decisions from concurrent submission, search and paging.",
   "remaining_implementation": "Verify remaining customer and vendor administration journeys.",
-  "test_status": "Platform validation 48969574433 success.",
-  "pending_ci": [],
+  "test_status": "Platform validation 48982868137 in_progress.",
+  "pending_ci": [
+    48982868137
+  ],
   "pending_integration": true,
   "blockers": [
     "Protected integration review pending."
   ],
   "next_action": "Verify current hosted Platform, remaining account journeys and protected review.",
-  "resume_status": "Candidate validation passed.",
+  "resume_status": "Check hosted validation and protected review.",
   "hosted_evidence": [
     {
-      "id": 48969574433,
+      "id": 48982868137,
       "name": "Platform validation",
-      "status": "completed",
-      "conclusion": "success"
+      "status": "in_progress",
+      "conclusion": null
     }
   ],
   "previous_candidate_checkpoint": {
-    "commit": "d459b94be9b4fb3e511f06e2a9e56f01788c3d93",
+    "commit": "e314197554fdc2ddf1bf5a8a117466438483e9c1",
     "path": "docs/development/checkpoints/agent-5.json"
   }
 }

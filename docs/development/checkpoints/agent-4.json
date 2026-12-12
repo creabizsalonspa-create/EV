@@ -3,32 +3,30 @@
   "requirement_ids": [
     "2.10.6"
   ],
-  "canonical_sha": "05931941d5c51e32f2692460057fb533a2775711",
+  "canonical_sha": "65f4a8a300bdf0c3a9eb55c1077b0f40ee801158",
   "branch": "agent4/invoice-filter-language",
   "pr": 859,
   "last_pushed_source_sha": "79013c1b27a86b067e271f9f44576c199852e78e",
   "completed_implementation": "Restore keyboard focus for invoice navigation, including the direct simulated invoice link from the roaming workspace.",
   "remaining_implementation": "Verify remaining accessibility and device journeys.",
-  "test_status": "Platform validation 48974701870 in_progress.",
-  "pending_ci": [
-    48974701870
-  ],
-  "pending_integration": true,
+  "test_status": "Candidate Platform 48974701870 passed. Post-merge offline QA 48982497839 passed. Platform 48982497783 in progress.",
+  "pending_ci": [],
+  "pending_integration": false,
   "blockers": [
-    "Protected integration review pending."
+    "Post-merge Platform and original device acceptance pending."
   ],
-  "next_action": "Verify remaining device and assistive technology acceptance and protected review.",
-  "resume_status": "Check hosted validation and protected review.",
+  "next_action": "Verify canonical Platform and remaining assistive technology and device scope.",
+  "resume_status": "Partial accessibility scope integrated.",
   "hosted_evidence": [
     {
       "id": 48974701870,
       "name": "Platform validation",
-      "status": "in_progress",
-      "conclusion": null
+      "status": "completed",
+      "conclusion": "success"
     }
   ],
   "previous_candidate_checkpoint": {
-    "commit": "d459b94be9b4fb3e511f06e2a9e56f01788c3d93",
+    "commit": "e314197554fdc2ddf1bf5a8a117466438483e9c1",
     "path": "docs/development/checkpoints/agent-4.json"
   }
 }

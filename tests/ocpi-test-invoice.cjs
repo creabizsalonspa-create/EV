@@ -137,11 +137,11 @@ withSource(async (f) => {
       exact: true,
     });
     await open.waitFor();
-    await open.click();
+    await open.press("Enter");
     const invoice = page.locator("#invoice-history");
-    await invoice
-      .getByRole("heading", { name: "Invoice details", exact: true })
-      .waitFor();
+    const heading = invoice.getByRole("heading", { name: "Invoice details", exact: true });
+    await heading.waitFor();
+    assert.equal(await heading.evaluate(element => document.activeElement === element), true);
     await invoice
       .getByRole("button", { name: "Charging source evidence", exact: true })
       .click();
