@@ -12,13 +12,15 @@ final class AdminImpersonationReviewTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function verify(User $admin): void
+    private function verify(User $admin): string
     {
         $this->actingAs($admin);
         $secret = $this->postJson('/api/admin/second-factor/begin', ['password' => 'password'])->assertOk()->json('secret');
         $this->postJson('/api/admin/second-factor/confirm', [
             'code' => AdminTotp::codeAtStep($secret, intdiv(now()->timestamp, 30)),
         ])->assertOk();
+
+        return $secret;
     }
 
     public function test_independent_review_is_mfa_bound_and_never_assumes_target_identity(): void
@@ -80,6 +82,37 @@ final class AdminImpersonationReviewTest extends TestCase
         $this->getJson($url.'/'.$id.'/reason')->assertForbidden();
         $this->actingAs($target)->getJson($url.'/'.$id.'/reason')->assertForbidden();
         $this->assertSame(1, DB::table('audit_events')->where('action', 'admin.impersonation_review.reason_viewed')->count());
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+    }
+
+    public function test_only_requester_can_withdraw_pending_review_and_submit_a_replacement(): void
+    {
+        $requester = User::factory()->create(['role' => 'admin']);
+        $reviewer = User::factory()->create(['role' => 'admin']);
+        $target = User::factory()->create();
+        $url = '/api/admin/impersonation-reviews';
+        $body = ['target_id' => $target->id, 'purpose' => 'support_diagnosis',
+            'reason' => 'Synthetic review no longer needed by requester.'];
+        $secret = $this->verify($requester);
+        $id = $this->postJson($url, $body)->assertCreated()->json('id');
+        $this->verify($reviewer);
+        $this->postJson($url.'/'.$id.'/decision', ['decision' => 'withdraw'])->assertForbidden();
+        $this->actingAs($requester);
+        $this->postJson($url.'/'.$id.'/decision', ['decision' => 'withdraw'])->assertForbidden();
+        $this->travel(30)->seconds();
+        $this->postJson('/api/admin/second-factor/verify', [
+            'code' => AdminTotp::codeAtStep($secret, intdiv(now()->timestamp, 30)),
+        ])->assertOk();
+        $this->postJson($url.'/'.$id.'/decision', ['decision' => 'withdraw'])->assertOk()
+            ->assertJsonPath('state', 'withdrawn')->assertJsonPath('reviewer_id', null)
+            ->assertJsonPath('session_granted', false)->assertJsonPath('execution_available', false);
+        $this->postJson($url.'/'.$id.'/decision', ['decision' => 'withdraw'])->assertConflict();
+        $replacement = $this->postJson($url, $body)->assertCreated()->json('id');
+        $this->assertNotSame($id, $replacement);
+        $this->assertDatabaseHas('audit_events', [
+            'actor_id' => $requester->id, 'action' => 'admin.impersonation_review.withdrawn',
+            'subject' => (string) $id,
+        ]);
         $this->assertDatabaseCount('personal_access_tokens', 0);
     }
 

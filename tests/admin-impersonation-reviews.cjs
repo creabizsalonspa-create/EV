@@ -93,3 +93,26 @@ test('detached controls from a replaced review page are inert',async()=>{
     await old();
     assert.equal(calls,2);
 });
+
+test('requester withdraws only pending own review without granting a session',async()=>{
+    const ui=fixture(),calls=[];let result=row;
+    ui.setActor({role:'admin',id:2},async(p,m,b)=>{
+        calls.push({p,m,b});
+        if(m==='POST'){result={...row,state:'withdrawn'};return result;}
+        return page([result]);
+    });
+    await ui.find('button','Load review records')[0].onclick();
+    assert.equal(ui.find('button','Approve for review only').length,0);
+    await ui.find('button','Withdraw my review request')[0].onclick();
+    assert.equal(calls[1].p,'admin/impersonation-reviews/9/decision');
+    assert.equal(calls[1].b.decision,'withdraw');
+    assert.equal(calls.length,3);
+    assert.equal(ui.find('button','Withdraw my review request').length,0);
+    assert.match(ui.root.textContent,/withdrawn/);
+});
+test('independent reviewer cannot withdraw another requester review',async()=>{
+    const ui=fixture();
+    ui.setActor({role:'admin',id:1},async()=>page());
+    await ui.find('button','Load review records')[0].onclick();
+    assert.equal(ui.find('button','Withdraw my review request').length,0);
+});

@@ -321,3 +321,54 @@ test('missing or noncanonical account revision blocks private action rendering',
     assert(!nodes(ui.root,'button').some(b=>b.textContent.includes('Suspend')));
   }
 });
+
+test('detached history and action controls cannot supersede a pending moderation decision', async()=>{
+  const ui=fixture(),calls=[];
+  let finish;
+  ui.setActor({role:'admin'},async(path,method='GET')=>{
+    calls.push({path,method});
+    if(method==='PATCH')return new Promise(resolve=>{finish=resolve;});
+    if(path.endsWith('/moderations'))return {target_user_id:42,current_page:1,last_page:1,data:[]};
+    return {...data,last_page:1,total:1};
+  });
+  await tick();
+  const action=nodes(ui.root,'button').find(b=>b.textContent.includes('Suspend'));
+  const history=nodes(ui.root,'button').find(b=>b.textContent.includes('Review history'));
+  action.onclick();
+  const form=nodes(ui.root,'form').find(f=>nodes(f,'textarea').length);
+  nodes(form,'textarea')[0].value='Synthetic security incident moderation';
+  const pending=form.onsubmit({preventDefault(){}});
+  action.onclick();
+  await history.onclick();
+  await form.onsubmit({preventDefault(){}});
+  assert.equal(calls.filter(c=>c.method==='PATCH').length,1);
+  assert.equal(calls.filter(c=>c.path.endsWith('/moderations')).length,0);
+  finish({id:999,account_status:'suspended',moderation_revision:'1'});
+  await pending;
+  assert.match(ui.root.textContent,/outcome unconfirmed/);
+  assert(!nodes(ui.root,'button').some(b=>b.textContent.includes('Suspend')));
+});
+test('detached directory pagination and filters cannot query a replaced actor or page',async()=>{
+  const ui=fixture(),calls=[];
+  const api=async path=>{calls.push(path);return {...data,current_page:Number(new URLSearchParams(path.split('?')[1]).get('page'))};};
+  ui.setActor({role:'admin'},api);await tick();
+  const oldForm=nodes(ui.root,'form')[0];
+  const oldNext=nodes(ui.root,'button').find(b=>b.textContent.includes('Next'));
+  await oldNext.onclick();await tick();
+  await oldNext.onclick();assert.equal(calls.length,2);
+  ui.setActor({role:'admin'},api);await tick();
+  oldForm.oninput();oldForm.onsubmit({preventDefault(){}});
+  await oldNext.onclick();await tick();
+  assert.equal(calls.length,3);
+  assert.match(ui.root.textContent,/private@example.test/);
+});
+test('ascending private history identities fail closed',async()=>{
+  const ui=fixture();
+  const event={from_status:'active',to_status:'suspended',reason:'SYNTHETIC PRIVATE HISTORY',created_at:'2026-11-07'};
+  ui.setActor({role:'admin'},async path=>path.endsWith('/moderations')?
+    {target_user_id:42,current_page:1,last_page:1,data:[{...event,id:1},{...event,id:2}]}:data);
+  await tick();
+  await nodes(ui.root,'button').find(b=>b.textContent.includes('Review history')).onclick();
+  assert(!ui.root.textContent.includes('SYNTHETIC PRIVATE HISTORY'));
+  assert.match(ui.root.textContent,/history unavailable/);
+});

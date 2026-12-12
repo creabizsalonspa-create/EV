@@ -117,12 +117,13 @@ window.EvAdminAccounts = (() => {
                 const current = () => active(expected, controller.signal) && currentRequest === controller;
                 let actionRevision = 0;
                 let decisionUnconfirmed = false;
+                let decisionPending = false;
                 if (account.role === "admin") {
                     actionCell.textContent = "Protected Admin account";
                 } else {
                     const nextStatus = currentStatus === "active" ? "suspended" : "active";
                     const action = button(nextStatus === "suspended" ? "Suspend / إيقاف" : "Restore / استعادة", () => {
-                        if (!current() || decisionUnconfirmed) return;
+                        if (!current() || decisionUnconfirmed || decisionPending) return;
                         const own = ++actionRevision;
                         const form = element("form");
                         const reason = element("textarea");
@@ -140,11 +141,12 @@ window.EvAdminAccounts = (() => {
                         form.append(field("Private reason (10-2000 characters)", reason), submit, cancel);
                         form.onsubmit = async (event) => {
                             event.preventDefault();
-                            if (!current() || own !== actionRevision || submit.disabled) return;
+                            if (!current() || own !== actionRevision || submit.disabled || decisionPending) return;
                             if (reason.value.trim().length < 10 || reason.value.trim().length > 2000) {
                                 state.textContent = "Enter a review reason of 10–2000 characters.";
                                 return;
                             }
+                            decisionPending = true;
                             submit.disabled = true;
                             try {
                                 const receipt = await request("admin/accounts/" + account.id + "/moderate", "PATCH", {
@@ -169,13 +171,14 @@ window.EvAdminAccounts = (() => {
                                     state.textContent = "Moderation outcome unconfirmed. Refresh before another decision.";
                                 }
                             } finally {
+                                decisionPending = false;
                                 submit.disabled = false;
                             }
                         };
                         actionCell.replaceChildren(form);
                     });
                     async function loadHistory(historyPage = 1) {
-                        if (!current() || !Number.isSafeInteger(historyPage) || historyPage < 1 || historyPage > 100000) return;
+                        if (!current() || decisionPending || !Number.isSafeInteger(historyPage) || historyPage < 1 || historyPage > 100000) return;
                         const own = ++actionRevision;
                         actionCell.replaceChildren(element("p", "Loading private review history… / جارٍ تحميل سجل المراجعة…"));
                         try {
@@ -185,6 +188,7 @@ window.EvAdminAccounts = (() => {
                             if (response?.target_user_id !== account.id || !Array.isArray(response.data) || response.data.length > 25 ||
                                 !Number.isSafeInteger(response.current_page) || response.current_page !== historyPage ||
                                 !Number.isSafeInteger(response.last_page) || response.last_page < historyPage || response.last_page > 100000 ||
+                                response.data.some((event, i) => i > 0 && response.data[i - 1]?.id <= event?.id) ||
                                 new Set(response.data.map(event => event?.id)).size !== response.data.length ||
                                 !response.data.every(event => event && Number.isSafeInteger(event.id) && event.id > 0 && ["active","suspended"].includes(event.from_status) &&
                                     ["active","suspended"].includes(event.to_status) && event.from_status !== event.to_status &&
@@ -229,8 +233,13 @@ window.EvAdminAccounts = (() => {
             scroller.append(table);
             const nav = element("div");
             nav.className = "pagination";
-            const prev = button("Previous / السابق", () => load(currentPage - 1));
-            const next = button("Next / التالي", () => load(currentPage + 1));
+            const pageCurrent = () => active(expected, controller.signal) && currentRequest === controller;
+            const prev = button("Previous / السابق", () => {
+                if (pageCurrent() && page > 1) return load(page - 1);
+            });
+            const next = button("Next / التالي", () => {
+                if (pageCurrent() && page < Math.min(response.last_page, 100000)) return load(page + 1);
+            });
             prev.disabled = currentPage <= 1;
             next.disabled = currentPage >= Math.min(response.last_page, 100000);
             nav.append(prev, element("span", "Page " + currentPage + " / " + response.last_page), next);
@@ -240,7 +249,9 @@ window.EvAdminAccounts = (() => {
             if (active(expected, controller.signal)) {
                 output.replaceChildren();
                 state.textContent = "Account directory unavailable. Retry / تعذر التحميل.";
-                const retry = button("Retry / إعادة المحاولة", () => load(page));
+                const retry = button("Retry / إعادة المحاولة", () => {
+                    if (active(expected, controller.signal) && currentRequest === controller) return load(page);
+                });
                 output.append(retry);
             }
         }
@@ -289,7 +300,9 @@ window.EvAdminAccounts = (() => {
             field("Business name / اسم الشركة", companySearch),
             field("Business country / الدولة", companyCountry),
             field("Business review / حالة الشركة", companyStatus), submit);
+        const actorRevision = revision;
         form.oninput = () => {
+            if (revision !== actorRevision || !request) return;
             currentRequest?.abort();
             currentRequest = null;
             output.replaceChildren();
@@ -297,7 +310,7 @@ window.EvAdminAccounts = (() => {
         };
         form.onsubmit = event => {
             event.preventDefault();
-            load(1);
+            if (revision === actorRevision && request) load(1);
         };
         state = element("p");
         state.setAttribute("role", "status");
