@@ -298,10 +298,10 @@
       "remaining_functionality": "Verify remaining accessibility and device journeys.",
       "active_branch": "agent4/invoice-filter-language",
       "active_pr": 859,
-      "latest_source_sha": "c733ffce9b3287b7759a87f136b0f464e4677766",
-      "applicable_tests": "4 local DOM simulation checks passed. Platform validation 48758488891 success.",
+      "latest_source_sha": "90b89e734d4f34de076bc1796b52653535a98be3",
+      "applicable_tests": "Local DOM simulation verified direct invoice focus, preserved user focus and logout cleanup. Platform 48932196139 queued.",
       "external_dependency": null,
-      "next_action": "Verify connected keyboard focus assertions, assistive technology and device journeys. Revalidate after #838."
+      "next_action": "Check connected browser assertions for keyboard invoice opening and remaining device acceptance."
     },
     {
       "id": "2.10.7",
@@ -1307,7 +1307,7 @@
       "active_branch": "agent2/polling-workspace-recovery",
       "active_pr": 843,
       "latest_source_sha": "aad808d9b207da566a54f61458b7237a6eeb3521",
-      "applicable_tests": "12 local tests passed. Native client validation 48926584519 in_progress. Platform validation 48926584518 in_progress.",
+      "applicable_tests": "12 local tests passed. Native client validation 48926584519 success. Platform validation 48926584518 in_progress.",
       "external_dependency": null,
       "next_action": "Confirm current Platform and Native results, including the OCPP configuration regression. Verify original adapter acceptance and protected review."
     },

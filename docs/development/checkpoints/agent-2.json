@@ -9,9 +9,8 @@
   "last_pushed_source_sha": "aad808d9b207da566a54f61458b7237a6eeb3521",
   "completed_implementation": "Restore hidden-tab polling refresh. The simulator waits for matching retained configuration requests before acknowledging them.",
   "remaining_implementation": "Verify remaining authorized adapter scope.",
-  "test_status": "12 local tests passed. Native client validation 48926584519 in_progress. Platform validation 48926584518 in_progress.",
+  "test_status": "12 local tests passed. Native client validation 48926584519 success. Platform validation 48926584518 in_progress.",
   "pending_ci": [
-    48926584519,
     48926584518
   ],
   "pending_integration": true,
@@ -22,20 +21,20 @@
   "resume_status": "Current-source validation pending.",
   "hosted_evidence": [
     {
-      "id": 48926584519,
-      "name": "Native client validation",
-      "status": "in_progress",
-      "conclusion": null
-    },
-    {
       "id": 48926584518,
       "name": "Platform validation",
       "status": "in_progress",
       "conclusion": null
+    },
+    {
+      "id": 48926584519,
+      "name": "Native client validation",
+      "status": "completed",
+      "conclusion": "success"
     }
   ],
   "previous_candidate_checkpoint": {
-    "commit": "02b6146c85286401b5175281bb4fb89c1ad16dd8",
+    "commit": "9c89d7a0f14fb8b3b7ff73cc815f4d4e44bd8086",
     "path": "docs/development/checkpoints/agent-2.json"
   }
 }
