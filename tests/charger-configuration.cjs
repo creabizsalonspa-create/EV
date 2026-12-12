@@ -196,15 +196,48 @@ async function main() {
           .click();
         stage = "browser-read";
         const pane = ops.locator("[data-configuration-reads]");
-        await pane
-          .getByRole("button", { name: "Read device settings", exact: true })
-          .click();
+        const waitForPost = (requestPath) =>
+          page.waitForResponse(
+            (response) =>
+              new URL(response.url()).pathname.endsWith("/" + requestPath) &&
+              response.request().method() === "POST",
+          );
+        const [submitted] = await Promise.all([
+          waitForPost(path),
+          pane
+            .getByRole("button", { name: "Read device settings", exact: true })
+            .click(),
+        ]);
+        assert.equal(submitted.status(), 201);
+        const { id: browserReadId } = await submitted.json();
+        assert(Number.isInteger(browserReadId) && browserReadId !== created.id);
         stage = "browser-observation";
-        await pane
-          .locator("article")
-          .first()
-          .getByRole("button", { name: "Check device reply", exact: true })
-          .click();
+        const observationPath = path + "/" + browserReadId + "/observe";
+        const browserDeadline = Date.now() + 20000;
+        let browserStatus;
+        do {
+          const [checked] = await Promise.all([
+            waitForPost(observationPath),
+            pane
+              .locator("article")
+              .first()
+              .getByRole("button", { name: "Check device reply", exact: true })
+              .click(),
+          ]);
+          assert.equal(checked.status(), 200);
+          const receipt = await checked.json();
+          assert.equal(receipt.id, browserReadId);
+          browserStatus = receipt.status;
+          if (browserStatus === "source_observed") break;
+          assert(
+            ["transport_submitted", "outcome_unknown", "dispatching"].includes(
+              browserStatus,
+            ),
+            "Unexpected terminal configuration status",
+          );
+          await sleep(1000);
+        } while (Date.now() < browserDeadline);
+        assert.equal(browserStatus, "source_observed");
         await pane
           .locator("article")
           .first()
