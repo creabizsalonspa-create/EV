@@ -536,3 +536,28 @@ test('a page refresh cannot interrupt another grant decision on the same page', 
   assert.deepEqual(writes, ['admin/permission-grants/17/revoke']);
   assert.match(ui.root.textContent, /Staff access revoked/);
 });
+
+test('paging and filter edits cannot cancel a pending permission decision', async () => {
+  const ui = fixture(), calls = [];
+  let finish;
+  ui.setActor({role:'admin'}, async (url, method) => {
+    calls.push(method);
+    if (method === 'POST') return new Promise(resolve => { finish = resolve; });
+    return page([grant], url);
+  });
+  await tick();
+  const filters = nodes(ui.root, 'form')[0];
+  nodes(ui.root, 'button').find(b => b.textContent.includes('Emergency revoke')).onclick();
+  const form = nodes(ui.root, 'form').find(f => nodes(f, 'textarea').length);
+  nodes(form, 'textarea')[0].value = 'Documented staff security review';
+  const pending = form.onsubmit({preventDefault() {}});
+  const next = nodes(ui.root, 'button').find(b => b.textContent.startsWith('Next'));
+  await next.onclick();
+  filters.oninput();
+  await filters.onsubmit({preventDefault() {}});
+  finish({id:17, status:'revoked', invitation_version:5, admin_emergency_hold:true});
+  await pending;
+  assert.deepEqual(calls, ['GET','POST','GET']);
+  assert.match(ui.root.textContent, /Staff access revoked/);
+  assert.equal(nodes(filters, 'button')[0].disabled, false);
+});

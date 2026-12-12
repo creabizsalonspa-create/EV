@@ -23,6 +23,7 @@ window.EvAdminStaffPermissions = (() => {
         return grant.permissions.length ? "stored_scopes_present" : "no_recognized_scopes";
     }
     let currentFilters = null;
+    let mutation = null;
     let currentRequest = null;
     let request = null;
     let status = null;
@@ -145,7 +146,7 @@ window.EvAdminStaffPermissions = (() => {
                         message.textContent = "A documented review reason is required.";
                         return;
                     }
-                    mutation.pending = true;
+                    mutation.setPending(true);
                     message.textContent = "Saving permission change… / جارٍ حفظ تغيير الصلاحيات…";
                     confirm.disabled = true;
                     cancel.disabled = true;
@@ -166,7 +167,10 @@ window.EvAdminStaffPermissions = (() => {
                     } catch {
                         notice = "The change could not be confirmed. Review the current grant before trying again.";
                     }
-                    if (active(controller)) await refresh(notice);
+                    if (active(controller)) {
+                        mutation.setPending(false);
+                        await refresh(notice);
+                    }
                 };
                 host.replaceChildren(form);
             }
@@ -208,7 +212,7 @@ window.EvAdminStaffPermissions = (() => {
                 message.textContent = "Keep at least one scope, remove at least one, and enter a review reason.";
                 return;
             }
-            mutation.pending = true;
+            mutation.setPending(true);
             message.textContent = "Saving permission change… / جارٍ حفظ تغيير الصلاحيات…";
             submit.disabled = true;
             let outcome;
@@ -228,7 +232,10 @@ window.EvAdminStaffPermissions = (() => {
             } catch {
                 outcome = "The restriction could not be confirmed. Review the current grant before trying again.";
             }
-            if (active(controller)) await refresh(outcome);
+            if (active(controller)) {
+                mutation.setPending(false);
+                await refresh(outcome);
+            }
         };
         return disclosure;
     }
@@ -281,7 +288,7 @@ window.EvAdminStaffPermissions = (() => {
     }
 
     async function load(page = 1, notice = "") {
-        if (!request || !positiveInteger(page) || page > pageLimit) return;
+        if (!request || mutation?.pending || !positiveInteger(page) || page > pageLimit) return;
         invalidate();
         results.replaceChildren();
         const companyText = company.value.trim();
@@ -325,8 +332,6 @@ window.EvAdminStaffPermissions = (() => {
                 return load(1, notice);
             }
 
-            // A decision refreshes the whole page and aborts its shared controller.
-            const mutation = {pending: false};
             for (const grant of response.data) {
                 const card = node("article");
                 card.append(
@@ -367,6 +372,7 @@ window.EvAdminStaffPermissions = (() => {
     function setActor(user, api) {
         invalidate();
         currentFilters = null;
+        mutation = null;
         request = null;
         root.replaceChildren();
         if (user?.role !== "admin") return;
@@ -392,12 +398,20 @@ window.EvAdminStaffPermissions = (() => {
         filters.append(field("Status", status), field("Company ID (optional)", company),
             field("Staff account ID / معرف حساب الموظف", staff), field("Admin hold", hold), submit);
         currentFilters = filters;
+        const controls = [status, hold, company, staff, submit];
+        mutation = {
+            pending: false,
+            setPending(value) {
+                this.pending = value;
+                for (const control of controls) control.disabled = value;
+            },
+        };
         filters.onsubmit = event => {
             event.preventDefault();
             if (filters === currentFilters) return load();
         };
         filters.oninput = () => {
-            if (filters !== currentFilters) return;
+            if (filters !== currentFilters || mutation.pending) return;
             invalidate();
             results.replaceChildren();
             message.textContent = "Search to apply the filters.";

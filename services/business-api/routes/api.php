@@ -16,6 +16,7 @@ use App\Http\Controllers\FleetReportController;
 use App\Http\Controllers\MobileAuthController as M;
 use App\Http\Controllers\NotificationCenterController;
 use App\Http\Controllers\OcpiCpoCatalogController;
+use App\Http\Controllers\OcpiCpoTokenController;
 use App\Http\Controllers\OcpiProtocolCredentialsController;
 use App\Http\Controllers\OcpiProtocolRecordsController;
 use App\Http\Controllers\OcpiRoamingProtocolController;
@@ -177,6 +178,8 @@ Route::prefix('roaming-protocol')->middleware('throttle:60,1')->group(function (
     Route::match(['GET', 'PUT', 'DELETE'], '2.2.1/tariffs/{country}/{party}/{external}', [OcpiProtocolRecordsController::class, 'tariff']);
     Route::post('2.2.1/cdrs', [OcpiProtocolRecordsController::class, 'cdr']);
     Route::get('2.2.1/cdrs/{external}', [OcpiProtocolRecordsController::class, 'cdr']);
+    Route::match(['GET', 'PUT', 'PATCH'], '2.2.1/cpo/tokens/{country}/{party}/{uid}', OcpiCpoTokenController::class)
+        ->where(['country' => '[A-Z]{2}', 'party' => '[A-Z0-9]{3}', 'uid' => '(?i:TEST-[a-z0-9_-]{1,31})']);
     Route::get('2.2.1/cpo/{module}', [OcpiCpoCatalogController::class, 'protocol'])->whereIn('module', ['locations', 'tariffs', 'sessions', 'cdrs']);
     Route::get('2.2.1/cpo/{module}/{external}/{evse?}/{connector?}', [OcpiCpoCatalogController::class, 'protocol'])
         ->where('module', 'locations')->where('external', 'S[1-9][0-9]{0,17}')->where('evse', 'E[1-9][0-9]{0,17}')->where('connector', 'C[1-9][0-9]{0,17}');
