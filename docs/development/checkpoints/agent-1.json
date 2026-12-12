@@ -3,30 +3,32 @@
   "requirement_ids": [
     "5.2.9"
   ],
-  "canonical_sha": "537d810fa673207bd849d0b4dfa7a5b367a9025e",
+  "canonical_sha": "b9e4e37bd19faf200b09a9db3ac5a7bdcd0d7d68",
   "branch": "agent1/diagnostic-history-lifetime",
   "pr": 857,
-  "last_pushed_source_sha": "08c20747c92fe97f7a5a682bbdbe349b50416048",
+  "last_pushed_source_sha": "1311215084e3a7b7a070b38a40507d9d5b82f406",
   "completed_implementation": "Require a fresh authorized diagnostic history read on returning to the browser view.",
   "remaining_implementation": "Verify remaining diagnostics scope against the original requirement.",
-  "test_status": "Platform validation 48947152254 success.",
-  "pending_ci": [],
+  "test_status": "Platform 48957975358 in progress on the post-#788 candidate.",
+  "pending_ci": [
+    48957975358
+  ],
   "pending_integration": true,
   "blockers": [
     "Protected integration review pending."
   ],
   "next_action": "Verify protected review and compare remaining diagnostics functionality with the original scope.",
-  "resume_status": "Hosted validation passed. Protected review and original acceptance pending.",
+  "resume_status": "Verify hosted validation before protected review.",
   "hosted_evidence": [
     {
-      "id": 48947152254,
+      "id": 48957975358,
       "name": "Platform validation",
-      "status": "completed",
-      "conclusion": "success"
+      "status": "in_progress",
+      "conclusion": null
     }
   ],
   "previous_candidate_checkpoint": {
-    "commit": "64f813d0048ef640032a5d2a7c9840ce4fe2f9c3",
+    "commit": "210e37189fbfd5172eb963d3e23b523c0cd16d54",
     "path": "docs/development/checkpoints/agent-1.json"
   },
   "prior_failure": {

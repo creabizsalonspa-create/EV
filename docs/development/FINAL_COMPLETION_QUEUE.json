@@ -1,5 +1,5 @@
 {
-  "canonical_sha": "537d810fa673207bd849d0b4dfa7a5b367a9025e",
+  "canonical_sha": "b9e4e37bd19faf200b09a9db3ac5a7bdcd0d7d68",
   "inventory": "docs/evidence/requirements/inventory.json",
   "coverage": {
     "original_requirements": 312,
@@ -24,12 +24,12 @@
     "language_validation": "Platform, Native, Finance and offline QA passed on the merge commit. Original scope remains subject to acceptance.",
     "security_patch_candidate": {
       "pr": 853,
-      "sha": "7288b60dbc5458c4d0812664b6c18857842dd272",
+      "sha": "0f7fbe93e029a80fa0eb9acf4d23f45c81ae2280",
       "runs": [
-        48953568981,
-        48953568984
+        48964163641,
+        48964163667
       ],
-      "status": "Reconciled after #830. Local lock and license checks passed. Hosted verification and protected review pending."
+      "status": "PDF dependency resolved to 8.85.1 with three companion updates. Composer strict validation and locked audit passed. All 15 inventory tests passed. Hosted validation and protected review pending."
     },
     "station_clock_fixture_candidate": {
       "pr": 838,
@@ -55,11 +55,11 @@
       "status": "Sandbox receiver integrated. Native and offline QA passed. Platform recovery acceptance rejected mixed workflow attempts. A full rerun is required."
     },
     "canonical_validation": {
-      "sha": "537d810fa673207bd849d0b4dfa7a5b367a9025e",
-      "pr": 830,
-      "platform_run": 48947013938,
-      "offline_run": 48947013943,
-      "status": "All six Platform jobs passed in one attempt, including recovery acceptance. Offline QA passed."
+      "sha": "b9e4e37bd19faf200b09a9db3ac5a7bdcd0d7d68",
+      "pr": 788,
+      "platform_run": 48957875498,
+      "offline_run": 48957875537,
+      "status": "Offline QA passed. Platform in progress."
     }
   },
   "requirements": [
@@ -1066,8 +1066,8 @@
       "remaining_functionality": null,
       "active_branch": "agent1/diagnostic-history-lifetime",
       "active_pr": 857,
-      "latest_source_sha": "08c20747c92fe97f7a5a682bbdbe349b50416048",
-      "applicable_tests": "Platform validation 48947152254 success.",
+      "latest_source_sha": "1311215084e3a7b7a070b38a40507d9d5b82f406",
+      "applicable_tests": "Platform 48957975358 in progress on the post-#788 candidate.",
       "external_dependency": null,
       "next_action": "Verify protected review and compare remaining diagnostics functionality with the original scope."
     },
