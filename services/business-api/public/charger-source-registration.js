@@ -13,10 +13,11 @@ window.mountChargerSourceRegistration = ({
         role = actor()?.role;
     let generation = 0,
         busy = false,
-        frozen = null;
+        frozen = null,
+        loadedLanguage;
     const lifetime = new AbortController();
-    const t = (en, ar) =>
-        document.documentElement.lang.startsWith("ar") ? ar : en;
+    const language = () => document.documentElement.lang.startsWith("ar") ? "ar" : "en";
+    const t = (en, ar) => language() === "ar" ? ar : en;
     const node = (tag, en, ar = en) => {
         const n = document.createElement(tag);
         n.textContent = t(en, ar);
@@ -153,6 +154,7 @@ window.mountChargerSourceRegistration = ({
     }
     async function load() {
         if (!live()) return;
+        loadedLanguage = language();
         const own = ++generation;
         root.replaceChildren(
             node(
@@ -345,7 +347,9 @@ window.mountChargerSourceRegistration = ({
     window.addEventListener(
         "ev:locale",
         () => {
-            if (live()) void load();
+            // Policy refreshes can announce the current language again while
+            // a consent form is open. Preserve that exact form in this case.
+            if (live() && language() !== loadedLanguage) void load();
         },
         { signal: lifetime.signal },
     );

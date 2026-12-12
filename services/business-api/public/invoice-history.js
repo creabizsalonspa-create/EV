@@ -366,8 +366,7 @@ window.createInvoiceHistory = ({ root, api, ui, actor }) => {
             request = new AbortController();
             generation++;
             root.hidden = false;
-            await show(id, root, generation);
-            root.scrollIntoView({ block: "start" });
+            await show(id, root, generation, true);
         },
     };
 };
