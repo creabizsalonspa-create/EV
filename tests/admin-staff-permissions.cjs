@@ -21,6 +21,9 @@ class Element {
   append(...children) { this.children.push(...children); }
   replaceChildren(...children) { this._text = ''; this.children = children; }
   setAttribute(key, value) { this.attributes[key] = value; }
+  contains(element) {
+    return this === element || this.children.some(child => child.contains(element));
+  }
 }
 function fixture() {
   const root = new Element('div');
@@ -30,13 +33,17 @@ function fixture() {
       assert.equal(key, 'admin-staff-permissions');
       return root;
     },
-    createElement(tag) { return new Element(tag); },
+    createElement(tag) {
+      const element = new Element(tag);
+      element.focus = () => { document.activeElement = element; };
+      return element;
+    },
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,
     '../services/business-api/public/admin-staff-permissions.js'), 'utf8'), {
     window, document, AbortController, URLSearchParams,
   });
-  return {root, setActor:window.EvAdminStaffPermissions.setActor};
+  return {root, document, setActor:window.EvAdminStaffPermissions.setActor};
 }
 function nodes(root, tag) {
   const found = [];
@@ -560,4 +567,29 @@ test('paging and filter edits cannot cancel a pending permission decision', asyn
   assert.deepEqual(calls, ['GET','POST','GET']);
   assert.match(ui.root.textContent, /Staff access revoked/);
   assert.equal(nodes(filters, 'button')[0].disabled, false);
+});
+
+test('keyboard focus follows revoke confirmation, cancellation and the decision receipt', async () => {
+  const ui = fixture();
+  ui.setActor({role:'admin'}, async (url, method) => method === 'POST'
+    ? {id:17, status:'revoked', invitation_version:5, admin_emergency_hold:true}
+    : page([grant], url));
+  await tick();
+  const trigger = nodes(ui.root, 'button').find(b => b.textContent.includes('Emergency revoke'));
+  trigger.focus();
+  trigger.onclick();
+  const form = () => nodes(ui.root, 'form').find(f => nodes(f, 'textarea').length);
+  assert.equal(ui.document.activeElement, nodes(form(), 'textarea')[0]);
+  const cancel = nodes(form(), 'button').find(b => b.textContent.includes('Cancel'));
+  cancel.focus();
+  cancel.onclick();
+  assert.equal(ui.document.activeElement, trigger);
+  trigger.onclick();
+  nodes(form(), 'textarea')[0].value = 'Documented staff security review';
+  const confirm = nodes(form(), 'button').find(b => b.type === 'submit');
+  confirm.focus();
+  await form().onsubmit({preventDefault() {}});
+  const status = nodes(ui.root, 'p').find(p => p.attributes.role === 'status');
+  assert.equal(ui.document.activeElement, status);
+  assert.match(status.textContent, /Staff access revoked/);
 });

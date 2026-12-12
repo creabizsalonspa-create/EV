@@ -136,6 +136,7 @@ window.EvAdminStaffPermissions = (() => {
                     if (!active(controller) || mutation.pending || own !== formRevision) return;
                     formRevision++;
                     host.replaceChildren(trigger);
+                    trigger.focus();
                 });
                 form.append(field("Private reason (10–2000 characters)", reason), confirm, cancel);
                 form.onsubmit = async event => {
@@ -148,6 +149,7 @@ window.EvAdminStaffPermissions = (() => {
                     }
                     mutation.setPending(true);
                     message.textContent = "Saving permission change… / جارٍ حفظ تغيير الصلاحيات…";
+                    if (form.contains(document.activeElement)) message.focus();
                     confirm.disabled = true;
                     cancel.disabled = true;
                     let notice;
@@ -173,6 +175,7 @@ window.EvAdminStaffPermissions = (() => {
                     }
                 };
                 host.replaceChildren(form);
+                reason.focus();
             }
         );
         host.append(trigger);
@@ -214,6 +217,7 @@ window.EvAdminStaffPermissions = (() => {
             }
             mutation.setPending(true);
             message.textContent = "Saving permission change… / جارٍ حفظ تغيير الصلاحيات…";
+            if (form.contains(document.activeElement)) message.focus();
             submit.disabled = true;
             let outcome;
             try {
@@ -417,6 +421,7 @@ window.EvAdminStaffPermissions = (() => {
             message.textContent = "Search to apply the filters.";
         };
         message = node("p");
+        message.tabIndex = -1;
         message.setAttribute("role", "status");
         message.setAttribute("aria-live", "polite");
         results = node("div");
