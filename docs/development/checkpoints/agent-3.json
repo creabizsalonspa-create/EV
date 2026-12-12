@@ -3,7 +3,7 @@
   "requirement_ids": [
     "3.5.9"
   ],
-  "canonical_sha": "b9e4e37bd19faf200b09a9db3ac5a7bdcd0d7d68",
+  "canonical_sha": "58b92fd315f7c3f4f54b31cc45548938821eacb1",
   "branch": "agent3/finance-report-period-verification",
   "pr": 852,
   "last_pushed_source_sha": "44b43c9a50c71693e364cf7a28d98ca266ce1ca1",
@@ -32,7 +32,7 @@
     }
   ],
   "previous_candidate_checkpoint": {
-    "commit": "210e37189fbfd5172eb963d3e23b523c0cd16d54",
+    "commit": "ebb29a9df5cb8a0fdeeec6710ff87a63f34c14e5",
     "path": "docs/development/checkpoints/agent-3.json"
   }
 }
