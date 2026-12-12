@@ -3,32 +3,30 @@
   "requirement_ids": [
     "4.1.5"
   ],
-  "canonical_sha": "32dd111686a8e8047280752e594858a938a2ee35",
+  "canonical_sha": "9d31e608a10aa64a9fbd2f76843e9db44e1bc28d",
   "branch": "integration/agent5-staff-permissions-20261129",
   "pr": 709,
   "last_pushed_source_sha": "c2f645ec1759155e0265cc854250ed12cbdbde1e",
   "completed_implementation": "Preserve permission decision receipts through pending paging and filter changes. Scope directory state to the active administrator.",
   "remaining_implementation": "Verify original permission administration acceptance and protected review.",
-  "test_status": "23 local permission tests passed. Platform validation 49011097350 queued.",
-  "pending_ci": [
-    49011097350
-  ],
+  "test_status": "23 local permission tests passed. Candidate Platform 49011097350 passed on c2f645ec1759155e0265cc854250ed12cbdbde1e.",
+  "pending_ci": [],
   "pending_integration": true,
   "blockers": [
     "Protected integration review pending."
   ],
   "next_action": "Verify receipt handling and original permission administration acceptance, then protected review.",
-  "resume_status": "Check hosted validation and protected review after the Pint integration.",
+  "resume_status": "Candidate passed on the previous canonical base; current-base and protected review still required.",
   "hosted_evidence": [
     {
       "id": 49011097350,
       "name": "Platform validation",
-      "status": "queued",
-      "conclusion": null
+      "status": "completed",
+      "conclusion": "success"
     }
   ],
   "previous_candidate_checkpoint": {
-    "commit": "5338b11bf6e6af32fc2d1e8f7755e4708f38fa79",
+    "commit": "5b99304592282ab2efd7466a03993abbd532faef",
     "path": "docs/development/checkpoints/agent-5.json"
   }
 }
