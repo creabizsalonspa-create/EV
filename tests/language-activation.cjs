@@ -63,7 +63,7 @@ async function verifyForegroundRefresh(eventName) {
                     regions: [],
                 } });
             }
-            if (["/locale.js", "/language-activation.js", "/locale-data.js"].includes(url.pathname)) {
+            if (["/locale.js", "/language-activation.js", "/locale-data.js", "/admin-language-settings.js"].includes(url.pathname)) {
                 return route.fulfill({
                     contentType: "text/javascript",
                     body: readFileSync("services/business-api/public" + url.pathname, "utf8"),
@@ -79,6 +79,15 @@ async function verifyForegroundRefresh(eventName) {
                 <option value="en">English</option><option value="ar">العربية</option>
                 </select></form>
                 <p id="status" data-en="Saved" data-ar="محفوظ">Saved</p>
+                <section id="admin-settings" hidden>
+                <button id="admin-language-refresh" type="button">Refresh</button>
+                <p id="admin-language-status"></p>
+                <form hidden>
+                <input name="arabic_enabled" type="checkbox">
+                <button type="submit">Save</button>
+                </form>
+                </section>
+                <script defer src="/admin-language-settings.js"></script>
                 </body></html>` });
         });
         await page.goto("https://language-policy.example.test/");
@@ -112,6 +121,23 @@ async function verifyForegroundRefresh(eventName) {
         await page.evaluate(() => EvLocale.refreshLanguages());
         assert.deepEqual(await read(), english);
         revision = 4;
+        await page.evaluate(() => EvLocale.refreshLanguages());
+        assert.deepEqual(await read(), arabic);
+        await page.evaluate(() => EvAdminLanguageSettings.setActor({ role: "admin" }, async (path, method, body) => {
+            if (method === "PUT") {
+                if (path !== "admin/settings/languages" || body.arabic_enabled !== false || body.expected_revision !== 4) {
+                    throw Error("Unexpected language settings update");
+                }
+                return { default_language: "en", enabled_languages: ["en"], arabic_enabled: false, revision: 5 };
+            }
+            return { default_language: "en", enabled_languages: ["en", "ar"], arabic_enabled: true, revision: 4 };
+        }));
+        await page.locator('#admin-settings [name="arabic_enabled"]').uncheck();
+        await page.locator('#admin-settings [type="submit"]').click();
+        await page.waitForFunction(() => !document.getElementById("admin-language-refresh").disabled);
+        assert.equal(await page.locator("#admin-language-status").textContent(), "Language settings saved.");
+        assert.deepEqual(await read(), english, "A stale public read must not undo the confirmed disable");
+        revision = 6;
         await page.evaluate(() => EvLocale.refreshLanguages());
         assert.deepEqual(await read(), arabic);
         await page.locator("#language").click();
