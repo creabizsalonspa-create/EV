@@ -1,5 +1,5 @@
 {
-  "canonical_sha": "87284096693e5ae04e5a6adab87916da9f5d86e5",
+  "canonical_sha": "d72b1159b2d7fd047108e1444477429c94d08c29",
   "inventory": "docs/evidence/requirements/inventory.json",
   "coverage": {
     "original_requirements": 312,
@@ -56,11 +56,11 @@
       "status": "Sandbox receiver integrated. Native and offline QA passed. Platform recovery acceptance rejected mixed workflow attempts. A full rerun is required."
     },
     "canonical_validation": {
-      "sha": "87284096693e5ae04e5a6adab87916da9f5d86e5",
-      "pr": 856,
-      "platform_run": 49087700978,
-      "offline_run": 49087700970,
-      "status": "Post-merge Platform and offline QA passed."
+      "sha": "d72b1159b2d7fd047108e1444477429c94d08c29",
+      "pr": 854,
+      "platform_run": 49110215357,
+      "offline_run": 49110215351,
+      "status": "Offline QA passed. Platform running."
     },
     "language_settings_candidate": {
       "pr": 848,
@@ -142,8 +142,8 @@
       "remaining_functionality": "Complete hosted verification of shared customer and vendor reservation history and check-in authority.",
       "active_branch": "agent4/reservation-viewer-capabilities-20261204",
       "active_pr": 795,
-      "latest_source_sha": "fbc61f72f08c839507327e07a6797a698991eecb",
-      "applicable_tests": "23 local tests passed. Native 49099603796 passed; Platform 49099603793 running.",
+      "latest_source_sha": "19cc290f1a49470db9f241eed5ea726193852706",
+      "applicable_tests": "23 local tests passed. Native 49116414549 and Platform 49116414696 pending on the refreshed candidate.",
       "external_dependency": null,
       "next_action": "Verify Laravel role scoping and hosted Native and Platform runs before protected review. Physical occupancy and live partner behavior require separate authorized evidence."
     },
@@ -735,7 +735,7 @@
       "active_branch": "integration/agent5-staff-permissions-20261129",
       "active_pr": 709,
       "latest_source_sha": "855ff140b28b1df771f17b968f74cfaf785c253f",
-      "applicable_tests": "25 local permission tests passed. Current Platform 49105360145 pending.",
+      "applicable_tests": "25 local tests and Platform 49105360145 passed on 855ff140 against the previous canonical base.",
       "external_dependency": null,
       "next_action": "Verify hosted history focus and existing authority checks, then protected review."
     },
@@ -1321,13 +1321,13 @@
       "primary_agent": 2,
       "supporting_agent": null,
       "status": "MERGED_PENDING_EVIDENCE",
-      "implementation_reference": "Polling refresh and simulator configuration ordering integrated in #843 at f189cd6f.",
+      "implementation_reference": "Polling refresh and simulator configuration ordering integrated in #843 at f189cd6f. OCPI capture time and age-policy history integrated in #854 at d72b1159.",
       "historical_lead": "Not linked yet",
       "remaining_functionality": "Verify remaining authorized adapter scope.",
       "active_branch": null,
       "active_pr": null,
       "latest_source_sha": "f189cd6fd54cb048f5cbd7cf3e87d1e1fe80e77a",
-      "applicable_tests": "Candidate Platform 48926584518 and Native 48926584519 passed. Post-merge Platform 48936634106, Native 48936634137 and offline QA 48936634115 passed.",
+      "applicable_tests": "Candidate Platform 48926584518 and Native 48926584519 passed. Post-merge Platform 48936634106, Native 48936634137 and offline QA 48936634115 passed. Candidate #854 Platform 49098411836 and post-merge offline QA 49110215351 passed; post-merge Platform 49110215357 running.",
       "external_dependency": null,
       "next_action": "Verify canonical recovery and identify the next unimplemented authorized adapter behavior."
     },

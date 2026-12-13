@@ -3,7 +3,7 @@
   "requirement_ids": [
     "2.10.6"
   ],
-  "canonical_sha": "87284096693e5ae04e5a6adab87916da9f5d86e5",
+  "canonical_sha": "d72b1159b2d7fd047108e1444477429c94d08c29",
   "branch": "agent4/invoice-filter-language",
   "pr": 859,
   "last_pushed_source_sha": "79013c1b27a86b067e271f9f44576c199852e78e",
@@ -26,7 +26,7 @@
     }
   ],
   "previous_candidate_checkpoint": {
-    "commit": "f71f5c290b788c4f2bdade5bd433c760b56b1b19",
+    "commit": "45acceeaec51bdf49e0aabf348c2bd82a501484d",
     "path": "docs/development/checkpoints/agent-4.json"
   },
   "payout_time_integration": {
@@ -41,22 +41,20 @@
     "requirement_id": "2.6.6",
     "pr": 795,
     "branch": "agent4/reservation-viewer-capabilities-20261204",
-    "source_sha": "fbc61f72f08c839507327e07a6797a698991eecb",
-    "test_status": "23 local tests passed. Native 49099603796 passed; Platform 49099603793 running.",
+    "source_sha": "19cc290f1a49470db9f241eed5ea726193852706",
+    "test_status": "23 local tests passed. Native 49116414549 and Platform 49116414696 pending on the refreshed candidate.",
     "hosted_evidence": [
       {
-        "id": 49099603793,
+        "id": 49116414696,
         "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null,
-        "attempt": 1
+        "status": "queued",
+        "conclusion": null
       },
       {
-        "id": 49099603796,
+        "id": 49116414549,
         "name": "Native client validation",
-        "status": "completed",
-        "conclusion": "success",
-        "attempt": 1
+        "status": "in_progress",
+        "conclusion": null
       }
     ],
     "next_action": "Verify Laravel role scoping and hosted Native and Platform runs before protected review. Physical occupancy and live partner behavior require separate authorized evidence.",
@@ -78,6 +76,23 @@
         {
           "id": 49083175301,
           "name": "Platform validation",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    "previous_refresh_evidence": {
+      "source_sha": "fbc61f72f08c839507327e07a6797a698991eecb",
+      "hosted_evidence": [
+        {
+          "id": 49099603793,
+          "name": "Platform validation",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 49099603796,
+          "name": "Native client validation",
           "status": "completed",
           "conclusion": "success"
         }
