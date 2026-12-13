@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Http\Controllers\ChargerFirmwareController;
 use App\Http\Controllers\ChargerResetController;
 use App\Models\ChargerCommand;
+use App\Models\ChargingSession;
+use App\Models\Reservation;
 use App\Models\Station;
 use App\Models\User;
 use App\Models\VendorOps\VendorCharger;
@@ -153,6 +155,71 @@ class SignedFirmwareTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public static function malformedCatalogCases(): array
+    {
+        return [
+            ['duplicate_key', 503],
+            ['duplicate_model', 503],
+            ['duplicate_policy', 503],
+            ['object_catalog', 503],
+            ['object_protocols', 422],
+            ['object_versions', 422],
+            ['invalid_path', 422],
+            ['oversized', 503],
+            ['invalid_json', 503],
+        ];
+    }
+
+    #[DataProvider('malformedCatalogCases')]
+    public function test_malformed_catalog_cannot_approve_signed_firmware(string $kind, int $status): void
+    {
+        $f = $this->fixture('2.0.1', ['protocols' => ['2.0.1'], 'from_versions' => ['sim-fw-v1']]);
+        $entry = $f['entry'];
+        $row = json_encode($entry, JSON_THROW_ON_ERROR);
+        $raw = match ($kind) {
+            'duplicate_key' => '[{"key":"other",'.substr($row, 1).']',
+            'duplicate_model' => '[{"\\u006dodel":"foreign",'.substr($row, 1).']',
+            'duplicate_policy' => '[{"compatibility":null,'.substr($row, 1).']',
+            'object_catalog' => '{"0":'.$row.'}',
+            'object_protocols' => json_encode([array_replace($entry, ['compatibility' => array_replace($entry['compatibility'], ['protocols' => (object) ['0' => '2.0.1']])])], JSON_THROW_ON_ERROR),
+            'object_versions' => json_encode([array_replace($entry, ['compatibility' => array_replace($entry['compatibility'], ['from_versions' => (object) ['0' => 'sim-fw-v1']])])], JSON_THROW_ON_ERROR),
+            'invalid_path' => json_encode([array_replace($entry, ['file' => ['firmware.bin']])], JSON_THROW_ON_ERROR),
+            'oversized' => '['.$row.str_repeat(' ', 262144).']',
+            'invalid_json' => '[',
+        };
+        file_put_contents($this->catalogRoot.'/catalog.json', $raw);
+        $this->actingAs($f['admin'])->postJson($f['releases'], ['catalog_key' => 'synthetic-v1', 'note' => 'Reject ambiguous firmware catalog'])->assertStatus($status);
+        $this->assertDatabaseCount('charger_firmware_releases', 0);
+        $this->assertDatabaseCount('charger_firmware_operations', 0);
+        Http::assertNothingSent();
+    }
+
+    #[DataProvider('protocols')]
+    public function test_catalog_refuses_oversized_signing_certificate_and_control_character_paths(string $protocol): void
+    {
+        $f = $this->fixture($protocol);
+        $entry = $f['entry'];
+        $body = ['catalog_key' => 'synthetic-v1', 'note' => 'Verify bounded private signing certificate'];
+        $this->actingAs($f['admin']);
+        $pem = file_get_contents($this->catalogRoot.'/signer.pem');
+        file_put_contents($this->catalogRoot.'/signer.pem', $pem.str_repeat(' ', 5501));
+        $this->postJson($f['releases'], $body)->assertUnprocessable();
+        file_put_contents($this->catalogRoot.'/signer.pem', $pem);
+
+        foreach (["firmware.bin\0", "firmware.bin\n", str_repeat('x', 1025)] as $invalid) {
+            file_put_contents($this->catalogRoot.'/catalog.json', json_encode([
+                array_replace($entry, ['file' => $invalid]),
+            ], JSON_THROW_ON_ERROR));
+            $this->postJson($f['releases'], $body)->assertUnprocessable();
+        }
+        $this->assertDatabaseCount('charger_firmware_releases', 0);
+        file_put_contents($this->catalogRoot.'/catalog.json', json_encode([$entry], JSON_THROW_ON_ERROR));
+        $this->postJson($f['releases'], $body)->assertCreated();
+        $this->assertDatabaseCount('charger_firmware_releases', 1);
+        $this->assertDatabaseCount('charger_firmware_operations', 0);
+        Http::assertNothingSent();
+    }
+
     public static function incompatiblePolicies(): array
     {
         return [['1.6', 'version'], ['2.0.1', 'version'], ['1.6', 'protocol'], ['2.0.1', 'protocol'], ['1.6', 'missing'], ['2.0.1', 'missing']];
@@ -213,6 +280,40 @@ class SignedFirmwareTest extends TestCase
         $id = $this->actingAs($f['admin'])->postJson($f['releases'], ['catalog_key' => 'synthetic-v1', 'note' => 'Approve immutable compatibility evidence'])->assertCreated()->json('id');
         DB::table('charger_firmware_releases')->where('id', $id)->update(['compatibility_from_versions' => json_encode(['changed-without-signature'])]);
         $this->actingAs($f['owner'])->postJson($f['path'], ['release_id' => $id, 'reason' => 'Preserve approved policy and artifact integrity', 'idempotency_key' => 'changed-policy'])->assertConflict();
+        $this->assertDatabaseCount('charger_firmware_operations', 0);
+        Http::assertNothingSent();
+    }
+
+    public static function malformedPersistedCompatibility(): array
+    {
+        $cases = [];
+        foreach (['1.6', '2.0.1'] as $protocol) {
+            foreach (['protocol_object', 'version_object', 'duplicate_object', 'oversized_list'] as $kind) {
+                $cases[] = [$protocol, $kind];
+            }
+        }
+
+        return $cases;
+    }
+
+    #[DataProvider('malformedPersistedCompatibility')]
+    public function test_persisted_compatibility_requires_exact_list_types_before_source_access(string $protocol, string $kind): void
+    {
+        $f = $this->fixture($protocol, ['protocols' => [$protocol], 'from_versions' => ['sim-fw-v1']]);
+        $id = $this->actingAs($f['admin'])->postJson($f['releases'], [
+            'catalog_key' => 'synthetic-v1', 'note' => 'Approve immutable compatibility evidence',
+        ])->assertCreated()->json('id');
+        $changes = match ($kind) {
+            'protocol_object' => ['compatibility_protocols' => '{"0":"'.$protocol.'"}'],
+            'version_object' => ['compatibility_from_versions' => '{"0":"sim-fw-v1"}'],
+            'duplicate_object' => ['compatibility_protocols' => '{"0":"unknown","0":"'.$protocol.'"}'],
+            'oversized_list' => ['compatibility_from_versions' => '["sim-fw-v1"]'.str_repeat(' ', 4096)],
+        };
+        DB::table('charger_firmware_releases')->where('id', $id)->update($changes);
+        $this->actingAs($f['owner'])->postJson($f['path'], [
+            'release_id' => $id, 'reason' => 'Reject malformed persisted compatibility evidence',
+            'idempotency_key' => 'compatibility-'.$kind,
+        ])->assertConflict();
         $this->assertDatabaseCount('charger_firmware_operations', 0);
         Http::assertNothingSent();
     }
@@ -323,7 +424,22 @@ class SignedFirmwareTest extends TestCase
                     };
                 }
 
-                return Http::response(['ready' => $ready, 'tenant_id' => 1, 'signed_firmware_protocols' => $protocols, 'proof' => $legacyProof, 'firmware_proof' => $proof]);
+                $receipt = ['ready' => $ready, 'tenant_id' => 1, 'signed_firmware_protocols' => $protocols, 'proof' => $legacyProof, 'firmware_proof' => $proof];
+                $shape = $capabilityReads === 2 ? $dispatchCapabilityFailure : $capabilityFailure;
+                $raw = json_encode($receipt, JSON_THROW_ON_ERROR);
+                $malformed = match ($shape) {
+                    'numeric_object' => json_encode(array_replace($receipt, ['signed_firmware_protocols' => (object) $protocols]), JSON_THROW_ON_ERROR),
+                    'duplicate_ready' => '{"ready":false,'.substr($raw, 1),
+                    'escaped_duplicate' => '{"\\u0074enant_id":2,'.substr($raw, 1),
+                    'errors' => json_encode($receipt + ['errors' => []], JSON_THROW_ON_ERROR),
+                    'oversized_receipt' => $raw.str_repeat(' ', 32768),
+                    default => null,
+                };
+                if ($malformed !== null) {
+                    return Http::response($malformed, 200, ['Content-Type' => 'application/json']);
+                }
+
+                return Http::response($receipt);
             }
 
             if (str_ends_with($r->url(), '/graph')) {
@@ -341,6 +457,13 @@ class SignedFirmwareTest extends TestCase
                             $request['id'] = '41';
                         }
 
+                        if ($malformedReview === 'numeric_request_object') {
+                            return Http::response(['data' => ['OCPPMessages' => (object) [$request]]]);
+                        }
+                        if ($malformedReview === 'overflow_request_id') {
+                            $request['id'] = 2147483648;
+                        }
+
                         return Http::response(['data' => ['OCPPMessages' => $unknown ? [] : [$request]]]);
                     }
                     // PostgreSQL sequences are not rolled back between
@@ -353,6 +476,12 @@ class SignedFirmwareTest extends TestCase
                         'payload' => ['status' => 'Installed', 'requestId' => $requestId]];
                     if (in_array($malformedReview, ['failed_terminal', 'failed_station_drift'], true)) {
                         $status['payload']['status'] = 'InstallationFailed';
+                    }
+                    if ($malformedReview === 'numeric_status_object') {
+                        return Http::response(['data' => ['OCPPMessages' => (object) [$status]]]);
+                    }
+                    if ($malformedReview === 'overflow_status_id') {
+                        $status['id'] = 2147483648;
                     }
                     if ($malformedReview === 'bad_status_list') {
                         return Http::response(['data' => ['OCPPMessages' => ['status' => $status]]]);
@@ -406,6 +535,9 @@ class SignedFirmwareTest extends TestCase
                     }
                     if (! $isCompatibility && str_contains($q, '{id firmwareVersion}')) {
                         $reviewStationReads++;
+                        if ($malformedReview === 'numeric_station_object') {
+                            return Http::response(['data' => ['ChargingStations' => (object) [$row]]]);
+                        }
                         if ($malformedReview === 'foreign_receipt_station') {
                             $row['id'] = 10;
                         }
@@ -418,7 +550,7 @@ class SignedFirmwareTest extends TestCase
                     }
                     if ($isCompatibility && $malformedSource !== null) {
                         if ($malformedSource === 'missing_collection') {
-                            return Http::response(['data' => []]);
+                            return Http::response(['data' => (object) []]);
                         }
                         if ($malformedSource === 'object_collection') {
                             return Http::response(['data' => ['ChargingStations' => ['station' => $row]]]);
@@ -690,7 +822,8 @@ class SignedFirmwareTest extends TestCase
     {
         $cases = [];
         foreach (['1.6', '2.0.1'] as $protocol) {
-            foreach (['protocol_removed', 'replayed_proof', 'not_ready', 'tampered_protocols', 'legacy_only'] as $failure) {
+            foreach (['protocol_removed', 'replayed_proof', 'not_ready', 'tampered_protocols', 'legacy_only',
+                'numeric_object', 'duplicate_ready', 'escaped_duplicate', 'errors', 'oversized_receipt'] as $failure) {
                 $cases[] = [$protocol, $failure];
             }
         }
@@ -874,6 +1007,46 @@ class SignedFirmwareTest extends TestCase
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 
+    #[DataProvider('protocols')]
+    public function test_unlinked_local_session_blocks_firmware_before_source_reads(string $protocol): void
+    {
+        $f = $this->fixture($protocol);
+        $this->source($f);
+        $release = $this->actingAs($f['admin'])->postJson($f['releases'], [
+            'catalog_key' => 'synthetic-v1',
+            'note' => 'Approve independently verified synthetic firmware',
+        ])->assertCreated()->json('id');
+        $reservation = Reservation::create([
+            'user_id' => User::factory()->create(['role' => 'customer'])->id,
+            'station_id' => $f['station']->id,
+            'starts_at' => now()->subHour()->format('Y-m-d H:i:s'),
+            'idempotency_key' => 'firmware-unlinked-'.$f['binding'],
+        ]);
+        $session = ChargingSession::create([
+            'reservation_id' => $reservation->id,
+            'status' => 'pending_start',
+            'rate_minor_per_kwh' => 100,
+            'currency' => 'AED',
+        ]);
+        $body = ['release_id' => $release, 'reason' => 'Retain unresolved local charging capacity',
+            'idempotency_key' => 'firmware-unlinked-'.$protocol];
+        foreach (['pending_start', 'charging', 'stopping'] as $status) {
+            $session->update(['status' => $status]);
+            $this->actingAs($f['owner'])->postJson($f['path'], $body)->assertConflict();
+            $this->assertDatabaseCount('charger_firmware_operations', 0);
+            Http::assertNothingSent();
+        }
+
+        $session->update(['status' => 'stopped', 'stopped_at' => now()]);
+        $this->postJson($f['path'], $body)->assertCreated()
+            ->assertJsonPath('status', 'transport_submitted')
+            ->assertJsonPath('physical_execution_verified', false);
+        $this->assertDatabaseCount('charger_firmware_operations', 1);
+        $this->assertDatabaseCount('csms_session_links', 0);
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
     public static function malformedFirmwareReviewEvidence(): array
     {
         $cases = [];
@@ -883,7 +1056,9 @@ class SignedFirmwareTest extends TestCase
                 'wrong_status_request', 'string_status_request', 'missing_status_payload',
                 'wrong_status_action', 'status_before_request_id', 'conflicting_terminal',
                 'nonterminal_after_terminal', 'oversized_status_history', 'version_drift_after_status',
-                'station_drift_after_status', 'replaced_station', 'foreign_receipt_station', 'failed_station_drift'] as $kind) {
+                'station_drift_after_status', 'replaced_station', 'foreign_receipt_station', 'failed_station_drift',
+                'numeric_station_object', 'numeric_request_object', 'numeric_status_object',
+                'overflow_request_id', 'overflow_status_id'] as $kind) {
                 $cases[$protocol.'_'.$kind] = [$protocol, $kind];
             }
         }
@@ -1111,7 +1286,8 @@ class SignedFirmwareTest extends TestCase
     {
         $cases = [];
         foreach (['1.6', '2.0.1'] as $protocol) {
-            foreach (['endpoint', 'key', 'graphql', 'graphql_key', 'disabled', 'object', 'duplicate', 'unknown'] as $kind) {
+            foreach (['endpoint', 'key', 'graphql', 'graphql_key', 'disabled', 'object', 'duplicate', 'unknown',
+                'numeric_object', 'duplicate_ready', 'escaped_duplicate', 'errors', 'oversized_receipt'] as $kind) {
                 $cases[] = [$protocol, $kind];
             }
         }

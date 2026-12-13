@@ -162,6 +162,30 @@ class ConnectorTopologyTest extends TestCase
     }
 
     #[DataProvider('protocols')]
+    public function test_dispatch_rejects_changed_source_mapping_digest_before_any_transport(string $protocol): void
+    {
+        $f = $this->topology($protocol);
+        $body = $this->book($f, 0, 'dispatch-digest-fence');
+        $booking = $this->postJson('/api/reservations', $body)->assertCreated()->json();
+        $this->travelTo(CarbonImmutable::parse($body['starts_at'])->addMinute());
+        $this->acceptPrechargePrice($booking['id']);
+        $queued = $this->postJson('/api/reservations/'.$booking['id'].'/csms-start')->assertAccepted()->json();
+        $id = $queued['start_command']['id'];
+        $mapping = DB::table('charging_connector_mappings')->where('id', $f['maps'][0]['id']);
+        $digest = $mapping->value('source_target_key');
+        $mapping->update(['source_target_key' => str_repeat('f', 64)]);
+        Http::fake();
+        $result = app(CsmsDispatcher::class)->dispatch($id);
+        $this->assertSame('pending', $result->status);
+        $this->assertSame('pre_dispatch_source_lineage_changed', $result->failure_code);
+        $mapping->update(['source_target_key' => $digest]);
+        $this->assertSame('pending', app(CsmsDispatcher::class)->dispatch($id)->status);
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('charger_commands', 1);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
+    #[DataProvider('protocols')]
     public function test_all_recent_source_searches_require_exact_mapping_and_consistent_source_order(string $protocol): void
     {
         $this->freezeTime();

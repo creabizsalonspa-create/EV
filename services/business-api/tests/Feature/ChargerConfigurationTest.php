@@ -117,7 +117,7 @@ class ChargerConfigurationTest extends TestCase
     {
         $cases = [];
         foreach (['1.6', '2.0.1'] as $protocol) {
-            foreach (['missing', 'object', 'missing_id', 'string_id', 'overflow_id', 'missing_online', 'string_online', 'missing_protocol', 'extra_stations'] as $kind) {
+            foreach (['missing', 'object', 'missing_id', 'string_id', 'overflow_id', 'missing_online', 'string_online', 'missing_protocol', 'extra_stations', 'duplicate_online', 'duplicate_station'] as $kind) {
                 $cases[$protocol.'_'.$kind] = [$protocol, $kind];
             }
         }
@@ -158,6 +158,10 @@ class ChargerConfigurationTest extends TestCase
                 case 'missing_protocol':
                     unset($stations[0]['protocol']);
                     break;
+                case 'duplicate_online':
+                    return Http::response('{"data":{"ChargingStations":[{"id":7,"isOnline":false,"isOnline":true,"protocol":"ocpp'.$protocol.'"}]}}', 200, ['Content-Type' => 'application/json']);
+                case 'duplicate_station':
+                    return Http::response('{"data":{"ChargingStations":[{"id":8}],"\\u0043hargingStations":'.json_encode($stations, JSON_THROW_ON_ERROR).'}}', 200, ['Content-Type' => 'application/json']);
                 case 'extra_stations':
                     $stations[] = ['id' => 8, 'isOnline' => true, 'protocol' => 'ocpp'.$protocol];
                     break;
@@ -263,6 +267,12 @@ class ChargerConfigurationTest extends TestCase
             ['{"data":{"OCPPMessages":[[]]}}'],
             ['{"data":{"OCPPMessages":[null]}}'],
             ['{"data":'],
+            ['{"data":{"OCPPMessages":[{}],"OCPPMessages":[]}}'],
+            ['{"data":{"OCPPMessages":[{}],"\u004fCPPMessages":[]}}'],
+            ['{"data":{},"\u0064ata":{"OCPPMessages":[]}}'],
+            ['{"data":{"OCPPMessages":[{"id":7,"id":1}]}}'],
+            ['{"data":{"OCPPMessages":[{"id":1,"payload":{"status":"Rejected","\u0073tatus":"Accepted"}}]}}'],
+            ['{"data":{"OCPPMessages":[]},"padding":"'.str_repeat('x', 2 * 1024 * 1024).'"}'],
         ];
     }
 

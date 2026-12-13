@@ -12,6 +12,7 @@ use App\Services\Charging\DirectConnectorIdentity;
 use App\Services\Charging\DirectConnectorReviewCoverage;
 use App\Services\Charging\DirectSourceAuthority;
 use App\Services\Charging\DirectSourceRegistrationEpoch;
+use App\Services\Charging\LiveObservationWindow;
 use App\Services\Charging\MaintenanceActor;
 use App\Services\Charging\RemoteSessionAuthorization;
 use App\Services\Charging\SourceStatusTime;
@@ -162,7 +163,7 @@ final class ChargerLiveConnectorsController extends Controller
             ['name' => $binding->identifier]
         )['ChargingStations'] ?? null;
         abort_unless(is_array($rows) && array_is_list($rows) && count($rows) === 1 &&
-            is_array($rows[0]) && is_int($rows[0]['id'] ?? null) && $rows[0]['id'] > 0 &&
+            is_array($rows[0]) && is_int($rows[0]['id'] ?? null) && $rows[0]['id'] > 0 && $rows[0]['id'] <= 2147483647 &&
             is_bool($rows[0]['isOnline'] ?? null) &&
             in_array($rows[0]['protocol'] ?? null, [$binding->protocol, 'ocpp'.$binding->protocol], true) &&
             ($rows[0]['chargePointVendor'] ?? null) === $charger->manufacturer &&
@@ -214,7 +215,7 @@ final class ChargerLiveConnectorsController extends Controller
         $authority = $this->sourceAuthority($direct);
         $graph = function (string $query, array $variables) use ($authority, $source, $direct): array {
             abort_unless($this->sourceAuthority($direct) === $authority, 503, 'Connector source authority changed during inspection.');
-            $result = $source->graph($query, $variables);
+            $result = $source->graph($query, $variables, connectorInventory: true);
             abort_unless($this->sourceAuthority($direct) === $authority, 503, 'Connector source authority changed during inspection.');
 
             return $result;
@@ -244,7 +245,7 @@ final class ChargerLiveConnectorsController extends Controller
         $known = [];
         foreach ($connectors as $connector) {
             abort_unless(is_array($connector) && is_int($connector['id'] ?? null) &&
-                $connector['id'] > 0 && ! isset($known[$connector['id']]), 409,
+                $connector['id'] > 0 && $connector['id'] <= 2147483647 && ! isset($known[$connector['id']]), 409,
                 'Duplicate or untyped source connector.');
             $known[$connector['id']] = true;
         }
@@ -263,7 +264,7 @@ final class ChargerLiveConnectorsController extends Controller
             : ['Available', 'Occupied', 'Reserved', 'Unavailable', 'Faulted'];
         foreach ($events as $event) {
             abort_unless(is_array($event) && is_int($event['id'] ?? null) &&
-                $event['id'] > 0 && $event['id'] < $lastEvent &&
+                $event['id'] > 0 && $event['id'] <= 2147483647 && $event['id'] < $lastEvent &&
                 is_int($event['connectorDatabaseId'] ?? null) &&
                 isset($known[$event['connectorDatabaseId']]) &&
                 is_int($event['connectorId'] ?? null) && $event['connectorId'] > 0 && $event['connectorId'] <= 100 &&
@@ -357,14 +358,19 @@ final class ChargerLiveConnectorsController extends Controller
             }
         }
         $complete = $direct ? $sourceComplete : $sourceTopologyMatches;
+        $asOf = now()->toImmutable();
+        $cutoff = $asOf->subMinutes(5);
         $stationRecent = $station['isOnline'] && $after['isOnline'] &&
-            $station['heartbeat']->gte(now()->subMinutes(5)) &&
-            $after['heartbeat']->gte(now()->subMinutes(5));
+            $station['heartbeat']->gte($cutoff) &&
+            $after['heartbeat']->gte($cutoff);
         $rows = [];
         $reviewSources = [];
         foreach ($local as $row) {
             $event = $latest[$row['target']] ?? null;
-            $eventRecent = $event && $event['observed_at']->gte(now()->subMinutes(5));
+            $eventRecent = $event &&
+                LiveObservationWindow::covers($event['observed_at'], $cutoff, $asOf) &&
+                ! $event['observed_at']->gt($station['heartbeat']) &&
+                ! $event['observed_at']->gt($after['heartbeat']);
             // An OCPP1.6 Available status without an explicit NoError
             // receipt cannot establish a healthy charger; stale/missing
             // fault evidence remains unknown, not a green source status.
@@ -418,7 +424,7 @@ final class ChargerLiveConnectorsController extends Controller
             'source_last_message_at' => $after['heartbeat']->toISOString(),
             'source_topology_matches_local' => $sourceTopologyMatches,
             'source_identity_rechecked' => true,
-            'observed_at' => now()->toISOString(),
+            'observed_at' => $asOf->toISOString(),
             'evidence' => $direct ? 'REGISTERED_DIRECT_SOURCE' : 'SIMULATED_CSMS_SOURCE',
             'source_topology_complete' => $sourceComplete,
             'local_mapping_verified' => ! $direct && $sourceTopologyMatches,
