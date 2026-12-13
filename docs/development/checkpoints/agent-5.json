@@ -6,28 +6,29 @@
   "canonical_sha": "284402b88406d2c4c4ba62d42603d17a0256fbc0",
   "branch": "integration/agent5-staff-permissions-20261129",
   "pr": 709,
-  "last_pushed_source_sha": "855ff140b28b1df771f17b968f74cfaf785c253f",
+  "last_pushed_source_sha": "0cc9a61996ee339399af2a0353108735a1d7145d",
   "completed_implementation": "Preserve permission decision receipts through pending paging and filter changes. Scope directory state to the active administrator. Preserve keyboard focus through permission confirmation, cancellation and receipt. Keep keyboard focus on private history as pages are replaced.",
   "remaining_implementation": "Verify original permission administration acceptance and protected review.",
-  "test_status": "25 local tests and Platform 49105360145 passed on 855ff140 against the previous canonical base.",
-  "pending_ci": [],
+  "test_status": "25 local permission regression tests passed. Current Platform 49167639367 pending.",
+  "pending_ci": [
+    49167639367
+  ],
   "pending_integration": true,
   "blockers": [
     "Protected integration review pending."
   ],
   "next_action": "Verify receipt handling and original permission administration acceptance, then protected review.",
-  "resume_status": "Candidate passed on the previous canonical base. Current-base verification and protected review remain.",
+  "resume_status": "Staff permission candidate refreshed on current canonical base. Hosted validation and integration review pending.",
   "hosted_evidence": [
     {
-      "id": 49105360145,
+      "id": 49167639367,
       "name": "Platform validation",
-      "status": "completed",
-      "conclusion": "success",
-      "attempt": 1
+      "status": "queued",
+      "conclusion": null
     }
   ],
   "previous_candidate_checkpoint": {
-    "commit": "a9c1979445fd7551ba1d91b8b3aaab0e89555b5d",
+    "commit": "9bdfe0cca806e3a36a80acd95000d5d485be6d00",
     "path": "docs/development/checkpoints/agent-5.json"
   },
   "previous_source_evidence": {
@@ -59,5 +60,10 @@
     "source_sha": "48111e74de23cdee3efb97d3a4c6c292db0be002",
     "merge_sha": "284402b88406d2c4c4ba62d42603d17a0256fbc0",
     "test_status": "Candidate Platform 49141324654 and post-merge Platform 49153261795 and offline QA 49153261741 passed."
+  },
+  "prior_verified_staff_permission_candidate": {
+    "source_sha": "855ff140b28b1df771f17b968f74cfaf785c253f",
+    "platform_run": 49105360145,
+    "conclusion": "success"
   }
 }

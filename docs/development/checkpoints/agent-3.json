@@ -9,10 +9,8 @@
   "last_pushed_source_sha": "54dd38f4eb73e21c6ed67dd25a4c9ac8c8cb667c",
   "completed_implementation": "Frozen quote allocations are integrated. The candidate renders daily net collections on web and Flutter using a shared scale per report.",
   "remaining_implementation": "Complete dashboard trend and original financial acceptance across clients.",
-  "test_status": "Monetary input, JavaScript and Dart syntax and diff checks passed. Fresh Finance 49161497236, Native 49161497224 and Platform 49161497222 running.",
+  "test_status": "Finance 49161497236 and Native 49161497224 passed. Exact-head Platform 49161497222 running.",
   "pending_ci": [
-    49161497236,
-    49161497224,
     49161497222
   ],
   "pending_integration": true,
@@ -25,14 +23,14 @@
     {
       "id": 49161497236,
       "name": "Finance commercial validation",
-      "status": "in_progress",
-      "conclusion": null
+      "status": "completed",
+      "conclusion": "success"
     },
     {
       "id": 49161497224,
       "name": "Native client validation",
-      "status": "in_progress",
-      "conclusion": null
+      "status": "completed",
+      "conclusion": "success"
     },
     {
       "id": 49161497222,
@@ -42,7 +40,7 @@
     }
   ],
   "previous_candidate_checkpoint": {
-    "commit": "a9c1979445fd7551ba1d91b8b3aaab0e89555b5d",
+    "commit": "9bdfe0cca806e3a36a80acd95000d5d485be6d00",
     "path": "docs/development/checkpoints/agent-3.json"
   },
   "previous_source_evidence": {
