@@ -9,26 +9,24 @@
   "last_pushed_source_sha": "63cb8b412edda3e450bd6951537dde4facaf234c",
   "completed_implementation": "Preserve permission decision receipts through pending paging and filter changes. Scope directory state to the active administrator. Preserve keyboard focus through permission confirmation, cancellation and receipt. Keep keyboard focus on private history as pages are replaced.",
   "remaining_implementation": "Verify original permission administration acceptance and protected review.",
-  "test_status": "25 local permission tests passed, including history pagination keyboard focus. Platform 49067849128 running.",
-  "pending_ci": [
-    49067849128
-  ],
+  "test_status": "25 local permission tests and all hosted Platform jobs in 49067849128 passed on 63cb8b41.",
+  "pending_ci": [],
   "pending_integration": true,
   "blockers": [
     "Protected integration review pending."
   ],
   "next_action": "Verify receipt handling and original permission administration acceptance, then protected review.",
-  "resume_status": "History focus regression passed locally on current canonical; hosted validation pending.",
+  "resume_status": "Candidate passed on current integration base. Protected review remains pending.",
   "hosted_evidence": [
     {
       "id": 49067849128,
       "name": "Platform validation",
-      "status": "in_progress",
-      "conclusion": null
+      "status": "completed",
+      "conclusion": "success"
     }
   ],
   "previous_candidate_checkpoint": {
-    "commit": "905b6bffc56f578691e619a2d4d96a21099e0841",
+    "commit": "6d327e8bb647842862586d2b6fc3e6d0f47de1d1",
     "path": "docs/development/checkpoints/agent-5.json"
   },
   "previous_source_evidence": {
