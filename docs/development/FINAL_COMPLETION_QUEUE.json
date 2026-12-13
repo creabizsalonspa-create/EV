@@ -1,5 +1,5 @@
 {
-  "canonical_sha": "dc857dcd9de65796129710b5f15a91c7fb8fb32d",
+  "canonical_sha": "0b59f2c9cb9fab0e40c79ef69514d5e26239a02d",
   "inventory": "docs/evidence/requirements/inventory.json",
   "coverage": {
     "original_requirements": 312,
@@ -56,13 +56,11 @@
       "status": "Sandbox receiver integrated. Native and offline QA passed. Platform recovery acceptance rejected mixed workflow attempts. A full rerun is required."
     },
     "canonical_validation": {
-      "sha": "dc857dcd9de65796129710b5f15a91c7fb8fb32d",
-      "pr": 858,
-      "platform_run": 49045978675,
-      "finance_run": 49045978709,
-      "native_run": 49045978677,
-      "offline_run": 49045978798,
-      "status": "Platform, Finance, Native and offline QA passed."
+      "sha": "0b59f2c9cb9fab0e40c79ef69514d5e26239a02d",
+      "pr": 855,
+      "platform_run": 49063688179,
+      "offline_run": 49063688042,
+      "status": "Post-merge Platform and offline QA passed."
     },
     "language_settings_candidate": {
       "pr": 848,
@@ -330,16 +328,16 @@
       "scope": "Complete regional time presentation",
       "primary_agent": 4,
       "supporting_agent": null,
-      "status": "READY",
-      "implementation_reference": null,
+      "status": "MERGED_PENDING_EVIDENCE",
+      "implementation_reference": "PR #855 merged bilingual UTC payout timestamps at 0b59f2c9cb9fab0e40c79ef69514d5e26239a02d",
       "historical_lead": "#385, #267",
-      "remaining_functionality": null,
+      "remaining_functionality": "Verify remaining original regional time presentation across clients.",
       "active_branch": null,
       "active_pr": null,
-      "latest_source_sha": null,
-      "applicable_tests": null,
+      "latest_source_sha": "eb71777d5412412f6df12018283728b28049744b",
+      "applicable_tests": "Candidate Platform 49057181059 and post-merge Platform 49063688179 and offline QA 49063688042 passed.",
       "external_dependency": null,
-      "next_action": "Compare the original PRD acceptance criteria with canonical source and existing candidates before implementing the first missing behavior."
+      "next_action": "Check post-merge Platform and original regional presentation acceptance for the remaining surfaces."
     },
     {
       "id": "2.10.8",
@@ -560,8 +558,8 @@
       "remaining_functionality": "Complete dashboard trend and original financial acceptance across clients.",
       "active_branch": "agent3/vendor-revenue-dashboard-20261204",
       "active_pr": 833,
-      "latest_source_sha": "ae8c09f536dbfdc4a3ba5cf97cf60eb84b35b2cd",
-      "applicable_tests": "Finance browser 49051970246 and all six Platform jobs in 49051970263 passed on ae8c09f5. Protected review pending.",
+      "latest_source_sha": "0b2292a7db9c0f478a9542f53a91ebdf26683f12",
+      "applicable_tests": "56 local invoice and cohort parser cases, monetary input, syntax and diff checks passed. Finance 49072970788 and Platform 49072970819 running.",
       "external_dependency": null,
       "next_action": "Verify the connected Laravel and browser trend tests on #833. Reconcile web/native acceptance and separate external PSP/bank evidence. Continue 3.6.3 uptime/downtime analysis when the dashboard candidate is frozen."
     },
@@ -577,7 +575,7 @@
       "active_branch": "agent3/operational-export-filter-snapshot",
       "active_pr": 856,
       "latest_source_sha": "993a3c6fea3d731e99a6f65f101f61c58fd318fd",
-      "applicable_tests": "Five local export callback cases passed. Platform 49063137425 pending; connected Chromium regression requires hosted execution.",
+      "applicable_tests": "Five local callback cases and full hosted Platform 49063137425 passed on 993a3c6f, based on dc857dcd.",
       "external_dependency": null,
       "next_action": "Verify hosted export callback and diagnostic tests, then confirm protected review. Physical uptime requires approved hardware evidence."
     },
@@ -593,7 +591,7 @@
       "active_branch": "agent3/operational-export-filter-snapshot",
       "active_pr": 856,
       "latest_source_sha": "993a3c6fea3d731e99a6f65f101f61c58fd318fd",
-      "applicable_tests": "Five local export callback cases passed. Platform 49063137425 pending; connected Chromium regression requires hosted execution.",
+      "applicable_tests": "Five local callback cases and full hosted Platform 49063137425 passed on 993a3c6f, based on dc857dcd.",
       "external_dependency": null,
       "next_action": "Verify hosted export callback regression and reconcile original energy and demand scope before credit."
     },
@@ -736,10 +734,10 @@
       "remaining_functionality": "Verify canonical authorization, private history and covered review workflows under hosted Platform checks.",
       "active_branch": "integration/agent5-staff-permissions-20261129",
       "active_pr": 709,
-      "latest_source_sha": "27213ed2b4cdb6d2c9a33d68f5ef3f3a38123c92",
-      "applicable_tests": "24 local permission tests and exact-head Platform 49040990281 passed. Current base has since advanced.",
+      "latest_source_sha": "63cb8b412edda3e450bd6951537dde4facaf234c",
+      "applicable_tests": "25 local permission tests passed, including history pagination keyboard focus. Platform 49067849128 running.",
       "external_dependency": null,
-      "next_action": "Verify receipt handling and original permission administration acceptance, then protected review."
+      "next_action": "Verify hosted history focus and existing authority checks, then protected review."
     },
     {
       "id": "4.1.6",

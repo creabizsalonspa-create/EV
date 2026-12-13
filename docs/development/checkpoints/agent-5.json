@@ -3,41 +3,37 @@
   "requirement_ids": [
     "4.1.5"
   ],
-  "canonical_sha": "dc857dcd9de65796129710b5f15a91c7fb8fb32d",
+  "canonical_sha": "0b59f2c9cb9fab0e40c79ef69514d5e26239a02d",
   "branch": "integration/agent5-staff-permissions-20261129",
   "pr": 709,
-  "last_pushed_source_sha": "27213ed2b4cdb6d2c9a33d68f5ef3f3a38123c92",
-  "completed_implementation": "Preserve permission decision receipts through pending paging and filter changes. Scope directory state to the active administrator. Preserve keyboard focus through permission confirmation, cancellation and receipt.",
+  "last_pushed_source_sha": "63cb8b412edda3e450bd6951537dde4facaf234c",
+  "completed_implementation": "Preserve permission decision receipts through pending paging and filter changes. Scope directory state to the active administrator. Preserve keyboard focus through permission confirmation, cancellation and receipt. Keep keyboard focus on private history as pages are replaced.",
   "remaining_implementation": "Verify original permission administration acceptance and protected review.",
-  "test_status": "24 local permission tests and exact-head Platform 49040990281 passed. Current base has since advanced.",
-  "pending_ci": [],
+  "test_status": "25 local permission tests passed, including history pagination keyboard focus. Platform 49067849128 running.",
+  "pending_ci": [
+    49067849128
+  ],
   "pending_integration": true,
   "blockers": [
     "Protected integration review pending."
   ],
   "next_action": "Verify receipt handling and original permission administration acceptance, then protected review.",
-  "resume_status": "Candidate passed on the previous canonical base; current-base verification and protected review remain.",
+  "resume_status": "History focus regression passed locally on current canonical; hosted validation pending.",
   "hosted_evidence": [
     {
-      "id": 49040990281,
+      "id": 49067849128,
       "name": "Platform validation",
-      "status": "completed",
-      "conclusion": "success"
+      "status": "in_progress",
+      "conclusion": null
     }
   ],
   "previous_candidate_checkpoint": {
-    "commit": "21eeb40fd448c33781747f23ec6849d81b8e5a8b",
+    "commit": "905b6bffc56f578691e619a2d4d96a21099e0841",
     "path": "docs/development/checkpoints/agent-5.json"
   },
   "previous_source_evidence": {
-    "source_sha": "c2f645ec1759155e0265cc854250ed12cbdbde1e",
-    "hosted_evidence": [
-      {
-        "id": 49011097350,
-        "name": "Platform validation",
-        "status": "completed",
-        "conclusion": "success"
-      }
-    ]
+    "source_sha": "27213ed2b4cdb6d2c9a33d68f5ef3f3a38123c92",
+    "platform_run": 49040990281,
+    "status": "success"
   }
 }
