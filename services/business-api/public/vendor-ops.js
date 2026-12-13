@@ -1841,6 +1841,7 @@ window.createVendorWorkspace = ({
             excluded_sessions: "Sessions requiring review",
         };
         async function load() {
+            if (!current() || document.hidden) return;
             const own = ++version;
             request?.abort();
             request = new AbortController();
@@ -1858,7 +1859,7 @@ window.createVendorWorkspace = ({
                     undefined,
                     request.signal,
                 );
-                if (!current() || version !== own) return;
+                if (!current() || version !== own || document.hidden) return;
                 if (
                     data.company_id !== company.id ||
                     data.evidence !== "SIMULATED_SOURCE" ||
@@ -1908,7 +1909,7 @@ window.createVendorWorkspace = ({
                         "?" +
                         new URLSearchParams(query);
                     link.onclick = (event) => {
-                        if (!current()) {
+                        if (!current() || version !== own || !link.isConnected || document.hidden) {
                             event.preventDefault();
                             return;
                         }
@@ -2165,13 +2166,22 @@ window.createVendorWorkspace = ({
         );
         const history = document.createElement("section");
         pane.append(history);
-        const hidden = () => {
-            if (document.hidden) history.replaceChildren();
+        let invalidated = false;
+        const historyCurrent = () => !invalidated && !document.hidden && current();
+        const invalidateHistory = () => {
+            invalidated = true;
+            history.replaceChildren();
         };
-        document.addEventListener("visibilitychange", hidden);
+        const hidden = () => {
+            if (document.hidden) invalidateHistory();
+        };
+        const lifecycle = { signal: controller.signal };
+        document.addEventListener("visibilitychange", hidden, lifecycle);
+        window.addEventListener("pagehide", invalidateHistory, lifecycle);
         const observer = new MutationObserver(() => {
             if (!current()) {
                 document.removeEventListener("visibilitychange", hidden);
+                window.removeEventListener("pagehide", invalidateHistory);
                 observer.disconnect();
             }
         });
@@ -2209,7 +2219,7 @@ window.createVendorWorkspace = ({
         }
         async function download(row) {
             if (
-                !current() ||
+                !historyCurrent() ||
                 row.can_download !== true ||
                 !Number.isSafeInteger(row.file_size) ||
                 row.file_size < 1 ||
@@ -2225,7 +2235,7 @@ window.createVendorWorkspace = ({
                     signal: controller.signal,
                 },
             );
-            if (!current()) return;
+            if (!historyCurrent()) return;
             if ([401, 419].includes(response.status)) {
                 expired();
                 throw Error("Private diagnostic session expired.");
@@ -2252,7 +2262,7 @@ window.createVendorWorkspace = ({
                 await reader.cancel();
                 reader.releaseLock();
             }
-            if (!current() || document.hidden) return;
+            if (!historyCurrent()) return;
             const bytes = new Uint8Array(size);
             let offset = 0;
             for (const part of parts) {
@@ -2264,7 +2274,7 @@ window.createVendorWorkspace = ({
             ]
                 .map((x) => x.toString(16).padStart(2, "0"))
                 .join("");
-            if (!current() || document.hidden) return;
+            if (!historyCurrent()) return;
             if (size !== row.file_size || hash !== row.file_sha256)
                 throw Error("Diagnostic integrity mismatch.");
             const url = URL.createObjectURL(
@@ -2283,6 +2293,7 @@ window.createVendorWorkspace = ({
             }, 1000);
         }
         try {
+            if (!historyCurrent()) return;
             const result = await api(
                 path +
                     "?" +
@@ -2296,7 +2307,7 @@ window.createVendorWorkspace = ({
                 undefined,
                 controller.signal,
             );
-            if (!current() || document.hidden) return;
+            if (!historyCurrent()) return;
             if (
                 typeof result.can_request !== "boolean" ||
                 typeof result.can_manage !== "boolean" ||
@@ -2521,7 +2532,7 @@ window.createVendorWorkspace = ({
                 ),
             );
         } catch (error) {
-            if (current()) notice(error);
+            if (historyCurrent()) notice(error);
         }
     }
 
