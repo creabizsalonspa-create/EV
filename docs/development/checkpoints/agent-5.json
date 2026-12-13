@@ -3,7 +3,7 @@
   "requirement_ids": [
     "4.1.5"
   ],
-  "canonical_sha": "0e3c90a73590a535f08c26eeb480951028f4dec1",
+  "canonical_sha": "c4248d3574961a49ca9e146de896822ebf25af38",
   "branch": "integration/agent5-staff-permissions-20261129",
   "pr": 709,
   "last_pushed_source_sha": "855ff140b28b1df771f17b968f74cfaf785c253f",
@@ -27,7 +27,7 @@
     }
   ],
   "previous_candidate_checkpoint": {
-    "commit": "ae8d494967ba19de68209ba2c8ee33775c8fac50",
+    "commit": "214e6ed60bb369fb445e7e217e469ab93b8bb26e",
     "path": "docs/development/checkpoints/agent-5.json"
   },
   "previous_source_evidence": {
@@ -45,5 +45,12 @@
         "conclusion": "success"
       }
     ]
+  },
+  "incident_focus_integration": {
+    "requirement_id": "4.2.7",
+    "pr": 850,
+    "source_sha": "1d51927d7bc5731a1f7ec064a9bbcf92f64d6976",
+    "merge_sha": "c4248d3574961a49ca9e146de896822ebf25af38",
+    "test_status": "Candidate Platform 49122250251 and post-merge Platform 49134428114 and offline QA 49134428074 passed."
   }
 }

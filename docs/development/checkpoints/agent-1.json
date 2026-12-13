@@ -3,7 +3,7 @@
   "requirement_ids": [
     "5.2.9"
   ],
-  "canonical_sha": "0e3c90a73590a535f08c26eeb480951028f4dec1",
+  "canonical_sha": "c4248d3574961a49ca9e146de896822ebf25af38",
   "branch": "agent1/diagnostic-history-lifetime",
   "pr": 857,
   "last_pushed_source_sha": "1311215084e3a7b7a070b38a40507d9d5b82f406",
@@ -26,7 +26,7 @@
     }
   ],
   "previous_candidate_checkpoint": {
-    "commit": "ae8d494967ba19de68209ba2c8ee33775c8fac50",
+    "commit": "214e6ed60bb369fb445e7e217e469ab93b8bb26e",
     "path": "docs/development/checkpoints/agent-1.json"
   },
   "prior_failure": {

@@ -1,5 +1,5 @@
 {
-  "canonical_sha": "0e3c90a73590a535f08c26eeb480951028f4dec1",
+  "canonical_sha": "c4248d3574961a49ca9e146de896822ebf25af38",
   "inventory": "docs/evidence/requirements/inventory.json",
   "coverage": {
     "original_requirements": 312,
@@ -56,12 +56,11 @@
       "status": "Sandbox receiver integrated. Native and offline QA passed. Platform recovery acceptance rejected mixed workflow attempts. A full rerun is required."
     },
     "canonical_validation": {
-      "sha": "0e3c90a73590a535f08c26eeb480951028f4dec1",
-      "pr": 795,
-      "platform_run": 49128980804,
-      "native_run": 49128980811,
-      "offline_run": 49128980948,
-      "status": "Offline QA passed. Platform and Native pending."
+      "sha": "c4248d3574961a49ca9e146de896822ebf25af38",
+      "pr": 850,
+      "platform_run": 49134428114,
+      "offline_run": 49134428074,
+      "status": "Post-merge Platform and offline QA passed."
     },
     "language_settings_candidate": {
       "pr": 848,
@@ -144,9 +143,9 @@
       "active_branch": null,
       "active_pr": null,
       "latest_source_sha": "19cc290f1a49470db9f241eed5ea726193852706",
-      "applicable_tests": "Candidate Native 49116414549 and Platform 49116414696 passed. Post-merge offline QA 49128980948 passed; Platform and Native pending.",
+      "applicable_tests": "Candidate Native and Platform passed. Post-merge Native 49128980811 and offline QA 49128980948 passed; exact merge Platform 49128980804 was cancelled. Later canonical Platform 49134428114 passed with the reservation change included.",
       "external_dependency": null,
-      "next_action": "Verify post-merge Platform and Native. Reconcile original occupancy acceptance and document physical and partner evidence separately."
+      "next_action": "Reconcile original occupancy acceptance and document physical and partner evidence separately."
     },
     {
       "id": "2.7.7",
@@ -559,8 +558,8 @@
       "remaining_functionality": "Complete dashboard trend and original financial acceptance across clients.",
       "active_branch": "agent3/vendor-revenue-dashboard-20261204",
       "active_pr": 833,
-      "latest_source_sha": "28c53e52ec4fff6b8f307d52c84b154a0a35ddb1",
-      "applicable_tests": "Monetary input, JavaScript and Dart syntax, and diff checks passed on the current baseline. Fresh hosted verification pending.",
+      "latest_source_sha": "d318359010220e5841b7c640e04644f68453d08e",
+      "applicable_tests": "Monetary input, JavaScript and Dart syntax and diff checks passed. Fresh Platform 49148255803, Native 49148255846 and Finance 49148255889 running.",
       "external_dependency": null,
       "next_action": "Confirm protected review of the verified candidate and reconcile the remaining original financial acceptance."
     },
@@ -793,16 +792,16 @@
       "scope": "Full incident response operations",
       "primary_agent": 5,
       "supporting_agent": null,
-      "status": "READY",
-      "implementation_reference": null,
+      "status": "MERGED_PENDING_EVIDENCE",
+      "implementation_reference": "PR #850 merged at c4248d3574961a49ca9e146de896822ebf25af38",
       "historical_lead": "Not linked yet",
-      "remaining_functionality": null,
+      "remaining_functionality": "Reconcile remaining response, routing and closure scope.",
       "active_branch": null,
       "active_pr": null,
-      "latest_source_sha": null,
-      "applicable_tests": null,
+      "latest_source_sha": "1d51927d7bc5731a1f7ec064a9bbcf92f64d6976",
+      "applicable_tests": "Candidate Platform 49122250251 and post-merge Platform 49134428114 and offline QA 49134428074 passed.",
       "external_dependency": null,
-      "next_action": "Compare the original PRD acceptance criteria with canonical source and existing candidates before implementing the first missing behavior."
+      "next_action": "Identify the next unimplemented incident response workflow against the original requirement."
     },
     {
       "id": "4.3.7",

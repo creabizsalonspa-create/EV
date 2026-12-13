@@ -3,46 +3,46 @@
   "requirement_ids": [
     "3.6.2"
   ],
-  "canonical_sha": "0e3c90a73590a535f08c26eeb480951028f4dec1",
+  "canonical_sha": "c4248d3574961a49ca9e146de896822ebf25af38",
   "branch": "agent3/vendor-revenue-dashboard-20261204",
   "pr": 833,
-  "last_pushed_source_sha": "28c53e52ec4fff6b8f307d52c84b154a0a35ddb1",
+  "last_pushed_source_sha": "d318359010220e5841b7c640e04644f68453d08e",
   "completed_implementation": "Frozen quote allocations are integrated. The candidate renders daily net collections on web and Flutter using a shared scale per report.",
   "remaining_implementation": "Complete dashboard trend and original financial acceptance across clients.",
-  "test_status": "Monetary input, JavaScript and Dart syntax, and diff checks passed on the current baseline. Fresh hosted verification pending.",
+  "test_status": "Monetary input, JavaScript and Dart syntax and diff checks passed. Fresh Platform 49148255803, Native 49148255846 and Finance 49148255889 running.",
   "pending_ci": [
-    49129112837,
-    49129112825,
-    49129112845
+    49148255803,
+    49148255846,
+    49148255889
   ],
   "pending_integration": true,
   "blockers": [
     "Protected integration review pending."
   ],
   "next_action": "Confirm protected review of the verified candidate and reconcile the remaining original financial acceptance.",
-  "resume_status": "Revenue trend refreshed on the reservation integration baseline and awaits exact-source hosted verification.",
+  "resume_status": "Revenue trend refreshed on current integration base. Hosted verification pending.",
   "hosted_evidence": [
     {
-      "id": 49129112837,
-      "name": "Finance commercial validation",
-      "status": "in_progress",
-      "conclusion": null
-    },
-    {
-      "id": 49129112825,
+      "id": 49148255803,
       "name": "Platform validation",
       "status": "in_progress",
       "conclusion": null
     },
     {
-      "id": 49129112845,
+      "id": 49148255846,
       "name": "Native client validation",
+      "status": "in_progress",
+      "conclusion": null
+    },
+    {
+      "id": 49148255889,
+      "name": "Finance commercial validation",
       "status": "in_progress",
       "conclusion": null
     }
   ],
   "previous_candidate_checkpoint": {
-    "commit": "ae8d494967ba19de68209ba2c8ee33775c8fac50",
+    "commit": "214e6ed60bb369fb445e7e217e469ab93b8bb26e",
     "path": "docs/development/checkpoints/agent-3.json"
   },
   "previous_source_evidence": {
@@ -310,6 +310,29 @@
         "status": "completed",
         "conclusion": "success",
         "attempt": 2
+      }
+    ]
+  },
+  "prior_reservation_base_trend_evidence": {
+    "source_sha": "28c53e52ec4fff6b8f307d52c84b154a0a35ddb1",
+    "hosted_evidence": [
+      {
+        "id": 49129112837,
+        "name": "Finance commercial validation",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 49129112825,
+        "name": "Platform validation",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 49129112845,
+        "name": "Native client validation",
+        "status": "completed",
+        "conclusion": "success"
       }
     ]
   }
