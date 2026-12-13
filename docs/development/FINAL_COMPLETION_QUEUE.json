@@ -1,5 +1,5 @@
 {
-  "canonical_sha": "352afae1b09be067314b1c340c6526ec8322ec77",
+  "canonical_sha": "dc857dcd9de65796129710b5f15a91c7fb8fb32d",
   "inventory": "docs/evidence/requirements/inventory.json",
   "coverage": {
     "original_requirements": 312,
@@ -56,12 +56,13 @@
       "status": "Sandbox receiver integrated. Native and offline QA passed. Platform recovery acceptance rejected mixed workflow attempts. A full rerun is required."
     },
     "canonical_validation": {
-      "sha": "352afae1b09be067314b1c340c6526ec8322ec77",
-      "pr": 852,
-      "platform_run": 49034995255,
-      "finance_run": 49034995291,
-      "offline_run": 49034995271,
-      "status": "Finance and offline QA passed. Platform in_progress."
+      "sha": "dc857dcd9de65796129710b5f15a91c7fb8fb32d",
+      "pr": 858,
+      "platform_run": 49045978675,
+      "finance_run": 49045978709,
+      "native_run": 49045978677,
+      "offline_run": 49045978798,
+      "status": "Finance, Native and offline QA passed. Platform running."
     },
     "language_settings_candidate": {
       "pr": 848,
@@ -544,7 +545,7 @@
       "active_branch": null,
       "active_pr": null,
       "latest_source_sha": "5b5e5ac0ccd92d323ec7ac19206db450af92b4af",
-      "applicable_tests": "Candidate Finance 49023010569 and Platform 49023010542 passed. Post-merge Finance and offline QA passed. Platform 49034995255 in_progress.",
+      "applicable_tests": "Candidate Finance 49023010569 and Platform 49023010542 passed. Post-merge Finance 49034995291, Platform 49034995255 and offline QA 49034995271 passed.",
       "external_dependency": null,
       "next_action": "Verify post-merge Platform and reconcile remaining cross-client earnings and settlement scope."
     },
@@ -554,15 +555,15 @@
       "primary_agent": 3,
       "supporting_agent": null,
       "status": "TESTING",
-      "implementation_reference": "PR #858",
+      "implementation_reference": "PR #858 integrated; PR #833 continues web revenue trend verification",
       "historical_lead": "#247; #378/#374/#372",
       "remaining_functionality": "Complete dashboard trend and original financial acceptance across clients.",
-      "active_branch": "agent3/revenue-quote-economics",
-      "active_pr": 858,
-      "latest_source_sha": "3750874b298b6580bf3803967dd25f349667bf60",
-      "applicable_tests": "Candidate Finance 49035160645 and Native 49035160691 passed. Platform 49035160627 running.",
+      "active_branch": "agent3/vendor-revenue-dashboard-20261204",
+      "active_pr": 833,
+      "latest_source_sha": "ae8c09f536dbfdc4a3ba5cf97cf60eb84b35b2cd",
+      "applicable_tests": "56 invoice and cohort parser cases, monetary input, JavaScript syntax and diff checks passed locally. Finance 49051970246 and Platform 49051970263 pending.",
       "external_dependency": null,
-      "next_action": "Verify hosted controller and PDF reporting tests, remaining revenue trends and protected review."
+      "next_action": "Verify the connected Laravel and browser trend tests on #833. Reconcile web/native acceptance and separate external PSP/bank evidence. Continue 3.6.3 uptime/downtime analysis when the dashboard candidate is frozen."
     },
     {
       "id": "3.6.3",
@@ -720,7 +721,7 @@
       "active_branch": null,
       "active_pr": null,
       "latest_source_sha": "c8e3951012ec2d45018cfebbde2ad45d1738e414",
-      "applicable_tests": "Candidate c8e3951012ec2d45018cfebbde2ad45d1738e414 passed Platform 49004228798. Post-merge offline QA 49022798684 passed. Post-merge Platform 49022798681 in_progress.",
+      "applicable_tests": "Candidate c8e39510 passed Platform 49004228798. Post-merge Platform 49022798681 and offline QA 49022798684 passed.",
       "external_dependency": null,
       "next_action": "Verify post-merge Platform and remaining original account administration journeys."
     },
@@ -736,7 +737,7 @@
       "active_branch": "integration/agent5-staff-permissions-20261129",
       "active_pr": 709,
       "latest_source_sha": "27213ed2b4cdb6d2c9a33d68f5ef3f3a38123c92",
-      "applicable_tests": "24 local staff permission tests passed, including keyboard focus. Candidate Platform 49040990281 pending.",
+      "applicable_tests": "24 local permission tests and exact-head Platform 49040990281 passed. Current base has since advanced.",
       "external_dependency": null,
       "next_action": "Verify receipt handling and original permission administration acceptance, then protected review."
     },

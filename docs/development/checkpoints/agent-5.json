@@ -3,32 +3,30 @@
   "requirement_ids": [
     "4.1.5"
   ],
-  "canonical_sha": "352afae1b09be067314b1c340c6526ec8322ec77",
+  "canonical_sha": "dc857dcd9de65796129710b5f15a91c7fb8fb32d",
   "branch": "integration/agent5-staff-permissions-20261129",
   "pr": 709,
   "last_pushed_source_sha": "27213ed2b4cdb6d2c9a33d68f5ef3f3a38123c92",
   "completed_implementation": "Preserve permission decision receipts through pending paging and filter changes. Scope directory state to the active administrator. Preserve keyboard focus through permission confirmation, cancellation and receipt.",
   "remaining_implementation": "Verify original permission administration acceptance and protected review.",
-  "test_status": "24 local staff permission tests passed, including keyboard focus. Candidate Platform 49040990281 pending.",
-  "pending_ci": [
-    49040990281
-  ],
+  "test_status": "24 local permission tests and exact-head Platform 49040990281 passed. Current base has since advanced.",
+  "pending_ci": [],
   "pending_integration": true,
   "blockers": [
     "Protected integration review pending."
   ],
   "next_action": "Verify receipt handling and original permission administration acceptance, then protected review.",
-  "resume_status": "Verify refreshed hosted Platform and protected review.",
+  "resume_status": "Candidate passed on the previous canonical base; current-base verification and protected review remain.",
   "hosted_evidence": [
     {
       "id": 49040990281,
       "name": "Platform validation",
-      "status": "queued",
-      "conclusion": null
+      "status": "completed",
+      "conclusion": "success"
     }
   ],
   "previous_candidate_checkpoint": {
-    "commit": "6a07af7efd32e97e972805cb5eabef7e8e94f663",
+    "commit": "21eeb40fd448c33781747f23ec6849d81b8e5a8b",
     "path": "docs/development/checkpoints/agent-5.json"
   },
   "previous_source_evidence": {
