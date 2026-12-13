@@ -26,7 +26,7 @@
     }
   ],
   "previous_candidate_checkpoint": {
-    "commit": "5716dd01b13734406f21f15595dad165148364b3",
+    "commit": "f71f5c290b788c4f2bdade5bd433c760b56b1b19",
     "path": "docs/development/checkpoints/agent-4.json"
   },
   "payout_time_integration": {
@@ -41,20 +41,22 @@
     "requirement_id": "2.6.6",
     "pr": 795,
     "branch": "agent4/reservation-viewer-capabilities-20261204",
-    "source_sha": "f6f0df0f3572750fd9850da436066230e67beb4d",
-    "test_status": "Native 49083175274 and Platform 49083175301 passed on f6f0df0f. The canonical base has since advanced.",
+    "source_sha": "fbc61f72f08c839507327e07a6797a698991eecb",
+    "test_status": "23 local tests passed. Native 49099603796 passed; Platform 49099603793 running.",
     "hosted_evidence": [
       {
-        "id": 49083175274,
-        "name": "Native client validation",
-        "status": "completed",
-        "conclusion": "success"
+        "id": 49099603793,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null,
+        "attempt": 1
       },
       {
-        "id": 49083175301,
-        "name": "Platform validation",
+        "id": 49099603796,
+        "name": "Native client validation",
         "status": "completed",
-        "conclusion": "success"
+        "conclusion": "success",
+        "attempt": 1
       }
     ],
     "next_action": "Verify Laravel role scoping and hosted Native and Platform runs before protected review. Physical occupancy and live partner behavior require separate authorized evidence.",
@@ -63,6 +65,23 @@
       "platform_run": 47439507458,
       "native_run": 47439507416,
       "status": "Both passed on the previous source."
+    },
+    "previous_canonical_evidence": {
+      "source_sha": "f6f0df0f3572750fd9850da436066230e67beb4d",
+      "hosted_evidence": [
+        {
+          "id": 49083175274,
+          "name": "Native client validation",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 49083175301,
+          "name": "Platform validation",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
     }
   }
 }

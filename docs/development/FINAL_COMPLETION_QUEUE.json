@@ -60,7 +60,7 @@
       "pr": 856,
       "platform_run": 49087700978,
       "offline_run": 49087700970,
-      "status": "Offline QA passed. Platform running."
+      "status": "Post-merge Platform and offline QA passed."
     },
     "language_settings_candidate": {
       "pr": 848,
@@ -142,8 +142,8 @@
       "remaining_functionality": "Complete hosted verification of shared customer and vendor reservation history and check-in authority.",
       "active_branch": "agent4/reservation-viewer-capabilities-20261204",
       "active_pr": 795,
-      "latest_source_sha": "f6f0df0f3572750fd9850da436066230e67beb4d",
-      "applicable_tests": "Native 49083175274 and Platform 49083175301 passed on f6f0df0f. The canonical base has since advanced.",
+      "latest_source_sha": "fbc61f72f08c839507327e07a6797a698991eecb",
+      "applicable_tests": "23 local tests passed. Native 49099603796 passed; Platform 49099603793 running.",
       "external_dependency": null,
       "next_action": "Verify Laravel role scoping and hosted Native and Platform runs before protected review. Physical occupancy and live partner behavior require separate authorized evidence."
     },
@@ -559,9 +559,9 @@
       "active_branch": "agent3/vendor-revenue-dashboard-20261204",
       "active_pr": 833,
       "latest_source_sha": "074abf9b3e2dbb148e961e8184acede22206f207",
-      "applicable_tests": "Four local Dart scale checks, Dart syntax, monetary input and diff checks passed. Native 49093485556, Finance 49093485583 and Platform 49093485571 pending.",
+      "applicable_tests": "Finance 49093485583, Platform 49093485571 and Native 49093485556 (attempt 2) passed on 074abf9b.",
       "external_dependency": null,
-      "next_action": "Verify hosted Flutter widget and web browser regressions, then protected review and remaining original financial acceptance."
+      "next_action": "Confirm protected review of the verified candidate and reconcile the remaining original financial acceptance."
     },
     {
       "id": "3.6.3",
@@ -575,7 +575,7 @@
       "active_branch": null,
       "active_pr": null,
       "latest_source_sha": "0fa4284168c6e125900b0e3f4cbcc6e863481c3c",
-      "applicable_tests": "Candidate Platform 49078030883 and post-merge offline QA 49087700970 passed. Post-merge Platform 49087700978 running.",
+      "applicable_tests": "Candidate Platform 49078030883, post-merge Platform 49087700978 and offline QA 49087700970 passed.",
       "external_dependency": null,
       "next_action": "Verify post-merge Platform. Physical uptime acceptance needs approved hardware evidence."
     },
@@ -591,7 +591,7 @@
       "active_branch": null,
       "active_pr": null,
       "latest_source_sha": "0fa4284168c6e125900b0e3f4cbcc6e863481c3c",
-      "applicable_tests": "Candidate Platform 49078030883 and post-merge offline QA 49087700970 passed. Post-merge Platform 49087700978 running.",
+      "applicable_tests": "Candidate Platform 49078030883, post-merge Platform 49087700978 and offline QA 49087700970 passed.",
       "external_dependency": null,
       "next_action": "Verify post-merge Platform and the remaining original energy and demand acceptance."
     },
@@ -734,8 +734,8 @@
       "remaining_functionality": "Verify canonical authorization, private history and covered review workflows under hosted Platform checks.",
       "active_branch": "integration/agent5-staff-permissions-20261129",
       "active_pr": 709,
-      "latest_source_sha": "63cb8b412edda3e450bd6951537dde4facaf234c",
-      "applicable_tests": "25 local permission tests and all hosted Platform jobs in 49067849128 passed on 63cb8b41.",
+      "latest_source_sha": "855ff140b28b1df771f17b968f74cfaf785c253f",
+      "applicable_tests": "25 local permission tests passed. Current Platform 49105360145 pending.",
       "external_dependency": null,
       "next_action": "Verify hosted history focus and existing authority checks, then protected review."
     },

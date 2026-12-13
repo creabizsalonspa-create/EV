@@ -9,40 +9,39 @@
   "last_pushed_source_sha": "074abf9b3e2dbb148e961e8184acede22206f207",
   "completed_implementation": "Frozen quote allocations are integrated. The candidate renders daily net collections on web and Flutter using a shared scale per report.",
   "remaining_implementation": "Complete dashboard trend and original financial acceptance across clients.",
-  "test_status": "Four local Dart scale checks, Dart syntax, monetary input and diff checks passed. Native 49093485556, Finance 49093485583 and Platform 49093485571 pending.",
-  "pending_ci": [
-    49093485583,
-    49093485556,
-    49093485571
-  ],
+  "test_status": "Finance 49093485583, Platform 49093485571 and Native 49093485556 (attempt 2) passed on 074abf9b.",
+  "pending_ci": [],
   "pending_integration": true,
   "blockers": [
     "Protected integration review pending."
   ],
-  "next_action": "Verify hosted Flutter widget and web browser regressions, then protected review and remaining original financial acceptance.",
-  "resume_status": "Native trend is validated locally at the scale calculation level and awaits hosted runtime tests.",
+  "next_action": "Confirm protected review of the verified candidate and reconcile the remaining original financial acceptance.",
+  "resume_status": "Web and Flutter revenue trend validation passed. Protected review remains pending.",
   "hosted_evidence": [
     {
       "id": 49093485583,
       "name": "Finance commercial validation",
-      "status": "in_progress",
-      "conclusion": null
-    },
-    {
-      "id": 49093485556,
-      "name": "Native client validation",
-      "status": "queued",
-      "conclusion": null
+      "status": "completed",
+      "conclusion": "success",
+      "attempt": 1
     },
     {
       "id": 49093485571,
       "name": "Platform validation",
-      "status": "queued",
-      "conclusion": null
+      "status": "completed",
+      "conclusion": "success",
+      "attempt": 1
+    },
+    {
+      "id": 49093485556,
+      "name": "Native client validation",
+      "status": "completed",
+      "conclusion": "success",
+      "attempt": 2
     }
   ],
   "previous_candidate_checkpoint": {
-    "commit": "5716dd01b13734406f21f15595dad165148364b3",
+    "commit": "f71f5c290b788c4f2bdade5bd433c760b56b1b19",
     "path": "docs/development/checkpoints/agent-3.json"
   },
   "previous_source_evidence": {
@@ -217,7 +216,7 @@
     "pr": 856,
     "source_sha": "0fa4284168c6e125900b0e3f4cbcc6e863481c3c",
     "branch": "agent3/operational-export-filter-snapshot",
-    "test_status": "Candidate Platform 49078030883 and post-merge offline QA 49087700970 passed. Post-merge Platform 49087700978 running.",
+    "test_status": "Candidate Platform 49078030883, post-merge Platform 49087700978 and offline QA 49087700970 passed.",
     "hosted_evidence": [
       {
         "id": 49078030883,
@@ -226,7 +225,7 @@
         "conclusion": "success"
       }
     ],
-    "next_action": "Verify post-merge Platform. Physical uptime acceptance needs approved hardware evidence.",
+    "next_action": "Reconcile the remaining original analysis scope and record approved hardware evidence separately.",
     "previous_source_evidence": {
       "source_sha": "c27ac8c87b153489508fa9f496bde3053430480c",
       "platform_run": 48537110471,
@@ -279,5 +278,12 @@
         "conclusion": "success"
       }
     ]
+  },
+  "native_attempt_1": {
+    "source_sha": "074abf9b3e2dbb148e961e8184acede22206f207",
+    "run_id": 49093485556,
+    "failed_job_id": 151015057717,
+    "conclusion": "failure",
+    "reason": "iOS simulator debug connection failed before Dart integration assertions. Flutter widget suite and Ubuntu job passed."
   }
 }
