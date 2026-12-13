@@ -3,46 +3,42 @@
   "requirement_ids": [
     "3.6.2"
   ],
-  "canonical_sha": "284402b88406d2c4c4ba62d42603d17a0256fbc0",
+  "canonical_sha": "788b05b222a7812885261238b9f1e1a24cbe1af8",
   "branch": "agent3/vendor-revenue-dashboard-20261204",
   "pr": 833,
   "last_pushed_source_sha": "54dd38f4eb73e21c6ed67dd25a4c9ac8c8cb667c",
-  "completed_implementation": "Frozen quote allocations are integrated. The candidate renders daily net collections on web and Flutter using a shared scale per report.",
+  "completed_implementation": "Frozen quote allocations and web and Flutter daily net collection trends integrated.",
   "remaining_implementation": "Complete dashboard trend and original financial acceptance across clients.",
-  "test_status": "Monetary input, JavaScript and Dart syntax and diff checks passed. Fresh Finance 49161497236, Native 49161497224 and Platform 49161497222 running.",
-  "pending_ci": [
-    49161497236,
-    49161497224,
-    49161497222
-  ],
-  "pending_integration": true,
+  "test_status": "Candidate Finance 49161497236, Native 49161497224 and Platform 49161497222 passed. Post-merge offline QA passed; Finance, Native and Platform running.",
+  "pending_ci": [],
+  "pending_integration": false,
   "blockers": [
-    "Protected integration review pending."
+    "Post-merge validation and original financial acceptance evidence pending."
   ],
-  "next_action": "Confirm protected review of the verified candidate and reconcile the remaining original financial acceptance.",
-  "resume_status": "Revenue trend refreshed on the rollout review integration. Hosted verification pending.",
+  "next_action": "Verify post-merge Platform, Finance and Native. Check remaining authorized revenue acceptance.",
+  "resume_status": "Revenue trend merged. Post-merge workflow results will be verified separately.",
   "hosted_evidence": [
     {
       "id": 49161497236,
       "name": "Finance commercial validation",
-      "status": "in_progress",
-      "conclusion": null
+      "status": "completed",
+      "conclusion": "success"
     },
     {
       "id": 49161497224,
       "name": "Native client validation",
-      "status": "in_progress",
-      "conclusion": null
+      "status": "completed",
+      "conclusion": "success"
     },
     {
       "id": 49161497222,
       "name": "Platform validation",
-      "status": "in_progress",
-      "conclusion": null
+      "status": "completed",
+      "conclusion": "success"
     }
   ],
   "previous_candidate_checkpoint": {
-    "commit": "a9c1979445fd7551ba1d91b8b3aaab0e89555b5d",
+    "commit": "6a734112d0725d31b9d0d2e48a03c832be0d94f3",
     "path": "docs/development/checkpoints/agent-3.json"
   },
   "previous_source_evidence": {
@@ -358,5 +354,32 @@
         "conclusion": "success"
       }
     ]
-  }
+  },
+  "merge_sha": "788b05b222a7812885261238b9f1e1a24cbe1af8",
+  "post_merge_evidence": [
+    {
+      "id": 49174213044,
+      "name": "Native client validation",
+      "status": "in_progress",
+      "conclusion": null
+    },
+    {
+      "id": 49174212931,
+      "name": "Platform validation",
+      "status": "in_progress",
+      "conclusion": null
+    },
+    {
+      "id": 49174212984,
+      "name": "Finance commercial validation",
+      "status": "in_progress",
+      "conclusion": null
+    },
+    {
+      "id": 49174212957,
+      "name": "Agent 10 fast offline QA",
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ]
 }

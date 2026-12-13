@@ -3,31 +3,32 @@
   "requirement_ids": [
     "4.1.5"
   ],
-  "canonical_sha": "284402b88406d2c4c4ba62d42603d17a0256fbc0",
+  "canonical_sha": "788b05b222a7812885261238b9f1e1a24cbe1af8",
   "branch": "integration/agent5-staff-permissions-20261129",
   "pr": 709,
-  "last_pushed_source_sha": "855ff140b28b1df771f17b968f74cfaf785c253f",
+  "last_pushed_source_sha": "4411195c4d75d33068e60a7e81b8395736985495",
   "completed_implementation": "Preserve permission decision receipts through pending paging and filter changes. Scope directory state to the active administrator. Preserve keyboard focus through permission confirmation, cancellation and receipt. Keep keyboard focus on private history as pages are replaced.",
   "remaining_implementation": "Verify original permission administration acceptance and protected review.",
-  "test_status": "25 local tests and Platform 49105360145 passed on 855ff140 against the previous canonical base.",
-  "pending_ci": [],
+  "test_status": "30 local permission, startup and discovery-budget cases passed. Hosted Platform 49174438930 queued.",
+  "pending_ci": [
+    49174438930
+  ],
   "pending_integration": true,
   "blockers": [
     "Protected integration review pending."
   ],
   "next_action": "Verify receipt handling and original permission administration acceptance, then protected review.",
-  "resume_status": "Candidate passed on the previous canonical base. Current-base verification and protected review remain.",
+  "resume_status": "Discovery fixture waits for regional startup before exercising consent. Verify hosted regressions and protected review.",
   "hosted_evidence": [
     {
-      "id": 49105360145,
+      "id": 49174438930,
       "name": "Platform validation",
-      "status": "completed",
-      "conclusion": "success",
-      "attempt": 1
+      "status": "queued",
+      "conclusion": null
     }
   ],
   "previous_candidate_checkpoint": {
-    "commit": "a9c1979445fd7551ba1d91b8b3aaab0e89555b5d",
+    "commit": "6a734112d0725d31b9d0d2e48a03c832be0d94f3",
     "path": "docs/development/checkpoints/agent-5.json"
   },
   "previous_source_evidence": {
@@ -59,5 +60,17 @@
     "source_sha": "48111e74de23cdee3efb97d3a4c6c292db0be002",
     "merge_sha": "284402b88406d2c4c4ba62d42603d17a0256fbc0",
     "test_status": "Candidate Platform 49141324654 and post-merge Platform 49153261795 and offline QA 49153261741 passed."
+  },
+  "prior_verified_staff_permission_candidate": {
+    "source_sha": "855ff140b28b1df771f17b968f74cfaf785c253f",
+    "platform_run": 49105360145,
+    "conclusion": "success"
+  },
+  "discovery_startup_failure": {
+    "source_sha": "0cc9a61996ee339399af2a0353108735a1d7145d",
+    "run_id": 49167639367,
+    "job_id": 151250785112,
+    "conclusion": "failure",
+    "reason": "Discovery routing timed out after startup consent reset left its address search field disabled."
   }
 }
