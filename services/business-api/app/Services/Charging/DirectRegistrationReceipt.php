@@ -11,7 +11,7 @@ final class DirectRegistrationReceipt
 {
     public static function matches(string $digest, int $station, string $identity, string $protocol, string $manufacturer, string $model): bool
     {
-        if (! preg_match('/^[a-f0-9]{64}$/D', $digest) || $station < 1
+        if (! preg_match('/^[a-f0-9]{64}$/D', $digest) || $station < 1 || $station > 2147483647
             || ! in_array($protocol, ['1.6', '2.0.1'], true)) {
             return false;
         }
@@ -28,6 +28,14 @@ final class DirectRegistrationReceipt
         // Legacy responses may serialize keys in another order. Seven fields
         // bound the operator-only check to at most 7! digest candidates.
         return self::matchesOrder($digest, [], $fields);
+    }
+
+    /** A registration receipt must carry an actual, non-future UTC instant. */
+    public static function validTimestamp(mixed $raw, \DateTimeImmutable $now): bool
+    {
+        $at = FaultRecoveryEvidence::timestamp($raw);
+
+        return $at !== null && $at <= $now;
     }
 
     private static function matchesOrder(string $digest, array $prefix, array $remaining): bool

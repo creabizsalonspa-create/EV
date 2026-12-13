@@ -22,7 +22,14 @@ class _ConnectorFleetState extends State<ConnectorFleetView>
   late bool Function() authorized;
   bool foreground = true, busy = false;
   int generation = 0;
-  String selectedStation = '';
+  String selectedStation = '', selectedRegistration = '', draftRegistration = '';
+  Map<String, String> registrationLabels() => {
+    'not_prepared': t('Not prepared', 'غير مجهز'),
+    'prepared': t('Prepared', 'مجهز'),
+    'registering': t('Registration in progress', 'التسجيل قيد التنفيذ'),
+    'requires_inspection': t('Requires registration inspection', 'يتطلب فحص التسجيل'),
+    'registered': t('Registration recorded locally', 'التسجيل محفوظ محلياً'),
+  };
   String? error;
   Map<String, dynamic>? data, directData;
   Map<int, Map<String, dynamic>> directResults = {};
@@ -57,6 +64,7 @@ class _ConnectorFleetState extends State<ConnectorFleetView>
       clear();
       station.clear();
       selectedStation = '';
+      selectedRegistration = draftRegistration = '';
       authorized = widget.api.sessionFence();
     }
   }
@@ -146,6 +154,7 @@ class _ConnectorFleetState extends State<ConnectorFleetView>
         return;
       }
       selectedStation = value;
+      if (direct) selectedRegistration = draftRegistration;
     }
     final n = ++generation;
     setState(() {
@@ -163,6 +172,7 @@ class _ConnectorFleetState extends State<ConnectorFleetView>
         query: {
           'page': '$page',
           if (selectedStation.isNotEmpty) 'station_id': selectedStation,
+          if (direct && selectedRegistration.isNotEmpty) 'registration_state': selectedRegistration,
         },
       );
       if (!current(n)) return;
@@ -218,6 +228,10 @@ class _ConnectorFleetState extends State<ConnectorFleetView>
           !['1.6', '2.0.1'].contains(row['protocol']) ||
           row['station_name'] is! String || row['asset_reference'] is! String ||
           row['state'] != 'not_inspected' ||
+          (row.containsKey('local_registration_state') &&
+              !registrationLabels().containsKey(row['local_registration_state'])) ||
+          (selectedRegistration.isNotEmpty &&
+              row['local_registration_state'] != selectedRegistration) ||
           (selectedStation.isNotEmpty && '${row['station_id']}' != selectedStation)) return false;
     }
     return true;
@@ -234,7 +248,11 @@ class _ConnectorFleetState extends State<ConnectorFleetView>
         reply['source_topology_complete'] is! bool || reply['source_online'] is! bool ||
         ['physical_availability_verified', 'remote_control_authorized',
           'commands_sent'].any((key) => reply[key] != false) ||
-        !sourceTimestamp(reply['observed_at']) || reply['connectors'] is! List ||
+        !sourceTimestamp(reply['observed_at']) ||
+        (reply.containsKey('source_last_message_at') && !sourceTimestamp(reply['source_last_message_at'])) ||
+        (reply['source_firmware_version'] != null &&
+            (reply['source_firmware_version'] is! String || (reply['source_firmware_version'] as String).length > 100)) ||
+        reply['connectors'] is! List ||
         reply['connectors'].length > 100 ||
         (reply['source_topology_complete'] == true && reply['connectors'].isEmpty)) {
       throw const FormatException('Invalid registered source');
@@ -492,6 +510,21 @@ class _ConnectorFleetState extends State<ConnectorFleetView>
                 : () => load(newFilter: true),
             child: Text(t('Read connector snapshot', 'قراءة لقطة الموصلات')),
           ),
+          DropdownButtonFormField<String>(
+            initialValue: draftRegistration,
+            // Keep the field alive while its selection overlay closes. Re-key
+            // only after this filter is submitted or explicitly cleared.
+            key: ValueKey(selectedRegistration),
+            decoration: InputDecoration(labelText: t('Direct registration workflow', 'مسار التسجيل المباشر')),
+            items: [
+              DropdownMenuItem(value: '', child: Text(t('All registration states', 'كل حالات التسجيل'))),
+              for (final item in registrationLabels().entries)
+                DropdownMenuItem(value: item.key, child: Text(item.value)),
+            ],
+            onChanged: busy || !foreground || !authorized()
+                ? null
+                : (value) => setState(() => draftRegistration = value ?? ''),
+          ),
           FilledButton(
             onPressed: busy || !foreground || !authorized() ? null :
               () => load(newFilter: true, direct: true),
@@ -517,6 +550,8 @@ class _ConnectorFleetState extends State<ConnectorFleetView>
                     children: [
                       Text('${row['station_name']} · ${row['asset_reference']}'),
                       Text('OCPP ${row['protocol']}'),
+                      if (row.containsKey('local_registration_state'))
+                        Text(registrationLabels()[row['local_registration_state']]!),
                       if (!liveRequested)
                         Text(t('Source not inspected', 'لم يُفحص المصدر'))
                       else if (busy)
@@ -528,10 +563,18 @@ class _ConnectorFleetState extends State<ConnectorFleetView>
                         Text(directResults[row['charger_id']]!['source_topology_complete'] == true
                           ? t('Source topology reported; local mappings not verified', 'أبلغ المصدر عن البنية؛ الربط المحلي غير متحقق')
                           : t('Source topology incomplete; live status unknown', 'بنية المصدر غير مكتملة؛ الحالة مجهولة')),
+                        Text(directResults[row['charger_id']]!['source_online'] == true
+                          ? t('Recent source connection report', 'تقرير اتصال حديث من المصدر')
+                          : t('No recent source connection confirmed', 'لم يتم تأكيد اتصال حديث من المصدر')),
+                        Text("${t('Last source message', 'آخر رسالة من المصدر')}: ${directResults[row['charger_id']]!['source_last_message_at'] ?? t('Unknown', 'غير معروف')}"),
+                        Text("${t('Reported firmware', 'البرنامج الثابت المبلغ عنه')}: ${(directResults[row['charger_id']]!['source_firmware_version'] as String?)?.isNotEmpty == true ? directResults[row['charger_id']]!['source_firmware_version'] : t('Unknown', 'غير معروف')}"),
                         DirectReviewCoverage(reply: directResults[row['charger_id']]!),
                         Text('${directResults[row['charger_id']]!['observed_at']}'),
-                        for (final connector in directResults[row['charger_id']]!['connectors'])
+                        for (final connector in directResults[row['charger_id']]!['connectors']) ...[
                           Text('${connector['source_evse_number']}/${connector['source_connector_number']} · ${connector['state'] == 'recent' ? connectorStatusLabel(connector['reported_status'] as String, Localizations.localeOf(context).languageCode == 'ar') : t('Unknown or stale', 'مجهول أو قديم')}'),
+                          if (connector['state'] == 'recent' && ![null, '', 'NoError'].contains(connector['error_code']))
+                            Text("${t('Reported connector error', 'خطأ الموصل المبلغ عنه')}: ${connector['error_code']}"),
+                        ],
                       ],
                     ],
                   ),

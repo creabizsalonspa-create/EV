@@ -39,7 +39,8 @@ final class DirectSourceRegistrationEpoch
                 ->where('account_status', 'active')->lockForUpdate()->first(), 409);
             $row = DB::table('charger_source_registrations')->where('id', $registration)->lockForUpdate()->first();
             abort_unless($row && $row->state === 'registered' && is_int($row->source_station_id)
-                && $row->source_station_id > 0 && $row->verified_at !== null
+                && $row->source_station_id > 0 && $row->source_station_id <= 2147483647
+                && DirectRegistrationReceipt::validTimestamp($row->verified_at, now()->toImmutable())
                 && is_string($row->source_receipt_hash) && hash_equals($row->source_receipt_hash, $receiptHash), 409,
                 'Original registration receipt requires review.');
             abort_unless($row->charger_id === $charger->id, 409);
