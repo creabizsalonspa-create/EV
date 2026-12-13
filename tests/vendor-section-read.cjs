@@ -48,7 +48,7 @@ const assert = require("node:assert/strict");
             status: "approved",
             capabilities: {
               owner, company_read: true, private_evidence: !diagnostics,
-              inventory_read: diagnostics,
+              inventory_read: owner || diagnostics,
             },
           };
           const pause = new Promise((resolve) => (window.release = resolve));
@@ -71,6 +71,23 @@ const assert = require("node:assert/strict");
               if (path === "regions") return [];
               if (path.startsWith("vendor-ops/companies?"))
                 return paged([company]);
+              if (path.includes("/operational-analytics?")) {
+                window.operationalReads = (window.operationalReads || 0) + 1;
+                const filters = new URL(path, "https://example.test").searchParams;
+                return {
+                  company_id: company.id,
+                  evidence: "SIMULATED_SOURCE",
+                  physical_uptime_verified: false,
+                  physical_site_demand_verified: false,
+                  billing_authority: false,
+                  financial_visible: false,
+                  from: filters.get("from"),
+                  to: filters.get("to"),
+                  window_seconds: 86400,
+                  sites: [],
+                  invoice_facts: [],
+                };
+              }
               if (diagnostics && path.startsWith("vendor-ops/companies/1/sites?"))
                 return paged([{ id: 2, name: "Fixture site" }]);
               if (diagnostics && path.startsWith("vendor-ops/companies/1/sites/2/chargers?"))
@@ -114,6 +131,48 @@ const assert = require("node:assert/strict");
       1,
       "An unavailable evidence-history read must not remove independent authorized staff controls",
     );
+    await owner.getByRole("button", { name: "Charging operational analytics" }).click();
+    const report = owner.locator("[data-operational-analytics]");
+    const csv = report.getByRole("link", { name: "Download report CSV" });
+    await csv.waitFor();
+    await csv.evaluate(link => { window.priorOperationalExport = link; });
+    const newDate = "2026-11-01";
+    await report.locator("[name=operational_from]").fill(newDate);
+    // Unapplied edits preserve the previously applied report and exports.
+    assert.notEqual(new URL(await csv.getAttribute("href"), "https://example.test").searchParams.get("from"), newDate);
+    await report.getByRole("button", { name: "Apply and refresh" }).click();
+    await csv.waitFor();
+    assert.equal(new URL(await csv.getAttribute("href"), "https://example.test").searchParams.get("from"), newDate);
+    const blocked = await owner.evaluate(() => {
+      const oldLink = window.priorOperationalExport;
+      const event = new MouseEvent("click", { cancelable: true });
+      oldLink.onclick(event);
+      return !oldLink.isConnected && event.defaultPrevented;
+    });
+    assert(blocked, "An export callback from the replaced report must cancel its navigation");
+    const hiddenRead = await owner.evaluate(() => {
+      const form = document.querySelector("[data-operational-analytics] form");
+      const before = window.operationalReads;
+      Object.defineProperty(document, "hidden", { configurable: true, value: true });
+      try {
+        document.dispatchEvent(new Event("visibilitychange"));
+        form.dispatchEvent(new Event("submit", { cancelable: true }));
+        return { before, after: window.operationalReads };
+      } finally {
+        delete document.hidden;
+      }
+    });
+    assert.equal(hiddenRead.after, hiddenRead.before, "A hidden report cannot submit another private read");
+    await report.getByRole("button", { name: "Apply and refresh" }).click();
+    await csv.waitFor();
+    const detachedRead = await owner.evaluate(() => {
+      const form = document.querySelector("[data-operational-analytics] form");
+      const before = window.operationalReads;
+      form.closest("[data-operational-analytics]").remove();
+      form.dispatchEvent(new Event("submit", { cancelable: true }));
+      return { before, after: window.operationalReads };
+    });
+    assert.equal(detachedRead.after, detachedRead.before, "A replaced report cannot submit another private read");
     const revoked = await fixture(true);
     await revoked.evaluate(() => {
       window.actor = null;
@@ -134,7 +193,7 @@ const assert = require("node:assert/strict");
       0,
     );
     console.log(
-      "PASS: evidence-read failure preserves independent owner controls; revoked and non-owner contexts cannot acquire them. Controlled fixtures only.",
+      "PASS: owner controls stay independent of evidence errors; obsolete operational exports are blocked.",
     );
     const diagnostics = await fixture(false, false, true);
     await diagnostics.getByRole("button", { name: "Open chargers", exact: true }).click();
