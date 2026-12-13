@@ -72,6 +72,7 @@ const assert = require("node:assert/strict");
               if (path.startsWith("vendor-ops/companies?"))
                 return paged([company]);
               if (path.includes("/operational-analytics?")) {
+                window.operationalReads = (window.operationalReads || 0) + 1;
                 const filters = new URL(path, "https://example.test").searchParams;
                 return {
                   company_id: company.id,
@@ -149,6 +150,29 @@ const assert = require("node:assert/strict");
       return !oldLink.isConnected && event.defaultPrevented;
     });
     assert(blocked, "An export callback from the replaced report must cancel its navigation");
+    const hiddenRead = await owner.evaluate(() => {
+      const form = document.querySelector("[data-operational-analytics] form");
+      const before = window.operationalReads;
+      Object.defineProperty(document, "hidden", { configurable: true, value: true });
+      try {
+        document.dispatchEvent(new Event("visibilitychange"));
+        form.dispatchEvent(new Event("submit", { cancelable: true }));
+        return { before, after: window.operationalReads };
+      } finally {
+        delete document.hidden;
+      }
+    });
+    assert.equal(hiddenRead.after, hiddenRead.before, "A hidden report cannot submit another private read");
+    await report.getByRole("button", { name: "Apply and refresh" }).click();
+    await csv.waitFor();
+    const detachedRead = await owner.evaluate(() => {
+      const form = document.querySelector("[data-operational-analytics] form");
+      const before = window.operationalReads;
+      form.closest("[data-operational-analytics]").remove();
+      form.dispatchEvent(new Event("submit", { cancelable: true }));
+      return { before, after: window.operationalReads };
+    });
+    assert.equal(detachedRead.after, detachedRead.before, "A replaced report cannot submit another private read");
     const revoked = await fixture(true);
     await revoked.evaluate(() => {
       window.actor = null;

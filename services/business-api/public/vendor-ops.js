@@ -1841,6 +1841,7 @@ window.createVendorWorkspace = ({
             excluded_sessions: "Sessions requiring review",
         };
         async function load() {
+            if (!current() || document.hidden) return;
             const own = ++version;
             request?.abort();
             request = new AbortController();
@@ -1858,7 +1859,7 @@ window.createVendorWorkspace = ({
                     undefined,
                     request.signal,
                 );
-                if (!current() || version !== own) return;
+                if (!current() || version !== own || document.hidden) return;
                 if (
                     data.company_id !== company.id ||
                     data.evidence !== "SIMULATED_SOURCE" ||
