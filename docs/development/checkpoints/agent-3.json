@@ -9,33 +9,30 @@
   "last_pushed_source_sha": "0b2292a7db9c0f478a9542f53a91ebdf26683f12",
   "completed_implementation": "Frozen quote allocations are integrated. Candidate renders net collections by invoice date on a common daily scale.",
   "remaining_implementation": "Complete dashboard trend and original financial acceptance across clients.",
-  "test_status": "56 local invoice and cohort parser cases, monetary input, syntax and diff checks passed. Finance 49072970788 and Platform 49072970819 running.",
-  "pending_ci": [
-    49072970788,
-    49072970819
-  ],
+  "test_status": "Finance 49072970788 and Platform 49072970819 passed on 0b2292a7. Protected review pending.",
+  "pending_ci": [],
   "pending_integration": true,
   "blockers": [
     "Protected integration review pending."
   ],
   "next_action": "Verify the connected Laravel and browser trend tests on #833. Reconcile web/native acceptance and separate external PSP/bank evidence. Continue 3.6.3 uptime/downtime analysis when the dashboard candidate is frozen.",
-  "resume_status": "Trend candidate refreshed on canonical payout timing integration; exact-source hosted verification and protected review pending.",
+  "resume_status": "Daily revenue trend has passed current-base validation and awaits protected review.",
   "hosted_evidence": [
-    {
-      "id": 49072970788,
-      "name": "Finance commercial validation",
-      "status": "in_progress",
-      "conclusion": null
-    },
     {
       "id": 49072970819,
       "name": "Platform validation",
-      "status": "in_progress",
-      "conclusion": null
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 49072970788,
+      "name": "Finance commercial validation",
+      "status": "completed",
+      "conclusion": "success"
     }
   ],
   "previous_candidate_checkpoint": {
-    "commit": "905b6bffc56f578691e619a2d4d96a21099e0841",
+    "commit": "4d4dac9c5f8672bd99eb8871dfd46dccae4fd439",
     "path": "docs/development/checkpoints/agent-3.json"
   },
   "previous_source_evidence": {
@@ -208,23 +205,34 @@
       "3.6.4"
     ],
     "pr": 856,
-    "source_sha": "993a3c6fea3d731e99a6f65f101f61c58fd318fd",
+    "source_sha": "0fa4284168c6e125900b0e3f4cbcc6e863481c3c",
     "branch": "agent3/operational-export-filter-snapshot",
-    "test_status": "Five local callback cases and full hosted Platform 49063137425 passed on 993a3c6f, based on dc857dcd.",
+    "test_status": "Focused local regression reproduced hidden and detached reads and passed after the fix. Syntax and diff checks passed. Connected browser validation 49078030883 pending.",
     "hosted_evidence": [
       {
-        "id": 49063137425,
+        "id": 49078030883,
         "name": "Platform validation",
-        "status": "completed",
-        "conclusion": "success"
+        "status": "queued",
+        "conclusion": null
       }
     ],
-    "next_action": "Refresh on current base for integration and complete protected review. Record approved hardware evidence separately.",
+    "next_action": "Verify hosted private report browser regressions and protected review. Physical uptime acceptance requires approved hardware evidence.",
     "previous_source_evidence": {
       "source_sha": "c27ac8c87b153489508fa9f496bde3053430480c",
       "platform_run": 48537110471,
       "native_run": 48537110472,
       "status": "Passed with then-current fixture test dependencies."
+    },
+    "prior_read_fence_evidence": {
+      "source_sha": "993a3c6fea3d731e99a6f65f101f61c58fd318fd",
+      "hosted_evidence": [
+        {
+          "id": 49063137425,
+          "name": "Platform validation",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
     }
   },
   "previous_current_base_trend_evidence": {

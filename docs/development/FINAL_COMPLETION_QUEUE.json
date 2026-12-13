@@ -142,10 +142,10 @@
       "remaining_functionality": "Complete hosted verification of shared customer and vendor reservation history and check-in authority.",
       "active_branch": "agent4/reservation-viewer-capabilities-20261204",
       "active_pr": 795,
-      "latest_source_sha": "201269c133058203a8cc59232bb5a859e9c35eb8",
-      "applicable_tests": "Native client validation 47439507416 success. Platform validation 47439507458 success.",
+      "latest_source_sha": "f6f0df0f3572750fd9850da436066230e67beb4d",
+      "applicable_tests": "23 distinct adjacent Node cases passed across 36 executions. Native 49083175274 and Platform 49083175301 pending.",
       "external_dependency": null,
-      "next_action": "Verify original acceptance scope and recorded integration review before credit."
+      "next_action": "Verify Laravel role scoping and hosted Native and Platform runs before protected review. Physical occupancy and live partner behavior require separate authorized evidence."
     },
     {
       "id": "2.7.7",
@@ -559,7 +559,7 @@
       "active_branch": "agent3/vendor-revenue-dashboard-20261204",
       "active_pr": 833,
       "latest_source_sha": "0b2292a7db9c0f478a9542f53a91ebdf26683f12",
-      "applicable_tests": "56 local invoice and cohort parser cases, monetary input, syntax and diff checks passed. Finance 49072970788 and Platform 49072970819 running.",
+      "applicable_tests": "Finance 49072970788 and Platform 49072970819 passed on 0b2292a7. Protected review pending.",
       "external_dependency": null,
       "next_action": "Verify the connected Laravel and browser trend tests on #833. Reconcile web/native acceptance and separate external PSP/bank evidence. Continue 3.6.3 uptime/downtime analysis when the dashboard candidate is frozen."
     },
@@ -574,10 +574,10 @@
       "remaining_functionality": null,
       "active_branch": "agent3/operational-export-filter-snapshot",
       "active_pr": 856,
-      "latest_source_sha": "993a3c6fea3d731e99a6f65f101f61c58fd318fd",
-      "applicable_tests": "Five local callback cases and full hosted Platform 49063137425 passed on 993a3c6f, based on dc857dcd.",
+      "latest_source_sha": "0fa4284168c6e125900b0e3f4cbcc6e863481c3c",
+      "applicable_tests": "Focused local regression reproduced hidden and detached reads and passed after the fix. Syntax and diff checks passed. Connected browser validation 49078030883 pending.",
       "external_dependency": null,
-      "next_action": "Verify hosted export callback and diagnostic tests, then confirm protected review. Physical uptime requires approved hardware evidence."
+      "next_action": "Verify hosted private report browser regressions and protected review. Physical uptime acceptance requires approved hardware evidence."
     },
     {
       "id": "3.6.4",
@@ -590,10 +590,10 @@
       "remaining_functionality": null,
       "active_branch": "agent3/operational-export-filter-snapshot",
       "active_pr": 856,
-      "latest_source_sha": "993a3c6fea3d731e99a6f65f101f61c58fd318fd",
-      "applicable_tests": "Five local callback cases and full hosted Platform 49063137425 passed on 993a3c6f, based on dc857dcd.",
+      "latest_source_sha": "0fa4284168c6e125900b0e3f4cbcc6e863481c3c",
+      "applicable_tests": "Focused local regression reproduced hidden and detached reads and passed after the fix. Syntax and diff checks passed. Connected browser validation 49078030883 pending.",
       "external_dependency": null,
-      "next_action": "Verify hosted export callback regression and reconcile original energy and demand scope before credit."
+      "next_action": "Verify hosted operational browser regressions and continue original energy and demand acceptance."
     },
     {
       "id": "3.7.4",
@@ -735,7 +735,7 @@
       "active_branch": "integration/agent5-staff-permissions-20261129",
       "active_pr": 709,
       "latest_source_sha": "63cb8b412edda3e450bd6951537dde4facaf234c",
-      "applicable_tests": "25 local permission tests passed, including history pagination keyboard focus. Platform 49067849128 running.",
+      "applicable_tests": "25 local permission tests and all hosted Platform jobs in 49067849128 passed on 63cb8b41.",
       "external_dependency": null,
       "next_action": "Verify hosted history focus and existing authority checks, then protected review."
     },

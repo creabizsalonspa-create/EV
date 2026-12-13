@@ -26,7 +26,7 @@
     }
   ],
   "previous_candidate_checkpoint": {
-    "commit": "905b6bffc56f578691e619a2d4d96a21099e0841",
+    "commit": "4d4dac9c5f8672bd99eb8871dfd46dccae4fd439",
     "path": "docs/development/checkpoints/agent-4.json"
   },
   "payout_time_integration": {
@@ -36,5 +36,33 @@
     "merge_sha": "0b59f2c9cb9fab0e40c79ef69514d5e26239a02d",
     "test_status": "Candidate Platform 49057181059 and post-merge Platform 49063688179 and offline QA 49063688042 passed.",
     "remaining_implementation": "Complete original cross-client regional presentation evidence."
+  },
+  "reservation_policy_candidate": {
+    "requirement_id": "2.6.6",
+    "pr": 795,
+    "branch": "agent4/reservation-viewer-capabilities-20261204",
+    "source_sha": "f6f0df0f3572750fd9850da436066230e67beb4d",
+    "test_status": "23 distinct adjacent Node cases passed across 36 executions. Native 49083175274 and Platform 49083175301 pending.",
+    "hosted_evidence": [
+      {
+        "id": 49083175274,
+        "name": "Native client validation",
+        "status": "in_progress",
+        "conclusion": null
+      },
+      {
+        "id": 49083175301,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null
+      }
+    ],
+    "next_action": "Verify Laravel role scoping and hosted Native and Platform runs before protected review. Physical occupancy and live partner behavior require separate authorized evidence.",
+    "previous_source_evidence": {
+      "source_sha": "201269c133058203a8cc59232bb5a859e9c35eb8",
+      "platform_run": 47439507458,
+      "native_run": 47439507416,
+      "status": "Both passed on the previous source."
+    }
   }
 }
