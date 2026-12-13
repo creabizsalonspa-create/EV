@@ -1916,15 +1916,26 @@ window.createCommercialWorkspace = ({ root, api: clientApi, ui }) => {
                 const totals = document.createElement("section");
                 totals.dataset.revenueTotals = "true";
                 renderMetrics(totals, report.totals);
-                results.append(totals);
+                results.append(totals, translated("h5", "Net collections by invoice date (UTC)",
+                    "صافي التحصيل حسب تاريخ الفاتورة (UTC)"));
+                const peakCollection = Math.max(1, ...report.data.map(row => row.net_collected_minor));
                 for (const row of report.data) {
+                    const day = document.createElement("div");
                     const entry = document.createElement("details");
                     entry.className = "finance-row";
                     entry.dataset.revenueDate = row.date_utc;
                     entry.append(text("summary", row.date_utc + " · " +
                         money(row.net_collected_minor, currency, report.minor_units)));
+                    const meter = document.createElement("meter");
+                    meter.max = peakCollection;
+                    meter.value = row.net_collected_minor;
+                    meter.style.width = "100%";
+                    meter.style.accentColor = "var(--accent)";
+                    // The adjacent summary already exposes the exact amount.
+                    meter.setAttribute("aria-hidden", "true");
                     renderMetrics(entry, row);
-                    results.append(entry);
+                    day.append(entry, meter);
+                    results.append(day);
                 }
                 const link = translated("a", "Download private CSV", "تنزيل CSV خاص");
                 link.href = "/api/commercial/vendors/" + vendor +
