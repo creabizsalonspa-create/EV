@@ -80,7 +80,7 @@ window.EvAdminOperationalHealth = (() => {
     }
     async function acknowledge(item, own, run, control) {
         if(!api||document.hidden||own!==revision||run!==sequence)return;
-        const restoreFocus = document.activeElement === control;
+        const restoreFocus=document.activeElement===control;
         erase();const attempt=sequence, controller=new AbortController();request=controller;refresh.disabled=true;
         status.replaceChildren(n('span','Recording operator review…','جارٍ تسجيل مراجعة المشغل…'));
         if(restoreFocus)status.focus();
