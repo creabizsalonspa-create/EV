@@ -71,6 +71,11 @@ class CredentialExchange
             abort_unless(($c['test_commands'] ?? false) === true && is_string($c['test_reservation_contract'] ?? null) && preg_match('/^[A-Za-z0-9_-]{1,80}$/D', $c['test_reservation_contract']), 409);
             $identity[] = ['sandbox_reservations', $c['test_reservation_contract']];
         }
+        $tokenReceiverContract = $c['test_token_receiver_contract'] ?? null;
+        if ($tokenReceiverContract !== null) {
+            abort_unless(is_string($tokenReceiverContract) && preg_match('/^[A-Za-z0-9_-]{1,80}$/D', $tokenReceiverContract), 409);
+            $identity[] = ['sandbox_token_receiver', $tokenReceiverContract];
+        }
         $identity[] = $local;
 
         return hash('sha256', json_encode($identity, JSON_THROW_ON_ERROR));
