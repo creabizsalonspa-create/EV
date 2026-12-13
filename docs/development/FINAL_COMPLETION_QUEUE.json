@@ -62,7 +62,7 @@
       "native_run": 49174213044,
       "finance_run": 49174212984,
       "offline_run": 49174212957,
-      "status": "Offline QA passed. Platform, Native and Finance running."
+      "status": "Post-merge Finance, Native and offline QA passed. Platform running."
     },
     "language_settings_candidate": {
       "pr": 848,
@@ -561,7 +561,7 @@
       "active_branch": null,
       "active_pr": null,
       "latest_source_sha": "54dd38f4eb73e21c6ed67dd25a4c9ac8c8cb667c",
-      "applicable_tests": "Candidate Finance 49161497236, Native 49161497224 and Platform 49161497222 passed. Post-merge offline QA passed; Finance, Native and Platform running.",
+      "applicable_tests": "Candidate Finance, Native and Platform passed. Post-merge Finance 49174212984, Native 49174213044 and offline QA 49174212957 passed. Platform 49174212931 running.",
       "external_dependency": null,
       "next_action": "Verify post-merge Platform, Finance and Native. Check remaining authorized revenue acceptance."
     },
@@ -737,7 +737,7 @@
       "active_branch": "integration/agent5-staff-permissions-20261129",
       "active_pr": 709,
       "latest_source_sha": "4411195c4d75d33068e60a7e81b8395736985495",
-      "applicable_tests": "30 local permission, startup and discovery-budget cases passed. Hosted Platform 49174438930 queued.",
+      "applicable_tests": "30 local tests passed. The repaired discovery browser step passed in Platform 49174438930; full Platform remains in progress.",
       "external_dependency": null,
       "next_action": "Verify discovery and permission regressions on the current head before protected integration."
     },
@@ -864,10 +864,10 @@
       "remaining_functionality": "Complete corporate billing governance acceptance.",
       "active_branch": "agent5/corporate-statement-review-scope-20261129",
       "active_pr": 753,
-      "latest_source_sha": "d802721e671dfeabfe071d23a3a704888d39ac0e",
-      "applicable_tests": "Native client validation 48701074011 success. Finance commercial validation 48701074095 success. Platform validation 48701074018 success.",
+      "latest_source_sha": "2128d3e78332ab6714bf768163529738b565a0ff",
+      "applicable_tests": "Four local corporate route checks and monetary-input checks passed. Finance 49179746749 and Platform 49179746734 running on the current candidate.",
       "external_dependency": null,
-      "next_action": "Revalidate on the integrated #853 dependency baseline."
+      "next_action": "Verify hosted Laravel and PostgreSQL corporate statements, export digest and protected review."
     },
     {
       "id": "4.4.4",

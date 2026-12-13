@@ -9,7 +9,7 @@
   "last_pushed_source_sha": "4411195c4d75d33068e60a7e81b8395736985495",
   "completed_implementation": "Preserve permission decision receipts through pending paging and filter changes. Scope directory state to the active administrator. Preserve keyboard focus through permission confirmation, cancellation and receipt. Keep keyboard focus on private history as pages are replaced.",
   "remaining_implementation": "Verify original permission administration acceptance and protected review.",
-  "test_status": "30 local permission, startup and discovery-budget cases passed. Hosted Platform 49174438930 queued.",
+  "test_status": "30 local tests passed. The repaired discovery browser step passed in Platform 49174438930; full Platform remains in progress.",
   "pending_ci": [
     49174438930
   ],
@@ -23,12 +23,12 @@
     {
       "id": 49174438930,
       "name": "Platform validation",
-      "status": "queued",
+      "status": "in_progress",
       "conclusion": null
     }
   ],
   "previous_candidate_checkpoint": {
-    "commit": "6a734112d0725d31b9d0d2e48a03c832be0d94f3",
+    "commit": "9f05f55f17a2edd2250a6956920828f479005bad",
     "path": "docs/development/checkpoints/agent-5.json"
   },
   "previous_source_evidence": {
@@ -72,5 +72,33 @@
     "job_id": 151250785112,
     "conclusion": "failure",
     "reason": "Discovery routing timed out after startup consent reset left its address search field disabled."
+  },
+  "corporate_statement_candidate": {
+    "requirement_id": "4.4.3",
+    "pr": 753,
+    "source_sha": "2128d3e78332ab6714bf768163529738b565a0ff",
+    "hosted_evidence": [
+      {
+        "id": 49179746749,
+        "name": "Finance commercial validation",
+        "status": "in_progress",
+        "conclusion": null
+      },
+      {
+        "id": 49179746734,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null
+      }
+    ],
+    "test_status": "Four local corporate route checks and monetary-input checks passed. Finance 49179746749 and Platform 49179746734 running on the current candidate.",
+    "previous_source_evidence": {
+      "source_sha": "d802721e671dfeabfe071d23a3a704888d39ac0e",
+      "native_run": 48701074011,
+      "finance_run": 48701074095,
+      "platform_run": 48701074018,
+      "conclusion": "success"
+    },
+    "next_action": "Verify hosted Laravel and PostgreSQL corporate statements, export digest and protected review."
   }
 }
