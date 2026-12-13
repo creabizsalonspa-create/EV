@@ -3,7 +3,7 @@
   "requirement_ids": [
     "2.10.6"
   ],
-  "canonical_sha": "d72b1159b2d7fd047108e1444477429c94d08c29",
+  "canonical_sha": "0e3c90a73590a535f08c26eeb480951028f4dec1",
   "branch": "agent4/invoice-filter-language",
   "pr": 859,
   "last_pushed_source_sha": "79013c1b27a86b067e271f9f44576c199852e78e",
@@ -26,7 +26,7 @@
     }
   ],
   "previous_candidate_checkpoint": {
-    "commit": "45acceeaec51bdf49e0aabf348c2bd82a501484d",
+    "commit": "ae8d494967ba19de68209ba2c8ee33775c8fac50",
     "path": "docs/development/checkpoints/agent-4.json"
   },
   "payout_time_integration": {
@@ -42,22 +42,22 @@
     "pr": 795,
     "branch": "agent4/reservation-viewer-capabilities-20261204",
     "source_sha": "19cc290f1a49470db9f241eed5ea726193852706",
-    "test_status": "23 local tests passed. Native 49116414549 and Platform 49116414696 pending on the refreshed candidate.",
+    "test_status": "Candidate Native 49116414549 and Platform 49116414696 passed. Post-merge offline QA 49128980948 passed; Platform and Native pending.",
     "hosted_evidence": [
       {
         "id": 49116414696,
         "name": "Platform validation",
-        "status": "queued",
-        "conclusion": null
+        "status": "completed",
+        "conclusion": "success"
       },
       {
         "id": 49116414549,
         "name": "Native client validation",
-        "status": "in_progress",
-        "conclusion": null
+        "status": "completed",
+        "conclusion": "success"
       }
     ],
-    "next_action": "Verify Laravel role scoping and hosted Native and Platform runs before protected review. Physical occupancy and live partner behavior require separate authorized evidence.",
+    "next_action": "Verify post-merge Platform and Native. Reconcile original occupancy acceptance and document physical and partner evidence separately.",
     "previous_source_evidence": {
       "source_sha": "201269c133058203a8cc59232bb5a859e9c35eb8",
       "platform_run": 47439507458,
@@ -97,6 +97,27 @@
           "conclusion": "success"
         }
       ]
-    }
+    },
+    "merge_sha": "0e3c90a73590a535f08c26eeb480951028f4dec1",
+    "post_merge_evidence": [
+      {
+        "id": 49128980804,
+        "name": "Platform validation",
+        "status": "queued",
+        "conclusion": null
+      },
+      {
+        "id": 49128980948,
+        "name": "Agent 10 fast offline QA",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 49128980811,
+        "name": "Native client validation",
+        "status": "in_progress",
+        "conclusion": null
+      }
+    ]
   }
 }
