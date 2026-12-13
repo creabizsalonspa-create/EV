@@ -593,3 +593,26 @@ test('keyboard focus follows revoke confirmation, cancellation and the decision 
   assert.equal(ui.document.activeElement, status);
   assert.match(status.textContent, /Staff access revoked/);
 });
+
+test('keyboard focus stays on private history through pagination', async () => {
+  const ui = fixture();
+  const record = {id:1, replaced_version:3, action:'revoked', created_at:'2026-12-01T10:11:12Z', reason:'Documented permission review'};
+  ui.setActor({role:'admin'}, async url => {
+    if (url.includes('/revocations?')) {
+      const current = Number(new URLSearchParams(url.split('?')[1]).get('page'));
+      return historyPage([{...record, id:3-current}], current);
+    }
+    return page([grant], url);
+  });
+  await tick();
+  const open = nodes(ui.root, 'button').find(b => b.textContent.includes('Private revocation history'));
+  open.focus();
+  await open.onclick();
+  const history = nodes(ui.root, 'div').find(node => node.attributes['aria-live'] === 'polite');
+  assert.equal(ui.document.activeElement, history);
+  const next = nodes(history, 'button').find(b => b.textContent.startsWith('Next'));
+  next.focus();
+  await next.onclick();
+  assert.equal(ui.document.activeElement, history);
+  assert.match(history.textContent, /Page 2 \/ 2/);
+});

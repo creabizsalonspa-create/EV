@@ -247,14 +247,17 @@ window.EvAdminStaffPermissions = (() => {
     function privateHistory(grant, controller) {
         const container = node("div");
         const history = node("div");
+        history.tabIndex = -1;
         history.setAttribute("aria-live", "polite");
         let historyRevision = 0;
 
         async function load(page = 1) {
             if (!active(controller) || open.disabled || !positiveInteger(page) || page > pageLimit) return;
             const own = ++historyRevision;
+            const restoreFocus = container.contains(document.activeElement);
             open.disabled = true;
             history.replaceChildren(node("p", "Loading private history…"));
+            if (restoreFocus) history.focus();
             try {
                 const response = await request("admin/permission-grants/" + grant.id + "/revocations?page=" + page,
                     "GET", undefined, controller.signal);
