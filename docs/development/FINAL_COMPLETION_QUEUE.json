@@ -60,7 +60,7 @@
       "pr": 856,
       "platform_run": 49087700978,
       "offline_run": 49087700970,
-      "status": "Offline QA passed. Platform running."
+      "status": "Post-merge Platform and offline QA passed."
     },
     "language_settings_candidate": {
       "pr": 848,
@@ -142,8 +142,8 @@
       "remaining_functionality": "Complete hosted verification of shared customer and vendor reservation history and check-in authority.",
       "active_branch": "agent4/reservation-viewer-capabilities-20261204",
       "active_pr": 795,
-      "latest_source_sha": "f6f0df0f3572750fd9850da436066230e67beb4d",
-      "applicable_tests": "Native 49083175274 and Platform 49083175301 passed on f6f0df0f. The canonical base has since advanced.",
+      "latest_source_sha": "fbc61f72f08c839507327e07a6797a698991eecb",
+      "applicable_tests": "23 focused reservation and time tests passed locally. Current Native 49099603796 and Platform 49099603793 pending.",
       "external_dependency": null,
       "next_action": "Verify Laravel role scoping and hosted Native and Platform runs before protected review. Physical occupancy and live partner behavior require separate authorized evidence."
     },
@@ -559,7 +559,7 @@
       "active_branch": "agent3/vendor-revenue-dashboard-20261204",
       "active_pr": 833,
       "latest_source_sha": "074abf9b3e2dbb148e961e8184acede22206f207",
-      "applicable_tests": "Four local Dart scale checks, Dart syntax, monetary input and diff checks passed. Native 49093485556, Finance 49093485583 and Platform 49093485571 pending.",
+      "applicable_tests": "Finance and Flutter widget suite passed. Native iOS debug connection failed before assertions; exact-head retry in progress. Platform running.",
       "external_dependency": null,
       "next_action": "Verify hosted Flutter widget and web browser regressions, then protected review and remaining original financial acceptance."
     },
@@ -575,7 +575,7 @@
       "active_branch": null,
       "active_pr": null,
       "latest_source_sha": "0fa4284168c6e125900b0e3f4cbcc6e863481c3c",
-      "applicable_tests": "Candidate Platform 49078030883 and post-merge offline QA 49087700970 passed. Post-merge Platform 49087700978 running.",
+      "applicable_tests": "Candidate Platform 49078030883, post-merge Platform 49087700978 and offline QA 49087700970 passed.",
       "external_dependency": null,
       "next_action": "Verify post-merge Platform. Physical uptime acceptance needs approved hardware evidence."
     },
@@ -591,7 +591,7 @@
       "active_branch": null,
       "active_pr": null,
       "latest_source_sha": "0fa4284168c6e125900b0e3f4cbcc6e863481c3c",
-      "applicable_tests": "Candidate Platform 49078030883 and post-merge offline QA 49087700970 passed. Post-merge Platform 49087700978 running.",
+      "applicable_tests": "Candidate Platform 49078030883, post-merge Platform 49087700978 and offline QA 49087700970 passed.",
       "external_dependency": null,
       "next_action": "Verify post-merge Platform and the remaining original energy and demand acceptance."
     },
