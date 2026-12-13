@@ -1,5 +1,5 @@
 {
-  "canonical_sha": "0b59f2c9cb9fab0e40c79ef69514d5e26239a02d",
+  "canonical_sha": "87284096693e5ae04e5a6adab87916da9f5d86e5",
   "inventory": "docs/evidence/requirements/inventory.json",
   "coverage": {
     "original_requirements": 312,
@@ -56,11 +56,11 @@
       "status": "Sandbox receiver integrated. Native and offline QA passed. Platform recovery acceptance rejected mixed workflow attempts. A full rerun is required."
     },
     "canonical_validation": {
-      "sha": "0b59f2c9cb9fab0e40c79ef69514d5e26239a02d",
-      "pr": 855,
-      "platform_run": 49063688179,
-      "offline_run": 49063688042,
-      "status": "Post-merge Platform and offline QA passed."
+      "sha": "87284096693e5ae04e5a6adab87916da9f5d86e5",
+      "pr": 856,
+      "platform_run": 49087700978,
+      "offline_run": 49087700970,
+      "status": "Offline QA passed. Platform running."
     },
     "language_settings_candidate": {
       "pr": 848,
@@ -143,7 +143,7 @@
       "active_branch": "agent4/reservation-viewer-capabilities-20261204",
       "active_pr": 795,
       "latest_source_sha": "f6f0df0f3572750fd9850da436066230e67beb4d",
-      "applicable_tests": "23 distinct adjacent Node cases passed across 36 executions. Native 49083175274 and Platform 49083175301 pending.",
+      "applicable_tests": "Native 49083175274 and Platform 49083175301 passed on f6f0df0f. The canonical base has since advanced.",
       "external_dependency": null,
       "next_action": "Verify Laravel role scoping and hosted Native and Platform runs before protected review. Physical occupancy and live partner behavior require separate authorized evidence."
     },
@@ -558,42 +558,42 @@
       "remaining_functionality": "Complete dashboard trend and original financial acceptance across clients.",
       "active_branch": "agent3/vendor-revenue-dashboard-20261204",
       "active_pr": 833,
-      "latest_source_sha": "0b2292a7db9c0f478a9542f53a91ebdf26683f12",
-      "applicable_tests": "Finance 49072970788 and Platform 49072970819 passed on 0b2292a7. Protected review pending.",
+      "latest_source_sha": "074abf9b3e2dbb148e961e8184acede22206f207",
+      "applicable_tests": "Four local Dart scale checks, Dart syntax, monetary input and diff checks passed. Native 49093485556, Finance 49093485583 and Platform 49093485571 pending.",
       "external_dependency": null,
-      "next_action": "Verify the connected Laravel and browser trend tests on #833. Reconcile web/native acceptance and separate external PSP/bank evidence. Continue 3.6.3 uptime/downtime analysis when the dashboard candidate is frozen."
+      "next_action": "Verify hosted Flutter widget and web browser regressions, then protected review and remaining original financial acceptance."
     },
     {
       "id": "3.6.3",
       "scope": "Uptime/downtime analysis",
       "primary_agent": 3,
       "supporting_agent": null,
-      "status": "TESTING",
-      "implementation_reference": "PR #856 guards operational report export callbacks; #544 is separate.",
+      "status": "MERGED_PENDING_EVIDENCE",
+      "implementation_reference": "PR #856 merged at 87284096693e5ae04e5a6adab87916da9f5d86e5",
       "historical_lead": "Not linked yet",
       "remaining_functionality": null,
-      "active_branch": "agent3/operational-export-filter-snapshot",
-      "active_pr": 856,
+      "active_branch": null,
+      "active_pr": null,
       "latest_source_sha": "0fa4284168c6e125900b0e3f4cbcc6e863481c3c",
-      "applicable_tests": "Focused local regression reproduced hidden and detached reads and passed after the fix. Syntax and diff checks passed. Connected browser validation 49078030883 pending.",
+      "applicable_tests": "Candidate Platform 49078030883 and post-merge offline QA 49087700970 passed. Post-merge Platform 49087700978 running.",
       "external_dependency": null,
-      "next_action": "Verify hosted private report browser regressions and protected review. Physical uptime acceptance requires approved hardware evidence."
+      "next_action": "Verify post-merge Platform. Physical uptime acceptance needs approved hardware evidence."
     },
     {
       "id": "3.6.4",
       "scope": "Energy/demand analysis",
       "primary_agent": 3,
       "supporting_agent": null,
-      "status": "TESTING",
-      "implementation_reference": "PR #856 guards operational report export callbacks; #544 is separate.",
+      "status": "MERGED_PENDING_EVIDENCE",
+      "implementation_reference": "PR #856 merged at 87284096693e5ae04e5a6adab87916da9f5d86e5",
       "historical_lead": "Not linked yet",
       "remaining_functionality": null,
-      "active_branch": "agent3/operational-export-filter-snapshot",
-      "active_pr": 856,
+      "active_branch": null,
+      "active_pr": null,
       "latest_source_sha": "0fa4284168c6e125900b0e3f4cbcc6e863481c3c",
-      "applicable_tests": "Focused local regression reproduced hidden and detached reads and passed after the fix. Syntax and diff checks passed. Connected browser validation 49078030883 pending.",
+      "applicable_tests": "Candidate Platform 49078030883 and post-merge offline QA 49087700970 passed. Post-merge Platform 49087700978 running.",
       "external_dependency": null,
-      "next_action": "Verify hosted operational browser regressions and continue original energy and demand acceptance."
+      "next_action": "Verify post-merge Platform and the remaining original energy and demand acceptance."
     },
     {
       "id": "3.7.4",
