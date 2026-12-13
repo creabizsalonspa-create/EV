@@ -3,7 +3,7 @@
   "requirement_ids": [
     "2.10.6"
   ],
-  "canonical_sha": "c4248d3574961a49ca9e146de896822ebf25af38",
+  "canonical_sha": "284402b88406d2c4c4ba62d42603d17a0256fbc0",
   "branch": "agent4/invoice-filter-language",
   "pr": 859,
   "last_pushed_source_sha": "79013c1b27a86b067e271f9f44576c199852e78e",
@@ -26,7 +26,7 @@
     }
   ],
   "previous_candidate_checkpoint": {
-    "commit": "214e6ed60bb369fb445e7e217e469ab93b8bb26e",
+    "commit": "a9c1979445fd7551ba1d91b8b3aaab0e89555b5d",
     "path": "docs/development/checkpoints/agent-4.json"
   },
   "payout_time_integration": {
@@ -118,6 +118,7 @@
         "status": "completed",
         "conclusion": "success"
       }
-    ]
+    ],
+    "external_dependency": "Operator-authorized evidence from physical stations is required to compare reservation and expiry records with observed occupancy. Live partner reservation handling, where in scope, requires partner authorization and source-specific evidence."
   }
 }

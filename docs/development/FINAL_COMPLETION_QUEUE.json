@@ -1,5 +1,5 @@
 {
-  "canonical_sha": "c4248d3574961a49ca9e146de896822ebf25af38",
+  "canonical_sha": "284402b88406d2c4c4ba62d42603d17a0256fbc0",
   "inventory": "docs/evidence/requirements/inventory.json",
   "coverage": {
     "original_requirements": 312,
@@ -56,10 +56,10 @@
       "status": "Sandbox receiver integrated. Native and offline QA passed. Platform recovery acceptance rejected mixed workflow attempts. A full rerun is required."
     },
     "canonical_validation": {
-      "sha": "c4248d3574961a49ca9e146de896822ebf25af38",
-      "pr": 850,
-      "platform_run": 49134428114,
-      "offline_run": 49134428074,
+      "sha": "284402b88406d2c4c4ba62d42603d17a0256fbc0",
+      "pr": 849,
+      "platform_run": 49153261795,
+      "offline_run": 49153261741,
       "status": "Post-merge Platform and offline QA passed."
     },
     "language_settings_candidate": {
@@ -144,7 +144,7 @@
       "active_pr": null,
       "latest_source_sha": "19cc290f1a49470db9f241eed5ea726193852706",
       "applicable_tests": "Candidate Native and Platform passed. Post-merge Native 49128980811 and offline QA 49128980948 passed; exact merge Platform 49128980804 was cancelled. Later canonical Platform 49134428114 passed with the reservation change included.",
-      "external_dependency": null,
+      "external_dependency": "Operator-authorized evidence from physical stations is required to compare reservation and expiry records with observed occupancy. Live partner reservation handling, where in scope, requires partner authorization and source-specific evidence.",
       "next_action": "Reconcile original occupancy acceptance and document physical and partner evidence separately."
     },
     {
@@ -558,8 +558,8 @@
       "remaining_functionality": "Complete dashboard trend and original financial acceptance across clients.",
       "active_branch": "agent3/vendor-revenue-dashboard-20261204",
       "active_pr": 833,
-      "latest_source_sha": "d318359010220e5841b7c640e04644f68453d08e",
-      "applicable_tests": "Monetary input, JavaScript and Dart syntax and diff checks passed. Fresh Platform 49148255803, Native 49148255846 and Finance 49148255889 running.",
+      "latest_source_sha": "54dd38f4eb73e21c6ed67dd25a4c9ac8c8cb667c",
+      "applicable_tests": "Monetary input, JavaScript and Dart syntax and diff checks passed. Fresh Finance 49161497236, Native 49161497224 and Platform 49161497222 running.",
       "external_dependency": null,
       "next_action": "Confirm protected review of the verified candidate and reconcile the remaining original financial acceptance."
     },
@@ -984,16 +984,16 @@
       "scope": "Country-specific rollout validation",
       "primary_agent": 5,
       "supporting_agent": null,
-      "status": "READY",
-      "implementation_reference": null,
+      "status": "MERGED_PENDING_EVIDENCE",
+      "implementation_reference": "PR #849 merged at 284402b88406d2c4c4ba62d42603d17a0256fbc0",
       "historical_lead": "#395; regional config; PRODUCT_REQUIREMENTS.md §9",
-      "remaining_functionality": null,
+      "remaining_functionality": "Reconcile rollout validation across the original target markets and review domains.",
       "active_branch": null,
       "active_pr": null,
-      "latest_source_sha": null,
-      "applicable_tests": null,
+      "latest_source_sha": "48111e74de23cdee3efb97d3a4c6c292db0be002",
+      "applicable_tests": "Candidate Platform 49141324654 and post-merge Platform 49153261795 and offline QA 49153261741 passed.",
       "external_dependency": null,
-      "next_action": "Compare the original PRD acceptance criteria with canonical source and existing candidates before implementing the first missing behavior."
+      "next_action": "Identify the next unimplemented country rollout validation step against the original requirement."
     },
     {
       "id": "5.1.5",
