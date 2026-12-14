@@ -3,7 +3,7 @@
   "requirement_ids": [
     "2.10.6"
   ],
-  "canonical_sha": "8e62d22070e893e09952bd2d7d89f3db495d1d9e",
+  "canonical_sha": "4d8012a605cd44c93174b2eafbfcfabe27348fcd",
   "branch": "agent4/rider-access-label-language-20261214",
   "pr": 864,
   "last_pushed_source_sha": "6b0e06aa324d11a29df3a11428e35779146f18d3",
@@ -142,24 +142,17 @@
     ],
     "pr": 847,
     "branch": "agent4/support-note-language",
-    "source_sha": "76996b6b3620c0a1871a3545c5f1429294d75412",
-    "tree": "3de465a30361ea46991e00217802a28ff32d0eaa",
-    "test_status": "Isolated Chromium verified language switching, private-note classification, focus, draft and retries. Three adjacent Node tests passed. Platform validation 49325414529 in progress.",
-    "hosted_evidence": [
-      {
-        "id": 49325414529,
-        "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null
-      }
-    ],
-    "next_action": "Verify new exact-source Platform and applicable protected reviews.",
+    "source_sha": "5a73e98146b13c005413a92970a10db2e5dcc0e8",
+    "tree": "d8cc196c5176964f100851efec66233972e0e5ec",
+    "test_status": "Chromium verified locale, private-note classification and retry. Three support-session tests passed. Hosted checks pending registration.",
+    "hosted_evidence": [],
+    "next_action": "Verify fresh exact-source mandatory checks and applicable protected reviews.",
     "pending_integration": true,
     "previous_exact_source": {
-      "source_sha": "4794eb50473b7137e0840dd1c6de05f842aabf77",
+      "source_sha": "76996b6b3620c0a1871a3545c5f1429294d75412",
       "hosted_evidence": [
         {
-          "id": 49300692282,
+          "id": 49325414529,
           "name": "Platform validation",
           "status": "completed",
           "conclusion": "success"
@@ -210,6 +203,17 @@
             "conclusion": "success"
           }
         ]
+      },
+      {
+        "source_sha": "4794eb50473b7137e0840dd1c6de05f842aabf77",
+        "hosted_evidence": [
+          {
+            "id": 49300692282,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
       }
     ]
   },
@@ -255,12 +259,12 @@
       {
         "id": 49311397270,
         "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null
+        "status": "completed",
+        "conclusion": "success"
       }
     ],
-    "test_status": "Isolated Chromium verified distinct daylight-saving offsets and stable source instants. Finance commercial validation 49311397272 success, Platform validation 49311397270 in progress.",
-    "next_action": "Verify all exact-source hosted checks and applicable protected review on the live integration baseline.",
+    "test_status": "Prior isolated Chromium timezone and locale tests passed. Finance commercial validation 49311397272 success, Platform validation 49311397270 success.",
+    "next_action": "Reconcile the prior green candidate to the current integration branch and retest.",
     "previous_exact_source": {
       "source_sha": "33b1ed6047a2d2d32a3e401eb67f12b67cd95725",
       "hosted_evidence": [
@@ -308,12 +312,12 @@
       {
         "id": 49311571682,
         "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null
+        "status": "completed",
+        "conclusion": "success"
       }
     ],
-    "test_status": "Isolated Chromium keyboard selection, focus preservation and retry passed. Three support-session tests passed. Platform validation 49311571682 in progress.",
-    "next_action": "Verify all exact-source hosted checks and applicable protected review on the live integration baseline.",
+    "test_status": "Prior isolated Chromium and three Node tests passed. Platform validation 49311571682 success.",
+    "next_action": "Reconcile the prior green candidate to the current integration branch and retest.",
     "previous_exact_source": {
       "source_sha": "8620f2285f6d81d0956190442b376a283b1c9fa9",
       "hosted_evidence": [
