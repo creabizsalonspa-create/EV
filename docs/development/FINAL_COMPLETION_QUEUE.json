@@ -1,5 +1,5 @@
 {
-  "canonical_sha": "1a3de2831107dbd1ee429dba3d740c5c6ec165e9",
+  "canonical_sha": "1e119b33ff779877df9690923e5876496cc3f46d",
   "inventory": "docs/evidence/requirements/inventory.json",
   "coverage": {
     "original_requirements": 312,
@@ -305,9 +305,9 @@
       "active_branch": "agent4/support-note-language",
       "active_pr": 847,
       "latest_source_sha": "b5b1393f71bd434e7b8b48e0b4c451c142eff419",
-      "applicable_tests": "Chromium verified Arabic locale switch retains the private-note checkbox, draft, and focus. Same-key private retry and subsequent public reply passed. All three support-session tests passed. Platform validation 49246827609 in progress.",
+      "applicable_tests": "Chromium verified language switching retains private note classification, focus and draft. Three support-session cases passed. Platform validation 49246827609 in progress.",
       "external_dependency": null,
-      "next_action": "Verify fresh exact-source Platform validation and applicable protected reviews."
+      "next_action": "Preserve current hosted verification. Reconcile against current integration before protected integration."
     },
     {
       "id": "2.10.6",
@@ -673,9 +673,9 @@
       "active_branch": "agent4/inbox-rendered-actions-20261204",
       "active_pr": 819,
       "latest_source_sha": "fdf99014c79baf591824896b92a0ead36e7254f1",
-      "applicable_tests": "Chromium verified active inbox notification actions, preference saves, filtering and pagination. Platform validation 49246877296 in progress.",
+      "applicable_tests": "Chromium verified the current inbox controls and pagination. Platform validation 49246877296 in progress.",
       "external_dependency": null,
-      "next_action": "Verify fresh exact-source Platform validation and applicable protected reviews."
+      "next_action": "Preserve current hosted verification. Reconcile against current integration before protected integration."
     },
     {
       "id": "3.8.5",
@@ -832,10 +832,10 @@
       "remaining_functionality": "Verify bounded disclosure, exact source identity, audit integrity and UTC numbering. Original legal issuance needs separate acceptance.",
       "active_branch": "agent5/financial-document-disclosure-governance-20261129",
       "active_pr": 755,
-      "latest_source_sha": "0878e95f60e3672c9ad0993afb8259a7e34bd35d",
-      "applicable_tests": "SQLite and PostgreSQL each passed 24 tests with 391 assertions. Four PostgreSQL concurrency tests and Pint passed. Finance commercial validation 49237779512 success, Platform validation 49237779415 in progress.",
+      "latest_source_sha": "12ccc5c789c8e606f52e7b6db06fe9b3e8ef8875",
+      "applicable_tests": "SQLite and PostgreSQL each passed 56 tests with 1,209 assertions. Four PostgreSQL concurrency tests and targeted Pint passed. Platform validation 49256428180 queued, Finance commercial validation 49256428167 in progress.",
       "external_dependency": "Issuer approval and applicable jurisdiction-specific tax and legal acceptance are required for legal documents.",
-      "next_action": "Verify all current-source Finance and Platform checks and applicable reviews before integration."
+      "next_action": "Verify new exact-head Platform and Finance and protect legal and issuer acceptance boundaries."
     },
     {
       "id": "4.3.9",
@@ -858,16 +858,16 @@
       "scope": "Corporate contracts and billing governance",
       "primary_agent": 5,
       "supporting_agent": null,
-      "status": "TESTING",
-      "implementation_reference": "PR #753",
+      "status": "MERGED_PENDING_EVIDENCE",
+      "implementation_reference": "PR #753 merged at 1e119b33ff779877df9690923e5876496cc3f46d",
       "historical_lead": "#341 merged; #336/#399",
-      "remaining_functionality": "Complete corporate billing governance acceptance.",
-      "active_branch": "agent5/corporate-statement-review-scope-20261129",
-      "active_pr": 753,
+      "remaining_functionality": "Complete original corporate contract and cross-client provider/legal acceptance.",
+      "active_branch": null,
+      "active_pr": null,
       "latest_source_sha": "5a15437f304ad642c477e1b4c30d29aa7abc551e",
-      "applicable_tests": "32 focused Laravel SQLite tests with 818 assertions and targeted Pint passed. Platform validation 49237791728 in progress, Finance commercial validation 49237791766 success.",
+      "applicable_tests": "32 focused Laravel SQLite tests with 818 assertions and Pint passed. Exact candidate Finance and all six Platform jobs passed. Agent 10 fast offline QA 49256027974 success, Finance commercial validation 49256027947 in progress, Platform validation 49256027937 in progress.",
       "external_dependency": null,
-      "next_action": "Verify all current-source Finance and Platform checks and applicable reviews before integration."
+      "next_action": "Confirm current post-merge Platform and Finance. Reconcile remaining corporate contracts and cross-client provider/legal acceptance."
     },
     {
       "id": "4.4.4",
@@ -1089,9 +1089,9 @@
       "active_branch": null,
       "active_pr": null,
       "latest_source_sha": "7f1d9c360f440515d216f77953db6d124278dc8e",
-      "applicable_tests": "Chromium and 13 adjacent Node cases passed. All six candidate Platform jobs passed on the exact merge tree. Platform validation 49237526661 in progress, Agent 10 fast offline QA 49237526628 success.",
+      "applicable_tests": "All six exact candidate Platform jobs passed. The merge tree matched. Agent 10 fast offline QA 49237526628 success, Platform validation 49237526661 success.",
       "external_dependency": null,
-      "next_action": "Verify post-merge Platform and retain separate device and native acceptance evidence."
+      "next_action": "Reconcile remaining native diagnostic and operator-authorized physical device acceptance."
     },
     {
       "id": "5.2.10",
@@ -1105,9 +1105,9 @@
       "active_branch": "agent1/firmware-source-preview-privacy-20261205",
       "active_pr": 844,
       "latest_source_sha": "c0e769a9ad09d27ee36cc809e937c04100ba0a64",
-      "applicable_tests": "Chromium passed both firmware and diagnostic regressions. Twenty adjacent Node cases passed. Platform validation 49246641685 in progress.",
+      "applicable_tests": "Chromium diagnostic and firmware regressions passed. Twenty Node cases passed. Platform validation 49246641685 in progress.",
       "external_dependency": null,
-      "next_action": "Verify fresh exact-source Platform validation and applicable protected reviews."
+      "next_action": "Preserve current hosted verification. Reconcile against current integration before protected integration."
     },
     {
       "id": "5.2.11",
@@ -1329,9 +1329,9 @@
       "active_branch": "agent2/ocpi-polling-snapshot-20261214",
       "active_pr": 862,
       "latest_source_sha": "2dad077577c4efc888a0fc080729d06a2d23ee84",
-      "applicable_tests": "English and Arabic Chromium polling and the synthetic Laravel/Chromium pre-charge recovery workflow passed. Platform validation 49246909693 in progress.",
+      "applicable_tests": "English and Arabic Chromium and Laravel/Chromium pre-charge recovery passed locally. Platform validation 49246909693 in progress.",
       "external_dependency": null,
-      "next_action": "Verify current-source pre-charge and polling coverage alongside protected review."
+      "next_action": "When current hosted verification finishes, reconcile with the corporate statement merge and confirm protected checks."
     },
     {
       "id": "6.4.8",
@@ -1649,9 +1649,9 @@
       "active_branch": "agent5/stable-recovery-archive-reads-20261128",
       "active_pr": 581,
       "latest_source_sha": "fa597438c0139c21e268477c680c460c3198e278",
-      "applicable_tests": "All 30 focused Python backup integrity tests passed. Platform validation 49246966500 queued.",
+      "applicable_tests": "All 30 focused backup integrity tests passed. Platform validation 49246966500 in progress.",
       "external_dependency": null,
-      "next_action": "Verify fresh hosted backup and recovery checks and protected review. Track production backup scheduling and deployed key custody under separate release acceptance."
+      "next_action": "Preserve current hosted verification. Reconcile against current integration before protected integration."
     },
     {
       "id": "9.1.11",
@@ -1674,16 +1674,16 @@
       "scope": "Verified production deployment/rollback",
       "primary_agent": 5,
       "supporting_agent": null,
-      "status": "READY",
-      "implementation_reference": null,
+      "status": "TESTING",
+      "implementation_reference": "PR #705 staging release and rollback provenance",
       "historical_lead": "#66; staging image/recovery workflows",
-      "remaining_functionality": null,
-      "active_branch": null,
-      "active_pr": null,
-      "latest_source_sha": null,
-      "applicable_tests": null,
-      "external_dependency": null,
-      "next_action": "Compare the original PRD acceptance criteria with canonical source and existing candidates before implementing the first missing behavior."
+      "remaining_functionality": "Validate the current staging-only safeguard and retain separate original production release acceptance.",
+      "active_branch": "integration/agent5-staging-release-recovery-20261129",
+      "active_pr": 705,
+      "latest_source_sha": "518c4ac442726b787ec1b79fdf34916b62e93b78",
+      "applicable_tests": "All 61 isolated staging release provenance tests passed. Platform validation 49256301935 in progress.",
+      "external_dependency": "Production deployment and rollback acceptance require separately authorized release and operator evidence.",
+      "next_action": "Confirm current hosted workflow and protected review. Preserve separate production deployment and rollback authorization and acceptance."
     },
     {
       "id": "9.2.6",

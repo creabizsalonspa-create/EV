@@ -3,7 +3,7 @@
   "requirement_ids": [
     "2.10.6"
   ],
-  "canonical_sha": "1a3de2831107dbd1ee429dba3d740c5c6ec165e9",
+  "canonical_sha": "1e119b33ff779877df9690923e5876496cc3f46d",
   "branch": "agent4/rider-access-label-language-20261214",
   "pr": 864,
   "last_pushed_source_sha": "6b0e06aa324d11a29df3a11428e35779146f18d3",
@@ -144,7 +144,7 @@
     "branch": "agent4/support-note-language",
     "source_sha": "b5b1393f71bd434e7b8b48e0b4c451c142eff419",
     "tree": "c21ffbaefc85fdb21c504369932a6289ca7e3e2b",
-    "test_status": "Chromium verified Arabic locale switch retains the private-note checkbox, draft, and focus. Same-key private retry and subsequent public reply passed. All three support-session tests passed. Platform validation 49246827609 in progress.",
+    "test_status": "Chromium verified language switching retains private note classification, focus and draft. Three support-session cases passed. Platform validation 49246827609 in progress.",
     "hosted_evidence": [
       {
         "id": 49246827609,
@@ -153,7 +153,7 @@
         "conclusion": null
       }
     ],
-    "next_action": "Verify fresh exact-source Platform validation and applicable protected reviews.",
+    "next_action": "Preserve current hosted verification. Reconcile against current integration before protected integration.",
     "pending_integration": true,
     "previous_exact_source": {
       "source_sha": "521b120cd25d3bef24685bb73e5cee5c74c9cac3",

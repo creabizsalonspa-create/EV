@@ -3,7 +3,7 @@
   "requirement_ids": [
     "4.1.5"
   ],
-  "canonical_sha": "1a3de2831107dbd1ee429dba3d740c5c6ec165e9",
+  "canonical_sha": "1e119b33ff779877df9690923e5876496cc3f46d",
   "branch": "integration/agent5-staff-permissions-20261129",
   "pr": 709,
   "last_pushed_source_sha": "4411195c4d75d33068e60a7e81b8395736985495",
@@ -79,8 +79,8 @@
       {
         "id": 49237791728,
         "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null
+        "status": "completed",
+        "conclusion": "success"
       },
       {
         "id": 49237791766,
@@ -89,7 +89,7 @@
         "conclusion": "success"
       }
     ],
-    "test_status": "32 focused Laravel SQLite tests with 818 assertions and targeted Pint passed. Platform validation 49237791728 in progress, Finance commercial validation 49237791766 success.",
+    "test_status": "32 focused Laravel SQLite tests with 818 assertions and Pint passed. Exact candidate Finance and all six Platform jobs passed. Agent 10 fast offline QA 49256027974 success, Finance commercial validation 49256027947 in progress, Platform validation 49256027937 in progress.",
     "previous_source_evidence": {
       "source_sha": "d802721e671dfeabfe071d23a3a704888d39ac0e",
       "native_run": 48701074011,
@@ -97,7 +97,7 @@
       "platform_run": 48701074018,
       "conclusion": "success"
     },
-    "next_action": "Verify all current-source Finance and Platform checks and applicable reviews before integration.",
+    "next_action": "Confirm current post-merge Platform and Finance. Reconcile remaining corporate contracts and cross-client provider/legal acceptance.",
     "prior_refreshed_source": {
       "source_sha": "2128d3e78332ab6714bf768163529738b565a0ff",
       "hosted_evidence": [
@@ -153,7 +153,29 @@
           }
         ]
       }
-    ]
+    ],
+    "merge_sha": "1e119b33ff779877df9690923e5876496cc3f46d",
+    "post_merge_evidence": [
+      {
+        "id": 49256027974,
+        "name": "Agent 10 fast offline QA",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 49256027947,
+        "name": "Finance commercial validation",
+        "status": "in_progress",
+        "conclusion": null
+      },
+      {
+        "id": 49256027937,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null
+      }
+    ],
+    "pending_integration": false
   },
   "merge_sha": "7108e23b652cfa0c5fbb5187419045ba0cf4b102",
   "post_merge_evidence": [
@@ -174,43 +196,41 @@
     "requirement_id": "4.3.8",
     "pr": 755,
     "branch": "agent5/financial-document-disclosure-governance-20261129",
-    "source_sha": "0878e95f60e3672c9ad0993afb8259a7e34bd35d",
-    "test_status": "SQLite and PostgreSQL each passed 24 tests with 391 assertions. Four PostgreSQL concurrency tests and Pint passed. Finance commercial validation 49237779512 success, Platform validation 49237779415 in progress.",
+    "source_sha": "12ccc5c789c8e606f52e7b6db06fe9b3e8ef8875",
+    "test_status": "SQLite and PostgreSQL each passed 56 tests with 1,209 assertions. Four PostgreSQL concurrency tests and targeted Pint passed. Platform validation 49256428180 queued, Finance commercial validation 49256428167 in progress.",
     "hosted_evidence": [
       {
-        "id": 49237779512,
-        "name": "Finance commercial validation",
-        "status": "completed",
-        "conclusion": "success"
+        "id": 49256428180,
+        "name": "Platform validation",
+        "status": "queued",
+        "conclusion": null
       },
       {
-        "id": 49237779415,
-        "name": "Platform validation",
+        "id": 49256428167,
+        "name": "Finance commercial validation",
         "status": "in_progress",
         "conclusion": null
       }
     ],
-    "next_action": "Verify all current-source Finance and Platform checks and applicable reviews before integration.",
+    "next_action": "Verify new exact-head Platform and Finance and protect legal and issuer acceptance boundaries.",
     "previous_exact_source": {
-      "source_sha": "076a8140f4a7d36adcd88f15d38c68e90ecd92cb",
+      "source_sha": "0878e95f60e3672c9ad0993afb8259a7e34bd35d",
       "hosted_evidence": [
         {
-          "id": 49221719512,
+          "id": 49237779512,
           "name": "Finance commercial validation",
           "status": "completed",
-          "conclusion": "success",
-          "run_attempt": 1
+          "conclusion": "success"
         },
         {
-          "id": 49221719509,
+          "id": 49237779415,
           "name": "Platform validation",
           "status": "completed",
-          "conclusion": "success",
-          "run_attempt": 1
+          "conclusion": "success"
         }
       ]
     },
-    "tree": "429c1de1bcb81326be1cea8f4a7cb30b990b617e",
+    "tree": "e0f048963d0394d1c095b24e02b5f0a4d18d8ad9",
     "historical_source_evidence": [
       {
         "source_sha": "1490660dd3d4c8934c22466454a8a9a41b9ac072",
@@ -228,6 +248,25 @@
             "conclusion": "success"
           }
         ]
+      },
+      {
+        "source_sha": "076a8140f4a7d36adcd88f15d38c68e90ecd92cb",
+        "hosted_evidence": [
+          {
+            "id": 49221719512,
+            "name": "Finance commercial validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          },
+          {
+            "id": 49221719509,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          }
+        ]
       }
     ]
   },
@@ -239,7 +278,7 @@
     "branch": "agent4/inbox-rendered-actions-20261204",
     "source_sha": "fdf99014c79baf591824896b92a0ead36e7254f1",
     "tree": "2c9e5e462b36c97c50f62764f71e6b1f03ade785",
-    "test_status": "Chromium verified active inbox notification actions, preference saves, filtering and pagination. Platform validation 49246877296 in progress.",
+    "test_status": "Chromium verified the current inbox controls and pagination. Platform validation 49246877296 in progress.",
     "hosted_evidence": [
       {
         "id": 49246877296,
@@ -248,7 +287,7 @@
         "conclusion": null
       }
     ],
-    "next_action": "Verify fresh exact-source Platform validation and applicable protected reviews.",
+    "next_action": "Preserve current hosted verification. Reconcile against current integration before protected integration.",
     "pending_integration": true,
     "previous_exact_source": {
       "source_sha": "a361bfcfac579ae4690c9ea5fc0a55c42f92b9d6",
@@ -308,13 +347,13 @@
     "branch": "agent5/stable-recovery-archive-reads-20261128",
     "source_sha": "fa597438c0139c21e268477c680c460c3198e278",
     "tree": "94eafeb2a17ab69db99ef422e51e9046b6a953af",
-    "test_status": "All 30 focused Python backup integrity tests passed. Platform validation 49246966500 queued.",
-    "next_action": "Verify fresh hosted backup and recovery checks and protected review. Track production backup scheduling and deployed key custody under separate release acceptance.",
+    "test_status": "All 30 focused backup integrity tests passed. Platform validation 49246966500 in progress.",
+    "next_action": "Preserve current hosted verification. Reconcile against current integration before protected integration.",
     "hosted_evidence": [
       {
         "id": 49246966500,
         "name": "Platform validation",
-        "status": "queued",
+        "status": "in_progress",
         "conclusion": null
       }
     ],
@@ -323,6 +362,34 @@
       "hosted_evidence": [
         {
           "id": 47269669044,
+          "name": "Platform validation",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    }
+  },
+  "staging_release_provenance_candidate": {
+    "requirement_id": "9.1.13",
+    "pr": 705,
+    "branch": "integration/agent5-staging-release-recovery-20261129",
+    "source_sha": "518c4ac442726b787ec1b79fdf34916b62e93b78",
+    "tree": "a7581c7fe02b8f21093547ca91fa188eda6d24a2",
+    "test_status": "All 61 isolated staging release provenance tests passed. Platform validation 49256301935 in progress.",
+    "hosted_evidence": [
+      {
+        "id": 49256301935,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null
+      }
+    ],
+    "next_action": "Confirm current hosted workflow and protected review. Preserve separate production deployment and rollback authorization and acceptance.",
+    "previous_exact_source": {
+      "source_sha": "8eda415d1235938709c4e89337432528893e017d",
+      "hosted_evidence": [
+        {
+          "id": 47269316195,
           "name": "Platform validation",
           "status": "completed",
           "conclusion": "success"
