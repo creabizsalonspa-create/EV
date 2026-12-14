@@ -6,6 +6,7 @@ use App\Security\CurrentFinanceReader;
 use App\Services\Commercial\Documents\FinancialDocuments;
 use App\Services\Commercial\Documents\FinancialProfiles;
 use App\Services\Commercial\Documents\FinancialSources;
+use App\Services\Configuration\PlatformLanguages;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -128,7 +129,7 @@ class FinancialDocumentsController extends Controller
                 'required', Rule::in(array_keys(FinancialSources::TABLES)),
             ],
             'source_id' => 'required|integer|min:1',
-            'locale' => 'required|in:en,ar',
+            'locale' => ['required', PlatformLanguages::selectionRule()],
         ]);
         $row = $documents->generate(
             $actor, $v['source_kind'], (int) $v['source_id'], $v['locale']
