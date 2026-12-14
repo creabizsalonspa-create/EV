@@ -7,7 +7,8 @@ const { chromium } = require("playwright");
 const { randomBytes, randomUUID } = require("node:crypto");
 const assert = require("node:assert/strict");
 const { BusinessClient } = require("./helpers/business-client.cjs");
-const { SimulatedCharger } = require("./helpers/csms-local.cjs");
+const { retainedConfigurationHandler } = require("./helpers/diagnostic-source-ready.cjs");
+const { graph, SimulatedCharger } = require("./helpers/csms-local.cjs");
 const { operatingSettings } = require("./helpers/operating-settings.cjs");
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // Fixed diagnostic stage labels; never print source replies, URLs or credentials.
@@ -36,7 +37,12 @@ async function main() {
     });
     client.csrf = (await client.request("csrf")).token;
     const device = new SimulatedCharger(f.protocol, f.identity);
-    device.configurationHandler = operatingSettings(f.protocol);
+    device.configurationHandler = retainedConfigurationHandler({
+      graph,
+      identity: f.identity,
+      protocol: f.protocol,
+      respond: operatingSettings(f.protocol),
+    });
     try {
       stage = "device-connect";
       await device.connect();
@@ -190,15 +196,48 @@ async function main() {
           .click();
         stage = "browser-read";
         const pane = ops.locator("[data-configuration-reads]");
-        await pane
-          .getByRole("button", { name: "Read device settings", exact: true })
-          .click();
+        const waitForPost = (requestPath) =>
+          page.waitForResponse(
+            (response) =>
+              new URL(response.url()).pathname.endsWith("/" + requestPath) &&
+              response.request().method() === "POST",
+          );
+        const [submitted] = await Promise.all([
+          waitForPost(path),
+          pane
+            .getByRole("button", { name: "Read device settings", exact: true })
+            .click(),
+        ]);
+        assert.equal(submitted.status(), 201);
+        const { id: browserReadId } = await submitted.json();
+        assert(Number.isInteger(browserReadId) && browserReadId !== created.id);
         stage = "browser-observation";
-        await pane
-          .locator("article")
-          .first()
-          .getByRole("button", { name: "Check device reply", exact: true })
-          .click();
+        const observationPath = path + "/" + browserReadId + "/observe";
+        const browserDeadline = Date.now() + 20000;
+        let browserStatus;
+        do {
+          const [checked] = await Promise.all([
+            waitForPost(observationPath),
+            pane
+              .locator("article")
+              .first()
+              .getByRole("button", { name: "Check device reply", exact: true })
+              .click(),
+          ]);
+          assert.equal(checked.status(), 200);
+          const receipt = await checked.json();
+          assert.equal(receipt.id, browserReadId);
+          browserStatus = receipt.status;
+          if (browserStatus === "source_observed") break;
+          assert(
+            ["transport_submitted", "outcome_unknown", "dispatching"].includes(
+              browserStatus,
+            ),
+            "Unexpected terminal configuration status",
+          );
+          await sleep(1000);
+        } while (Date.now() < browserDeadline);
+        assert.equal(browserStatus, "source_observed");
         await pane
           .locator("article")
           .first()
@@ -273,11 +312,14 @@ async function main() {
     }
   }
 }
-main().catch(() => {
+main().catch((error) => {
+  const rejected = stage === "source-observation" &&
+    /^POST vendor-ops\/companies\/\d+\/chargers\/\d+\/configuration-reads\/\d+\/observe failed \(([45]\d{2})\):/.exec(error?.message);
   console.error(JSON.stringify({
     failure: "device_configuration_integration",
     protocol,
     stage,
+    ...(rejected ? { observation_http_status: Number(rejected[1]) } : {}),
     private_data_withheld: true,
   }));
   process.exitCode = 1;

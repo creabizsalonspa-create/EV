@@ -195,18 +195,30 @@ void main() {
     await tester.tap(total);
     await tester.pumpAndSettle();
     final day = api.queries.single['from']!;
+    final peak = find.byKey(ValueKey('net-collection-trend-$day'));
+    final zeroDay = DateTime.parse(day).add(const Duration(days: 1))
+        .toIso8601String().substring(0, 10);
+    final zero = find.byKey(ValueKey('net-collection-trend-$zeroDay'));
+    await tester.scrollUntilVisible(peak, 300, scrollable: find.byType(Scrollable).first);
+    expect(tester.widget<LinearProgressIndicator>(peak).value, 1.0);
     final daily = find.byKey(ValueKey('revenue-cohort-breakdown-$day'));
     await tester.scrollUntilVisible(daily, 300, scrollable: find.byType(Scrollable).first);
     await tester.tap(daily);
     await tester.pumpAndSettle();
     expect((tile(day, 'net_collected_minor').subtitle as Text).data, 'AED 8.99');
     expect((tile(day, 'vendor_credited_minor').subtitle as Text).data, 'AED 0.00');
+    await tester.tap(daily);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(zero, 300, scrollable: find.byType(Scrollable).first);
+    expect(tester.widget<LinearProgressIndicator>(zero).value, 0.0);
     expect(api.queries.length, 1);
     expect(api.calls.where((c) => c.startsWith('POST ')), isEmpty);
     await api.forgetSession();
     await tester.pump();
     expect(find.byKey(ValueKey('revenue-breakdown-$day-net_collected_minor')), findsNothing);
     expect(total, findsNothing);
+    expect(peak, findsNothing);
+    expect(zero, findsNothing);
   });
 
   test('verified cohort CSV accepts 93 days but rejects altered cells and MIME', () {
