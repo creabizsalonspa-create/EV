@@ -9,7 +9,7 @@
   "last_pushed_source_sha": "7f1d9c360f440515d216f77953db6d124278dc8e",
   "completed_implementation": "Reject an inconsistent diagnostic receipt history page before displaying a source badge or private download controls.",
   "remaining_implementation": "Verify remaining diagnostics scope against the original requirement.",
-  "test_status": "Chromium diagnostic history and 13 adjacent Node tests passed. Platform validation 49221730100 queued.",
+  "test_status": "Chromium diagnostic history and 13 adjacent Node tests passed. Platform validation 49221730100 in progress.",
   "pending_ci": [
     49221730100
   ],
@@ -23,7 +23,7 @@
     {
       "id": 49221730100,
       "name": "Platform validation",
-      "status": "queued",
+      "status": "in_progress",
       "conclusion": null
     }
   ],
@@ -56,19 +56,30 @@
     ],
     "pr": 844,
     "branch": "agent1/firmware-source-preview-privacy-20261205",
-    "source_sha": "012bcba0dc540b7b9a3880ce46d1ea2594996c8b",
-    "tree": "92c56c6d9f53e7b90caa5cba5f580cb5a490e420",
-    "test_status": "Chromium confirmed firmware compatibility previews clear on hide and page departure, late responses are discarded and explicit reread succeeds. Seven invitation, firmware and route tests passed. Platform validation 49193985048 success.",
+    "source_sha": "c2cbb577b9de0c1a48c11fc3df7890fbebc87c6c",
+    "tree": "49984d025de0c2039b01276d73d5c55f0d2025a7",
+    "test_status": "Simulated Chromium preview clearing, expired responses, explicit reread and seven adjacent Node cases passed. Platform validation 49229465150 in progress.",
     "hosted_evidence": [
       {
-        "id": 49193985048,
+        "id": 49229465150,
         "name": "Platform validation",
-        "status": "completed",
-        "conclusion": "success"
+        "status": "in_progress",
+        "conclusion": null
       }
     ],
-    "next_action": "Reconcile this previously green source against current canonical, preserving the prior exact-source result.",
-    "pending_integration": true
+    "next_action": "Confirm current source hosted checks and protected review.",
+    "pending_integration": true,
+    "previous_exact_source": {
+      "source_sha": "012bcba0dc540b7b9a3880ce46d1ea2594996c8b",
+      "hosted_evidence": [
+        {
+          "id": 49193985048,
+          "name": "Platform validation",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    }
   },
   "previous_exact_source": {
     "source_sha": "340de42bf94c6312368ac155ae1ebed5ef6776e2",

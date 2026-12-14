@@ -144,19 +144,30 @@
     ],
     "pr": 847,
     "branch": "agent4/support-note-language",
-    "source_sha": "b3cc04700c6266f9d34775a78ddde7a17728b4b5",
-    "tree": "3da48d4312a1db1202e1992043bbb5ea827da3be",
-    "test_status": "Chromium at 390 px verified Arabic language switching retains internal-note classification, draft and focus. Identical retry and subsequent explicit public reply passed. Three support-session tests passed. Platform validation 49193998354 success.",
+    "source_sha": "521b120cd25d3bef24685bb73e5cee5c74c9cac3",
+    "tree": "1e614264bb6d2837480ca34e10491d873bb4385a",
+    "test_status": "Chromium at 390 px verified draft, focus and private classification, exact retry, and subsequent public reply. Three support-session tests passed. Platform validation 49229453009 in progress.",
     "hosted_evidence": [
       {
-        "id": 49193998354,
+        "id": 49229453009,
         "name": "Platform validation",
-        "status": "completed",
-        "conclusion": "success"
+        "status": "in_progress",
+        "conclusion": null
       }
     ],
-    "next_action": "Reconcile this previously green source against current canonical, preserving the prior exact-source result.",
-    "pending_integration": true
+    "next_action": "Confirm current source hosted checks and protected review.",
+    "pending_integration": true,
+    "previous_exact_source": {
+      "source_sha": "b3cc04700c6266f9d34775a78ddde7a17728b4b5",
+      "hosted_evidence": [
+        {
+          "id": 49193998354,
+          "name": "Platform validation",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    }
   },
   "previous_exact_source": {
     "source_sha": "9321f35018aab6fba221a8282ed8a8199b235223",

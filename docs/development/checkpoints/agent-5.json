@@ -79,17 +79,17 @@
       {
         "id": 49221720706,
         "name": "Platform validation",
-        "status": "queued",
+        "status": "in_progress",
         "conclusion": null
       },
       {
         "id": 49221720625,
         "name": "Finance commercial validation",
-        "status": "in_progress",
-        "conclusion": null
+        "status": "completed",
+        "conclusion": "success"
       }
     ],
-    "test_status": "32 focused Laravel SQLite tests passed with 818 assertions. Targeted Pint passed. Platform validation 49221720706 queued, Finance commercial validation 49221720625 in progress.",
+    "test_status": "32 focused Laravel SQLite tests and targeted Pint passed. Platform validation 49221720706 in progress, Finance commercial validation 49221720625 success.",
     "previous_source_evidence": {
       "source_sha": "d802721e671dfeabfe071d23a3a704888d39ac0e",
       "native_run": 48701074011,
@@ -154,19 +154,19 @@
     "pr": 755,
     "branch": "agent5/financial-document-disclosure-governance-20261129",
     "source_sha": "076a8140f4a7d36adcd88f15d38c68e90ecd92cb",
-    "test_status": "SQLite and PostgreSQL each passed 24 tests with 391 assertions. Four PostgreSQL concurrency tests and targeted Pint passed. Platform validation 49221719509 queued, Finance commercial validation 49221719512 in progress.",
+    "test_status": "SQLite and PostgreSQL each passed 24 focused tests. Four PostgreSQL concurrency tests and targeted Pint passed. Platform validation 49221719509 in progress, Finance commercial validation 49221719512 success.",
     "hosted_evidence": [
       {
         "id": 49221719509,
         "name": "Platform validation",
-        "status": "queued",
+        "status": "in_progress",
         "conclusion": null
       },
       {
         "id": 49221719512,
         "name": "Finance commercial validation",
-        "status": "in_progress",
-        "conclusion": null
+        "status": "completed",
+        "conclusion": "success"
       }
     ],
     "next_action": "Confirm exact-source mandatory hosted evidence and applicable reviews on the current integration branch.",
@@ -195,19 +195,30 @@
     ],
     "pr": 819,
     "branch": "agent4/inbox-rendered-actions-20261204",
-    "source_sha": "d9c6f3fdb86999cce594770e45dd2504281fa313",
-    "tree": "e451a2de02fa5e8cab9f13b6350722bdd0bcbf38",
-    "test_status": "Chromium reproduced stale inbox navigation and verified current filters, pagination, delivery preference saves and notification actions. JavaScript syntax checks passed. Platform validation 49193958805 success.",
+    "source_sha": "a361bfcfac579ae4690c9ea5fc0a55c42f92b9d6",
+    "tree": "c8922dd1de605b6bce39342c33bfbb0f64a8acc7",
+    "test_status": "Chromium verified snapshot-bound notice preferences, actions, filtering and pagination. Platform validation 49229440079 in progress.",
     "hosted_evidence": [
       {
-        "id": 49193958805,
+        "id": 49229440079,
         "name": "Platform validation",
-        "status": "completed",
-        "conclusion": "success"
+        "status": "in_progress",
+        "conclusion": null
       }
     ],
-    "next_action": "Reconcile this previously green source against current canonical, preserving the prior exact-source result.",
-    "pending_integration": true
+    "next_action": "Confirm current source hosted checks and protected review.",
+    "pending_integration": true,
+    "previous_exact_source": {
+      "source_sha": "d9c6f3fdb86999cce594770e45dd2504281fa313",
+      "hosted_evidence": [
+        {
+          "id": 49193958805,
+          "name": "Platform validation",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    }
   },
   "owner_checkpoint_integration": {
     "pr": 832,
