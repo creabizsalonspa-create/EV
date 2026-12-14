@@ -2309,15 +2309,29 @@ window.createVendorWorkspace = ({
             );
             if (!historyCurrent()) return;
             if (
+                !result ||
                 typeof result.can_request !== "boolean" ||
                 typeof result.can_manage !== "boolean" ||
                 !["SIMULATED_SOURCE", "AUTHENTICATED_SOURCE"].includes(
                     result.evidence,
                 ) ||
                 result.maximum_file_bytes !== 524288 ||
-                result.charging_capacity_changed !== false
+                result.charging_capacity_changed !== false ||
+                !Array.isArray(result.data)
             )
                 throw Error("Unexpected diagnostic capability.");
+            // Reject an inconsistent page before mounting any receipt or
+            // action, even when its earlier rows are individually valid.
+            if (result.data.some((row) =>
+                !row ||
+                !Number.isSafeInteger(row.id) ||
+                row.id <= 0 ||
+                !["1.6", "2.0.1"].includes(row.protocol) ||
+                row.evidence !== result.evidence ||
+                row.physical_device_verified !== false ||
+                typeof row.can_download !== "boolean"
+            ))
+                throw Error("Unexpected diagnostic receipt.");
             history.append(
                 ui(
                     "p",
@@ -2427,12 +2441,6 @@ window.createVendorWorkspace = ({
                     "Legacy diagnostic status is unattributed",
             };
             for (const row of result.data) {
-                if (
-                    row.evidence !== result.evidence ||
-                    row.physical_device_verified !== false ||
-                    typeof row.can_download !== "boolean"
-                )
-                    throw Error("Unexpected diagnostic receipt.");
                 const card = document.createElement("article");
                 card.append(
                     raw("h4", "#" + row.id + " · OCPP " + row.protocol),
