@@ -3,28 +3,28 @@
   "requirement_ids": [
     "6.4.7"
   ],
-  "canonical_sha": "578fd93eb867cdee2fb032bf35a2ccce6a35cb6b",
+  "canonical_sha": "00269f0b1853572b15ca59eb9f78feeb52bda835",
   "branch": "agent2/ocpi-polling-snapshot-20261214",
   "pr": 862,
   "last_pushed_source_sha": "068a90963a00f546a2c8473e7775a897277ceb4d",
   "completed_implementation": "Validate OCPI polling snapshots for the requested history page, unique module plans and supported intervals before showing consent controls.",
-  "remaining_implementation": "Verify remaining authorized adapter scope.",
-  "test_status": "English and Arabic Chromium polling and the synthetic Laravel/Chromium recovery test passed. Platform validation 49278343921 in progress.",
+  "remaining_implementation": "Reconcile remaining authorized adapter scope and separate live partner authorization and interoperability acceptance.",
+  "test_status": "English and Arabic Chromium polling and simulated pre-charge Laravel and Chromium recovery passed. All six candidate Platform jobs passed on the exact merge tree. Platform validation 49300180405 in progress, Agent 10 fast offline QA 49300180363 success.",
   "pending_ci": [
-    49278343921
+    49300180405
   ],
-  "pending_integration": true,
+  "pending_integration": false,
   "blockers": [
     "Remaining original adapter acceptance pending."
   ],
-  "next_action": "Confirm exact-source Platform and applicable protected reviews.",
-  "resume_status": "Reconciled unchanged polling and corrected test fixture after diagnostic integration.",
+  "next_action": "Verify post-merge Platform. Continue any remaining simulated adapter work and document separately authorized partner acceptance.",
+  "resume_status": "OCPI polling snapshot validation and pre-charge fixture synchronization merged through PR #862.",
   "hosted_evidence": [
     {
       "id": 49278343921,
       "name": "Platform validation",
-      "status": "in_progress",
-      "conclusion": null
+      "status": "completed",
+      "conclusion": "success"
     }
   ],
   "previous_candidate_checkpoint": {
@@ -125,7 +125,7 @@
         "conclusion": null
       }
     ],
-    "test_status": "Five focused English and Arabic simulated reconciliation tests passed. JavaScript syntax and diff checks passed. Platform validation 49287736114 in progress.",
+    "test_status": "Five focused English and Arabic simulated reconciliation tests passed. Platform validation 49287736114 in progress.",
     "next_action": "Verify current hosted reconciliation-page coverage and preserve separate original live partner acceptance.",
     "previous_exact_source": {
       "source_sha": "ae9749eab5d986325633b58df4205f6b19c3606a",
@@ -138,5 +138,20 @@
         }
       ]
     }
-  }
+  },
+  "merge_sha": "00269f0b1853572b15ca59eb9f78feeb52bda835",
+  "post_merge_evidence": [
+    {
+      "id": 49300180405,
+      "name": "Platform validation",
+      "status": "in_progress",
+      "conclusion": null
+    },
+    {
+      "id": 49300180363,
+      "name": "Agent 10 fast offline QA",
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ]
 }

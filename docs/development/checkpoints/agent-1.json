@@ -3,7 +3,7 @@
   "requirement_ids": [
     "5.2.9"
   ],
-  "canonical_sha": "578fd93eb867cdee2fb032bf35a2ccce6a35cb6b",
+  "canonical_sha": "00269f0b1853572b15ca59eb9f78feeb52bda835",
   "branch": "agent1/diagnostic-file-page-20261214",
   "pr": 863,
   "last_pushed_source_sha": "7f1d9c360f440515d216f77953db6d124278dc8e",
@@ -55,24 +55,24 @@
     ],
     "pr": 844,
     "branch": "agent1/firmware-source-preview-privacy-20261205",
-    "source_sha": "9ffa45f3cb979259c936c39e18c1ba1e65b3bc17",
-    "tree": "cc5a8cb0ab79ef5904ce040cd0955b1d961a1ab2",
-    "test_status": "Combined simulated diagnostics and firmware Chromium regression and 20 Node tests passed. Platform validation 49278391833 in progress.",
+    "source_sha": "fa7f31a2c1bf0ad8cb96343e5cb78fcf4e724bfa",
+    "tree": "9e1ca13a363878e4e07daeadc52c23e383cc213b",
+    "test_status": "Simulated firmware and diagnostic Chromium regressions and all 20 adjacent tests passed. Platform validation 49300521383 in progress.",
     "hosted_evidence": [
       {
-        "id": 49278391833,
+        "id": 49300521383,
         "name": "Platform validation",
         "status": "in_progress",
         "conclusion": null
       }
     ],
-    "next_action": "Confirm current exact-source Platform checks and applicable protected reviews.",
+    "next_action": "Verify all fresh exact-source Platform checks and applicable protected reviews.",
     "pending_integration": true,
     "previous_exact_source": {
-      "source_sha": "c0e769a9ad09d27ee36cc809e937c04100ba0a64",
+      "source_sha": "9ffa45f3cb979259c936c39e18c1ba1e65b3bc17",
       "hosted_evidence": [
         {
-          "id": 49246641685,
+          "id": 49278391833,
           "name": "Platform validation",
           "status": "completed",
           "conclusion": "success"
@@ -96,6 +96,17 @@
         "hosted_evidence": [
           {
             "id": 49229465150,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
+      },
+      {
+        "source_sha": "c0e769a9ad09d27ee36cc809e937c04100ba0a64",
+        "hosted_evidence": [
+          {
+            "id": 49246641685,
             "name": "Platform validation",
             "status": "completed",
             "conclusion": "success"
