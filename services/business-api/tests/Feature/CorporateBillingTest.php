@@ -109,7 +109,15 @@ class CorporateBillingTest extends TestCase
 
         $this->actingAs($this->driver)->getJson($url)->assertNotFound();
         $this->get($url.'/export')->assertNotFound();
-        $this->actingAs($this->owner)->getJson($url)->assertOk();
+        $this->actingAs($this->owner);
+        foreach (['0'.$id, '0', '9007199254740992'] as $invalidId) {
+            $invalid = $this->url('statements/'.$invalidId);
+            $this->getJson($invalid)->assertNotFound();
+            $this->get($invalid.'/export')->assertNotFound();
+        }
+        $this->assertSame(0, DB::table('audit_events')
+            ->where('action', 'like', 'corporate.private_statement.%')->count());
+        $this->getJson($url)->assertOk();
         $export = $this->get($url.'/export')->assertOk()->assertHeader('Cache-Control', 'no-store, private');
         $this->assertSame(hash('sha256', $export->getContent()), $export->headers->get('X-Statement-SHA256'));
         foreach (['viewed', 'export_prepared'] as $action) {
