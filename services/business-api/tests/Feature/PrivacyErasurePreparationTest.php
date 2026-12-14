@@ -39,7 +39,11 @@ class PrivacyErasurePreparationTest extends TestCase
         $confirmation = ['action' => 'confirm', 'review_revision' => $revision, 'review_scope' => $scope, 'preparation_id' => $plan,
             'password' => 'password', 'reason' => 'PRIVATE independent confirmation note'];
         $this->postJson($url, $confirmation)->assertForbidden();
-        $response = $this->actingAs($second)->postJson($url, $confirmation)->assertOk()
+        DB::table('users')->where('id', $first->id)->update(['account_status' => 'suspended']);
+        $this->actingAs($second)->postJson($url, $confirmation)->assertConflict();
+        $this->assertDatabaseCount('privacy_erasure_preparation_approvals', 0);
+        DB::table('users')->where('id', $first->id)->update(['account_status' => 'active']);
+        $response = $this->postJson($url, $confirmation)->assertOk()
             ->assertHeader('Cache-Control', 'no-store, private')
             ->assertJsonPath('stage', 'assisted_review_prepared')
             ->assertJsonPath('execution_authorized', false)->assertJsonPath('legal_retention_verified', false)
