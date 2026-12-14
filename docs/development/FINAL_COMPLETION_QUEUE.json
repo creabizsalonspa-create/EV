@@ -1,5 +1,5 @@
 {
-  "canonical_sha": "788b05b222a7812885261238b9f1e1a24cbe1af8",
+  "canonical_sha": "7108e23b652cfa0c5fbb5187419045ba0cf4b102",
   "inventory": "docs/evidence/requirements/inventory.json",
   "coverage": {
     "original_requirements": 312,
@@ -62,7 +62,7 @@
       "native_run": 49174213044,
       "finance_run": 49174212984,
       "offline_run": 49174212957,
-      "status": "Offline QA passed. Platform, Native and Finance running."
+      "status": "Post-merge Finance, Native and offline QA passed. Platform running."
     },
     "language_settings_candidate": {
       "pr": 848,
@@ -314,16 +314,16 @@
       "scope": "Full accessibility/device acceptance",
       "primary_agent": 4,
       "supporting_agent": null,
-      "status": "MERGED_PENDING_EVIDENCE",
-      "implementation_reference": "Invoice keyboard focus and language-switch recovery integrated in #859 at 65f4a8a3.",
+      "status": "TESTING",
+      "implementation_reference": "PR #864; previously integrated PR #859",
       "historical_lead": "#401 exact 638117b1 Platform passed",
       "remaining_functionality": "Verify remaining accessibility and device journeys.",
-      "active_branch": null,
-      "active_pr": null,
-      "latest_source_sha": "65f4a8a300bdf0c3a9eb55c1077b0f40ee801158",
-      "applicable_tests": "Candidate Platform 48974701870 passed. Post-merge Platform 48982497783 and offline QA 48982497839 passed.",
+      "active_branch": "agent4/rider-access-label-language-20261214",
+      "active_pr": 864,
+      "latest_source_sha": "9321f35018aab6fba221a8282ed8a8199b235223",
+      "applicable_tests": "Chromium at 390 px with production locale scripts passed Arabic labels, draft values, selection, keyboard focus and private history cleanup. Platform 49187190564 queued.",
       "external_dependency": null,
-      "next_action": "Verify canonical Platform and remaining assistive technology and device scope."
+      "next_action": "Verify hosted browser and broader device and assistive technology acceptance."
     },
     {
       "id": "2.10.7",
@@ -557,13 +557,13 @@
       "status": "MERGED_PENDING_EVIDENCE",
       "implementation_reference": "PR #858 integrated quote allocations; PR #833 merged at 788b05b222a7812885261238b9f1e1a24cbe1af8",
       "historical_lead": "#247; #378/#374/#372",
-      "remaining_functionality": "Verify post-merge results and reconcile original dashboard acceptance with production operator financial evidence.",
+      "remaining_functionality": "Reconcile original realized revenue and settlement acceptance with source-specific operator financial evidence.",
       "active_branch": null,
       "active_pr": null,
       "latest_source_sha": "54dd38f4eb73e21c6ed67dd25a4c9ac8c8cb667c",
-      "applicable_tests": "Candidate Finance 49161497236, Native 49161497224 and Platform 49161497222 passed. Post-merge offline QA passed; Finance, Native and Platform running.",
+      "applicable_tests": "Candidate Platform, Finance and Native passed. Post-merge Platform 49174212931, Finance 49174212984, Native 49174213044 and offline QA 49174212957 passed.",
       "external_dependency": null,
-      "next_action": "Verify post-merge Platform, Finance and Native. Check remaining authorized revenue acceptance."
+      "next_action": "Reconcile the remaining realized revenue, settlement and operator-specific financial acceptance against original requirements."
     },
     {
       "id": "3.6.3",
@@ -730,16 +730,16 @@
       "scope": "Permission administration",
       "primary_agent": 5,
       "supporting_agent": null,
-      "status": "TESTING",
-      "implementation_reference": "PR #709",
+      "status": "MERGED_PENDING_EVIDENCE",
+      "implementation_reference": "PR #709 merged at 7108e23b652cfa0c5fbb5187419045ba0cf4b102",
       "historical_lead": "Not linked yet",
-      "remaining_functionality": "Verify canonical authorization, private history and covered review workflows under hosted Platform checks.",
-      "active_branch": "integration/agent5-staff-permissions-20261129",
-      "active_pr": 709,
+      "remaining_functionality": "Verify all original permission administration acceptance before awarding requirement credit.",
+      "active_branch": null,
+      "active_pr": null,
       "latest_source_sha": "4411195c4d75d33068e60a7e81b8395736985495",
-      "applicable_tests": "30 local permission, startup and discovery-budget cases passed. Hosted Platform 49174438930 queued.",
+      "applicable_tests": "30 local tests and all six jobs of candidate Platform 49174438930 passed. Exact candidate and merge trees match. Post-merge offline QA 49186680068 passed. Platform 49186680039 in progress.",
       "external_dependency": null,
-      "next_action": "Verify discovery and permission regressions on the current head before protected integration."
+      "next_action": "Confirm exact merge Platform validation and reconcile remaining original permission administration acceptance."
     },
     {
       "id": "4.1.6",
@@ -826,16 +826,16 @@
       "scope": "Legal invoice/tax documents",
       "primary_agent": 5,
       "supporting_agent": null,
-      "status": "READY",
-      "implementation_reference": null,
+      "status": "TESTING",
+      "implementation_reference": "PR #755 for private TEST invoice and tax documents",
       "historical_lead": "#272",
-      "remaining_functionality": null,
-      "active_branch": null,
-      "active_pr": null,
-      "latest_source_sha": null,
-      "applicable_tests": null,
-      "external_dependency": null,
-      "next_action": "Compare the original PRD acceptance criteria with canonical source and existing candidates before implementing the first missing behavior."
+      "remaining_functionality": "Verify bounded disclosure, exact source identity, audit integrity and UTC numbering. Original legal issuance needs separate acceptance.",
+      "active_branch": "agent5/financial-document-disclosure-governance-20261129",
+      "active_pr": 755,
+      "latest_source_sha": "1490660dd3d4c8934c22466454a8a9a41b9ac072",
+      "applicable_tests": "19 focused SQLite tests passed with 330 assertions. Targeted Pint passed. Finance 49187073458 in progress. Platform 49187073400 in progress.",
+      "external_dependency": "Issuer approval and applicable jurisdiction-specific tax and legal acceptance are required for legal documents.",
+      "next_action": "Verify exact-source hosted Finance and Platform and applicable protected review. Record issuer and jurisdiction-specific legal approval separately."
     },
     {
       "id": "4.3.9",
@@ -864,10 +864,10 @@
       "remaining_functionality": "Complete corporate billing governance acceptance.",
       "active_branch": "agent5/corporate-statement-review-scope-20261129",
       "active_pr": 753,
-      "latest_source_sha": "d802721e671dfeabfe071d23a3a704888d39ac0e",
-      "applicable_tests": "Native client validation 48701074011 success. Finance commercial validation 48701074095 success. Platform validation 48701074018 success.",
+      "latest_source_sha": "2128d3e78332ab6714bf768163529738b565a0ff",
+      "applicable_tests": "Original candidate Finance 49179746749 passed and Platform 49179746734 in progress. A separate revision on the current canonical source passed 32 SQLite tests and 32 PostgreSQL 17.12 tests, each with 818 assertions, and targeted Pint.",
       "external_dependency": null,
-      "next_action": "Revalidate on the integrated #853 dependency baseline."
+      "next_action": "Keep the active head frozen through its validation, then advance #753 to the tested revision and verify the new head."
     },
     {
       "id": "4.4.4",
@@ -1082,16 +1082,16 @@
       "scope": "Diagnostics",
       "primary_agent": 1,
       "supporting_agent": null,
-      "status": "MERGED_PENDING_EVIDENCE",
-      "implementation_reference": "Fresh diagnostic history integrated in #857 at 58b92fd3.",
+      "status": "TESTING",
+      "implementation_reference": "PR #863; previously integrated PR #857",
       "historical_lead": "#326 merged; #290/#347; #234 prepared successor",
-      "remaining_functionality": null,
-      "active_branch": null,
-      "active_pr": null,
-      "latest_source_sha": "58b92fd315f7c3f4f54b31cc45548938821eacb1",
-      "applicable_tests": "Candidate Platform 48957975358 passed. Post-merge Platform 48964808803 and offline QA 48964808785 passed.",
+      "remaining_functionality": "Verify remaining diagnostics scope against the original requirement.",
+      "active_branch": "agent1/diagnostic-file-page-20261214",
+      "active_pr": 863,
+      "latest_source_sha": "340de42bf94c6312368ac155ae1ebed5ef6776e2",
+      "applicable_tests": "Chromium reproduced partial display and verified rejection and explicit recovery. All 13 adjacent diagnostics Node tests passed. Platform 49187114464 in progress.",
       "external_dependency": null,
-      "next_action": "Compare remaining diagnostics scope with original acceptance before assigning the next implementation."
+      "next_action": "Confirm hosted diagnostics coverage and preserve separate operator-authorized physical equipment and native acceptance."
     },
     {
       "id": "5.2.10",
@@ -1322,16 +1322,16 @@
       "scope": "Network-specific authorized adapters",
       "primary_agent": 2,
       "supporting_agent": null,
-      "status": "MERGED_PENDING_EVIDENCE",
-      "implementation_reference": "Polling refresh and simulator configuration ordering integrated in #843 at f189cd6f. OCPI capture time and age-policy history integrated in #854 at d72b1159.",
+      "status": "TESTING",
+      "implementation_reference": "PR #862; previously integrated PR #843",
       "historical_lead": "Not linked yet",
       "remaining_functionality": "Verify remaining authorized adapter scope.",
-      "active_branch": null,
-      "active_pr": null,
-      "latest_source_sha": "f189cd6fd54cb048f5cbd7cf3e87d1e1fe80e77a",
-      "applicable_tests": "Candidate Platform 48926584518 and Native 48926584519 passed. Post-merge Platform 48936634106, Native 48936634137 and offline QA 48936634115 passed. Candidate #854 Platform 49098411836 and post-merge offline QA 49110215351 passed; post-merge Platform 49110215357 passed.",
+      "active_branch": "agent2/ocpi-polling-snapshot-20261214",
+      "active_pr": 862,
+      "latest_source_sha": "f8c268c67ce5f9b26c373b4df155ae97c2c5ce88",
+      "applicable_tests": "English and Arabic Chromium passed invalid snapshot rejection, recovery and existing consent and visibility fences. Platform 49187101070 in progress.",
       "external_dependency": null,
-      "next_action": "Verify canonical recovery and identify the next unimplemented authorized adapter behavior."
+      "next_action": "Verify hosted polling and scope coverage. Live adapter interoperability still requires authorized partner evidence."
     },
     {
       "id": "6.4.8",

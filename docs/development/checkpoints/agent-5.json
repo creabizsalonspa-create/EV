@@ -3,32 +3,32 @@
   "requirement_ids": [
     "4.1.5"
   ],
-  "canonical_sha": "788b05b222a7812885261238b9f1e1a24cbe1af8",
+  "canonical_sha": "7108e23b652cfa0c5fbb5187419045ba0cf4b102",
   "branch": "integration/agent5-staff-permissions-20261129",
   "pr": 709,
   "last_pushed_source_sha": "4411195c4d75d33068e60a7e81b8395736985495",
   "completed_implementation": "Preserve permission decision receipts through pending paging and filter changes. Scope directory state to the active administrator. Preserve keyboard focus through permission confirmation, cancellation and receipt. Keep keyboard focus on private history as pages are replaced.",
-  "remaining_implementation": "Verify original permission administration acceptance and protected review.",
-  "test_status": "30 local permission, startup and discovery-budget cases passed. Hosted Platform 49174438930 queued.",
+  "remaining_implementation": "Verify all original permission administration acceptance before awarding requirement credit.",
+  "test_status": "30 local tests and all six jobs of candidate Platform 49174438930 passed. Exact candidate and merge trees match. Post-merge offline QA 49186680068 passed. Platform 49186680039 in progress.",
   "pending_ci": [
-    49174438930
+    49186680039
   ],
-  "pending_integration": true,
+  "pending_integration": false,
   "blockers": [
-    "Protected integration review pending."
+    "Whole-requirement acceptance remains open."
   ],
-  "next_action": "Verify receipt handling and original permission administration acceptance, then protected review.",
-  "resume_status": "Discovery fixture waits for regional startup before exercising consent. Verify hosted regressions and protected review.",
+  "next_action": "Confirm exact merge Platform validation and reconcile remaining original permission administration acceptance.",
+  "resume_status": "Staff permission administration scope merged through PR #709.",
   "hosted_evidence": [
     {
       "id": 49174438930,
       "name": "Platform validation",
-      "status": "queued",
-      "conclusion": null
+      "status": "completed",
+      "conclusion": "success"
     }
   ],
   "previous_candidate_checkpoint": {
-    "commit": "6a734112d0725d31b9d0d2e48a03c832be0d94f3",
+    "commit": "9f05f55f17a2edd2250a6956920828f479005bad",
     "path": "docs/development/checkpoints/agent-5.json"
   },
   "previous_source_evidence": {
@@ -72,5 +72,77 @@
     "job_id": 151250785112,
     "conclusion": "failure",
     "reason": "Discovery routing timed out after startup consent reset left its address search field disabled."
+  },
+  "corporate_statement_candidate": {
+    "requirement_id": "4.4.3",
+    "pr": 753,
+    "source_sha": "2128d3e78332ab6714bf768163529738b565a0ff",
+    "hosted_evidence": [
+      {
+        "id": 49179746749,
+        "name": "Finance commercial validation",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 49179746734,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null
+      }
+    ],
+    "test_status": "Original candidate Finance 49179746749 passed and Platform 49179746734 in progress. A separate revision on the current canonical source passed 32 SQLite tests and 32 PostgreSQL 17.12 tests, each with 818 assertions, and targeted Pint.",
+    "previous_source_evidence": {
+      "source_sha": "d802721e671dfeabfe071d23a3a704888d39ac0e",
+      "native_run": 48701074011,
+      "finance_run": 48701074095,
+      "platform_run": 48701074018,
+      "conclusion": "success"
+    },
+    "next_action": "Verify hosted Laravel and PostgreSQL corporate statements, export digest and protected review.",
+    "prepared_revision": {
+      "branch": "agent5/corporate-statement-source-7108e23b",
+      "source_sha": "6255ed583ae9c5c8dd859dcdd2b046ded96b810a",
+      "tree": "a18d2fd94b700dc2b2e8a19ba109d4a6bb7995c5",
+      "change": "Reject ambiguous private corporate statement detail and CSV IDs before a successful disclosure audit. Valid authorized reads and export digest remain tested.",
+      "next_action": "Keep the active head frozen through its validation, then advance #753 to the tested revision and verify the new head."
+    }
+  },
+  "merge_sha": "7108e23b652cfa0c5fbb5187419045ba0cf4b102",
+  "post_merge_evidence": [
+    {
+      "id": 49186680039,
+      "name": "Platform validation",
+      "status": "in_progress",
+      "conclusion": null
+    },
+    {
+      "id": 49186680068,
+      "name": "Agent 10 fast offline QA",
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "invoice_tax_document_candidate": {
+    "requirement_id": "4.3.8",
+    "pr": 755,
+    "branch": "agent5/financial-document-disclosure-governance-20261129",
+    "source_sha": "1490660dd3d4c8934c22466454a8a9a41b9ac072",
+    "test_status": "19 focused SQLite tests passed with 330 assertions. Targeted Pint passed. Finance 49187073458 in progress. Platform 49187073400 in progress.",
+    "hosted_evidence": [
+      {
+        "id": 49187073458,
+        "name": "Finance commercial validation",
+        "status": "in_progress",
+        "conclusion": null
+      },
+      {
+        "id": 49187073400,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null
+      }
+    ],
+    "next_action": "Verify exact-source hosted Finance and Platform and applicable protected review. Record issuer and jurisdiction-specific legal approval separately."
   }
 }
