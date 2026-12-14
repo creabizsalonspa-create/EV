@@ -144,12 +144,12 @@
     "branch": "agent4/support-note-language",
     "source_sha": "4794eb50473b7137e0840dd1c6de05f842aabf77",
     "tree": "5ac0f8491234c70e603d7e36e0a296df8eb9e5fc",
-    "test_status": "Simulated Chromium verified localized internal-note classification, draft and focus, and exact retry behavior. Three support-session tests passed. Platform validation 49300692282 queued.",
+    "test_status": "Isolated Chromium note classification and three support-session tests passed. Platform validation 49300692282 in progress.",
     "hosted_evidence": [
       {
         "id": 49300692282,
         "name": "Platform validation",
-        "status": "queued",
+        "status": "in_progress",
         "conclusion": null
       }
     ],
@@ -232,74 +232,106 @@
     "requirement_id": "2.10.7",
     "pr": 846,
     "branch": "agent4/campaign-timestamp-offset",
-    "source_sha": "33b1ed6047a2d2d32a3e401eb67f12b67cd95725",
-    "tree": "f5c83b3a338c341db667b4f6b540f996b6f791a1",
+    "source_sha": "6d9da6b4f8546a646e2402a12ee07206ef8fdc7f",
+    "tree": "d3121b3688bc92c2c01e2bfda4aaf6a30df9b9dd",
     "hosted_evidence": [
       {
-        "id": 49287726874,
-        "name": "Platform validation",
+        "id": 49311397272,
+        "name": "Finance commercial validation",
         "status": "in_progress",
         "conclusion": null
       },
       {
-        "id": 49287726867,
-        "name": "Finance commercial validation",
-        "status": "completed",
-        "conclusion": "success"
+        "id": 49311397270,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null
       }
     ],
-    "test_status": "Isolated Chromium verified distinct daylight-saving offsets and locale stability. Platform validation 49287726874 in progress, Finance commercial validation 49287726867 success.",
-    "next_action": "Verify the connected campaign workflow and complete remaining timezone acceptance across original surfaces.",
+    "test_status": "Chromium confirmed distinct daylight-saving offsets and retained instants and fallback after Arabic localization. Finance commercial validation 49311397272 in progress, Platform validation 49311397270 in progress.",
+    "next_action": "Verify all exact-source hosted checks and applicable protected review on the live integration baseline.",
     "previous_exact_source": {
-      "source_sha": "9e0fa076ed8b67b97136edfbee799d79b883c54e",
+      "source_sha": "33b1ed6047a2d2d32a3e401eb67f12b67cd95725",
       "hosted_evidence": [
         {
-          "id": 47833099562,
-          "name": "Platform validation",
+          "id": 49287726867,
+          "name": "Finance commercial validation",
           "status": "completed",
           "conclusion": "success"
         },
         {
-          "id": 47833099279,
-          "name": "Finance commercial validation",
+          "id": 49287726874,
+          "name": "Platform validation",
           "status": "completed",
           "conclusion": "success"
         }
       ]
-    }
+    },
+    "historical_source_evidence": [
+      {
+        "source_sha": "9e0fa076ed8b67b97136edfbee799d79b883c54e",
+        "hosted_evidence": [
+          {
+            "id": 47833099562,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 47833099279,
+            "name": "Finance commercial validation",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
+      }
+    ]
   },
   "support_conversation_focus_candidate": {
     "requirement_id": "2.10.6",
     "pr": 845,
     "branch": "agent4/support-conversation-focus",
-    "source_sha": "8620f2285f6d81d0956190442b376a283b1c9fa9",
-    "tree": "b5ba34786635f64e3993963f390045c9cb0ffdf4",
+    "source_sha": "4f17e4d6517cf6061dd0f45508fe33d1043d4949",
+    "tree": "eea6a58522d2334e8e500557ad0f92d6b58e70bb",
     "hosted_evidence": [
       {
-        "id": 49287818946,
+        "id": 49311571682,
         "name": "Platform validation",
-        "status": "in_progress",
+        "status": "queued",
         "conclusion": null
       }
     ],
-    "test_status": "Isolated Chromium focus/retry and three support-session tests passed. Platform validation 49287818946 in progress.",
-    "next_action": "Verify connected support keyboard coverage and preserve separate device and assistive-technology acceptance.",
+    "test_status": "Isolated Chromium selection, focus preservation and retry passed. All three support-session tests and syntax checks passed. Platform validation 49311571682 queued.",
+    "next_action": "Verify all exact-source hosted checks and applicable protected review on the live integration baseline.",
     "previous_exact_source": {
-      "source_sha": "b9abc201ee3bba5d2fa24fd262c1d6bbcfdfb5ae",
+      "source_sha": "8620f2285f6d81d0956190442b376a283b1c9fa9",
       "hosted_evidence": [
         {
-          "id": 47773344757,
-          "name": "Native client validation",
-          "status": "completed",
-          "conclusion": "success"
-        },
-        {
-          "id": 47773344753,
+          "id": 49287818946,
           "name": "Platform validation",
           "status": "completed",
           "conclusion": "success"
         }
       ]
-    }
+    },
+    "historical_source_evidence": [
+      {
+        "source_sha": "b9abc201ee3bba5d2fa24fd262c1d6bbcfdfb5ae",
+        "hosted_evidence": [
+          {
+            "id": 47773344757,
+            "name": "Native client validation",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 47773344753,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
+      }
+    ]
   }
 }

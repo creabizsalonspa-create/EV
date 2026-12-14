@@ -300,12 +300,12 @@
     "branch": "agent4/inbox-rendered-actions-20261204",
     "source_sha": "854d9c6d4d98e8ca3032466013c1bfdb94837ac9",
     "tree": "83b012937b794f6e244a45ddd272160ab86bf94e",
-    "test_status": "Simulated Chromium inbox actions and pagination and six account security Node tests passed. Platform validation 49300639339 queued.",
+    "test_status": "Isolated Chromium notice actions and six account-security tests passed. Platform validation 49300639339 in progress.",
     "hosted_evidence": [
       {
         "id": 49300639339,
         "name": "Platform validation",
-        "status": "queued",
+        "status": "in_progress",
         "conclusion": null
       }
     ],
@@ -391,7 +391,7 @@
     "branch": "agent5/stable-recovery-archive-reads-20261128",
     "source_sha": "b3a7bb47d6a595dad1ef5e42a73ecde316a4c632",
     "tree": "04d369142643b659afac95d534563aff475170bf",
-    "test_status": "All 30 focused backup archive and manifest tests passed. Platform validation 49300481393 in progress.",
+    "test_status": "All 30 focused archive and manifest tests passed. Platform validation 49300481393 in progress.",
     "next_action": "Verify all fresh exact-source Platform checks and applicable protected reviews.",
     "hosted_evidence": [
       {
@@ -443,7 +443,7 @@
     "branch": "integration/agent5-staging-release-recovery-20261129",
     "source_sha": "d30781898a3f15313e19468d33d693561f3076f0",
     "tree": "945159550d24a44fa0534bdfd4d5599d69a074f5",
-    "test_status": "All 61 local staging-only provenance tests passed. Platform validation 49300490028 in progress.",
+    "test_status": "All 61 staging-only provenance tests passed. Platform validation 49300490028 in progress.",
     "hosted_evidence": [
       {
         "id": 49300490028,

@@ -57,7 +57,7 @@
     "branch": "agent1/firmware-source-preview-privacy-20261205",
     "source_sha": "fa7f31a2c1bf0ad8cb96343e5cb78fcf4e724bfa",
     "tree": "9e1ca13a363878e4e07daeadc52c23e383cc213b",
-    "test_status": "Simulated firmware and diagnostic Chromium regressions and all 20 adjacent tests passed. Platform validation 49300521383 in progress.",
+    "test_status": "Combined simulated diagnostics and firmware Chromium regression and 20 Node tests passed. Platform validation 49300521383 in progress.",
     "hosted_evidence": [
       {
         "id": 49300521383,

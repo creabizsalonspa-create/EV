@@ -386,5 +386,55 @@
     "source_sha": "7108e23b652cfa0c5fbb5187419045ba0cf4b102",
     "tree": "5655bc59d7547c749d3b39bcb79b019e11064670",
     "test_status": "VendorRevenueCohortTest and FinancialAnalyticsTest passed independently on SQLite and PostgreSQL 17.12, 36 tests and 339 assertions each. Targeted Pint passed."
+  },
+  "recurring_collection_source_candidate": {
+    "requirement_ids": [
+      "7.1.6",
+      "7.2.5",
+      "7.3.8"
+    ],
+    "pr": 822,
+    "branch": "agent3/collection-job-source-scope-20261204",
+    "source_sha": "0677a3e0ef178bd82afd9eee74bab507326dca54",
+    "tree": "dfc4fcb33ba8638edf25c78daa4b9edeaf36336f",
+    "hosted_evidence": [
+      {
+        "id": 49311550338,
+        "name": "Finance commercial validation",
+        "status": "in_progress",
+        "conclusion": null
+      },
+      {
+        "id": 49311550327,
+        "name": "Platform validation",
+        "status": "queued",
+        "conclusion": null
+      }
+    ],
+    "test_status": "SQLite and PostgreSQL 17.12 each passed 32 checkout source, recurring, consent and dunning tests with 428 assertions. Finance commercial validation 49311550338 in progress, Platform validation 49311550327 queued.",
+    "next_action": "Verify current hosted finance and Platform checks and protected review. Retain separate operator and provider acceptance for authorized live reconciliation.",
+    "previous_exact_source": {
+      "source_sha": "fecd89a4d84fd9aa1e09b2e4f10e21c3ad563099",
+      "hosted_evidence": [
+        {
+          "id": 47549574790,
+          "name": "Platform validation",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 47549574800,
+          "name": "Native client validation",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 47549574816,
+          "name": "Finance commercial validation",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    }
   }
 }

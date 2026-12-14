@@ -305,7 +305,7 @@
       "active_branch": "agent4/support-note-language",
       "active_pr": 847,
       "latest_source_sha": "4794eb50473b7137e0840dd1c6de05f842aabf77",
-      "applicable_tests": "Simulated Chromium verified localized internal-note classification, draft and focus, and exact retry behavior. Three support-session tests passed. Platform validation 49300692282 queued.",
+      "applicable_tests": "Isolated Chromium note classification and three support-session tests passed. Platform validation 49300692282 in progress.",
       "external_dependency": null,
       "next_action": "Verify all fresh exact-source Platform checks and applicable protected reviews."
     },
@@ -320,10 +320,10 @@
       "remaining_functionality": "Verify connected support keyboard coverage and preserve separate device and assistive-technology acceptance.",
       "active_branch": "agent4/support-conversation-focus",
       "active_pr": 845,
-      "latest_source_sha": "8620f2285f6d81d0956190442b376a283b1c9fa9",
-      "applicable_tests": "Isolated Chromium focus/retry and three support-session tests passed. Platform validation 49287818946 in progress.",
+      "latest_source_sha": "4f17e4d6517cf6061dd0f45508fe33d1043d4949",
+      "applicable_tests": "Isolated Chromium selection, focus preservation and retry passed. All three support-session tests and syntax checks passed. Platform validation 49311571682 queued.",
       "external_dependency": null,
-      "next_action": "Verify connected support keyboard coverage and preserve separate device and assistive-technology acceptance."
+      "next_action": "Verify all exact-source hosted checks and applicable protected review on the live integration baseline."
     },
     {
       "id": "2.10.7",
@@ -336,10 +336,10 @@
       "remaining_functionality": "Verify the connected campaign workflow and complete remaining timezone acceptance across original surfaces.",
       "active_branch": "agent4/campaign-timestamp-offset",
       "active_pr": 846,
-      "latest_source_sha": "33b1ed6047a2d2d32a3e401eb67f12b67cd95725",
-      "applicable_tests": "Isolated Chromium verified distinct daylight-saving offsets and locale stability. Platform validation 49287726874 in progress, Finance commercial validation 49287726867 success.",
+      "latest_source_sha": "6d9da6b4f8546a646e2402a12ee07206ef8fdc7f",
+      "applicable_tests": "Chromium confirmed distinct daylight-saving offsets and retained instants and fallback after Arabic localization. Finance commercial validation 49311397272 in progress, Platform validation 49311397270 in progress.",
       "external_dependency": null,
-      "next_action": "Verify the connected campaign workflow and complete remaining timezone acceptance across original surfaces."
+      "next_action": "Verify all exact-source hosted checks and applicable protected review on the live integration baseline."
     },
     {
       "id": "2.10.8",
@@ -673,7 +673,7 @@
       "active_branch": "agent4/inbox-rendered-actions-20261204",
       "active_pr": 819,
       "latest_source_sha": "854d9c6d4d98e8ca3032466013c1bfdb94837ac9",
-      "applicable_tests": "Simulated Chromium inbox actions and pagination and six account security Node tests passed. Platform validation 49300639339 queued.",
+      "applicable_tests": "Isolated Chromium notice actions and six account-security tests passed. Platform validation 49300639339 in progress.",
       "external_dependency": null,
       "next_action": "Verify all fresh exact-source Platform checks and applicable protected reviews."
     },
@@ -1105,7 +1105,7 @@
       "active_branch": "agent1/firmware-source-preview-privacy-20261205",
       "active_pr": 844,
       "latest_source_sha": "fa7f31a2c1bf0ad8cb96343e5cb78fcf4e724bfa",
-      "applicable_tests": "Simulated firmware and diagnostic Chromium regressions and all 20 adjacent tests passed. Platform validation 49300521383 in progress.",
+      "applicable_tests": "Combined simulated diagnostics and firmware Chromium regression and 20 Node tests passed. Platform validation 49300521383 in progress.",
       "external_dependency": null,
       "next_action": "Verify all fresh exact-source Platform checks and applicable protected reviews."
     },
@@ -1296,10 +1296,10 @@
       "remaining_functionality": "Verify current hosted reconciliation-page coverage and preserve separate original live partner acceptance.",
       "active_branch": "agent2/web-reconciliation-page-integrity",
       "active_pr": 841,
-      "latest_source_sha": "65d7512475f208f4df21260320783325c42fc770",
-      "applicable_tests": "Five focused English and Arabic simulated reconciliation tests passed. Platform validation 49287736114 in progress.",
+      "latest_source_sha": "27ab24656b49e0c82670721c23c82a28c98fdbe9",
+      "applicable_tests": "All five English and Arabic simulated reconciliation contract tests passed. Platform validation 49311452962 in progress.",
       "external_dependency": null,
-      "next_action": "Verify current hosted reconciliation-page coverage and preserve separate original live partner acceptance."
+      "next_action": "Verify all exact-source hosted checks and applicable protected review on the live integration baseline."
     },
     {
       "id": "6.4.6",
@@ -1329,7 +1329,7 @@
       "active_branch": null,
       "active_pr": null,
       "latest_source_sha": "068a90963a00f546a2c8473e7775a897277ceb4d",
-      "applicable_tests": "English and Arabic Chromium polling and simulated pre-charge Laravel and Chromium recovery passed. All six candidate Platform jobs passed on the exact merge tree. Platform validation 49300180405 in progress, Agent 10 fast offline QA 49300180363 success.",
+      "applicable_tests": "All six exact candidate Platform jobs passed. Agent 10 fast offline QA 49300180363 success, Platform validation 49300180405 in progress.",
       "external_dependency": "Live interoperability acceptance requires separately authorized partner access, approved endpoints and operator evidence.",
       "next_action": "Verify post-merge Platform. Continue any remaining simulated adapter work and document separately authorized partner acceptance."
     },
@@ -1354,16 +1354,16 @@
       "scope": "Complete commercial eligibility/proration enforcement",
       "primary_agent": 3,
       "supporting_agent": null,
-      "status": "READY",
-      "implementation_reference": null,
+      "status": "TESTING",
+      "implementation_reference": "PR #822 synthetic recurring collection source, checkout ownership and receipt reconciliation",
       "historical_lead": "#388",
-      "remaining_functionality": null,
-      "active_branch": null,
-      "active_pr": null,
-      "latest_source_sha": null,
-      "applicable_tests": null,
+      "remaining_functionality": "Verify the current bounded source and checkout reconciliation. Complete other original eligibility or adapter scope separately.",
+      "active_branch": "agent3/collection-job-source-scope-20261204",
+      "active_pr": 822,
+      "latest_source_sha": "0677a3e0ef178bd82afd9eee74bab507326dca54",
+      "applicable_tests": "SQLite and PostgreSQL 17.12 each passed 32 checkout source, recurring, consent and dunning tests with 428 assertions. Finance commercial validation 49311550338 in progress, Platform validation 49311550327 queued.",
       "external_dependency": null,
-      "next_action": "Compare the original PRD acceptance criteria with canonical source and existing candidates before implementing the first missing behavior."
+      "next_action": "Verify current hosted finance and Platform checks and protected review. Retain separate operator and provider acceptance for authorized live reconciliation."
     },
     {
       "id": "7.1.7",
@@ -1434,16 +1434,16 @@
       "scope": "Complete approved live-mode adapter software",
       "primary_agent": 3,
       "supporting_agent": null,
-      "status": "READY",
-      "implementation_reference": null,
+      "status": "TESTING",
+      "implementation_reference": "PR #822 synthetic recurring collection source, checkout ownership and receipt reconciliation",
       "historical_lead": "Not linked yet",
-      "remaining_functionality": null,
-      "active_branch": null,
-      "active_pr": null,
-      "latest_source_sha": null,
-      "applicable_tests": null,
-      "external_dependency": null,
-      "next_action": "Compare the original PRD acceptance criteria with canonical source and existing candidates before implementing the first missing behavior."
+      "remaining_functionality": "Verify the current bounded source and checkout reconciliation. Complete other original eligibility or adapter scope separately.",
+      "active_branch": "agent3/collection-job-source-scope-20261204",
+      "active_pr": 822,
+      "latest_source_sha": "0677a3e0ef178bd82afd9eee74bab507326dca54",
+      "applicable_tests": "SQLite and PostgreSQL 17.12 each passed 32 checkout source, recurring, consent and dunning tests with 428 assertions. Finance commercial validation 49311550338 in progress, Platform validation 49311550327 queued.",
+      "external_dependency": "Live acceptance requires separately approved PSP/bank access and operator reconciliation evidence.",
+      "next_action": "Verify current hosted finance and Platform checks and protected review. Retain separate operator and provider acceptance for authorized live reconciliation."
     },
     {
       "id": "7.2.6",
@@ -1498,16 +1498,16 @@
       "scope": "Automatic PSP/bank reconciliation operations",
       "primary_agent": 3,
       "supporting_agent": null,
-      "status": "READY",
-      "implementation_reference": null,
+      "status": "TESTING",
+      "implementation_reference": "PR #822 synthetic recurring collection source, checkout ownership and receipt reconciliation",
       "historical_lead": "#372, #362",
-      "remaining_functionality": null,
-      "active_branch": null,
-      "active_pr": null,
-      "latest_source_sha": null,
-      "applicable_tests": null,
-      "external_dependency": null,
-      "next_action": "Compare the original PRD acceptance criteria with canonical source and existing candidates before implementing the first missing behavior."
+      "remaining_functionality": "Verify the current bounded source and checkout reconciliation. Complete other original eligibility or adapter scope separately.",
+      "active_branch": "agent3/collection-job-source-scope-20261204",
+      "active_pr": 822,
+      "latest_source_sha": "0677a3e0ef178bd82afd9eee74bab507326dca54",
+      "applicable_tests": "SQLite and PostgreSQL 17.12 each passed 32 checkout source, recurring, consent and dunning tests with 428 assertions. Finance commercial validation 49311550338 in progress, Platform validation 49311550327 queued.",
+      "external_dependency": "Live acceptance requires separately approved PSP/bank access and operator reconciliation evidence.",
+      "next_action": "Verify current hosted finance and Platform checks and protected review. Retain separate operator and provider acceptance for authorized live reconciliation."
     },
     {
       "id": "7.3.9",
@@ -1649,7 +1649,7 @@
       "active_branch": "agent5/stable-recovery-archive-reads-20261128",
       "active_pr": 581,
       "latest_source_sha": "b3a7bb47d6a595dad1ef5e42a73ecde316a4c632",
-      "applicable_tests": "All 30 focused backup archive and manifest tests passed. Platform validation 49300481393 in progress.",
+      "applicable_tests": "All 30 focused archive and manifest tests passed. Platform validation 49300481393 in progress.",
       "external_dependency": null,
       "next_action": "Verify all fresh exact-source Platform checks and applicable protected reviews."
     },
@@ -1681,7 +1681,7 @@
       "active_branch": "integration/agent5-staging-release-recovery-20261129",
       "active_pr": 705,
       "latest_source_sha": "d30781898a3f15313e19468d33d693561f3076f0",
-      "applicable_tests": "All 61 local staging-only provenance tests passed. Platform validation 49300490028 in progress.",
+      "applicable_tests": "All 61 staging-only provenance tests passed. Platform validation 49300490028 in progress.",
       "external_dependency": "Production deployment and rollback acceptance require separately authorized release and operator evidence.",
       "next_action": "Verify all fresh exact-source Platform checks and applicable protected reviews."
     },
