@@ -496,6 +496,11 @@ class _VendorRevenueCohortState extends State<VendorRevenueCohortView>
       0, (best, row) => row['invoiced_minor'] > best
           ? row['invoiced_minor'] as int : best,
     );
+    final peakNetCollection = data?.days.fold<int>(0, (peak, row) {
+      final net = row['net_collected_minor'] as int;
+      return net > peak ? net : peak;
+    }) ?? 0;
+
 
     return Scaffold(
       appBar: AppBar(
@@ -605,6 +610,14 @@ class _VendorRevenueCohortState extends State<VendorRevenueCohortView>
                       Text('${t('Invoice count', 'عدد الفواتير')}: ${day['invoice_count']}'),
                       Text('${t('Issued', 'صادرة')}: ${data.money('invoiced_minor', row: day)}'),
                       Text('${t('Net collected', 'صافي التحصيل')}: ${data.money('net_collected_minor', row: day)}'),
+                      ExcludeSemantics(
+                        child: LinearProgressIndicator(
+                          key: ValueKey('net-collection-trend-${day['date_utc']}'),
+                          value: peakNetCollection == 0
+                              ? 0.0
+                              : (day['net_collected_minor'] as int) / peakNetCollection,
+                        ),
+                      ),
                       Text('${t('Net vendor allocated', 'صافي مخصص المورد')}: ${data.money('net_vendor_allocated_minor', row: day)}'),
                       ExpansionTile(
                         key: ValueKey('revenue-cohort-breakdown-${day['date_utc']}'),
