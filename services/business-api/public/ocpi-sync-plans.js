@@ -58,16 +58,36 @@ window.EvOcpiSyncPlans = {
             const n = ++sequence; root.replaceChildren();
             try { await renderPage(page, n); } catch { fail(n, page); }
         }
+        function validateSnapshot(data, page) {
+            if (data?.read_only_polling !== true || data.remote_control !== false || data.billing_authority !== false ||
+                typeof data.configured !== 'boolean' || !Array.isArray(data.intervals) || !data.intervals.length ||
+                data.intervals.some(minutes => !Number.isSafeInteger(minutes) || minutes < 1) ||
+                new Set(data.intervals).size !== data.intervals.length || !Array.isArray(data.plans) ||
+                data.history?.current_page !== page || !Number.isSafeInteger(data.history.last_page) ||
+                data.history.last_page < 1 || !Array.isArray(data.history.data)) {
+                throw Error('Invalid polling scope');
+            }
+            const supportedModules = Object.keys(modules());
+            const seen = new Set();
+            for (const plan of data.plans) {
+                if (!plan || !supportedModules.includes(plan.module) || seen.has(plan.module) ||
+                    typeof plan.revision !== 'string' || !/^(0|[1-9][0-9]{0,18})$/.test(plan.revision) ||
+                    !data.intervals.includes(plan.interval_minutes) ||
+                    ['enabled', 'consent_current', 'negotiated', 'running'].some(key => typeof plan[key] !== 'boolean')) {
+                    throw Error('Invalid plan');
+                }
+                seen.add(plan.module);
+            }
+        }
         async function renderPage(page, n) {
             const data = await api(`${base}?page=${page}`);
             if (!valid(n)) return;
-            if (data.read_only_polling !== true || data.remote_control !== false || data.billing_authority !== false) throw Error('Invalid polling scope');
+            validateSnapshot(data, page);
             root.append(node('h3', t('Scheduled partner synchronization', 'مزامنة الشريك المجدولة')),
                 node('p', t('Optional bounded read-only polling of negotiated partner modules. Reports stay unverified. No charging commands, reservation, payment or invoice posting. Changed partner credentials or account authority require renewed consent.', 'قراءة دورية اختيارية ومحدودة لوحدات الشريك المتفاوض عليها. تبقى التقارير غير موثقة. لا أوامر شحن أو حجوزات أو مدفوعات أو ترحيل فواتير. تغيير بيانات الشريك أو صلاحية الحساب يتطلب موافقة جديدة.')));
             button(root, t('Refresh', 'تحديث'), () => load(page));
             if (!data.configured) root.append(node('p', t('Background polling is disabled on this server.', 'القراءة الدورية معطلة على هذا الخادم.')));
             for (const plan of data.plans) {
-                if (!['locations','tariffs','sessions','cdrs'].includes(plan.module) || typeof plan.revision !== 'string' || !/^(0|[1-9][0-9]{0,18})$/.test(plan.revision)) throw Error('Invalid plan');
                 const card = node('article'); root.append(card); card.append(node('h4', modules()[plan.module]), node('p', plan.consent_current ? t('Current consent', 'موافقة حالية') : t('No current consent', 'لا توجد موافقة حالية')));
                 if (plan.next_run_at) card.append(node('p', `${t('Next eligible poll (UTC)', 'موعد القراءة المتاحة التالي (UTC)')}: ${plan.next_run_at}`));
                 if (plan.running) card.append(node('p', t('Poll in progress; an interrupted run requires review.', 'قراءة قيد التنفيذ؛ الانقطاع يتطلب المراجعة.')));
