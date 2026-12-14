@@ -25,9 +25,10 @@ class ChargerDiagnosticLogController extends Controller
         return app(DiagnosticAuthority::class)->binding($r, $company, $charger, $write, $upload);
     }
 
-    private function record(object $b, int $id): object
+    private function record(object $b, int $id, bool $lock = false): object
     {
-        $row = DB::table('charger_diagnostic_logs')->where('id', $id)->where('binding_id', $b->id)->first();
+        $query = DB::table('charger_diagnostic_logs')->where('id', $id)->where('binding_id', $b->id);
+        $row = ($lock ? $query->lockForUpdate() : $query)->first();
         abort_unless($row && hash_equals($row->source_generation, FaultMonitor::generation($b)), 404);
 
         return $row;
@@ -40,7 +41,7 @@ class ChargerDiagnosticLogController extends Controller
 
     private function present(object $row, bool $private): array
     {
-        return ['id' => $row->id, 'repair_order_id' => $row->repair_order_id, 'protocol' => $row->protocol, 'dispatch_state' => $row->dispatch_state, 'created_at' => $row->created_at, 'expires_at' => $row->expires_at, 'expired' => now()->gte(CarbonImmutable::parse($row->expires_at)), 'cancelled_at' => $row->cancelled_at, 'device_status' => $row->device_status, 'accepted_at' => $row->accepted_at, 'source_status_at' => $row->source_status_at, 'file_received_at' => $row->file_received_at, 'file_expires_at' => $row->file_expires_at, 'file_size' => $row->file_size, 'file_sha256' => $row->file_sha256, 'content_removed_at' => $row->content_removed_at, 'can_download' => $private && $row->accepted_at !== null && $row->source_request_id !== null && $row->source_reply_id !== null && $row->source_reply_digest !== null && $row->cancelled_at === null && $row->file_ciphertext !== null && now()->lt(CarbonImmutable::parse($row->file_expires_at)), 'evidence' => $row->consent_registration_id !== null ? 'AUTHENTICATED_SOURCE' : 'SIMULATED_SOURCE', 'physical_device_verified' => false];
+        return ['id' => $row->id, 'repair_order_id' => $row->repair_order_id, 'protocol' => $row->protocol, 'dispatch_state' => $row->dispatch_state, 'dispatch_failure_stage' => $row->dispatch_failure_stage, 'created_at' => $row->created_at, 'expires_at' => $row->expires_at, 'expired' => now()->gte(CarbonImmutable::parse($row->expires_at)), 'cancelled_at' => $row->cancelled_at, 'device_status' => $row->device_status, 'accepted_at' => $row->accepted_at, 'source_status_at' => $row->source_status_at, 'file_received_at' => $row->file_received_at, 'file_expires_at' => $row->file_expires_at, 'file_size' => $row->file_size, 'file_sha256' => $row->file_sha256, 'content_removed_at' => $row->content_removed_at, 'can_download' => $private && $row->accepted_at !== null && $row->source_request_id !== null && $row->source_reply_id !== null && $row->source_reply_digest !== null && $row->cancelled_at === null && $row->file_ciphertext !== null && now()->lt(CarbonImmutable::parse($row->file_expires_at)), 'evidence' => $row->consent_registration_id !== null ? 'AUTHENTICATED_SOURCE' : 'SIMULATED_SOURCE', 'physical_device_verified' => false];
     }
 
     private function json(mixed $data, int $status = 200)
@@ -110,17 +111,31 @@ class ChargerDiagnosticLogController extends Controller
             return ['row' => DB::table('charger_diagnostic_logs')->find($id), 'created' => true];
         }, 3);
         $row = $op['row'];
-        if ($op['created'] && DB::table('charger_diagnostic_logs')->where('id', $row->id)->where('dispatch_state', 'requested')->update(['dispatch_state' => 'dispatching', 'attempted_at' => now()->utc()->format('Y-m-d H:i:s.u'), 'updated_at' => now()])) {
+        if ($op['created'] && DB::table('charger_diagnostic_logs')->where('id', $row->id)->where('dispatch_state', 'requested')->where('expires_at', '>', now('UTC')->format('Y-m-d H:i:s.u'))->update(['dispatch_state' => 'dispatching', 'attempted_at' => now()->utc()->format('Y-m-d H:i:s.u'), 'updated_at' => now()])) {
             $sent = false;
-            $state = 'not_dispatched';
+            $failureStage = 'source_preflight';
             try {
                 $source->requireAuthority($b, $authority);
                 $stationId = $probe->station($b);
                 $source->requireAuthority($b, $authority);
                 abort_unless(empty($b->diagnostic_direct) || $stationId === $b->diagnostic_source_station_id, 409, 'Registered source station identity changed.');
-                $token = app(OperationsCredentials::class)->token($authority[0]);
+                $failureStage = 'service_credentials';
+                $credential = app(OperationsCredentials::class)->tokenForDispatch($authority[0]);
+                $failureStage = 'source_recheck';
                 $source->requireAuthority($b, $authority);
-                $state = DB::transaction(function () use ($r, $company, $charger, $b, $row, $source, $token, $authority, &$sent) {
+                abort_unless($probe->station($b) === $stationId, 409, 'Diagnostic source station changed before dispatch.');
+                $source->requireAuthority($b, $authority);
+                // Persist provenance outside the network transaction so a
+                // lost acknowledgement or rollback cannot erase the target.
+                $fingerprint = $source->fingerprint($authority);
+                abort_unless(DB::table('charger_diagnostic_logs')->where('id', $row->id)
+                    ->where('dispatch_state', 'dispatching')->whereNull('source_station_id')
+                    ->whereNull('source_authority_fingerprint')->update([
+                        'source_station_id' => $stationId, 'source_authority_fingerprint' => $fingerprint,
+                        'updated_at' => now(),
+                    ]) === 1, 409);
+                $failureStage = 'local_consent';
+                DB::transaction(function () use ($r, $company, $charger, $b, $row, $source, $credential, $authority, $stationId, $fingerprint, &$sent, &$failureStage) {
                     VendorCompany::whereKey($company->id)->lockForUpdate()->firstOrFail();
                     User::whereKey($r->user()->id)->lockForUpdate()->firstOrFail();
                     $current = $this->scope($r, $company, $charger, true);
@@ -128,18 +143,28 @@ class ChargerDiagnosticLogController extends Controller
                     $source->requireAuthority($current, $authority);
                     app(DiagnosticAuthority::class)->dispatchable($current);
                     abort_unless(hash_equals(FaultMonitor::generation($b), FaultMonitor::generation($current)), 409);
-                    $fresh = $this->record($current, $row->id);
-                    abort_unless($fresh->cancelled_at === null && now()->lt(CarbonImmutable::parse($fresh->expires_at)), 409);
+                    $fresh = $this->record($current, $row->id, lock: true);
+                    abort_unless($fresh->dispatch_state === 'dispatching' && $fresh->cancelled_at === null && now()->lt(CarbonImmutable::parse($fresh->expires_at)), 409);
+                    abort_unless($fresh->source_station_id === $stationId
+                        && $fresh->source_authority_fingerprint === $fingerprint, 409);
                     app(DiagnosticAuthority::class)->uploadConsent($fresh, $r->user(), $current);
                     $payload = json_decode(Crypt::decryptString($fresh->payload_ciphertext), true, flags: JSON_THROW_ON_ERROR);
-                    $sent = true;
 
-                    return $source->submit($current, $token, $payload, $authority) ? 'transport_submitted' : 'outcome_unknown';
+                    $state = $source->submit($current, function () use ($credential, &$sent, &$failureStage): string {
+                        $failureStage = 'service_credentials';
+                        $token = $credential();
+                        $sent = true;
+
+                        return $token;
+                    }, $payload, $authority) ? 'transport_submitted' : 'outcome_unknown';
+                    DB::table('charger_diagnostic_logs')->where('id', $fresh->id)
+                        ->update(['dispatch_state' => $state, 'dispatch_failure_stage' => $state === 'outcome_unknown' ? 'transport_unconfirmed' : null, 'updated_at' => now()]);
                 }); // One attempt only: a network write must never be transaction-retried.
             } catch (Throwable) {
-                $state = $sent ? 'outcome_unknown' : 'not_dispatched';
+                DB::table('charger_diagnostic_logs')->where('id', $row->id)->where('dispatch_state', 'dispatching')
+                    ->update(['dispatch_state' => $sent ? 'outcome_unknown' : 'not_dispatched',
+                        'dispatch_failure_stage' => $sent ? 'transport_unconfirmed' : $failureStage, 'updated_at' => now()]);
             }
-            DB::table('charger_diagnostic_logs')->where('id', $row->id)->where('dispatch_state', 'dispatching')->update(['dispatch_state' => $state, 'updated_at' => now()]);
         }
         $this->scope($r, $company, $charger, true);
 
@@ -168,10 +193,29 @@ class ChargerDiagnosticLogController extends Controller
             $r->setUserResolver(fn () => $actor);
             $b = $this->scope($r, $company, $charger, true, true);
             app(DiagnosticLogSource::class)->enabled($b);
-            app(DiagnosticAuthority::class)->uploadConsent($row, $actor, $b);
             $lockedBinding = DB::table('csms_bindings')->where('id', $b->id)->lockForUpdate()->firstOrFail();
             $op = DB::table('charger_diagnostic_logs')->where('id', $row->id)->lockForUpdate()->firstOrFail();
-            abort_unless(hash_equals($op->source_generation, FaultMonitor::generation($lockedBinding)) && $op->cancelled_at === null && now()->lt(CarbonImmutable::parse($op->expires_at)) && $op->upload_token_digest === $row->upload_token_digest && ! in_array($op->dispatch_state, ['not_dispatched', 'requested', 'device_rejected'], true), 404);
+            abort_unless($op->binding_id === $lockedBinding->id && $op->actor_id === $actor->id
+                && hash_equals($op->source_generation, FaultMonitor::generation($lockedBinding))
+                && $op->cancelled_at === null && now()->lt(CarbonImmutable::parse($op->expires_at))
+                && $op->upload_token_digest === $row->upload_token_digest
+                && ! in_array($op->dispatch_state, ['not_dispatched', 'requested', 'device_rejected'], true), 404);
+            // A capability lookup before acquiring locks is not durable consent.
+            // An amended intent or downgraded consent (including a legacy null
+            // consent marker) cannot adopt an in-flight upload.
+            foreach (['binding_id', 'actor_id', 'protocol', 'source_generation', 'intent_hash',
+                'expires_at', 'consent_role', 'consent_auth_epoch', 'consent_password_hash',
+                'consent_mfa_hash', 'consent_profile_id', 'consent_profile_version',
+                'consent_profile_hash', 'consent_registration_id', 'source_station_id',
+                'source_authority_fingerprint'] as $field) {
+                abort_unless($op->{$field} === $row->{$field}, 404);
+            }
+            $source = app(DiagnosticLogSource::class);
+            abort_unless(is_int($op->source_station_id) && $op->source_station_id > 0
+                && $op->source_station_id <= 2147483647 && is_string($op->source_authority_fingerprint)
+                && hash_equals($op->source_authority_fingerprint, $source->fingerprint($source->authority($b)))
+                && (empty($b->diagnostic_direct) || $op->source_station_id === $b->diagnostic_source_station_id), 404);
+            app(DiagnosticAuthority::class)->uploadConsent($op, $actor, $b);
             $hash = hash('sha256', $bytes);
             if ($op->file_sha256 !== null) {
                 abort_unless(hash_equals($op->file_sha256, $hash) && $op->file_size === strlen($bytes), 409);
@@ -229,10 +273,16 @@ class ChargerDiagnosticLogController extends Controller
         if (! $op->attempted_at || ! $op->payload_ciphertext || $op->cancelled_at !== null || $op->dispatch_state === 'not_dispatched') {
             return $this->json($this->present($op, $this->privileged($r, $company)));
         }
+        abort_unless(is_int($op->source_station_id) && $op->source_station_id > 0
+            && $op->source_station_id <= 2147483647 && is_string($op->source_authority_fingerprint)
+            && hash_equals($op->source_authority_fingerprint, $source->fingerprint($authority)), 409,
+            'Original diagnostic source provenance requires review.');
         $source->requireAuthority($b, $authority);
         $station = $probe->station($b, false);
         $source->requireAuthority($b, $authority);
-        abort_unless(empty($b->diagnostic_direct) || $station === $b->diagnostic_source_station_id, 409, 'Registered source station identity changed.');
+        abort_unless($station === $op->source_station_id
+            && (empty($b->diagnostic_direct) || $station === $b->diagnostic_source_station_id), 409,
+            'Original diagnostic source station changed.');
         $graph = function (string $query, array $variables) use ($probe, $source, $b, $authority): array {
             $source->requireAuthority($b, $authority);
             $data = $probe->graph($query, $variables);
@@ -317,14 +367,36 @@ class ChargerDiagnosticLogController extends Controller
                 }
             }
         }
-        DB::transaction(function () use ($r, $company, $charger, $op, $updates, $source, $authority) {
+        // Recheck the original identity after all source message reads.
+        $source->requireAuthority($b, $authority);
+        abort_unless($probe->station($b, false) === $station, 409,
+            'Diagnostic source identity changed during observation.');
+        $source->requireAuthority($b, $authority);
+        DB::transaction(function () use ($r, $company, $charger, $op, $updates, $source, $authority, $b) {
             $current = $this->scope($r, $company, $charger);
             $source->requireAuthority($current, $authority);
             app(DiagnosticAuthority::class)->currentSource($current);
+            if (! empty($b->diagnostic_direct)) {
+                abort_unless(! empty($current->diagnostic_direct)
+                    && $current->diagnostic_registration_id === $b->diagnostic_registration_id
+                    && $current->diagnostic_profile_id === $b->diagnostic_profile_id
+                    && $current->diagnostic_source_station_id === $b->diagnostic_source_station_id
+                    && $current->diagnostic_manufacturer === $b->diagnostic_manufacturer
+                    && $current->diagnostic_model === $b->diagnostic_model, 409,
+                    'Registered diagnostic identity changed during observation.');
+            }
             $locked = DB::table('csms_bindings')->where('id', $current->id)->lockForUpdate()->firstOrFail();
             abort_unless(hash_equals($op->source_generation, FaultMonitor::generation($locked)), 409);
             $row = DB::table('charger_diagnostic_logs')->where('id', $op->id)->lockForUpdate()->firstOrFail();
             if ($row->cancelled_at === null && $updates) {
+                // Never attach source evidence to an intent changed after the source reads.
+                abort_unless($row->binding_id === $op->binding_id && $row->source_generation === $op->source_generation
+                    && $row->protocol === $op->protocol && $row->actor_id === $op->actor_id
+                    && $row->intent_hash === $op->intent_hash && $row->attempted_at === $op->attempted_at
+                    && $row->expires_at === $op->expires_at && $row->payload_ciphertext === $op->payload_ciphertext
+                    && $row->source_station_id === $op->source_station_id
+                    && $row->source_authority_fingerprint === $op->source_authority_fingerprint
+                    && $row->dispatch_state !== 'not_dispatched', 409, 'Diagnostic operation changed during observation.');
                 if (isset($updates['source_reply_digest']) && $row->source_reply_id !== null) {
                     abort_unless($row->source_request_id === $updates['source_request_id'] && $row->source_reply_id === $updates['source_reply_id'] && $row->source_reply_digest && hash_equals($row->source_reply_digest, $updates['source_reply_digest']), 409);
                     foreach (['source_request_id', 'source_reply_id', 'source_reply_digest', 'accepted_at', 'dispatch_state'] as $field) {

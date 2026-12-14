@@ -366,6 +366,7 @@ class FinancialDocumentsTest extends TestCase
 
     public function test_english_arabic_documents_are_distinct_unicode_pdf_assets_with_immutable_snapshots(): void
     {
+        $this->enableArabicFixture();
         $f = $this->documentFixture();
         $this->actingAs($f['customer']);
         $en = $this->generate($f['invoice']->id, 'charging_invoice', 'en')->assertCreated()->json();
@@ -418,6 +419,7 @@ class FinancialDocumentsTest extends TestCase
 
     public function test_vendor_settlement_statements_snapshot_signed_lines_and_state_without_claiming_bank_payment(): void
     {
+        $this->enableArabicFixture();
         $f = $this->documentFixture();
         $finance = app(FinanceService::class);
         $finance->pay($f['invoice'], $f['customer']->id, $f['invoice']->total_minor, 'statement-payment');
@@ -449,6 +451,7 @@ class FinancialDocumentsTest extends TestCase
 
     public function test_corporate_document_permissions_follow_current_company_owner_and_keep_issued_source_snapshots(): void
     {
+        $this->enableArabicFixture();
         $f = $this->documentFixture();
         [$owner, $fleet, $corporate, $statement] = $this->corporateDocumentFixture($f);
         $this->actingAs($f['customer']);
