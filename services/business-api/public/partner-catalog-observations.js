@@ -26,6 +26,14 @@ window.EvPartnerCatalogObservations=(()=>{
    return Object.keys(m).length===metrics.length+(key==='locations'?5:3);
   });
  }
+ const qualityStates={
+  within_policy:['Within recorded age policy','ضمن سياسة العمر المسجلة'],
+  attention:['Some reports need an age review','بعض التقارير تحتاج إلى مراجعة العمر'],
+  empty:['No published reports in this sample','لا توجد تقارير منشورة في هذه العينة'],
+  unavailable:['Stored counts were unavailable','الأعداد المخزنة لم تكن متاحة'],
+  policy_unavailable:['No age policy was available','لم تكن سياسة العمر متاحة'],
+ };
+ const qualityAge=age=>Number.isInteger(age)&&age>=60&&age<=604800;
  const qualityCount=n=>Number.isSafeInteger(n)&&n>=0&&n<=1000000;
  function validQuality(d,id){
   if(d?.scope!=='stored_partner_catalog_quality_history'||d.provider?.id!==id||typeof d.provider.name!=='string'||typeof d.provider.authorized!=='boolean'||d.period!=='hour_utc'||d.sample_limit!==30||d.retention_hours!==168||d.evidence!=='STORED_PARTNER_CATALOG_TIMESTAMPS_ONLY'||d.sample_completeness!=='STORED_SYNC_AND_OPTIONAL_PERIODIC_SNAPSHOTS'||!['source_covers_whole_network','live_availability_verified','physical_charging_verified','remote_control','billing_authority'].every(k=>d[k]===false)||!Array.isArray(d.samples)||d.samples.length>30||d.count!==d.samples.length)return false;
@@ -39,8 +47,9 @@ window.EvPartnerCatalogObservations=(()=>{
    if(!Number.isFinite(hour)||!Number.isFinite(at)||!row.observed_hour.endsWith(':00:00.000000Z')||at<hour||at>=hour+3600000||(previous!==null&&hour>=previous))return false;
    previous=hour;
    if(['within_policy','attention','empty'].includes(row.state)){
-    if(!Number.isSafeInteger(row.max_age_seconds)||row.max_age_seconds<60||row.max_age_seconds>604800||!metrics.every(k=>qualityCount(row[k]))||row.within_policy_count+row.stale_count+row.unknown_age_count!==row.published_count||row.future_clock_count>row.unknown_age_count||row.state!==(row.published_count===0?'empty':(row.stale_count+row.unknown_age_count>0?'attention':'within_policy')))return false;
-   }else if(!['unavailable','policy_unavailable'].includes(row.state)||!metrics.every(k=>row[k]===null))return false;
+    if(!qualityAge(row.max_age_seconds)||!metrics.every(k=>qualityCount(row[k]))||row.within_policy_count+row.stale_count+row.unknown_age_count!==row.published_count||row.future_clock_count>row.unknown_age_count||row.state!==(row.published_count===0?'empty':(row.stale_count+row.unknown_age_count>0?'attention':'within_policy')))return false;
+   }else if(!['unavailable','policy_unavailable'].includes(row.state)||!metrics.every(k=>row[k]===null)||
+    (row.max_age_seconds!==null&&(row.state==='policy_unavailable'||!qualityAge(row.max_age_seconds))))return false;
   }
   return true;
  }
@@ -83,8 +92,13 @@ window.EvPartnerCatalogObservations=(()=>{
     if(!d.samples.length)output.append(text('p','No changed location syncs recorded; there is no coverage conclusion.','لا توجد عمليات مزامنة مواقع متغيرة مسجلة؛ لا توجد نتيجة عن التغطية.'));
     for(const entry of d.samples){
      const item=document.createElement('article');
-     item.append(raw('p',entry.observed_hour),text('p',
-       `Reported-source state: ${entry.state}`,`حالة بيانات المصدر المبلّغ عنها: ${entry.state}`));
+     item.append(text('p', `Observation hour (UTC): ${entry.observed_hour}`, `ساعة الرصد (UTC): ${entry.observed_hour}`),
+       text('p', `Sampled at (UTC): ${entry.sampled_at}`, `وقت أخذ العينة (UTC): ${entry.sampled_at}`),
+       text('p', ...qualityStates[entry.state]));
+     if(entry.max_age_seconds!==null){
+      item.append(text('p', `Recorded maximum report age: ${entry.max_age_seconds} seconds`,
+       `أقصى عمر مسجّل للتقرير: ${entry.max_age_seconds} ثانية`));
+     }
      if(entry.published_count!==null){
       item.append(text('p',
        `Stored published: ${entry.published_count} · Within age policy: ${entry.within_policy_count} · Stale: ${entry.stale_count} · Unknown: ${entry.unknown_age_count} · Future clock: ${entry.future_clock_count}`,
