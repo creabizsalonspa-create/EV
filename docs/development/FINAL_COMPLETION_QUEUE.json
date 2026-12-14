@@ -304,10 +304,10 @@
       "remaining_functionality": "Verify the connected hosted support workflow and protected review. Continue original translation acceptance across remaining surfaces.",
       "active_branch": "agent4/support-note-language",
       "active_pr": 847,
-      "latest_source_sha": "521b120cd25d3bef24685bb73e5cee5c74c9cac3",
-      "applicable_tests": "Chromium at 390 px verified draft, focus and private classification, exact retry, and subsequent public reply. Three support-session tests passed. Platform validation 49229453009 in progress.",
+      "latest_source_sha": "b5b1393f71bd434e7b8b48e0b4c451c142eff419",
+      "applicable_tests": "Chromium verified Arabic locale switch retains the private-note checkbox, draft, and focus. Same-key private retry and subsequent public reply passed. All three support-session tests passed. Platform validation 49246827609 in progress.",
       "external_dependency": null,
-      "next_action": "Confirm current source hosted checks and protected review."
+      "next_action": "Verify fresh exact-source Platform validation and applicable protected reviews."
     },
     {
       "id": "2.10.6",
@@ -672,10 +672,10 @@
       "remaining_functionality": "Verify hosted browser and protected review. Preserve original escalation and preference acceptance across all applicable clients.",
       "active_branch": "agent4/inbox-rendered-actions-20261204",
       "active_pr": 819,
-      "latest_source_sha": "a361bfcfac579ae4690c9ea5fc0a55c42f92b9d6",
-      "applicable_tests": "Chromium verified snapshot-bound notice preferences, actions, filtering and pagination. Platform validation 49229440079 in progress.",
+      "latest_source_sha": "fdf99014c79baf591824896b92a0ead36e7254f1",
+      "applicable_tests": "Chromium verified active inbox notification actions, preference saves, filtering and pagination. Platform validation 49246877296 in progress.",
       "external_dependency": null,
-      "next_action": "Confirm current source hosted checks and protected review."
+      "next_action": "Verify fresh exact-source Platform validation and applicable protected reviews."
     },
     {
       "id": "3.8.5",
@@ -833,7 +833,7 @@
       "active_branch": "agent5/financial-document-disclosure-governance-20261129",
       "active_pr": 755,
       "latest_source_sha": "0878e95f60e3672c9ad0993afb8259a7e34bd35d",
-      "applicable_tests": "SQLite and PostgreSQL each passed 24 tests and 391 assertions. Four PostgreSQL concurrency tests and Pint passed. Finance commercial validation 49237779512 in progress, Platform validation 49237779415 in progress.",
+      "applicable_tests": "SQLite and PostgreSQL each passed 24 tests with 391 assertions. Four PostgreSQL concurrency tests and Pint passed. Finance commercial validation 49237779512 success, Platform validation 49237779415 in progress.",
       "external_dependency": "Issuer approval and applicable jurisdiction-specific tax and legal acceptance are required for legal documents.",
       "next_action": "Verify all current-source Finance and Platform checks and applicable reviews before integration."
     },
@@ -865,7 +865,7 @@
       "active_branch": "agent5/corporate-statement-review-scope-20261129",
       "active_pr": 753,
       "latest_source_sha": "5a15437f304ad642c477e1b4c30d29aa7abc551e",
-      "applicable_tests": "32 focused Laravel SQLite tests with 818 assertions and targeted Pint passed. Platform validation 49237791728 in progress, Finance commercial validation 49237791766 in progress.",
+      "applicable_tests": "32 focused Laravel SQLite tests with 818 assertions and targeted Pint passed. Platform validation 49237791728 in progress, Finance commercial validation 49237791766 success.",
       "external_dependency": null,
       "next_action": "Verify all current-source Finance and Platform checks and applicable reviews before integration."
     },
@@ -1104,10 +1104,10 @@
       "remaining_functionality": "Verify full hosted firmware checks. Reconcile with #863 if it lands first and preserve separate approved physical device acceptance.",
       "active_branch": "agent1/firmware-source-preview-privacy-20261205",
       "active_pr": 844,
-      "latest_source_sha": "c2cbb577b9de0c1a48c11fc3df7890fbebc87c6c",
-      "applicable_tests": "Simulated Chromium preview clearing, expired responses, explicit reread and seven adjacent Node cases passed. Platform validation 49229465150 in progress.",
+      "latest_source_sha": "c0e769a9ad09d27ee36cc809e937c04100ba0a64",
+      "applicable_tests": "Chromium passed both firmware and diagnostic regressions. Twenty adjacent Node cases passed. Platform validation 49246641685 in progress.",
       "external_dependency": null,
-      "next_action": "After hosted verification finishes on the existing head, advance the PR to this reconciled revision and verify exact-source Platform."
+      "next_action": "Verify fresh exact-source Platform validation and applicable protected reviews."
     },
     {
       "id": "5.2.11",
@@ -1328,10 +1328,10 @@
       "remaining_functionality": "Verify remaining authorized adapter scope.",
       "active_branch": "agent2/ocpi-polling-snapshot-20261214",
       "active_pr": 862,
-      "latest_source_sha": "81658d7d45349e282607e0bc4759e32428babbe7",
-      "applicable_tests": "Three focused Laravel and Chromium runs passed with the pre-charge recovery fixture correction. Platform validation 49229536934 in progress.",
+      "latest_source_sha": "2dad077577c4efc888a0fc080729d06a2d23ee84",
+      "applicable_tests": "English and Arabic Chromium polling and the synthetic Laravel/Chromium pre-charge recovery workflow passed. Platform validation 49246909693 in progress.",
       "external_dependency": null,
-      "next_action": "Keep the approved verification in progress. Reconcile against the diagnostic merge once current hosted CI finishes."
+      "next_action": "Verify current-source pre-charge and polling coverage alongside protected review."
     },
     {
       "id": "6.4.8",
@@ -1642,16 +1642,16 @@
       "scope": "Verified backup/restore",
       "primary_agent": 5,
       "supporting_agent": null,
-      "status": "READY",
-      "implementation_reference": null,
+      "status": "TESTING",
+      "implementation_reference": "PR #581 backup archive integrity and manifest validation",
       "historical_lead": "#326 recovery artifacts; #404 42c05027 Platform all six passed",
-      "remaining_functionality": null,
-      "active_branch": null,
-      "active_pr": null,
-      "latest_source_sha": null,
-      "applicable_tests": null,
+      "remaining_functionality": "Verify hosted backup/restore evidence and original operational acceptance.",
+      "active_branch": "agent5/stable-recovery-archive-reads-20261128",
+      "active_pr": 581,
+      "latest_source_sha": "fa597438c0139c21e268477c680c460c3198e278",
+      "applicable_tests": "All 30 focused Python backup integrity tests passed. Platform validation 49246966500 queued.",
       "external_dependency": null,
-      "next_action": "Compare the original PRD acceptance criteria with canonical source and existing candidates before implementing the first missing behavior."
+      "next_action": "Verify fresh hosted backup and recovery checks and protected review. Track production backup scheduling and deployed key custody under separate release acceptance."
     },
     {
       "id": "9.1.11",

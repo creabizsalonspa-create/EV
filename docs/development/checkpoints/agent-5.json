@@ -85,11 +85,11 @@
       {
         "id": 49237791766,
         "name": "Finance commercial validation",
-        "status": "in_progress",
-        "conclusion": null
+        "status": "completed",
+        "conclusion": "success"
       }
     ],
-    "test_status": "32 focused Laravel SQLite tests with 818 assertions and targeted Pint passed. Platform validation 49237791728 in progress, Finance commercial validation 49237791766 in progress.",
+    "test_status": "32 focused Laravel SQLite tests with 818 assertions and targeted Pint passed. Platform validation 49237791728 in progress, Finance commercial validation 49237791766 success.",
     "previous_source_evidence": {
       "source_sha": "d802721e671dfeabfe071d23a3a704888d39ac0e",
       "native_run": 48701074011,
@@ -175,13 +175,13 @@
     "pr": 755,
     "branch": "agent5/financial-document-disclosure-governance-20261129",
     "source_sha": "0878e95f60e3672c9ad0993afb8259a7e34bd35d",
-    "test_status": "SQLite and PostgreSQL each passed 24 tests and 391 assertions. Four PostgreSQL concurrency tests and Pint passed. Finance commercial validation 49237779512 in progress, Platform validation 49237779415 in progress.",
+    "test_status": "SQLite and PostgreSQL each passed 24 tests with 391 assertions. Four PostgreSQL concurrency tests and Pint passed. Finance commercial validation 49237779512 success, Platform validation 49237779415 in progress.",
     "hosted_evidence": [
       {
         "id": 49237779512,
         "name": "Finance commercial validation",
-        "status": "in_progress",
-        "conclusion": null
+        "status": "completed",
+        "conclusion": "success"
       },
       {
         "id": 49237779415,
@@ -237,30 +237,43 @@
     ],
     "pr": 819,
     "branch": "agent4/inbox-rendered-actions-20261204",
-    "source_sha": "a361bfcfac579ae4690c9ea5fc0a55c42f92b9d6",
-    "tree": "c8922dd1de605b6bce39342c33bfbb0f64a8acc7",
-    "test_status": "Chromium verified snapshot-bound notice preferences, actions, filtering and pagination. Platform validation 49229440079 in progress.",
+    "source_sha": "fdf99014c79baf591824896b92a0ead36e7254f1",
+    "tree": "2c9e5e462b36c97c50f62764f71e6b1f03ade785",
+    "test_status": "Chromium verified active inbox notification actions, preference saves, filtering and pagination. Platform validation 49246877296 in progress.",
     "hosted_evidence": [
       {
-        "id": 49229440079,
+        "id": 49246877296,
         "name": "Platform validation",
         "status": "in_progress",
         "conclusion": null
       }
     ],
-    "next_action": "Confirm current source hosted checks and protected review.",
+    "next_action": "Verify fresh exact-source Platform validation and applicable protected reviews.",
     "pending_integration": true,
     "previous_exact_source": {
-      "source_sha": "d9c6f3fdb86999cce594770e45dd2504281fa313",
+      "source_sha": "a361bfcfac579ae4690c9ea5fc0a55c42f92b9d6",
       "hosted_evidence": [
         {
-          "id": 49193958805,
+          "id": 49229440079,
           "name": "Platform validation",
           "status": "completed",
           "conclusion": "success"
         }
       ]
-    }
+    },
+    "historical_source_evidence": [
+      {
+        "source_sha": "d9c6f3fdb86999cce594770e45dd2504281fa313",
+        "hosted_evidence": [
+          {
+            "id": 49193958805,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
+      }
+    ]
   },
   "owner_checkpoint_integration": {
     "pr": 832,
@@ -288,5 +301,33 @@
         "conclusion": "success"
       }
     ]
+  },
+  "backup_archive_integrity_candidate": {
+    "requirement_id": "9.1.10",
+    "pr": 581,
+    "branch": "agent5/stable-recovery-archive-reads-20261128",
+    "source_sha": "fa597438c0139c21e268477c680c460c3198e278",
+    "tree": "94eafeb2a17ab69db99ef422e51e9046b6a953af",
+    "test_status": "All 30 focused Python backup integrity tests passed. Platform validation 49246966500 queued.",
+    "next_action": "Verify fresh hosted backup and recovery checks and protected review. Track production backup scheduling and deployed key custody under separate release acceptance.",
+    "hosted_evidence": [
+      {
+        "id": 49246966500,
+        "name": "Platform validation",
+        "status": "queued",
+        "conclusion": null
+      }
+    ],
+    "previous_exact_source": {
+      "source_sha": "7ad5a3f4bce7a5cdf01e6e34e857d0b17f30157e",
+      "hosted_evidence": [
+        {
+          "id": 47269669044,
+          "name": "Platform validation",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    }
   }
 }

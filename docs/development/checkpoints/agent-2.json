@@ -6,22 +6,22 @@
   "canonical_sha": "1a3de2831107dbd1ee429dba3d740c5c6ec165e9",
   "branch": "agent2/ocpi-polling-snapshot-20261214",
   "pr": 862,
-  "last_pushed_source_sha": "81658d7d45349e282607e0bc4759e32428babbe7",
+  "last_pushed_source_sha": "2dad077577c4efc888a0fc080729d06a2d23ee84",
   "completed_implementation": "Validate OCPI polling snapshots for the requested history page, unique module plans and supported intervals before showing consent controls.",
   "remaining_implementation": "Verify remaining authorized adapter scope.",
-  "test_status": "Three focused Laravel and Chromium runs passed with the pre-charge recovery fixture correction. Platform validation 49229536934 in progress.",
+  "test_status": "English and Arabic Chromium polling and the synthetic Laravel/Chromium pre-charge recovery workflow passed. Platform validation 49246909693 in progress.",
   "pending_ci": [
-    49229536934
+    49246909693
   ],
   "pending_integration": true,
   "blockers": [
     "Remaining original adapter acceptance pending."
   ],
-  "next_action": "Keep the approved verification in progress. Reconcile against the diagnostic merge once current hosted CI finishes.",
-  "resume_status": "Test-only synchronization correction published. The OCPI product files are unchanged.",
+  "next_action": "Verify current-source pre-charge and polling coverage alongside protected review.",
+  "resume_status": "Reconciled unchanged polling and corrected test fixture after diagnostic integration.",
   "hosted_evidence": [
     {
-      "id": 49229536934,
+      "id": 49246909693,
       "name": "Platform validation",
       "status": "in_progress",
       "conclusion": null
@@ -62,17 +62,17 @@
     ]
   },
   "previous_exact_source": {
-    "source_sha": "f8c268c67ce5f9b26c373b4df155ae97c2c5ce88",
+    "source_sha": "81658d7d45349e282607e0bc4759e32428babbe7",
     "hosted_evidence": [
       {
-        "id": 49187101070,
+        "id": 49229536934,
         "name": "Platform validation",
         "status": "completed",
         "conclusion": "success"
       }
     ]
   },
-  "tree": "be2b1837281ad120321b8c392eb1bd90347c9875",
+  "tree": "57c9d7851a5bfb6094b0760619ee49716b2daf65",
   "previous_current_failure": {
     "source_sha": "1ac21573e3a46c488f342c2dcf70ba463b56bef4",
     "hosted_evidence": [
@@ -86,5 +86,18 @@
     "failed_job_id": 151424556638,
     "failed_step": "test:web-session, tests/precharge-pricing-e2e.cjs",
     "cause": "The simulated recovery test clicked before the reservation view applied its authoritative reread after the lost response."
-  }
+  },
+  "historical_source_evidence": [
+    {
+      "source_sha": "f8c268c67ce5f9b26c373b4df155ae97c2c5ce88",
+      "hosted_evidence": [
+        {
+          "id": 49187101070,
+          "name": "Platform validation",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    }
+  ]
 }
