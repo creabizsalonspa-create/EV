@@ -247,35 +247,35 @@
     "requirement_id": "2.10.7",
     "pr": 846,
     "branch": "agent4/campaign-timestamp-offset",
-    "source_sha": "6d9da6b4f8546a646e2402a12ee07206ef8fdc7f",
-    "tree": "d3121b3688bc92c2c01e2bfda4aaf6a30df9b9dd",
+    "source_sha": "7b14e411281a0144625d4507d084504899fd481a",
+    "tree": "d7e1ba2a7d134e07776b30f6d55d3cfe34706500",
     "hosted_evidence": [
       {
-        "id": 49311397272,
+        "id": 49362868825,
         "name": "Finance commercial validation",
-        "status": "completed",
-        "conclusion": "success"
+        "status": "in_progress",
+        "conclusion": null
       },
       {
-        "id": 49311397270,
+        "id": 49362868786,
         "name": "Platform validation",
-        "status": "completed",
-        "conclusion": "success"
+        "status": "in_progress",
+        "conclusion": null
       }
     ],
-    "test_status": "Prior isolated Chromium timezone and locale tests passed. Finance commercial validation 49311397272 success, Platform validation 49311397270 success.",
-    "next_action": "Reconcile the prior green candidate to the current integration branch and retest.",
+    "test_status": "Exact source Chromium passed repeated New York daylight-saving offsets and verified stable source instants in Arabic. Finance commercial validation 49362868825 in progress, Platform validation 49362868786 in progress.",
+    "next_action": "Verify current exact-source hosted checks and applicable protected review.",
     "previous_exact_source": {
-      "source_sha": "33b1ed6047a2d2d32a3e401eb67f12b67cd95725",
+      "source_sha": "6d9da6b4f8546a646e2402a12ee07206ef8fdc7f",
       "hosted_evidence": [
         {
-          "id": 49287726867,
+          "id": 49311397272,
           "name": "Finance commercial validation",
           "status": "completed",
           "conclusion": "success"
         },
         {
-          "id": 49287726874,
+          "id": 49311397270,
           "name": "Platform validation",
           "status": "completed",
           "conclusion": "success"
@@ -299,6 +299,23 @@
             "conclusion": "success"
           }
         ]
+      },
+      {
+        "source_sha": "33b1ed6047a2d2d32a3e401eb67f12b67cd95725",
+        "hosted_evidence": [
+          {
+            "id": 49287726867,
+            "name": "Finance commercial validation",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 49287726874,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
       }
     ]
   },
@@ -306,23 +323,23 @@
     "requirement_id": "2.10.6",
     "pr": 845,
     "branch": "agent4/support-conversation-focus",
-    "source_sha": "4f17e4d6517cf6061dd0f45508fe33d1043d4949",
-    "tree": "eea6a58522d2334e8e500557ad0f92d6b58e70bb",
+    "source_sha": "23800213717b27b89b71fb1ffc2993eece1f641c",
+    "tree": "9725d38a3092df982183ccdc7a6b003b132ba11a",
     "hosted_evidence": [
       {
-        "id": 49311571682,
+        "id": 49362919177,
         "name": "Platform validation",
-        "status": "completed",
-        "conclusion": "success"
+        "status": "in_progress",
+        "conclusion": null
       }
     ],
-    "test_status": "Prior isolated Chromium and three Node tests passed. Platform validation 49311571682 success.",
-    "next_action": "Reconcile the prior green candidate to the current integration branch and retest.",
+    "test_status": "Exact source Chromium passed keyboard conversation selection, intentional focus preservation and retry. Platform validation 49362919177 in progress.",
+    "next_action": "Verify current exact-source hosted checks and applicable protected review.",
     "previous_exact_source": {
-      "source_sha": "8620f2285f6d81d0956190442b376a283b1c9fa9",
+      "source_sha": "4f17e4d6517cf6061dd0f45508fe33d1043d4949",
       "hosted_evidence": [
         {
-          "id": 49287818946,
+          "id": 49311571682,
           "name": "Platform validation",
           "status": "completed",
           "conclusion": "success"
@@ -341,6 +358,17 @@
           },
           {
             "id": 47773344753,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
+      },
+      {
+        "source_sha": "8620f2285f6d81d0956190442b376a283b1c9fa9",
+        "hosted_evidence": [
+          {
+            "id": 49287818946,
             "name": "Platform validation",
             "status": "completed",
             "conclusion": "success"

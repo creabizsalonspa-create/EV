@@ -320,10 +320,10 @@
       "remaining_functionality": "Verify connected support keyboard coverage and preserve separate device and assistive-technology acceptance.",
       "active_branch": "agent4/support-conversation-focus",
       "active_pr": 845,
-      "latest_source_sha": "5a73e98146b13c005413a92970a10db2e5dcc0e8",
-      "applicable_tests": "Prior isolated Chromium and three Node tests passed. Platform validation 49311571682 success.",
+      "latest_source_sha": "23800213717b27b89b71fb1ffc2993eece1f641c",
+      "applicable_tests": "Exact source Chromium passed keyboard conversation selection, intentional focus preservation and retry. Platform validation 49362919177 in progress.",
       "external_dependency": null,
-      "next_action": "Reconcile the prior green candidate to the current integration branch and retest."
+      "next_action": "Verify current exact-source hosted checks and applicable protected review."
     },
     {
       "id": "2.10.7",
@@ -336,10 +336,10 @@
       "remaining_functionality": "Verify the connected campaign workflow and complete remaining timezone acceptance across original surfaces.",
       "active_branch": "agent4/campaign-timestamp-offset",
       "active_pr": 846,
-      "latest_source_sha": "6d9da6b4f8546a646e2402a12ee07206ef8fdc7f",
-      "applicable_tests": "Prior isolated Chromium timezone and locale tests passed. Finance commercial validation 49311397272 success, Platform validation 49311397270 success.",
+      "latest_source_sha": "7b14e411281a0144625d4507d084504899fd481a",
+      "applicable_tests": "Exact source Chromium passed repeated New York daylight-saving offsets and verified stable source instants in Arabic. Finance commercial validation 49362868825 in progress, Platform validation 49362868786 in progress.",
       "external_dependency": null,
-      "next_action": "Reconcile the prior green candidate to the current integration branch and retest."
+      "next_action": "Verify current exact-source hosted checks and applicable protected review."
     },
     {
       "id": "2.10.8",
