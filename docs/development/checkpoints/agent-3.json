@@ -3,7 +3,7 @@
   "requirement_ids": [
     "3.6.2"
   ],
-  "canonical_sha": "00269f0b1853572b15ca59eb9f78feeb52bda835",
+  "canonical_sha": "8e62d22070e893e09952bd2d7d89f3db495d1d9e",
   "branch": "agent3/vendor-revenue-dashboard-20261204",
   "pr": 833,
   "last_pushed_source_sha": "54dd38f4eb73e21c6ed67dd25a4c9ac8c8cb667c",
@@ -401,17 +401,17 @@
       {
         "id": 49311550338,
         "name": "Finance commercial validation",
-        "status": "in_progress",
-        "conclusion": null
+        "status": "completed",
+        "conclusion": "success"
       },
       {
         "id": 49311550327,
         "name": "Platform validation",
-        "status": "queued",
+        "status": "in_progress",
         "conclusion": null
       }
     ],
-    "test_status": "SQLite and PostgreSQL 17.12 each passed 32 checkout source, recurring, consent and dunning tests with 428 assertions. Finance commercial validation 49311550338 in progress, Platform validation 49311550327 queued.",
+    "test_status": "SQLite and PostgreSQL each passed 32 synthetic recurring collection tests with 428 assertions. Finance commercial validation 49311550338 success, Platform validation 49311550327 in progress.",
     "next_action": "Verify current hosted finance and Platform checks and protected review. Retain separate operator and provider acceptance for authorized live reconciliation.",
     "previous_exact_source": {
       "source_sha": "fecd89a4d84fd9aa1e09b2e4f10e21c3ad563099",

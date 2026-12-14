@@ -3,7 +3,7 @@
   "requirement_ids": [
     "2.10.6"
   ],
-  "canonical_sha": "00269f0b1853572b15ca59eb9f78feeb52bda835",
+  "canonical_sha": "8e62d22070e893e09952bd2d7d89f3db495d1d9e",
   "branch": "agent4/rider-access-label-language-20261214",
   "pr": 864,
   "last_pushed_source_sha": "6b0e06aa324d11a29df3a11428e35779146f18d3",
@@ -142,24 +142,24 @@
     ],
     "pr": 847,
     "branch": "agent4/support-note-language",
-    "source_sha": "4794eb50473b7137e0840dd1c6de05f842aabf77",
-    "tree": "5ac0f8491234c70e603d7e36e0a296df8eb9e5fc",
-    "test_status": "Isolated Chromium note classification and three support-session tests passed. Platform validation 49300692282 in progress.",
+    "source_sha": "76996b6b3620c0a1871a3545c5f1429294d75412",
+    "tree": "3de465a30361ea46991e00217802a28ff32d0eaa",
+    "test_status": "Isolated Chromium verified language switching, private-note classification, focus, draft and retries. Three adjacent Node tests passed. Platform validation 49325414529 in progress.",
     "hosted_evidence": [
       {
-        "id": 49300692282,
+        "id": 49325414529,
         "name": "Platform validation",
         "status": "in_progress",
         "conclusion": null
       }
     ],
-    "next_action": "Verify all fresh exact-source Platform checks and applicable protected reviews.",
+    "next_action": "Verify new exact-source Platform and applicable protected reviews.",
     "pending_integration": true,
     "previous_exact_source": {
-      "source_sha": "f418ec2ad840edfa46f8b65e4a37fb88f19f30d8",
+      "source_sha": "4794eb50473b7137e0840dd1c6de05f842aabf77",
       "hosted_evidence": [
         {
-          "id": 49278532037,
+          "id": 49300692282,
           "name": "Platform validation",
           "status": "completed",
           "conclusion": "success"
@@ -194,6 +194,17 @@
         "hosted_evidence": [
           {
             "id": 49246827609,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
+      },
+      {
+        "source_sha": "f418ec2ad840edfa46f8b65e4a37fb88f19f30d8",
+        "hosted_evidence": [
+          {
+            "id": 49278532037,
             "name": "Platform validation",
             "status": "completed",
             "conclusion": "success"
@@ -238,8 +249,8 @@
       {
         "id": 49311397272,
         "name": "Finance commercial validation",
-        "status": "in_progress",
-        "conclusion": null
+        "status": "completed",
+        "conclusion": "success"
       },
       {
         "id": 49311397270,
@@ -248,7 +259,7 @@
         "conclusion": null
       }
     ],
-    "test_status": "Chromium confirmed distinct daylight-saving offsets and retained instants and fallback after Arabic localization. Finance commercial validation 49311397272 in progress, Platform validation 49311397270 in progress.",
+    "test_status": "Isolated Chromium verified distinct daylight-saving offsets and stable source instants. Finance commercial validation 49311397272 success, Platform validation 49311397270 in progress.",
     "next_action": "Verify all exact-source hosted checks and applicable protected review on the live integration baseline.",
     "previous_exact_source": {
       "source_sha": "33b1ed6047a2d2d32a3e401eb67f12b67cd95725",
@@ -297,11 +308,11 @@
       {
         "id": 49311571682,
         "name": "Platform validation",
-        "status": "queued",
+        "status": "in_progress",
         "conclusion": null
       }
     ],
-    "test_status": "Isolated Chromium selection, focus preservation and retry passed. All three support-session tests and syntax checks passed. Platform validation 49311571682 queued.",
+    "test_status": "Isolated Chromium keyboard selection, focus preservation and retry passed. Three support-session tests passed. Platform validation 49311571682 in progress.",
     "next_action": "Verify all exact-source hosted checks and applicable protected review on the live integration baseline.",
     "previous_exact_source": {
       "source_sha": "8620f2285f6d81d0956190442b376a283b1c9fa9",

@@ -3,21 +3,19 @@
   "requirement_ids": [
     "6.4.7"
   ],
-  "canonical_sha": "00269f0b1853572b15ca59eb9f78feeb52bda835",
+  "canonical_sha": "8e62d22070e893e09952bd2d7d89f3db495d1d9e",
   "branch": "agent2/ocpi-polling-snapshot-20261214",
   "pr": 862,
   "last_pushed_source_sha": "068a90963a00f546a2c8473e7775a897277ceb4d",
   "completed_implementation": "Validate OCPI polling snapshots for the requested history page, unique module plans and supported intervals before showing consent controls.",
   "remaining_implementation": "Reconcile remaining authorized adapter scope and separate live partner authorization and interoperability acceptance.",
-  "test_status": "All six exact candidate Platform jobs passed. Agent 10 fast offline QA 49300180363 success, Platform validation 49300180405 in progress.",
-  "pending_ci": [
-    49300180405
-  ],
+  "test_status": "All six candidate Platform jobs passed. Agent 10 fast offline QA 49300180363 success, Platform validation 49300180405 success.",
+  "pending_ci": [],
   "pending_integration": false,
   "blockers": [
     "Remaining original adapter acceptance pending."
   ],
-  "next_action": "Verify post-merge Platform. Continue any remaining simulated adapter work and document separately authorized partner acceptance.",
+  "next_action": "Continue remaining simulated adapter scope and document separately authorized live partner acceptance.",
   "resume_status": "OCPI polling snapshot validation and pre-charge fixture synchronization merged through PR #862.",
   "hosted_evidence": [
     {
@@ -125,7 +123,7 @@
         "conclusion": null
       }
     ],
-    "test_status": "All five English and Arabic simulated reconciliation contract tests passed. Platform validation 49311452962 in progress.",
+    "test_status": "All five focused English and Arabic simulated reconciliation tests passed. Platform validation 49311452962 in progress.",
     "next_action": "Verify all exact-source hosted checks and applicable protected review on the live integration baseline.",
     "previous_exact_source": {
       "source_sha": "65d7512475f208f4df21260320783325c42fc770",
@@ -163,8 +161,8 @@
     {
       "id": 49300180405,
       "name": "Platform validation",
-      "status": "in_progress",
-      "conclusion": null
+      "status": "completed",
+      "conclusion": "success"
     }
   ]
 }

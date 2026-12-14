@@ -3,7 +3,7 @@
   "requirement_ids": [
     "5.2.9"
   ],
-  "canonical_sha": "00269f0b1853572b15ca59eb9f78feeb52bda835",
+  "canonical_sha": "8e62d22070e893e09952bd2d7d89f3db495d1d9e",
   "branch": "agent1/diagnostic-file-page-20261214",
   "pr": 863,
   "last_pushed_source_sha": "7f1d9c360f440515d216f77953db6d124278dc8e",
@@ -57,17 +57,17 @@
     "branch": "agent1/firmware-source-preview-privacy-20261205",
     "source_sha": "fa7f31a2c1bf0ad8cb96343e5cb78fcf4e724bfa",
     "tree": "9e1ca13a363878e4e07daeadc52c23e383cc213b",
-    "test_status": "Combined simulated diagnostics and firmware Chromium regression and 20 Node tests passed. Platform validation 49300521383 in progress.",
+    "test_status": "Simulated firmware and diagnostic Chromium regression and all 20 adjacent tests passed. All six candidate Platform jobs passed on the exact merge tree. Platform validation 49324996595 in progress, Agent 10 fast offline QA 49324996631 success.",
     "hosted_evidence": [
       {
         "id": 49300521383,
         "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null
+        "status": "completed",
+        "conclusion": "success"
       }
     ],
-    "next_action": "Verify all fresh exact-source Platform checks and applicable protected reviews.",
-    "pending_integration": true,
+    "next_action": "Confirm post-merge Platform and track native and approved physical firmware acceptance separately.",
+    "pending_integration": false,
     "previous_exact_source": {
       "source_sha": "9ffa45f3cb979259c936c39e18c1ba1e65b3bc17",
       "hosted_evidence": [
@@ -112,6 +112,21 @@
             "conclusion": "success"
           }
         ]
+      }
+    ],
+    "merge_sha": "8e62d22070e893e09952bd2d7d89f3db495d1d9e",
+    "post_merge_evidence": [
+      {
+        "id": 49324996595,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null
+      },
+      {
+        "id": 49324996631,
+        "name": "Agent 10 fast offline QA",
+        "status": "completed",
+        "conclusion": "success"
       }
     ]
   },

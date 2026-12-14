@@ -3,7 +3,7 @@
   "requirement_ids": [
     "4.1.5"
   ],
-  "canonical_sha": "00269f0b1853572b15ca59eb9f78feeb52bda835",
+  "canonical_sha": "8e62d22070e893e09952bd2d7d89f3db495d1d9e",
   "branch": "integration/agent5-staff-permissions-20261129",
   "pr": 709,
   "last_pushed_source_sha": "4411195c4d75d33068e60a7e81b8395736985495",
@@ -298,24 +298,24 @@
     ],
     "pr": 819,
     "branch": "agent4/inbox-rendered-actions-20261204",
-    "source_sha": "854d9c6d4d98e8ca3032466013c1bfdb94837ac9",
-    "tree": "83b012937b794f6e244a45ddd272160ab86bf94e",
-    "test_status": "Isolated Chromium notice actions and six account-security tests passed. Platform validation 49300639339 in progress.",
+    "source_sha": "2124a0540c036c0ff9558bd843a7566c8863d0e5",
+    "tree": "90bc1821ad0d9a8b3adfcb30ee889620a116ad6d",
+    "test_status": "Isolated Chromium notification actions and pagination and six account-security Node tests passed. Platform validation 49325483441 queued.",
     "hosted_evidence": [
       {
-        "id": 49300639339,
+        "id": 49325483441,
         "name": "Platform validation",
-        "status": "in_progress",
+        "status": "queued",
         "conclusion": null
       }
     ],
-    "next_action": "Verify all fresh exact-source Platform checks and applicable protected reviews.",
+    "next_action": "Verify new exact-source Platform and applicable protected reviews.",
     "pending_integration": true,
     "previous_exact_source": {
-      "source_sha": "46ea286c09bb693ecf4c822b07c646049888ddb8",
+      "source_sha": "854d9c6d4d98e8ca3032466013c1bfdb94837ac9",
       "hosted_evidence": [
         {
-          "id": 49278569644,
+          "id": 49300639339,
           "name": "Platform validation",
           "status": "completed",
           "conclusion": "success"
@@ -355,6 +355,17 @@
             "conclusion": "success"
           }
         ]
+      },
+      {
+        "source_sha": "46ea286c09bb693ecf4c822b07c646049888ddb8",
+        "hosted_evidence": [
+          {
+            "id": 49278569644,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
       }
     ]
   },
@@ -389,23 +400,23 @@
     "requirement_id": "9.1.10",
     "pr": 581,
     "branch": "agent5/stable-recovery-archive-reads-20261128",
-    "source_sha": "b3a7bb47d6a595dad1ef5e42a73ecde316a4c632",
-    "tree": "04d369142643b659afac95d534563aff475170bf",
-    "test_status": "All 30 focused archive and manifest tests passed. Platform validation 49300481393 in progress.",
-    "next_action": "Verify all fresh exact-source Platform checks and applicable protected reviews.",
+    "source_sha": "f3bc10de82ba0e13d0a2df859c83637099f107c6",
+    "tree": "6f32da288b3414ce730b6aa3727ceb8c821dddcc",
+    "test_status": "All 30 focused backup archive and manifest tests passed. Platform validation 49325284375 in progress.",
+    "next_action": "Verify new exact-source Platform and applicable protected reviews.",
     "hosted_evidence": [
       {
-        "id": 49300481393,
+        "id": 49325284375,
         "name": "Platform validation",
         "status": "in_progress",
         "conclusion": null
       }
     ],
     "previous_exact_source": {
-      "source_sha": "0de744d70906ebdeb8ee7d4fc566f6097aba1772",
+      "source_sha": "b3a7bb47d6a595dad1ef5e42a73ecde316a4c632",
       "hosted_evidence": [
         {
-          "id": 49278371491,
+          "id": 49300481393,
           "name": "Platform validation",
           "status": "completed",
           "conclusion": "success"
@@ -434,6 +445,17 @@
             "conclusion": "success"
           }
         ]
+      },
+      {
+        "source_sha": "0de744d70906ebdeb8ee7d4fc566f6097aba1772",
+        "hosted_evidence": [
+          {
+            "id": 49278371491,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
       }
     ]
   },
@@ -441,23 +463,23 @@
     "requirement_id": "9.1.13",
     "pr": 705,
     "branch": "integration/agent5-staging-release-recovery-20261129",
-    "source_sha": "d30781898a3f15313e19468d33d693561f3076f0",
-    "tree": "945159550d24a44fa0534bdfd4d5599d69a074f5",
-    "test_status": "All 61 staging-only provenance tests passed. Platform validation 49300490028 in progress.",
+    "source_sha": "709af59efbceb8b088056d431c4f3e495283cf4f",
+    "tree": "6ea35f61761ae35daa9b6fa709f685be3356188b",
+    "test_status": "All 61 isolated staging-only provenance tests passed. Platform validation 49325297939 in progress.",
     "hosted_evidence": [
       {
-        "id": 49300490028,
+        "id": 49325297939,
         "name": "Platform validation",
         "status": "in_progress",
         "conclusion": null
       }
     ],
-    "next_action": "Verify all fresh exact-source Platform checks and applicable protected reviews.",
+    "next_action": "Verify new exact-source Platform and applicable protected reviews.",
     "previous_exact_source": {
-      "source_sha": "014a1dd4211250aeadfb28f6503fed66e1fee94d",
+      "source_sha": "d30781898a3f15313e19468d33d693561f3076f0",
       "hosted_evidence": [
         {
-          "id": 49278421206,
+          "id": 49300490028,
           "name": "Platform validation",
           "status": "completed",
           "conclusion": "success"
@@ -481,6 +503,17 @@
         "hosted_evidence": [
           {
             "id": 49256301935,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
+      },
+      {
+        "source_sha": "014a1dd4211250aeadfb28f6503fed66e1fee94d",
+        "hosted_evidence": [
+          {
+            "id": 49278421206,
             "name": "Platform validation",
             "status": "completed",
             "conclusion": "success"
