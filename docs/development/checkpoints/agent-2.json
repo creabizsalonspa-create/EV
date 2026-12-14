@@ -3,7 +3,7 @@
   "requirement_ids": [
     "6.4.7"
   ],
-  "canonical_sha": "4d8012a605cd44c93174b2eafbfcfabe27348fcd",
+  "canonical_sha": "1d617cf3f25e4e78af88d24cc20212b34d33bc49",
   "branch": "agent2/ocpi-polling-snapshot-20261214",
   "pr": 862,
   "last_pushed_source_sha": "068a90963a00f546a2c8473e7775a897277ceb4d",
@@ -113,18 +113,18 @@
     "requirement_id": "6.3.8",
     "pr": 841,
     "branch": "agent2/web-reconciliation-page-integrity",
-    "source_sha": "6d4242ca932480e7c3f40523e3fd46afc2e8ca30",
-    "tree": "b115c425977499dcef96b53bb7979b55ed794739",
+    "source_sha": "6203d09b99726912155e60580ed203ce8b0d0261",
+    "tree": "ebfa29f8ccce9eebf3c4ae88d867acdc7cb25785",
     "hosted_evidence": [
       {
-        "id": 49351239947,
+        "id": 49374905269,
         "name": "Platform validation",
         "status": "in_progress",
         "conclusion": null
       }
     ],
-    "test_status": "All five simulated English and Arabic reconciliation tests passed. Platform validation 49351239947 in progress.",
-    "next_action": "Verify fresh exact-source mandatory checks and applicable protected reviews.",
+    "test_status": "Both source blobs matched the tested files, both passed Node syntax checks, and all five isolated English and Arabic reconciliation tests passed. Platform validation 49374905269 in_progress.",
+    "next_action": "Verify protected reviews and all mandatory hosted jobs for the refreshed head.",
     "previous_exact_source": {
       "source_sha": "27ab24656b49e0c82670721c23c82a28c98fdbe9",
       "hosted_evidence": [
@@ -153,6 +153,18 @@
         "hosted_evidence": [
           {
             "id": 49287736114,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
+      },
+      {
+        "source_sha": "6d4242ca932480e7c3f40523e3fd46afc2e8ca30",
+        "tree": "b115c425977499dcef96b53bb7979b55ed794739",
+        "hosted_evidence": [
+          {
+            "id": 49351239947,
             "name": "Platform validation",
             "status": "completed",
             "conclusion": "success"

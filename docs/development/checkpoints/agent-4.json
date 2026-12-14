@@ -3,7 +3,7 @@
   "requirement_ids": [
     "2.10.6"
   ],
-  "canonical_sha": "4d8012a605cd44c93174b2eafbfcfabe27348fcd",
+  "canonical_sha": "1d617cf3f25e4e78af88d24cc20212b34d33bc49",
   "branch": "agent4/rider-access-label-language-20261214",
   "pr": 864,
   "last_pushed_source_sha": "6b0e06aa324d11a29df3a11428e35779146f18d3",
