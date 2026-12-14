@@ -4,12 +4,16 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
  try {for(const ar of [false,true]){
   const page=await browser.newPage();await page.setContent(`<html lang="${ar?'ar':'en'}"><body><main id="host"></main></body></html>`);await page.addScriptTag({path:'services/business-api/public/ocpi-sync-plans.js'});
   await page.evaluate(async()=>{
-   window.writes=[];window.reads=[];window.failRead=false;window.enabled=false;window.active=true;
+   window.writes=[];window.reads=[];window.failRead=false;window.invalidSnapshot=null;window.enabled=false;window.active=true;
    const api=async(path,method='GET',body)=>{
     if(method==='PUT'){window.writes.push({path,body});window.enabled=body.enabled;throw Error('PRIVATE PARTNER RESPONSE');}
     const pageNumber=Number(path.split('?page=')[1]);window.reads.push(pageNumber);
     if(window.failRead){window.failRead=false;throw Error('PRIVATE POLLING READ ERROR');}
-    return {catalog_health:{state:'attention',checked_at:'2026-11-15T12:00:00.000000Z',max_age_seconds:86400,published_count:6,within_policy_count:1,stale_count:3,unknown_age_count:2,future_clock_count:2,evidence:'PARTNER_CATALOG_TIMESTAMPS_ONLY',physical_availability_verified:false,remote_control:false,billing_authority:false},configured:true,read_only_polling:true,billing_authority:false,remote_control:false,intervals:[15,60],plans:[{module:'locations',enabled:window.enabled,consent_current:window.enabled,revision:'9007199254740993',interval_minutes:60,negotiated:true,running:false}],history:{data:[{module:'locations',state:'failed',started_at:'<img src=x onerror=alert(1)>',result_code:'poll_requires_review'}],current_page:pageNumber,last_page:2}};
+    const snapshot = {catalog_health:{state:'attention',checked_at:'2026-11-15T12:00:00.000000Z',max_age_seconds:86400,published_count:6,within_policy_count:1,stale_count:3,unknown_age_count:2,future_clock_count:2,evidence:'PARTNER_CATALOG_TIMESTAMPS_ONLY',physical_availability_verified:false,remote_control:false,billing_authority:false},configured:true,read_only_polling:true,billing_authority:false,remote_control:false,intervals:[15,60],plans:[{module:'locations',enabled:window.enabled,consent_current:window.enabled,revision:'9007199254740993',interval_minutes:60,negotiated:true,running:false}],history:{data:[{module:'locations',state:'failed',started_at:'<img src=x onerror=alert(1)>',result_code:'poll_requires_review'}],current_page:pageNumber,last_page:2}};
+    if(window.invalidSnapshot==='duplicate')snapshot.plans.push({...snapshot.plans[0]});
+    if(window.invalidSnapshot==='interval')snapshot.plans[0].interval_minutes=999;
+    if(window.invalidSnapshot==='page')snapshot.history.current_page=pageNumber+1;
+    return snapshot;
    };
    await window.EvOcpiSyncPlans.open({host:document.querySelector('#host'),providerId:7,api,current:()=>window.active});
   });
@@ -50,8 +54,20 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
   await disable.waitFor();
   assert.equal(await page.getByRole('checkbox').isChecked(), false);
   assert.deepEqual(await page.evaluate(() => window.reads), [1,1,2,2,1]);
+  for (const invalid of ['duplicate', 'interval', 'page']) {
+   await page.evaluate(value=>window.invalidSnapshot=value,invalid);
+   await refresh.click();
+   await page.getByText(ar?'خطط القراءة غير متاحة. حدّث للمحاولة مرة أخرى.':'Polling plans unavailable. Refresh to try again.',{exact:true}).waitFor();
+   assert.equal(await disable.count(),0);
+   assert.equal(await save.count(),0);
+   assert.equal(await page.locator('[data-catalog-health]').count(),0);
+   assert.equal(await page.evaluate(()=>window.writes.length),1);
+   await page.evaluate(()=>window.invalidSnapshot=null);
+   await refresh.click();
+   await disable.waitFor();
+  }
   await page.evaluate(()=>window.active=false);await disable.click();assert.equal(await page.evaluate(()=>window.writes.length),1);await page.close();
  }
- console.log('PASS scheduled OCPI EN/AR consent, interval reset, exact revision, safe rendering, unknown response, page recovery, detached controls and account fence');
+ console.log('PASS scheduled OCPI EN/AR consent, interval reset, exact revision, safe rendering, unknown response, page recovery, snapshot integrity, detached controls and account fence');
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});
