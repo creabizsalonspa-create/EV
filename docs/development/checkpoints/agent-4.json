@@ -3,28 +3,28 @@
   "requirement_ids": [
     "2.10.6"
   ],
-  "canonical_sha": "7108e23b652cfa0c5fbb5187419045ba0cf4b102",
+  "canonical_sha": "27075910d0c1881256fa10f70faa8d2640b16312",
   "branch": "agent4/rider-access-label-language-20261214",
   "pr": 864,
-  "last_pushed_source_sha": "9321f35018aab6fba221a8282ed8a8199b235223",
+  "last_pushed_source_sha": "6b0e06aa324d11a29df3a11428e35779146f18d3",
   "completed_implementation": "Translate rider labels without detaching registration fields, station search or the temporary identifier field.",
   "remaining_implementation": "Verify remaining accessibility and device journeys.",
-  "test_status": "Chromium at 390 px with production locale scripts passed Arabic labels, draft values, selection, keyboard focus and private history cleanup. Platform 49187190564 in progress.",
+  "test_status": "Simulated Chromium focus and draft retention passed. All six candidate Platform jobs passed. Agent 10 fast offline QA 49221503923 success, Platform validation 49221504035 in progress.",
   "pending_ci": [
-    49187190564
+    49221504035
   ],
-  "pending_integration": true,
+  "pending_integration": false,
   "blockers": [
     "Original device and assistive technology acceptance pending."
   ],
-  "next_action": "Verify hosted browser and broader device and assistive technology acceptance.",
-  "resume_status": "Tested draft candidate saved for hosted validation and review.",
+  "next_action": "Confirm current post-merge Platform and record remaining device and assistive technology acceptance.",
+  "resume_status": "Rider accessibility slice merged at the verified candidate tree.",
   "hosted_evidence": [
     {
-      "id": 49187190564,
+      "id": 49199629465,
       "name": "Platform validation",
-      "status": "in_progress",
-      "conclusion": null
+      "status": "completed",
+      "conclusion": "success"
     }
   ],
   "previous_candidate_checkpoint": {
@@ -146,16 +146,42 @@
     "branch": "agent4/support-note-language",
     "source_sha": "b3cc04700c6266f9d34775a78ddde7a17728b4b5",
     "tree": "3da48d4312a1db1202e1992043bbb5ea827da3be",
-    "test_status": "Chromium at 390 px verified Arabic language switching retains internal-note classification, draft and focus. Identical retry and subsequent explicit public reply passed. Three support-session tests passed. Platform validation 49193998354 queued.",
+    "test_status": "Chromium at 390 px verified Arabic language switching retains internal-note classification, draft and focus. Identical retry and subsequent explicit public reply passed. Three support-session tests passed. Platform validation 49193998354 success.",
     "hosted_evidence": [
       {
         "id": 49193998354,
         "name": "Platform validation",
-        "status": "queued",
-        "conclusion": null
+        "status": "completed",
+        "conclusion": "success"
       }
     ],
-    "next_action": "Verify the connected hosted support workflow and protected review. Continue original translation acceptance across remaining surfaces.",
+    "next_action": "Reconcile this previously green source against current canonical, preserving the prior exact-source result.",
     "pending_integration": true
-  }
+  },
+  "previous_exact_source": {
+    "source_sha": "9321f35018aab6fba221a8282ed8a8199b235223",
+    "hosted_evidence": [
+      {
+        "id": 49187190564,
+        "name": "Platform validation",
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ]
+  },
+  "merge_sha": "27075910d0c1881256fa10f70faa8d2640b16312",
+  "post_merge_evidence": [
+    {
+      "id": 49221503923,
+      "name": "Agent 10 fast offline QA",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 49221504035,
+      "name": "Platform validation",
+      "status": "in_progress",
+      "conclusion": null
+    }
+  ]
 }

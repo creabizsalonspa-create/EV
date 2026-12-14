@@ -3,27 +3,27 @@
   "requirement_ids": [
     "5.2.9"
   ],
-  "canonical_sha": "7108e23b652cfa0c5fbb5187419045ba0cf4b102",
+  "canonical_sha": "27075910d0c1881256fa10f70faa8d2640b16312",
   "branch": "agent1/diagnostic-file-page-20261214",
   "pr": 863,
-  "last_pushed_source_sha": "340de42bf94c6312368ac155ae1ebed5ef6776e2",
+  "last_pushed_source_sha": "7f1d9c360f440515d216f77953db6d124278dc8e",
   "completed_implementation": "Reject an inconsistent diagnostic receipt history page before displaying a source badge or private download controls.",
   "remaining_implementation": "Verify remaining diagnostics scope against the original requirement.",
-  "test_status": "Chromium reproduced partial display and verified rejection and explicit recovery. All 13 adjacent diagnostics Node tests passed. Platform 49187114464 in progress.",
+  "test_status": "Chromium diagnostic history and 13 adjacent Node tests passed. Platform validation 49221730100 queued.",
   "pending_ci": [
-    49187114464
+    49221730100
   ],
   "pending_integration": true,
   "blockers": [
     "Remaining original diagnostics acceptance pending."
   ],
   "next_action": "Confirm hosted diagnostics coverage and preserve separate operator-authorized physical equipment and native acceptance.",
-  "resume_status": "Tested draft candidate saved for hosted validation and review.",
+  "resume_status": "Source reconciled against the rider accessibility merge. Await exact-source hosted validation.",
   "hosted_evidence": [
     {
-      "id": 49187114464,
+      "id": 49221730100,
       "name": "Platform validation",
-      "status": "in_progress",
+      "status": "queued",
       "conclusion": null
     }
   ],
@@ -58,16 +58,28 @@
     "branch": "agent1/firmware-source-preview-privacy-20261205",
     "source_sha": "012bcba0dc540b7b9a3880ce46d1ea2594996c8b",
     "tree": "92c56c6d9f53e7b90caa5cba5f580cb5a490e420",
-    "test_status": "Chromium confirmed firmware compatibility previews clear on hide and page departure, late responses are discarded and explicit reread succeeds. Seven invitation, firmware and route tests passed. Platform validation 49193985048 in progress.",
+    "test_status": "Chromium confirmed firmware compatibility previews clear on hide and page departure, late responses are discarded and explicit reread succeeds. Seven invitation, firmware and route tests passed. Platform validation 49193985048 success.",
     "hosted_evidence": [
       {
         "id": 49193985048,
         "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null
+        "status": "completed",
+        "conclusion": "success"
       }
     ],
-    "next_action": "Verify full hosted firmware checks. Reconcile with #863 if it lands first and preserve separate approved physical device acceptance.",
+    "next_action": "Reconcile this previously green source against current canonical, preserving the prior exact-source result.",
     "pending_integration": true
-  }
+  },
+  "previous_exact_source": {
+    "source_sha": "340de42bf94c6312368ac155ae1ebed5ef6776e2",
+    "hosted_evidence": [
+      {
+        "id": 49187114464,
+        "name": "Platform validation",
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ]
+  },
+  "tree": "3384d30158442762e3456f46c4a1a221b8ad6632"
 }

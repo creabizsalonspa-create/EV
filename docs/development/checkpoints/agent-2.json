@@ -3,25 +3,25 @@
   "requirement_ids": [
     "6.4.7"
   ],
-  "canonical_sha": "7108e23b652cfa0c5fbb5187419045ba0cf4b102",
+  "canonical_sha": "27075910d0c1881256fa10f70faa8d2640b16312",
   "branch": "agent2/ocpi-polling-snapshot-20261214",
   "pr": 862,
-  "last_pushed_source_sha": "f8c268c67ce5f9b26c373b4df155ae97c2c5ce88",
+  "last_pushed_source_sha": "1ac21573e3a46c488f342c2dcf70ba463b56bef4",
   "completed_implementation": "Validate OCPI polling snapshots for the requested history page, unique module plans and supported intervals before showing consent controls.",
   "remaining_implementation": "Verify remaining authorized adapter scope.",
-  "test_status": "English and Arabic Chromium passed invalid snapshot rejection, recovery and existing consent and visibility fences. Platform 49187101070 in progress.",
+  "test_status": "Chromium English and Arabic polling regressions passed. Platform validation 49221695056 in progress.",
   "pending_ci": [
-    49187101070
+    49221695056
   ],
   "pending_integration": true,
   "blockers": [
     "Remaining original adapter acceptance pending."
   ],
   "next_action": "Verify hosted polling and scope coverage. Live adapter interoperability still requires authorized partner evidence.",
-  "resume_status": "Tested draft candidate saved for hosted validation and review.",
+  "resume_status": "Source reconciled against the rider accessibility merge. Await exact-source hosted validation.",
   "hosted_evidence": [
     {
-      "id": 49187101070,
+      "id": 49221695056,
       "name": "Platform validation",
       "status": "in_progress",
       "conclusion": null
@@ -60,5 +60,17 @@
         "conclusion": "success"
       }
     ]
-  }
+  },
+  "previous_exact_source": {
+    "source_sha": "f8c268c67ce5f9b26c373b4df155ae97c2c5ce88",
+    "hosted_evidence": [
+      {
+        "id": 49187101070,
+        "name": "Platform validation",
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ]
+  },
+  "tree": "e4299f6d443362059cf73e28e36d0caf2c023465"
 }

@@ -46,7 +46,7 @@ window.createRiderAccessWorkspace = ({ root, api, ui, notice, expired }) => {
         let key = crypto.randomUUID(),
             frozen = null;
         for (const spec of specs) {
-            const label = ui("label", spec.label),
+            const label = document.createElement("label"),
                 input = document.createElement(
                     spec.choices ? "select" : "input",
                 );
@@ -64,7 +64,7 @@ window.createRiderAccessWorkspace = ({ root, api, ui, notice, expired }) => {
             }
             input.required = !spec.optional;
             if (spec.value !== undefined) input.value = spec.value;
-            label.append(input);
+            label.append(ui("span", spec.label), input);
             f.append(label);
         }
         const send = ui("button", "Save");
@@ -162,8 +162,8 @@ window.createRiderAccessWorkspace = ({ root, api, ui, notice, expired }) => {
                     value.readOnly = true;
                     value.autocomplete = "off";
                     value.value = result.value_once;
-                    const label = ui("label", "One-time rider identifier");
-                    label.append(value);
+                    const label = document.createElement("label");
+                    label.append(ui("span", "One-time rider identifier"), value);
                     secrets.append(label, ui("p", "Rider identifier privacy"));
                     button(secrets, "Show identifier", () => {
                         value.type = "text";
@@ -218,8 +218,8 @@ window.createRiderAccessWorkspace = ({ root, api, ui, notice, expired }) => {
                 return;
             const search = document.createElement("input");
             search.maxLength = 100;
-            const label = ui("label", "Station search");
-            label.append(search);
+            const label = document.createElement("label");
+            label.append(ui("span", "Station search"), search);
             pane.append(label);
             const choices = document.createElement("div");
             pane.append(choices);

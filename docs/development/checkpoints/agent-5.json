@@ -3,21 +3,19 @@
   "requirement_ids": [
     "4.1.5"
   ],
-  "canonical_sha": "7108e23b652cfa0c5fbb5187419045ba0cf4b102",
+  "canonical_sha": "27075910d0c1881256fa10f70faa8d2640b16312",
   "branch": "integration/agent5-staff-permissions-20261129",
   "pr": 709,
   "last_pushed_source_sha": "4411195c4d75d33068e60a7e81b8395736985495",
   "completed_implementation": "Preserve permission decision receipts through pending paging and filter changes. Scope directory state to the active administrator. Preserve keyboard focus through permission confirmation, cancellation and receipt. Keep keyboard focus on private history as pages are replaced.",
   "remaining_implementation": "Verify all original permission administration acceptance before awarding requirement credit.",
-  "test_status": "30 local tests and all six jobs of candidate Platform 49174438930 passed. Exact candidate and merge trees match. Post-merge offline QA 49186680068 passed. Platform 49186680039 in progress.",
-  "pending_ci": [
-    49186680039
-  ],
+  "test_status": "30 local tests and all six candidate Platform jobs passed. Candidate and merge trees match. Post-merge Platform 49186680039 and offline QA 49186680068 passed.",
+  "pending_ci": [],
   "pending_integration": false,
   "blockers": [
     "Whole-requirement acceptance remains open."
   ],
-  "next_action": "Confirm exact merge Platform validation and reconcile remaining original permission administration acceptance.",
+  "next_action": "Reconcile remaining original permission administration acceptance.",
   "resume_status": "Staff permission administration scope merged through PR #709.",
   "hosted_evidence": [
     {
@@ -76,22 +74,22 @@
   "corporate_statement_candidate": {
     "requirement_id": "4.4.3",
     "pr": 753,
-    "source_sha": "6255ed583ae9c5c8dd859dcdd2b046ded96b810a",
+    "source_sha": "8ac314bd29d8e1dd9d7e8d6084b45164fce96a0f",
     "hosted_evidence": [
       {
-        "id": 49193462947,
-        "name": "Finance commercial validation",
-        "status": "in_progress",
+        "id": 49221720706,
+        "name": "Platform validation",
+        "status": "queued",
         "conclusion": null
       },
       {
-        "id": 49193462861,
-        "name": "Platform validation",
+        "id": 49221720625,
+        "name": "Finance commercial validation",
         "status": "in_progress",
         "conclusion": null
       }
     ],
-    "test_status": "32 tests and 818 assertions passed on each of SQLite and PostgreSQL 17.12. Targeted Pint passed. Finance commercial validation 49193462947 in progress, Platform validation 49193462861 in progress.",
+    "test_status": "32 focused Laravel SQLite tests passed with 818 assertions. Targeted Pint passed. Platform validation 49221720706 queued, Finance commercial validation 49221720625 in progress.",
     "previous_source_evidence": {
       "source_sha": "d802721e671dfeabfe071d23a3a704888d39ac0e",
       "native_run": 48701074011,
@@ -99,7 +97,7 @@
       "platform_run": 48701074018,
       "conclusion": "success"
     },
-    "next_action": "Confirm current corporate statement Finance and Platform jobs, usable audit receipts and protected review on this source.",
+    "next_action": "Confirm exact-source mandatory hosted evidence and applicable reviews on the current integration branch.",
     "prior_refreshed_source": {
       "source_sha": "2128d3e78332ab6714bf768163529738b565a0ff",
       "hosted_evidence": [
@@ -117,15 +115,32 @@
         }
       ]
     },
-    "tree": "a18d2fd94b700dc2b2e8a19ba109d4a6bb7995c5"
+    "tree": "d2919e14c9e6fbe92f83e892b2716d1a5928e4af",
+    "previous_exact_source": {
+      "source_sha": "6255ed583ae9c5c8dd859dcdd2b046ded96b810a",
+      "hosted_evidence": [
+        {
+          "id": 49193462861,
+          "name": "Platform validation",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 49193462947,
+          "name": "Finance commercial validation",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    }
   },
   "merge_sha": "7108e23b652cfa0c5fbb5187419045ba0cf4b102",
   "post_merge_evidence": [
     {
       "id": 49186680039,
       "name": "Platform validation",
-      "status": "in_progress",
-      "conclusion": null
+      "status": "completed",
+      "conclusion": "success"
     },
     {
       "id": 49186680068,
@@ -138,23 +153,41 @@
     "requirement_id": "4.3.8",
     "pr": 755,
     "branch": "agent5/financial-document-disclosure-governance-20261129",
-    "source_sha": "1490660dd3d4c8934c22466454a8a9a41b9ac072",
-    "test_status": "19 focused SQLite tests with 330 assertions and targeted Pint passed. Finance commercial validation 49187073458 success, Platform validation 49187073400 in progress.",
+    "source_sha": "076a8140f4a7d36adcd88f15d38c68e90ecd92cb",
+    "test_status": "SQLite and PostgreSQL each passed 24 tests with 391 assertions. Four PostgreSQL concurrency tests and targeted Pint passed. Platform validation 49221719509 queued, Finance commercial validation 49221719512 in progress.",
     "hosted_evidence": [
       {
-        "id": 49187073458,
-        "name": "Finance commercial validation",
-        "status": "completed",
-        "conclusion": "success"
+        "id": 49221719509,
+        "name": "Platform validation",
+        "status": "queued",
+        "conclusion": null
       },
       {
-        "id": 49187073400,
-        "name": "Platform validation",
+        "id": 49221719512,
+        "name": "Finance commercial validation",
         "status": "in_progress",
         "conclusion": null
       }
     ],
-    "next_action": "Verify exact-source hosted Finance and Platform and applicable protected review. Record issuer and jurisdiction-specific legal approval separately."
+    "next_action": "Confirm exact-source mandatory hosted evidence and applicable reviews on the current integration branch.",
+    "previous_exact_source": {
+      "source_sha": "1490660dd3d4c8934c22466454a8a9a41b9ac072",
+      "hosted_evidence": [
+        {
+          "id": 49187073400,
+          "name": "Platform validation",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 49187073458,
+          "name": "Finance commercial validation",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    "tree": "80ae1474f457fe50d7e0f480297abd7fb943ff2c"
   },
   "inbox_preference_candidate": {
     "requirement_ids": [
@@ -164,16 +197,43 @@
     "branch": "agent4/inbox-rendered-actions-20261204",
     "source_sha": "d9c6f3fdb86999cce594770e45dd2504281fa313",
     "tree": "e451a2de02fa5e8cab9f13b6350722bdd0bcbf38",
-    "test_status": "Chromium reproduced stale inbox navigation and verified current filters, pagination, delivery preference saves and notification actions. JavaScript syntax checks passed. Platform validation 49193958805 in progress.",
+    "test_status": "Chromium reproduced stale inbox navigation and verified current filters, pagination, delivery preference saves and notification actions. JavaScript syntax checks passed. Platform validation 49193958805 success.",
     "hosted_evidence": [
       {
         "id": 49193958805,
         "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null
+        "status": "completed",
+        "conclusion": "success"
       }
     ],
-    "next_action": "Verify hosted browser and protected review. Preserve original escalation and preference acceptance across all applicable clients.",
+    "next_action": "Reconcile this previously green source against current canonical, preserving the prior exact-source result.",
     "pending_integration": true
+  },
+  "owner_checkpoint_integration": {
+    "pr": 832,
+    "source_sha": "bcdf74db5871b4f7a3fee4e8217625e25e55d977",
+    "merge_sha": "08a6cce880d91851d2bfb7d497742d562cd0564b",
+    "hosted_evidence": [
+      {
+        "id": 49187455312,
+        "name": "Platform validation",
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ],
+    "post_merge_evidence": [
+      {
+        "id": 49199408001,
+        "name": "Platform validation",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 49199408007,
+        "name": "Agent 10 fast offline QA",
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ]
   }
 }
