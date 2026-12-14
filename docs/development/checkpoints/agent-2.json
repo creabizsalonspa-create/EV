@@ -3,25 +3,25 @@
   "requirement_ids": [
     "6.4.7"
   ],
-  "canonical_sha": "1e119b33ff779877df9690923e5876496cc3f46d",
+  "canonical_sha": "578fd93eb867cdee2fb032bf35a2ccce6a35cb6b",
   "branch": "agent2/ocpi-polling-snapshot-20261214",
   "pr": 862,
-  "last_pushed_source_sha": "2dad077577c4efc888a0fc080729d06a2d23ee84",
+  "last_pushed_source_sha": "068a90963a00f546a2c8473e7775a897277ceb4d",
   "completed_implementation": "Validate OCPI polling snapshots for the requested history page, unique module plans and supported intervals before showing consent controls.",
   "remaining_implementation": "Verify remaining authorized adapter scope.",
-  "test_status": "English and Arabic Chromium and Laravel/Chromium pre-charge recovery passed locally. Platform validation 49246909693 in progress.",
+  "test_status": "English and Arabic Chromium polling and the synthetic Laravel/Chromium recovery test passed. Platform validation 49278343921 in progress.",
   "pending_ci": [
-    49246909693
+    49278343921
   ],
   "pending_integration": true,
   "blockers": [
     "Remaining original adapter acceptance pending."
   ],
-  "next_action": "When current hosted verification finishes, reconcile with the corporate statement merge and confirm protected checks.",
+  "next_action": "Confirm exact-source Platform and applicable protected reviews.",
   "resume_status": "Reconciled unchanged polling and corrected test fixture after diagnostic integration.",
   "hosted_evidence": [
     {
-      "id": 49246909693,
+      "id": 49278343921,
       "name": "Platform validation",
       "status": "in_progress",
       "conclusion": null
@@ -62,17 +62,17 @@
     ]
   },
   "previous_exact_source": {
-    "source_sha": "81658d7d45349e282607e0bc4759e32428babbe7",
+    "source_sha": "2dad077577c4efc888a0fc080729d06a2d23ee84",
     "hosted_evidence": [
       {
-        "id": 49229536934,
+        "id": 49246909693,
         "name": "Platform validation",
         "status": "completed",
         "conclusion": "success"
       }
     ]
   },
-  "tree": "57c9d7851a5bfb6094b0760619ee49716b2daf65",
+  "tree": "0612b79464b038824081601e899611e430cc8c3a",
   "previous_current_failure": {
     "source_sha": "1ac21573e3a46c488f342c2dcf70ba463b56bef4",
     "hosted_evidence": [
@@ -93,6 +93,17 @@
       "hosted_evidence": [
         {
           "id": 49187101070,
+          "name": "Platform validation",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "source_sha": "81658d7d45349e282607e0bc4759e32428babbe7",
+      "hosted_evidence": [
+        {
+          "id": 49229536934,
           "name": "Platform validation",
           "status": "completed",
           "conclusion": "success"
