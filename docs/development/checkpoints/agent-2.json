@@ -110,5 +110,33 @@
         }
       ]
     }
-  ]
+  ],
+  "reconciliation_page_candidate": {
+    "requirement_id": "6.3.8",
+    "pr": 841,
+    "branch": "agent2/web-reconciliation-page-integrity",
+    "source_sha": "65d7512475f208f4df21260320783325c42fc770",
+    "tree": "aff2ae8f273cc8c4bf82105c01b21749ab4c29c5",
+    "hosted_evidence": [
+      {
+        "id": 49287736114,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null
+      }
+    ],
+    "test_status": "Five focused English and Arabic simulated reconciliation tests passed. JavaScript syntax and diff checks passed. Platform validation 49287736114 in progress.",
+    "next_action": "Verify current hosted reconciliation-page coverage and preserve separate original live partner acceptance.",
+    "previous_exact_source": {
+      "source_sha": "ae9749eab5d986325633b58df4205f6b19c3606a",
+      "hosted_evidence": [
+        {
+          "id": 47560459563,
+          "name": "Platform validation",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    }
+  }
 }

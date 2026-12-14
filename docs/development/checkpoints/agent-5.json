@@ -197,7 +197,7 @@
     "pr": 755,
     "branch": "agent5/financial-document-disclosure-governance-20261129",
     "source_sha": "12ccc5c789c8e606f52e7b6db06fe9b3e8ef8875",
-    "test_status": "SQLite and PostgreSQL each passed 56 tests with 1,209 assertions. Four PostgreSQL concurrency tests and Pint passed. All candidate Finance and Platform jobs passed on the exact merge tree. Finance commercial validation 49277911270 in progress, Platform validation 49277911281 in progress, Agent 10 fast offline QA 49277911321 success.",
+    "test_status": "Exact candidate Finance and Platform passed. Platform validation 49277911281 in progress, Agent 10 fast offline QA 49277911321 success, Finance commercial validation 49277911270 success.",
     "hosted_evidence": [
       {
         "id": 49256428167,
@@ -272,12 +272,6 @@
     "merge_sha": "578fd93eb867cdee2fb032bf35a2ccce6a35cb6b",
     "post_merge_evidence": [
       {
-        "id": 49277911270,
-        "name": "Finance commercial validation",
-        "status": "in_progress",
-        "conclusion": null
-      },
-      {
         "id": 49277911281,
         "name": "Platform validation",
         "status": "in_progress",
@@ -286,6 +280,12 @@
       {
         "id": 49277911321,
         "name": "Agent 10 fast offline QA",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 49277911270,
+        "name": "Finance commercial validation",
         "status": "completed",
         "conclusion": "success"
       }
@@ -300,12 +300,12 @@
     "branch": "agent4/inbox-rendered-actions-20261204",
     "source_sha": "46ea286c09bb693ecf4c822b07c646049888ddb8",
     "tree": "350716ddb075c002798a20f50da6b5af14fde200",
-    "test_status": "Chromium rendered-action and pagination tests and six account security Node tests passed. Platform validation 49278569644 queued.",
+    "test_status": "Chromium inbox actions and six account security Node tests passed. Platform validation 49278569644 in progress.",
     "hosted_evidence": [
       {
         "id": 49278569644,
         "name": "Platform validation",
-        "status": "queued",
+        "status": "in_progress",
         "conclusion": null
       }
     ],
@@ -421,12 +421,12 @@
     "branch": "integration/agent5-staging-release-recovery-20261129",
     "source_sha": "014a1dd4211250aeadfb28f6503fed66e1fee94d",
     "tree": "4594359f1be49c7fb4fab2143698da185c6d6a77",
-    "test_status": "All 61 local staging-only provenance tests passed. Platform validation 49278421206 queued.",
+    "test_status": "All 61 local staging-only provenance tests passed. Platform validation 49278421206 in progress.",
     "hosted_evidence": [
       {
         "id": 49278421206,
         "name": "Platform validation",
-        "status": "queued",
+        "status": "in_progress",
         "conclusion": null
       }
     ],

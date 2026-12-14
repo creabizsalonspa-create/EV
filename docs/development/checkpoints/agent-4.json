@@ -144,12 +144,12 @@
     "branch": "agent4/support-note-language",
     "source_sha": "f418ec2ad840edfa46f8b65e4a37fb88f19f30d8",
     "tree": "f3978e9e5cec17843f1340d8ea208029eaeebea5",
-    "test_status": "Chromium verified Arabic switch preserves privacy classification, draft and focus. Same-key retry, public reply, and three adjacent Node cases passed. Platform validation 49278532037 queued.",
+    "test_status": "Chromium verified private-note classification, draft and focus after locale switch. Three adjacent Node tests passed. Platform validation 49278532037 in progress.",
     "hosted_evidence": [
       {
         "id": 49278532037,
         "name": "Platform validation",
-        "status": "queued",
+        "status": "in_progress",
         "conclusion": null
       }
     ],
@@ -216,5 +216,79 @@
       "status": "completed",
       "conclusion": "success"
     }
-  ]
+  ],
+  "campaign_timestamp_candidate": {
+    "requirement_id": "2.10.7",
+    "pr": 846,
+    "branch": "agent4/campaign-timestamp-offset",
+    "source_sha": "33b1ed6047a2d2d32a3e401eb67f12b67cd95725",
+    "tree": "f5c83b3a338c341db667b4f6b540f996b6f791a1",
+    "hosted_evidence": [
+      {
+        "id": 49287726867,
+        "name": "Finance commercial validation",
+        "status": "in_progress",
+        "conclusion": null
+      },
+      {
+        "id": 49287726874,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null
+      }
+    ],
+    "test_status": "Chromium verified the two New York daylight-saving offsets and that an Arabic language switch preserves the source instants. Finance commercial validation 49287726867 in progress, Platform validation 49287726874 in progress.",
+    "next_action": "Verify the connected campaign workflow and complete remaining timezone acceptance across original surfaces.",
+    "previous_exact_source": {
+      "source_sha": "9e0fa076ed8b67b97136edfbee799d79b883c54e",
+      "hosted_evidence": [
+        {
+          "id": 47833099562,
+          "name": "Platform validation",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 47833099279,
+          "name": "Finance commercial validation",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    }
+  },
+  "support_conversation_focus_candidate": {
+    "requirement_id": "2.10.6",
+    "pr": 845,
+    "branch": "agent4/support-conversation-focus",
+    "source_sha": "8620f2285f6d81d0956190442b376a283b1c9fa9",
+    "tree": "b5ba34786635f64e3993963f390045c9cb0ffdf4",
+    "hosted_evidence": [
+      {
+        "id": 49287818946,
+        "name": "Platform validation",
+        "status": "queued",
+        "conclusion": null
+      }
+    ],
+    "test_status": "Chromium verified initial keyboard focus, retry focus and intentional focus preservation. Three support-session Node cases and syntax checks passed. Platform validation 49287818946 queued.",
+    "next_action": "Verify connected support keyboard coverage and preserve separate device and assistive-technology acceptance.",
+    "previous_exact_source": {
+      "source_sha": "b9abc201ee3bba5d2fa24fd262c1d6bbcfdfb5ae",
+      "hosted_evidence": [
+        {
+          "id": 47773344757,
+          "name": "Native client validation",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 47773344753,
+          "name": "Platform validation",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    }
+  }
 }
