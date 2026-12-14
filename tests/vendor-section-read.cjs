@@ -7,7 +7,7 @@ const assert = require("node:assert/strict");
     args: ["--no-sandbox"],
   });
   try {
-    async function fixture(blocked = false, owner = true, diagnostics = false) {
+    async function fixture(blocked = false, owner = true, diagnostics = false, firmware = false) {
       const page = await browser.newPage();
       await page.route("http://127.0.0.1:19582/**", (route) =>
         route.fulfill({
@@ -20,9 +20,10 @@ const assert = require("node:assert/strict");
         path: "services/business-api/public/vendor-ops.js",
       });
       await page.evaluate(
-        async ({ blocked, owner, diagnostics }) => {
+        async ({ blocked, owner, diagnostics, firmware }) => {
           window.notices = [];
           window.docsRead = false;
+          window.firmwareReads = 0;
           window.actor = {
             id: 1,
             role: "vendor",
@@ -47,9 +48,13 @@ const assert = require("node:assert/strict");
             legal_name: "Scoped company fixture",
             status: "approved",
             capabilities: {
-              owner, company_read: true, private_evidence: !diagnostics,
-              inventory_read: owner || diagnostics,
+              owner, company_read: true, private_evidence: !diagnostics && !firmware,
+              inventory_read: owner || diagnostics || firmware,
             },
+          };
+          const charger = {
+            id: 3, asset_reference: "Fixture charger", manufacturer: "Synthetic",
+            model: "Fixture", ocpp_protocol: "2.0.1", source: "simulator",
           };
           const pause = new Promise((resolve) => (window.release = resolve));
           window.workspace = createVendorWorkspace({
@@ -88,10 +93,10 @@ const assert = require("node:assert/strict");
                   invoice_facts: [],
                 };
               }
-              if (diagnostics && path.startsWith("vendor-ops/companies/1/sites?"))
+              if ((diagnostics || firmware) && path.startsWith("vendor-ops/companies/1/sites?"))
                 return paged([{ id: 2, name: "Fixture site" }]);
-              if (diagnostics && path.startsWith("vendor-ops/companies/1/sites/2/chargers?"))
-                return paged([{ id: 3, asset_reference: "Fixture charger", source: "direct_unverified" }]);
+              if ((diagnostics || firmware) && path.startsWith("vendor-ops/companies/1/sites/2/chargers?"))
+                return paged([diagnostics ? { ...charger, source: "direct_unverified" } : charger]);
               if (diagnostics && path.endsWith("/diagnostic-logs?page=1")) {
                 if (!window.diagnosticRead) {
                   window.diagnosticRead = true;
@@ -101,6 +106,20 @@ const assert = require("node:assert/strict");
                   ...paged(window.diagnosticRows ?? []), can_request: false, can_manage: false,
                   evidence: "AUTHENTICATED_SOURCE", maximum_file_bytes: 524288,
                   charging_capacity_changed: false,
+                };
+              }
+              if (firmware && path.endsWith("/firmware-operations?page=1"))
+                return { ...paged([]), can_manage: false, adapter_enabled: true };
+              if (firmware && path.endsWith("/firmware-compatibility")) {
+                firmwareReads++;
+                if (firmwareReads === 2)
+                  await new Promise((resolve) => (window.releaseFirmware = resolve));
+                return {
+                  charger_id: charger.id, manufacturer: charger.manufacturer, model: charger.model,
+                  protocol: charger.ocpp_protocol, source_snapshot_verified: true,
+                  physical_hardware_accepted: false, firmware_dispatch_authorized: false,
+                  observed_source_firmware: "private-fixture-version",
+                  source_last_message_at: "2026-11-14T00:00:00Z", releases: [],
                 };
               }
               if (path.includes("/documents?")) {
@@ -116,12 +135,12 @@ const assert = require("node:assert/strict");
           });
           await window.workspace.setActor(window.actor);
         },
-        { blocked, owner, diagnostics },
+        { blocked, owner, diagnostics, firmware },
       );
       await page
         .getByRole("button", { name: "Open company", exact: true })
         .click();
-      if (!diagnostics) await page.waitForFunction(() => window.docsRead);
+      if (!diagnostics && !firmware) await page.waitForFunction(() => window.docsRead);
       return page;
     }
     const owner = await fixture();
@@ -239,6 +258,40 @@ const assert = require("node:assert/strict");
       name: "Download private diagnostic file", exact: true,
     }).count(), 1);
     console.log("PASS: diagnostic history validates all receipts before displaying the page.");
+
+    const firmwarePage = await fixture(false, false, false, true);
+    await firmwarePage.getByRole("button", { name: "Open chargers", exact: true }).click();
+    await firmwarePage.getByRole("button", { name: "Signed firmware operations", exact: true }).click();
+    const read = firmwarePage.getByRole("button", { name: "Check live source firmware compatibility", exact: true });
+    const preview = firmwarePage.locator("[data-firmware-compatibility]");
+    const snapshot = preview.getByRole("heading", { name: "Authenticated source snapshot", exact: true });
+    const setHidden = (hidden) => firmwarePage.evaluate((value) => {
+      Object.defineProperty(document, "hidden", { configurable: true, value });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, hidden);
+    await read.click();
+    await snapshot.waitFor();
+    await setHidden(true);
+    assert.equal(await preview.count(), 0, "A hidden tab must discard the firmware source snapshot");
+    await read.click();
+    assert.equal(await firmwarePage.evaluate(() => firmwareReads), 1);
+    await setHidden(false);
+    assert.equal(await preview.count(), 0);
+
+    await read.click();
+    await firmwarePage.waitForFunction(() => typeof releaseFirmware === "function");
+    await setHidden(true);
+    await setHidden(false);
+    await firmwarePage.evaluate(() => releaseFirmware());
+    // Wait until the workspace action handles the delayed result.
+    await read.and(firmwarePage.locator("button:enabled")).waitFor();
+    assert.equal(await preview.count(), 0, "A pre-background response cannot repopulate the view");
+    await read.click();
+    await snapshot.waitFor();
+    await firmwarePage.evaluate(() => dispatchEvent(new Event("pagehide")));
+    assert.equal(await preview.count(), 0);
+    assert.equal(await firmwarePage.evaluate(() => firmwareReads), 3);
+    console.log("PASS: private firmware preview clears on hide and requires an explicit fresh read.");
   } finally {
     await browser.close();
   }
