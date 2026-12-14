@@ -1,5 +1,5 @@
 {
-  "canonical_sha": "1d617cf3f25e4e78af88d24cc20212b34d33bc49",
+  "canonical_sha": "748c85f7dd6527f4c93b26e3e3929e33de47c54b",
   "inventory": "docs/evidence/requirements/inventory.json",
   "coverage": {
     "original_requirements": 312,
@@ -336,10 +336,10 @@
       "remaining_functionality": "Verify the connected campaign workflow and complete remaining timezone acceptance across original surfaces.",
       "active_branch": "agent4/campaign-timestamp-offset",
       "active_pr": 846,
-      "latest_source_sha": "7b14e411281a0144625d4507d084504899fd481a",
-      "applicable_tests": "Exact source Chromium passed repeated New York daylight-saving offsets and verified stable source instants in Arabic. All applicable hosted jobs passed on this candidate head. Finance commercial validation 49362868825 success, Platform validation 49362868786 success. The source was tested against the previous integration baseline.",
+      "latest_source_sha": "213eaf4caf334c49c7064a60033c448abb5fa8b1",
+      "applicable_tests": "The source blob passed syntax checks and focused Chromium validation for repeated New York daylight-saving offsets and stable instants after switching to Arabic. Finance commercial validation 49398812519 in_progress, Platform validation 49398812271 in_progress.",
       "external_dependency": null,
-      "next_action": "Refresh against the live integration branch and verify mandatory validation and applicable reviews on the refreshed source."
+      "next_action": "Verify current Platform and Finance commercial checks and applicable protected reviews."
     },
     {
       "id": "2.10.8",
@@ -1290,16 +1290,16 @@
       "scope": "Full reconciliation/conformance",
       "primary_agent": 2,
       "supporting_agent": null,
-      "status": "TESTING",
-      "implementation_reference": "PR #841",
+      "status": "MERGED_PENDING_EVIDENCE",
+      "implementation_reference": "PR #841 merged at 748c85f7dd6527f4c93b26e3e3929e33de47c54b",
       "historical_lead": "#343, #340, #314, #311",
-      "remaining_functionality": "Verify current hosted reconciliation-page coverage and preserve separate original live partner acceptance.",
-      "active_branch": "agent2/web-reconciliation-page-integrity",
-      "active_pr": 841,
+      "remaining_functionality": "Verify post-merge reconciliation-page validation and remaining original conformance and live partner acceptance.",
+      "active_branch": null,
+      "active_pr": null,
       "latest_source_sha": "6203d09b99726912155e60580ed203ce8b0d0261",
-      "applicable_tests": "Both source blobs matched the tested files, both passed Node syntax checks, and all five isolated English and Arabic reconciliation tests passed. Platform validation 49374905269 in_progress.",
+      "applicable_tests": "Five exact-source English and Arabic tests and all six candidate Platform jobs passed. Candidate and merge trees match. Post-merge Platform validation 49398544948 in_progress, Agent 10 fast offline QA 49398544882 success.",
       "external_dependency": null,
-      "next_action": "Verify protected reviews and all mandatory hosted jobs for the refreshed head."
+      "next_action": "Verify post-merge validation and reconcile remaining conformance scope. Live partner acceptance requires separate authorization and evidence."
     },
     {
       "id": "6.4.6",
@@ -1677,13 +1677,13 @@
       "status": "MERGED_PENDING_EVIDENCE",
       "implementation_reference": "PR #705 merged at 1d617cf3f25e4e78af88d24cc20212b34d33bc49",
       "historical_lead": "#66; staging image/recovery workflows",
-      "remaining_functionality": "Verify post-merge staging validation and separately authorized production release evidence.",
+      "remaining_functionality": "Production deployment and rollback acceptance require separately authorized release and operator evidence.",
       "active_branch": null,
       "active_pr": null,
       "latest_source_sha": "e4d5fd630f9155eb802be30fabbb742778829619",
-      "applicable_tests": "All 61 isolated staging provenance tests and all six candidate Platform jobs passed. Candidate and merge trees match. Post-merge Agent 10 fast offline QA 49374660185 success, Platform validation 49374660165 in_progress.",
+      "applicable_tests": "All 61 isolated provenance tests and all six candidate Platform jobs passed. Both post-merge workflows passed. Agent 10 fast offline QA 49374660185 success, Platform validation 49374660165 success.",
       "external_dependency": "Production deployment and rollback acceptance require separately authorized release and operator evidence.",
-      "next_action": "Verify post-merge validation. Production deployment and rollback acceptance require separately authorized release and operator evidence."
+      "next_action": "Production deployment and rollback acceptance require separately authorized release and operator evidence."
     },
     {
       "id": "9.2.6",

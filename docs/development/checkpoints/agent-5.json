@@ -3,7 +3,7 @@
   "requirement_ids": [
     "4.1.5"
   ],
-  "canonical_sha": "1d617cf3f25e4e78af88d24cc20212b34d33bc49",
+  "canonical_sha": "748c85f7dd6527f4c93b26e3e3929e33de47c54b",
   "branch": "integration/agent5-staff-permissions-20261129",
   "pr": 709,
   "last_pushed_source_sha": "4411195c4d75d33068e60a7e81b8395736985495",
@@ -504,7 +504,7 @@
     "branch": "integration/agent5-staging-release-recovery-20261129",
     "source_sha": "e4d5fd630f9155eb802be30fabbb742778829619",
     "tree": "fb273765f6a4212747482298116d90ef2a9ff294",
-    "test_status": "All 61 isolated staging provenance tests and all six candidate Platform jobs passed. Candidate and merge trees match. Post-merge Agent 10 fast offline QA 49374660185 success, Platform validation 49374660165 in_progress.",
+    "test_status": "All 61 isolated provenance tests and all six candidate Platform jobs passed. Both post-merge workflows passed. Agent 10 fast offline QA 49374660185 success, Platform validation 49374660165 success.",
     "hosted_evidence": [
       {
         "id": 49351249548,
@@ -513,7 +513,7 @@
         "conclusion": "success"
       }
     ],
-    "next_action": "Verify post-merge validation. Production deployment and rollback acceptance require separately authorized release and operator evidence.",
+    "next_action": "Production deployment and rollback acceptance require separately authorized release and operator evidence.",
     "previous_exact_source": {
       "source_sha": "709af59efbceb8b088056d431c4f3e495283cf4f",
       "hosted_evidence": [
@@ -582,8 +582,8 @@
       {
         "id": 49374660165,
         "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null
+        "status": "completed",
+        "conclusion": "success"
       }
     ],
     "pending_integration": false

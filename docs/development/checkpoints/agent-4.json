@@ -3,7 +3,7 @@
   "requirement_ids": [
     "2.10.6"
   ],
-  "canonical_sha": "1d617cf3f25e4e78af88d24cc20212b34d33bc49",
+  "canonical_sha": "748c85f7dd6527f4c93b26e3e3929e33de47c54b",
   "branch": "agent4/rider-access-label-language-20261214",
   "pr": 864,
   "last_pushed_source_sha": "6b0e06aa324d11a29df3a11428e35779146f18d3",
@@ -247,24 +247,24 @@
     "requirement_id": "2.10.7",
     "pr": 846,
     "branch": "agent4/campaign-timestamp-offset",
-    "source_sha": "7b14e411281a0144625d4507d084504899fd481a",
-    "tree": "d7e1ba2a7d134e07776b30f6d55d3cfe34706500",
+    "source_sha": "213eaf4caf334c49c7064a60033c448abb5fa8b1",
+    "tree": "a7b68ef1f442b0008b3d2a47e0a2863113e864fc",
     "hosted_evidence": [
       {
-        "id": 49362868825,
+        "id": 49398812519,
         "name": "Finance commercial validation",
-        "status": "completed",
-        "conclusion": "success"
+        "status": "in_progress",
+        "conclusion": null
       },
       {
-        "id": 49362868786,
+        "id": 49398812271,
         "name": "Platform validation",
-        "status": "completed",
-        "conclusion": "success"
+        "status": "in_progress",
+        "conclusion": null
       }
     ],
-    "test_status": "Exact source Chromium passed repeated New York daylight-saving offsets and verified stable source instants in Arabic. All applicable hosted jobs passed on this candidate head. Finance commercial validation 49362868825 success, Platform validation 49362868786 success. The source was tested against the previous integration baseline.",
-    "next_action": "Refresh against the live integration branch and verify mandatory validation and applicable reviews on the refreshed source.",
+    "test_status": "The source blob passed syntax checks and focused Chromium validation for repeated New York daylight-saving offsets and stable instants after switching to Arabic. Finance commercial validation 49398812519 in_progress, Platform validation 49398812271 in_progress.",
+    "next_action": "Verify current Platform and Finance commercial checks and applicable protected reviews.",
     "previous_exact_source": {
       "source_sha": "6d9da6b4f8546a646e2402a12ee07206ef8fdc7f",
       "hosted_evidence": [
@@ -311,6 +311,24 @@
           },
           {
             "id": 49287726874,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
+      },
+      {
+        "source_sha": "7b14e411281a0144625d4507d084504899fd481a",
+        "tree": "d7e1ba2a7d134e07776b30f6d55d3cfe34706500",
+        "hosted_evidence": [
+          {
+            "id": 49362868825,
+            "name": "Finance commercial validation",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 49362868786,
             "name": "Platform validation",
             "status": "completed",
             "conclusion": "success"
