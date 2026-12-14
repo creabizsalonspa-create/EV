@@ -3,28 +3,29 @@
   "requirement_ids": [
     "5.2.9"
   ],
-  "canonical_sha": "27075910d0c1881256fa10f70faa8d2640b16312",
+  "canonical_sha": "1a3de2831107dbd1ee429dba3d740c5c6ec165e9",
   "branch": "agent1/diagnostic-file-page-20261214",
   "pr": 863,
   "last_pushed_source_sha": "7f1d9c360f440515d216f77953db6d124278dc8e",
   "completed_implementation": "Reject an inconsistent diagnostic receipt history page before displaying a source badge or private download controls.",
-  "remaining_implementation": "Verify remaining diagnostics scope against the original requirement.",
-  "test_status": "Chromium diagnostic history and 13 adjacent Node tests passed. Platform validation 49221730100 in progress.",
+  "remaining_implementation": "Operator-authorized physical equipment and native acceptance remain separate from hosted simulated evidence.",
+  "test_status": "Chromium and 13 adjacent Node cases passed. All six candidate Platform jobs passed on the exact merge tree. Platform validation 49237526661 in progress, Agent 10 fast offline QA 49237526628 success.",
   "pending_ci": [
-    49221730100
+    49237526661
   ],
-  "pending_integration": true,
+  "pending_integration": false,
   "blockers": [
     "Remaining original diagnostics acceptance pending."
   ],
-  "next_action": "Confirm hosted diagnostics coverage and preserve separate operator-authorized physical equipment and native acceptance.",
-  "resume_status": "Source reconciled against the rider accessibility merge. Await exact-source hosted validation.",
+  "next_action": "Verify post-merge Platform and retain separate device and native acceptance evidence.",
+  "resume_status": "Diagnostic history receipt validation merged through PR #863.",
   "hosted_evidence": [
     {
       "id": 49221730100,
       "name": "Platform validation",
-      "status": "in_progress",
-      "conclusion": null
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1
     }
   ],
   "previous_candidate_checkpoint": {
@@ -79,6 +80,13 @@
           "conclusion": "success"
         }
       ]
+    },
+    "prepared_revision": {
+      "branch": "agent1/firmware-after-diagnostics-1a3de283",
+      "source_sha": "c0e769a9ad09d27ee36cc809e937c04100ba0a64",
+      "tree": "71f7c4708b3733cf2029ec62f5b66159e92bcc5f",
+      "test_status": "Both firmware and diagnostic browser regressions passed in Chromium and all 20 adjacent Node cases passed.",
+      "next_action": "After hosted verification finishes on the existing head, advance the PR to this reconciled revision and verify exact-source Platform."
     }
   },
   "previous_exact_source": {
@@ -92,5 +100,20 @@
       }
     ]
   },
-  "tree": "3384d30158442762e3456f46c4a1a221b8ad6632"
+  "tree": "3384d30158442762e3456f46c4a1a221b8ad6632",
+  "merge_sha": "1a3de2831107dbd1ee429dba3d740c5c6ec165e9",
+  "post_merge_evidence": [
+    {
+      "id": 49237526661,
+      "name": "Platform validation",
+      "status": "in_progress",
+      "conclusion": null
+    },
+    {
+      "id": 49237526628,
+      "name": "Agent 10 fast offline QA",
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ]
 }

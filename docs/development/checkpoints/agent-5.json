@@ -3,7 +3,7 @@
   "requirement_ids": [
     "4.1.5"
   ],
-  "canonical_sha": "27075910d0c1881256fa10f70faa8d2640b16312",
+  "canonical_sha": "1a3de2831107dbd1ee429dba3d740c5c6ec165e9",
   "branch": "integration/agent5-staff-permissions-20261129",
   "pr": 709,
   "last_pushed_source_sha": "4411195c4d75d33068e60a7e81b8395736985495",
@@ -74,22 +74,22 @@
   "corporate_statement_candidate": {
     "requirement_id": "4.4.3",
     "pr": 753,
-    "source_sha": "8ac314bd29d8e1dd9d7e8d6084b45164fce96a0f",
+    "source_sha": "5a15437f304ad642c477e1b4c30d29aa7abc551e",
     "hosted_evidence": [
       {
-        "id": 49221720706,
+        "id": 49237791728,
         "name": "Platform validation",
         "status": "in_progress",
         "conclusion": null
       },
       {
-        "id": 49221720625,
+        "id": 49237791766,
         "name": "Finance commercial validation",
-        "status": "completed",
-        "conclusion": "success"
+        "status": "in_progress",
+        "conclusion": null
       }
     ],
-    "test_status": "32 focused Laravel SQLite tests and targeted Pint passed. Platform validation 49221720706 in progress, Finance commercial validation 49221720625 success.",
+    "test_status": "32 focused Laravel SQLite tests with 818 assertions and targeted Pint passed. Platform validation 49237791728 in progress, Finance commercial validation 49237791766 in progress.",
     "previous_source_evidence": {
       "source_sha": "d802721e671dfeabfe071d23a3a704888d39ac0e",
       "native_run": 48701074011,
@@ -97,7 +97,7 @@
       "platform_run": 48701074018,
       "conclusion": "success"
     },
-    "next_action": "Confirm exact-source mandatory hosted evidence and applicable reviews on the current integration branch.",
+    "next_action": "Verify all current-source Finance and Platform checks and applicable reviews before integration.",
     "prior_refreshed_source": {
       "source_sha": "2128d3e78332ab6714bf768163529738b565a0ff",
       "hosted_evidence": [
@@ -115,24 +115,45 @@
         }
       ]
     },
-    "tree": "d2919e14c9e6fbe92f83e892b2716d1a5928e4af",
+    "tree": "a94bd884df45efbdd303863b72bf90c762d3a043",
     "previous_exact_source": {
-      "source_sha": "6255ed583ae9c5c8dd859dcdd2b046ded96b810a",
+      "source_sha": "8ac314bd29d8e1dd9d7e8d6084b45164fce96a0f",
       "hosted_evidence": [
         {
-          "id": 49193462861,
-          "name": "Platform validation",
-          "status": "completed",
-          "conclusion": "success"
-        },
-        {
-          "id": 49193462947,
+          "id": 49221720625,
           "name": "Finance commercial validation",
           "status": "completed",
-          "conclusion": "success"
+          "conclusion": "success",
+          "run_attempt": 1
+        },
+        {
+          "id": 49221720706,
+          "name": "Platform validation",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1
         }
       ]
-    }
+    },
+    "historical_source_evidence": [
+      {
+        "source_sha": "6255ed583ae9c5c8dd859dcdd2b046ded96b810a",
+        "hosted_evidence": [
+          {
+            "id": 49193462861,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 49193462947,
+            "name": "Finance commercial validation",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
+      }
+    ]
   },
   "merge_sha": "7108e23b652cfa0c5fbb5187419045ba0cf4b102",
   "post_merge_evidence": [
@@ -153,41 +174,62 @@
     "requirement_id": "4.3.8",
     "pr": 755,
     "branch": "agent5/financial-document-disclosure-governance-20261129",
-    "source_sha": "076a8140f4a7d36adcd88f15d38c68e90ecd92cb",
-    "test_status": "SQLite and PostgreSQL each passed 24 focused tests. Four PostgreSQL concurrency tests and targeted Pint passed. Platform validation 49221719509 in progress, Finance commercial validation 49221719512 success.",
+    "source_sha": "0878e95f60e3672c9ad0993afb8259a7e34bd35d",
+    "test_status": "SQLite and PostgreSQL each passed 24 tests and 391 assertions. Four PostgreSQL concurrency tests and Pint passed. Finance commercial validation 49237779512 in progress, Platform validation 49237779415 in progress.",
     "hosted_evidence": [
       {
-        "id": 49221719509,
-        "name": "Platform validation",
+        "id": 49237779512,
+        "name": "Finance commercial validation",
         "status": "in_progress",
         "conclusion": null
       },
       {
-        "id": 49221719512,
-        "name": "Finance commercial validation",
-        "status": "completed",
-        "conclusion": "success"
+        "id": 49237779415,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null
       }
     ],
-    "next_action": "Confirm exact-source mandatory hosted evidence and applicable reviews on the current integration branch.",
+    "next_action": "Verify all current-source Finance and Platform checks and applicable reviews before integration.",
     "previous_exact_source": {
-      "source_sha": "1490660dd3d4c8934c22466454a8a9a41b9ac072",
+      "source_sha": "076a8140f4a7d36adcd88f15d38c68e90ecd92cb",
       "hosted_evidence": [
         {
-          "id": 49187073400,
-          "name": "Platform validation",
-          "status": "completed",
-          "conclusion": "success"
-        },
-        {
-          "id": 49187073458,
+          "id": 49221719512,
           "name": "Finance commercial validation",
           "status": "completed",
-          "conclusion": "success"
+          "conclusion": "success",
+          "run_attempt": 1
+        },
+        {
+          "id": 49221719509,
+          "name": "Platform validation",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1
         }
       ]
     },
-    "tree": "80ae1474f457fe50d7e0f480297abd7fb943ff2c"
+    "tree": "429c1de1bcb81326be1cea8f4a7cb30b990b617e",
+    "historical_source_evidence": [
+      {
+        "source_sha": "1490660dd3d4c8934c22466454a8a9a41b9ac072",
+        "hosted_evidence": [
+          {
+            "id": 49187073400,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 49187073458,
+            "name": "Finance commercial validation",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
+      }
+    ]
   },
   "inbox_preference_candidate": {
     "requirement_ids": [

@@ -3,13 +3,13 @@
   "requirement_ids": [
     "6.4.7"
   ],
-  "canonical_sha": "27075910d0c1881256fa10f70faa8d2640b16312",
+  "canonical_sha": "1a3de2831107dbd1ee429dba3d740c5c6ec165e9",
   "branch": "agent2/ocpi-polling-snapshot-20261214",
   "pr": 862,
   "last_pushed_source_sha": "81658d7d45349e282607e0bc4759e32428babbe7",
   "completed_implementation": "Validate OCPI polling snapshots for the requested history page, unique module plans and supported intervals before showing consent controls.",
   "remaining_implementation": "Verify remaining authorized adapter scope.",
-  "test_status": "Three genuine local Laravel and Chromium runs passed on the corrected test fixture. Exactly-one-start and recovery assertions retained. Platform validation 49229536934 queued.",
+  "test_status": "Three focused Laravel and Chromium runs passed with the pre-charge recovery fixture correction. Platform validation 49229536934 in progress.",
   "pending_ci": [
     49229536934
   ],
@@ -17,13 +17,13 @@
   "blockers": [
     "Remaining original adapter acceptance pending."
   ],
-  "next_action": "Verify the pre-charge fixture, OCPI browser coverage and all current protected review gates.",
+  "next_action": "Keep the approved verification in progress. Reconcile against the diagnostic merge once current hosted CI finishes.",
   "resume_status": "Test-only synchronization correction published. The OCPI product files are unchanged.",
   "hosted_evidence": [
     {
       "id": 49229536934,
       "name": "Platform validation",
-      "status": "queued",
+      "status": "in_progress",
       "conclusion": null
     }
   ],
