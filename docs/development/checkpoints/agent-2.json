@@ -1,39 +1,64 @@
 {
-  "agent_id": 2,
-  "updated_at": "2026-12-04T11:03:00Z",
-  "state": "TESTING",
-  "current_original_requirement_ids": [
-    "6.1.6"
+  "agent": 2,
+  "requirement_ids": [
+    "6.4.7"
   ],
-  "branch": "agent2/network-next-20261204",
-  "last_pushed_source_sha": "737b94bb8674a4571c372f09b765ad12908dc73d",
-  "completed_implementation": [
-    "Preserves a bounded whitelist of OCPI 2.2.1 EVSE capability declarations beside the existing connector nameplate projection.",
-    "Projects the declarations through the public partner catalog and renders them in web and Flutter without granting reservation, remote-command, availability, charging or billing authority.",
-    "Keeps historical stored rows verifiable through an explicit projection marker and adds backend, web-browser fixture and Flutter regression coverage."
+  "canonical_sha": "7108e23b652cfa0c5fbb5187419045ba0cf4b102",
+  "branch": "agent2/ocpi-polling-snapshot-20261214",
+  "pr": 862,
+  "last_pushed_source_sha": "f8c268c67ce5f9b26c373b4df155ae97c2c5ce88",
+  "completed_implementation": "Validate OCPI polling snapshots for the requested history page, unique module plans and supported intervals before showing consent controls.",
+  "remaining_implementation": "Verify remaining authorized adapter scope.",
+  "test_status": "English and Arabic Chromium passed invalid snapshot rejection, recovery and existing consent and visibility fences. Platform 49187101070 in progress.",
+  "pending_ci": [
+    49187101070
   ],
-  "remaining_implementation": [
-    "Complete exact-head hosted Platform and Native validation and resolve any real regression.",
-    "Protected Agent 5 integration and official requirement evidence review; requirement 6.1.6 remains uncredited until those gates pass.",
-    "Continue the remaining 6.3/6.4 OCPI lifecycle, command, reservation, reconciliation, adapter and onboarding atoms after this candidate is frozen."
-  ],
-  "test_status": {
-    "passed": [
-      "git diff --check",
-      "Node syntax: services/business-api/public/roaming.js",
-      "Node syntax: tests/roaming-workspace.cjs"
-    ],
-    "not_run_locally": [
-      "PHP/Laravel tests: PHP runtime unavailable in this executor",
-      "Flutter analysis/tests: Dart/Flutter runtime unavailable in this executor"
-    ],
-    "prior_candidate_evidence": "Parent dd7384e1148e5242987fc986eeb9b2dc8b75ed56 passed Platform and Native workflows; it does not validate this new source."
-  },
-  "pending_ci": true,
   "pending_integration": true,
-  "genuine_blockers": [
-    "Live partner authorization, credentials and conformance remain external and were not activated or claimed."
+  "blockers": [
+    "Remaining original adapter acceptance pending."
   ],
-  "exact_next_executable_action": "Run exact-head Platform and Native workflows for the branch head, repair any failure, then hand the frozen candidate to Agent 5 for protected integration.",
-  "resume_status": "CONTINUE_REQUIRED"
+  "next_action": "Verify hosted polling and scope coverage. Live adapter interoperability still requires authorized partner evidence.",
+  "resume_status": "Tested draft candidate saved for hosted validation and review.",
+  "hosted_evidence": [
+    {
+      "id": 49187101070,
+      "name": "Platform validation",
+      "status": "in_progress",
+      "conclusion": null
+    }
+  ],
+  "previous_candidate_checkpoint": {
+    "commit": "6a734112d0725d31b9d0d2e48a03c832be0d94f3",
+    "path": "docs/development/checkpoints/agent-2.json"
+  },
+  "quality_history_integration": {
+    "requirement_id": "6.4.7",
+    "pr": 854,
+    "source_sha": "6fad60713fa5ba0d1a6db60fae1213d640c2d87c",
+    "merge_sha": "d72b1159b2d7fd047108e1444477429c94d08c29",
+    "source_platform_run": 49098411836,
+    "post_merge_platform_run": 49110215357,
+    "post_merge_offline_run": 49110215351,
+    "test_status": "Candidate Platform, post-merge Platform and offline QA passed."
+  },
+  "previous_integrated_candidate": {
+    "pr": 843,
+    "branch": "agent2/polling-workspace-recovery",
+    "last_pushed_source_sha": "aad808d9b207da566a54f61458b7237a6eeb3521",
+    "test_status": "Candidate Platform 48926584518 and Native 48926584519 passed. Post-merge Platform 48936634106, Native 48936634137 and offline QA 48936634115 passed.",
+    "hosted_evidence": [
+      {
+        "id": 48926584518,
+        "name": "Platform validation",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 48926584519,
+        "name": "Native client validation",
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ]
+  }
 }
