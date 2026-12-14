@@ -13,9 +13,9 @@
   "pending_ci": [],
   "pending_integration": false,
   "blockers": [
-    "Original realized revenue and operator financial acceptance remain pending."
+    "Operator-approved invoice, capture, refund, payout and clearing records reconciled to the ledger by amount, currency and time, followed by acceptance of the realized revenue views in web and Flutter."
   ],
-  "next_action": "Reconcile the remaining realized revenue, settlement and operator-specific financial acceptance against original requirements.",
+  "next_action": "Record the documented operator acceptance dependency and continue the next independently executable finance requirement.",
   "resume_status": "Revenue trends integrated with verified post-merge checks.",
   "hosted_evidence": [
     {
@@ -381,5 +381,10 @@
       "status": "completed",
       "conclusion": "success"
     }
-  ]
+  ],
+  "canonical_financial_evidence": {
+    "source_sha": "7108e23b652cfa0c5fbb5187419045ba0cf4b102",
+    "tree": "5655bc59d7547c749d3b39bcb79b019e11064670",
+    "test_status": "VendorRevenueCohortTest and FinancialAnalyticsTest passed independently on SQLite and PostgreSQL 17.12, 36 tests and 339 assertions each. Targeted Pint passed."
+  }
 }

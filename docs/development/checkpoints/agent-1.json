@@ -49,5 +49,25 @@
         "conclusion": "success"
       }
     ]
+  },
+  "firmware_preview_candidate": {
+    "requirement_ids": [
+      "5.2.10"
+    ],
+    "pr": 844,
+    "branch": "agent1/firmware-source-preview-privacy-20261205",
+    "source_sha": "012bcba0dc540b7b9a3880ce46d1ea2594996c8b",
+    "tree": "92c56c6d9f53e7b90caa5cba5f580cb5a490e420",
+    "test_status": "Chromium confirmed firmware compatibility previews clear on hide and page departure, late responses are discarded and explicit reread succeeds. Seven invitation, firmware and route tests passed. Platform validation 49193985048 in progress.",
+    "hosted_evidence": [
+      {
+        "id": 49193985048,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null
+      }
+    ],
+    "next_action": "Verify full hosted firmware checks. Reconcile with #863 if it lands first and preserve separate approved physical device acceptance.",
+    "pending_integration": true
   }
 }

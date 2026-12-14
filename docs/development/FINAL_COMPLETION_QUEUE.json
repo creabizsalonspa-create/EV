@@ -298,16 +298,16 @@
       "scope": "Full workflow translation audit",
       "primary_agent": 4,
       "supporting_agent": null,
-      "status": "MERGED_PENDING_EVIDENCE",
-      "implementation_reference": "PR #818 merged at 0a4672579f83e2c8f15960f647c8377908c39f50",
+      "status": "TESTING",
+      "implementation_reference": "PR #818 merged at 0a4672579f83e2c8f15960f647c8377908c39f50; PR #847",
       "historical_lead": "#342, #228",
-      "remaining_functionality": "Verify all hosted language activation surfaces for Arabic disable/re-enable, then complete vendor reservation parity on #795.",
-      "active_branch": null,
-      "active_pr": null,
-      "latest_source_sha": "0a4672579f83e2c8f15960f647c8377908c39f50",
-      "applicable_tests": "Candidate c8061ee7d837cd8dcf63b15ac34fdd582fa386d4: Finance commercial validation 47356394121 success. Native client validation 47356394194 success. Platform validation 47356394143 success.",
+      "remaining_functionality": "Verify the connected hosted support workflow and protected review. Continue original translation acceptance across remaining surfaces.",
+      "active_branch": "agent4/support-note-language",
+      "active_pr": 847,
+      "latest_source_sha": "b3cc04700c6266f9d34775a78ddde7a17728b4b5",
+      "applicable_tests": "Chromium at 390 px verified Arabic language switching retains internal-note classification, draft and focus. Identical retry and subsequent explicit public reply passed. Three support-session tests passed. Platform validation 49193998354 queued.",
       "external_dependency": null,
-      "next_action": "Reconcile original scope against integrated source and merge-specific acceptance evidence before credit."
+      "next_action": "Verify the connected hosted support workflow and protected review. Continue original translation acceptance across remaining surfaces."
     },
     {
       "id": "2.10.6",
@@ -321,7 +321,7 @@
       "active_branch": "agent4/rider-access-label-language-20261214",
       "active_pr": 864,
       "latest_source_sha": "9321f35018aab6fba221a8282ed8a8199b235223",
-      "applicable_tests": "Chromium at 390 px with production locale scripts passed Arabic labels, draft values, selection, keyboard focus and private history cleanup. Platform 49187190564 queued.",
+      "applicable_tests": "Chromium at 390 px with production locale scripts passed Arabic labels, draft values, selection, keyboard focus and private history cleanup. Platform 49187190564 in progress.",
       "external_dependency": null,
       "next_action": "Verify hosted browser and broader device and assistive technology acceptance."
     },
@@ -561,9 +561,9 @@
       "active_branch": null,
       "active_pr": null,
       "latest_source_sha": "54dd38f4eb73e21c6ed67dd25a4c9ac8c8cb667c",
-      "applicable_tests": "Candidate Platform, Finance and Native passed. Post-merge Platform 49174212931, Finance 49174212984, Native 49174213044 and offline QA 49174212957 passed.",
-      "external_dependency": null,
-      "next_action": "Reconcile the remaining realized revenue, settlement and operator-specific financial acceptance against original requirements."
+      "applicable_tests": "Candidate Platform, Finance and Native passed. Post-merge Platform 49174212931, Finance 49174212984, Native 49174213044 and offline QA 49174212957 passed. VendorRevenueCohortTest and FinancialAnalyticsTest passed independently on SQLite and PostgreSQL 17.12, 36 tests and 339 assertions each. Targeted Pint passed.",
+      "external_dependency": "Operator-approved invoice, capture, refund, payout and clearing records reconciled to the ledger by amount, currency and time, followed by acceptance of the realized revenue views in web and Flutter.",
+      "next_action": "Record the documented operator acceptance dependency and continue the next independently executable finance requirement."
     },
     {
       "id": "3.6.3",
@@ -666,16 +666,16 @@
       "scope": "Operational escalation/delivery preferences",
       "primary_agent": 5,
       "supporting_agent": null,
-      "status": "READY",
-      "implementation_reference": null,
+      "status": "TESTING",
+      "implementation_reference": "PR #819",
       "historical_lead": "#133/#166; docs/AGENT3_NOTIFICATION_CENTER.md; #384/#405",
-      "remaining_functionality": null,
-      "active_branch": null,
-      "active_pr": null,
-      "latest_source_sha": null,
-      "applicable_tests": null,
+      "remaining_functionality": "Verify hosted browser and protected review. Preserve original escalation and preference acceptance across all applicable clients.",
+      "active_branch": "agent4/inbox-rendered-actions-20261204",
+      "active_pr": 819,
+      "latest_source_sha": "d9c6f3fdb86999cce594770e45dd2504281fa313",
+      "applicable_tests": "Chromium reproduced stale inbox navigation and verified current filters, pagination, delivery preference saves and notification actions. JavaScript syntax checks passed. Platform validation 49193958805 in progress.",
       "external_dependency": null,
-      "next_action": "Compare the original PRD acceptance criteria with canonical source and existing candidates before implementing the first missing behavior."
+      "next_action": "Verify hosted browser and protected review. Preserve original escalation and preference acceptance across all applicable clients."
     },
     {
       "id": "3.8.5",
@@ -833,7 +833,7 @@
       "active_branch": "agent5/financial-document-disclosure-governance-20261129",
       "active_pr": 755,
       "latest_source_sha": "1490660dd3d4c8934c22466454a8a9a41b9ac072",
-      "applicable_tests": "19 focused SQLite tests passed with 330 assertions. Targeted Pint passed. Finance 49187073458 in progress. Platform 49187073400 in progress.",
+      "applicable_tests": "19 focused SQLite tests with 330 assertions and targeted Pint passed. Finance commercial validation 49187073458 success, Platform validation 49187073400 in progress.",
       "external_dependency": "Issuer approval and applicable jurisdiction-specific tax and legal acceptance are required for legal documents.",
       "next_action": "Verify exact-source hosted Finance and Platform and applicable protected review. Record issuer and jurisdiction-specific legal approval separately."
     },
@@ -864,10 +864,10 @@
       "remaining_functionality": "Complete corporate billing governance acceptance.",
       "active_branch": "agent5/corporate-statement-review-scope-20261129",
       "active_pr": 753,
-      "latest_source_sha": "2128d3e78332ab6714bf768163529738b565a0ff",
-      "applicable_tests": "Original candidate Finance 49179746749 passed and Platform 49179746734 in progress. A separate revision on the current canonical source passed 32 SQLite tests and 32 PostgreSQL 17.12 tests, each with 818 assertions, and targeted Pint.",
+      "latest_source_sha": "6255ed583ae9c5c8dd859dcdd2b046ded96b810a",
+      "applicable_tests": "32 tests and 818 assertions passed on each of SQLite and PostgreSQL 17.12. Targeted Pint passed. Finance commercial validation 49193462947 in progress, Platform validation 49193462861 in progress.",
       "external_dependency": null,
-      "next_action": "Keep the active head frozen through its validation, then advance #753 to the tested revision and verify the new head."
+      "next_action": "Confirm current corporate statement Finance and Platform jobs, usable audit receipts and protected review on this source."
     },
     {
       "id": "4.4.4",
@@ -1098,16 +1098,16 @@
       "scope": "Firmware management",
       "primary_agent": 1,
       "supporting_agent": null,
-      "status": "READY",
-      "implementation_reference": null,
+      "status": "TESTING",
+      "implementation_reference": "PR #844",
       "historical_lead": "#224",
-      "remaining_functionality": null,
-      "active_branch": null,
-      "active_pr": null,
-      "latest_source_sha": null,
-      "applicable_tests": null,
+      "remaining_functionality": "Verify full hosted firmware checks. Reconcile with #863 if it lands first and preserve separate approved physical device acceptance.",
+      "active_branch": "agent1/firmware-source-preview-privacy-20261205",
+      "active_pr": 844,
+      "latest_source_sha": "012bcba0dc540b7b9a3880ce46d1ea2594996c8b",
+      "applicable_tests": "Chromium confirmed firmware compatibility previews clear on hide and page departure, late responses are discarded and explicit reread succeeds. Seven invitation, firmware and route tests passed. Platform validation 49193985048 in progress.",
       "external_dependency": null,
-      "next_action": "Compare the original PRD acceptance criteria with canonical source and existing candidates before implementing the first missing behavior."
+      "next_action": "Verify full hosted firmware checks. Reconcile with #863 if it lands first and preserve separate approved physical device acceptance."
     },
     {
       "id": "5.2.11",

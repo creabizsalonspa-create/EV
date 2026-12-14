@@ -76,22 +76,22 @@
   "corporate_statement_candidate": {
     "requirement_id": "4.4.3",
     "pr": 753,
-    "source_sha": "2128d3e78332ab6714bf768163529738b565a0ff",
+    "source_sha": "6255ed583ae9c5c8dd859dcdd2b046ded96b810a",
     "hosted_evidence": [
       {
-        "id": 49179746749,
+        "id": 49193462947,
         "name": "Finance commercial validation",
-        "status": "completed",
-        "conclusion": "success"
+        "status": "in_progress",
+        "conclusion": null
       },
       {
-        "id": 49179746734,
+        "id": 49193462861,
         "name": "Platform validation",
         "status": "in_progress",
         "conclusion": null
       }
     ],
-    "test_status": "Original candidate Finance 49179746749 passed and Platform 49179746734 in progress. A separate revision on the current canonical source passed 32 SQLite tests and 32 PostgreSQL 17.12 tests, each with 818 assertions, and targeted Pint.",
+    "test_status": "32 tests and 818 assertions passed on each of SQLite and PostgreSQL 17.12. Targeted Pint passed. Finance commercial validation 49193462947 in progress, Platform validation 49193462861 in progress.",
     "previous_source_evidence": {
       "source_sha": "d802721e671dfeabfe071d23a3a704888d39ac0e",
       "native_run": 48701074011,
@@ -99,14 +99,25 @@
       "platform_run": 48701074018,
       "conclusion": "success"
     },
-    "next_action": "Verify hosted Laravel and PostgreSQL corporate statements, export digest and protected review.",
-    "prepared_revision": {
-      "branch": "agent5/corporate-statement-source-7108e23b",
-      "source_sha": "6255ed583ae9c5c8dd859dcdd2b046ded96b810a",
-      "tree": "a18d2fd94b700dc2b2e8a19ba109d4a6bb7995c5",
-      "change": "Reject ambiguous private corporate statement detail and CSV IDs before a successful disclosure audit. Valid authorized reads and export digest remain tested.",
-      "next_action": "Keep the active head frozen through its validation, then advance #753 to the tested revision and verify the new head."
-    }
+    "next_action": "Confirm current corporate statement Finance and Platform jobs, usable audit receipts and protected review on this source.",
+    "prior_refreshed_source": {
+      "source_sha": "2128d3e78332ab6714bf768163529738b565a0ff",
+      "hosted_evidence": [
+        {
+          "id": 49179746749,
+          "name": "Finance commercial validation",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 49179746734,
+          "name": "Platform validation",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    "tree": "a18d2fd94b700dc2b2e8a19ba109d4a6bb7995c5"
   },
   "merge_sha": "7108e23b652cfa0c5fbb5187419045ba0cf4b102",
   "post_merge_evidence": [
@@ -128,13 +139,13 @@
     "pr": 755,
     "branch": "agent5/financial-document-disclosure-governance-20261129",
     "source_sha": "1490660dd3d4c8934c22466454a8a9a41b9ac072",
-    "test_status": "19 focused SQLite tests passed with 330 assertions. Targeted Pint passed. Finance 49187073458 in progress. Platform 49187073400 in progress.",
+    "test_status": "19 focused SQLite tests with 330 assertions and targeted Pint passed. Finance commercial validation 49187073458 success, Platform validation 49187073400 in progress.",
     "hosted_evidence": [
       {
         "id": 49187073458,
         "name": "Finance commercial validation",
-        "status": "in_progress",
-        "conclusion": null
+        "status": "completed",
+        "conclusion": "success"
       },
       {
         "id": 49187073400,
@@ -144,5 +155,25 @@
       }
     ],
     "next_action": "Verify exact-source hosted Finance and Platform and applicable protected review. Record issuer and jurisdiction-specific legal approval separately."
+  },
+  "inbox_preference_candidate": {
+    "requirement_ids": [
+      "3.8.4"
+    ],
+    "pr": 819,
+    "branch": "agent4/inbox-rendered-actions-20261204",
+    "source_sha": "d9c6f3fdb86999cce594770e45dd2504281fa313",
+    "tree": "e451a2de02fa5e8cab9f13b6350722bdd0bcbf38",
+    "test_status": "Chromium reproduced stale inbox navigation and verified current filters, pagination, delivery preference saves and notification actions. JavaScript syntax checks passed. Platform validation 49193958805 in progress.",
+    "hosted_evidence": [
+      {
+        "id": 49193958805,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null
+      }
+    ],
+    "next_action": "Verify hosted browser and protected review. Preserve original escalation and preference acceptance across all applicable clients.",
+    "pending_integration": true
   }
 }

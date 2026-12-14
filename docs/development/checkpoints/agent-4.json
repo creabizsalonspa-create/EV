@@ -9,7 +9,7 @@
   "last_pushed_source_sha": "9321f35018aab6fba221a8282ed8a8199b235223",
   "completed_implementation": "Translate rider labels without detaching registration fields, station search or the temporary identifier field.",
   "remaining_implementation": "Verify remaining accessibility and device journeys.",
-  "test_status": "Chromium at 390 px with production locale scripts passed Arabic labels, draft values, selection, keyboard focus and private history cleanup. Platform 49187190564 queued.",
+  "test_status": "Chromium at 390 px with production locale scripts passed Arabic labels, draft values, selection, keyboard focus and private history cleanup. Platform 49187190564 in progress.",
   "pending_ci": [
     49187190564
   ],
@@ -23,7 +23,7 @@
     {
       "id": 49187190564,
       "name": "Platform validation",
-      "status": "queued",
+      "status": "in_progress",
       "conclusion": null
     }
   ],
@@ -136,5 +136,26 @@
         "conclusion": "success"
       }
     ]
+  },
+  "support_note_language_candidate": {
+    "requirement_ids": [
+      "2.10.5",
+      "2.10.6"
+    ],
+    "pr": 847,
+    "branch": "agent4/support-note-language",
+    "source_sha": "b3cc04700c6266f9d34775a78ddde7a17728b4b5",
+    "tree": "3da48d4312a1db1202e1992043bbb5ea827da3be",
+    "test_status": "Chromium at 390 px verified Arabic language switching retains internal-note classification, draft and focus. Identical retry and subsequent explicit public reply passed. Three support-session tests passed. Platform validation 49193998354 queued.",
+    "hosted_evidence": [
+      {
+        "id": 49193998354,
+        "name": "Platform validation",
+        "status": "queued",
+        "conclusion": null
+      }
+    ],
+    "next_action": "Verify the connected hosted support workflow and protected review. Continue original translation acceptance across remaining surfaces.",
+    "pending_integration": true
   }
 }
