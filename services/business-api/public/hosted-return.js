@@ -81,13 +81,12 @@
         busy = false,
         generation = 0,
         controller = new AbortController();
-    try {
-        if (localStorage.getItem("creabiz.locale") === "ar") lang = "ar";
-    } catch {}
     const status = document.getElementById("return-status"),
         source = document.getElementById("return-source");
     const t = (k) => strings[lang][k] || k;
     function translate() {
+        lang = EvLanguages.language;
+        EvLanguages.updateSelector(document.getElementById("return-language"));
         document.documentElement.lang = lang;
         document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
         for (const e of root.querySelectorAll("[data-message]"))
@@ -246,13 +245,9 @@
                 outcome: document.getElementById("return-outcome").value,
             }),
         );
-    document.getElementById("return-language").onclick = () => {
-        lang = lang === "en" ? "ar" : "en";
-        try {
-            localStorage.setItem("creabiz.locale", lang);
-        } catch {}
-        translate();
-    };
+    document.getElementById("return-language").onclick = () =>
+        EvLanguages.select(lang === "en" ? "ar" : "en");
+    window.addEventListener("ev:language-activation", translate);
     document.addEventListener("visibilitychange", () => {
         if (document.hidden) {
             generation++;

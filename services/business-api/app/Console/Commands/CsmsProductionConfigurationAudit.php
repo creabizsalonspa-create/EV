@@ -2,6 +2,11 @@
 
 namespace App\Console\Commands;
 
+use App\Services\Charging\ChargerCertificateVerifier;
+use App\Services\Charging\CsmsEndpoint;
+use App\Services\Charging\CsmsGraphqlTransport;
+use App\Services\Charging\DirectSourceAuthority;
+use App\Services\Charging\OperationsTrustPolicy;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Schema;
 use Throwable;
@@ -14,28 +19,12 @@ final class CsmsProductionConfigurationAudit extends Command
 
     private function https(mixed $value): bool
     {
-        if (! is_string($value) || strlen($value) > 2048 || preg_match('/[\x00-\x20\x7f\\\\]/', $value)) {
-            return false;
-        }
-        $parts = parse_url($value);
-
-        return is_array($parts) && ($parts['scheme'] ?? null) === 'https'
-            && is_string($parts['host'] ?? null)
-            && preg_match('/^(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f:]+\])$/D', $parts['host']) === 1
-            && ! isset($parts['user']) && ! isset($parts['pass']) && ! isset($parts['query']) && ! isset($parts['fragment'])
-            && (! isset($parts['port']) || ($parts['port'] >= 1 && $parts['port'] <= 65535));
+        return (CsmsEndpoint::parse($value)['scheme'] ?? null) === 'https';
     }
 
     private function graphqlEndpoint(mixed $value): bool
     {
-        // Match the authenticated GraphQL transport's nonempty path contract.
-        // A bare HTTPS origin is not a configured GraphQL endpoint.
-        if (! $this->https($value) || strlen($value) > 512) {
-            return false;
-        }
-        $path = parse_url($value, PHP_URL_PATH);
-
-        return is_string($path) && strlen($path) >= 2 && str_starts_with($path, '/');
+        return $this->https($value) && app(CsmsGraphqlTransport::class)->approved($value);
     }
 
     private function independentSecrets(): bool
@@ -52,23 +41,7 @@ final class CsmsProductionConfigurationAudit extends Command
 
     private function pinnedKeys(): bool
     {
-        $keys = config('csms.operations_oauth_public_keys');
-        if (! is_array($keys) || count($keys) < 1 || count($keys) > 32) {
-            return false;
-        }
-        foreach ($keys as $kid => $pem) {
-            if (! is_string($kid) || ! preg_match('/^[A-Za-z0-9._-]{1,128}$/D', $kid)
-                || ! is_string($pem) || strlen($pem) > 16384 || ! str_starts_with($pem, '-----BEGIN PUBLIC KEY-----')) {
-                return false;
-            }
-            $key = openssl_pkey_get_public($pem);
-            $details = $key ? openssl_pkey_get_details($key) : false;
-            if (! $details || $details['type'] !== OPENSSL_KEYTYPE_RSA || $details['bits'] < 2048) {
-                return false;
-            }
-        }
-
-        return true;
+        return OperationsTrustPolicy::keys(config('csms.operations_oauth_public_keys'));
     }
 
     private function pinsConfigured(): bool
@@ -115,8 +88,72 @@ final class CsmsProductionConfigurationAudit extends Command
         }
     }
 
+    private function certificateAuthority(): array
+    {
+        $currentRoots = [];
+        if ($this->pinsConfigured()) {
+            try {
+                $currentRoots = app(ChargerCertificateVerifier::class)->issuers();
+            } catch (Throwable) {
+                // Report unusable local trust without exposing paths or PEMs.
+            }
+        }
+        $threshold = now()->addDays(7)->timestamp;
+        $expiring = array_filter($currentRoots, fn (array $root) => $root['parsed']['validTo_time_t'] <= $threshold);
+
+        return ['current_roots' => count($currentRoots), 'roots_expiring_within_seven_days' => count($expiring)];
+    }
+
+    /** Evaluate only configured adapters; disabled features are not proven ready. */
+    private function adapterConfiguration(): array
+    {
+        $source = $this->graphqlEndpoint(config('csms.graphql_url'));
+        $registration = config('csms.upstream_registration_enabled') === true;
+        $monitoring = config('csms.registered_live_monitoring_enabled') === true;
+        $diagnostics = config('csms.production_diagnostics_enabled') === true;
+        $sourceAuthorityCurrent = false;
+        if (($monitoring || $diagnostics) && $source) {
+            try {
+                app(DirectSourceAuthority::class)->requireCurrent();
+                $sourceAuthorityCurrent = true;
+            } catch (Throwable) {
+                // Missing or stale local authority is a blocked capability,
+                // not permission to provision an epoch from the audit.
+            }
+        }
+        $origin = CsmsEndpoint::parse(config('csms.production_diagnostic_upload_origin'));
+        $diagnosticOrigin = ($origin['scheme'] ?? null) === 'https'
+            && in_array($origin['path'] ?? '', ['', '/'], true);
+        $enabled = [
+            'upstream_registration' => $registration,
+            'registered_live_monitoring' => $monitoring,
+            'registered_diagnostics' => $diagnostics,
+        ];
+        $configured = [
+            'upstream_registration' => $source,
+            'registered_live_monitoring' => $source && $sourceAuthorityCurrent,
+            'registered_diagnostics' => $source && $sourceAuthorityCurrent && $diagnosticOrigin
+                && config('csms.diagnostic_logs_enabled') === true
+                && config('csms.operations_auth_mode') === 'oauth2',
+        ];
+        $report = [];
+        foreach ($enabled as $name => $active) {
+            $report[$name] = ! $active ? 'disabled' : ($configured[$name]
+                ? 'configuration_only_live_validation_required' : 'configuration_blocked');
+        }
+        // The existing simulator-only command adapters must not become
+        // production-ready simply because the global configuration passes.
+        foreach (['remote_session_control', 'firmware_dispatch', 'safe_reset', 'continuous_fault_worker'] as $name) {
+            $report[$name] = 'production_adapter_not_verified';
+        }
+
+        return $report;
+    }
+
     public function handle(): int
     {
+        $certificateAuthority = $this->certificateAuthority();
+        $adapters = $this->adapterConfiguration();
         $base = config('csms.operations_base_url');
         $client = config('csms.operations_oauth_client_id');
         $scope = config('csms.operations_oauth_scope');
@@ -135,13 +172,17 @@ final class CsmsProductionConfigurationAudit extends Command
             'independent_service_secrets' => $this->independentSecrets(),
             'pinned_rsa_public_keys' => $this->pinnedKeys(),
             'certificate_issuer_pins_configured' => $this->pinsConfigured(),
+            'certificate_issuer_bundle_usable' => $certificateAuthority['current_roots'] > 0,
             'canonical_tables_present' => $this->schemaConfigured(),
+            'enabled_adapter_configuration_consistent' => ! in_array('configuration_blocked', $adapters, true),
         ];
         $complete = ! in_array(false, $checks, true);
         $this->line(json_encode([
             'status' => $complete ? 'configuration_checks_passed_live_validation_required' : 'blocked',
             'configuration_checks_passed' => $complete,
             'checks' => $checks,
+            'certificate_authority' => $certificateAuthority,
+            'adapter_configuration' => $adapters,
             'source_connected' => false,
             'oauth_token_verified' => false,
             'certificate_chain_verified' => false,

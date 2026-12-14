@@ -222,6 +222,7 @@ function clearPrivateViews() {
     window.EvAdminOperatorRoleHistory?.clear();
     tariffWorkspace.clear();
     window.EvAdminSessions?.clear();
+    window.EvAdminLanguageSettings?.clear();
     window.EvAccountSessions?.clear();
     window.EvUnifiedDiscovery?.active?.clear();
     window.EvPhoneVerification?.clear();
@@ -334,6 +335,7 @@ function renderIdentity() {
     });
     window.EvPrivacyRequests?.setAdminActor(user, api);
     window.EvAdminSessions?.setActor(user, api);
+    window.EvAdminLanguageSettings?.setActor(user, api);
     window.EvAccountSessions?.setActor(user, api, () => {
         clearIdentity();
         signalSessionRevocation();
@@ -1544,6 +1546,7 @@ function regionalRolloutReview(region, epoch) {
     panel.append(open, status, checks);
     const path = "admin/regions/" + encodeURIComponent(region.country) + "/rollout";
     const current = () => panel.isConnected && epoch === client.sessionEpoch && user?.role === "admin";
+    const drafts = new Map();
     let busy = false;
     let renderGeneration = 0;
 
@@ -1642,6 +1645,7 @@ function regionalRolloutReview(region, epoch) {
                 check.decision === values.decision && check.evidence_reference === values.evidence_reference)) {
                 throw Error("Review receipt does not match");
             }
+            if (values) drafts.delete(values.domain);
             status.replaceChildren(node("span", ["Rollout reviews loaded", "تم تحميل مراجعات الإطلاق"]));
             checks.append(node("p", ["Record references to external review evidence. Rollout authorization is separate.", "سجّل مراجع أدلة المراجعة الخارجية. تتم الموافقة على الإطلاق بشكل منفصل."]));
             for (const check of report.checks) {
@@ -1664,6 +1668,19 @@ function regionalRolloutReview(region, epoch) {
                     select.append(choice);
                 }
                 select.value = check.decision === "pending" ? "reviewed" : check.decision;
+                const draft = drafts.get(check.domain);
+                if (draft && draft.reviewId === check.review_id) {
+                    evidence.value = draft.evidence;
+                    select.value = draft.decision;
+                } else {
+                    drafts.delete(check.domain);
+                }
+                const retainDraft = () => {
+                    if (!current() || !form.isConnected) return;
+                    drafts.set(check.domain, {reviewId: check.review_id, evidence: evidence.value, decision: select.value});
+                };
+                evidence.oninput = retainDraft;
+                select.onchange = retainDraft;
                 const save = node("button", ["Save review", "حفظ المراجعة"]);
                 save.type = "submit";
                 fieldset.append(legend, node("p", decisions[check.decision]), reference, decision, save);
@@ -1671,6 +1688,7 @@ function regionalRolloutReview(region, epoch) {
                 form.onsubmit = event => {
                     event.preventDefault();
                     if (!form.isConnected) return;
+                    retainDraft();
                     request("POST", {
                         configuration_revision: region.configuration_revision,
                         domain: check.domain, decision: select.value,
@@ -1691,7 +1709,7 @@ function regionalRolloutReview(region, epoch) {
 }
 async function regions() {
     const epoch = client.sessionEpoch;
-    const rows = await api("regions");
+    const [rows] = await Promise.all([api("regions"), EvLanguages.refresh()]);
     if (epoch !== client.sessionEpoch) return;
     const root = el("region-list");
     root.replaceChildren();
@@ -2589,7 +2607,9 @@ async function garage(page = garagePage, showNewest = false) {
     vehicleModelCatalog.renderGarage(j.data);
     vehicleManualSoc.renderGarage(j.data);
     el("profile-form").elements.name.value = user.name;
-    el("profile-form").elements.locale.value = user.locale;
+    const profileLocale = el("profile-form").elements.locale;
+    profileLocale.dataset.savedLocale = user.locale;
+    EvLanguages.updateSelector(profileLocale, user.locale);
     const pager = document.createElement("nav");
     pager.className = "pagination";
     pager.dataset.garagePagination = "true";
@@ -2664,16 +2684,14 @@ el("profile-form").onsubmit = async (e) => {
     profileUpdatePending = true;
     if (submit) submit.disabled = true;
     try {
-        const updated = await api(
-            "profile",
-            "PATCH",
-            Object.fromEntries(new FormData(e.target)),
-        );
+        const values = Object.fromEntries(new FormData(e.target));
+        if (!EvLanguages.arabicEnabled) delete values.locale;
+        const updated = await api("profile", "PATCH", values);
         // A previous account's PATCH must never overwrite a newer login,
         // even if the server completed it after the user switched accounts.
         if (!active()) return;
         user = updated;
-        EvLocale.set(user.locale);
+        if (EvLanguages.arabicEnabled) EvLocale.set(user.locale);
         notice("Profile updated.");
         await identity();
     } catch (error) {
@@ -2819,7 +2837,7 @@ async function refreshInbox() {
     refreshButton.id = "notification-refresh";
     refreshButton.type = "button";
     refreshButton.onclick = async () => {
-        if (session !== client.sessionEpoch || account !== user?.id) return;
+        if (!actionCurrent(refreshButton)) return;
         refreshButton.disabled = true;
         try {
             await refreshInbox();
@@ -2834,7 +2852,7 @@ async function refreshInbox() {
     filterButton.type = "button";
     filterButton.id = "notification-unread-filter";
     filterButton.onclick = async () => {
-        if (session !== client.sessionEpoch || account !== user?.id) return;
+        if (!actionCurrent(filterButton)) return;
         inboxUnreadOnly = !inboxUnreadOnly;
         inboxPage = 1;
         filterButton.disabled = true;
@@ -2864,7 +2882,7 @@ async function refreshInbox() {
     }
     categorySelect.value = inboxCategory;
     categorySelect.onchange = async () => {
-        if (session !== client.sessionEpoch || account !== user?.id) return;
+        if (!actionCurrent(categorySelect)) return;
         inboxCategory = categorySelect.value;
         inboxPage = 1;
         categorySelect.disabled = true;
@@ -3317,7 +3335,7 @@ async function refreshInbox() {
         pages.id = "notification-pagination";
         EvLocale.attribute(pages, "aria-label", "Notification pages");
         const move = async (target, button) => {
-            if (session !== client.sessionEpoch || account !== user?.id) return;
+            if (!actionCurrent(button)) return;
             inboxPage = target;
             button.disabled = true;
             try {

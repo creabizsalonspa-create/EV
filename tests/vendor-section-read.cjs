@@ -7,7 +7,7 @@ const assert = require("node:assert/strict");
     args: ["--no-sandbox"],
   });
   try {
-    async function fixture(blocked = false, owner = true) {
+    async function fixture(blocked = false, owner = true, diagnostics = false) {
       const page = await browser.newPage();
       await page.route("http://127.0.0.1:19582/**", (route) =>
         route.fulfill({
@@ -20,7 +20,7 @@ const assert = require("node:assert/strict");
         path: "services/business-api/public/vendor-ops.js",
       });
       await page.evaluate(
-        async ({ blocked, owner }) => {
+        async ({ blocked, owner, diagnostics }) => {
           window.notices = [];
           window.docsRead = false;
           window.actor = {
@@ -46,7 +46,10 @@ const assert = require("node:assert/strict");
             id: 1,
             legal_name: "Scoped company fixture",
             status: "approved",
-            capabilities: { owner, company_read: true, private_evidence: true },
+            capabilities: {
+              owner, company_read: true, private_evidence: !diagnostics,
+              inventory_read: owner || diagnostics,
+            },
           };
           const pause = new Promise((resolve) => (window.release = resolve));
           window.workspace = createVendorWorkspace({
@@ -68,6 +71,38 @@ const assert = require("node:assert/strict");
               if (path === "regions") return [];
               if (path.startsWith("vendor-ops/companies?"))
                 return paged([company]);
+              if (path.includes("/operational-analytics?")) {
+                window.operationalReads = (window.operationalReads || 0) + 1;
+                const filters = new URL(path, "https://example.test").searchParams;
+                return {
+                  company_id: company.id,
+                  evidence: "SIMULATED_SOURCE",
+                  physical_uptime_verified: false,
+                  physical_site_demand_verified: false,
+                  billing_authority: false,
+                  financial_visible: false,
+                  from: filters.get("from"),
+                  to: filters.get("to"),
+                  window_seconds: 86400,
+                  sites: [],
+                  invoice_facts: [],
+                };
+              }
+              if (diagnostics && path.startsWith("vendor-ops/companies/1/sites?"))
+                return paged([{ id: 2, name: "Fixture site" }]);
+              if (diagnostics && path.startsWith("vendor-ops/companies/1/sites/2/chargers?"))
+                return paged([{ id: 3, asset_reference: "Fixture charger", source: "direct_unverified" }]);
+              if (diagnostics && path.endsWith("/diagnostic-logs?page=1")) {
+                if (!window.diagnosticRead) {
+                  window.diagnosticRead = true;
+                  await pause;
+                }
+                return {
+                  ...paged([]), can_request: false, can_manage: false,
+                  evidence: "AUTHENTICATED_SOURCE", maximum_file_bytes: 524288,
+                  charging_capacity_changed: false,
+                };
+              }
               if (path.includes("/documents?")) {
                 window.docsRead = true;
                 if (blocked) await pause;
@@ -81,12 +116,12 @@ const assert = require("node:assert/strict");
           });
           await window.workspace.setActor(window.actor);
         },
-        { blocked, owner },
+        { blocked, owner, diagnostics },
       );
       await page
         .getByRole("button", { name: "Open company", exact: true })
         .click();
-      await page.waitForFunction(() => window.docsRead);
+      if (!diagnostics) await page.waitForFunction(() => window.docsRead);
       return page;
     }
     const owner = await fixture();
@@ -96,6 +131,48 @@ const assert = require("node:assert/strict");
       1,
       "An unavailable evidence-history read must not remove independent authorized staff controls",
     );
+    await owner.getByRole("button", { name: "Charging operational analytics" }).click();
+    const report = owner.locator("[data-operational-analytics]");
+    const csv = report.getByRole("link", { name: "Download report CSV" });
+    await csv.waitFor();
+    await csv.evaluate(link => { window.priorOperationalExport = link; });
+    const newDate = "2026-11-01";
+    await report.locator("[name=operational_from]").fill(newDate);
+    // Unapplied edits preserve the previously applied report and exports.
+    assert.notEqual(new URL(await csv.getAttribute("href"), "https://example.test").searchParams.get("from"), newDate);
+    await report.getByRole("button", { name: "Apply and refresh" }).click();
+    await csv.waitFor();
+    assert.equal(new URL(await csv.getAttribute("href"), "https://example.test").searchParams.get("from"), newDate);
+    const blocked = await owner.evaluate(() => {
+      const oldLink = window.priorOperationalExport;
+      const event = new MouseEvent("click", { cancelable: true });
+      oldLink.onclick(event);
+      return !oldLink.isConnected && event.defaultPrevented;
+    });
+    assert(blocked, "An export callback from the replaced report must cancel its navigation");
+    const hiddenRead = await owner.evaluate(() => {
+      const form = document.querySelector("[data-operational-analytics] form");
+      const before = window.operationalReads;
+      Object.defineProperty(document, "hidden", { configurable: true, value: true });
+      try {
+        document.dispatchEvent(new Event("visibilitychange"));
+        form.dispatchEvent(new Event("submit", { cancelable: true }));
+        return { before, after: window.operationalReads };
+      } finally {
+        delete document.hidden;
+      }
+    });
+    assert.equal(hiddenRead.after, hiddenRead.before, "A hidden report cannot submit another private read");
+    await report.getByRole("button", { name: "Apply and refresh" }).click();
+    await csv.waitFor();
+    const detachedRead = await owner.evaluate(() => {
+      const form = document.querySelector("[data-operational-analytics] form");
+      const before = window.operationalReads;
+      form.closest("[data-operational-analytics]").remove();
+      form.dispatchEvent(new Event("submit", { cancelable: true }));
+      return { before, after: window.operationalReads };
+    });
+    assert.equal(detachedRead.after, detachedRead.before, "A replaced report cannot submit another private read");
     const revoked = await fixture(true);
     await revoked.evaluate(() => {
       window.actor = null;
@@ -116,8 +193,28 @@ const assert = require("node:assert/strict");
       0,
     );
     console.log(
-      "PASS: evidence-read failure preserves independent owner controls; revoked and non-owner contexts cannot acquire them. Controlled fixtures only.",
+      "PASS: owner controls stay independent of evidence errors; obsolete operational exports are blocked.",
     );
+    const diagnostics = await fixture(false, false, true);
+    await diagnostics.getByRole("button", { name: "Open chargers", exact: true }).click();
+    const open = diagnostics.getByRole("button", { name: "Diagnostic files", exact: true });
+    await open.click();
+    await diagnostics.waitForFunction(() => window.diagnosticRead);
+    await diagnostics.evaluate(() => {
+      for (const hidden of [true, false]) {
+        Object.defineProperty(document, "hidden", { configurable: true, value: hidden });
+        document.dispatchEvent(new Event("visibilitychange"));
+      }
+      release();
+    });
+    await open.and(diagnostics.locator("button:enabled")).waitFor();
+    const source = diagnostics.getByText("Registered diagnostic source", { exact: true });
+    assert.equal(await source.count(), 0, "Late diagnostic history cannot repopulate after returning to the tab");
+    await diagnostics.getByRole("button", { name: "Refresh diagnostic history", exact: true }).click();
+    await source.waitFor();
+    await diagnostics.evaluate(() => dispatchEvent(new Event("pagehide")));
+    assert.equal(await source.count(), 0, "Leaving the page clears the retained diagnostic history");
+    console.log("PASS: diagnostic history requires explicit fresh read after tab or page departure.");
   } finally {
     await browser.close();
   }
