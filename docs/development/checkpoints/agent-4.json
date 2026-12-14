@@ -1,0 +1,140 @@
+{
+  "agent": 4,
+  "requirement_ids": [
+    "2.10.6"
+  ],
+  "canonical_sha": "7108e23b652cfa0c5fbb5187419045ba0cf4b102",
+  "branch": "agent4/rider-access-label-language-20261214",
+  "pr": 864,
+  "last_pushed_source_sha": "9321f35018aab6fba221a8282ed8a8199b235223",
+  "completed_implementation": "Translate rider labels without detaching registration fields, station search or the temporary identifier field.",
+  "remaining_implementation": "Verify remaining accessibility and device journeys.",
+  "test_status": "Chromium at 390 px with production locale scripts passed Arabic labels, draft values, selection, keyboard focus and private history cleanup. Platform 49187190564 queued.",
+  "pending_ci": [
+    49187190564
+  ],
+  "pending_integration": true,
+  "blockers": [
+    "Original device and assistive technology acceptance pending."
+  ],
+  "next_action": "Verify hosted browser and broader device and assistive technology acceptance.",
+  "resume_status": "Tested draft candidate saved for hosted validation and review.",
+  "hosted_evidence": [
+    {
+      "id": 49187190564,
+      "name": "Platform validation",
+      "status": "queued",
+      "conclusion": null
+    }
+  ],
+  "previous_candidate_checkpoint": {
+    "commit": "6a734112d0725d31b9d0d2e48a03c832be0d94f3",
+    "path": "docs/development/checkpoints/agent-4.json"
+  },
+  "payout_time_integration": {
+    "requirement_id": "2.10.7",
+    "pr": 855,
+    "source_sha": "eb71777d5412412f6df12018283728b28049744b",
+    "merge_sha": "0b59f2c9cb9fab0e40c79ef69514d5e26239a02d",
+    "test_status": "Candidate Platform 49057181059 and post-merge Platform 49063688179 and offline QA 49063688042 passed.",
+    "remaining_implementation": "Complete original cross-client regional presentation evidence."
+  },
+  "reservation_policy_candidate": {
+    "requirement_id": "2.6.6",
+    "pr": 795,
+    "branch": "agent4/reservation-viewer-capabilities-20261204",
+    "source_sha": "19cc290f1a49470db9f241eed5ea726193852706",
+    "test_status": "Candidate Native and Platform passed. Post-merge Native 49128980811 and offline QA 49128980948 passed; exact merge Platform 49128980804 was cancelled. Later canonical Platform 49134428114 passed with the reservation change included.",
+    "hosted_evidence": [
+      {
+        "id": 49116414696,
+        "name": "Platform validation",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 49116414549,
+        "name": "Native client validation",
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ],
+    "next_action": "Reconcile original occupancy acceptance and document physical and partner evidence separately.",
+    "previous_source_evidence": {
+      "source_sha": "201269c133058203a8cc59232bb5a859e9c35eb8",
+      "platform_run": 47439507458,
+      "native_run": 47439507416,
+      "status": "Both passed on the previous source."
+    },
+    "previous_canonical_evidence": {
+      "source_sha": "f6f0df0f3572750fd9850da436066230e67beb4d",
+      "hosted_evidence": [
+        {
+          "id": 49083175274,
+          "name": "Native client validation",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 49083175301,
+          "name": "Platform validation",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    "previous_refresh_evidence": {
+      "source_sha": "fbc61f72f08c839507327e07a6797a698991eecb",
+      "hosted_evidence": [
+        {
+          "id": 49099603793,
+          "name": "Platform validation",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 49099603796,
+          "name": "Native client validation",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    "merge_sha": "0e3c90a73590a535f08c26eeb480951028f4dec1",
+    "post_merge_evidence": [
+      {
+        "id": 49128980804,
+        "name": "Platform validation",
+        "status": "completed",
+        "conclusion": "cancelled"
+      },
+      {
+        "id": 49128980948,
+        "name": "Agent 10 fast offline QA",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 49128980811,
+        "name": "Native client validation",
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ],
+    "external_dependency": "Operator-authorized evidence from physical stations is required to compare reservation and expiry records with observed occupancy. Live partner reservation handling, where in scope, requires partner authorization and source-specific evidence."
+  },
+  "previous_integrated_candidate": {
+    "pr": 859,
+    "branch": "agent4/invoice-filter-language",
+    "last_pushed_source_sha": "79013c1b27a86b067e271f9f44576c199852e78e",
+    "test_status": "Candidate Platform 48974701870 passed. Post-merge Platform 48982497783 and offline QA 48982497839 passed.",
+    "hosted_evidence": [
+      {
+        "id": 48974701870,
+        "name": "Platform validation",
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ]
+  }
+}
