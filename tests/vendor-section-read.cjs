@@ -103,7 +103,7 @@ const assert = require("node:assert/strict");
                   await pause;
                 }
                 return {
-                  ...paged([]), can_request: false, can_manage: false,
+                  ...paged(window.diagnosticRows ?? []), can_request: false, can_manage: false,
                   evidence: "AUTHENTICATED_SOURCE", maximum_file_bytes: 524288,
                   charging_capacity_changed: false,
                 };
@@ -234,6 +234,30 @@ const assert = require("node:assert/strict");
     await diagnostics.evaluate(() => dispatchEvent(new Event("pagehide")));
     assert.equal(await source.count(), 0, "Leaving the page clears the retained diagnostic history");
     console.log("PASS: diagnostic history requires explicit fresh read after tab or page departure.");
+    await diagnostics.evaluate(() => {
+      const receipt = {
+        id: 12, protocol: "2.0.1", evidence: "AUTHENTICATED_SOURCE",
+        physical_device_verified: false, can_download: true,
+      };
+      window.diagnosticRows = [
+        receipt,
+        { ...receipt, id: 13, physical_device_verified: true },
+      ];
+    });
+    const refresh = diagnostics.getByRole("button", { name: "Refresh diagnostic history", exact: true });
+    await refresh.click();
+    await diagnostics.waitForFunction(() => notices.length > 0);
+    assert.equal(await source.count(), 0, "A malformed page cannot expose partial diagnostic history");
+    assert.equal(await diagnostics.getByRole("button", {
+      name: "Download private diagnostic file", exact: true,
+    }).count(), 0);
+    await diagnostics.evaluate(() => window.diagnosticRows.pop());
+    await refresh.click();
+    await source.waitFor();
+    assert.equal(await diagnostics.getByRole("button", {
+      name: "Download private diagnostic file", exact: true,
+    }).count(), 1);
+    console.log("PASS: diagnostic history validates all receipts before displaying the page.");
 
     const firmwarePage = await fixture(false, false, false, true);
     await firmwarePage.getByRole("button", { name: "Open chargers", exact: true }).click();
