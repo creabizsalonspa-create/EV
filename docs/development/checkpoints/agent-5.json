@@ -298,18 +298,18 @@
     ],
     "pr": 819,
     "branch": "agent4/inbox-rendered-actions-20261204",
-    "source_sha": "74a0ca2b3e9ca56d517e000af78e8feee9bfd0f0",
-    "tree": "a03cf4e70b1c2a75ed285968f5d56acb9cae91d7",
-    "test_status": "Chromium verified rendered notification actions. Six account-security tests passed. Platform validation 49351399634 in progress.",
+    "source_sha": "a4902567e5292d42b3d99509f03e5045f5c0a537",
+    "tree": "7471fd19c6379c324262c893f401f511b1c40001",
+    "test_status": "Chromium passed the rendered notification actions and pagination regression using the exact source blobs. Platform validation 49388196930 in_progress.",
     "hosted_evidence": [
       {
-        "id": 49351399634,
+        "id": 49388196930,
         "name": "Platform validation",
         "status": "in_progress",
         "conclusion": null
       }
     ],
-    "next_action": "Verify fresh exact-source mandatory checks and applicable protected reviews.",
+    "next_action": "Verify all required hosted validation and applicable reviews on the refreshed current head.",
     "pending_integration": true,
     "previous_exact_source": {
       "source_sha": "2124a0540c036c0ff9558bd843a7566c8863d0e5",
@@ -372,6 +372,18 @@
         "hosted_evidence": [
           {
             "id": 49300639339,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
+      },
+      {
+        "source_sha": "74a0ca2b3e9ca56d517e000af78e8feee9bfd0f0",
+        "tree": "a03cf4e70b1c2a75ed285968f5d56acb9cae91d7",
+        "hosted_evidence": [
+          {
+            "id": 49351399634,
             "name": "Platform validation",
             "status": "completed",
             "conclusion": "success"

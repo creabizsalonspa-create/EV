@@ -253,18 +253,18 @@
       {
         "id": 49362868825,
         "name": "Finance commercial validation",
-        "status": "in_progress",
-        "conclusion": null
+        "status": "completed",
+        "conclusion": "success"
       },
       {
         "id": 49362868786,
         "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null
+        "status": "completed",
+        "conclusion": "success"
       }
     ],
-    "test_status": "Exact source Chromium passed repeated New York daylight-saving offsets and verified stable source instants in Arabic. Finance commercial validation 49362868825 in progress, Platform validation 49362868786 in progress.",
-    "next_action": "Verify current exact-source hosted checks and applicable protected review.",
+    "test_status": "Exact source Chromium passed repeated New York daylight-saving offsets and verified stable source instants in Arabic. All applicable hosted jobs passed on this candidate head. Finance commercial validation 49362868825 success, Platform validation 49362868786 success. The source was tested against the previous integration baseline.",
+    "next_action": "Refresh against the live integration branch and verify mandatory validation and applicable reviews on the refreshed source.",
     "previous_exact_source": {
       "source_sha": "6d9da6b4f8546a646e2402a12ee07206ef8fdc7f",
       "hosted_evidence": [
@@ -329,12 +329,12 @@
       {
         "id": 49362919177,
         "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null
+        "status": "completed",
+        "conclusion": "success"
       }
     ],
-    "test_status": "Exact source Chromium passed keyboard conversation selection, intentional focus preservation and retry. Platform validation 49362919177 in progress.",
-    "next_action": "Verify current exact-source hosted checks and applicable protected review.",
+    "test_status": "Exact source Chromium passed keyboard conversation selection, intentional focus preservation and retry. All applicable hosted jobs passed on this candidate head. Platform validation 49362919177 success. The source was tested against the previous integration baseline.",
+    "next_action": "Refresh against the live integration branch and verify mandatory validation and applicable reviews on the refreshed source.",
     "previous_exact_source": {
       "source_sha": "4f17e4d6517cf6061dd0f45508fe33d1043d4949",
       "hosted_evidence": [

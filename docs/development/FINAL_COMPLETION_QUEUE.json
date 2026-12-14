@@ -321,9 +321,9 @@
       "active_branch": "agent4/support-conversation-focus",
       "active_pr": 845,
       "latest_source_sha": "23800213717b27b89b71fb1ffc2993eece1f641c",
-      "applicable_tests": "Exact source Chromium passed keyboard conversation selection, intentional focus preservation and retry. Platform validation 49362919177 in progress.",
+      "applicable_tests": "Exact source Chromium passed keyboard conversation selection, intentional focus preservation and retry. All applicable hosted jobs passed on this candidate head. Platform validation 49362919177 success. The source was tested against the previous integration baseline.",
       "external_dependency": null,
-      "next_action": "Verify current exact-source hosted checks and applicable protected review."
+      "next_action": "Refresh against the live integration branch and verify mandatory validation and applicable reviews on the refreshed source."
     },
     {
       "id": "2.10.7",
@@ -337,9 +337,9 @@
       "active_branch": "agent4/campaign-timestamp-offset",
       "active_pr": 846,
       "latest_source_sha": "7b14e411281a0144625d4507d084504899fd481a",
-      "applicable_tests": "Exact source Chromium passed repeated New York daylight-saving offsets and verified stable source instants in Arabic. Finance commercial validation 49362868825 in progress, Platform validation 49362868786 in progress.",
+      "applicable_tests": "Exact source Chromium passed repeated New York daylight-saving offsets and verified stable source instants in Arabic. All applicable hosted jobs passed on this candidate head. Finance commercial validation 49362868825 success, Platform validation 49362868786 success. The source was tested against the previous integration baseline.",
       "external_dependency": null,
-      "next_action": "Verify current exact-source hosted checks and applicable protected review."
+      "next_action": "Refresh against the live integration branch and verify mandatory validation and applicable reviews on the refreshed source."
     },
     {
       "id": "2.10.8",
@@ -672,10 +672,10 @@
       "remaining_functionality": "Verify hosted browser and protected review. Preserve original escalation and preference acceptance across all applicable clients.",
       "active_branch": "agent4/inbox-rendered-actions-20261204",
       "active_pr": 819,
-      "latest_source_sha": "74a0ca2b3e9ca56d517e000af78e8feee9bfd0f0",
-      "applicable_tests": "Chromium verified rendered notification actions. Six account-security tests passed. Prior exact source 74a0ca2b3e9c passed Platform validation 49351399634 success.",
+      "latest_source_sha": "a4902567e5292d42b3d99509f03e5045f5c0a537",
+      "applicable_tests": "Chromium passed the rendered notification actions and pagination regression using the exact source blobs. Platform validation 49388196930 in_progress.",
       "external_dependency": null,
-      "next_action": "Refresh against the current integration branch, then verify mandatory exact-source hosted jobs and applicable reviews."
+      "next_action": "Verify all required hosted validation and applicable reviews on the refreshed current head."
     },
     {
       "id": "3.8.5",
