@@ -2831,12 +2831,14 @@ async function refreshInbox() {
     if (session !== client.sessionEpoch || account !== user?.id ||
         requestGeneration !== inboxGeneration) return;
     const view = el("notifications");
+    const actionCurrent = control => control.isConnected && !control.disabled &&
+        session === client.sessionEpoch && account === user?.id;
     view.replaceChildren();
     const refreshButton = ui("button", "Refresh notifications");
     refreshButton.id = "notification-refresh";
     refreshButton.type = "button";
     refreshButton.onclick = async () => {
-        if (session !== client.sessionEpoch || account !== user?.id) return;
+        if (!actionCurrent(refreshButton)) return;
         refreshButton.disabled = true;
         try {
             await refreshInbox();
@@ -2851,7 +2853,7 @@ async function refreshInbox() {
     filterButton.type = "button";
     filterButton.id = "notification-unread-filter";
     filterButton.onclick = async () => {
-        if (session !== client.sessionEpoch || account !== user?.id) return;
+        if (!actionCurrent(filterButton)) return;
         inboxUnreadOnly = !inboxUnreadOnly;
         inboxPage = 1;
         filterButton.disabled = true;
@@ -2881,7 +2883,7 @@ async function refreshInbox() {
     }
     categorySelect.value = inboxCategory;
     categorySelect.onchange = async () => {
-        if (session !== client.sessionEpoch || account !== user?.id) return;
+        if (!actionCurrent(categorySelect)) return;
         inboxCategory = categorySelect.value;
         inboxPage = 1;
         categorySelect.disabled = true;
@@ -2965,7 +2967,7 @@ async function refreshInbox() {
         settings.append(save);
         settings.onsubmit = async (event) => {
             event.preventDefault();
-            if (session !== client.sessionEpoch || account !== user?.id) return;
+            if (!actionCurrent(save)) return;
             save.disabled = true;
             const desired = {
                 default_category: defaultCategory.value,
@@ -3009,6 +3011,7 @@ async function refreshInbox() {
             button.type = "button";
             button.id = "notification-read-through";
             button.onclick = async () => {
+                if (!actionCurrent(button)) return;
                 button.disabled = true;
                 try {
                     await api("notifications/read-through", "POST", { through_id: throughId });
@@ -3309,7 +3312,7 @@ async function refreshInbox() {
             const b = ui("button", markRead ? "Mark read" : "Mark unread");
             b.type = "button";
             b.onclick = async () => {
-                if (session !== client.sessionEpoch || account !== user?.id) return;
+                if (!actionCurrent(b)) return;
                 b.disabled = true;
                 try {
                     await api("notifications/" + m.id + (markRead ? "/read" : "/unread"), "POST");
@@ -3333,7 +3336,7 @@ async function refreshInbox() {
         pages.id = "notification-pagination";
         EvLocale.attribute(pages, "aria-label", "Notification pages");
         const move = async (target, button) => {
-            if (session !== client.sessionEpoch || account !== user?.id) return;
+            if (!actionCurrent(button)) return;
             inboxPage = target;
             button.disabled = true;
             try {
