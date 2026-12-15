@@ -3,7 +3,7 @@
   "requirement_ids": [
     "4.1.5"
   ],
-  "canonical_sha": "9a33957cc941700e32b38806010ca730ee9a7be6",
+  "canonical_sha": "c645d494c33e9877993b3bcea4b129a0dfe8a707",
   "branch": "integration/agent5-staff-permissions-20261129",
   "pr": 709,
   "last_pushed_source_sha": "4411195c4d75d33068e60a7e81b8395736985495",
@@ -300,17 +300,17 @@
     "branch": "agent4/inbox-rendered-actions-20261204",
     "source_sha": "c6085a8ef5eeb46f7536cf87f06372c46677972a",
     "tree": "f5d4693b6f9ca5b45ed9f092045272316394c66d",
-    "test_status": "Chromium passed rendered notification actions and pagination using the exact source blobs. Platform validation 49641414983 in_progress.",
+    "test_status": "Chromium passed rendered notification actions and pagination. All six candidate Platform jobs passed and the merge tree matches the tested tree. Post-merge Agent 10 fast offline QA 49664553015 success, Platform validation 49664553009 in_progress.",
     "hosted_evidence": [
       {
         "id": 49641414983,
         "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null
+        "status": "completed",
+        "conclusion": "success"
       }
     ],
-    "next_action": "Verify all mandatory hosted validation and applicable reviews for the refreshed head.",
-    "pending_integration": true,
+    "next_action": "Verify post-merge workflows and finish original escalation and preference acceptance across applicable clients.",
+    "pending_integration": false,
     "previous_exact_source": {
       "source_sha": "2124a0540c036c0ff9558bd843a7566c8863d0e5",
       "hosted_evidence": [
@@ -401,6 +401,21 @@
             "conclusion": "success"
           }
         ]
+      }
+    ],
+    "merge_sha": "c645d494c33e9877993b3bcea4b129a0dfe8a707",
+    "post_merge_evidence": [
+      {
+        "id": 49664553015,
+        "name": "Agent 10 fast offline QA",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 49664553009,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null
       }
     ]
   },

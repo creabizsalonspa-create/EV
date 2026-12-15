@@ -3,7 +3,7 @@
   "requirement_ids": [
     "2.10.6"
   ],
-  "canonical_sha": "9a33957cc941700e32b38806010ca730ee9a7be6",
+  "canonical_sha": "c645d494c33e9877993b3bcea4b129a0dfe8a707",
   "branch": "agent4/rider-access-label-language-20261214",
   "pr": 864,
   "last_pushed_source_sha": "6b0e06aa324d11a29df3a11428e35779146f18d3",
@@ -263,8 +263,8 @@
         "conclusion": "success"
       }
     ],
-    "test_status": "Focused Chromium validation and all required candidate Platform and Finance commercial jobs passed. Candidate and merge trees match. Post-merge Agent 10 fast offline QA 49641216464 success, Platform validation 49641216365 in_progress, Finance commercial validation 49641216377 success.",
-    "next_action": "Verify post-merge workflows and finish regional-time acceptance across the original surfaces.",
+    "test_status": "Focused Chromium and candidate Platform and Finance commercial checks passed. All three post-merge workflows passed. Agent 10 fast offline QA 49641216464 success, Finance commercial validation 49641216377 success, Platform validation 49641216365 success.",
+    "next_action": "Finish regional-time acceptance across the original surfaces.",
     "previous_exact_source": {
       "source_sha": "6d9da6b4f8546a646e2402a12ee07206ef8fdc7f",
       "hosted_evidence": [
@@ -345,14 +345,14 @@
         "conclusion": "success"
       },
       {
-        "id": 49641216365,
-        "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null
-      },
-      {
         "id": 49641216377,
         "name": "Finance commercial validation",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 49641216365,
+        "name": "Platform validation",
         "status": "completed",
         "conclusion": "success"
       }
@@ -363,18 +363,18 @@
     "requirement_id": "2.10.6",
     "pr": 845,
     "branch": "agent4/support-conversation-focus",
-    "source_sha": "23800213717b27b89b71fb1ffc2993eece1f641c",
-    "tree": "9725d38a3092df982183ccdc7a6b003b132ba11a",
+    "source_sha": "9c84dfa34fa417e49a0a09cd4ffbe3352f3fce04",
+    "tree": "a8ede9537a695d3fd979c2d3368f542d0cfae9e1",
     "hosted_evidence": [
       {
-        "id": 49362919177,
+        "id": 49664897640,
         "name": "Platform validation",
-        "status": "completed",
-        "conclusion": "success"
+        "status": "in_progress",
+        "conclusion": null
       }
     ],
-    "test_status": "Exact source Chromium passed keyboard conversation selection, intentional focus preservation and retry. All applicable hosted jobs passed on this candidate head. Platform validation 49362919177 success. The source was tested against the previous integration baseline.",
-    "next_action": "Refresh against the live integration branch and verify mandatory validation and applicable reviews on the refreshed source.",
+    "test_status": "The refreshed source passed JavaScript syntax checks and focused Chromium tests for conversation focus, deliberate focus preservation, retry, and the merged notification action and pagination behavior. Platform validation 49664897640 in_progress.",
+    "next_action": "Verify mandatory hosted validation and applicable reviews on the refreshed source.",
     "previous_exact_source": {
       "source_sha": "4f17e4d6517cf6061dd0f45508fe33d1043d4949",
       "hosted_evidence": [
@@ -409,6 +409,18 @@
         "hosted_evidence": [
           {
             "id": 49287818946,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
+      },
+      {
+        "source_sha": "23800213717b27b89b71fb1ffc2993eece1f641c",
+        "tree": "9725d38a3092df982183ccdc7a6b003b132ba11a",
+        "hosted_evidence": [
+          {
+            "id": 49362919177,
             "name": "Platform validation",
             "status": "completed",
             "conclusion": "success"

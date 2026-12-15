@@ -1,5 +1,5 @@
 {
-  "canonical_sha": "9a33957cc941700e32b38806010ca730ee9a7be6",
+  "canonical_sha": "c645d494c33e9877993b3bcea4b129a0dfe8a707",
   "inventory": "docs/evidence/requirements/inventory.json",
   "coverage": {
     "original_requirements": 312,
@@ -320,10 +320,10 @@
       "remaining_functionality": "Verify connected support keyboard coverage and preserve separate device and assistive-technology acceptance.",
       "active_branch": "agent4/support-conversation-focus",
       "active_pr": 845,
-      "latest_source_sha": "23800213717b27b89b71fb1ffc2993eece1f641c",
-      "applicable_tests": "Exact source Chromium passed keyboard conversation selection, intentional focus preservation and retry. All applicable hosted jobs passed on this candidate head. Platform validation 49362919177 success. The source was tested against the previous integration baseline.",
+      "latest_source_sha": "9c84dfa34fa417e49a0a09cd4ffbe3352f3fce04",
+      "applicable_tests": "The refreshed source passed JavaScript syntax checks and focused Chromium tests for conversation focus, deliberate focus preservation, retry, and the merged notification action and pagination behavior. Platform validation 49664897640 in_progress.",
       "external_dependency": null,
-      "next_action": "Refresh against the live integration branch and verify mandatory validation and applicable reviews on the refreshed source."
+      "next_action": "Verify mandatory hosted validation and applicable reviews on the refreshed source."
     },
     {
       "id": "2.10.7",
@@ -333,13 +333,13 @@
       "status": "MERGED_PENDING_EVIDENCE",
       "implementation_reference": "PR #855 merged bilingual UTC payout timestamps; PR #846 merged at 9a33957cc941700e32b38806010ca730ee9a7be6",
       "historical_lead": "#385, #267",
-      "remaining_functionality": "Verify post-merge workflows and finish regional-time acceptance across the original surfaces.",
+      "remaining_functionality": "Finish regional-time acceptance across the original surfaces.",
       "active_branch": null,
       "active_pr": null,
       "latest_source_sha": "213eaf4caf334c49c7064a60033c448abb5fa8b1",
-      "applicable_tests": "Focused Chromium validation and all required candidate Platform and Finance commercial jobs passed. Candidate and merge trees match. Post-merge Agent 10 fast offline QA 49641216464 success, Platform validation 49641216365 in_progress, Finance commercial validation 49641216377 success.",
+      "applicable_tests": "Focused Chromium and candidate Platform and Finance commercial checks passed. All three post-merge workflows passed. Agent 10 fast offline QA 49641216464 success, Finance commercial validation 49641216377 success, Platform validation 49641216365 success.",
       "external_dependency": null,
-      "next_action": "Verify post-merge workflows and finish regional-time acceptance across the original surfaces."
+      "next_action": "Finish regional-time acceptance across the original surfaces."
     },
     {
       "id": "2.10.8",
@@ -666,16 +666,16 @@
       "scope": "Operational escalation/delivery preferences",
       "primary_agent": 5,
       "supporting_agent": null,
-      "status": "TESTING",
-      "implementation_reference": "PR #819",
+      "status": "MERGED_PENDING_EVIDENCE",
+      "implementation_reference": "PR #819 merged at c645d494c33e9877993b3bcea4b129a0dfe8a707",
       "historical_lead": "#133/#166; docs/AGENT3_NOTIFICATION_CENTER.md; #384/#405",
-      "remaining_functionality": "Verify hosted browser and protected review. Preserve original escalation and preference acceptance across all applicable clients.",
-      "active_branch": "agent4/inbox-rendered-actions-20261204",
-      "active_pr": 819,
+      "remaining_functionality": "Verify post-merge workflows and finish original escalation and preference acceptance across applicable clients.",
+      "active_branch": null,
+      "active_pr": null,
       "latest_source_sha": "c6085a8ef5eeb46f7536cf87f06372c46677972a",
-      "applicable_tests": "Chromium passed rendered notification actions and pagination using the exact source blobs. Platform validation 49641414983 in_progress.",
+      "applicable_tests": "Chromium passed rendered notification actions and pagination. All six candidate Platform jobs passed and the merge tree matches the tested tree. Post-merge Agent 10 fast offline QA 49664553015 success, Platform validation 49664553009 in_progress.",
       "external_dependency": null,
-      "next_action": "Verify all mandatory hosted validation and applicable reviews for the refreshed head."
+      "next_action": "Verify post-merge workflows and finish original escalation and preference acceptance across applicable clients."
     },
     {
       "id": "3.8.5",
