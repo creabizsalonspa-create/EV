@@ -337,7 +337,7 @@
       "active_branch": null,
       "active_pr": null,
       "latest_source_sha": "213eaf4caf334c49c7064a60033c448abb5fa8b1",
-      "applicable_tests": "Focused Chromium validation and all required Platform and Finance commercial jobs passed on the exact source. Candidate and merge trees match. Finance commercial validation 49398812519 success, Platform validation 49398812271 success. Post-merge Platform validation 49641216365 in_progress, Finance commercial validation 49641216377 in_progress, Agent 10 fast offline QA 49641216464 success.",
+      "applicable_tests": "Focused Chromium validation and all required candidate Platform and Finance commercial jobs passed. Candidate and merge trees match. Post-merge Agent 10 fast offline QA 49641216464 success, Platform validation 49641216365 in_progress, Finance commercial validation 49641216377 success.",
       "external_dependency": null,
       "next_action": "Verify post-merge workflows and finish regional-time acceptance across the original surfaces."
     },
@@ -1360,10 +1360,10 @@
       "remaining_functionality": "Verify the current bounded source and checkout reconciliation. Complete other original eligibility or adapter scope separately.",
       "active_branch": "agent3/collection-job-source-scope-20261204",
       "active_pr": 822,
-      "latest_source_sha": "a086126cbf25f1c21cd9b15a0c23ccf7da08fde0",
-      "applicable_tests": "SQLite and PostgreSQL each passed 32 synthetic tests with 428 assertions. Prior exact source a086126cbf25 passed Finance commercial validation 49351424709 success, Platform validation 49351424698 success.",
+      "latest_source_sha": "652edad373af578008820472dccc2e61ba750534",
+      "applicable_tests": "SQLite passed all three collection-scope tests with 20 assertions on the refreshed business API source. Platform validation 49654183660 queued, Finance commercial validation 49654183534 in_progress.",
       "external_dependency": null,
-      "next_action": "Refresh against the current integration branch, then verify mandatory exact-source hosted jobs and applicable reviews."
+      "next_action": "Verify Platform and Finance commercial validation and applicable protected reviews for the refreshed source."
     },
     {
       "id": "7.1.7",
@@ -1440,10 +1440,10 @@
       "remaining_functionality": "Verify the current bounded source and checkout reconciliation. Complete other original eligibility or adapter scope separately.",
       "active_branch": "agent3/collection-job-source-scope-20261204",
       "active_pr": 822,
-      "latest_source_sha": "a086126cbf25f1c21cd9b15a0c23ccf7da08fde0",
-      "applicable_tests": "SQLite and PostgreSQL each passed 32 synthetic tests with 428 assertions. Prior exact source a086126cbf25 passed Finance commercial validation 49351424709 success, Platform validation 49351424698 success.",
+      "latest_source_sha": "652edad373af578008820472dccc2e61ba750534",
+      "applicable_tests": "SQLite passed all three collection-scope tests with 20 assertions on the refreshed business API source. Platform validation 49654183660 queued, Finance commercial validation 49654183534 in_progress.",
       "external_dependency": "Live acceptance requires separately approved PSP/bank access and operator reconciliation evidence.",
-      "next_action": "Refresh against the current integration branch, then verify mandatory exact-source hosted jobs and applicable reviews."
+      "next_action": "Verify Platform and Finance commercial validation and applicable protected reviews for the refreshed source."
     },
     {
       "id": "7.2.6",
@@ -1504,10 +1504,10 @@
       "remaining_functionality": "Verify the current bounded source and checkout reconciliation. Complete other original eligibility or adapter scope separately.",
       "active_branch": "agent3/collection-job-source-scope-20261204",
       "active_pr": 822,
-      "latest_source_sha": "a086126cbf25f1c21cd9b15a0c23ccf7da08fde0",
-      "applicable_tests": "SQLite and PostgreSQL each passed 32 synthetic tests with 428 assertions. Prior exact source a086126cbf25 passed Finance commercial validation 49351424709 success, Platform validation 49351424698 success.",
+      "latest_source_sha": "652edad373af578008820472dccc2e61ba750534",
+      "applicable_tests": "SQLite passed all three collection-scope tests with 20 assertions on the refreshed business API source. Platform validation 49654183660 queued, Finance commercial validation 49654183534 in_progress.",
       "external_dependency": "Live acceptance requires separately approved PSP/bank access and operator reconciliation evidence.",
-      "next_action": "Refresh against the current integration branch, then verify mandatory exact-source hosted jobs and applicable reviews."
+      "next_action": "Verify Platform and Finance commercial validation and applicable protected reviews for the refreshed source."
     },
     {
       "id": "7.3.9",

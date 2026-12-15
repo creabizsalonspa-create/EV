@@ -263,7 +263,7 @@
         "conclusion": "success"
       }
     ],
-    "test_status": "Focused Chromium validation and all required Platform and Finance commercial jobs passed on the exact source. Candidate and merge trees match. Finance commercial validation 49398812519 success, Platform validation 49398812271 success. Post-merge Platform validation 49641216365 in_progress, Finance commercial validation 49641216377 in_progress, Agent 10 fast offline QA 49641216464 success.",
+    "test_status": "Focused Chromium validation and all required candidate Platform and Finance commercial jobs passed. Candidate and merge trees match. Post-merge Agent 10 fast offline QA 49641216464 success, Platform validation 49641216365 in_progress, Finance commercial validation 49641216377 success.",
     "next_action": "Verify post-merge workflows and finish regional-time acceptance across the original surfaces.",
     "previous_exact_source": {
       "source_sha": "6d9da6b4f8546a646e2402a12ee07206ef8fdc7f",
@@ -339,6 +339,12 @@
     "merge_sha": "9a33957cc941700e32b38806010ca730ee9a7be6",
     "post_merge_evidence": [
       {
+        "id": 49641216464,
+        "name": "Agent 10 fast offline QA",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
         "id": 49641216365,
         "name": "Platform validation",
         "status": "in_progress",
@@ -347,12 +353,6 @@
       {
         "id": 49641216377,
         "name": "Finance commercial validation",
-        "status": "in_progress",
-        "conclusion": null
-      },
-      {
-        "id": 49641216464,
-        "name": "Agent 10 fast offline QA",
         "status": "completed",
         "conclusion": "success"
       }
