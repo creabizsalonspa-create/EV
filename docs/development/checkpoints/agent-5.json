@@ -3,7 +3,7 @@
   "requirement_ids": [
     "4.1.5"
   ],
-  "canonical_sha": "748c85f7dd6527f4c93b26e3e3929e33de47c54b",
+  "canonical_sha": "9a33957cc941700e32b38806010ca730ee9a7be6",
   "branch": "integration/agent5-staff-permissions-20261129",
   "pr": 709,
   "last_pushed_source_sha": "4411195c4d75d33068e60a7e81b8395736985495",
@@ -298,18 +298,18 @@
     ],
     "pr": 819,
     "branch": "agent4/inbox-rendered-actions-20261204",
-    "source_sha": "a4902567e5292d42b3d99509f03e5045f5c0a537",
-    "tree": "7471fd19c6379c324262c893f401f511b1c40001",
-    "test_status": "Chromium passed the rendered notification actions and pagination regression using the exact source blobs. Platform validation 49388196930 in_progress.",
+    "source_sha": "c6085a8ef5eeb46f7536cf87f06372c46677972a",
+    "tree": "f5d4693b6f9ca5b45ed9f092045272316394c66d",
+    "test_status": "Chromium passed rendered notification actions and pagination using the exact source blobs. Platform validation 49641414983 in_progress.",
     "hosted_evidence": [
       {
-        "id": 49388196930,
+        "id": 49641414983,
         "name": "Platform validation",
         "status": "in_progress",
         "conclusion": null
       }
     ],
-    "next_action": "Verify all required hosted validation and applicable reviews on the refreshed current head.",
+    "next_action": "Verify all mandatory hosted validation and applicable reviews for the refreshed head.",
     "pending_integration": true,
     "previous_exact_source": {
       "source_sha": "2124a0540c036c0ff9558bd843a7566c8863d0e5",
@@ -384,6 +384,18 @@
         "hosted_evidence": [
           {
             "id": 49351399634,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
+      },
+      {
+        "source_sha": "a4902567e5292d42b3d99509f03e5045f5c0a537",
+        "tree": "7471fd19c6379c324262c893f401f511b1c40001",
+        "hosted_evidence": [
+          {
+            "id": 49388196930,
             "name": "Platform validation",
             "status": "completed",
             "conclusion": "success"

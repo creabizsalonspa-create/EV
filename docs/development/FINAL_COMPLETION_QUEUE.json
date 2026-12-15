@@ -1,5 +1,5 @@
 {
-  "canonical_sha": "748c85f7dd6527f4c93b26e3e3929e33de47c54b",
+  "canonical_sha": "9a33957cc941700e32b38806010ca730ee9a7be6",
   "inventory": "docs/evidence/requirements/inventory.json",
   "coverage": {
     "original_requirements": 312,
@@ -330,16 +330,16 @@
       "scope": "Complete regional time presentation",
       "primary_agent": 4,
       "supporting_agent": null,
-      "status": "TESTING",
-      "implementation_reference": "PR #855 merged bilingual UTC payout timestamps at 0b59f2c9cb9fab0e40c79ef69514d5e26239a02d; PR #846",
+      "status": "MERGED_PENDING_EVIDENCE",
+      "implementation_reference": "PR #855 merged bilingual UTC payout timestamps; PR #846 merged at 9a33957cc941700e32b38806010ca730ee9a7be6",
       "historical_lead": "#385, #267",
-      "remaining_functionality": "Verify the connected campaign workflow and complete remaining timezone acceptance across original surfaces.",
-      "active_branch": "agent4/campaign-timestamp-offset",
-      "active_pr": 846,
+      "remaining_functionality": "Verify post-merge workflows and finish regional-time acceptance across the original surfaces.",
+      "active_branch": null,
+      "active_pr": null,
       "latest_source_sha": "213eaf4caf334c49c7064a60033c448abb5fa8b1",
-      "applicable_tests": "The source blob passed syntax checks and focused Chromium validation for repeated New York daylight-saving offsets and stable instants after switching to Arabic. Finance commercial validation 49398812519 in_progress, Platform validation 49398812271 in_progress.",
+      "applicable_tests": "Focused Chromium validation and all required Platform and Finance commercial jobs passed on the exact source. Candidate and merge trees match. Finance commercial validation 49398812519 success, Platform validation 49398812271 success. Post-merge Platform validation 49641216365 in_progress, Finance commercial validation 49641216377 in_progress, Agent 10 fast offline QA 49641216464 success.",
       "external_dependency": null,
-      "next_action": "Verify current Platform and Finance commercial checks and applicable protected reviews."
+      "next_action": "Verify post-merge workflows and finish regional-time acceptance across the original surfaces."
     },
     {
       "id": "2.10.8",
@@ -672,10 +672,10 @@
       "remaining_functionality": "Verify hosted browser and protected review. Preserve original escalation and preference acceptance across all applicable clients.",
       "active_branch": "agent4/inbox-rendered-actions-20261204",
       "active_pr": 819,
-      "latest_source_sha": "a4902567e5292d42b3d99509f03e5045f5c0a537",
-      "applicable_tests": "Chromium passed the rendered notification actions and pagination regression using the exact source blobs. Platform validation 49388196930 in_progress.",
+      "latest_source_sha": "c6085a8ef5eeb46f7536cf87f06372c46677972a",
+      "applicable_tests": "Chromium passed rendered notification actions and pagination using the exact source blobs. Platform validation 49641414983 in_progress.",
       "external_dependency": null,
-      "next_action": "Verify all required hosted validation and applicable reviews on the refreshed current head."
+      "next_action": "Verify all mandatory hosted validation and applicable reviews for the refreshed head."
     },
     {
       "id": "3.8.5",
@@ -1293,13 +1293,13 @@
       "status": "MERGED_PENDING_EVIDENCE",
       "implementation_reference": "PR #841 merged at 748c85f7dd6527f4c93b26e3e3929e33de47c54b",
       "historical_lead": "#343, #340, #314, #311",
-      "remaining_functionality": "Verify post-merge reconciliation-page validation and remaining original conformance and live partner acceptance.",
+      "remaining_functionality": "Reconcile the remaining conformance scope. Live partner acceptance requires separate authorization and evidence.",
       "active_branch": null,
       "active_pr": null,
       "latest_source_sha": "6203d09b99726912155e60580ed203ce8b0d0261",
-      "applicable_tests": "Five exact-source English and Arabic tests and all six candidate Platform jobs passed. Candidate and merge trees match. Post-merge Platform validation 49398544948 in_progress, Agent 10 fast offline QA 49398544882 success.",
+      "applicable_tests": "Five exact-source English and Arabic tests, all six candidate Platform jobs and both post-merge workflows passed. Agent 10 fast offline QA 49398544882 success, Platform validation 49398544948 success.",
       "external_dependency": null,
-      "next_action": "Verify post-merge validation and reconcile remaining conformance scope. Live partner acceptance requires separate authorization and evidence."
+      "next_action": "Reconcile the remaining conformance scope. Live partner acceptance requires separate authorization and evidence."
     },
     {
       "id": "6.4.6",

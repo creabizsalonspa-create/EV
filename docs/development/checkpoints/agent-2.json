@@ -3,7 +3,7 @@
   "requirement_ids": [
     "6.4.7"
   ],
-  "canonical_sha": "748c85f7dd6527f4c93b26e3e3929e33de47c54b",
+  "canonical_sha": "9a33957cc941700e32b38806010ca730ee9a7be6",
   "branch": "agent2/ocpi-polling-snapshot-20261214",
   "pr": 862,
   "last_pushed_source_sha": "068a90963a00f546a2c8473e7775a897277ceb4d",
@@ -123,8 +123,8 @@
         "conclusion": "success"
       }
     ],
-    "test_status": "Five exact-source English and Arabic tests and all six candidate Platform jobs passed. Candidate and merge trees match. Post-merge Platform validation 49398544948 in_progress, Agent 10 fast offline QA 49398544882 success.",
-    "next_action": "Verify post-merge validation and reconcile remaining conformance scope. Live partner acceptance requires separate authorization and evidence.",
+    "test_status": "Five exact-source English and Arabic tests, all six candidate Platform jobs and both post-merge workflows passed. Agent 10 fast offline QA 49398544882 success, Platform validation 49398544948 success.",
+    "next_action": "Reconcile the remaining conformance scope. Live partner acceptance requires separate authorization and evidence.",
     "previous_exact_source": {
       "source_sha": "27ab24656b49e0c82670721c23c82a28c98fdbe9",
       "hosted_evidence": [
@@ -175,14 +175,14 @@
     "merge_sha": "748c85f7dd6527f4c93b26e3e3929e33de47c54b",
     "post_merge_evidence": [
       {
-        "id": 49398544948,
-        "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null
-      },
-      {
         "id": 49398544882,
         "name": "Agent 10 fast offline QA",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 49398544948,
+        "name": "Platform validation",
         "status": "completed",
         "conclusion": "success"
       }
