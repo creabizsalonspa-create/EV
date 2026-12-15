@@ -673,9 +673,9 @@
       "active_branch": null,
       "active_pr": null,
       "latest_source_sha": "c6085a8ef5eeb46f7536cf87f06372c46677972a",
-      "applicable_tests": "Chromium passed rendered notification actions and pagination. All six candidate Platform jobs passed and the merge tree matches the tested tree. Post-merge Agent 10 fast offline QA 49664553015 success, Platform validation 49664553009 in_progress.",
+      "applicable_tests": "All six candidate jobs and post-merge offline QA passed. Post-merge Platform attempt 1 failed during Chromium dependency installation after the Microsoft package mirror returned HTTP 403. Attempt 2 was started on the same merge SHA. Agent 10 fast offline QA 49664553015 success, Platform validation 49664553009 in_progress.",
       "external_dependency": null,
-      "next_action": "Verify post-merge workflows and finish original escalation and preference acceptance across applicable clients."
+      "next_action": "Verify the post-merge retry and finish original escalation and preference acceptance across applicable clients."
     },
     {
       "id": "3.8.5",
@@ -1360,8 +1360,8 @@
       "remaining_functionality": "Verify the current bounded source and checkout reconciliation. Complete other original eligibility or adapter scope separately.",
       "active_branch": "agent3/collection-job-source-scope-20261204",
       "active_pr": 822,
-      "latest_source_sha": "652edad373af578008820472dccc2e61ba750534",
-      "applicable_tests": "SQLite passed all three collection-scope tests with 20 assertions on the refreshed business API source. Platform validation 49654183660 queued, Finance commercial validation 49654183534 in_progress.",
+      "latest_source_sha": "c9a67f8d593eaf6ad0e27bd4e5be11a89cfcb50f",
+      "applicable_tests": "SQLite passed all three collection-scope tests with 20 assertions on the refreshed business API source. Finance commercial validation 49676470399 in_progress, Platform validation 49676470034 in_progress.",
       "external_dependency": null,
       "next_action": "Verify Platform and Finance commercial validation and applicable protected reviews for the refreshed source."
     },
@@ -1440,8 +1440,8 @@
       "remaining_functionality": "Verify the current bounded source and checkout reconciliation. Complete other original eligibility or adapter scope separately.",
       "active_branch": "agent3/collection-job-source-scope-20261204",
       "active_pr": 822,
-      "latest_source_sha": "652edad373af578008820472dccc2e61ba750534",
-      "applicable_tests": "SQLite passed all three collection-scope tests with 20 assertions on the refreshed business API source. Platform validation 49654183660 queued, Finance commercial validation 49654183534 in_progress.",
+      "latest_source_sha": "c9a67f8d593eaf6ad0e27bd4e5be11a89cfcb50f",
+      "applicable_tests": "SQLite passed all three collection-scope tests with 20 assertions on the refreshed business API source. Finance commercial validation 49676470399 in_progress, Platform validation 49676470034 in_progress.",
       "external_dependency": "Live acceptance requires separately approved PSP/bank access and operator reconciliation evidence.",
       "next_action": "Verify Platform and Finance commercial validation and applicable protected reviews for the refreshed source."
     },
@@ -1504,8 +1504,8 @@
       "remaining_functionality": "Verify the current bounded source and checkout reconciliation. Complete other original eligibility or adapter scope separately.",
       "active_branch": "agent3/collection-job-source-scope-20261204",
       "active_pr": 822,
-      "latest_source_sha": "652edad373af578008820472dccc2e61ba750534",
-      "applicable_tests": "SQLite passed all three collection-scope tests with 20 assertions on the refreshed business API source. Platform validation 49654183660 queued, Finance commercial validation 49654183534 in_progress.",
+      "latest_source_sha": "c9a67f8d593eaf6ad0e27bd4e5be11a89cfcb50f",
+      "applicable_tests": "SQLite passed all three collection-scope tests with 20 assertions on the refreshed business API source. Finance commercial validation 49676470399 in_progress, Platform validation 49676470034 in_progress.",
       "external_dependency": "Live acceptance requires separately approved PSP/bank access and operator reconciliation evidence.",
       "next_action": "Verify Platform and Finance commercial validation and applicable protected reviews for the refreshed source."
     },
