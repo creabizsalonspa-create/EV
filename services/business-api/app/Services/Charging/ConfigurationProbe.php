@@ -3,7 +3,6 @@
 namespace App\Services\Charging;
 
 use Illuminate\Support\Facades\Http;
-use JsonException;
 use RuntimeException;
 use stdClass;
 
@@ -48,11 +47,10 @@ class ConfigurationProbe
 
     private function decodeProjection(string $body): array
     {
-        try {
-            $envelope = json_decode($body, false, 32, JSON_THROW_ON_ERROR);
-        } catch (JsonException) {
-            abort(503, 'Authenticated source is unavailable.');
-        }
+        // Bounded maintenance projections may include up to 51 source events.
+        // Duplicate members, including nested device payload fields, cannot
+        // establish station identity or correlated command evidence.
+        $envelope = SourceJson::decode($body, 2 * 1024 * 1024, 32);
         abort_unless($envelope instanceof stdClass && ! property_exists($envelope, 'errors')
             && ($envelope->data ?? null) instanceof stdClass, 503, 'Authenticated source is unavailable.');
         // Validate collection and row types before associative decoding loses

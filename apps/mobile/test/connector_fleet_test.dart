@@ -108,6 +108,8 @@ class FleetApi extends FixtureApi {
 
 class DirectFleetApi extends FleetApi {
   int directReads = 0, activeReads = 0, peakReads = 0;
+  bool registrationFiltered = false;
+  final directQueries = <Map<String, String>>[];
   bool active = true;
   final pending = <Completer<dynamic>>[];
   @override
@@ -128,6 +130,7 @@ class DirectFleetApi extends FleetApi {
             'company_id': 7, 'charger_id': id, 'station_id': 7,
             'station_name': 'Direct station', 'asset_reference': 'Asset $id',
             'protocol': id.isOdd ? '1.6' : '2.0.1', 'state': 'not_inspected',
+            if (registrationFiltered) 'local_registration_state': 'requires_inspection',
           },
       ],
     },
@@ -138,6 +141,8 @@ class DirectFleetApi extends FleetApi {
     'protocol': id.isOdd ? '1.6' : '2.0.1',
     'evidence': 'REGISTERED_DIRECT_SOURCE',
     'source_identity_rechecked': true, 'source_online': true,
+    'source_last_message_at': '2026-11-28T11:59:00Z',
+    'source_firmware_version': 'Synthetic firmware $id',
     'source_topology_matches_local': false, 'source_topology_complete': true,
     'local_mapping_verified': false,
     'observed_at': '2026-11-28T12:00:00Z',
@@ -162,6 +167,7 @@ class DirectFleetApi extends FleetApi {
     expect(body, isNull);
     if (path == 'charging-operations/registered-chargers') {
       directReads++;
+      directQueries.add(Map.of(query));
       queries.add(Map.of(query));
       return directPage(int.parse(query['page']!));
     }
@@ -209,6 +215,9 @@ void main() {
     api.pending[4].complete(api.directReply(5));
     await tester.pumpAndSettle();
     expect(find.text('0/2 · Available'), findsWidgets);
+    expect(find.text('Reported firmware: Synthetic firmware 1'), findsOneWidget);
+    expect(find.text('Recent source connection report'), findsWidgets);
+    expect(find.text('Last source message: 2026-11-28T11:59:00Z'), findsWidgets);
     // Both the foreign charger receipt and the contradictory fault receipt
     // must be rejected. Scope to each distinct card instead of scrolling to
     // a repeated label (Flutter's scroll helper requires one matching element).
@@ -287,6 +296,31 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  testWidgets('direct registration filter is explicit and retained for pagination', (tester) async {
+    final api = DirectFleetApi()..registrationFiltered = true;
+    await tester.pumpWidget(app(api));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Requires registration inspection').last);
+    await tester.pumpAndSettle();
+    expect(api.directReads, 0);
+    await tester.ensureVisible(find.text('Read direct charger inventory'));
+    await tester.tap(find.text('Read direct charger inventory'));
+    await tester.pumpAndSettle();
+    expect(api.directQueries.last, {'page': '1', 'registration_state': 'requires_inspection'});
+    expect(find.text('Requires registration inspection'), findsWidgets);
+    await tester.scrollUntilVisible(
+      find.text('Next'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+    expect(api.directQueries.last, {'page': '2', 'registration_state': 'requires_inspection'});
+    expect(api.liveCalls, isEmpty);
+  });
 
   testWidgets(
     'explicit snapshot, frozen station pagination, stale label and background privacy',

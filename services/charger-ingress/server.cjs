@@ -4,9 +4,19 @@ const https = require("node:https"),
   http = require("node:http");
 const { readFileSync } = require("node:fs");
 const { createHmac, createHash, randomUUID } = require("node:crypto");
+const MAX_CONNECTIONS = 512;
+const FRONTEND_TIMEOUT_MS = 10000;
 function createIngress(config) {
   const auth = new URL(config.authUrl),
     upstream = new URL(config.upstreamUrl);
+  const admissionLimit = config.admissionLimit ?? 32;
+  if (
+    !Number.isInteger(admissionLimit) ||
+    admissionLimit < 1 ||
+    admissionLimit > MAX_CONNECTIONS
+  ) {
+    throw Error("Invalid ingress admission limit");
+  }
   const loopback = (u) =>
     ["127.0.0.1", "localhost", "[::1]"].includes(u.hostname);
   if (
@@ -39,26 +49,62 @@ function createIngress(config) {
       minVersion: "TLSv1.2",
       requestCert: !!config.clientCa,
       rejectUnauthorized: !!config.clientCa,
+      handshakeTimeout: FRONTEND_TIMEOUT_MS,
+      headersTimeout: FRONTEND_TIMEOUT_MS,
+      requestTimeout: 15000,
+      connectionsCheckingInterval: 1000,
     },
     (_, res) => {
       res.writeHead(404);
       res.end();
     },
   );
-  server.maxConnections = 512;
-  server.headersTimeout = 10000;
-  server.requestTimeout = 15000;
+  server.maxConnections = MAX_CONNECTIONS;
   const activeIdentities = new Map();
+  let pendingAdmissions = 0;
+  const sockets = new Set();
+  const tunnels = new Set();
+  let shuttingDown = false;
+  let shutdownPromise;
+  server.on("connection", (socket) => {
+    if (shuttingDown) return socket.destroy();
+    sockets.add(socket);
+    socket.once("close", () => sockets.delete(socket));
+  });
+  // A process stop is transport teardown, not a charging-session stop.
+  // Node's server.close() alone does not close upgraded WebSockets.
+  server.shutdown = () => {
+    if (shutdownPromise) return shutdownPromise;
+    shuttingDown = true;
+    shutdownPromise = new Promise((resolve, reject) => {
+      server.close((error) => {
+        if (error && error.code !== "ERR_SERVER_NOT_RUNNING") reject(error);
+        else resolve();
+      });
+      for (const close of tunnels) close();
+      for (const socket of sockets) socket.destroy();
+    });
+    return shutdownPromise;
+  };
   server.on("upgrade", async (request, socket, head) => {
     let proxy,
       remote,
       timer,
       upstreamDeadline,
       identityLease,
+      admissionPending = false,
       authPending = false;
+    if (shuttingDown) return socket.destroy();
     const disconnected = new AbortController();
+    const finishAdmission = () => {
+      if (!admissionPending) return;
+      admissionPending = false;
+      pendingAdmissions--;
+    };
     const release = () => {
       disconnected.abort();
+      finishAdmission();
+      tunnels.delete(close);
       clearInterval(timer);
       clearTimeout(upstreamDeadline);
       proxy?.destroy();
@@ -71,12 +117,17 @@ function createIngress(config) {
       release();
       socket.destroy();
     };
+    tunnels.add(close);
     socket.on("error", close);
     socket.on("close", release);
     const deny = (code = 401) => {
+      // Rejected handshakes must release their source lease even if the peer
+      // keeps its read side open. Flush the HTTP rejection, then close TLS.
+      release();
       if (!socket.destroyed)
         socket.end(
           `HTTP/1.1 ${code} Rejected\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`,
+          close,
         );
     };
     const path = request.url,
@@ -85,6 +136,7 @@ function createIngress(config) {
     // Require one explicit protocol, not an ambiguous client-selected fallback.
     if (
       request.method !== "GET" ||
+      request.headers.upgrade?.toLowerCase() !== "websocket" ||
       !/^\/[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/.test(path) ||
       !["ocpp1.6", "ocpp2.0.1"].includes(protocol) ||
       !authorization.startsWith("Basic ") ||
@@ -93,6 +145,11 @@ function createIngress(config) {
       !/^[A-Za-z0-9+/]{22}==$/.test(request.headers["sec-websocket-key"] || "")
     )
       return deny();
+    // Leave room for established chargers and credential rechecks during an
+    // authentication or CSMS outage. Saturated handshakes can retry later.
+    if (pendingAdmissions >= admissionLimit) return deny(503);
+    pendingAdmissions++;
+    admissionPending = true;
     const identity = path.slice(1);
     async function admitted() {
       if (disconnected.signal.aborted) return false;
@@ -179,6 +236,9 @@ function createIngress(config) {
       remote = source;
       remote.on("error", close);
       remote.on("close", () => socket.destroy());
+      if (response.statusCode !== 101 || response.headers.upgrade?.toLowerCase() !== "websocket") {
+        return deny(502);
+      }
       if (
         response.headers["sec-websocket-protocol"] !== protocol ||
         response.headers["sec-websocket-accept"] !==
@@ -193,6 +253,7 @@ function createIngress(config) {
         return;
       }
       identityLease.established = true;
+      finishAdmission();
       socket.write(
         "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " +
           response.headers["sec-websocket-accept"] +
@@ -236,7 +297,15 @@ if (require.main === module) {
       ? readFileSync(process.env.EV_INGRESS_CLIENT_CA_FILE)
       : undefined,
     localTest: process.env.EV_INGRESS_LOCAL_TEST === "1",
+    admissionLimit: Number(process.env.EV_INGRESS_ADMISSION_LIMIT ?? 32),
   });
+  const stop = () => {
+    server.shutdown().catch(() => {
+      process.exitCode = 1;
+    });
+  };
+  process.once("SIGTERM", stop);
+  process.once("SIGINT", stop);
   server.listen(
     Number(process.env.EV_INGRESS_PORT || 8443),
     process.env.EV_INGRESS_HOST || "127.0.0.1",
