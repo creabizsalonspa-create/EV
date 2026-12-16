@@ -512,6 +512,26 @@
           }
         ]
       }
-    ]
+    ],
+    "prospective_baseline_verification": {
+      "existing_source_sha": "d59628f49344e10d806a28e2f7367b2c22c956af",
+      "dependency_candidate_sha": "5efd2625ebf0db69e5d4553fcd4e3d40dffee4ad",
+      "prospective_tree": "2cb2d5b2cec973b3d419461f3572dfc6d2334dbb",
+      "files": [
+        {
+          "path": "services/business-api/app/Services/Commercial/SubscriptionCollections.php",
+          "sha": "13ea71311b0819c12edb44df11e4672a71b05c78"
+        },
+        {
+          "path": "services/business-api/tests/Feature/SubscriptionCollectionSourceScopeTest.php",
+          "sha": "870b3ce91c8c598fcb77dd046f4c2e3bd2597512"
+        }
+      ],
+      "database": "SQLite in memory",
+      "tests": 24,
+      "assertions": 291,
+      "composer_audit": "passed",
+      "status": "Local verification on prospective dependency baseline. Current hosted evidence is recorded separately."
+    }
   }
 }

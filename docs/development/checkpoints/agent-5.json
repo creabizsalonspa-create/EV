@@ -644,12 +644,12 @@
       {
         "id": 49711772502,
         "name": "Finance commercial validation",
-        "status": "in_progress",
-        "conclusion": null,
+        "status": "completed",
+        "conclusion": "success",
         "run_attempt": 1
       }
     ],
-    "test_status": "All 15 dependency inventory tests and strict source-match inventory generation passed on the refreshed tree. The unchanged patched lock previously passed Composer install, validation and advisory audit. Platform validation 49711772451 in_progress, Finance commercial validation 49711772502 in_progress.",
+    "test_status": "All 15 inventory tests and strict source-match inventory generation passed on the candidate. Composer audit and all hosted Finance commercial steps passed. Platform validation 49711772451 in_progress, Finance commercial validation 49711772502 success.",
     "next_action": "Verify Platform and Finance commercial validation and applicable protected reviews on the refreshed head before integration.",
     "historical_source_evidence": [
       {
