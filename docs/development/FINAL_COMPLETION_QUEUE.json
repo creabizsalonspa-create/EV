@@ -426,16 +426,16 @@
       "scope": "Complete live connector fleet monitoring",
       "primary_agent": 1,
       "supporting_agent": null,
-      "status": "READY",
-      "implementation_reference": null,
+      "status": "TESTING",
+      "implementation_reference": "PR #838 covers the synthetic connector clock fixture.",
       "historical_lead": "#326 merged; #273; #234",
-      "remaining_functionality": null,
-      "active_branch": null,
-      "active_pr": null,
-      "latest_source_sha": null,
-      "applicable_tests": null,
+      "remaining_functionality": "Verify the connected clock fixture and continue original fleet monitoring acceptance.",
+      "active_branch": "agent1/charger-operations-station-clock-20261205",
+      "active_pr": 838,
+      "latest_source_sha": "b9835c3cc25814a2359b75a7feb0b57287a3c7db",
+      "applicable_tests": "The prospective tree matched the locally tested tree. The fixture passed JavaScript syntax checks, and 76 adjacent tests passed for freshness, source observations, OCPP matrices and pilot evidence. Platform validation 49736814674 in_progress.",
       "external_dependency": null,
-      "next_action": "Compare the original PRD acceptance criteria with canonical source and existing candidates before implementing the first missing behavior."
+      "next_action": "Verify the connected synthetic charger fixture in current Platform validation and applicable reviews. Continue remaining original fleet monitoring scope separately."
     },
     {
       "id": "3.3.5",
@@ -1361,7 +1361,7 @@
       "active_branch": "agent3/collection-job-source-scope-20261204",
       "active_pr": 822,
       "latest_source_sha": "310c93c264bbe36ec1b925df45617db02eb3c5bd",
-      "applicable_tests": "The new candidate tree matches the prospective tree that passed Composer audit and 24 SQLite tests with 291 assertions. Platform validation 49728897004 in_progress, Finance commercial validation 49728897058 in_progress.",
+      "applicable_tests": "The candidate tree matches the prospective tree that passed Composer audit and 24 SQLite tests with 291 assertions. Finance commercial validation 49728897058 success, Platform validation 49728897004 in_progress.",
       "external_dependency": null,
       "next_action": "Verify Platform and Finance commercial validation and applicable protected reviews on the refreshed source."
     },
@@ -1441,7 +1441,7 @@
       "active_branch": "agent3/collection-job-source-scope-20261204",
       "active_pr": 822,
       "latest_source_sha": "310c93c264bbe36ec1b925df45617db02eb3c5bd",
-      "applicable_tests": "The new candidate tree matches the prospective tree that passed Composer audit and 24 SQLite tests with 291 assertions. Platform validation 49728897004 in_progress, Finance commercial validation 49728897058 in_progress.",
+      "applicable_tests": "The candidate tree matches the prospective tree that passed Composer audit and 24 SQLite tests with 291 assertions. Finance commercial validation 49728897058 success, Platform validation 49728897004 in_progress.",
       "external_dependency": "Live acceptance requires separately approved PSP/bank access and operator reconciliation evidence.",
       "next_action": "Verify Platform and Finance commercial validation and applicable protected reviews on the refreshed source."
     },
@@ -1505,7 +1505,7 @@
       "active_branch": "agent3/collection-job-source-scope-20261204",
       "active_pr": 822,
       "latest_source_sha": "310c93c264bbe36ec1b925df45617db02eb3c5bd",
-      "applicable_tests": "The new candidate tree matches the prospective tree that passed Composer audit and 24 SQLite tests with 291 assertions. Platform validation 49728897004 in_progress, Finance commercial validation 49728897058 in_progress.",
+      "applicable_tests": "The candidate tree matches the prospective tree that passed Composer audit and 24 SQLite tests with 291 assertions. Finance commercial validation 49728897058 success, Platform validation 49728897004 in_progress.",
       "external_dependency": "Live acceptance requires separately approved PSP/bank access and operator reconciliation evidence.",
       "next_action": "Verify Platform and Finance commercial validation and applicable protected reviews on the refreshed source."
     },
@@ -1793,7 +1793,7 @@
       "active_branch": null,
       "active_pr": null,
       "latest_source_sha": "5efd2625ebf0db69e5d4553fcd4e3d40dffee4ad",
-      "applicable_tests": "All 15 inventory tests, strict source matching, Composer audit and both required candidate workflows passed. The merged tree matches the verified candidate. Post-merge Platform validation 49728814101 in_progress, Finance commercial validation 49728814068 in_progress, Agent 10 fast offline QA 49728814156 success.",
+      "applicable_tests": "All 15 inventory tests, source matching, Composer audit and both candidate workflows passed. The merge tree matches the verified candidate. Post-merge Finance commercial validation 49728814068 success, Platform validation 49728814101 in_progress, Agent 10 fast offline QA 49728814156 success.",
       "external_dependency": null,
       "next_action": "Verify post-merge validation and reconcile remaining dependency and release inventory acceptance."
     },

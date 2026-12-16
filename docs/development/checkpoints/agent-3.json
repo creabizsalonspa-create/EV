@@ -399,21 +399,21 @@
     "tree": "2cb2d5b2cec973b3d419461f3572dfc6d2334dbb",
     "hosted_evidence": [
       {
+        "id": 49728897058,
+        "name": "Finance commercial validation",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1
+      },
+      {
         "id": 49728897004,
         "name": "Platform validation",
         "status": "in_progress",
         "conclusion": null,
         "run_attempt": 1
-      },
-      {
-        "id": 49728897058,
-        "name": "Finance commercial validation",
-        "status": "in_progress",
-        "conclusion": null,
-        "run_attempt": 1
       }
     ],
-    "test_status": "The new candidate tree matches the prospective tree that passed Composer audit and 24 SQLite tests with 291 assertions. Platform validation 49728897004 in_progress, Finance commercial validation 49728897058 in_progress.",
+    "test_status": "The candidate tree matches the prospective tree that passed Composer audit and 24 SQLite tests with 291 assertions. Finance commercial validation 49728897058 success, Platform validation 49728897004 in_progress.",
     "next_action": "Verify Platform and Finance commercial validation and applicable protected reviews on the refreshed source.",
     "previous_exact_source": {
       "source_sha": "0677a3e0ef178bd82afd9eee74bab507326dca54",

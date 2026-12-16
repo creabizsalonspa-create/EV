@@ -156,5 +156,38 @@
       "status": "completed",
       "conclusion": "success"
     }
-  ]
+  ],
+  "charger_clock_fixture_candidate": {
+    "requirement_id": "3.3.4",
+    "pr": 838,
+    "branch": "agent1/charger-operations-station-clock-20261205",
+    "source_sha": "b9835c3cc25814a2359b75a7feb0b57287a3c7db",
+    "tree": "f9f64749989e0b14356b55a55825a23e901ea265",
+    "base_sha": "645eabedd91f3bb245d125fe49fdb3ebbe80736b",
+    "hosted_evidence": [
+      {
+        "id": 49736814674,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null,
+        "run_attempt": 1
+      }
+    ],
+    "historical_source_evidence": [
+      {
+        "source_sha": "68210dafa3bdbc85e651ba4c6af23204d756ca2c",
+        "hosted_evidence": [
+          {
+            "id": 48828050003,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          }
+        ]
+      }
+    ],
+    "test_status": "The prospective tree matched the locally tested tree. The fixture passed JavaScript syntax checks, and 76 adjacent tests passed for freshness, source observations, OCPP matrices and pilot evidence. Platform validation 49736814674 in_progress.",
+    "next_action": "Verify the connected synthetic charger fixture in current Platform validation and applicable reviews. Continue remaining original fleet monitoring scope separately."
+  }
 }

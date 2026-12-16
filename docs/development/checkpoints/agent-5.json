@@ -649,7 +649,7 @@
         "run_attempt": 1
       }
     ],
-    "test_status": "All 15 inventory tests, strict source matching, Composer audit and both required candidate workflows passed. The merged tree matches the verified candidate. Post-merge Platform validation 49728814101 in_progress, Finance commercial validation 49728814068 in_progress, Agent 10 fast offline QA 49728814156 success.",
+    "test_status": "All 15 inventory tests, source matching, Composer audit and both candidate workflows passed. The merge tree matches the verified candidate. Post-merge Finance commercial validation 49728814068 success, Platform validation 49728814101 in_progress, Agent 10 fast offline QA 49728814156 success.",
     "next_action": "Verify post-merge validation and reconcile remaining dependency and release inventory acceptance.",
     "historical_source_evidence": [
       {
@@ -677,15 +677,15 @@
     "merge_sha": "645eabedd91f3bb245d125fe49fdb3ebbe80736b",
     "post_merge_evidence": [
       {
-        "id": 49728814101,
-        "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null,
+        "id": 49728814068,
+        "name": "Finance commercial validation",
+        "status": "completed",
+        "conclusion": "success",
         "run_attempt": 1
       },
       {
-        "id": 49728814068,
-        "name": "Finance commercial validation",
+        "id": 49728814101,
+        "name": "Platform validation",
         "status": "in_progress",
         "conclusion": null,
         "run_attempt": 1
