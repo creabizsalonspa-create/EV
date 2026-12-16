@@ -798,12 +798,12 @@
       "implementation_reference": "PR #850 merged at c4248d3574961a49ca9e146de896822ebf25af38",
       "historical_lead": "Not linked yet",
       "remaining_functionality": "Reconcile remaining response, routing and closure scope.",
-      "active_branch": null,
-      "active_pr": null,
-      "latest_source_sha": "1d51927d7bc5731a1f7ec064a9bbcf92f64d6976",
-      "applicable_tests": "Candidate Platform 49122250251 and post-merge Platform 49134428114 and offline QA 49134428074 passed.",
+      "active_branch": "agent5/incident-observation-review-context-20261129",
+      "active_pr": 779,
+      "latest_source_sha": "3b1b65f1a700761b319bf11eb199dfa4bbb28b10",
+      "applicable_tests": "All 18 local Admin observation regressions passed. The two added regressions failed against the canonical pre-fix UI. PHP and JavaScript syntax checks and Git diff checks passed. Hosted Laravel and Platform validation pending.",
       "external_dependency": null,
-      "next_action": "Identify the next unimplemented incident response workflow against the original requirement."
+      "next_action": "Verify mandatory Platform results, including Laravel coverage, and applicable protected reviews on this source. Retain separate delivery acceptance."
     },
     {
       "id": "4.3.7",
@@ -926,12 +926,12 @@
       "implementation_reference": null,
       "historical_lead": "#133/#166; #292; #384/#405",
       "remaining_functionality": null,
-      "active_branch": null,
-      "active_pr": null,
-      "latest_source_sha": null,
-      "applicable_tests": null,
+      "active_branch": "agent5/incident-observation-review-context-20261129",
+      "active_pr": 779,
+      "latest_source_sha": "3b1b65f1a700761b319bf11eb199dfa4bbb28b10",
+      "applicable_tests": "All 18 local Admin observation regressions passed. The two added regressions failed against the canonical pre-fix UI. PHP and JavaScript syntax checks and Git diff checks passed. Hosted Laravel and Platform validation pending.",
       "external_dependency": null,
-      "next_action": "Compare the original PRD acceptance criteria with canonical source and existing candidates before implementing the first missing behavior."
+      "next_action": "Verify mandatory Platform results, including Laravel coverage, and applicable protected reviews on this source. Retain separate delivery acceptance."
     },
     {
       "id": "4.5.6",
@@ -1195,15 +1195,15 @@
       "primary_agent": 1,
       "supporting_agent": null,
       "status": "READY",
-      "implementation_reference": null,
+      "implementation_reference": "Integrated runbook and offline manifest verification at 57ffc57a1dde97f9b8612f68c3cb7a141b45545d. PR #671 byte-integrity behavior is present on the live branch.",
       "historical_lead": "#375, #353",
-      "remaining_functionality": null,
+      "remaining_functionality": "Reconcile the full original software scope and obtain separate hardware pilot authorization covering operators, signed device inventory and the supervised protocol/model matrix. Follow runbook sections 1–7; bind the resulting private artifacts, independently approved scope and signed final manifest to the accepted release source.",
       "active_branch": null,
       "active_pr": null,
-      "latest_source_sha": null,
-      "applicable_tests": null,
-      "external_dependency": null,
-      "next_action": "Compare the original PRD acceptance criteria with canonical source and existing candidates before implementing the first missing behavior."
+      "latest_source_sha": "57ffc57a1dde97f9b8612f68c3cb7a141b45545d",
+      "applicable_tests": "All 22 Node manifest/evidence tests passed on canonical file blobs, including exact-byte scope and manifest signature verification using synthetic fixtures.",
+      "external_dependency": "Separately authorized supervised physical pilot, approved signed device inventory and operator evidence.",
+      "next_action": "Reconcile remaining original software acceptance and preserve the supervised hardware evidence procedure in docs/OCPP_PILOT_ACCEPTANCE.md."
     },
     {
       "id": "6.1.6",

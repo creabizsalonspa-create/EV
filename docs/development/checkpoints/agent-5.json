@@ -793,8 +793,8 @@
       {
         "id": 49912015373,
         "name": "Native client validation",
-        "status": "in_progress",
-        "conclusion": null,
+        "status": "completed",
+        "conclusion": "success",
         "run_attempt": 1
       },
       {
@@ -812,5 +812,49 @@
         "run_attempt": 1
       }
     ]
+  },
+  "incident_observation_context_candidate": {
+    "requirement_ids": [
+      "4.2.7",
+      "4.5.5"
+    ],
+    "pr": 779,
+    "branch": "agent5/incident-observation-review-context-20261129",
+    "source_sha": "3b1b65f1a700761b319bf11eb199dfa4bbb28b10",
+    "tree": "5ee5e0b60dbfefeae7687333ef61e5ba62593e3e",
+    "base_sha": "57ffc57a1dde97f9b8612f68c3cb7a141b45545d",
+    "hosted_evidence": [
+      {
+        "id": 49922824374,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null,
+        "run_attempt": 1
+      }
+    ],
+    "historical_source_evidence": [
+      {
+        "source_sha": "cfa1c14e89e4380cdf0cdff8d9b8f69021d1158b",
+        "hosted_evidence": [
+          {
+            "id": 47256709115,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          },
+          {
+            "id": 47256707055,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "cancelled",
+            "run_attempt": 1
+          }
+        ]
+      }
+    ],
+    "pending_integration": true,
+    "test_status": "All 18 local Admin observation regressions passed. The two added regressions failed against the canonical pre-fix UI. PHP and JavaScript syntax checks and Git diff checks passed. Hosted Laravel and Platform validation pending.",
+    "next_action": "Verify mandatory Platform results, including Laravel coverage, and applicable protected reviews on this source. Retain separate delivery acceptance."
   }
 }

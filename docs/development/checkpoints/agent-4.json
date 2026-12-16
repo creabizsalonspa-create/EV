@@ -761,17 +761,17 @@
     "base_sha": "57ffc57a1dde97f9b8612f68c3cb7a141b45545d",
     "hosted_evidence": [
       {
-        "id": 49912398532,
-        "name": "Native client validation",
+        "id": 49912398743,
+        "name": "Platform validation",
         "status": "in_progress",
         "conclusion": null,
         "run_attempt": 1
       },
       {
-        "id": 49912398743,
-        "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null,
+        "id": 49912398532,
+        "name": "Native client validation",
+        "status": "completed",
+        "conclusion": "success",
         "run_attempt": 1
       }
     ],

@@ -249,5 +249,13 @@
       }
     ],
     "pending_integration": false
+  },
+  "hardware_pilot_manifest_evidence": {
+    "requirement_id": "5.4.5",
+    "source_sha": "57ffc57a1dde97f9b8612f68c3cb7a141b45545d",
+    "prior_candidate": 671,
+    "runbook": "docs/OCPP_PILOT_ACCEPTANCE.md",
+    "test_status": "All 22 Node manifest/evidence tests passed on canonical file blobs, including exact-byte scope and manifest signature verification using synthetic fixtures.",
+    "remaining_acceptance": "Reconcile the full original software scope and obtain separate hardware pilot authorization covering operators, signed device inventory and the supervised protocol/model matrix. Follow runbook sections 1–7; bind the resulting private artifacts, independently approved scope and signed final manifest to the accepted release source."
   }
 }
