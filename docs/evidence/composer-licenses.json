@@ -499,7 +499,7 @@
             ]
         },
         "symfony/error-handler": {
-            "version": "v7.4.20",
+            "version": "v7.4.27",
             "license": [
                 "MIT"
             ]
@@ -523,25 +523,25 @@
             ]
         },
         "symfony/http-foundation": {
-            "version": "v7.4.24",
+            "version": "v7.4.27",
             "license": [
                 "MIT"
             ]
         },
         "symfony/http-kernel": {
-            "version": "v7.4.24",
+            "version": "v7.4.27",
             "license": [
                 "MIT"
             ]
         },
         "symfony/mailer": {
-            "version": "v7.4.24",
+            "version": "v7.4.27",
             "license": [
                 "MIT"
             ]
         },
         "symfony/mime": {
-            "version": "v7.4.22",
+            "version": "v7.4.27",
             "license": [
                 "MIT"
             ]
@@ -619,7 +619,7 @@
             ]
         },
         "symfony/routing": {
-            "version": "v7.4.24",
+            "version": "v7.4.27",
             "license": [
                 "MIT"
             ]
