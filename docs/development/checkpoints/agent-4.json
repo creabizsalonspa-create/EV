@@ -518,6 +518,12 @@
     "base_sha": "96f486198bd0e4266b552dfca99664b0305358f9",
     "hosted_evidence": [
       {
+        "id": 49834749346,
+        "name": "Finance commercial validation",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
         "id": 49834749341,
         "name": "Platform validation",
         "status": "in_progress",
@@ -526,14 +532,8 @@
       {
         "id": 49834749305,
         "name": "Native client validation",
-        "status": "in_progress",
-        "conclusion": null
-      },
-      {
-        "id": 49834749346,
-        "name": "Finance commercial validation",
-        "status": "in_progress",
-        "conclusion": null
+        "status": "completed",
+        "conclusion": "success"
       }
     ],
     "historical_source_evidence": [
@@ -609,7 +609,7 @@
         ]
       }
     ],
-    "test_status": "13 station-time tests and the isolated Chromium dispute UI test passed with simulated responses. Platform validation 49834749341 in_progress, Native client validation 49834749305 in_progress, Finance commercial validation 49834749346 in_progress.",
+    "test_status": "13 station-time tests and isolated Chromium passed. Finance commercial validation 49834749346 success, Platform validation 49834749341 in_progress, Native client validation 49834749305 success.",
     "next_action": "Verify current Platform, Finance and Native checks and applicable reviews."
   }
 }

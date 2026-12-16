@@ -583,21 +583,21 @@
     ],
     "pr": 808,
     "branch": "agent3/settlement-document-source-scope-20261204",
-    "source_sha": "074837f94d47e4f91f728fc7b46e1139568c3cc4",
-    "tree": "0fd9f284151a7d2b9967e5e01e1dd94bdaff2a2a",
-    "base_sha": "66365093b19c7355dbfe092b60b4e61f1d6f58ae",
+    "source_sha": "a041d14fb0dd4fc5b39b95c4b52d4318ca3f0e2d",
+    "tree": "c0126235bd0b47b550aeda2cef9b9f3e2ff9a216",
+    "base_sha": "96f486198bd0e4266b552dfca99664b0305358f9",
     "hosted_evidence": [
       {
-        "id": 49822334636,
-        "name": "Platform validation",
+        "id": 49849069823,
+        "name": "Finance commercial validation",
         "status": "in_progress",
         "conclusion": null
       },
       {
-        "id": 49822334595,
-        "name": "Finance commercial validation",
-        "status": "completed",
-        "conclusion": "success"
+        "id": 49849069543,
+        "name": "Platform validation",
+        "status": "queued",
+        "conclusion": null
       }
     ],
     "historical_source_evidence": [
@@ -617,9 +617,27 @@
             "conclusion": "success"
           }
         ]
+      },
+      {
+        "source_sha": "074837f94d47e4f91f728fc7b46e1139568c3cc4",
+        "tree": "0fd9f284151a7d2b9967e5e01e1dd94bdaff2a2a",
+        "hosted_evidence": [
+          {
+            "id": 49822334595,
+            "name": "Finance commercial validation",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 49822334636,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
       }
     ],
-    "test_status": "Composer installed the patched lock and reported no advisories. All 22 Laravel financial document tests passed with 357 assertions. Platform validation 49822334636 queued, Finance commercial validation 49822334595 in_progress.",
-    "next_action": "Preserve hosted evidence for the current candidate head, then refresh on the live baseline and verify mandatory checks and reviews."
+    "test_status": "Composer audit was clean and 22 Laravel tests passed with 357 assertions on the refreshed business API source. Finance commercial validation 49849069823 in_progress, Platform validation 49849069543 queued.",
+    "next_action": "Verify current Platform and Finance validation and applicable reviews."
   }
 }

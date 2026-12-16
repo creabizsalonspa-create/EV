@@ -337,7 +337,7 @@
       "active_branch": "agent4/dispute-regional-clocks",
       "active_pr": 836,
       "latest_source_sha": "b82338d7a400133b98de107c37df13aabdd84966",
-      "applicable_tests": "13 station-time tests and the isolated Chromium dispute UI test passed with simulated responses. Platform validation 49834749341 in_progress, Native client validation 49834749305 in_progress, Finance commercial validation 49834749346 in_progress.",
+      "applicable_tests": "13 station-time tests and isolated Chromium passed. Finance commercial validation 49834749346 success, Platform validation 49834749341 in_progress, Native client validation 49834749305 success.",
       "external_dependency": null,
       "next_action": "Verify current Platform, Finance and Native checks and applicable reviews."
     },
@@ -433,7 +433,7 @@
       "active_branch": null,
       "active_pr": null,
       "latest_source_sha": "6af66a59f17d6ddf071a9ed588e670c37f720981",
-      "applicable_tests": "Syntax and 76 focused tests passed. All six required hosted jobs passed, including the connected synthetic charger workflow. The merge tree matches the tested tree. Post-merge Platform validation 49834537283 in_progress, Agent 10 fast offline QA 49834537208 success.",
+      "applicable_tests": "All six candidate jobs passed, including the connected synthetic charger workflow. Post-merge Platform validation 49834537283 in_progress, Agent 10 fast offline QA 49834537208 success.",
       "external_dependency": null,
       "next_action": "Verify post-merge validation and reconcile remaining original fleet monitoring scope."
     },
@@ -544,10 +544,10 @@
       "remaining_functionality": "Reconcile remaining earnings and settlement reporting across clients.",
       "active_branch": "agent3/settlement-document-source-scope-20261204",
       "active_pr": 808,
-      "latest_source_sha": "074837f94d47e4f91f728fc7b46e1139568c3cc4",
-      "applicable_tests": "Composer installed the patched lock and reported no advisories. All 22 Laravel financial document tests passed with 357 assertions. Platform validation 49822334636 queued, Finance commercial validation 49822334595 in_progress.",
+      "latest_source_sha": "a041d14fb0dd4fc5b39b95c4b52d4318ca3f0e2d",
+      "applicable_tests": "Composer audit was clean and 22 Laravel tests passed with 357 assertions on the refreshed business API source. Finance commercial validation 49849069823 in_progress, Platform validation 49849069543 queued.",
       "external_dependency": null,
-      "next_action": "Preserve hosted evidence for the current candidate head, then refresh on the live baseline and verify mandatory checks and reviews."
+      "next_action": "Verify current Platform and Finance validation and applicable reviews."
     },
     {
       "id": "3.6.2",
@@ -1472,10 +1472,10 @@
       "remaining_functionality": null,
       "active_branch": "agent3/settlement-document-source-scope-20261204",
       "active_pr": 808,
-      "latest_source_sha": "074837f94d47e4f91f728fc7b46e1139568c3cc4",
-      "applicable_tests": "Composer installed the patched lock and reported no advisories. All 22 Laravel financial document tests passed with 357 assertions. Platform validation 49822334636 queued, Finance commercial validation 49822334595 in_progress.",
+      "latest_source_sha": "a041d14fb0dd4fc5b39b95c4b52d4318ca3f0e2d",
+      "applicable_tests": "Composer audit was clean and 22 Laravel tests passed with 357 assertions on the refreshed business API source. Finance commercial validation 49849069823 in_progress, Platform validation 49849069543 queued.",
       "external_dependency": null,
-      "next_action": "Preserve hosted evidence for the current candidate head, then refresh on the live baseline and verify mandatory checks and reviews."
+      "next_action": "Verify current Platform and Finance validation and applicable reviews."
     },
     {
       "id": "7.3.7",

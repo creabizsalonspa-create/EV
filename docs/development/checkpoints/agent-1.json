@@ -222,7 +222,7 @@
         ]
       }
     ],
-    "test_status": "Syntax and 76 focused tests passed. All six required hosted jobs passed, including the connected synthetic charger workflow. The merge tree matches the tested tree. Post-merge Platform validation 49834537283 in_progress, Agent 10 fast offline QA 49834537208 success.",
+    "test_status": "All six candidate jobs passed, including the connected synthetic charger workflow. Post-merge Platform validation 49834537283 in_progress, Agent 10 fast offline QA 49834537208 success.",
     "next_action": "Verify post-merge validation and reconcile remaining original fleet monitoring scope.",
     "prospective_baseline_verification": {
       "dependency_candidate_sha": "4ee6e96f99efaff0c9c3d939f6eb27547a1a9480",
