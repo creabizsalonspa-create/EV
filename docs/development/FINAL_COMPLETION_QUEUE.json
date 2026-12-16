@@ -1,5 +1,5 @@
 {
-  "canonical_sha": "57ffc57a1dde97f9b8612f68c3cb7a141b45545d",
+  "canonical_sha": "a2eabd42bf1bf54841f2a84fe69c759609740881",
   "inventory": "docs/evidence/requirements/inventory.json",
   "coverage": {
     "original_requirements": 312,
@@ -234,16 +234,16 @@
       "scope": "Legal tax invoice artifacts",
       "primary_agent": 3,
       "supporting_agent": null,
-      "status": "READY",
+      "status": "TESTING",
       "implementation_reference": null,
       "historical_lead": "#272",
       "remaining_functionality": null,
-      "active_branch": null,
-      "active_pr": null,
-      "latest_source_sha": null,
-      "applicable_tests": null,
+      "active_branch": "agent3/financial-issuer-scope-integrity-20261204",
+      "active_pr": 812,
+      "latest_source_sha": "29c3cf3bd2247b18c19574fc3424b9a272de8106",
+      "applicable_tests": "PHP syntax passed on both exact blobs. Isolated SQLite test confirmed latest-per-jurisdiction ranking and visibility of collisions. Connected Laravel, PostgreSQL and Finance validation pending. Platform validation 49934635712 queued, Finance commercial validation 49934635711 queued",
       "external_dependency": null,
-      "next_action": "Compare the original PRD acceptance criteria with canonical source and existing candidates before implementing the first missing behavior."
+      "next_action": "Verify mandatory hosted validation and protected reviews. Track jurisdiction-specific issuer authorization separately."
     },
     {
       "id": "2.8.10",
@@ -304,10 +304,10 @@
       "remaining_functionality": "Continue translation acceptance across the original workflows.",
       "active_branch": "agent4/inbox-localized-actions",
       "active_pr": 842,
-      "latest_source_sha": "0977990943be98dcdb84c12486a06d2957633539",
-      "applicable_tests": "Previously tested inbox candidate blobs are identical. Six focused tests passed on those blobs. Current hosted jobs progressed beyond the pinned Composer image pull. Platform validation 49912351786 in_progress.",
+      "latest_source_sha": "6e1b899e81e254e8e894fd31b42c3aeb090c1988",
+      "applicable_tests": "Previously validated candidate file blobs are identical. All mandatory hosted checks passed on prior source 0977990943be98dcdb84c12486a06d2957633539. Current-source runs: Platform validation 49934453472 in_progress.",
       "external_dependency": null,
-      "next_action": "Verify mandatory hosted workflows and applicable reviews for this refreshed source before protected integration."
+      "next_action": "Verify current-head mandatory checks and applicable reviews before protected integration."
     },
     {
       "id": "2.10.6",
@@ -320,10 +320,10 @@
       "remaining_functionality": "Reconcile remaining device and assistive-technology acceptance.",
       "active_branch": "agent4/reservation-keyboard-and-status",
       "active_pr": 839,
-      "latest_source_sha": "62ecc900e4b77b04a501df0640242d28a5bd91dc",
-      "applicable_tests": "Nineteen Node reservation policy and station-time assertions passed on the reconciled files. JavaScript syntax and Git diff checks passed. The connected keyboard regression awaits exact-head hosted validation.",
+      "latest_source_sha": "404db9426a1dd526702d05ff634ef886e4aef053",
+      "applicable_tests": "Previously validated candidate file blobs are identical. All mandatory hosted checks passed on prior source 62ecc900e4b77b04a501df0640242d28a5bd91dc. Current-source runs: Platform validation 49934460404 queued.",
       "external_dependency": null,
-      "next_action": "Verify current Platform validation and applicable reviews before protected integration. Continue original device and accessibility acceptance separately."
+      "next_action": "Verify current-head mandatory checks and applicable reviews before protected integration."
     },
     {
       "id": "2.10.7",
@@ -538,16 +538,16 @@
       "scope": "Complete earnings/settlement reporting",
       "primary_agent": 3,
       "supporting_agent": null,
-      "status": "TESTING",
-      "implementation_reference": "PR #852 merged at 352afae1b09be067314b1c340c6526ec8322ec77 PR #808 settlement document source follow-up.",
+      "status": "MERGED_PENDING_EVIDENCE",
+      "implementation_reference": "PR #852 merged at 352afae1b09be067314b1c340c6526ec8322ec77 PR #808 settlement document source follow-up. Integrated PR #808 at a2eabd42bf1bf54841f2a84fe69c759609740881.",
       "historical_lead": "#247; #378/#372/#362/#359/#398",
       "remaining_functionality": "Reconcile remaining earnings and settlement reporting across clients.",
-      "active_branch": "agent3/settlement-document-source-scope-20261204",
-      "active_pr": 808,
+      "active_branch": null,
+      "active_pr": null,
       "latest_source_sha": "bee74e7edcd2f5a23023157a68b5c1fb933be3dd",
-      "applicable_tests": "Previously syntax-verified finance candidate blobs are identical. Current hosted jobs progressed beyond the pinned Composer image pull. Finance commercial validation 49912395847 in_progress, Platform validation 49912395762 in_progress.",
+      "applicable_tests": "All six Platform jobs and the Finance browser job passed on exact source bee74e7edcd2f5a23023157a68b5c1fb933be3dd. Post-merge Finance commercial validation 49934316536 in_progress, Agent 10 fast offline QA 49934317433 success, Platform validation 49934316560 in_progress.",
       "external_dependency": null,
-      "next_action": "Verify mandatory hosted workflows and applicable reviews for this refreshed source before protected integration."
+      "next_action": "Verify post-merge evidence and complete broader original earnings and tax-document acceptance."
     },
     {
       "id": "3.6.2",
@@ -1466,16 +1466,16 @@
       "scope": "Legal numbered tax invoice documents",
       "primary_agent": 3,
       "supporting_agent": null,
-      "status": "TESTING",
-      "implementation_reference": "PR #808 settlement document source follow-up.",
+      "status": "MERGED_PENDING_EVIDENCE",
+      "implementation_reference": "PR #808 settlement document source follow-up. Integrated PR #808 at a2eabd42bf1bf54841f2a84fe69c759609740881.",
       "historical_lead": "#272",
       "remaining_functionality": null,
-      "active_branch": "agent3/settlement-document-source-scope-20261204",
-      "active_pr": 808,
-      "latest_source_sha": "bee74e7edcd2f5a23023157a68b5c1fb933be3dd",
-      "applicable_tests": "Previously syntax-verified finance candidate blobs are identical. Current hosted jobs progressed beyond the pinned Composer image pull. Finance commercial validation 49912395847 in_progress, Platform validation 49912395762 in_progress.",
+      "active_branch": "agent3/financial-issuer-scope-integrity-20261204",
+      "active_pr": 812,
+      "latest_source_sha": "29c3cf3bd2247b18c19574fc3424b9a272de8106",
+      "applicable_tests": "PHP syntax passed on both exact blobs. Isolated SQLite test confirmed latest-per-jurisdiction ranking and visibility of collisions. Connected Laravel, PostgreSQL and Finance validation pending. Platform validation 49934635712 queued, Finance commercial validation 49934635711 queued",
       "external_dependency": null,
-      "next_action": "Verify mandatory hosted workflows and applicable reviews for this refreshed source before protected integration."
+      "next_action": "Verify mandatory hosted validation and protected reviews. Track jurisdiction-specific issuer authorization separately."
     },
     {
       "id": "7.3.7",

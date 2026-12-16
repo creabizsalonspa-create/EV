@@ -3,7 +3,7 @@
   "requirement_ids": [
     "2.10.6"
   ],
-  "canonical_sha": "57ffc57a1dde97f9b8612f68c3cb7a141b45545d",
+  "canonical_sha": "a2eabd42bf1bf54841f2a84fe69c759609740881",
   "branch": "agent4/rider-access-label-language-20261214",
   "pr": 864,
   "last_pushed_source_sha": "6b0e06aa324d11a29df3a11428e35779146f18d3",
@@ -699,12 +699,12 @@
     ],
     "pr": 842,
     "branch": "agent4/inbox-localized-actions",
-    "source_sha": "0977990943be98dcdb84c12486a06d2957633539",
-    "tree": "33c7d8ce0fede220a9a5091dad1426c73392f632",
-    "base_sha": "57ffc57a1dde97f9b8612f68c3cb7a141b45545d",
+    "source_sha": "6e1b899e81e254e8e894fd31b42c3aeb090c1988",
+    "tree": "32cb46e7027ab9ff1cdee5dffad8f23e455d629e",
+    "base_sha": "a2eabd42bf1bf54841f2a84fe69c759609740881",
     "hosted_evidence": [
       {
-        "id": 49912351786,
+        "id": 49934453472,
         "name": "Platform validation",
         "status": "in_progress",
         "conclusion": null,
@@ -744,10 +744,23 @@
           }
         ],
         "test_status": "Six focused tests passed and both JavaScript files passed syntax checks. The English-to-Arabic and Arabic-to-English regressions reproduce control removal on canonical pre-fix source. Local Chromium executable unavailable; connected browser regression awaits Platform validation. The first hosted attempt was blocked by Docker Hub HTTP 401 for the pinned Composer image before the browser suite."
+      },
+      {
+        "source_sha": "0977990943be98dcdb84c12486a06d2957633539",
+        "tree": "33c7d8ce0fede220a9a5091dad1426c73392f632",
+        "hosted_evidence": [
+          {
+            "id": 49912351786,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          }
+        ]
       }
     ],
-    "test_status": "Previously tested inbox candidate blobs are identical. Six focused tests passed on those blobs. Current hosted jobs progressed beyond the pinned Composer image pull. Platform validation 49912351786 in_progress.",
-    "next_action": "Verify mandatory hosted workflows and applicable reviews for this refreshed source before protected integration."
+    "test_status": "Previously validated candidate file blobs are identical. All mandatory hosted checks passed on prior source 0977990943be98dcdb84c12486a06d2957633539. Current-source runs: Platform validation 49934453472 in_progress.",
+    "next_action": "Verify current-head mandatory checks and applicable reviews before protected integration."
   },
   "native_release_fixture_candidate": {
     "requirement_ids": [
@@ -756,22 +769,22 @@
     ],
     "pr": 806,
     "branch": "agent4/mobile-release-artifact-validation-20261204",
-    "source_sha": "fb6693c092a96e35b1b85b1c75903a6292e305c6",
-    "tree": "7a5ae5c39ad38dadcd9d4b078fabf1c1c43c0cba",
-    "base_sha": "57ffc57a1dde97f9b8612f68c3cb7a141b45545d",
+    "source_sha": "08158991505c4355dbebe5195a65296d078034e1",
+    "tree": "a206dd67152a6661c23b163ea7c1574766453eb9",
+    "base_sha": "a2eabd42bf1bf54841f2a84fe69c759609740881",
     "hosted_evidence": [
       {
-        "id": 49912398743,
+        "id": 49934447126,
         "name": "Platform validation",
         "status": "in_progress",
         "conclusion": null,
         "run_attempt": 1
       },
       {
-        "id": 49912398532,
+        "id": 49934447128,
         "name": "Native client validation",
-        "status": "completed",
-        "conclusion": "success",
+        "status": "in_progress",
+        "conclusion": null,
         "run_attempt": 1
       }
     ],
@@ -794,23 +807,43 @@
             "run_attempt": 2
           }
         ]
+      },
+      {
+        "source_sha": "fb6693c092a96e35b1b85b1c75903a6292e305c6",
+        "tree": "7a5ae5c39ad38dadcd9d4b078fabf1c1c43c0cba",
+        "hosted_evidence": [
+          {
+            "id": 49912398532,
+            "name": "Native client validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          },
+          {
+            "id": 49912398743,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          }
+        ]
       }
     ],
-    "test_status": "Five isolated IPA tests passed, with the empty-signature regression failing on the pre-fix implementation. Workflow YAML parsed and the Linux fixture check accepted a complete synthetic JDK toolset and rejected a missing javac. Actual signed packages and store acceptance require external authorization. Native client validation 49912398532 in_progress, Platform validation 49912398743 in_progress.",
-    "next_action": "Verify required Native and Platform workflows for the refreshed commit and applicable reviews before protected integration."
+    "test_status": "Previously validated candidate file blobs are identical. All mandatory hosted checks passed on prior source fb6693c092a96e35b1b85b1c75903a6292e305c6. Current-source runs: Platform validation 49934447126 in_progress, Native client validation 49934447128 in_progress.",
+    "next_action": "Verify current-head mandatory checks and applicable reviews before protected integration."
   },
   "reservation_history_accessibility_candidate": {
     "requirement_id": "2.10.6",
     "pr": 839,
     "branch": "agent4/reservation-keyboard-and-status",
-    "source_sha": "62ecc900e4b77b04a501df0640242d28a5bd91dc",
-    "tree": "03fbbf20af1f61150778f3c3ab307c4105120692",
-    "base_sha": "57ffc57a1dde97f9b8612f68c3cb7a141b45545d",
+    "source_sha": "404db9426a1dd526702d05ff634ef886e4aef053",
+    "tree": "0f1ead26acc6e0a6ad6b4622262768b17faec310",
+    "base_sha": "a2eabd42bf1bf54841f2a84fe69c759609740881",
     "hosted_evidence": [
       {
-        "id": 49913676753,
+        "id": 49934460404,
         "name": "Platform validation",
-        "status": "in_progress",
+        "status": "queued",
         "conclusion": null,
         "run_attempt": 1
       }
@@ -835,10 +868,23 @@
           }
         ],
         "note": "Historical stacked source included separate charger changes."
+      },
+      {
+        "source_sha": "62ecc900e4b77b04a501df0640242d28a5bd91dc",
+        "tree": "03fbbf20af1f61150778f3c3ab307c4105120692",
+        "hosted_evidence": [
+          {
+            "id": 49913676753,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          }
+        ]
       }
     ],
     "pending_integration": true,
-    "test_status": "Nineteen Node reservation policy and station-time assertions passed on the reconciled files. JavaScript syntax and Git diff checks passed. The connected keyboard regression awaits exact-head hosted validation.",
-    "next_action": "Verify current Platform validation and applicable reviews before protected integration. Continue original device and accessibility acceptance separately."
+    "test_status": "Previously validated candidate file blobs are identical. All mandatory hosted checks passed on prior source 62ecc900e4b77b04a501df0640242d28a5bd91dc. Current-source runs: Platform validation 49934460404 queued.",
+    "next_action": "Verify current-head mandatory checks and applicable reviews before protected integration."
   }
 }

@@ -3,7 +3,7 @@
   "requirement_ids": [
     "3.6.2"
   ],
-  "canonical_sha": "57ffc57a1dde97f9b8612f68c3cb7a141b45545d",
+  "canonical_sha": "a2eabd42bf1bf54841f2a84fe69c759609740881",
   "branch": "agent3/vendor-revenue-dashboard-20261204",
   "pr": 833,
   "last_pushed_source_sha": "54dd38f4eb73e21c6ed67dd25a4c9ac8c8cb667c",
@@ -597,8 +597,8 @@
       {
         "id": 49912395762,
         "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null,
+        "status": "completed",
+        "conclusion": "success",
         "run_attempt": 1
       }
     ],
@@ -714,7 +714,84 @@
         ]
       }
     ],
-    "test_status": "Previously syntax-verified finance candidate blobs are identical. Current hosted jobs progressed beyond the pinned Composer image pull. Finance commercial validation 49912395847 in_progress, Platform validation 49912395762 in_progress.",
-    "next_action": "Verify mandatory hosted workflows and applicable reviews for this refreshed source before protected integration."
+    "test_status": "All six Platform jobs and the Finance browser job passed on exact source bee74e7edcd2f5a23023157a68b5c1fb933be3dd.",
+    "next_action": "Verify post-merge evidence and complete broader original earnings and tax-document acceptance.",
+    "merge_sha": "a2eabd42bf1bf54841f2a84fe69c759609740881",
+    "merge_tree_matches_candidate": true,
+    "pending_integration": false,
+    "post_merge_evidence": [
+      {
+        "id": 49934316536,
+        "name": "Finance commercial validation",
+        "status": "in_progress",
+        "conclusion": null,
+        "run_attempt": 1
+      },
+      {
+        "id": 49934317433,
+        "name": "Agent 10 fast offline QA",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1
+      },
+      {
+        "id": 49934316560,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null,
+        "run_attempt": 1
+      }
+    ]
+  },
+  "financial_issuer_jurisdiction_candidate": {
+    "requirement_ids": [
+      "2.8.9",
+      "7.2.7"
+    ],
+    "pr": 812,
+    "branch": "agent3/financial-issuer-scope-integrity-20261204",
+    "source_sha": "29c3cf3bd2247b18c19574fc3424b9a272de8106",
+    "tree": "53311ed5c0726b57a3139d94bf53353734c4d906",
+    "base_sha": "a2eabd42bf1bf54841f2a84fe69c759609740881",
+    "hosted_evidence": [
+      {
+        "id": 49934635712,
+        "name": "Platform validation",
+        "status": "queued",
+        "conclusion": null,
+        "run_attempt": 1
+      },
+      {
+        "id": 49934635711,
+        "name": "Finance commercial validation",
+        "status": "queued",
+        "conclusion": null,
+        "run_attempt": 1
+      }
+    ],
+    "historical_source_evidence": [
+      {
+        "source_sha": "1a9b406d294f115e2574b0419bd536e870f22954",
+        "hosted_evidence": [
+          {
+            "id": 47270224217,
+            "name": "Finance commercial validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          },
+          {
+            "id": 47270224577,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          }
+        ]
+      }
+    ],
+    "pending_integration": true,
+    "test_status": "PHP syntax passed on both exact blobs. Isolated SQLite test confirmed latest-per-jurisdiction ranking and visibility of collisions. Connected Laravel, PostgreSQL and Finance validation pending. Platform validation 49934635712 queued, Finance commercial validation 49934635711 queued",
+    "next_action": "Verify mandatory hosted validation and protected reviews. Track jurisdiction-specific issuer authorization separately."
   }
 }
