@@ -3,7 +3,7 @@
   "requirement_ids": [
     "2.10.6"
   ],
-  "canonical_sha": "7b5614b6ebf4a343ff479b962c11ef871ac34380",
+  "canonical_sha": "705ba31f48b4ec0d9748f40056e4b45d0446a5e9",
   "branch": "agent4/rider-access-label-language-20261214",
   "pr": 864,
   "last_pushed_source_sha": "6b0e06aa324d11a29df3a11428e35779146f18d3",
@@ -144,17 +144,17 @@
     "branch": "agent4/support-note-language",
     "source_sha": "741ba7747bce0b74c1929419ec5a6d6b6ee532a2",
     "tree": "29a69a7514ae7a4b1237936f89bc7a32c447ba8b",
-    "test_status": "Focused Chromium verified bilingual draft preservation and internal-note submission. Platform validation 49746226199 in_progress.",
+    "test_status": "Focused Chromium and all six candidate jobs passed. The merge tree matches the tested tree. Post-merge Platform validation 49765697136 in_progress, Agent 10 fast offline QA 49765697122 success.",
     "hosted_evidence": [
       {
         "id": 49746226199,
         "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null
+        "status": "completed",
+        "conclusion": "success"
       }
     ],
-    "next_action": "Verify mandatory Platform validation and applicable protected reviews on the refreshed source.",
-    "pending_integration": true,
+    "next_action": "Verify post-merge Platform validation and continue translation acceptance across the original workflows.",
+    "pending_integration": false,
     "previous_exact_source": {
       "source_sha": "76996b6b3620c0a1871a3545c5f1429294d75412",
       "hosted_evidence": [
@@ -260,6 +260,21 @@
             "run_attempt": 1
           }
         ]
+      }
+    ],
+    "merge_sha": "705ba31f48b4ec0d9748f40056e4b45d0446a5e9",
+    "post_merge_evidence": [
+      {
+        "id": 49765697136,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null
+      },
+      {
+        "id": 49765697122,
+        "name": "Agent 10 fast offline QA",
+        "status": "completed",
+        "conclusion": "success"
       }
     ]
   },

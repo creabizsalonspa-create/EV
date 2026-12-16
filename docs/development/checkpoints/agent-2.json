@@ -3,7 +3,7 @@
   "requirement_ids": [
     "6.4.7"
   ],
-  "canonical_sha": "7b5614b6ebf4a343ff479b962c11ef871ac34380",
+  "canonical_sha": "705ba31f48b4ec0d9748f40056e4b45d0446a5e9",
   "branch": "agent2/ocpi-polling-snapshot-20261214",
   "pr": 862,
   "last_pushed_source_sha": "068a90963a00f546a2c8473e7775a897277ceb4d",
@@ -203,5 +203,48 @@
       "status": "completed",
       "conclusion": "success"
     }
-  ]
+  ],
+  "unified_connector_ratings_candidate": {
+    "requirement_id": "6.1.6",
+    "pr": 837,
+    "branch": "agent2/unified-connector-ratings-20261205",
+    "source_sha": "228f310c9ef31825b0b55d7264df1b9b9e3c7ab0",
+    "tree": "fe4e935113ce285aff67c92364af91767fe01cc4",
+    "base_sha": "705ba31f48b4ec0d9748f40056e4b45d0446a5e9",
+    "hosted_evidence": [
+      {
+        "id": 49765900328,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null
+      },
+      {
+        "id": 49765900386,
+        "name": "Native client validation",
+        "status": "in_progress",
+        "conclusion": null
+      }
+    ],
+    "historical_source_evidence": [
+      {
+        "source_sha": "e6bf53472470ba39e4e1fe368ddcb9fdbd45ace6",
+        "hosted_evidence": [
+          {
+            "id": 47489984909,
+            "name": "Native client validation",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 47489984883,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
+      }
+    ],
+    "test_status": "All 59 web DOM-contract tests passed on the verified files, including English and Arabic rendering and invalid and removed partner ratings. Platform validation 49765900328 in_progress, Native client validation 49765900386 in_progress.",
+    "next_action": "Verify current Native and Platform validation and applicable reviews, then reconcile the broader provider capability mapping scope."
+  }
 }
