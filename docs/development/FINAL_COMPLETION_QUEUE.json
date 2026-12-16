@@ -318,12 +318,12 @@
       "implementation_reference": "PR #864 and PR #845, merged at c551b8a6bfad5bcd05ad63b388f8ee76a59603c5",
       "historical_lead": "#401 exact 638117b1 Platform passed",
       "remaining_functionality": "Reconcile remaining device and assistive-technology acceptance.",
-      "active_branch": null,
-      "active_pr": null,
-      "latest_source_sha": "9c84dfa34fa417e49a0a09cd4ffbe3352f3fce04",
-      "applicable_tests": "Focused Chromium and all six required candidate jobs passed. Both post-merge workflows passed. Agent 10 fast offline QA 49685617742 success, Platform validation 49685617734 success.",
+      "active_branch": "agent4/reservation-keyboard-and-status",
+      "active_pr": 839,
+      "latest_source_sha": "62ecc900e4b77b04a501df0640242d28a5bd91dc",
+      "applicable_tests": "Nineteen Node reservation policy and station-time assertions passed on the reconciled files. JavaScript syntax and Git diff checks passed. The connected keyboard regression awaits exact-head hosted validation.",
       "external_dependency": null,
-      "next_action": "Reconcile remaining device and assistive-technology acceptance."
+      "next_action": "Verify current Platform validation and applicable reviews before protected integration. Continue original device and accessibility acceptance separately."
     },
     {
       "id": "2.10.7",

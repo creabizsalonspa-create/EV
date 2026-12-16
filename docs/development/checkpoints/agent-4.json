@@ -798,5 +798,47 @@
     ],
     "test_status": "Five isolated IPA tests passed, with the empty-signature regression failing on the pre-fix implementation. Workflow YAML parsed and the Linux fixture check accepted a complete synthetic JDK toolset and rejected a missing javac. Actual signed packages and store acceptance require external authorization. Native client validation 49912398532 in_progress, Platform validation 49912398743 in_progress.",
     "next_action": "Verify required Native and Platform workflows for the refreshed commit and applicable reviews before protected integration."
+  },
+  "reservation_history_accessibility_candidate": {
+    "requirement_id": "2.10.6",
+    "pr": 839,
+    "branch": "agent4/reservation-keyboard-and-status",
+    "source_sha": "62ecc900e4b77b04a501df0640242d28a5bd91dc",
+    "tree": "03fbbf20af1f61150778f3c3ab307c4105120692",
+    "base_sha": "57ffc57a1dde97f9b8612f68c3cb7a141b45545d",
+    "hosted_evidence": [
+      {
+        "id": 49913676753,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null,
+        "run_attempt": 1
+      }
+    ],
+    "historical_source_evidence": [
+      {
+        "source_sha": "54748d29bfef5d95a2b70c465d13f15f2954afd0",
+        "hosted_evidence": [
+          {
+            "id": 47543036995,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          },
+          {
+            "id": 47543037006,
+            "name": "Native client validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          }
+        ],
+        "note": "Historical stacked source included separate charger changes."
+      }
+    ],
+    "pending_integration": true,
+    "test_status": "Nineteen Node reservation policy and station-time assertions passed on the reconciled files. JavaScript syntax and Git diff checks passed. The connected keyboard regression awaits exact-head hosted validation.",
+    "next_action": "Verify current Platform validation and applicable reviews before protected integration. Continue original device and accessibility acceptance separately."
   }
 }
