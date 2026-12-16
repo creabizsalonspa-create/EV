@@ -630,26 +630,49 @@
     "requirement_id": "9.3.8",
     "pr": 865,
     "branch": "agent5/phpdotenv-security-5.8.1-20261216",
-    "source_sha": "8455c3d7140e19a29274b353225cd41c31e3c36d",
-    "tree": "328237cc9d4e45575f1e14ed973e5e07dcc985e4",
+    "source_sha": "5efd2625ebf0db69e5d4553fcd4e3d40dffee4ad",
+    "tree": "8a2c567afdeb57e37c85ae747b95e8d9da637409",
     "base_sha": "c551b8a6bfad5bcd05ad63b388f8ee76a59603c5",
     "hosted_evidence": [
       {
-        "id": 49703074387,
-        "name": "Finance commercial validation",
+        "id": 49711772451,
+        "name": "Platform validation",
         "status": "in_progress",
         "conclusion": null,
         "run_attempt": 1
       },
       {
-        "id": 49703074427,
-        "name": "Platform validation",
+        "id": 49711772502,
+        "name": "Finance commercial validation",
         "status": "in_progress",
         "conclusion": null,
         "run_attempt": 1
       }
     ],
-    "test_status": "Composer installed 5.8.1, validated the lock in strict mode and reported no security advisories. The recurring subscription suite passed all 21 tests with 271 assertions. Finance commercial validation 49703074387 in_progress, Platform validation 49703074427 in_progress.",
-    "next_action": "Verify current Platform and Finance commercial validation and applicable protected reviews before integration. Continue remaining dependency and release inventory acceptance."
+    "test_status": "All 15 dependency inventory tests and strict source-match inventory generation passed on the refreshed tree. The unchanged patched lock previously passed Composer install, validation and advisory audit. Platform validation 49711772451 in_progress, Finance commercial validation 49711772502 in_progress.",
+    "next_action": "Verify Platform and Finance commercial validation and applicable protected reviews on the refreshed head before integration.",
+    "historical_source_evidence": [
+      {
+        "source_sha": "8455c3d7140e19a29274b353225cd41c31e3c36d",
+        "tree": "328237cc9d4e45575f1e14ed973e5e07dcc985e4",
+        "hosted_evidence": [
+          {
+            "id": 49703074427,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "failure",
+            "run_attempt": 1
+          },
+          {
+            "id": 49703074387,
+            "name": "Finance commercial validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          }
+        ],
+        "platform_failure": "Checked-in Composer license inventory still listed phpdotenv 5.8.0, while the lock declared 5.8.1."
+      }
+    ]
   }
 }
