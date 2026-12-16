@@ -590,15 +590,15 @@
       {
         "id": 49899927659,
         "name": "Finance commercial validation",
-        "status": "in_progress",
-        "conclusion": null,
+        "status": "completed",
+        "conclusion": "failure",
         "event": "pull_request"
       },
       {
         "id": 49899927587,
         "name": "Platform validation",
-        "status": "queued",
-        "conclusion": null,
+        "status": "completed",
+        "conclusion": "failure",
         "event": "pull_request"
       }
     ],
@@ -679,7 +679,13 @@
         "test_status": "Exact-source Platform validation passed all six jobs. Finance commercial validation passed financial-browser."
       }
     ],
-    "test_status": "All three exact candidate file blobs passed PHP syntax validation. Finance commercial validation 49899927659 in_progress, Platform validation 49899927587 queued.",
-    "next_action": "Verify Platform and Finance jobs and applicable reviews for the refreshed source."
+    "test_status": "Three exact PHP candidate files passed syntax checks. First hosted attempt failed at Docker Hub image pulls before candidate tests. Same-source retries requested.",
+    "next_action": "Verify the retried Platform and Finance workflows and applicable reviews on the refreshed source.",
+    "failed_attempt": {
+      "attempt": 1,
+      "platform_run": 49899927587,
+      "finance_run": 49899927659,
+      "reason": "Docker Hub refused authentication for pinned Composer and Dockerfile images and rate-limited the pinned PostGIS pull before candidate tests. Both runs were retried on the same source."
+    }
   }
 }
