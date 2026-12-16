@@ -12,7 +12,8 @@ final class RegisteredChargerFleetController extends Controller
 {
     public function __invoke(Request $request)
     {
-        $filters = $request->validate(['page' => 'sometimes|integer|min:1|max:1000000', 'station_id' => 'sometimes|integer|min:1']);
+        $filters = $request->validate(['page' => 'sometimes|integer|min:1|max:1000000', 'station_id' => 'sometimes|integer|min:1',
+            'registration_state' => 'sometimes|in:not_prepared,prepared,registering,requires_inspection,registered']);
 
         return DB::transaction(function () use ($request, $filters) {
             $actor = app(ChargingActorConsent::class)->capture($request->user());
@@ -31,12 +32,25 @@ final class RegisteredChargerFleetController extends Controller
                 ->whereIn('charger.ocpp_protocol', ['1.6', '2.0.1'])
                 ->when($actor->role !== 'admin', fn ($q) => $q->where('company.owner_id', $actor->id))
                 ->when(isset($filters['station_id']), fn ($q) => $q->where('station.id', $filters['station_id']));
+            if (isset($filters['registration_state'])) {
+                if ($filters['registration_state'] === 'not_prepared') {
+                    $query->whereNotExists(fn ($q) => $q->selectRaw('1')
+                        ->from('charger_source_registrations as registration')
+                        ->whereColumn('registration.charger_id', 'charger.id'));
+                } else {
+                    $query->whereExists(fn ($q) => $q->selectRaw('1')
+                        ->from('charger_source_registrations as registration')
+                        ->whereColumn('registration.charger_id', 'charger.id')
+                        ->where('registration.state', $filters['registration_state']));
+                }
+            }
             if (isset($filters['station_id'])) {
                 abort_unless(DB::table('stations')->where('id', $filters['station_id'])
                     ->when($actor->role !== 'admin', fn ($q) => $q->where('vendor_id', $actor->id))->exists(), 404);
             }
             $columns = ['charger.id as charger_id', 'company.id as company_id', 'station.id as station_id',
-                'station.name as station_name', 'charger.asset_reference', 'charger.ocpp_protocol as protocol'];
+                'station.name as station_name', 'charger.asset_reference', 'charger.ocpp_protocol as protocol',
+                DB::raw('(select registration.state from charger_source_registrations as registration where registration.charger_id = charger.id) as local_registration_state')];
             $page = (clone $query)->orderBy('charger.id')->paginate(25, $columns);
             // Re-read and lock the exact projected targets. Ownership changes
             // must not leak an old page to a former owner.
@@ -51,6 +65,7 @@ final class RegisteredChargerFleetController extends Controller
                 'asset_reference' => $row->asset_reference,
                 'protocol' => $row->protocol,
                 'state' => 'not_inspected',
+                'local_registration_state' => $row->local_registration_state ?? 'not_prepared',
             ]);
             app(MaintenanceActor::class)->checkBearer($request->user());
 
