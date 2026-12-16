@@ -609,16 +609,10 @@
         ]
       }
     ],
-    "test_status": "13 station-time tests and the isolated Chromium dispute UI test passed. All required Platform, Finance and Native jobs passed. Merge tree matches the tested candidate. Post-merge Finance commercial validation 49862275772 in_progress, Platform validation 49862275879 in_progress, Native client validation 49862275764 in_progress, Agent 10 fast offline QA 49862275971 success.",
+    "test_status": "Focused and all mandatory candidate jobs passed. Post-merge Platform validation 49862275879 in_progress, Agent 10 fast offline QA 49862275971 success, Finance commercial validation 49862275772 success, Native client validation 49862275764 success.",
     "next_action": "Verify post-merge validation and finish regional-time acceptance across original surfaces.",
     "merge_sha": "85f1ff47e7bf80c222ea5810e3b496f5afff5bdd",
     "post_merge_evidence": [
-      {
-        "id": 49862275772,
-        "name": "Finance commercial validation",
-        "status": "in_progress",
-        "conclusion": null
-      },
       {
         "id": 49862275879,
         "name": "Platform validation",
@@ -626,14 +620,20 @@
         "conclusion": null
       },
       {
-        "id": 49862275764,
-        "name": "Native client validation",
-        "status": "in_progress",
-        "conclusion": null
-      },
-      {
         "id": 49862275971,
         "name": "Agent 10 fast offline QA",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 49862275772,
+        "name": "Finance commercial validation",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 49862275764,
+        "name": "Native client validation",
         "status": "completed",
         "conclusion": "success"
       }
@@ -671,7 +671,7 @@
         ]
       }
     ],
-    "test_status": "Both JavaScript files passed syntax checks. Focused Chromium verified malformed locale bindings preserve English and Arabic updates, empty captions and accessible names. Platform validation 49862706093 in_progress.",
+    "test_status": "Focused Chromium and JavaScript syntax checks passed. Platform validation 49862706093 in_progress.",
     "next_action": "Verify the connected Platform localization suite and applicable protected reviews."
   }
 }

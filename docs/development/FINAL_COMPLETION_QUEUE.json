@@ -305,7 +305,7 @@
       "active_branch": "agent4/browser-locale-malformed-isolation-20261129",
       "active_pr": 731,
       "latest_source_sha": "457e1eb584c34d11499905eac00373145ebefd3e",
-      "applicable_tests": "Both JavaScript files passed syntax checks. Focused Chromium verified malformed locale bindings preserve English and Arabic updates, empty captions and accessible names. Platform validation 49862706093 in_progress.",
+      "applicable_tests": "Focused Chromium and JavaScript syntax checks passed. Platform validation 49862706093 in_progress.",
       "external_dependency": null,
       "next_action": "Verify the connected Platform localization suite and applicable protected reviews."
     },
@@ -337,7 +337,7 @@
       "active_branch": null,
       "active_pr": null,
       "latest_source_sha": "b82338d7a400133b98de107c37df13aabdd84966",
-      "applicable_tests": "13 station-time tests and the isolated Chromium dispute UI test passed. All required Platform, Finance and Native jobs passed. Merge tree matches the tested candidate. Post-merge Finance commercial validation 49862275772 in_progress, Platform validation 49862275879 in_progress, Native client validation 49862275764 in_progress, Agent 10 fast offline QA 49862275971 success.",
+      "applicable_tests": "Focused and all mandatory candidate jobs passed. Post-merge Platform validation 49862275879 in_progress, Agent 10 fast offline QA 49862275971 success, Finance commercial validation 49862275772 success, Native client validation 49862275764 success.",
       "external_dependency": null,
       "next_action": "Verify post-merge validation and finish regional-time acceptance across original surfaces."
     },
@@ -544,10 +544,10 @@
       "remaining_functionality": "Reconcile remaining earnings and settlement reporting across clients.",
       "active_branch": "agent3/settlement-document-source-scope-20261204",
       "active_pr": 808,
-      "latest_source_sha": "a041d14fb0dd4fc5b39b95c4b52d4318ca3f0e2d",
-      "applicable_tests": "Composer audit was clean and 22 Laravel tests passed with 357 assertions on the refreshed business API source. Finance commercial validation 49849069823 in_progress, Platform validation 49849069543 queued.",
+      "latest_source_sha": "fb94210d6a26c667e93a84ac03a8325f3ff067da",
+      "applicable_tests": "The refreshed PHP source passed syntax checks and the unchanged lock passed Composer audit. A fresh local Laravel run was blocked by dependency archive download timeouts. Previous-source evidence includes 22 Laravel tests with 357 assertions and passing Platform and Finance. Platform validation 49875887775 queued, Finance commercial validation 49875887783 in_progress.",
       "external_dependency": null,
-      "next_action": "Let current validation finish, preserve exact-source evidence, then refresh onto the live integration baseline."
+      "next_action": "Verify current Platform and Finance validation and applicable reviews."
     },
     {
       "id": "3.6.2",
@@ -1472,10 +1472,10 @@
       "remaining_functionality": null,
       "active_branch": "agent3/settlement-document-source-scope-20261204",
       "active_pr": 808,
-      "latest_source_sha": "a041d14fb0dd4fc5b39b95c4b52d4318ca3f0e2d",
-      "applicable_tests": "Composer audit was clean and 22 Laravel tests passed with 357 assertions on the refreshed business API source. Finance commercial validation 49849069823 in_progress, Platform validation 49849069543 queued.",
+      "latest_source_sha": "fb94210d6a26c667e93a84ac03a8325f3ff067da",
+      "applicable_tests": "The refreshed PHP source passed syntax checks and the unchanged lock passed Composer audit. A fresh local Laravel run was blocked by dependency archive download timeouts. Previous-source evidence includes 22 Laravel tests with 357 assertions and passing Platform and Finance. Platform validation 49875887775 queued, Finance commercial validation 49875887783 in_progress.",
       "external_dependency": null,
-      "next_action": "Let current validation finish, preserve exact-source evidence, then refresh onto the live integration baseline."
+      "next_action": "Verify current Platform and Finance validation and applicable reviews."
     },
     {
       "id": "7.3.7",
@@ -1809,7 +1809,7 @@
       "active_branch": "agent4/browser-locale-malformed-isolation-20261129",
       "active_pr": 731,
       "latest_source_sha": "457e1eb584c34d11499905eac00373145ebefd3e",
-      "applicable_tests": "Both JavaScript files passed syntax checks. Focused Chromium verified malformed locale bindings preserve English and Arabic updates, empty captions and accessible names. Platform validation 49862706093 in_progress.",
+      "applicable_tests": "Focused Chromium and JavaScript syntax checks passed. Platform validation 49862706093 in_progress.",
       "external_dependency": null,
       "next_action": "Verify the connected Platform localization suite and applicable protected reviews."
     },

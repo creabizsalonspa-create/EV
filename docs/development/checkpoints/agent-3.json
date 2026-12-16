@@ -583,21 +583,21 @@
     ],
     "pr": 808,
     "branch": "agent3/settlement-document-source-scope-20261204",
-    "source_sha": "a041d14fb0dd4fc5b39b95c4b52d4318ca3f0e2d",
-    "tree": "c0126235bd0b47b550aeda2cef9b9f3e2ff9a216",
-    "base_sha": "96f486198bd0e4266b552dfca99664b0305358f9",
+    "source_sha": "fb94210d6a26c667e93a84ac03a8325f3ff067da",
+    "tree": "5556329e497bfaf805c915f24238366dd7be4d4c",
+    "base_sha": "85f1ff47e7bf80c222ea5810e3b496f5afff5bdd",
     "hosted_evidence": [
       {
-        "id": 49849069543,
+        "id": 49875887775,
         "name": "Platform validation",
-        "status": "in_progress",
+        "status": "queued",
         "conclusion": null
       },
       {
-        "id": 49849069823,
+        "id": 49875887783,
         "name": "Finance commercial validation",
-        "status": "completed",
-        "conclusion": "success"
+        "status": "in_progress",
+        "conclusion": null
       }
     ],
     "historical_source_evidence": [
@@ -635,9 +635,28 @@
             "conclusion": "success"
           }
         ]
+      },
+      {
+        "source_sha": "a041d14fb0dd4fc5b39b95c4b52d4318ca3f0e2d",
+        "tree": "c0126235bd0b47b550aeda2cef9b9f3e2ff9a216",
+        "hosted_evidence": [
+          {
+            "id": 49849069823,
+            "name": "Finance commercial validation",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 49849069543,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ],
+        "test_status": "Composer audit was clean and 22 Laravel tests passed with 357 assertions on the refreshed business API source. Finance commercial validation 49849069823 in_progress, Platform validation 49849069543 queued."
       }
     ],
-    "test_status": "Composer audit was clean and 22 Laravel tests passed with 357 assertions on the refreshed business API source. Finance commercial validation 49849069823 in_progress, Platform validation 49849069543 queued.",
-    "next_action": "Let current validation finish, preserve exact-source evidence, then refresh onto the live integration baseline."
+    "test_status": "The refreshed PHP source passed syntax checks and the unchanged lock passed Composer audit. A fresh local Laravel run was blocked by dependency archive download timeouts. Previous-source evidence includes 22 Laravel tests with 357 assertions and passing Platform and Finance. Platform validation 49875887775 queued, Finance commercial validation 49875887783 in_progress.",
+    "next_action": "Verify current Platform and Finance validation and applicable reviews."
   }
 }
