@@ -63,16 +63,18 @@ class FinancialDocuments
                     return $old;
                 }
                 $profile = $this->profiles->forSource($source);
-                $sequence = $profile->scope_key.':'.now()->year;
+                $issuedAt = now()->toImmutable()->utc();
+                $year = $issuedAt->year;
+                $sequence = $profile->scope_key.':'.$year;
                 DB::table('financial_document_sequences')->insertOrIgnore(['sequence_key' => $sequence, 'next_number' => 1]);
                 $counter = DB::table('financial_document_sequences')->where('sequence_key', $sequence)->lockForUpdate()->first();
                 abort_unless((int) $counter->next_number < 1000000000, 409, 'Document sequence exhausted.');
                 DB::table('financial_document_sequences')->where('sequence_key', $sequence)->update(['next_number' => (int) $counter->next_number + 1]);
                 // An additive test-document reference, never a replacement tax/invoice number.
-                $number = 'CB-TDOC-'.$profile->country.'-'.($profile->vendor_id ? 'V'.$profile->vendor_id : 'P').'-'.now()->year.'-'.str_pad((string) $counter->next_number, 9, '0', STR_PAD_LEFT);
+                $number = 'CB-TDOC-'.$profile->country.'-'.($profile->vendor_id ? 'V'.$profile->vendor_id : 'P').'-'.$year.'-'.str_pad((string) $counter->next_number, 9, '0', STR_PAD_LEFT);
                 $issuer = array_intersect_key((array) $profile, array_flip(['id', 'version', 'vendor_id', 'country', 'currency', 'minor_units', 'legal_name', 'legal_name_ar', 'address', 'address_ar', 'tax_registration', 'effective_from', 'created_at']));
                 $issuer['legal_review'] = 'UNVERIFIED_ADMIN_DISCLOSURE';
-                $snapshot = ['number' => $number, 'locale' => $locale, 'template_version' => $template, 'captured_at' => now()->utc()->toIso8601String(), 'issuer' => $issuer, 'source' => $source, 'legal_status' => 'TEST_DOCUMENT_NOT_LEGALLY_APPROVED'];
+                $snapshot = ['number' => $number, 'locale' => $locale, 'template_version' => $template, 'captured_at' => $issuedAt->toIso8601String(), 'issuer' => $issuer, 'source' => $source, 'legal_status' => 'TEST_DOCUMENT_NOT_LEGALLY_APPROVED'];
                 $json = json_encode($snapshot, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
                 $pdf = $this->renderer->pdf($snapshot);
                 $csv = $this->renderer->csv($snapshot);
@@ -83,7 +85,7 @@ class FinancialDocuments
                     $files[] = $path;
                     $this->disk()->put($path, Crypt::encryptString($bytes));
                 }
-                $document = DB::table('financial_documents')->insertGetId(['number' => $number, 'source_kind' => $kind, 'source_id' => $id, 'user_id' => $source['user_id'], 'vendor_id' => $source['vendor_id'], 'issuer_profile_id' => $profile->id, 'locale' => $locale, 'template_version' => $template, 'encrypted_snapshot' => Crypt::encryptString($json), 'snapshot_sha256' => hash('sha256', $json), 'pdf_sha256' => hash('sha256', $pdf), 'csv_sha256' => hash('sha256', $csv), 'pdf_path' => $pdfPath, 'csv_path' => $csvPath, 'generated_by' => $actor->id, 'created_at' => now()]);
+                $document = DB::table('financial_documents')->insertGetId(['number' => $number, 'source_kind' => $kind, 'source_id' => $id, 'user_id' => $source['user_id'], 'vendor_id' => $source['vendor_id'], 'issuer_profile_id' => $profile->id, 'locale' => $locale, 'template_version' => $template, 'encrypted_snapshot' => Crypt::encryptString($json), 'snapshot_sha256' => hash('sha256', $json), 'pdf_sha256' => hash('sha256', $pdf), 'csv_sha256' => hash('sha256', $csv), 'pdf_path' => $pdfPath, 'csv_path' => $csvPath, 'generated_by' => $actor->id, 'created_at' => $issuedAt]);
                 DB::table('audit_events')->insert(['actor_id' => $actor->id, 'action' => 'finance.private_test_document_generated', 'subject' => (string) $document, 'created_at' => now()]);
 
                 return DB::table('financial_documents')->find($document);
