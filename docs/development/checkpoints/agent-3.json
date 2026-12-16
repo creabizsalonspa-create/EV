@@ -3,7 +3,7 @@
   "requirement_ids": [
     "3.6.2"
   ],
-  "canonical_sha": "78bad0e3b679db9173c228295bbc5c55a9cb2c4f",
+  "canonical_sha": "57ffc57a1dde97f9b8612f68c3cb7a141b45545d",
   "branch": "agent3/vendor-revenue-dashboard-20261204",
   "pr": 833,
   "last_pushed_source_sha": "54dd38f4eb73e21c6ed67dd25a4c9ac8c8cb667c",
@@ -583,25 +583,10 @@
     ],
     "pr": 808,
     "branch": "agent3/settlement-document-source-scope-20261204",
-    "source_sha": "57be8c7d53ce96de4f9910bf9a8244a13ad2e79e",
-    "tree": "df04c75a916292b1a3161adba45f69d1c9264608",
-    "base_sha": "78bad0e3b679db9173c228295bbc5c55a9cb2c4f",
-    "hosted_evidence": [
-      {
-        "id": 49899927659,
-        "name": "Finance commercial validation",
-        "status": "completed",
-        "conclusion": "failure",
-        "event": "pull_request"
-      },
-      {
-        "id": 49899927587,
-        "name": "Platform validation",
-        "status": "completed",
-        "conclusion": "failure",
-        "event": "pull_request"
-      }
-    ],
+    "source_sha": "bee74e7edcd2f5a23023157a68b5c1fb933be3dd",
+    "tree": "e540191e3ef3998df666c10be6db42a43436909c",
+    "base_sha": "57ffc57a1dde97f9b8612f68c3cb7a141b45545d",
+    "hosted_evidence": [],
     "historical_source_evidence": [
       {
         "source_sha": "1fc7b6ec6ae0da1d837703e2430f38c81c511ae9",
@@ -677,23 +662,44 @@
           }
         ],
         "test_status": "Exact-source Platform validation passed all six jobs. Finance commercial validation passed financial-browser."
-      }
-    ],
-    "test_status": "PHP syntax passed on all three candidate file blobs. Both hosted attempts were blocked before the candidate tests by Docker Hub image pulls.",
-    "next_action": "Once pinned Docker Hub images can be pulled, rerun Platform and Finance on this same head and verify applicable reviews.",
-    "failed_attempts": [
-      {
-        "attempt": 1,
-        "platform_run": 49899927587,
-        "finance_run": 49899927659,
-        "reason": "Docker Hub refused authentication for pinned Composer and Dockerfile images and rate-limited the pinned PostGIS pull before candidate tests. Both runs were retried on the same source."
       },
       {
-        "attempt": 2,
-        "platform_job": 153786445920,
-        "finance_job": 153786508286,
-        "reason": "Docker Hub returned HTTP 401 for the pinned Composer image before candidate tests."
+        "source_sha": "57be8c7d53ce96de4f9910bf9a8244a13ad2e79e",
+        "tree": "df04c75a916292b1a3161adba45f69d1c9264608",
+        "hosted_evidence": [
+          {
+            "id": 49899927659,
+            "name": "Finance commercial validation",
+            "status": "completed",
+            "conclusion": "failure",
+            "event": "pull_request"
+          },
+          {
+            "id": 49899927587,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "failure",
+            "event": "pull_request"
+          }
+        ],
+        "test_status": "PHP syntax passed on all three candidate file blobs. Both hosted attempts were blocked before the candidate tests by Docker Hub image pulls.",
+        "failed_attempts": [
+          {
+            "attempt": 1,
+            "platform_run": 49899927587,
+            "finance_run": 49899927659,
+            "reason": "Docker Hub refused authentication for pinned Composer and Dockerfile images and rate-limited the pinned PostGIS pull before candidate tests. Both runs were retried on the same source."
+          },
+          {
+            "attempt": 2,
+            "platform_job": 153786445920,
+            "finance_job": 153786508286,
+            "reason": "Docker Hub returned HTTP 401 for the pinned Composer image before candidate tests."
+          }
+        ]
       }
-    ]
+    ],
+    "test_status": "Previously syntax-verified finance candidate blobs are identical. The protected base update only changed native simulator tooling. GitHub has not listed hosted runs yet.",
+    "next_action": "Verify mandatory hosted workflows and applicable reviews for this refreshed source before protected integration."
   }
 }

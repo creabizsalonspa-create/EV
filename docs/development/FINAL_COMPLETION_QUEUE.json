@@ -1,5 +1,5 @@
 {
-  "canonical_sha": "78bad0e3b679db9173c228295bbc5c55a9cb2c4f",
+  "canonical_sha": "57ffc57a1dde97f9b8612f68c3cb7a141b45545d",
   "inventory": "docs/evidence/requirements/inventory.json",
   "coverage": {
     "original_requirements": 312,
@@ -304,10 +304,10 @@
       "remaining_functionality": "Continue translation acceptance across the original workflows.",
       "active_branch": "agent4/inbox-localized-actions",
       "active_pr": 842,
-      "latest_source_sha": "0682c00e14f7dda91f4b5655369bc84dcea52ea8",
-      "applicable_tests": "Six focused tests passed and both JavaScript files passed syntax checks. The English-to-Arabic and Arabic-to-English regressions reproduce control removal on canonical pre-fix source. Local Chromium executable unavailable; connected browser regression awaits Platform validation. The first hosted attempt was blocked by Docker Hub HTTP 401 for the pinned Composer image before the browser suite.",
+      "latest_source_sha": "0977990943be98dcdb84c12486a06d2957633539",
+      "applicable_tests": "Previously syntax-verified inbox candidate blobs and six focused regression tests are unchanged. The protected base update only changed native simulator tooling. Platform validation 49912351786 in_progress.",
       "external_dependency": null,
-      "next_action": "Rerun Platform validation on this source when pinned Docker Hub images can be pulled. Verify applicable reviews and continue original workflow translation acceptance."
+      "next_action": "Verify mandatory hosted workflows and applicable reviews for this refreshed source before protected integration."
     },
     {
       "id": "2.10.6",
@@ -544,10 +544,10 @@
       "remaining_functionality": "Reconcile remaining earnings and settlement reporting across clients.",
       "active_branch": "agent3/settlement-document-source-scope-20261204",
       "active_pr": 808,
-      "latest_source_sha": "57be8c7d53ce96de4f9910bf9a8244a13ad2e79e",
-      "applicable_tests": "PHP syntax passed on all three candidate file blobs. Both hosted attempts were blocked before the candidate tests by Docker Hub image pulls.",
+      "latest_source_sha": "bee74e7edcd2f5a23023157a68b5c1fb933be3dd",
+      "applicable_tests": "Previously syntax-verified finance candidate blobs are identical. The protected base update only changed native simulator tooling. GitHub has not listed hosted runs yet.",
       "external_dependency": null,
-      "next_action": "Once pinned Docker Hub images can be pulled, rerun Platform and Finance on this same head and verify applicable reviews."
+      "next_action": "Verify mandatory hosted workflows and applicable reviews for this refreshed source before protected integration."
     },
     {
       "id": "3.6.2",
@@ -1472,10 +1472,10 @@
       "remaining_functionality": null,
       "active_branch": "agent3/settlement-document-source-scope-20261204",
       "active_pr": 808,
-      "latest_source_sha": "57be8c7d53ce96de4f9910bf9a8244a13ad2e79e",
-      "applicable_tests": "PHP syntax passed on all three candidate file blobs. Both hosted attempts were blocked before the candidate tests by Docker Hub image pulls.",
+      "latest_source_sha": "bee74e7edcd2f5a23023157a68b5c1fb933be3dd",
+      "applicable_tests": "Previously syntax-verified finance candidate blobs are identical. The protected base update only changed native simulator tooling. GitHub has not listed hosted runs yet.",
       "external_dependency": null,
-      "next_action": "Once pinned Docker Hub images can be pulled, rerun Platform and Finance on this same head and verify applicable reviews."
+      "next_action": "Verify mandatory hosted workflows and applicable reviews for this refreshed source before protected integration."
     },
     {
       "id": "7.3.7",
@@ -1809,7 +1809,7 @@
       "active_branch": null,
       "active_pr": null,
       "latest_source_sha": "457e1eb584c34d11499905eac00373145ebefd3e",
-      "applicable_tests": "Focused Chromium and JavaScript syntax checks passed. Exact-source Platform validation and all six jobs passed. Post-merge Platform validation 49885997078 in_progress, Agent 10 fast offline QA 49885996758 success.",
+      "applicable_tests": "Exact-source Platform validation passed for PR #731. Both post-merge Platform and offline QA workflows passed.",
       "external_dependency": null,
       "next_action": "Complete translation and international workflow acceptance across the original surfaces."
     },

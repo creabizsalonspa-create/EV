@@ -3,7 +3,7 @@
   "requirement_ids": [
     "2.10.6"
   ],
-  "canonical_sha": "78bad0e3b679db9173c228295bbc5c55a9cb2c4f",
+  "canonical_sha": "57ffc57a1dde97f9b8612f68c3cb7a141b45545d",
   "branch": "agent4/rider-access-label-language-20261214",
   "pr": 864,
   "last_pushed_source_sha": "6b0e06aa324d11a29df3a11428e35779146f18d3",
@@ -678,18 +678,18 @@
     "merge_tree_matches_candidate": true,
     "post_merge_evidence": [
       {
-        "id": 49885997078,
-        "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null,
-        "event": "push"
-      },
-      {
         "id": 49885996758,
         "name": "Agent 10 fast offline QA",
         "status": "completed",
         "conclusion": "success",
-        "event": "push"
+        "run_attempt": 1
+      },
+      {
+        "id": 49885997078,
+        "name": "Platform validation",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1
       }
     ]
   },
@@ -699,16 +699,16 @@
     ],
     "pr": 842,
     "branch": "agent4/inbox-localized-actions",
-    "source_sha": "0682c00e14f7dda91f4b5655369bc84dcea52ea8",
-    "tree": "a4fe35b0fa36a66229d6d5602e0bbb2fd93c399d",
-    "base_sha": "78bad0e3b679db9173c228295bbc5c55a9cb2c4f",
+    "source_sha": "0977990943be98dcdb84c12486a06d2957633539",
+    "tree": "33c7d8ce0fede220a9a5091dad1426c73392f632",
+    "base_sha": "57ffc57a1dde97f9b8612f68c3cb7a141b45545d",
     "hosted_evidence": [
       {
-        "id": 49900607622,
+        "id": 49912351786,
         "name": "Platform validation",
-        "status": "completed",
-        "conclusion": "failure",
-        "event": "pull_request"
+        "status": "in_progress",
+        "conclusion": null,
+        "run_attempt": 1
       }
     ],
     "historical_source_evidence": [
@@ -730,9 +730,58 @@
             "event": "pull_request"
           }
         ]
+      },
+      {
+        "source_sha": "0682c00e14f7dda91f4b5655369bc84dcea52ea8",
+        "tree": "a4fe35b0fa36a66229d6d5602e0bbb2fd93c399d",
+        "hosted_evidence": [
+          {
+            "id": 49900607622,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "failure",
+            "event": "pull_request"
+          }
+        ],
+        "test_status": "Six focused tests passed and both JavaScript files passed syntax checks. The English-to-Arabic and Arabic-to-English regressions reproduce control removal on canonical pre-fix source. Local Chromium executable unavailable; connected browser regression awaits Platform validation. The first hosted attempt was blocked by Docker Hub HTTP 401 for the pinned Composer image before the browser suite."
       }
     ],
-    "test_status": "Six focused tests passed and both JavaScript files passed syntax checks. The English-to-Arabic and Arabic-to-English regressions reproduce control removal on canonical pre-fix source. Local Chromium executable unavailable; connected browser regression awaits Platform validation. The first hosted attempt was blocked by Docker Hub HTTP 401 for the pinned Composer image before the browser suite.",
-    "next_action": "Rerun Platform validation on this source when pinned Docker Hub images can be pulled. Verify applicable reviews and continue original workflow translation acceptance."
+    "test_status": "Previously syntax-verified inbox candidate blobs and six focused regression tests are unchanged. The protected base update only changed native simulator tooling. Platform validation 49912351786 in_progress.",
+    "next_action": "Verify mandatory hosted workflows and applicable reviews for this refreshed source before protected integration."
+  },
+  "native_release_fixture_candidate": {
+    "requirement_ids": [
+      "9.2.8",
+      "9.2.9"
+    ],
+    "pr": 806,
+    "branch": "agent4/mobile-release-artifact-validation-20261204",
+    "source_sha": "fb6693c092a96e35b1b85b1c75903a6292e305c6",
+    "tree": "7a5ae5c39ad38dadcd9d4b078fabf1c1c43c0cba",
+    "base_sha": "57ffc57a1dde97f9b8612f68c3cb7a141b45545d",
+    "hosted_evidence": [],
+    "historical_source_evidence": [
+      {
+        "source_sha": "25e30b8ca4721c5035c064d765b88122e2399105",
+        "hosted_evidence": [
+          {
+            "id": 47254095266,
+            "name": "Native client validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          },
+          {
+            "id": 47254095281,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "failure",
+            "run_attempt": 2
+          }
+        ]
+      }
+    ],
+    "test_status": "Five isolated IPA tests passed, with the empty-signature regression failing on the pre-fix implementation. Workflow YAML parsed and the Linux fixture check accepted a complete synthetic JDK toolset and rejected a missing javac. Actual signed packages and store acceptance require external authorization.",
+    "next_action": "Verify required Native and Platform workflows for the refreshed commit and applicable reviews before protected integration."
   }
 }

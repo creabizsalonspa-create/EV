@@ -3,7 +3,7 @@
   "requirement_ids": [
     "4.1.5"
   ],
-  "canonical_sha": "78bad0e3b679db9173c228295bbc5c55a9cb2c4f",
+  "canonical_sha": "57ffc57a1dde97f9b8612f68c3cb7a141b45545d",
   "branch": "integration/agent5-staff-permissions-20261129",
   "pr": 709,
   "last_pushed_source_sha": "4411195c4d75d33068e60a7e81b8395736985495",
@@ -751,21 +751,21 @@
     "source_sha": "238ecef61c62a63b2331a80f7b0125b119b4c07a",
     "tree": "ff80276830a8301f903f84b92d08b49f385ea418",
     "base_sha": "78bad0e3b679db9173c228295bbc5c55a9cb2c4f",
-    "test_status": "All four focused local Python tests passed against the exact candidate blobs. The protected base has identical prior blobs for both edited paths.",
+    "test_status": "Four focused local simulator tests passed. All six Platform and both Native jobs passed on the exact source. iOS simulator and Android debug artifacts were published by CI.",
     "hosted_evidence": [
-      {
-        "id": 49886333839,
-        "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null,
-        "event": "pull_request"
-      },
       {
         "id": 49886333862,
         "name": "Native client validation",
         "status": "completed",
         "conclusion": "success",
-        "event": "pull_request"
+        "run_attempt": 1
+      },
+      {
+        "id": 49886333839,
+        "name": "Platform validation",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1
       }
     ],
     "historical_source_evidence": [
@@ -785,6 +785,32 @@
         ]
       }
     ],
-    "next_action": "Verify Platform and Native validation for the refreshed source and all applicable reviews before protected integration."
+    "next_action": "Verify post-merge Platform and Native validation. Preserve separate signing, store and device acceptance.",
+    "merge_sha": "57ffc57a1dde97f9b8612f68c3cb7a141b45545d",
+    "merge_tree_matches_candidate": true,
+    "pending_integration": false,
+    "post_merge_evidence": [
+      {
+        "id": 49912015373,
+        "name": "Native client validation",
+        "status": "in_progress",
+        "conclusion": null,
+        "run_attempt": 1
+      },
+      {
+        "id": 49912015322,
+        "name": "Agent 10 fast offline QA",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1
+      },
+      {
+        "id": 49912015334,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null,
+        "run_attempt": 1
+      }
+    ]
   }
 }
