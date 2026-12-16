@@ -3,7 +3,7 @@
   "requirement_ids": [
     "4.1.5"
   ],
-  "canonical_sha": "645eabedd91f3bb245d125fe49fdb3ebbe80736b",
+  "canonical_sha": "7b5614b6ebf4a343ff479b962c11ef871ac34380",
   "branch": "integration/agent5-staff-permissions-20261129",
   "pr": 709,
   "last_pushed_source_sha": "4411195c4d75d33068e60a7e81b8395736985495",
@@ -649,8 +649,8 @@
         "run_attempt": 1
       }
     ],
-    "test_status": "All 15 inventory tests, source matching, Composer audit and both candidate workflows passed. The merge tree matches the verified candidate. Post-merge Finance commercial validation 49728814068 success, Platform validation 49728814101 in_progress, Agent 10 fast offline QA 49728814156 success.",
-    "next_action": "Verify post-merge validation and reconcile remaining dependency and release inventory acceptance.",
+    "test_status": "All 15 inventory tests, strict source matching, Composer audit and both candidate workflows passed. All three post-merge workflows passed. Finance commercial validation 49728814068 success, Agent 10 fast offline QA 49728814156 success, Platform validation 49728814101 success.",
+    "next_action": "Reconcile remaining dependency and release inventory acceptance.",
     "historical_source_evidence": [
       {
         "source_sha": "8455c3d7140e19a29274b353225cd41c31e3c36d",
@@ -684,15 +684,15 @@
         "run_attempt": 1
       },
       {
-        "id": 49728814101,
-        "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null,
+        "id": 49728814156,
+        "name": "Agent 10 fast offline QA",
+        "status": "completed",
+        "conclusion": "success",
         "run_attempt": 1
       },
       {
-        "id": 49728814156,
-        "name": "Agent 10 fast offline QA",
+        "id": 49728814101,
+        "name": "Platform validation",
         "status": "completed",
         "conclusion": "success",
         "run_attempt": 1

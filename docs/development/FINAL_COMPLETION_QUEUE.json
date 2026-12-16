@@ -1,5 +1,5 @@
 {
-  "canonical_sha": "645eabedd91f3bb245d125fe49fdb3ebbe80736b",
+  "canonical_sha": "7b5614b6ebf4a343ff479b962c11ef871ac34380",
   "inventory": "docs/evidence/requirements/inventory.json",
   "coverage": {
     "original_requirements": 312,
@@ -304,8 +304,8 @@
       "remaining_functionality": "Verify the connected hosted support workflow and protected review. Continue original translation acceptance across remaining surfaces.",
       "active_branch": "agent4/support-note-language",
       "active_pr": 847,
-      "latest_source_sha": "8e3c9c2dd9b4915ecbfeecc4949e54d2b89fb865",
-      "applicable_tests": "Chromium confirmed the translated note label, preserved draft and checkbox state, and verified submitted internal classification on the refreshed source files. Platform validation 49729025772 in_progress.",
+      "latest_source_sha": "741ba7747bce0b74c1929419ec5a6d6b6ee532a2",
+      "applicable_tests": "The exact source files passed syntax checks and focused Chromium verified the translated label, preserved draft and checkbox state and internal-note submission. Platform validation 49746226199 in_progress.",
       "external_dependency": null,
       "next_action": "Verify mandatory Platform validation and applicable protected reviews on the refreshed source."
     },
@@ -1354,16 +1354,16 @@
       "scope": "Complete commercial eligibility/proration enforcement",
       "primary_agent": 3,
       "supporting_agent": null,
-      "status": "TESTING",
-      "implementation_reference": "PR #822 synthetic recurring collection source, checkout ownership and receipt reconciliation",
+      "status": "MERGED_PENDING_EVIDENCE",
+      "implementation_reference": "PR #822 merged at 7b5614b6ebf4a343ff479b962c11ef871ac34380",
       "historical_lead": "#388",
-      "remaining_functionality": "Verify the current bounded source and checkout reconciliation. Complete other original eligibility or adapter scope separately.",
-      "active_branch": "agent3/collection-job-source-scope-20261204",
-      "active_pr": 822,
+      "remaining_functionality": "Verify post-merge Platform and Finance validation and reconcile remaining original eligibility, adapter and operator acceptance scope.",
+      "active_branch": null,
+      "active_pr": null,
       "latest_source_sha": "310c93c264bbe36ec1b925df45617db02eb3c5bd",
-      "applicable_tests": "The candidate tree matches the prospective tree that passed Composer audit and 24 SQLite tests with 291 assertions. Finance commercial validation 49728897058 success, Platform validation 49728897004 in_progress.",
+      "applicable_tests": "Composer audit, 24 SQLite tests with 291 assertions and all required candidate Platform and Finance jobs passed. The merge tree matches the tested tree. Post-merge Finance commercial validation 49746055311 in_progress, Platform validation 49746055229 in_progress, Agent 10 fast offline QA 49746055293 success.",
       "external_dependency": null,
-      "next_action": "Verify Platform and Finance commercial validation and applicable protected reviews on the refreshed source."
+      "next_action": "Verify post-merge Platform and Finance validation and reconcile remaining original eligibility, adapter and operator acceptance scope."
     },
     {
       "id": "7.1.7",
@@ -1434,16 +1434,16 @@
       "scope": "Complete approved live-mode adapter software",
       "primary_agent": 3,
       "supporting_agent": null,
-      "status": "TESTING",
-      "implementation_reference": "PR #822 synthetic recurring collection source, checkout ownership and receipt reconciliation",
+      "status": "MERGED_PENDING_EVIDENCE",
+      "implementation_reference": "PR #822 merged at 7b5614b6ebf4a343ff479b962c11ef871ac34380",
       "historical_lead": "Not linked yet",
-      "remaining_functionality": "Verify the current bounded source and checkout reconciliation. Complete other original eligibility or adapter scope separately.",
-      "active_branch": "agent3/collection-job-source-scope-20261204",
-      "active_pr": 822,
+      "remaining_functionality": "Verify post-merge Platform and Finance validation and reconcile remaining original eligibility, adapter and operator acceptance scope.",
+      "active_branch": null,
+      "active_pr": null,
       "latest_source_sha": "310c93c264bbe36ec1b925df45617db02eb3c5bd",
-      "applicable_tests": "The candidate tree matches the prospective tree that passed Composer audit and 24 SQLite tests with 291 assertions. Finance commercial validation 49728897058 success, Platform validation 49728897004 in_progress.",
+      "applicable_tests": "Composer audit, 24 SQLite tests with 291 assertions and all required candidate Platform and Finance jobs passed. The merge tree matches the tested tree. Post-merge Finance commercial validation 49746055311 in_progress, Platform validation 49746055229 in_progress, Agent 10 fast offline QA 49746055293 success.",
       "external_dependency": "Live acceptance requires separately approved PSP/bank access and operator reconciliation evidence.",
-      "next_action": "Verify Platform and Finance commercial validation and applicable protected reviews on the refreshed source."
+      "next_action": "Verify post-merge Platform and Finance validation and reconcile remaining original eligibility, adapter and operator acceptance scope."
     },
     {
       "id": "7.2.6",
@@ -1498,16 +1498,16 @@
       "scope": "Automatic PSP/bank reconciliation operations",
       "primary_agent": 3,
       "supporting_agent": null,
-      "status": "TESTING",
-      "implementation_reference": "PR #822 synthetic recurring collection source, checkout ownership and receipt reconciliation",
+      "status": "MERGED_PENDING_EVIDENCE",
+      "implementation_reference": "PR #822 merged at 7b5614b6ebf4a343ff479b962c11ef871ac34380",
       "historical_lead": "#372, #362",
-      "remaining_functionality": "Verify the current bounded source and checkout reconciliation. Complete other original eligibility or adapter scope separately.",
-      "active_branch": "agent3/collection-job-source-scope-20261204",
-      "active_pr": 822,
+      "remaining_functionality": "Verify post-merge Platform and Finance validation and reconcile remaining original eligibility, adapter and operator acceptance scope.",
+      "active_branch": null,
+      "active_pr": null,
       "latest_source_sha": "310c93c264bbe36ec1b925df45617db02eb3c5bd",
-      "applicable_tests": "The candidate tree matches the prospective tree that passed Composer audit and 24 SQLite tests with 291 assertions. Finance commercial validation 49728897058 success, Platform validation 49728897004 in_progress.",
+      "applicable_tests": "Composer audit, 24 SQLite tests with 291 assertions and all required candidate Platform and Finance jobs passed. The merge tree matches the tested tree. Post-merge Finance commercial validation 49746055311 in_progress, Platform validation 49746055229 in_progress, Agent 10 fast offline QA 49746055293 success.",
       "external_dependency": "Live acceptance requires separately approved PSP/bank access and operator reconciliation evidence.",
-      "next_action": "Verify Platform and Finance commercial validation and applicable protected reviews on the refreshed source."
+      "next_action": "Verify post-merge Platform and Finance validation and reconcile remaining original eligibility, adapter and operator acceptance scope."
     },
     {
       "id": "7.3.9",
@@ -1789,13 +1789,13 @@
       "status": "MERGED_PENDING_EVIDENCE",
       "implementation_reference": "PR #865 merged at 645eabedd91f3bb245d125fe49fdb3ebbe80736b",
       "historical_lead": "#379 merged; #403 7ace0d4e current-base; resolver 45888208110 passed",
-      "remaining_functionality": "Verify post-merge validation and reconcile remaining dependency and release inventory acceptance.",
+      "remaining_functionality": "Reconcile remaining dependency and release inventory acceptance.",
       "active_branch": null,
       "active_pr": null,
       "latest_source_sha": "5efd2625ebf0db69e5d4553fcd4e3d40dffee4ad",
-      "applicable_tests": "All 15 inventory tests, source matching, Composer audit and both candidate workflows passed. The merge tree matches the verified candidate. Post-merge Finance commercial validation 49728814068 success, Platform validation 49728814101 in_progress, Agent 10 fast offline QA 49728814156 success.",
+      "applicable_tests": "All 15 inventory tests, strict source matching, Composer audit and both candidate workflows passed. All three post-merge workflows passed. Finance commercial validation 49728814068 success, Agent 10 fast offline QA 49728814156 success, Platform validation 49728814101 success.",
       "external_dependency": null,
-      "next_action": "Verify post-merge validation and reconcile remaining dependency and release inventory acceptance."
+      "next_action": "Reconcile remaining dependency and release inventory acceptance."
     },
     {
       "id": "9.4.5",

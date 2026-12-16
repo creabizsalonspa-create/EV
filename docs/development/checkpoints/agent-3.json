@@ -3,7 +3,7 @@
   "requirement_ids": [
     "3.6.2"
   ],
-  "canonical_sha": "645eabedd91f3bb245d125fe49fdb3ebbe80736b",
+  "canonical_sha": "7b5614b6ebf4a343ff479b962c11ef871ac34380",
   "branch": "agent3/vendor-revenue-dashboard-20261204",
   "pr": 833,
   "last_pushed_source_sha": "54dd38f4eb73e21c6ed67dd25a4c9ac8c8cb667c",
@@ -408,13 +408,13 @@
       {
         "id": 49728897004,
         "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null,
+        "status": "completed",
+        "conclusion": "success",
         "run_attempt": 1
       }
     ],
-    "test_status": "The candidate tree matches the prospective tree that passed Composer audit and 24 SQLite tests with 291 assertions. Finance commercial validation 49728897058 success, Platform validation 49728897004 in_progress.",
-    "next_action": "Verify Platform and Finance commercial validation and applicable protected reviews on the refreshed source.",
+    "test_status": "Composer audit, 24 SQLite tests with 291 assertions and all required candidate Platform and Finance jobs passed. The merge tree matches the tested tree. Post-merge Finance commercial validation 49746055311 in_progress, Platform validation 49746055229 in_progress, Agent 10 fast offline QA 49746055293 success.",
+    "next_action": "Verify post-merge Platform and Finance validation and reconcile remaining original eligibility, adapter and operator acceptance scope.",
     "previous_exact_source": {
       "source_sha": "0677a3e0ef178bd82afd9eee74bab507326dca54",
       "hosted_evidence": [
@@ -552,6 +552,31 @@
       "assertions": 291,
       "composer_audit": "passed",
       "status": "Local verification on prospective dependency baseline. Current hosted evidence is recorded separately."
-    }
+    },
+    "merge_sha": "7b5614b6ebf4a343ff479b962c11ef871ac34380",
+    "post_merge_evidence": [
+      {
+        "id": 49746055311,
+        "name": "Finance commercial validation",
+        "status": "in_progress",
+        "conclusion": null,
+        "run_attempt": 1
+      },
+      {
+        "id": 49746055229,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null,
+        "run_attempt": 1
+      },
+      {
+        "id": 49746055293,
+        "name": "Agent 10 fast offline QA",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1
+      }
+    ],
+    "pending_integration": false
   }
 }

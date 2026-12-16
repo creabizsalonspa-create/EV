@@ -3,7 +3,7 @@
   "requirement_ids": [
     "2.10.6"
   ],
-  "canonical_sha": "645eabedd91f3bb245d125fe49fdb3ebbe80736b",
+  "canonical_sha": "7b5614b6ebf4a343ff479b962c11ef871ac34380",
   "branch": "agent4/rider-access-label-language-20261214",
   "pr": 864,
   "last_pushed_source_sha": "6b0e06aa324d11a29df3a11428e35779146f18d3",
@@ -142,12 +142,12 @@
     ],
     "pr": 847,
     "branch": "agent4/support-note-language",
-    "source_sha": "8e3c9c2dd9b4915ecbfeecc4949e54d2b89fb865",
-    "tree": "e291b8f00dc69454f4def386aad132ce11dd58d8",
-    "test_status": "Chromium confirmed the translated note label, preserved draft and checkbox state, and verified submitted internal classification on the refreshed source files. Platform validation 49729025772 in_progress.",
+    "source_sha": "741ba7747bce0b74c1929419ec5a6d6b6ee532a2",
+    "tree": "29a69a7514ae7a4b1237936f89bc7a32c447ba8b",
+    "test_status": "The exact source files passed syntax checks and focused Chromium verified the translated label, preserved draft and checkbox state and internal-note submission. Platform validation 49746226199 in_progress.",
     "hosted_evidence": [
       {
-        "id": 49729025772,
+        "id": 49746226199,
         "name": "Platform validation",
         "status": "in_progress",
         "conclusion": null,
@@ -242,6 +242,19 @@
         "hosted_evidence": [
           {
             "id": 49685913241,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          }
+        ]
+      },
+      {
+        "source_sha": "8e3c9c2dd9b4915ecbfeecc4949e54d2b89fb865",
+        "tree": "e291b8f00dc69454f4def386aad132ce11dd58d8",
+        "hosted_evidence": [
+          {
+            "id": 49729025772,
             "name": "Platform validation",
             "status": "completed",
             "conclusion": "success",
