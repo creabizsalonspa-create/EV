@@ -706,8 +706,8 @@
       {
         "id": 49900607622,
         "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null,
+        "status": "completed",
+        "conclusion": "failure",
         "event": "pull_request"
       }
     ],
@@ -732,7 +732,7 @@
         ]
       }
     ],
-    "test_status": "Six focused tests passed and both JavaScript files passed syntax checks. The English-to-Arabic and Arabic-to-English regressions reproduce control removal on canonical pre-fix source. Local Chromium executable unavailable; connected browser regression awaits Platform validation.",
-    "next_action": "Verify hosted Platform validation and any applicable reviews on the refreshed inbox source before protected integration. Continue original workflow translation acceptance."
+    "test_status": "Six focused tests passed and both JavaScript files passed syntax checks. The English-to-Arabic and Arabic-to-English regressions reproduce control removal on canonical pre-fix source. Local Chromium executable unavailable; connected browser regression awaits Platform validation. The first hosted attempt was blocked by Docker Hub HTTP 401 for the pinned Composer image before the browser suite.",
+    "next_action": "Rerun Platform validation on this source when pinned Docker Hub images can be pulled. Verify applicable reviews and continue original workflow translation acceptance."
   }
 }

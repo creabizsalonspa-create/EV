@@ -679,13 +679,21 @@
         "test_status": "Exact-source Platform validation passed all six jobs. Finance commercial validation passed financial-browser."
       }
     ],
-    "test_status": "Three exact PHP candidate files passed syntax checks. First hosted attempt failed at Docker Hub image pulls before candidate tests. Same-source retries requested.",
-    "next_action": "Verify the retried Platform and Finance workflows and applicable reviews on the refreshed source.",
-    "failed_attempt": {
-      "attempt": 1,
-      "platform_run": 49899927587,
-      "finance_run": 49899927659,
-      "reason": "Docker Hub refused authentication for pinned Composer and Dockerfile images and rate-limited the pinned PostGIS pull before candidate tests. Both runs were retried on the same source."
-    }
+    "test_status": "PHP syntax passed on all three candidate file blobs. Both hosted attempts were blocked before the candidate tests by Docker Hub image pulls.",
+    "next_action": "Once pinned Docker Hub images can be pulled, rerun Platform and Finance on this same head and verify applicable reviews.",
+    "failed_attempts": [
+      {
+        "attempt": 1,
+        "platform_run": 49899927587,
+        "finance_run": 49899927659,
+        "reason": "Docker Hub refused authentication for pinned Composer and Dockerfile images and rate-limited the pinned PostGIS pull before candidate tests. Both runs were retried on the same source."
+      },
+      {
+        "attempt": 2,
+        "platform_job": 153786445920,
+        "finance_job": 153786508286,
+        "reason": "Docker Hub returned HTTP 401 for the pinned Composer image before candidate tests."
+      }
+    ]
   }
 }
