@@ -1,5 +1,5 @@
 {
-  "canonical_sha": "6b8bd19af51908f2b636a97aac3f3e4fa8ef35d1",
+  "canonical_sha": "66365093b19c7355dbfe092b60b4e61f1d6f58ae",
   "inventory": "docs/evidence/requirements/inventory.json",
   "coverage": {
     "original_requirements": 312,
@@ -336,10 +336,10 @@
       "remaining_functionality": "Finish regional-time acceptance across the original surfaces.",
       "active_branch": "agent4/dispute-regional-clocks",
       "active_pr": 836,
-      "latest_source_sha": "a47d3bf42e9209f5b81f5f61921421b5430d8d14",
-      "applicable_tests": "13 station-time tests and the isolated Chromium dispute UI test passed with simulated API responses. Finance commercial validation 49787312814 failure, Platform validation 49787312779 in_progress, Native client validation 49787312805 in_progress. Hosted Finance failed the Composer audit with 25 advisories against six shared Symfony packages.",
+      "latest_source_sha": "012ae273503ce8ce369ea5338b8575e8531089d2",
+      "applicable_tests": "13 station-time tests and the isolated Chromium dispute UI test passed on the verified source files. Native client validation 49810365979 in_progress, Finance commercial validation 49810365947 in_progress, Platform validation 49810366110 queued.",
       "external_dependency": null,
-      "next_action": "Integrate the shared dependency correction in PR #866, then refresh and verify all required checks and reviews."
+      "next_action": "Verify current Platform, Finance and Native checks and applicable reviews."
     },
     {
       "id": "2.10.8",
@@ -432,10 +432,10 @@
       "remaining_functionality": "Verify the connected clock fixture and continue original fleet monitoring acceptance.",
       "active_branch": "agent1/charger-operations-station-clock-20261205",
       "active_pr": 838,
-      "latest_source_sha": "5f151c711ffbe748096c6b37edd9e692f7d313a5",
-      "applicable_tests": "All six jobs passed for the prior candidate baseline. The prospective tree with the Symfony fix passed syntax checks and 76 adjacent tests.",
+      "latest_source_sha": "6af66a59f17d6ddf071a9ed588e670c37f720981",
+      "applicable_tests": "The candidate tree matches the combined tree that passed syntax checks and 76 adjacent tests. Platform validation 49810242067 in_progress.",
       "external_dependency": null,
-      "next_action": "When the Symfony fix lands, verify the tested tree matches the refreshed candidate and run current mandatory checks."
+      "next_action": "Verify connected simulator validation and applicable reviews."
     },
     {
       "id": "3.3.5",
@@ -1213,13 +1213,13 @@
       "status": "MERGED_PENDING_EVIDENCE",
       "implementation_reference": "PR #831 and PR #837. Connector ratings merged at 6b8bd19af51908f2b636a97aac3f3e4fa8ef35d1.",
       "historical_lead": "#320",
-      "remaining_functionality": "Verify post-merge validation and reconcile remaining provider capability mapping.",
+      "remaining_functionality": "Reconcile remaining original provider capability mapping.",
       "active_branch": null,
       "active_pr": null,
       "latest_source_sha": "228f310c9ef31825b0b55d7264df1b9b9e3c7ab0",
-      "applicable_tests": "59 focused web tests and all candidate jobs passed. Post-merge Platform validation 49787124072 in_progress, Agent 10 fast offline QA 49787124108 success, Native client validation 49787124056 success.",
+      "applicable_tests": "59 focused web tests and all candidate and post-merge workflows passed. Agent 10 fast offline QA 49787124108 success, Native client validation 49787124056 success, Platform validation 49787124072 success.",
       "external_dependency": null,
-      "next_action": "Verify post-merge validation and reconcile remaining provider capability mapping."
+      "next_action": "Reconcile remaining original provider capability mapping."
     },
     {
       "id": "6.3.4",
@@ -1786,16 +1786,16 @@
       "scope": "Complete dependency/release inventory audit",
       "primary_agent": 5,
       "supporting_agent": null,
-      "status": "TESTING",
-      "implementation_reference": "PR #865 merged at 645eabedd91f3bb245d125fe49fdb3ebbe80736b; PR #866 Symfony audit follow-up.",
+      "status": "MERGED_PENDING_EVIDENCE",
+      "implementation_reference": "PR #865 and PR #866. Symfony fix merged at 66365093b19c7355dbfe092b60b4e61f1d6f58ae.",
       "historical_lead": "#379 merged; #403 7ace0d4e current-base; resolver 45888208110 passed",
-      "remaining_functionality": "Reconcile remaining dependency and release inventory acceptance.",
-      "active_branch": "agent5/symfony-security-7.4.27-20261216",
-      "active_pr": 866,
+      "remaining_functionality": "Verify post-merge validation and reconcile remaining dependency and release inventory acceptance.",
+      "active_branch": null,
+      "active_pr": null,
       "latest_source_sha": "4ee6e96f99efaff0c9c3d939f6eb27547a1a9480",
-      "applicable_tests": "Strict Composer validation, locked audit and license inventory parity passed locally. Hosted Finance passed, including the audit. Platform validation 49788119719 in_progress, Finance commercial validation 49788119845 success.",
+      "applicable_tests": "Strict Composer validation and audit passed. All required Platform and Finance jobs passed, and merge tree matches the tested tree. Post-merge Agent 10 fast offline QA 49810156159 success, Platform validation 49810156114 in_progress, Finance commercial validation 49810155988 in_progress.",
       "external_dependency": null,
-      "next_action": "Verify protected Platform and Finance validation before merging the shared dependency fix."
+      "next_action": "Verify post-merge validation and reconcile remaining dependency and release inventory acceptance."
     },
     {
       "id": "9.4.5",

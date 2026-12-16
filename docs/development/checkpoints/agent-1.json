@@ -3,7 +3,7 @@
   "requirement_ids": [
     "5.2.9"
   ],
-  "canonical_sha": "6b8bd19af51908f2b636a97aac3f3e4fa8ef35d1",
+  "canonical_sha": "66365093b19c7355dbfe092b60b4e61f1d6f58ae",
   "branch": "agent1/diagnostic-file-page-20261214",
   "pr": 863,
   "last_pushed_source_sha": "7f1d9c360f440515d216f77953db6d124278dc8e",
@@ -161,15 +161,15 @@
     "requirement_id": "3.3.4",
     "pr": 838,
     "branch": "agent1/charger-operations-station-clock-20261205",
-    "source_sha": "5f151c711ffbe748096c6b37edd9e692f7d313a5",
-    "tree": "c6e1d85bfb9c73681214556efcd6aa00ec42c003",
-    "base_sha": "705ba31f48b4ec0d9748f40056e4b45d0446a5e9",
+    "source_sha": "6af66a59f17d6ddf071a9ed588e670c37f720981",
+    "tree": "433ff90db12c97e4b5c06741c0d39190aab64bcd",
+    "base_sha": "66365093b19c7355dbfe092b60b4e61f1d6f58ae",
     "hosted_evidence": [
       {
-        "id": 49777206340,
+        "id": 49810242067,
         "name": "Platform validation",
-        "status": "completed",
-        "conclusion": "success"
+        "status": "in_progress",
+        "conclusion": null
       }
     ],
     "historical_source_evidence": [
@@ -208,10 +208,22 @@
             "conclusion": "success"
           }
         ]
+      },
+      {
+        "source_sha": "5f151c711ffbe748096c6b37edd9e692f7d313a5",
+        "tree": "c6e1d85bfb9c73681214556efcd6aa00ec42c003",
+        "hosted_evidence": [
+          {
+            "id": 49777206340,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
       }
     ],
-    "test_status": "All six jobs passed for the prior candidate baseline. The prospective tree with the Symfony fix passed syntax checks and 76 adjacent tests.",
-    "next_action": "When the Symfony fix lands, verify the tested tree matches the refreshed candidate and run current mandatory checks.",
+    "test_status": "The candidate tree matches the combined tree that passed syntax checks and 76 adjacent tests. Platform validation 49810242067 in_progress.",
+    "next_action": "Verify connected simulator validation and applicable reviews.",
     "prospective_baseline_verification": {
       "dependency_candidate_sha": "4ee6e96f99efaff0c9c3d939f6eb27547a1a9480",
       "existing_source_sha": "5f151c711ffbe748096c6b37edd9e692f7d313a5",

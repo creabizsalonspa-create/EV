@@ -3,7 +3,7 @@
   "requirement_ids": [
     "6.4.7"
   ],
-  "canonical_sha": "6b8bd19af51908f2b636a97aac3f3e4fa8ef35d1",
+  "canonical_sha": "66365093b19c7355dbfe092b60b4e61f1d6f58ae",
   "branch": "agent2/ocpi-polling-snapshot-20261214",
   "pr": 862,
   "last_pushed_source_sha": "068a90963a00f546a2c8473e7775a897277ceb4d",
@@ -244,16 +244,10 @@
         ]
       }
     ],
-    "test_status": "59 focused web tests and all candidate jobs passed. Post-merge Platform validation 49787124072 in_progress, Agent 10 fast offline QA 49787124108 success, Native client validation 49787124056 success.",
-    "next_action": "Verify post-merge validation and reconcile remaining provider capability mapping.",
+    "test_status": "59 focused web tests and all candidate and post-merge workflows passed. Agent 10 fast offline QA 49787124108 success, Native client validation 49787124056 success, Platform validation 49787124072 success.",
+    "next_action": "Reconcile remaining original provider capability mapping.",
     "merge_sha": "6b8bd19af51908f2b636a97aac3f3e4fa8ef35d1",
     "post_merge_evidence": [
-      {
-        "id": 49787124072,
-        "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null
-      },
       {
         "id": 49787124108,
         "name": "Agent 10 fast offline QA",
@@ -263,6 +257,12 @@
       {
         "id": 49787124056,
         "name": "Native client validation",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 49787124072,
+        "name": "Platform validation",
         "status": "completed",
         "conclusion": "success"
       }

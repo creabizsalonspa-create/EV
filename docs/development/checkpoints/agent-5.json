@@ -3,7 +3,7 @@
   "requirement_ids": [
     "4.1.5"
   ],
-  "canonical_sha": "6b8bd19af51908f2b636a97aac3f3e4fa8ef35d1",
+  "canonical_sha": "66365093b19c7355dbfe092b60b4e61f1d6f58ae",
   "branch": "integration/agent5-staff-permissions-20261129",
   "pr": 709,
   "last_pushed_source_sha": "4411195c4d75d33068e60a7e81b8395736985495",
@@ -708,19 +708,41 @@
     "tree": "1cb2b0464eaa71b82496189966a8ac09e8d16728",
     "hosted_evidence": [
       {
+        "id": 49788119845,
+        "name": "Finance commercial validation",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
         "id": 49788119719,
+        "name": "Platform validation",
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ],
+    "test_status": "Strict Composer validation and audit passed. All required Platform and Finance jobs passed, and merge tree matches the tested tree. Post-merge Agent 10 fast offline QA 49810156159 success, Platform validation 49810156114 in_progress, Finance commercial validation 49810155988 in_progress.",
+    "next_action": "Verify post-merge validation and reconcile remaining dependency and release inventory acceptance.",
+    "merge_sha": "66365093b19c7355dbfe092b60b4e61f1d6f58ae",
+    "post_merge_evidence": [
+      {
+        "id": 49810156159,
+        "name": "Agent 10 fast offline QA",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 49810156114,
         "name": "Platform validation",
         "status": "in_progress",
         "conclusion": null
       },
       {
-        "id": 49788119845,
+        "id": 49810155988,
         "name": "Finance commercial validation",
-        "status": "completed",
-        "conclusion": "success"
+        "status": "in_progress",
+        "conclusion": null
       }
     ],
-    "test_status": "Strict Composer validation, locked audit and license inventory parity passed locally. Hosted Finance passed, including the audit. Platform validation 49788119719 in_progress, Finance commercial validation 49788119845 success.",
-    "next_action": "Verify protected Platform and Finance validation before merging the shared dependency fix."
+    "pending_integration": false
   }
 }
