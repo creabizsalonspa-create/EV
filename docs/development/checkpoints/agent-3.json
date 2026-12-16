@@ -413,7 +413,7 @@
         "run_attempt": 1
       }
     ],
-    "test_status": "Composer audit, 24 SQLite tests with 291 assertions and all required candidate Platform and Finance jobs passed. The merge tree matches the tested tree. Post-merge Finance commercial validation 49746055311 in_progress, Platform validation 49746055229 in_progress, Agent 10 fast offline QA 49746055293 success.",
+    "test_status": "Composer audit, 24 SQLite tests with 291 assertions and all required candidate jobs passed. Post-merge Platform validation 49746055229 in_progress, Agent 10 fast offline QA 49746055293 success, Finance commercial validation 49746055311 success.",
     "next_action": "Verify post-merge Platform and Finance validation and reconcile remaining original eligibility, adapter and operator acceptance scope.",
     "previous_exact_source": {
       "source_sha": "0677a3e0ef178bd82afd9eee74bab507326dca54",
@@ -556,25 +556,22 @@
     "merge_sha": "7b5614b6ebf4a343ff479b962c11ef871ac34380",
     "post_merge_evidence": [
       {
-        "id": 49746055311,
-        "name": "Finance commercial validation",
-        "status": "in_progress",
-        "conclusion": null,
-        "run_attempt": 1
-      },
-      {
         "id": 49746055229,
         "name": "Platform validation",
         "status": "in_progress",
-        "conclusion": null,
-        "run_attempt": 1
+        "conclusion": null
       },
       {
         "id": 49746055293,
         "name": "Agent 10 fast offline QA",
         "status": "completed",
-        "conclusion": "success",
-        "run_attempt": 1
+        "conclusion": "success"
+      },
+      {
+        "id": 49746055311,
+        "name": "Finance commercial validation",
+        "status": "completed",
+        "conclusion": "success"
       }
     ],
     "pending_integration": false

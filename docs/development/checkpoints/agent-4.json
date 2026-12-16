@@ -144,14 +144,13 @@
     "branch": "agent4/support-note-language",
     "source_sha": "741ba7747bce0b74c1929419ec5a6d6b6ee532a2",
     "tree": "29a69a7514ae7a4b1237936f89bc7a32c447ba8b",
-    "test_status": "The exact source files passed syntax checks and focused Chromium verified the translated label, preserved draft and checkbox state and internal-note submission. Platform validation 49746226199 in_progress.",
+    "test_status": "Focused Chromium verified bilingual draft preservation and internal-note submission. Platform validation 49746226199 in_progress.",
     "hosted_evidence": [
       {
         "id": 49746226199,
         "name": "Platform validation",
         "status": "in_progress",
-        "conclusion": null,
-        "run_attempt": 1
+        "conclusion": null
       }
     ],
     "next_action": "Verify mandatory Platform validation and applicable protected reviews on the refreshed source.",
