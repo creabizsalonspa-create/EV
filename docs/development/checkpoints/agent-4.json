@@ -144,7 +144,7 @@
     "branch": "agent4/support-note-language",
     "source_sha": "741ba7747bce0b74c1929419ec5a6d6b6ee532a2",
     "tree": "29a69a7514ae7a4b1237936f89bc7a32c447ba8b",
-    "test_status": "Focused Chromium and all six candidate jobs passed. The merge tree matches the tested tree. Post-merge Platform validation 49765697136 in_progress, Agent 10 fast offline QA 49765697122 success.",
+    "test_status": "Focused Chromium and all six candidate jobs passed. The merge tree matches the tested tree. Post-merge Agent 10 fast offline QA 49765697122 success, Platform validation 49765697136 in_progress.",
     "hosted_evidence": [
       {
         "id": 49746226199,
@@ -265,16 +265,16 @@
     "merge_sha": "705ba31f48b4ec0d9748f40056e4b45d0446a5e9",
     "post_merge_evidence": [
       {
-        "id": 49765697136,
-        "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null
-      },
-      {
         "id": 49765697122,
         "name": "Agent 10 fast offline QA",
         "status": "completed",
         "conclusion": "success"
+      },
+      {
+        "id": 49765697136,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null
       }
     ]
   },

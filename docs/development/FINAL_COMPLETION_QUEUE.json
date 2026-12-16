@@ -305,7 +305,7 @@
       "active_branch": null,
       "active_pr": null,
       "latest_source_sha": "741ba7747bce0b74c1929419ec5a6d6b6ee532a2",
-      "applicable_tests": "Focused Chromium and all six candidate jobs passed. The merge tree matches the tested tree. Post-merge Platform validation 49765697136 in_progress, Agent 10 fast offline QA 49765697122 success.",
+      "applicable_tests": "Focused Chromium and all six candidate jobs passed. The merge tree matches the tested tree. Post-merge Agent 10 fast offline QA 49765697122 success, Platform validation 49765697136 in_progress.",
       "external_dependency": null,
       "next_action": "Verify post-merge Platform validation and continue translation acceptance across the original workflows."
     },
@@ -432,10 +432,10 @@
       "remaining_functionality": "Verify the connected clock fixture and continue original fleet monitoring acceptance.",
       "active_branch": "agent1/charger-operations-station-clock-20261205",
       "active_pr": 838,
-      "latest_source_sha": "e841adcee12002ba14a34df306aa7416398e862f",
-      "applicable_tests": "The refreshed tree matched the exact locally tested source. The fixture passed syntax checks and 76 adjacent tests. Platform validation 49755592674 in_progress.",
+      "latest_source_sha": "5f151c711ffbe748096c6b37edd9e692f7d313a5",
+      "applicable_tests": "The refreshed tree matched the exact locally tested source. The fixture passed syntax checks and 76 adjacent tests. Platform validation 49777206340 in_progress.",
       "external_dependency": null,
-      "next_action": "Let the existing connected simulator run finish, then refresh against the live baseline and verify current required checks."
+      "next_action": "Verify the connected synthetic charger fixture in current Platform validation and applicable reviews. Continue remaining original fleet monitoring scope."
     },
     {
       "id": "3.3.5",
@@ -1217,7 +1217,7 @@
       "active_branch": "agent2/unified-connector-ratings-20261205",
       "active_pr": 837,
       "latest_source_sha": "228f310c9ef31825b0b55d7264df1b9b9e3c7ab0",
-      "applicable_tests": "All 59 web DOM-contract tests passed on the verified files, including English and Arabic rendering and invalid and removed partner ratings. Platform validation 49765900328 in_progress, Native client validation 49765900386 in_progress.",
+      "applicable_tests": "All 59 focused web tests passed. Platform validation 49765900328 in_progress, Native client validation 49765900386 success.",
       "external_dependency": null,
       "next_action": "Verify current Native and Platform validation and applicable reviews, then reconcile the broader provider capability mapping scope."
     },

@@ -161,12 +161,12 @@
     "requirement_id": "3.3.4",
     "pr": 838,
     "branch": "agent1/charger-operations-station-clock-20261205",
-    "source_sha": "e841adcee12002ba14a34df306aa7416398e862f",
-    "tree": "bf58f47ff7965b977ef3a080ab89532aaf42234a",
-    "base_sha": "7b5614b6ebf4a343ff479b962c11ef871ac34380",
+    "source_sha": "5f151c711ffbe748096c6b37edd9e692f7d313a5",
+    "tree": "c6e1d85bfb9c73681214556efcd6aa00ec42c003",
+    "base_sha": "705ba31f48b4ec0d9748f40056e4b45d0446a5e9",
     "hosted_evidence": [
       {
-        "id": 49755592674,
+        "id": 49777206340,
         "name": "Platform validation",
         "status": "in_progress",
         "conclusion": null
@@ -196,9 +196,21 @@
             "conclusion": "success"
           }
         ]
+      },
+      {
+        "source_sha": "e841adcee12002ba14a34df306aa7416398e862f",
+        "tree": "bf58f47ff7965b977ef3a080ab89532aaf42234a",
+        "hosted_evidence": [
+          {
+            "id": 49755592674,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
       }
     ],
-    "test_status": "The refreshed tree matched the exact locally tested source. The fixture passed syntax checks and 76 adjacent tests. Platform validation 49755592674 in_progress.",
-    "next_action": "Let the existing connected simulator run finish, then refresh against the live baseline and verify current required checks."
+    "test_status": "The refreshed tree matched the exact locally tested source. The fixture passed syntax checks and 76 adjacent tests. Platform validation 49777206340 in_progress.",
+    "next_action": "Verify the connected synthetic charger fixture in current Platform validation and applicable reviews. Continue remaining original fleet monitoring scope."
   }
 }

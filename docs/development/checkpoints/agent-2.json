@@ -221,8 +221,8 @@
       {
         "id": 49765900386,
         "name": "Native client validation",
-        "status": "in_progress",
-        "conclusion": null
+        "status": "completed",
+        "conclusion": "success"
       }
     ],
     "historical_source_evidence": [
@@ -244,7 +244,7 @@
         ]
       }
     ],
-    "test_status": "All 59 web DOM-contract tests passed on the verified files, including English and Arabic rendering and invalid and removed partner ratings. Platform validation 49765900328 in_progress, Native client validation 49765900386 in_progress.",
+    "test_status": "All 59 focused web tests passed. Platform validation 49765900328 in_progress, Native client validation 49765900386 success.",
     "next_action": "Verify current Native and Platform validation and applicable reviews, then reconcile the broader provider capability mapping scope."
   }
 }
