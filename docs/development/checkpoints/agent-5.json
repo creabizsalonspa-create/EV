@@ -699,5 +699,28 @@
       }
     ],
     "pending_integration": false
+  },
+  "symfony_audit_candidate": {
+    "requirement_id": "9.3.8",
+    "pr": 866,
+    "branch": "agent5/symfony-security-7.4.27-20261216",
+    "source_sha": "4ee6e96f99efaff0c9c3d939f6eb27547a1a9480",
+    "tree": "1cb2b0464eaa71b82496189966a8ac09e8d16728",
+    "hosted_evidence": [
+      {
+        "id": 49788119719,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null
+      },
+      {
+        "id": 49788119845,
+        "name": "Finance commercial validation",
+        "status": "in_progress",
+        "conclusion": null
+      }
+    ],
+    "test_status": "Composer upgraded the six affected Symfony packages to 7.4.27. Strict validation, locked advisory audit and license inventory parity passed locally.",
+    "next_action": "Verify protected Platform and Finance validation before merging the shared dependency fix."
   }
 }

@@ -337,9 +337,9 @@
       "active_branch": "agent4/dispute-regional-clocks",
       "active_pr": 836,
       "latest_source_sha": "a47d3bf42e9209f5b81f5f61921421b5430d8d14",
-      "applicable_tests": "13 station-time tests and the isolated Chromium dispute UI test passed with simulated API responses. Finance commercial validation 49787312814 failure, Platform validation 49787312779 in_progress, Native client validation 49787312805 in_progress.",
+      "applicable_tests": "13 station-time tests and the isolated Chromium dispute UI test passed with simulated API responses. Finance commercial validation 49787312814 failure, Platform validation 49787312779 in_progress, Native client validation 49787312805 in_progress. Hosted Finance failed the Composer audit with 25 advisories against six shared Symfony packages.",
       "external_dependency": null,
-      "next_action": "Verify current Platform, Finance and Native checks and applicable reviews. Continue original regional-time acceptance."
+      "next_action": "Integrate the shared dependency correction in PR #866, then refresh and verify all required checks and reviews."
     },
     {
       "id": "2.10.8",
@@ -1786,16 +1786,16 @@
       "scope": "Complete dependency/release inventory audit",
       "primary_agent": 5,
       "supporting_agent": null,
-      "status": "MERGED_PENDING_EVIDENCE",
-      "implementation_reference": "PR #865 merged at 645eabedd91f3bb245d125fe49fdb3ebbe80736b",
+      "status": "TESTING",
+      "implementation_reference": "PR #865 merged at 645eabedd91f3bb245d125fe49fdb3ebbe80736b; PR #866 Symfony audit follow-up.",
       "historical_lead": "#379 merged; #403 7ace0d4e current-base; resolver 45888208110 passed",
       "remaining_functionality": "Reconcile remaining dependency and release inventory acceptance.",
-      "active_branch": null,
-      "active_pr": null,
-      "latest_source_sha": "5efd2625ebf0db69e5d4553fcd4e3d40dffee4ad",
-      "applicable_tests": "All 15 inventory tests, strict source matching, Composer audit and both candidate workflows passed. All three post-merge workflows passed. Finance commercial validation 49728814068 success, Agent 10 fast offline QA 49728814156 success, Platform validation 49728814101 success.",
+      "active_branch": "agent5/symfony-security-7.4.27-20261216",
+      "active_pr": 866,
+      "latest_source_sha": "4ee6e96f99efaff0c9c3d939f6eb27547a1a9480",
+      "applicable_tests": "Composer upgraded the six affected Symfony packages to 7.4.27. Strict validation, locked advisory audit and license inventory parity passed locally.",
       "external_dependency": null,
-      "next_action": "Reconcile remaining dependency and release inventory acceptance."
+      "next_action": "Verify protected Platform and Finance validation before merging the shared dependency fix."
     },
     {
       "id": "9.4.5",

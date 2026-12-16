@@ -561,7 +561,7 @@
         ]
       }
     ],
-    "test_status": "13 station-time tests and the isolated Chromium dispute UI test passed with simulated API responses. Finance commercial validation 49787312814 failure, Platform validation 49787312779 in_progress, Native client validation 49787312805 in_progress.",
-    "next_action": "Verify current Platform, Finance and Native checks and applicable reviews. Continue original regional-time acceptance."
+    "test_status": "13 station-time tests and the isolated Chromium dispute UI test passed with simulated API responses. Finance commercial validation 49787312814 failure, Platform validation 49787312779 in_progress, Native client validation 49787312805 in_progress. Hosted Finance failed the Composer audit with 25 advisories against six shared Symfony packages.",
+    "next_action": "Integrate the shared dependency correction in PR #866, then refresh and verify all required checks and reviews."
   }
 }
