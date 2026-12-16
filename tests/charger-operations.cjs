@@ -354,9 +354,9 @@ async function verifyPublicOperationalNotice(browser, vendorPage, fixture) {
     });
     assert.equal(boot.status, "Accepted");
     await simulator.status("Available", 7, 5);
-    // The authenticated station watermark must cover the status receipt.
-    // Sending this after StatusNotification keeps the positive fixture
-    // deterministic while preserving the fail-closed production invariant.
+    // CitrineOS persists the connector event and the station clock separately.
+    // Advance the station clock after the event so the first authenticated
+    // station read already covers the exact connector observation.
     await simulator.call("Heartbeat", {});
     await poll(async () => {
       const stations = await graph(
@@ -365,16 +365,20 @@ async function verifyPublicOperationalNotice(browser, vendorPage, fixture) {
       );
       if (stations.ChargingStations.length !== 1 ||
           stations.ChargingStations[0].isOnline !== true) return false;
-      const sourceId = stations.ChargingStations[0].id;
+      const station = stations.ChargingStations[0];
       const states = await graph(
-        "query($station:Int!){Connectors(where:{tenantId:{_eq:1},stationId:{_eq:$station}},limit:101){id} StatusNotifications(where:{tenantId:{_eq:1},stationId:{_eq:$station}},order_by:{id:desc},limit:5){connectorDatabaseId evseId connectorId connectorStatus}}",
-        { station: sourceId },
+        "query($station:Int!){Connectors(where:{tenantId:{_eq:1},stationId:{_eq:$station}},limit:101){id} StatusNotifications(where:{tenantId:{_eq:1},stationId:{_eq:$station}},order_by:{id:desc},limit:5){connectorDatabaseId evseId connectorId connectorStatus timestamp}}",
+        { station: station.id },
       );
+      const status = states.StatusNotifications[0];
+      const stationAt = Date.parse(station.latestOcppMessageTimestamp);
+      const statusAt = Date.parse(status?.timestamp);
       return states.Connectors.length === 1 &&
-          states.StatusNotifications[0]?.connectorStatus === "Available" &&
-          states.StatusNotifications[0]?.evseId === 5 &&
-          states.StatusNotifications[0]?.connectorId === 7;
-    }, "Bounded matching synthetic CSMS connector source");
+          status?.connectorStatus === "Available" &&
+          status.evseId === 5 &&
+          status.connectorId === 7 &&
+          statusAt <= stationAt;
+    }, "Bounded matching synthetic CSMS connector source and covering heartbeat");
 
     const liveResponse = page.waitForResponse((r) =>
       new URL(r.url()).pathname ===
@@ -393,7 +397,12 @@ async function verifyPublicOperationalNotice(browser, vendorPage, fixture) {
     assert.equal(observation.remote_control_authorized, false);
     assert.equal(observation.commands_sent, false);
     assert.equal(observation.connectors.length, 1);
-    assert.equal(observation.connectors[0].state, "recent");
+    assert.equal(
+      observation.connectors[0].state,
+      "recent",
+      "Source status " + observation.connectors[0].source_event_at +
+        " must be current and covered by station clock " + observation.source_last_message_at,
+    );
     assert.equal(observation.connectors[0].reported_status, "Available");
     assert.equal(observation.connectors[0].physical_available, false);
     await liveSource.getByText("Recent source status: Available", { exact: true }).waitFor();
