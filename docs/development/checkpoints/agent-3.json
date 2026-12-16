@@ -395,24 +395,26 @@
     ],
     "pr": 822,
     "branch": "agent3/collection-job-source-scope-20261204",
-    "source_sha": "c9a67f8d593eaf6ad0e27bd4e5be11a89cfcb50f",
-    "tree": "a9b65971d3bbf65e66a4345922f53103dafaf36f",
+    "source_sha": "d59628f49344e10d806a28e2f7367b2c22c956af",
+    "tree": "3ba9f12d8c65cf59a9a11dc5174a68c848ba88f3",
     "hosted_evidence": [
       {
-        "id": 49676470399,
-        "name": "Finance commercial validation",
-        "status": "in_progress",
-        "conclusion": null
+        "id": 49695456117,
+        "name": "Platform validation",
+        "status": "queued",
+        "conclusion": null,
+        "run_attempt": 1
       },
       {
-        "id": 49676470034,
-        "name": "Platform validation",
+        "id": 49695456116,
+        "name": "Finance commercial validation",
         "status": "in_progress",
-        "conclusion": null
+        "conclusion": null,
+        "run_attempt": 1
       }
     ],
-    "test_status": "SQLite passed all three collection-scope tests with 20 assertions on the refreshed business API source. Finance commercial validation 49676470399 in_progress, Platform validation 49676470034 in_progress.",
-    "next_action": "Verify Platform and Finance commercial validation and applicable protected reviews for the refreshed source.",
+    "test_status": "SQLite passed 24 recurring subscription and collection scope tests with 291 assertions on the refreshed business API source. Local PostgreSQL could not open a socket in the execution environment. Platform validation 49695456117 queued, Finance commercial validation 49695456116 in_progress.",
+    "next_action": "Verify Platform and Finance commercial validation, including PostgreSQL, and applicable protected reviews for the refreshed source.",
     "previous_exact_source": {
       "source_sha": "0677a3e0ef178bd82afd9eee74bab507326dca54",
       "hosted_evidence": [
@@ -487,6 +489,26 @@
             "name": "Platform validation",
             "status": "completed",
             "conclusion": "success"
+          }
+        ]
+      },
+      {
+        "source_sha": "c9a67f8d593eaf6ad0e27bd4e5be11a89cfcb50f",
+        "tree": "a9b65971d3bbf65e66a4345922f53103dafaf36f",
+        "hosted_evidence": [
+          {
+            "id": 49676470399,
+            "name": "Finance commercial validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          },
+          {
+            "id": 49676470034,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
           }
         ]
       }

@@ -1360,10 +1360,10 @@
       "remaining_functionality": "Verify the current bounded source and checkout reconciliation. Complete other original eligibility or adapter scope separately.",
       "active_branch": "agent3/collection-job-source-scope-20261204",
       "active_pr": 822,
-      "latest_source_sha": "c9a67f8d593eaf6ad0e27bd4e5be11a89cfcb50f",
-      "applicable_tests": "SQLite passed all three collection-scope tests with 20 assertions on the refreshed business API source. Finance commercial validation 49676470399 in_progress, Platform validation 49676470034 in_progress.",
+      "latest_source_sha": "d59628f49344e10d806a28e2f7367b2c22c956af",
+      "applicable_tests": "SQLite passed 24 recurring subscription and collection scope tests with 291 assertions on the refreshed business API source. Local PostgreSQL could not open a socket in the execution environment. Platform validation 49695456117 queued, Finance commercial validation 49695456116 in_progress.",
       "external_dependency": null,
-      "next_action": "Verify Platform and Finance commercial validation and applicable protected reviews for the refreshed source."
+      "next_action": "Verify Platform and Finance commercial validation, including PostgreSQL, and applicable protected reviews for the refreshed source."
     },
     {
       "id": "7.1.7",
@@ -1440,10 +1440,10 @@
       "remaining_functionality": "Verify the current bounded source and checkout reconciliation. Complete other original eligibility or adapter scope separately.",
       "active_branch": "agent3/collection-job-source-scope-20261204",
       "active_pr": 822,
-      "latest_source_sha": "c9a67f8d593eaf6ad0e27bd4e5be11a89cfcb50f",
-      "applicable_tests": "SQLite passed all three collection-scope tests with 20 assertions on the refreshed business API source. Finance commercial validation 49676470399 in_progress, Platform validation 49676470034 in_progress.",
+      "latest_source_sha": "d59628f49344e10d806a28e2f7367b2c22c956af",
+      "applicable_tests": "SQLite passed 24 recurring subscription and collection scope tests with 291 assertions on the refreshed business API source. Local PostgreSQL could not open a socket in the execution environment. Platform validation 49695456117 queued, Finance commercial validation 49695456116 in_progress.",
       "external_dependency": "Live acceptance requires separately approved PSP/bank access and operator reconciliation evidence.",
-      "next_action": "Verify Platform and Finance commercial validation and applicable protected reviews for the refreshed source."
+      "next_action": "Verify Platform and Finance commercial validation, including PostgreSQL, and applicable protected reviews for the refreshed source."
     },
     {
       "id": "7.2.6",
@@ -1504,10 +1504,10 @@
       "remaining_functionality": "Verify the current bounded source and checkout reconciliation. Complete other original eligibility or adapter scope separately.",
       "active_branch": "agent3/collection-job-source-scope-20261204",
       "active_pr": 822,
-      "latest_source_sha": "c9a67f8d593eaf6ad0e27bd4e5be11a89cfcb50f",
-      "applicable_tests": "SQLite passed all three collection-scope tests with 20 assertions on the refreshed business API source. Finance commercial validation 49676470399 in_progress, Platform validation 49676470034 in_progress.",
+      "latest_source_sha": "d59628f49344e10d806a28e2f7367b2c22c956af",
+      "applicable_tests": "SQLite passed 24 recurring subscription and collection scope tests with 291 assertions on the refreshed business API source. Local PostgreSQL could not open a socket in the execution environment. Platform validation 49695456117 queued, Finance commercial validation 49695456116 in_progress.",
       "external_dependency": "Live acceptance requires separately approved PSP/bank access and operator reconciliation evidence.",
-      "next_action": "Verify Platform and Finance commercial validation and applicable protected reviews for the refreshed source."
+      "next_action": "Verify Platform and Finance commercial validation, including PostgreSQL, and applicable protected reviews for the refreshed source."
     },
     {
       "id": "7.3.9",
