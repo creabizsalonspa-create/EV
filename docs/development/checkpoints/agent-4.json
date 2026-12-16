@@ -3,7 +3,7 @@
   "requirement_ids": [
     "2.10.6"
   ],
-  "canonical_sha": "85f1ff47e7bf80c222ea5810e3b496f5afff5bdd",
+  "canonical_sha": "78bad0e3b679db9173c228295bbc5c55a9cb2c4f",
   "branch": "agent4/rider-access-label-language-20261214",
   "pr": 864,
   "last_pushed_source_sha": "6b0e06aa324d11a29df3a11428e35779146f18d3",
@@ -609,16 +609,10 @@
         ]
       }
     ],
-    "test_status": "Focused and all mandatory candidate jobs passed. Post-merge Platform validation 49862275879 in_progress, Agent 10 fast offline QA 49862275971 success, Finance commercial validation 49862275772 success, Native client validation 49862275764 success.",
-    "next_action": "Verify post-merge validation and finish regional-time acceptance across original surfaces.",
+    "test_status": "All mandatory candidate and four post-merge workflows passed.",
+    "next_action": "Finish regional-time acceptance across original surfaces.",
     "merge_sha": "85f1ff47e7bf80c222ea5810e3b496f5afff5bdd",
     "post_merge_evidence": [
-      {
-        "id": 49862275879,
-        "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null
-      },
       {
         "id": 49862275971,
         "name": "Agent 10 fast offline QA",
@@ -634,6 +628,12 @@
       {
         "id": 49862275764,
         "name": "Native client validation",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 49862275879,
+        "name": "Platform validation",
         "status": "completed",
         "conclusion": "success"
       }
@@ -654,8 +654,8 @@
       {
         "id": 49862706093,
         "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null
+        "status": "completed",
+        "conclusion": "success"
       }
     ],
     "historical_source_evidence": [
@@ -671,7 +671,24 @@
         ]
       }
     ],
-    "test_status": "Focused Chromium and JavaScript syntax checks passed. Platform validation 49862706093 in_progress.",
-    "next_action": "Verify the connected Platform localization suite and applicable protected reviews."
+    "test_status": "Focused Chromium and JavaScript syntax checks passed. Exact-source Platform validation and all six jobs passed.",
+    "next_action": "Complete translation and international workflow acceptance across the original surfaces.",
+    "merge_sha": "78bad0e3b679db9173c228295bbc5c55a9cb2c4f",
+    "pending_integration": false,
+    "merge_tree_matches_candidate": true,
+    "post_merge_evidence": [
+      {
+        "id": 49885997078,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null
+      },
+      {
+        "id": 49885996758,
+        "name": "Agent 10 fast offline QA",
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ]
   }
 }

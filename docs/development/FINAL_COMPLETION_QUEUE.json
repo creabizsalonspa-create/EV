@@ -1,5 +1,5 @@
 {
-  "canonical_sha": "85f1ff47e7bf80c222ea5810e3b496f5afff5bdd",
+  "canonical_sha": "78bad0e3b679db9173c228295bbc5c55a9cb2c4f",
   "inventory": "docs/evidence/requirements/inventory.json",
   "coverage": {
     "original_requirements": 312,
@@ -298,16 +298,16 @@
       "scope": "Full workflow translation audit",
       "primary_agent": 4,
       "supporting_agent": null,
-      "status": "TESTING",
-      "implementation_reference": "PR #847 merged at 705ba31f48b4ec0d9748f40056e4b45d0446a5e9 PR #731 locale binding resilience follow-up.",
+      "status": "MERGED_PENDING_EVIDENCE",
+      "implementation_reference": "PR #847 merged at 705ba31f48b4ec0d9748f40056e4b45d0446a5e9 PR #731 locale binding resilience follow-up. Merged at 78bad0e3b679db9173c228295bbc5c55a9cb2c4f.",
       "historical_lead": "#342, #228",
       "remaining_functionality": "Continue translation acceptance across the original workflows.",
-      "active_branch": "agent4/browser-locale-malformed-isolation-20261129",
-      "active_pr": 731,
+      "active_branch": null,
+      "active_pr": null,
       "latest_source_sha": "457e1eb584c34d11499905eac00373145ebefd3e",
-      "applicable_tests": "Focused Chromium and JavaScript syntax checks passed. Platform validation 49862706093 in_progress.",
+      "applicable_tests": "Focused Chromium and JavaScript syntax checks passed. Exact-source Platform validation and all six jobs passed. Post-merge Platform validation 49885997078 in_progress, Agent 10 fast offline QA 49885996758 success.",
       "external_dependency": null,
-      "next_action": "Verify the connected Platform localization suite and applicable protected reviews."
+      "next_action": "Complete translation and international workflow acceptance across the original surfaces."
     },
     {
       "id": "2.10.6",
@@ -337,9 +337,9 @@
       "active_branch": null,
       "active_pr": null,
       "latest_source_sha": "b82338d7a400133b98de107c37df13aabdd84966",
-      "applicable_tests": "Focused and all mandatory candidate jobs passed. Post-merge Platform validation 49862275879 in_progress, Agent 10 fast offline QA 49862275971 success, Finance commercial validation 49862275772 success, Native client validation 49862275764 success.",
+      "applicable_tests": "All mandatory candidate and four post-merge workflows passed. Agent 10 fast offline QA 49862275971 success, Finance commercial validation 49862275772 success, Native client validation 49862275764 success, Platform validation 49862275879 success.",
       "external_dependency": null,
-      "next_action": "Verify post-merge validation and finish regional-time acceptance across original surfaces."
+      "next_action": "Finish regional-time acceptance across original surfaces."
     },
     {
       "id": "2.10.8",
@@ -545,9 +545,9 @@
       "active_branch": "agent3/settlement-document-source-scope-20261204",
       "active_pr": 808,
       "latest_source_sha": "fb94210d6a26c667e93a84ac03a8325f3ff067da",
-      "applicable_tests": "The refreshed PHP source passed syntax checks and the unchanged lock passed Composer audit. A fresh local Laravel run was blocked by dependency archive download timeouts. Previous-source evidence includes 22 Laravel tests with 357 assertions and passing Platform and Finance. Platform validation 49875887775 queued, Finance commercial validation 49875887783 in_progress.",
+      "applicable_tests": "Exact source PHP syntax checks and Composer audit passed. Fresh local Laravel execution was blocked by dependency archive timeouts. Platform validation 49875887775 in_progress, Finance commercial validation 49875887783 success.",
       "external_dependency": null,
-      "next_action": "Verify current Platform and Finance validation and applicable reviews."
+      "next_action": "Collect all exact-source evidence, then refresh against the current protected integration head and verify applicable reviews."
     },
     {
       "id": "3.6.2",
@@ -1473,9 +1473,9 @@
       "active_branch": "agent3/settlement-document-source-scope-20261204",
       "active_pr": 808,
       "latest_source_sha": "fb94210d6a26c667e93a84ac03a8325f3ff067da",
-      "applicable_tests": "The refreshed PHP source passed syntax checks and the unchanged lock passed Composer audit. A fresh local Laravel run was blocked by dependency archive download timeouts. Previous-source evidence includes 22 Laravel tests with 357 assertions and passing Platform and Finance. Platform validation 49875887775 queued, Finance commercial validation 49875887783 in_progress.",
+      "applicable_tests": "Exact source PHP syntax checks and Composer audit passed. Fresh local Laravel execution was blocked by dependency archive timeouts. Platform validation 49875887775 in_progress, Finance commercial validation 49875887783 success.",
       "external_dependency": null,
-      "next_action": "Verify current Platform and Finance validation and applicable reviews."
+      "next_action": "Collect all exact-source evidence, then refresh against the current protected integration head and verify applicable reviews."
     },
     {
       "id": "7.3.7",
@@ -1802,16 +1802,16 @@
       "scope": "Complete international workflow UX",
       "primary_agent": 4,
       "supporting_agent": null,
-      "status": "TESTING",
-      "implementation_reference": "PR #731 locale binding resilience follow-up.",
+      "status": "MERGED_PENDING_EVIDENCE",
+      "implementation_reference": "PR #731 locale binding resilience follow-up. Merged at 78bad0e3b679db9173c228295bbc5c55a9cb2c4f.",
       "historical_lead": "#380",
       "remaining_functionality": null,
-      "active_branch": "agent4/browser-locale-malformed-isolation-20261129",
-      "active_pr": 731,
+      "active_branch": null,
+      "active_pr": null,
       "latest_source_sha": "457e1eb584c34d11499905eac00373145ebefd3e",
-      "applicable_tests": "Focused Chromium and JavaScript syntax checks passed. Platform validation 49862706093 in_progress.",
+      "applicable_tests": "Focused Chromium and JavaScript syntax checks passed. Exact-source Platform validation and all six jobs passed. Post-merge Platform validation 49885997078 in_progress, Agent 10 fast offline QA 49885996758 success.",
       "external_dependency": null,
-      "next_action": "Verify the connected Platform localization suite and applicable protected reviews."
+      "next_action": "Complete translation and international workflow acceptance across the original surfaces."
     },
     {
       "id": "9.4.6",
