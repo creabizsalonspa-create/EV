@@ -8,7 +8,7 @@ const { chromium } = require("playwright"),
     args: ["--no-sandbox"],
   });
   try {
-    const page = await browser.newPage();
+    const page = await browser.newPage({ timezoneId: "Asia/Dubai" });
     await page.route("http://127.0.0.1:8000/component-test", (route) =>
       route.fulfill({
         contentType: "text/html",
@@ -16,9 +16,13 @@ const { chromium } = require("playwright"),
       }),
     );
     await page.goto("http://127.0.0.1:8000/component-test");
-    await page.addScriptTag({
-      path: "services/business-api/public/external-disputes.js",
-    });
+    await page.route("**/api/regions?include=languages", route =>
+      route.fulfill({ json: { default_language: "en", enabled_languages: ["en", "ar"], revision: 1 } }),
+    );
+    for (const file of ["locale-data.js", "language-activation.js", "locale.js", "station-time.js", "external-disputes.js"]) {
+      await page.addScriptTag({ path: "services/business-api/public/" + file });
+    }
+    await page.evaluate(() => EvLanguages.refresh());
     await page.evaluate(() => {
       window.EV_MESSAGES = {};
       window.EvMoney = {
@@ -39,7 +43,7 @@ const { chromium } = require("playwright"),
         urgency: "evidence_due_soon",
         provider_observation_stale: true,
         evidence_due_at: "2099-01-01T00:00:00Z",
-        provider_observed_at: "2026-10-28T00:00:00Z",
+        provider_observed_at: "2026-02-30T04:00:00+04:00",
         settlement_hold: true,
         requires_financial_resolution: false,
         deadline_passed: false,
@@ -97,6 +101,17 @@ const { chromium } = require("playwright"),
     await page.locator('[data-dispute-deadline-id="9"]').waitFor();
     await page.getByText("Evidence due within 48 hours", { exact: true }).waitFor();
     await page.getByText("Provider observation may be stale; inspect before acting", { exact: true }).waitFor();
+    const deadline = page.locator('[data-dispute-deadline-id="9"]');
+    const dueTime = deadline.locator('time[datetime="2099-01-01T00:00:00.000Z"]');
+    assert.match(await dueTime.textContent(), /00:00.*UTC/);
+    assert.equal(await deadline.getByText("Event time unavailable", { exact: true }).count(), 1);
+    const clockRequests = await page.evaluate(() => calls.length);
+    await page.evaluate(() => EvLocale.set("ar"));
+    assert.equal(await dueTime.textContent(), await page.evaluate(() =>
+      EvStationTime.serverEventTime("2099-01-01T04:00:00+04:00", "ar")));
+    assert.equal(await deadline.getByText("وقت الحدث غير متاح", { exact: true }).count(), 1);
+    assert.equal(await page.evaluate(() => calls.length), clockRequests);
+    await page.evaluate(() => EvLocale.set("en"));
     const queueCalls = await page.evaluate(() => calls.slice());
     assert(queueCalls.some(c =>
       c.path.includes("/deadline-queue?window_hours=48") && c.method === "GET"));
