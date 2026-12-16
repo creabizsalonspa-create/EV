@@ -12,6 +12,7 @@ const assert = require('node:assert/strict');
                 window.unsafeCredentials = false;
                 window.extendedCredentials = false;
                 window.forgedReviewReadiness = false;
+                window.forgedReceiverNegotiation = false;
                 window.currentActor = {id:1,role:'vendor'};
                 window.EvLocale = {text:value=>value,attribute:(n,k,v)=>n.setAttribute(k,v)};
                 const paged = data => ({data,current_page:1,last_page:1,total:data.length});
@@ -33,7 +34,8 @@ const assert = require('node:assert/strict');
                                 modules:['locations','tariffs','sessions','cdrs'].map(module=>({
                                     module,partner_sender_negotiated:true,partner_read_request_ready:window.forgedReviewReadiness||['sessions','cdrs'].includes(module),
                                     local_receiver_configured:true,local_receiver_active:true,local_sender_configured:false,
-                                    local_sender_active:false,sandbox_delivery_software_enabled:false
+                                    local_sender_active:false,sandbox_delivery_software_enabled:false,
+                                    partner_receiver_negotiated:module==='locations' ? (window.forgedReceiverNegotiation ? 'true' : true) : false
                                 }))
                             }} : {})
                         };
@@ -58,7 +60,11 @@ const assert = require('node:assert/strict');
             await page.getByText(ar?'مراجعة العقد للعمل الجديد: لا':'Contract review permits new work: no',{exact:false}).waitFor();
             assert.equal(await page.getByText(ar?'locations: قراءة الشريك نعم · جاهزية طلب القراءة لا':'locations: Partner read yes · Read request ready no',{exact:false}).count(),1);
             assert.equal(await page.getByText(ar?'sessions: قراءة الشريك نعم · جاهزية طلب القراءة نعم':'sessions: Partner read yes · Read request ready yes',{exact:false}).count(),1);
-            await page.evaluate(() => { window.forgedReviewReadiness = true; });
+            assert.equal(await page.getByText(ar?'مستقبل الشريك المتفاوض عليه نعم':'Peer receiver negotiated yes',{exact:false}).count(),1);
+            await page.evaluate(() => { window.forgedReceiverNegotiation = true; });
+            await page.getByRole('button',{name:'Roaming credentials',exact:true}).click();
+            await page.getByText('Roaming credentials unavailable',{exact:true}).waitFor();
+            await page.evaluate(() => { window.forgedReceiverNegotiation = false; window.forgedReviewReadiness = true; });
             await page.getByRole('button',{name:'Roaming credentials',exact:true}).click();
             await page.getByText('Roaming credentials unavailable',{exact:true}).waitFor();
             assert.equal(await page.getByText(ar?'مراجعة العقد للعمل الجديد: لا':'Contract review permits new work: no',{exact:false}).count(),0);

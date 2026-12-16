@@ -112,7 +112,12 @@ test('operator review binds the exact occurrence and leaves the incident open in
         });
         click(f);await flush();
         const action=nodes(f.root,'button')[1];assert(action);
+        const status=f.root.children[2];
+        status.focus=()=>{f.document.activeElement=status;};
+        f.document.activeElement=action;
         await action.onclick();await flush();
+        assert.equal(f.document.activeElement,status);
+        assert.equal(status.tabIndex,-1);
         assert.equal(calls.length,3);
         assert(f.root.textContent.includes(ar?'الحادث ما زال مفتوحاً':'incident remains open'));
         assert.equal(nodes(f.root,'button').length,1);

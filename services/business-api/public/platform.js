@@ -222,6 +222,7 @@ function clearPrivateViews() {
     window.EvAdminOperatorRoleHistory?.clear();
     tariffWorkspace.clear();
     window.EvAdminSessions?.clear();
+    window.EvAdminLanguageSettings?.clear();
     window.EvAccountSessions?.clear();
     window.EvUnifiedDiscovery?.active?.clear();
     window.EvPhoneVerification?.clear();
@@ -334,6 +335,7 @@ function renderIdentity() {
     });
     window.EvPrivacyRequests?.setAdminActor(user, api);
     window.EvAdminSessions?.setActor(user, api);
+    window.EvAdminLanguageSettings?.setActor(user, api);
     window.EvAccountSessions?.setActor(user, api, () => {
         clearIdentity();
         signalSessionRevocation();
@@ -1544,6 +1546,7 @@ function regionalRolloutReview(region, epoch) {
     panel.append(open, status, checks);
     const path = "admin/regions/" + encodeURIComponent(region.country) + "/rollout";
     const current = () => panel.isConnected && epoch === client.sessionEpoch && user?.role === "admin";
+    const drafts = new Map();
     let busy = false;
     let renderGeneration = 0;
 
@@ -1642,6 +1645,7 @@ function regionalRolloutReview(region, epoch) {
                 check.decision === values.decision && check.evidence_reference === values.evidence_reference)) {
                 throw Error("Review receipt does not match");
             }
+            if (values) drafts.delete(values.domain);
             status.replaceChildren(node("span", ["Rollout reviews loaded", "تم تحميل مراجعات الإطلاق"]));
             checks.append(node("p", ["Record references to external review evidence. Rollout authorization is separate.", "سجّل مراجع أدلة المراجعة الخارجية. تتم الموافقة على الإطلاق بشكل منفصل."]));
             for (const check of report.checks) {
@@ -1664,6 +1668,19 @@ function regionalRolloutReview(region, epoch) {
                     select.append(choice);
                 }
                 select.value = check.decision === "pending" ? "reviewed" : check.decision;
+                const draft = drafts.get(check.domain);
+                if (draft && draft.reviewId === check.review_id) {
+                    evidence.value = draft.evidence;
+                    select.value = draft.decision;
+                } else {
+                    drafts.delete(check.domain);
+                }
+                const retainDraft = () => {
+                    if (!current() || !form.isConnected) return;
+                    drafts.set(check.domain, {reviewId: check.review_id, evidence: evidence.value, decision: select.value});
+                };
+                evidence.oninput = retainDraft;
+                select.onchange = retainDraft;
                 const save = node("button", ["Save review", "حفظ المراجعة"]);
                 save.type = "submit";
                 fieldset.append(legend, node("p", decisions[check.decision]), reference, decision, save);
@@ -1671,6 +1688,7 @@ function regionalRolloutReview(region, epoch) {
                 form.onsubmit = event => {
                     event.preventDefault();
                     if (!form.isConnected) return;
+                    retainDraft();
                     request("POST", {
                         configuration_revision: region.configuration_revision,
                         domain: check.domain, decision: select.value,
@@ -1691,7 +1709,7 @@ function regionalRolloutReview(region, epoch) {
 }
 async function regions() {
     const epoch = client.sessionEpoch;
-    const rows = await api("regions");
+    const [rows] = await Promise.all([api("regions"), EvLanguages.refresh()]);
     if (epoch !== client.sessionEpoch) return;
     const root = el("region-list");
     root.replaceChildren();
@@ -2589,7 +2607,9 @@ async function garage(page = garagePage, showNewest = false) {
     vehicleModelCatalog.renderGarage(j.data);
     vehicleManualSoc.renderGarage(j.data);
     el("profile-form").elements.name.value = user.name;
-    el("profile-form").elements.locale.value = user.locale;
+    const profileLocale = el("profile-form").elements.locale;
+    profileLocale.dataset.savedLocale = user.locale;
+    EvLanguages.updateSelector(profileLocale, user.locale);
     const pager = document.createElement("nav");
     pager.className = "pagination";
     pager.dataset.garagePagination = "true";
@@ -2664,16 +2684,14 @@ el("profile-form").onsubmit = async (e) => {
     profileUpdatePending = true;
     if (submit) submit.disabled = true;
     try {
-        const updated = await api(
-            "profile",
-            "PATCH",
-            Object.fromEntries(new FormData(e.target)),
-        );
+        const values = Object.fromEntries(new FormData(e.target));
+        if (!EvLanguages.arabicEnabled) delete values.locale;
+        const updated = await api("profile", "PATCH", values);
         // A previous account's PATCH must never overwrite a newer login,
         // even if the server completed it after the user switched accounts.
         if (!active()) return;
         user = updated;
-        EvLocale.set(user.locale);
+        if (EvLanguages.arabicEnabled) EvLocale.set(user.locale);
         notice("Profile updated.");
         await identity();
     } catch (error) {
@@ -2725,8 +2743,9 @@ async function refreshSupportTickets(page = supportPage) {
             });
             b.dataset.supportTicketId = String(t.id);
             b.type = "button";
+            b.setAttribute("aria-controls", "ticket-detail");
             b.onclick = () => {
-                if (active()) void ticketDetail(t.id).catch((error) => {
+                if (active()) void ticketDetail(t.id, 1, false, b).catch((error) => {
                     if (active()) notice(error);
                 });
             };
@@ -2812,12 +2831,14 @@ async function refreshInbox() {
     if (session !== client.sessionEpoch || account !== user?.id ||
         requestGeneration !== inboxGeneration) return;
     const view = el("notifications");
+    const actionCurrent = control => control.isConnected && !control.disabled &&
+        session === client.sessionEpoch && account === user?.id;
     view.replaceChildren();
     const refreshButton = ui("button", "Refresh notifications");
     refreshButton.id = "notification-refresh";
     refreshButton.type = "button";
     refreshButton.onclick = async () => {
-        if (session !== client.sessionEpoch || account !== user?.id) return;
+        if (!actionCurrent(refreshButton)) return;
         refreshButton.disabled = true;
         try {
             await refreshInbox();
@@ -2832,7 +2853,7 @@ async function refreshInbox() {
     filterButton.type = "button";
     filterButton.id = "notification-unread-filter";
     filterButton.onclick = async () => {
-        if (session !== client.sessionEpoch || account !== user?.id) return;
+        if (!actionCurrent(filterButton)) return;
         inboxUnreadOnly = !inboxUnreadOnly;
         inboxPage = 1;
         filterButton.disabled = true;
@@ -2862,7 +2883,7 @@ async function refreshInbox() {
     }
     categorySelect.value = inboxCategory;
     categorySelect.onchange = async () => {
-        if (session !== client.sessionEpoch || account !== user?.id) return;
+        if (!actionCurrent(categorySelect)) return;
         inboxCategory = categorySelect.value;
         inboxPage = 1;
         categorySelect.disabled = true;
@@ -2946,7 +2967,7 @@ async function refreshInbox() {
         settings.append(save);
         settings.onsubmit = async (event) => {
             event.preventDefault();
-            if (session !== client.sessionEpoch || account !== user?.id) return;
+            if (!actionCurrent(save)) return;
             save.disabled = true;
             const desired = {
                 default_category: defaultCategory.value,
@@ -2990,6 +3011,7 @@ async function refreshInbox() {
             button.type = "button";
             button.id = "notification-read-through";
             button.onclick = async () => {
+                if (!actionCurrent(button)) return;
                 button.disabled = true;
                 try {
                     await api("notifications/read-through", "POST", { through_id: throughId });
@@ -3290,7 +3312,7 @@ async function refreshInbox() {
             const b = ui("button", markRead ? "Mark read" : "Mark unread");
             b.type = "button";
             b.onclick = async () => {
-                if (session !== client.sessionEpoch || account !== user?.id) return;
+                if (!actionCurrent(b)) return;
                 b.disabled = true;
                 try {
                     await api("notifications/" + m.id + (markRead ? "/read" : "/unread"), "POST");
@@ -3314,7 +3336,7 @@ async function refreshInbox() {
         pages.id = "notification-pagination";
         EvLocale.attribute(pages, "aria-label", "Notification pages");
         const move = async (target, button) => {
-            if (session !== client.sessionEpoch || account !== user?.id) return;
+            if (!actionCurrent(button)) return;
             inboxPage = target;
             button.disabled = true;
             try {
@@ -3344,7 +3366,7 @@ async function refreshInbox() {
         view.append(pages);
     }
 }
-async function ticketDetail(id, page = 1, showNewest = false) {
+async function ticketDetail(id, page = 1, showNewest = false, focusFrom = null) {
     if (!user || !Number.isSafeInteger(id) || id < 1 ||
         !Number.isSafeInteger(page) || page < 1) return;
     ticketDetailRequest?.abort();
@@ -3357,6 +3379,12 @@ async function ticketDetail(id, page = 1, showNewest = false) {
         epoch === client.sessionEpoch && owner === user?.id && role === user?.role &&
         ticketDetailRequest === controller && !controller.signal.aborted;
     const d = el("ticket-detail");
+    let focusDestination;
+    if (focusFrom && document.activeElement === focusFrom && d.contains(focusFrom)) {
+        d.tabIndex = -1;
+        d.focus();
+        focusFrom = d;
+    }
     d.setAttribute("aria-busy", "true");
     d.replaceChildren(batteryNode("p", "Loading ticket messages…", "جارٍ تحميل رسائل الدعم…"));
     try {
@@ -3371,15 +3399,16 @@ async function ticketDetail(id, page = 1, showNewest = false) {
         messages.total < 0)
         throw new Error("Unrecognized support conversation response.");
     if (page > messages.last_page || (showNewest && page < messages.last_page)) {
-        await ticketDetail(id, messages.last_page);
+        await ticketDetail(id, messages.last_page, false, focusFrom);
         return;
     }
-    d.replaceChildren(
-        ui("h3", "{subject} · {status}", {
-            subject: j.ticket.subject,
-            status: { translate: j.ticket.status },
-        }),
-    );
+    const heading = ui("h3", "{subject} · {status}", {
+        subject: j.ticket.subject,
+        status: { translate: j.ticket.status },
+    });
+    heading.tabIndex = -1;
+    d.replaceChildren(heading);
+    focusDestination = heading;
     // Support clocks are server UTC, not the browser timezone or station
     // wall clock. Keep an unavailable clock separate from the message body.
     // Non-admin clients never display an internal or unknown visibility row,
@@ -3434,11 +3463,11 @@ async function ticketDetail(id, page = 1, showNewest = false) {
         EvLocale.attribute(body, "aria-label", "Reply message");
         f.append(body, ui("button", "Reply"));
         if (user.role === "admin") {
-            const label = ui("label", "Internal note"),
+            const label = document.createElement("label"),
                 check = document.createElement("input");
             check.type = "checkbox";
             check.name = "internal";
-            label.append(check);
+            label.append(ui("span", "Internal note"), check);
             f.append(label);
         }
         // Freeze the submitted reply until an exact acknowledgement.
@@ -3560,10 +3589,14 @@ async function ticketDetail(id, page = 1, showNewest = false) {
         const retry = batteryNode("button", "Retry support messages", "إعادة تحميل رسائل الدعم");
         retry.type = "button";
         retry.dataset.supportMessageRetry = "true";
-        retry.onclick = () => { if (active()) void ticketDetail(id, page, showNewest); };
+        retry.onclick = () => { if (active()) void ticketDetail(id, page, showNewest, retry); };
         d.append(retry);
+        focusDestination = retry;
     } finally {
-        if (active()) d.removeAttribute("aria-busy");
+        if (active()) {
+            d.removeAttribute("aria-busy");
+            if (focusFrom && document.activeElement === focusFrom) focusDestination?.focus();
+        }
     }
 }
 el("support-create").onsubmit = async (e) => {
