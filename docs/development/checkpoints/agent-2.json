@@ -3,7 +3,7 @@
   "requirement_ids": [
     "6.4.7"
   ],
-  "canonical_sha": "705ba31f48b4ec0d9748f40056e4b45d0446a5e9",
+  "canonical_sha": "6b8bd19af51908f2b636a97aac3f3e4fa8ef35d1",
   "branch": "agent2/ocpi-polling-snapshot-20261214",
   "pr": 862,
   "last_pushed_source_sha": "068a90963a00f546a2c8473e7775a897277ceb4d",
@@ -213,14 +213,14 @@
     "base_sha": "705ba31f48b4ec0d9748f40056e4b45d0446a5e9",
     "hosted_evidence": [
       {
-        "id": 49765900328,
-        "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null
-      },
-      {
         "id": 49765900386,
         "name": "Native client validation",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 49765900328,
+        "name": "Platform validation",
         "status": "completed",
         "conclusion": "success"
       }
@@ -244,7 +244,29 @@
         ]
       }
     ],
-    "test_status": "All 59 focused web tests passed. Platform validation 49765900328 in_progress, Native client validation 49765900386 success.",
-    "next_action": "Verify current Native and Platform validation and applicable reviews, then reconcile the broader provider capability mapping scope."
+    "test_status": "59 web tests and all required Platform and Native jobs passed. Merge tree matches the tested source. Post-merge Native client validation 49787124056 in_progress, Platform validation 49787124072 in_progress, Agent 10 fast offline QA 49787124108 success.",
+    "next_action": "Verify post-merge validation and reconcile remaining provider capability mapping.",
+    "merge_sha": "6b8bd19af51908f2b636a97aac3f3e4fa8ef35d1",
+    "post_merge_evidence": [
+      {
+        "id": 49787124056,
+        "name": "Native client validation",
+        "status": "in_progress",
+        "conclusion": null
+      },
+      {
+        "id": 49787124072,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null
+      },
+      {
+        "id": 49787124108,
+        "name": "Agent 10 fast offline QA",
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ],
+    "pending_integration": false
   }
 }

@@ -3,7 +3,7 @@
   "requirement_ids": [
     "3.6.2"
   ],
-  "canonical_sha": "705ba31f48b4ec0d9748f40056e4b45d0446a5e9",
+  "canonical_sha": "6b8bd19af51908f2b636a97aac3f3e4fa8ef35d1",
   "branch": "agent3/vendor-revenue-dashboard-20261204",
   "pr": 833,
   "last_pushed_source_sha": "54dd38f4eb73e21c6ed67dd25a4c9ac8c8cb667c",

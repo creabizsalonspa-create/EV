@@ -3,7 +3,7 @@
   "requirement_ids": [
     "5.2.9"
   ],
-  "canonical_sha": "705ba31f48b4ec0d9748f40056e4b45d0446a5e9",
+  "canonical_sha": "6b8bd19af51908f2b636a97aac3f3e4fa8ef35d1",
   "branch": "agent1/diagnostic-file-page-20261214",
   "pr": 863,
   "last_pushed_source_sha": "7f1d9c360f440515d216f77953db6d124278dc8e",
@@ -211,6 +211,6 @@
       }
     ],
     "test_status": "The refreshed tree matched the exact locally tested source. The fixture passed syntax checks and 76 adjacent tests. Platform validation 49777206340 in_progress.",
-    "next_action": "Verify the connected synthetic charger fixture in current Platform validation and applicable reviews. Continue remaining original fleet monitoring scope."
+    "next_action": "Preserve the connected test result for its source and refresh against the live integration baseline."
   }
 }

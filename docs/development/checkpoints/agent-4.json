@@ -3,7 +3,7 @@
   "requirement_ids": [
     "2.10.6"
   ],
-  "canonical_sha": "705ba31f48b4ec0d9748f40056e4b45d0446a5e9",
+  "canonical_sha": "6b8bd19af51908f2b636a97aac3f3e4fa8ef35d1",
   "branch": "agent4/rider-access-label-language-20261214",
   "pr": 864,
   "last_pushed_source_sha": "6b0e06aa324d11a29df3a11428e35779146f18d3",
@@ -144,7 +144,7 @@
     "branch": "agent4/support-note-language",
     "source_sha": "741ba7747bce0b74c1929419ec5a6d6b6ee532a2",
     "tree": "29a69a7514ae7a4b1237936f89bc7a32c447ba8b",
-    "test_status": "Focused Chromium and all six candidate jobs passed. The merge tree matches the tested tree. Post-merge Agent 10 fast offline QA 49765697122 success, Platform validation 49765697136 in_progress.",
+    "test_status": "All candidate jobs and both post-merge workflows passed. Agent 10 fast offline QA 49765697122 success, Platform validation 49765697136 success.",
     "hosted_evidence": [
       {
         "id": 49746226199,
@@ -153,7 +153,7 @@
         "conclusion": "success"
       }
     ],
-    "next_action": "Verify post-merge Platform validation and continue translation acceptance across the original workflows.",
+    "next_action": "Continue translation acceptance across the original workflows.",
     "pending_integration": false,
     "previous_exact_source": {
       "source_sha": "76996b6b3620c0a1871a3545c5f1429294d75412",
@@ -273,8 +273,8 @@
       {
         "id": 49765697136,
         "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null
+        "status": "completed",
+        "conclusion": "success"
       }
     ]
   },
@@ -508,5 +508,60 @@
       }
     ],
     "pending_integration": false
+  },
+  "dispute_regional_clocks_candidate": {
+    "requirement_id": "2.10.7",
+    "pr": 836,
+    "branch": "agent4/dispute-regional-clocks",
+    "source_sha": "a47d3bf42e9209f5b81f5f61921421b5430d8d14",
+    "tree": "620cca85d6aa69557fafdbff514b9113562145ea",
+    "base_sha": "6b8bd19af51908f2b636a97aac3f3e4fa8ef35d1",
+    "hosted_evidence": [
+      {
+        "id": 49787312814,
+        "name": "Finance commercial validation",
+        "status": "completed",
+        "conclusion": "failure"
+      },
+      {
+        "id": 49787312779,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null
+      },
+      {
+        "id": 49787312805,
+        "name": "Native client validation",
+        "status": "in_progress",
+        "conclusion": null
+      }
+    ],
+    "historical_source_evidence": [
+      {
+        "source_sha": "eb469e27e19a62bcdad2a2f9c5d6600f0d55a5f1",
+        "hosted_evidence": [
+          {
+            "id": 47500532867,
+            "name": "Native client validation",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 47500532778,
+            "name": "Finance commercial validation",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 47500532762,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
+      }
+    ],
+    "test_status": "13 station-time tests and the isolated Chromium dispute UI test passed with simulated API responses. Finance commercial validation 49787312814 failure, Platform validation 49787312779 in_progress, Native client validation 49787312805 in_progress.",
+    "next_action": "Verify current Platform, Finance and Native checks and applicable reviews. Continue original regional-time acceptance."
   }
 }
