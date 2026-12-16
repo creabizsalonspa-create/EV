@@ -3,7 +3,7 @@
   "requirement_ids": [
     "2.10.6"
   ],
-  "canonical_sha": "c645d494c33e9877993b3bcea4b129a0dfe8a707",
+  "canonical_sha": "c551b8a6bfad5bcd05ad63b388f8ee76a59603c5",
   "branch": "agent4/rider-access-label-language-20261214",
   "pr": 864,
   "last_pushed_source_sha": "6b0e06aa324d11a29df3a11428e35779146f18d3",
@@ -142,11 +142,19 @@
     ],
     "pr": 847,
     "branch": "agent4/support-note-language",
-    "source_sha": "5a73e98146b13c005413a92970a10db2e5dcc0e8",
-    "tree": "d8cc196c5176964f100851efec66233972e0e5ec",
-    "test_status": "Chromium verified locale, private-note classification and retry. Three support-session tests passed. Hosted checks pending registration.",
-    "hosted_evidence": [],
-    "next_action": "Verify fresh exact-source mandatory checks and applicable protected reviews.",
+    "source_sha": "1488476e788b86e55c54592a970d97480aef57e2",
+    "tree": "343b38c2267fecd648ce7a48a9433aa1b4c8b18f",
+    "test_status": "Chromium verified the translated support-note label, preserved checked state and draft through English and Arabic switches, and confirmed the submitted internal classification. Both JavaScript files passed syntax checks. Platform validation 49685913241 in_progress.",
+    "hosted_evidence": [
+      {
+        "id": 49685913241,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null,
+        "run_attempt": 1
+      }
+    ],
+    "next_action": "Verify the connected hosted support workflow and applicable reviews against the refreshed head.",
     "pending_integration": true,
     "previous_exact_source": {
       "source_sha": "76996b6b3620c0a1871a3545c5f1429294d75412",
@@ -212,6 +220,19 @@
             "name": "Platform validation",
             "status": "completed",
             "conclusion": "success"
+          }
+        ]
+      },
+      {
+        "source_sha": "5a73e98146b13c005413a92970a10db2e5dcc0e8",
+        "tree": "d8cc196c5176964f100851efec66233972e0e5ec",
+        "hosted_evidence": [
+          {
+            "id": 49351450810,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
           }
         ]
       }
@@ -369,12 +390,13 @@
       {
         "id": 49664897640,
         "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1
       }
     ],
-    "test_status": "The refreshed source passed JavaScript syntax checks and focused Chromium tests for conversation focus, deliberate focus preservation, retry, and the merged notification action and pagination behavior. Platform validation 49664897640 in_progress.",
-    "next_action": "Verify mandatory hosted validation and applicable reviews on the refreshed source.",
+    "test_status": "Focused Chromium and all six required candidate Platform jobs passed on the exact source. The merge tree matches the candidate. Post-merge Platform validation 49685617734 in_progress, Agent 10 fast offline QA 49685617742 success.",
+    "next_action": "Verify post-merge checks and reconcile remaining device and assistive-technology acceptance.",
     "previous_exact_source": {
       "source_sha": "4f17e4d6517cf6061dd0f45508fe33d1043d4949",
       "hosted_evidence": [
@@ -427,6 +449,24 @@
           }
         ]
       }
-    ]
+    ],
+    "merge_sha": "c551b8a6bfad5bcd05ad63b388f8ee76a59603c5",
+    "post_merge_evidence": [
+      {
+        "id": 49685617734,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null,
+        "run_attempt": 1
+      },
+      {
+        "id": 49685617742,
+        "name": "Agent 10 fast offline QA",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1
+      }
+    ],
+    "pending_integration": false
   }
 }

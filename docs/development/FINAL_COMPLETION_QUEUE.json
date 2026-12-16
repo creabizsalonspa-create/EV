@@ -1,5 +1,5 @@
 {
-  "canonical_sha": "c645d494c33e9877993b3bcea4b129a0dfe8a707",
+  "canonical_sha": "c551b8a6bfad5bcd05ad63b388f8ee76a59603c5",
   "inventory": "docs/evidence/requirements/inventory.json",
   "coverage": {
     "original_requirements": 312,
@@ -304,26 +304,26 @@
       "remaining_functionality": "Verify the connected hosted support workflow and protected review. Continue original translation acceptance across remaining surfaces.",
       "active_branch": "agent4/support-note-language",
       "active_pr": 847,
-      "latest_source_sha": "5a73e98146b13c005413a92970a10db2e5dcc0e8",
-      "applicable_tests": "Chromium verified locale, private-note classification and retry. Three support-session tests passed. Hosted checks pending registration. Prior exact source 5a73e98146b1 passed Platform validation 49351450810 success.",
+      "latest_source_sha": "1488476e788b86e55c54592a970d97480aef57e2",
+      "applicable_tests": "Chromium verified the translated support-note label, preserved checked state and draft through English and Arabic switches, and confirmed the submitted internal classification. Both JavaScript files passed syntax checks. Platform validation 49685913241 in_progress.",
       "external_dependency": null,
-      "next_action": "Refresh against the current integration branch, then verify mandatory exact-source hosted jobs and applicable reviews."
+      "next_action": "Verify the connected hosted support workflow and applicable reviews against the refreshed head."
     },
     {
       "id": "2.10.6",
       "scope": "Full accessibility/device acceptance",
       "primary_agent": 4,
       "supporting_agent": null,
-      "status": "TESTING",
-      "implementation_reference": "PR #864 merged at 27075910d0c1881256fa10f70faa8d2640b16312; PR #845",
+      "status": "MERGED_PENDING_EVIDENCE",
+      "implementation_reference": "PR #864 and PR #845, merged at c551b8a6bfad5bcd05ad63b388f8ee76a59603c5",
       "historical_lead": "#401 exact 638117b1 Platform passed",
-      "remaining_functionality": "Verify connected support keyboard coverage and preserve separate device and assistive-technology acceptance.",
-      "active_branch": "agent4/support-conversation-focus",
-      "active_pr": 845,
+      "remaining_functionality": "Verify post-merge checks and reconcile remaining device and assistive-technology acceptance.",
+      "active_branch": null,
+      "active_pr": null,
       "latest_source_sha": "9c84dfa34fa417e49a0a09cd4ffbe3352f3fce04",
-      "applicable_tests": "The refreshed source passed JavaScript syntax checks and focused Chromium tests for conversation focus, deliberate focus preservation, retry, and the merged notification action and pagination behavior. Platform validation 49664897640 in_progress.",
+      "applicable_tests": "Focused Chromium and all six required candidate Platform jobs passed on the exact source. The merge tree matches the candidate. Post-merge Platform validation 49685617734 in_progress, Agent 10 fast offline QA 49685617742 success.",
       "external_dependency": null,
-      "next_action": "Verify mandatory hosted validation and applicable reviews on the refreshed source."
+      "next_action": "Verify post-merge checks and reconcile remaining device and assistive-technology acceptance."
     },
     {
       "id": "2.10.7",
@@ -673,7 +673,7 @@
       "active_branch": null,
       "active_pr": null,
       "latest_source_sha": "c6085a8ef5eeb46f7536cf87f06372c46677972a",
-      "applicable_tests": "All six candidate jobs and post-merge offline QA passed. Post-merge Platform attempt 1 failed during Chromium dependency installation after the Microsoft package mirror returned HTTP 403. Attempt 2 was started on the same merge SHA. Agent 10 fast offline QA 49664553015 success, Platform validation 49664553009 in_progress.",
+      "applicable_tests": "All six candidate jobs and post-merge offline QA passed. The second post-merge Platform attempt reported cancelled. Agent 10 fast offline QA 49664553015 success, Platform validation 49664553009 cancelled.",
       "external_dependency": null,
       "next_action": "Verify the post-merge retry and finish original escalation and preference acceptance across applicable clients."
     },

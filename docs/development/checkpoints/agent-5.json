@@ -3,7 +3,7 @@
   "requirement_ids": [
     "4.1.5"
   ],
-  "canonical_sha": "c645d494c33e9877993b3bcea4b129a0dfe8a707",
+  "canonical_sha": "c551b8a6bfad5bcd05ad63b388f8ee76a59603c5",
   "branch": "integration/agent5-staff-permissions-20261129",
   "pr": 709,
   "last_pushed_source_sha": "4411195c4d75d33068e60a7e81b8395736985495",
@@ -300,7 +300,7 @@
     "branch": "agent4/inbox-rendered-actions-20261204",
     "source_sha": "c6085a8ef5eeb46f7536cf87f06372c46677972a",
     "tree": "f5d4693b6f9ca5b45ed9f092045272316394c66d",
-    "test_status": "All six candidate jobs and post-merge offline QA passed. Post-merge Platform attempt 1 failed during Chromium dependency installation after the Microsoft package mirror returned HTTP 403. Attempt 2 was started on the same merge SHA. Agent 10 fast offline QA 49664553015 success, Platform validation 49664553009 in_progress.",
+    "test_status": "All six candidate jobs and post-merge offline QA passed. The second post-merge Platform attempt reported cancelled. Agent 10 fast offline QA 49664553015 success, Platform validation 49664553009 cancelled.",
     "hosted_evidence": [
       {
         "id": 49641414983,
@@ -409,13 +409,15 @@
         "id": 49664553015,
         "name": "Agent 10 fast offline QA",
         "status": "completed",
-        "conclusion": "success"
+        "conclusion": "success",
+        "run_attempt": 1
       },
       {
         "id": 49664553009,
         "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null
+        "status": "completed",
+        "conclusion": "cancelled",
+        "run_attempt": 2
       }
     ],
     "post_merge_attempt_history": [
