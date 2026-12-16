@@ -305,7 +305,7 @@
       "active_branch": "agent4/inbox-localized-actions",
       "active_pr": 842,
       "latest_source_sha": "0977990943be98dcdb84c12486a06d2957633539",
-      "applicable_tests": "Previously syntax-verified inbox candidate blobs and six focused regression tests are unchanged. The protected base update only changed native simulator tooling. Platform validation 49912351786 in_progress.",
+      "applicable_tests": "Previously tested inbox candidate blobs are identical. Six focused tests passed on those blobs. Current hosted jobs progressed beyond the pinned Composer image pull. Platform validation 49912351786 in_progress.",
       "external_dependency": null,
       "next_action": "Verify mandatory hosted workflows and applicable reviews for this refreshed source before protected integration."
     },
@@ -545,7 +545,7 @@
       "active_branch": "agent3/settlement-document-source-scope-20261204",
       "active_pr": 808,
       "latest_source_sha": "bee74e7edcd2f5a23023157a68b5c1fb933be3dd",
-      "applicable_tests": "Previously syntax-verified finance candidate blobs are identical. The protected base update only changed native simulator tooling. GitHub has not listed hosted runs yet.",
+      "applicable_tests": "Previously syntax-verified finance candidate blobs are identical. Current hosted jobs progressed beyond the pinned Composer image pull. Finance commercial validation 49912395847 in_progress, Platform validation 49912395762 in_progress.",
       "external_dependency": null,
       "next_action": "Verify mandatory hosted workflows and applicable reviews for this refreshed source before protected integration."
     },
@@ -1473,7 +1473,7 @@
       "active_branch": "agent3/settlement-document-source-scope-20261204",
       "active_pr": 808,
       "latest_source_sha": "bee74e7edcd2f5a23023157a68b5c1fb933be3dd",
-      "applicable_tests": "Previously syntax-verified finance candidate blobs are identical. The protected base update only changed native simulator tooling. GitHub has not listed hosted runs yet.",
+      "applicable_tests": "Previously syntax-verified finance candidate blobs are identical. Current hosted jobs progressed beyond the pinned Composer image pull. Finance commercial validation 49912395847 in_progress, Platform validation 49912395762 in_progress.",
       "external_dependency": null,
       "next_action": "Verify mandatory hosted workflows and applicable reviews for this refreshed source before protected integration."
     },

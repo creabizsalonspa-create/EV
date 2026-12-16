@@ -586,7 +586,22 @@
     "source_sha": "bee74e7edcd2f5a23023157a68b5c1fb933be3dd",
     "tree": "e540191e3ef3998df666c10be6db42a43436909c",
     "base_sha": "57ffc57a1dde97f9b8612f68c3cb7a141b45545d",
-    "hosted_evidence": [],
+    "hosted_evidence": [
+      {
+        "id": 49912395847,
+        "name": "Finance commercial validation",
+        "status": "in_progress",
+        "conclusion": null,
+        "run_attempt": 1
+      },
+      {
+        "id": 49912395762,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null,
+        "run_attempt": 1
+      }
+    ],
     "historical_source_evidence": [
       {
         "source_sha": "1fc7b6ec6ae0da1d837703e2430f38c81c511ae9",
@@ -699,7 +714,7 @@
         ]
       }
     ],
-    "test_status": "Previously syntax-verified finance candidate blobs are identical. The protected base update only changed native simulator tooling. GitHub has not listed hosted runs yet.",
+    "test_status": "Previously syntax-verified finance candidate blobs are identical. Current hosted jobs progressed beyond the pinned Composer image pull. Finance commercial validation 49912395847 in_progress, Platform validation 49912395762 in_progress.",
     "next_action": "Verify mandatory hosted workflows and applicable reviews for this refreshed source before protected integration."
   }
 }

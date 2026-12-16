@@ -746,7 +746,7 @@
         "test_status": "Six focused tests passed and both JavaScript files passed syntax checks. The English-to-Arabic and Arabic-to-English regressions reproduce control removal on canonical pre-fix source. Local Chromium executable unavailable; connected browser regression awaits Platform validation. The first hosted attempt was blocked by Docker Hub HTTP 401 for the pinned Composer image before the browser suite."
       }
     ],
-    "test_status": "Previously syntax-verified inbox candidate blobs and six focused regression tests are unchanged. The protected base update only changed native simulator tooling. Platform validation 49912351786 in_progress.",
+    "test_status": "Previously tested inbox candidate blobs are identical. Six focused tests passed on those blobs. Current hosted jobs progressed beyond the pinned Composer image pull. Platform validation 49912351786 in_progress.",
     "next_action": "Verify mandatory hosted workflows and applicable reviews for this refreshed source before protected integration."
   },
   "native_release_fixture_candidate": {
@@ -759,7 +759,22 @@
     "source_sha": "fb6693c092a96e35b1b85b1c75903a6292e305c6",
     "tree": "7a5ae5c39ad38dadcd9d4b078fabf1c1c43c0cba",
     "base_sha": "57ffc57a1dde97f9b8612f68c3cb7a141b45545d",
-    "hosted_evidence": [],
+    "hosted_evidence": [
+      {
+        "id": 49912398532,
+        "name": "Native client validation",
+        "status": "in_progress",
+        "conclusion": null,
+        "run_attempt": 1
+      },
+      {
+        "id": 49912398743,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null,
+        "run_attempt": 1
+      }
+    ],
     "historical_source_evidence": [
       {
         "source_sha": "25e30b8ca4721c5035c064d765b88122e2399105",
@@ -781,7 +796,7 @@
         ]
       }
     ],
-    "test_status": "Five isolated IPA tests passed, with the empty-signature regression failing on the pre-fix implementation. Workflow YAML parsed and the Linux fixture check accepted a complete synthetic JDK toolset and rejected a missing javac. Actual signed packages and store acceptance require external authorization.",
+    "test_status": "Five isolated IPA tests passed, with the empty-signature regression failing on the pre-fix implementation. Workflow YAML parsed and the Linux fixture check accepted a complete synthetic JDK toolset and rejected a missing javac. Actual signed packages and store acceptance require external authorization. Native client validation 49912398532 in_progress, Platform validation 49912398743 in_progress.",
     "next_action": "Verify required Native and Platform workflows for the refreshed commit and applicable reviews before protected integration."
   }
 }
