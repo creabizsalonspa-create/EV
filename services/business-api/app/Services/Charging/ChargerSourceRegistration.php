@@ -124,8 +124,7 @@ final class ChargerSourceRegistration
             abort_unless(is_int($row->source_station_id) && $row->source_station_id > 0
                 && $row->source_station_id <= 2147483647
                 && is_string($row->source_receipt_hash)
-                && FaultRecoveryEvidence::timestamp($row->verified_at) !== null
-                && FaultRecoveryEvidence::timestamp($row->verified_at) <= now()->toImmutable()
+                && DirectRegistrationReceipt::validTimestamp($row->verified_at, now()->toImmutable())
                 && DirectRegistrationReceipt::matches($row->source_receipt_hash, $row->source_station_id,
                     $binding->identifier, $binding->protocol, $charger->manufacturer, $charger->model), 409,
                 'Original registered source receipt requires inspection.');
@@ -156,7 +155,7 @@ final class ChargerSourceRegistration
         abort_unless($response->successful() && strlen($body) <= 32768, 503, 'Authenticated source registration requires inspection.');
         // Preserve JSON object/list types. Associative decoding turns an empty
         // object into [], which must never authorize an upstream insert.
-        $envelope = json_decode($body, false, 32, JSON_THROW_ON_ERROR);
+        $envelope = SourceJson::decode($body, 32768, 32);
         abort_unless($envelope instanceof \stdClass && ! property_exists($envelope, 'errors')
             && ($envelope->data ?? null) instanceof \stdClass, 503, 'Authenticated source registration requires inspection.');
 
@@ -243,6 +242,76 @@ final class ChargerSourceRegistration
         return $recovered;
     }
 
+    private function mutationAuthority(string $generation, #[\SensitiveParameter] string $secret): string
+    {
+        return hash('sha256', json_encode(['registration-mutation-v1', $generation, hash('sha256', $secret)], JSON_THROW_ON_ERROR));
+    }
+
+    public function canRecoverReadback(?object $row): bool
+    {
+        return $row?->state === 'requires_inspection'
+            && is_int($row->mutation_station_id) && $row->mutation_station_id > 0
+            && $row->mutation_station_id <= 2147483647
+            && is_string($row->mutation_receipt_hash) && preg_match('/^[a-f0-9]{64}$/D', $row->mutation_receipt_hash)
+            && is_string($row->mutation_authority_fingerprint) && preg_match('/^[a-f0-9]{64}$/D', $row->mutation_authority_fingerprint);
+    }
+
+    /** Complete a retained mutation receipt using a fresh, read-only source lookup. */
+    private function completeAcknowledged(Request $request, VendorCompany $company, VendorCharger $charger, int $registration, #[\SensitiveParameter] string $secret, bool $recovery): array
+    {
+        return DB::transaction(function () use ($request, $company, $charger, $registration, $secret, $recovery) {
+            [, $charger, $station] = $this->scope($request, $company, $charger, true);
+            $row = DB::table('charger_source_registrations')->where('id', $registration)
+                ->where('charger_id', $charger->id)->lockForUpdate()->first();
+            abort_unless($row, 404);
+            $binding = $this->lineage($row, $charger, $station);
+            if ($recovery && $row->state === 'registered') {
+                return $this->present($row);
+            }
+            abort_unless(($recovery ? $this->canRecoverReadback($row) : $row->state === 'registering')
+                && is_int($row->mutation_station_id) && $row->mutation_station_id > 0 && $row->mutation_station_id <= 2147483647
+                && is_string($row->mutation_receipt_hash) && is_string($row->mutation_authority_fingerprint)
+                && hash_equals($row->mutation_authority_fingerprint, $this->mutationAuthority($row->source_generation, $secret))
+                && DirectRegistrationReceipt::matches($row->mutation_receipt_hash, $row->mutation_station_id,
+                    $binding->identifier, $binding->protocol, $charger->manufacturer, $charger->model),
+                409, 'An original acknowledged mutation and unchanged source authority are required.');
+            $object = ['tenantId' => 1, 'ocppConnectionName' => $binding->identifier,
+                'protocol' => 'ocpp'.$binding->protocol, 'isOnline' => false,
+                'chargePointVendor' => $charger->manufacturer, 'chargePointModel' => $charger->model];
+            $rows = $this->lookup($binding->identifier, $row->source_generation, $secret);
+            abort_unless(count($rows) === 1, 409, 'Created source registration is not yet observable.');
+            $observed = $this->verify($rows[0], $object);
+            abort_unless($observed['id'] === $row->mutation_station_id, 409, 'Created source identity changed before read-back.');
+            [, $charger, $station] = $this->scope($request, $company, $charger, true);
+            $this->lineage($row, $charger, $station);
+            $this->attemptUrl($row->source_generation, $secret);
+            DB::table('charger_source_registrations')->where('id', $row->id)->update([
+                'state' => 'registered', 'source_station_id' => $row->mutation_station_id,
+                'source_receipt_hash' => hash('sha256', json_encode($observed, JSON_THROW_ON_ERROR)),
+                'verified_at' => now()->format('Y-m-d H:i:s.u'), 'updated_at' => now(),
+            ]);
+            $this->event($request->user()->id, $row->id, $recovery
+                ? 'charger.source_registration_readback_recovered' : 'charger.source_registration_verified');
+
+            return $this->present(DB::table('charger_source_registrations')->find($row->id));
+        });
+    }
+
+    public function recoverReadback(Request $request, VendorCompany $company, VendorCharger $charger, int $registration): array
+    {
+        $this->source();
+        $secret = config('csms.graphql_secret');
+        abort_unless(is_string($secret) && strlen($secret) >= 32, 503);
+        try {
+            return $this->completeAcknowledged($request, $company, $charger, $registration, $secret, true);
+        } catch (Throwable $error) {
+            if ($error instanceof HttpExceptionInterface) {
+                throw $error;
+            }
+            abort(503, 'Registration read-back is unavailable; original mutation remains quarantined.');
+        }
+    }
+
     public function register(Request $request, VendorCompany $company, VendorCharger $charger, int $registration): array
     {
         $this->source();
@@ -275,16 +344,19 @@ final class ChargerSourceRegistration
                     $this->lineage($row, $charger, $station);
                     $data = $this->graph('mutation($object:ChargingStations_insert_input!){insert_ChargingStations_one(object:$object){id tenantId ocppConnectionName protocol isOnline chargePointVendor chargePointModel}}', compact('object'), $row->source_generation, $secret);
                     $created = $this->verify($data['insert_ChargingStations_one'] ?? null, $object);
-                    $rows = $this->lookup($binding->identifier, $row->source_generation, $secret);
-                    abort_unless(count($rows) === 1, 409, 'Created source registration is not yet observable.');
-                    $observed = $this->verify($rows[0], $object);
-                    abort_unless($observed['id'] === $created['id'], 409, 'Created source identity changed before read-back.');
-                    [, $charger, $station] = $this->scope($request, $company, $charger, true);
-                    $this->lineage($row, $charger, $station);
+                    // Commit the exact acknowledged mutation before the separate
+                    // read-back. A lost or malformed mutation reply never creates
+                    // recovery authority and cannot adopt an existing identity.
                     $this->attemptUrl($row->source_generation, $secret);
-                    DB::table('charger_source_registrations')->where('id', $row->id)->update(['state' => 'registered', 'source_station_id' => $created['id'], 'source_receipt_hash' => hash('sha256', json_encode($observed, JSON_THROW_ON_ERROR)), 'verified_at' => now()->format('Y-m-d H:i:s.u'), 'updated_at' => now()]);
-                    $this->event($request->user()->id, $row->id, 'charger.source_registration_verified');
+                    DB::table('charger_source_registrations')->where('id', $row->id)->update([
+                        'mutation_station_id' => $created['id'],
+                        'mutation_receipt_hash' => hash('sha256', json_encode($created, JSON_THROW_ON_ERROR)),
+                        'mutation_authority_fingerprint' => $this->mutationAuthority($row->source_generation, $secret),
+                        'updated_at' => now(),
+                    ]);
+                    $this->event($request->user()->id, $row->id, 'charger.source_registration_mutation_acknowledged');
                 });
+                $this->completeAcknowledged($request, $company, $charger, $registration, $secret, false);
             } catch (Throwable $error) {
                 DB::transaction(function () use ($registration, $request) {
                     $changed = DB::table('charger_source_registrations')->where('id', $registration)->where('state', 'registering')->update(['state' => 'requires_inspection', 'updated_at' => now()]);
