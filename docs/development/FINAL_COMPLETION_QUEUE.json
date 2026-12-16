@@ -433,9 +433,9 @@
       "active_branch": "agent1/charger-operations-station-clock-20261205",
       "active_pr": 838,
       "latest_source_sha": "5f151c711ffbe748096c6b37edd9e692f7d313a5",
-      "applicable_tests": "The refreshed tree matched the exact locally tested source. The fixture passed syntax checks and 76 adjacent tests. Platform validation 49777206340 in_progress.",
+      "applicable_tests": "All six jobs passed for the prior candidate baseline. The prospective tree with the Symfony fix passed syntax checks and 76 adjacent tests.",
       "external_dependency": null,
-      "next_action": "Preserve the connected test result for its source and refresh against the live integration baseline."
+      "next_action": "When the Symfony fix lands, verify the tested tree matches the refreshed candidate and run current mandatory checks."
     },
     {
       "id": "3.3.5",
@@ -1217,7 +1217,7 @@
       "active_branch": null,
       "active_pr": null,
       "latest_source_sha": "228f310c9ef31825b0b55d7264df1b9b9e3c7ab0",
-      "applicable_tests": "59 web tests and all required Platform and Native jobs passed. Merge tree matches the tested source. Post-merge Native client validation 49787124056 in_progress, Platform validation 49787124072 in_progress, Agent 10 fast offline QA 49787124108 success.",
+      "applicable_tests": "59 focused web tests and all candidate jobs passed. Post-merge Platform validation 49787124072 in_progress, Agent 10 fast offline QA 49787124108 success, Native client validation 49787124056 success.",
       "external_dependency": null,
       "next_action": "Verify post-merge validation and reconcile remaining provider capability mapping."
     },
@@ -1793,7 +1793,7 @@
       "active_branch": "agent5/symfony-security-7.4.27-20261216",
       "active_pr": 866,
       "latest_source_sha": "4ee6e96f99efaff0c9c3d939f6eb27547a1a9480",
-      "applicable_tests": "Composer upgraded the six affected Symfony packages to 7.4.27. Strict validation, locked advisory audit and license inventory parity passed locally.",
+      "applicable_tests": "Strict Composer validation, locked audit and license inventory parity passed locally. Hosted Finance passed, including the audit. Platform validation 49788119719 in_progress, Finance commercial validation 49788119845 success.",
       "external_dependency": null,
       "next_action": "Verify protected Platform and Finance validation before merging the shared dependency fix."
     },

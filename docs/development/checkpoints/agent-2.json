@@ -244,16 +244,10 @@
         ]
       }
     ],
-    "test_status": "59 web tests and all required Platform and Native jobs passed. Merge tree matches the tested source. Post-merge Native client validation 49787124056 in_progress, Platform validation 49787124072 in_progress, Agent 10 fast offline QA 49787124108 success.",
+    "test_status": "59 focused web tests and all candidate jobs passed. Post-merge Platform validation 49787124072 in_progress, Agent 10 fast offline QA 49787124108 success, Native client validation 49787124056 success.",
     "next_action": "Verify post-merge validation and reconcile remaining provider capability mapping.",
     "merge_sha": "6b8bd19af51908f2b636a97aac3f3e4fa8ef35d1",
     "post_merge_evidence": [
-      {
-        "id": 49787124056,
-        "name": "Native client validation",
-        "status": "in_progress",
-        "conclusion": null
-      },
       {
         "id": 49787124072,
         "name": "Platform validation",
@@ -263,6 +257,12 @@
       {
         "id": 49787124108,
         "name": "Agent 10 fast offline QA",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 49787124056,
+        "name": "Native client validation",
         "status": "completed",
         "conclusion": "success"
       }

@@ -716,11 +716,11 @@
       {
         "id": 49788119845,
         "name": "Finance commercial validation",
-        "status": "in_progress",
-        "conclusion": null
+        "status": "completed",
+        "conclusion": "success"
       }
     ],
-    "test_status": "Composer upgraded the six affected Symfony packages to 7.4.27. Strict validation, locked advisory audit and license inventory parity passed locally.",
+    "test_status": "Strict Composer validation, locked audit and license inventory parity passed locally. Hosted Finance passed, including the audit. Platform validation 49788119719 in_progress, Finance commercial validation 49788119845 success.",
     "next_action": "Verify protected Platform and Finance validation before merging the shared dependency fix."
   }
 }

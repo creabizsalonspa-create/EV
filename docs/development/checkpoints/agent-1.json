@@ -168,8 +168,8 @@
       {
         "id": 49777206340,
         "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null
+        "status": "completed",
+        "conclusion": "success"
       }
     ],
     "historical_source_evidence": [
@@ -210,7 +210,16 @@
         ]
       }
     ],
-    "test_status": "The refreshed tree matched the exact locally tested source. The fixture passed syntax checks and 76 adjacent tests. Platform validation 49777206340 in_progress.",
-    "next_action": "Preserve the connected test result for its source and refresh against the live integration baseline."
+    "test_status": "All six jobs passed for the prior candidate baseline. The prospective tree with the Symfony fix passed syntax checks and 76 adjacent tests.",
+    "next_action": "When the Symfony fix lands, verify the tested tree matches the refreshed candidate and run current mandatory checks.",
+    "prospective_baseline_verification": {
+      "dependency_candidate_sha": "4ee6e96f99efaff0c9c3d939f6eb27547a1a9480",
+      "existing_source_sha": "5f151c711ffbe748096c6b37edd9e692f7d313a5",
+      "prospective_tree": "433ff90db12c97e4b5c06741c0d39190aab64bcd",
+      "path": "tests/charger-operations.cjs",
+      "blob_sha": "7a9d07b38364048be7ca6e96592c46ca4299486b",
+      "tests": 76,
+      "status": "Local syntax and adjacent tests passed. Evidence for the prior hosted baseline is retained separately."
+    }
   }
 }
