@@ -1,5 +1,5 @@
 {
-  "canonical_sha": "96f486198bd0e4266b552dfca99664b0305358f9",
+  "canonical_sha": "85f1ff47e7bf80c222ea5810e3b496f5afff5bdd",
   "inventory": "docs/evidence/requirements/inventory.json",
   "coverage": {
     "original_requirements": 312,
@@ -298,16 +298,16 @@
       "scope": "Full workflow translation audit",
       "primary_agent": 4,
       "supporting_agent": null,
-      "status": "MERGED_PENDING_EVIDENCE",
-      "implementation_reference": "PR #847 merged at 705ba31f48b4ec0d9748f40056e4b45d0446a5e9",
+      "status": "TESTING",
+      "implementation_reference": "PR #847 merged at 705ba31f48b4ec0d9748f40056e4b45d0446a5e9 PR #731 locale binding resilience follow-up.",
       "historical_lead": "#342, #228",
       "remaining_functionality": "Continue translation acceptance across the original workflows.",
-      "active_branch": null,
-      "active_pr": null,
-      "latest_source_sha": "741ba7747bce0b74c1929419ec5a6d6b6ee532a2",
-      "applicable_tests": "All candidate jobs and both post-merge workflows passed. Agent 10 fast offline QA 49765697122 success, Platform validation 49765697136 success.",
+      "active_branch": "agent4/browser-locale-malformed-isolation-20261129",
+      "active_pr": 731,
+      "latest_source_sha": "457e1eb584c34d11499905eac00373145ebefd3e",
+      "applicable_tests": "Both JavaScript files passed syntax checks. Focused Chromium verified malformed locale bindings preserve English and Arabic updates, empty captions and accessible names. Platform validation 49862706093 in_progress.",
       "external_dependency": null,
-      "next_action": "Continue translation acceptance across the original workflows."
+      "next_action": "Verify the connected Platform localization suite and applicable protected reviews."
     },
     {
       "id": "2.10.6",
@@ -330,16 +330,16 @@
       "scope": "Complete regional time presentation",
       "primary_agent": 4,
       "supporting_agent": null,
-      "status": "TESTING",
-      "implementation_reference": "PR #855 merged bilingual UTC payout timestamps; PR #846 merged at 9a33957cc941700e32b38806010ca730ee9a7be6; PR #836 dispute timestamp follow-up.",
+      "status": "MERGED_PENDING_EVIDENCE",
+      "implementation_reference": "PR #855 merged bilingual UTC payout timestamps; PR #846 merged at 9a33957cc941700e32b38806010ca730ee9a7be6; PR #836 dispute timestamp follow-up. merged at 85f1ff47e7bf80c222ea5810e3b496f5afff5bdd.",
       "historical_lead": "#385, #267",
-      "remaining_functionality": "Finish regional-time acceptance across the original surfaces.",
-      "active_branch": "agent4/dispute-regional-clocks",
-      "active_pr": 836,
+      "remaining_functionality": "Verify post-merge validation and finish regional-time acceptance across original surfaces.",
+      "active_branch": null,
+      "active_pr": null,
       "latest_source_sha": "b82338d7a400133b98de107c37df13aabdd84966",
-      "applicable_tests": "13 station-time tests and isolated Chromium passed. Finance commercial validation 49834749346 success, Platform validation 49834749341 in_progress, Native client validation 49834749305 success.",
+      "applicable_tests": "13 station-time tests and the isolated Chromium dispute UI test passed. All required Platform, Finance and Native jobs passed. Merge tree matches the tested candidate. Post-merge Finance commercial validation 49862275772 in_progress, Platform validation 49862275879 in_progress, Native client validation 49862275764 in_progress, Agent 10 fast offline QA 49862275971 success.",
       "external_dependency": null,
-      "next_action": "Verify current Platform, Finance and Native checks and applicable reviews."
+      "next_action": "Verify post-merge validation and finish regional-time acceptance across original surfaces."
     },
     {
       "id": "2.10.8",
@@ -429,13 +429,13 @@
       "status": "MERGED_PENDING_EVIDENCE",
       "implementation_reference": "PR #838 synthetic charger fixture merged at 96f486198bd0e4266b552dfca99664b0305358f9.",
       "historical_lead": "#326 merged; #273; #234",
-      "remaining_functionality": "Verify post-merge validation and reconcile remaining original fleet monitoring scope.",
+      "remaining_functionality": "Reconcile remaining original fleet monitoring scope.",
       "active_branch": null,
       "active_pr": null,
       "latest_source_sha": "6af66a59f17d6ddf071a9ed588e670c37f720981",
-      "applicable_tests": "All six candidate jobs passed, including the connected synthetic charger workflow. Post-merge Platform validation 49834537283 in_progress, Agent 10 fast offline QA 49834537208 success.",
+      "applicable_tests": "All candidate jobs and both post-merge workflows passed, including the connected synthetic charger checks. Agent 10 fast offline QA 49834537208 success, Platform validation 49834537283 success.",
       "external_dependency": null,
-      "next_action": "Verify post-merge validation and reconcile remaining original fleet monitoring scope."
+      "next_action": "Reconcile remaining original fleet monitoring scope."
     },
     {
       "id": "3.3.5",
@@ -547,7 +547,7 @@
       "latest_source_sha": "a041d14fb0dd4fc5b39b95c4b52d4318ca3f0e2d",
       "applicable_tests": "Composer audit was clean and 22 Laravel tests passed with 357 assertions on the refreshed business API source. Finance commercial validation 49849069823 in_progress, Platform validation 49849069543 queued.",
       "external_dependency": null,
-      "next_action": "Verify current Platform and Finance validation and applicable reviews."
+      "next_action": "Let current validation finish, preserve exact-source evidence, then refresh onto the live integration baseline."
     },
     {
       "id": "3.6.2",
@@ -1475,7 +1475,7 @@
       "latest_source_sha": "a041d14fb0dd4fc5b39b95c4b52d4318ca3f0e2d",
       "applicable_tests": "Composer audit was clean and 22 Laravel tests passed with 357 assertions on the refreshed business API source. Finance commercial validation 49849069823 in_progress, Platform validation 49849069543 queued.",
       "external_dependency": null,
-      "next_action": "Verify current Platform and Finance validation and applicable reviews."
+      "next_action": "Let current validation finish, preserve exact-source evidence, then refresh onto the live integration baseline."
     },
     {
       "id": "7.3.7",
@@ -1802,16 +1802,16 @@
       "scope": "Complete international workflow UX",
       "primary_agent": 4,
       "supporting_agent": null,
-      "status": "READY",
-      "implementation_reference": null,
+      "status": "TESTING",
+      "implementation_reference": "PR #731 locale binding resilience follow-up.",
       "historical_lead": "#380",
       "remaining_functionality": null,
-      "active_branch": null,
-      "active_pr": null,
-      "latest_source_sha": null,
-      "applicable_tests": null,
+      "active_branch": "agent4/browser-locale-malformed-isolation-20261129",
+      "active_pr": 731,
+      "latest_source_sha": "457e1eb584c34d11499905eac00373145ebefd3e",
+      "applicable_tests": "Both JavaScript files passed syntax checks. Focused Chromium verified malformed locale bindings preserve English and Arabic updates, empty captions and accessible names. Platform validation 49862706093 in_progress.",
       "external_dependency": null,
-      "next_action": "Compare the original PRD acceptance criteria with canonical source and existing candidates before implementing the first missing behavior."
+      "next_action": "Verify the connected Platform localization suite and applicable protected reviews."
     },
     {
       "id": "9.4.6",

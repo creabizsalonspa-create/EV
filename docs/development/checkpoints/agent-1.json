@@ -3,7 +3,7 @@
   "requirement_ids": [
     "5.2.9"
   ],
-  "canonical_sha": "96f486198bd0e4266b552dfca99664b0305358f9",
+  "canonical_sha": "85f1ff47e7bf80c222ea5810e3b496f5afff5bdd",
   "branch": "agent1/diagnostic-file-page-20261214",
   "pr": 863,
   "last_pushed_source_sha": "7f1d9c360f440515d216f77953db6d124278dc8e",
@@ -222,8 +222,8 @@
         ]
       }
     ],
-    "test_status": "All six candidate jobs passed, including the connected synthetic charger workflow. Post-merge Platform validation 49834537283 in_progress, Agent 10 fast offline QA 49834537208 success.",
-    "next_action": "Verify post-merge validation and reconcile remaining original fleet monitoring scope.",
+    "test_status": "All candidate jobs and both post-merge workflows passed, including the connected synthetic charger checks. Agent 10 fast offline QA 49834537208 success, Platform validation 49834537283 success.",
+    "next_action": "Reconcile remaining original fleet monitoring scope.",
     "prospective_baseline_verification": {
       "dependency_candidate_sha": "4ee6e96f99efaff0c9c3d939f6eb27547a1a9480",
       "existing_source_sha": "5f151c711ffbe748096c6b37edd9e692f7d313a5",
@@ -236,14 +236,14 @@
     "merge_sha": "96f486198bd0e4266b552dfca99664b0305358f9",
     "post_merge_evidence": [
       {
-        "id": 49834537283,
-        "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null
-      },
-      {
         "id": 49834537208,
         "name": "Agent 10 fast offline QA",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 49834537283,
+        "name": "Platform validation",
         "status": "completed",
         "conclusion": "success"
       }

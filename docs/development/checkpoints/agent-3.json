@@ -3,7 +3,7 @@
   "requirement_ids": [
     "3.6.2"
   ],
-  "canonical_sha": "96f486198bd0e4266b552dfca99664b0305358f9",
+  "canonical_sha": "85f1ff47e7bf80c222ea5810e3b496f5afff5bdd",
   "branch": "agent3/vendor-revenue-dashboard-20261204",
   "pr": 833,
   "last_pushed_source_sha": "54dd38f4eb73e21c6ed67dd25a4c9ac8c8cb667c",
@@ -588,16 +588,16 @@
     "base_sha": "96f486198bd0e4266b552dfca99664b0305358f9",
     "hosted_evidence": [
       {
-        "id": 49849069823,
-        "name": "Finance commercial validation",
+        "id": 49849069543,
+        "name": "Platform validation",
         "status": "in_progress",
         "conclusion": null
       },
       {
-        "id": 49849069543,
-        "name": "Platform validation",
-        "status": "queued",
-        "conclusion": null
+        "id": 49849069823,
+        "name": "Finance commercial validation",
+        "status": "completed",
+        "conclusion": "success"
       }
     ],
     "historical_source_evidence": [
@@ -638,6 +638,6 @@
       }
     ],
     "test_status": "Composer audit was clean and 22 Laravel tests passed with 357 assertions on the refreshed business API source. Finance commercial validation 49849069823 in_progress, Platform validation 49849069543 queued.",
-    "next_action": "Verify current Platform and Finance validation and applicable reviews."
+    "next_action": "Let current validation finish, preserve exact-source evidence, then refresh onto the live integration baseline."
   }
 }
