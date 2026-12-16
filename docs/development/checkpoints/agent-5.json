@@ -720,10 +720,16 @@
         "conclusion": "success"
       }
     ],
-    "test_status": "Strict Composer validation and audit passed. All required Platform and Finance jobs passed, and merge tree matches the tested tree. Post-merge Agent 10 fast offline QA 49810156159 success, Platform validation 49810156114 in_progress, Finance commercial validation 49810155988 in_progress.",
+    "test_status": "Strict Composer validation, audit and both candidate workflows passed. Post-merge Finance commercial validation 49810155988 success, Agent 10 fast offline QA 49810156159 success, Platform validation 49810156114 in_progress.",
     "next_action": "Verify post-merge validation and reconcile remaining dependency and release inventory acceptance.",
     "merge_sha": "66365093b19c7355dbfe092b60b4e61f1d6f58ae",
     "post_merge_evidence": [
+      {
+        "id": 49810155988,
+        "name": "Finance commercial validation",
+        "status": "completed",
+        "conclusion": "success"
+      },
       {
         "id": 49810156159,
         "name": "Agent 10 fast offline QA",
@@ -733,12 +739,6 @@
       {
         "id": 49810156114,
         "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null
-      },
-      {
-        "id": 49810155988,
-        "name": "Finance commercial validation",
         "status": "in_progress",
         "conclusion": null
       }

@@ -575,5 +575,51 @@
       }
     ],
     "pending_integration": false
+  },
+  "settlement_document_source_candidate": {
+    "requirement_ids": [
+      "3.5.9",
+      "7.2.7"
+    ],
+    "pr": 808,
+    "branch": "agent3/settlement-document-source-scope-20261204",
+    "source_sha": "074837f94d47e4f91f728fc7b46e1139568c3cc4",
+    "tree": "0fd9f284151a7d2b9967e5e01e1dd94bdaff2a2a",
+    "base_sha": "66365093b19c7355dbfe092b60b4e61f1d6f58ae",
+    "hosted_evidence": [
+      {
+        "id": 49822334636,
+        "name": "Platform validation",
+        "status": "queued",
+        "conclusion": null
+      },
+      {
+        "id": 49822334595,
+        "name": "Finance commercial validation",
+        "status": "in_progress",
+        "conclusion": null
+      }
+    ],
+    "historical_source_evidence": [
+      {
+        "source_sha": "1fc7b6ec6ae0da1d837703e2430f38c81c511ae9",
+        "hosted_evidence": [
+          {
+            "id": 47474285566,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 47474285576,
+            "name": "Finance commercial validation",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
+      }
+    ],
+    "test_status": "Composer installed the patched lock and reported no advisories. All 22 Laravel financial document tests passed with 357 assertions. Platform validation 49822334636 queued, Finance commercial validation 49822334595 in_progress.",
+    "next_action": "Verify all current Platform and Finance checks and applicable reviews, then reconcile remaining financial document acceptance."
   }
 }
