@@ -7,8 +7,9 @@ use App\Models\User;
 use App\Models\VendorOps\VendorCharger;
 use App\Models\VendorOps\VendorCompany;
 use App\Services\Charging\FaultMonitor;
+use App\Services\Charging\FaultRecoveryEvidence;
+use App\Services\Charging\RepairClosureEvidence;
 use App\Services\VendorOps\VendorAccess;
-use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -23,34 +24,26 @@ class ChargingRepairController extends Controller
 
     private function alerts(object $binding)
     {
-        return DB::table('charging_fault_alerts as a')->join('charging_status_observations as o', 'o.id', '=', 'a.observation_id')->where('o.source_generation', FaultMonitor::generation($binding));
+        return DB::table('charging_fault_alerts as a')->join('charging_status_observations as o', 'o.id', '=', 'a.observation_id')->where('o.binding_id', $binding->id)->where('o.source_generation', FaultMonitor::generation($binding));
     }
 
-    private function sourceRecoveryCurrent(object $binding, object $alert): bool
+    private function sourceRecoveryEvidence(object $binding, object $alert): ?array
     {
         if ($alert->recovery_observation_id === null) {
-            return false;
+            return null;
         }
         $generation = FaultMonitor::generation($binding);
         $fault = DB::table('charging_status_observations')
             ->where('id', $alert->observation_id)->where('source_generation', $generation)->first();
         $recovery = DB::table('charging_status_observations')
             ->where('id', $alert->recovery_observation_id)->where('source_generation', $generation)->first();
-        if (! $fault || ! $recovery
-            || $fault->status !== 'Faulted'
-                && in_array($fault->error_code, [null, 'NoError'], true)
-            || (int) $recovery->evse_number !== (int) $fault->evse_number
-            || (int) $recovery->connector_number !== (int) $fault->connector_number
-            || (int) $recovery->source_event_id <= (int) $fault->source_event_id
-            || $recovery->occurred_at <= $fault->occurred_at
-            || $recovery->status !== 'Available'
-            || ($binding->protocol === '1.6'
-                ? $recovery->error_code !== 'NoError'
-                : ! in_array($recovery->error_code, [null, 'NoError'], true))) {
-            return false;
+        $asOf = now()->toImmutable();
+        if (! FaultRecoveryEvidence::matches($binding->protocol, $binding->id, $generation, $fault, $recovery, $asOf)) {
+            return null;
         }
+        $recoveryAt = FaultRecoveryEvidence::timestamp($recovery->occurred_at);
         $source = DB::table('charging_status_observations')
-            ->where('source_generation', $generation)
+            ->where('binding_id', $binding->id)->where('source_generation', $generation)
             ->where('evse_number', $fault->evse_number)
             ->where('connector_number', $fault->connector_number);
         $latest = (clone $source)->orderByDesc('source_event_id')->first();
@@ -60,16 +53,21 @@ class ChargingRepairController extends Controller
         // Historical recovery can be documented, but a newer fault, stale
         // observation or out-of-order source clock is not proof that review
         // can be marked closed. Never unblock physical charger capacity.
-        return $latest && $latestByTime
+        $latestAt = FaultRecoveryEvidence::timestamp($latest->occurred_at ?? null);
+
+        $current = $latest && $latestByTime
             && (int) $latest->id === (int) $latestByTime->id
             && (int) $latest->source_event_id >= (int) $recovery->source_event_id
-            && $latest->occurred_at >= $recovery->occurred_at
-            && CarbonImmutable::parse($latest->occurred_at, 'UTC')->lte(now())
-            && CarbonImmutable::parse($latest->occurred_at, 'UTC')->gt(now()->subMinutes(5))
-            && $latest->status === 'Available'
-            && ($binding->protocol === '1.6'
-                ? $latest->error_code === 'NoError'
-                : in_array($latest->error_code, [null, 'NoError'], true));
+            && $latestAt !== null && $recoveryAt !== null
+            && $latestAt >= $recoveryAt
+            && $latestAt <= $asOf
+            && $latestAt > $asOf->subMinutes(5)
+            && FaultRecoveryEvidence::matches($binding->protocol, $binding->id, $generation, $fault, $latest, $asOf);
+        if (! $current) {
+            return null;
+        }
+
+        return RepairClosureEvidence::capture($generation, $fault, $recovery, $latest, $asOf);
     }
 
     private function reply(mixed $data)
@@ -115,7 +113,12 @@ class ChargingRepairController extends Controller
         $r->validate(['page' => 'sometimes|integer|min:1|max:100000']);
         $b = $this->scope($r, $company, $charger);
         abort_unless($this->alerts($b)->join('charging_repair_orders as w', 'w.alert_id', '=', 'a.id')->where('w.id', $order)->exists(), 404);
-        $rows = DB::table('charging_repair_events')->where('order_id', $order)->orderByDesc('version')->paginate(25)->through(fn ($e) => ['state' => $e->state, 'version' => $e->version, 'note' => Crypt::decryptString($e->note_ciphertext), 'created_at' => $e->created_at])->toArray();
+        $rows = DB::table('charging_repair_events')->where('order_id', $order)->orderByDesc('version')->paginate(25)->through(fn ($e) => [
+            'state' => $e->state, 'version' => $e->version,
+            'note' => Crypt::decryptString($e->note_ciphertext), 'created_at' => $e->created_at,
+            'closure_evidence' => $e->state === 'closed'
+                ? RepairClosureEvidence::present($e->closure_evidence) : null,
+        ])->toArray();
 
         return $this->reply($rows);
     }
@@ -127,7 +130,7 @@ class ChargingRepairController extends Controller
         $hash = hash('sha256', json_encode([$company->id, $charger->id, $v['alert_id'], $v['expected_version'], $v['state'], $v['note']], JSON_THROW_ON_ERROR));
 
         return DB::transaction(function () use ($r, $company, $charger, $v, $hash) {
-            VendorCompany::whereKey($company->id)->lockForUpdate()->firstOrFail();
+            $company = VendorCompany::whereKey($company->id)->lockForUpdate()->firstOrFail();
             User::whereKey($r->user()->id)->lockForUpdate()->firstOrFail();
             $b = $this->scope($r, $company, $charger, true);
             $locked = DB::table('csms_bindings')->where('id', $b->id)->lockForUpdate()->firstOrFail();
@@ -146,7 +149,8 @@ class ChargingRepairController extends Controller
             abort_unless($order ? in_array($v['state'], $allowed[$order->state], true) : $v['state'] === 'open', 409);
             // Closure documents operator review of canonical source recovery only.
             // No physical repair, fault clearance or connector availability is inferred.
-            abort_if($v['state'] === 'closed' && ! $this->sourceRecoveryCurrent($locked, $alert), 409,
+            $closure = $v['state'] === 'closed' ? $this->sourceRecoveryEvidence($locked, $alert) : null;
+            abort_if($v['state'] === 'closed' && $closure === null, 409,
                 'A complete, current source recovery is required before closing repair review.');
             $version = ($order->version ?? 0) + 1;
             $values = ['state' => $v['state'], 'version' => $version, 'updated_at' => now()];
@@ -156,7 +160,7 @@ class ChargingRepairController extends Controller
             } else {
                 $id = DB::table('charging_repair_orders')->insertGetId($values + ['alert_id' => $alert->id, 'created_by' => $r->user()->id, 'created_at' => now()]);
             }
-            DB::table('charging_repair_events')->insert(['order_id' => $id, 'actor_id' => $r->user()->id, 'request_key' => $v['request_key'], 'payload_hash' => $hash, 'state' => $v['state'], 'version' => $version, 'note_ciphertext' => Crypt::encryptString($v['note']), 'created_at' => now()]);
+            DB::table('charging_repair_events')->insert(['order_id' => $id, 'actor_id' => $r->user()->id, 'request_key' => $v['request_key'], 'payload_hash' => $hash, 'state' => $v['state'], 'version' => $version, 'note_ciphertext' => Crypt::encryptString($v['note']), 'closure_evidence' => $closure === null ? null : json_encode($closure, JSON_THROW_ON_ERROR), 'created_at' => now()]);
             app(VendorAccess::class)->audit($r->user(), 'charging_repair.'.$v['state'], $id);
             // The existing repair event (unique actor/request key) and owner
             // notice are in one transaction. A replay returns above without

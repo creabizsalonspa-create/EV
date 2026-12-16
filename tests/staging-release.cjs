@@ -236,6 +236,7 @@ test('healthy staging candidate produces read-only image-ID plan',()=>sandbox((d
   const result=release.inspectPlan(release.parseArgs(argv('plan')),deps);
   assert.equal(result.old_id,OLD_ID);
   assert.equal(result.old_source_sha,'0'.repeat(40));
+  assert.deepEqual(result.original_role_ids,{application:'1'.repeat(64),worker:'2'.repeat(64),scheduler:'3'.repeat(64)});
   assert.equal(result.candidate_id,NEW_ID);
   assert.equal(result.source_sha,SHA);
   assert.equal(result.automatic_migrations,false);
@@ -370,6 +371,23 @@ test('running application changes after plan but before release start: preserve 
   assert.equal(release.main(argv('apply',file),deps),2);
   assert.equal(deps.state.mutations,0);
   assert.deepEqual(fs.readFileSync(file,'utf8').trim().split('\\n').map(JSON.parse).map(x=>x.event),['PREPARED']);
+}));
+test('same-image replacement after plan cannot authorize release',()=>sandbox((dir,envFile)=>{
+  const deps=mock(envFile),original=deps.run;
+  let psCalls=0;
+  deps.run=(cmd,args,opts)=>{
+    const result=original(cmd,args,opts);
+    if(args[0]==='compose'&&args.includes('ps')&&++psCalls>=4){
+      const rows=JSON.parse(result);
+      rows.find(row=>row.Service==='worker').ID='7'.repeat(64);
+      return JSON.stringify(rows);
+    }
+    return result;
+  };
+  const file=path.join(dir,'same-image-replacement.jsonl');
+  assert.equal(release.main(argv('apply',file),deps),2);
+  assert.equal(deps.state.mutations,0);
+  assert.deepEqual(fs.readFileSync(file,'utf8').trim().split('\n').map(JSON.parse).map(x=>x.event),['PREPARED']);
 }));
 test('old release without reviewed source labels cannot be planned as a rollback target',()=>sandbox((dir,envFile)=>{
   for(const change of [

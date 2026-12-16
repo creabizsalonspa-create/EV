@@ -220,6 +220,47 @@ class CommandReconciliationTest extends TestCase
         Http::assertNothingSent();
     }
 
+    #[DataProvider('stopProtocols')]
+    public function test_session_reconciliation_requires_the_expected_command_slot_and_session(string $protocol): void
+    {
+        [, $customer, $session, $start] = $this->fixture($protocol);
+        $real = app(CommandReconciler::class);
+        $fake = \Mockery::mock(CommandReconciler::class);
+        $fake->shouldReceive('forSession')->once()->andReturn(0);
+        $this->app->instance(CommandReconciler::class, $fake);
+        $start->update(['status' => 'outcome_unknown']);
+        app(SessionBridge::class)->ingest($this->event($session, protocol: $protocol));
+        $this->app->instance(CommandReconciler::class, $real);
+
+        $this->assertFalse($real->forCommand($start->id, $session->id + 1, 'start'));
+        $this->assertFalse($real->forCommand($start->id, $session->id, 'stop'));
+        $this->assertSame('outcome_unknown', $start->fresh()->status);
+        $this->assertDatabaseCount('command_source_observations', 0);
+
+        $link = SessionLink::where('charging_session_id', $session->id)->firstOrFail();
+        $foreign = ChargerCommand::create([
+            'actor_id' => $customer->id, 'station_id' => $start->station_id,
+            'action' => 'start', 'payload' => ['session_id' => $session->id + 1],
+            'idempotency_key' => 'foreign-session-receipt',
+            'payload_hash' => hash('sha256', 'foreign-session-receipt'),
+            'failure_code' => 'foreign_private_receipt',
+        ]);
+        $link->update(['start_command_id' => $foreign->id]);
+        $this->assertSame(0, $real->forSession($session->id));
+        $this->actingAs($customer)->postJson('/api/charging-sessions/'.$session->id.'/reconcile')
+            ->assertConflict()->assertJsonMissing(['failure_code' => 'foreign_private_receipt']);
+        $this->postJson('/api/reservations/'.$session->reservation_id.'/csms-start')
+            ->assertConflict()->assertJsonMissing(['failure_code' => 'foreign_private_receipt']);
+        $this->assertDatabaseCount('command_source_observations', 0);
+
+        $link->update(['start_command_id' => $start->id]);
+        $this->assertSame(1, $real->forSession($session->id));
+        $this->assertSame('source_observed', $start->fresh()->status);
+        $this->assertDatabaseCount('command_source_observations', 1);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        Http::assertNothingSent();
+    }
+
     public function test_missing_or_unapplied_evidence_never_recovers_and_scope_is_checked_before_work(): void
     {
         [$vendor, $customer, $session, $start] = $this->fixture();

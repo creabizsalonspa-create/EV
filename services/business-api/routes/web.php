@@ -9,6 +9,7 @@ use App\Http\Controllers\AdminAuditTrailController;
 use App\Http\Controllers\AdminCommandSecretStorageController;
 use App\Http\Controllers\AdminImpersonationReviewController;
 use App\Http\Controllers\AdminKycQueueController;
+use App\Http\Controllers\AdminLanguageSettingsController;
 use App\Http\Controllers\AdminOperationalHealthController;
 use App\Http\Controllers\AdminOperationsMapController;
 use App\Http\Controllers\AdminOperatorRoleHistoryController;
@@ -136,6 +137,8 @@ Route::get('/api/admin/overview', [AdminOverviewController::class, 'show'])
 
 Route::get('/api/regions', [EnterpriseController::class, 'regions'])->middleware('throttle:catalog');
 Route::middleware(['auth', RejectAdminPersonalAccessToken::class, 'throttle:platform-api'])->group(function () {
+    Route::get('/api/admin/settings/languages', [AdminLanguageSettingsController::class, 'show']);
+    Route::put('/api/admin/settings/languages', [AdminLanguageSettingsController::class, 'update']);
     Route::get('/api/admin/regions/{country}/rollout', [AdminRegionalRolloutController::class, 'show'])->where('country', '[A-Z]{2}');
     Route::get('/api/admin/regions/{country}/rollout/history', [AdminRegionalRolloutController::class, 'history'])->where('country', '[A-Z]{2}');
     Route::post('/api/admin/regions/{country}/rollout', [AdminRegionalRolloutController::class, 'record'])->where('country', '[A-Z]{2}');
