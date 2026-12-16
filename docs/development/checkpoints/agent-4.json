@@ -681,13 +681,15 @@
         "id": 49885997078,
         "name": "Platform validation",
         "status": "in_progress",
-        "conclusion": null
+        "conclusion": null,
+        "event": "push"
       },
       {
         "id": 49885996758,
         "name": "Agent 10 fast offline QA",
         "status": "completed",
-        "conclusion": "success"
+        "conclusion": "success",
+        "event": "push"
       }
     ]
   }

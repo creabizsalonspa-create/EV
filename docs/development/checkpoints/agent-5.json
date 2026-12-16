@@ -757,13 +757,15 @@
         "id": 49886333839,
         "name": "Platform validation",
         "status": "in_progress",
-        "conclusion": null
+        "conclusion": null,
+        "event": "pull_request"
       },
       {
         "id": 49886333862,
         "name": "Native client validation",
-        "status": "in_progress",
-        "conclusion": null
+        "status": "completed",
+        "conclusion": "success",
+        "event": "pull_request"
       }
     ],
     "historical_source_evidence": [

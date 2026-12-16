@@ -583,21 +583,23 @@
     ],
     "pr": 808,
     "branch": "agent3/settlement-document-source-scope-20261204",
-    "source_sha": "fb94210d6a26c667e93a84ac03a8325f3ff067da",
-    "tree": "5556329e497bfaf805c915f24238366dd7be4d4c",
-    "base_sha": "85f1ff47e7bf80c222ea5810e3b496f5afff5bdd",
+    "source_sha": "57be8c7d53ce96de4f9910bf9a8244a13ad2e79e",
+    "tree": "df04c75a916292b1a3161adba45f69d1c9264608",
+    "base_sha": "78bad0e3b679db9173c228295bbc5c55a9cb2c4f",
     "hosted_evidence": [
       {
-        "id": 49875887775,
-        "name": "Platform validation",
+        "id": 49899927659,
+        "name": "Finance commercial validation",
         "status": "in_progress",
-        "conclusion": null
+        "conclusion": null,
+        "event": "pull_request"
       },
       {
-        "id": 49875887783,
-        "name": "Finance commercial validation",
-        "status": "completed",
-        "conclusion": "success"
+        "id": 49899927587,
+        "name": "Platform validation",
+        "status": "queued",
+        "conclusion": null,
+        "event": "pull_request"
       }
     ],
     "historical_source_evidence": [
@@ -654,9 +656,30 @@
           }
         ],
         "test_status": "Composer audit was clean and 22 Laravel tests passed with 357 assertions on the refreshed business API source. Finance commercial validation 49849069823 in_progress, Platform validation 49849069543 queued."
+      },
+      {
+        "source_sha": "fb94210d6a26c667e93a84ac03a8325f3ff067da",
+        "tree": "5556329e497bfaf805c915f24238366dd7be4d4c",
+        "hosted_evidence": [
+          {
+            "id": 49875887783,
+            "name": "Finance commercial validation",
+            "status": "completed",
+            "conclusion": "success",
+            "event": "pull_request"
+          },
+          {
+            "id": 49875887775,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success",
+            "event": "pull_request"
+          }
+        ],
+        "test_status": "Exact-source Platform validation passed all six jobs. Finance commercial validation passed financial-browser."
       }
     ],
-    "test_status": "Exact source PHP syntax checks and Composer audit passed. Fresh local Laravel execution was blocked by dependency archive timeouts. Platform validation 49875887775 in_progress, Finance commercial validation 49875887783 success.",
-    "next_action": "Collect all exact-source evidence, then refresh against the current protected integration head and verify applicable reviews."
+    "test_status": "All three exact candidate file blobs passed PHP syntax validation. Finance commercial validation 49899927659 in_progress, Platform validation 49899927587 queued.",
+    "next_action": "Verify Platform and Finance jobs and applicable reviews for the refreshed source."
   }
 }

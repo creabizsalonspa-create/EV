@@ -544,10 +544,10 @@
       "remaining_functionality": "Reconcile remaining earnings and settlement reporting across clients.",
       "active_branch": "agent3/settlement-document-source-scope-20261204",
       "active_pr": 808,
-      "latest_source_sha": "fb94210d6a26c667e93a84ac03a8325f3ff067da",
-      "applicable_tests": "Exact source PHP syntax checks and Composer audit passed. Fresh local Laravel execution was blocked by dependency archive timeouts. Platform validation 49875887775 in_progress, Finance commercial validation 49875887783 success.",
+      "latest_source_sha": "57be8c7d53ce96de4f9910bf9a8244a13ad2e79e",
+      "applicable_tests": "All three exact candidate file blobs passed PHP syntax validation. Finance commercial validation 49899927659 in_progress, Platform validation 49899927587 queued.",
       "external_dependency": null,
-      "next_action": "Collect all exact-source evidence, then refresh against the current protected integration head and verify applicable reviews."
+      "next_action": "Verify Platform and Finance jobs and applicable reviews for the refreshed source."
     },
     {
       "id": "3.6.2",
@@ -1472,10 +1472,10 @@
       "remaining_functionality": null,
       "active_branch": "agent3/settlement-document-source-scope-20261204",
       "active_pr": 808,
-      "latest_source_sha": "fb94210d6a26c667e93a84ac03a8325f3ff067da",
-      "applicable_tests": "Exact source PHP syntax checks and Composer audit passed. Fresh local Laravel execution was blocked by dependency archive timeouts. Platform validation 49875887775 in_progress, Finance commercial validation 49875887783 success.",
+      "latest_source_sha": "57be8c7d53ce96de4f9910bf9a8244a13ad2e79e",
+      "applicable_tests": "All three exact candidate file blobs passed PHP syntax validation. Finance commercial validation 49899927659 in_progress, Platform validation 49899927587 queued.",
       "external_dependency": null,
-      "next_action": "Collect all exact-source evidence, then refresh against the current protected integration head and verify applicable reviews."
+      "next_action": "Verify Platform and Finance jobs and applicable reviews for the refreshed source."
     },
     {
       "id": "7.3.7",
