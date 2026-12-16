@@ -305,9 +305,9 @@
       "active_branch": "agent4/support-note-language",
       "active_pr": 847,
       "latest_source_sha": "1488476e788b86e55c54592a970d97480aef57e2",
-      "applicable_tests": "Chromium verified the translated support-note label, preserved checked state and draft through English and Arabic switches, and confirmed the submitted internal classification. Both JavaScript files passed syntax checks. Platform validation 49685913241 in_progress.",
+      "applicable_tests": "Focused Chromium verification and all six candidate Platform jobs passed. Composer audit reported two advisories against phpdotenv 5.8.0. PR #865 updates the shared lock.",
       "external_dependency": null,
-      "next_action": "Verify the connected hosted support workflow and applicable reviews against the refreshed head."
+      "next_action": "Refresh after the dependency correction in PR #865 and verify mandatory checks and protected reviews on the updated source."
     },
     {
       "id": "2.10.6",
@@ -317,13 +317,13 @@
       "status": "MERGED_PENDING_EVIDENCE",
       "implementation_reference": "PR #864 and PR #845, merged at c551b8a6bfad5bcd05ad63b388f8ee76a59603c5",
       "historical_lead": "#401 exact 638117b1 Platform passed",
-      "remaining_functionality": "Verify post-merge checks and reconcile remaining device and assistive-technology acceptance.",
+      "remaining_functionality": "Reconcile remaining device and assistive-technology acceptance.",
       "active_branch": null,
       "active_pr": null,
       "latest_source_sha": "9c84dfa34fa417e49a0a09cd4ffbe3352f3fce04",
-      "applicable_tests": "Focused Chromium and all six required candidate Platform jobs passed on the exact source. The merge tree matches the candidate. Post-merge Platform validation 49685617734 in_progress, Agent 10 fast offline QA 49685617742 success.",
+      "applicable_tests": "Focused Chromium and all six required candidate jobs passed. Both post-merge workflows passed. Agent 10 fast offline QA 49685617742 success, Platform validation 49685617734 success.",
       "external_dependency": null,
-      "next_action": "Verify post-merge checks and reconcile remaining device and assistive-technology acceptance."
+      "next_action": "Reconcile remaining device and assistive-technology acceptance."
     },
     {
       "id": "2.10.7",
@@ -1361,9 +1361,9 @@
       "active_branch": "agent3/collection-job-source-scope-20261204",
       "active_pr": 822,
       "latest_source_sha": "d59628f49344e10d806a28e2f7367b2c22c956af",
-      "applicable_tests": "SQLite passed 24 recurring subscription and collection scope tests with 291 assertions on the refreshed business API source. Local PostgreSQL could not open a socket in the execution environment. Platform validation 49695456117 queued, Finance commercial validation 49695456116 in_progress.",
+      "applicable_tests": "SQLite passed 24 tests with 291 assertions. Platform validation 49695456117 in_progress, Finance commercial validation 49695456116 failure. Composer audit reported two advisories against phpdotenv 5.8.0. PR #865 updates the shared lock.",
       "external_dependency": null,
-      "next_action": "Verify Platform and Finance commercial validation, including PostgreSQL, and applicable protected reviews for the refreshed source."
+      "next_action": "After the dependency correction in PR #865 is integrated, refresh the source and verify current Platform and Finance commercial validation and protected reviews."
     },
     {
       "id": "7.1.7",
@@ -1441,9 +1441,9 @@
       "active_branch": "agent3/collection-job-source-scope-20261204",
       "active_pr": 822,
       "latest_source_sha": "d59628f49344e10d806a28e2f7367b2c22c956af",
-      "applicable_tests": "SQLite passed 24 recurring subscription and collection scope tests with 291 assertions on the refreshed business API source. Local PostgreSQL could not open a socket in the execution environment. Platform validation 49695456117 queued, Finance commercial validation 49695456116 in_progress.",
+      "applicable_tests": "SQLite passed 24 tests with 291 assertions. Platform validation 49695456117 in_progress, Finance commercial validation 49695456116 failure. Composer audit reported two advisories against phpdotenv 5.8.0. PR #865 updates the shared lock.",
       "external_dependency": "Live acceptance requires separately approved PSP/bank access and operator reconciliation evidence.",
-      "next_action": "Verify Platform and Finance commercial validation, including PostgreSQL, and applicable protected reviews for the refreshed source."
+      "next_action": "After the dependency correction in PR #865 is integrated, refresh the source and verify current Platform and Finance commercial validation and protected reviews."
     },
     {
       "id": "7.2.6",
@@ -1505,9 +1505,9 @@
       "active_branch": "agent3/collection-job-source-scope-20261204",
       "active_pr": 822,
       "latest_source_sha": "d59628f49344e10d806a28e2f7367b2c22c956af",
-      "applicable_tests": "SQLite passed 24 recurring subscription and collection scope tests with 291 assertions on the refreshed business API source. Local PostgreSQL could not open a socket in the execution environment. Platform validation 49695456117 queued, Finance commercial validation 49695456116 in_progress.",
+      "applicable_tests": "SQLite passed 24 tests with 291 assertions. Platform validation 49695456117 in_progress, Finance commercial validation 49695456116 failure. Composer audit reported two advisories against phpdotenv 5.8.0. PR #865 updates the shared lock.",
       "external_dependency": "Live acceptance requires separately approved PSP/bank access and operator reconciliation evidence.",
-      "next_action": "Verify Platform and Finance commercial validation, including PostgreSQL, and applicable protected reviews for the refreshed source."
+      "next_action": "After the dependency correction in PR #865 is integrated, refresh the source and verify current Platform and Finance commercial validation and protected reviews."
     },
     {
       "id": "7.3.9",
@@ -1786,16 +1786,16 @@
       "scope": "Complete dependency/release inventory audit",
       "primary_agent": 5,
       "supporting_agent": null,
-      "status": "READY",
-      "implementation_reference": null,
+      "status": "TESTING",
+      "implementation_reference": "PR #865 patches the audited PHP dependency",
       "historical_lead": "#379 merged; #403 7ace0d4e current-base; resolver 45888208110 passed",
-      "remaining_functionality": null,
-      "active_branch": null,
-      "active_pr": null,
-      "latest_source_sha": null,
-      "applicable_tests": null,
+      "remaining_functionality": "Verify the dependency correction and remaining original dependency and release inventory scope.",
+      "active_branch": "agent5/phpdotenv-security-5.8.1-20261216",
+      "active_pr": 865,
+      "latest_source_sha": "8455c3d7140e19a29274b353225cd41c31e3c36d",
+      "applicable_tests": "Composer installed 5.8.1, validated the lock in strict mode and reported no security advisories. The recurring subscription suite passed all 21 tests with 271 assertions. Finance commercial validation 49703074387 in_progress, Platform validation 49703074427 in_progress.",
       "external_dependency": null,
-      "next_action": "Compare the original PRD acceptance criteria with canonical source and existing candidates before implementing the first missing behavior."
+      "next_action": "Verify current Platform and Finance commercial validation and applicable protected reviews before integration. Continue remaining dependency and release inventory acceptance."
     },
     {
       "id": "9.4.5",

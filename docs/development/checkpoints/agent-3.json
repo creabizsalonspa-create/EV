@@ -401,20 +401,20 @@
       {
         "id": 49695456117,
         "name": "Platform validation",
-        "status": "queued",
+        "status": "in_progress",
         "conclusion": null,
         "run_attempt": 1
       },
       {
         "id": 49695456116,
         "name": "Finance commercial validation",
-        "status": "in_progress",
-        "conclusion": null,
+        "status": "completed",
+        "conclusion": "failure",
         "run_attempt": 1
       }
     ],
-    "test_status": "SQLite passed 24 recurring subscription and collection scope tests with 291 assertions on the refreshed business API source. Local PostgreSQL could not open a socket in the execution environment. Platform validation 49695456117 queued, Finance commercial validation 49695456116 in_progress.",
-    "next_action": "Verify Platform and Finance commercial validation, including PostgreSQL, and applicable protected reviews for the refreshed source.",
+    "test_status": "SQLite passed 24 tests with 291 assertions. Platform validation 49695456117 in_progress, Finance commercial validation 49695456116 failure. Composer audit reported two advisories against phpdotenv 5.8.0. PR #865 updates the shared lock.",
+    "next_action": "After the dependency correction in PR #865 is integrated, refresh the source and verify current Platform and Finance commercial validation and protected reviews.",
     "previous_exact_source": {
       "source_sha": "0677a3e0ef178bd82afd9eee74bab507326dca54",
       "hosted_evidence": [

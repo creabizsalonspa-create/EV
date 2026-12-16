@@ -625,5 +625,31 @@
       }
     ],
     "pending_integration": false
+  },
+  "dependency_audit_candidate": {
+    "requirement_id": "9.3.8",
+    "pr": 865,
+    "branch": "agent5/phpdotenv-security-5.8.1-20261216",
+    "source_sha": "8455c3d7140e19a29274b353225cd41c31e3c36d",
+    "tree": "328237cc9d4e45575f1e14ed973e5e07dcc985e4",
+    "base_sha": "c551b8a6bfad5bcd05ad63b388f8ee76a59603c5",
+    "hosted_evidence": [
+      {
+        "id": 49703074387,
+        "name": "Finance commercial validation",
+        "status": "in_progress",
+        "conclusion": null,
+        "run_attempt": 1
+      },
+      {
+        "id": 49703074427,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null,
+        "run_attempt": 1
+      }
+    ],
+    "test_status": "Composer installed 5.8.1, validated the lock in strict mode and reported no security advisories. The recurring subscription suite passed all 21 tests with 271 assertions. Finance commercial validation 49703074387 in_progress, Platform validation 49703074427 in_progress.",
+    "next_action": "Verify current Platform and Finance commercial validation and applicable protected reviews before integration. Continue remaining dependency and release inventory acceptance."
   }
 }

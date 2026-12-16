@@ -144,17 +144,17 @@
     "branch": "agent4/support-note-language",
     "source_sha": "1488476e788b86e55c54592a970d97480aef57e2",
     "tree": "343b38c2267fecd648ce7a48a9433aa1b4c8b18f",
-    "test_status": "Chromium verified the translated support-note label, preserved checked state and draft through English and Arabic switches, and confirmed the submitted internal classification. Both JavaScript files passed syntax checks. Platform validation 49685913241 in_progress.",
+    "test_status": "Focused Chromium verification and all six candidate Platform jobs passed. Composer audit reported two advisories against phpdotenv 5.8.0. PR #865 updates the shared lock.",
     "hosted_evidence": [
       {
         "id": 49685913241,
         "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null,
+        "status": "completed",
+        "conclusion": "success",
         "run_attempt": 1
       }
     ],
-    "next_action": "Verify the connected hosted support workflow and applicable reviews against the refreshed head.",
+    "next_action": "Refresh after the dependency correction in PR #865 and verify mandatory checks and protected reviews on the updated source.",
     "pending_integration": true,
     "previous_exact_source": {
       "source_sha": "76996b6b3620c0a1871a3545c5f1429294d75412",
@@ -395,8 +395,8 @@
         "run_attempt": 1
       }
     ],
-    "test_status": "Focused Chromium and all six required candidate Platform jobs passed on the exact source. The merge tree matches the candidate. Post-merge Platform validation 49685617734 in_progress, Agent 10 fast offline QA 49685617742 success.",
-    "next_action": "Verify post-merge checks and reconcile remaining device and assistive-technology acceptance.",
+    "test_status": "Focused Chromium and all six required candidate jobs passed. Both post-merge workflows passed. Agent 10 fast offline QA 49685617742 success, Platform validation 49685617734 success.",
+    "next_action": "Reconcile remaining device and assistive-technology acceptance.",
     "previous_exact_source": {
       "source_sha": "4f17e4d6517cf6061dd0f45508fe33d1043d4949",
       "hosted_evidence": [
@@ -453,15 +453,15 @@
     "merge_sha": "c551b8a6bfad5bcd05ad63b388f8ee76a59603c5",
     "post_merge_evidence": [
       {
-        "id": 49685617734,
-        "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null,
+        "id": 49685617742,
+        "name": "Agent 10 fast offline QA",
+        "status": "completed",
+        "conclusion": "success",
         "run_attempt": 1
       },
       {
-        "id": 49685617742,
-        "name": "Agent 10 fast offline QA",
+        "id": 49685617734,
+        "name": "Platform validation",
         "status": "completed",
         "conclusion": "success",
         "run_attempt": 1
