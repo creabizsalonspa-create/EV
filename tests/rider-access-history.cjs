@@ -18,28 +18,23 @@ async function verifyRiderAccessHistory() {
         body: '<a href="#rider-access"></a><main id="access"></main>',
       }),
     );
+    await page.route("**/api/regions?include=languages", route => route.fulfill({
+      json: { default_language: "en", enabled_languages: ["en", "ar"], revision: 1 },
+    }));
     await page.goto("https://rider-history.example.test/");
     await page.addScriptTag({
       path: path.resolve("services/business-api/public/locale-data.js"),
     });
-    await page.addScriptTag({path: path.resolve("services/business-api/public/station-time.js")});
+    for (const file of ["language-activation.js", "locale.js", "station-time.js"]) {
+      await page.addScriptTag({ path: path.resolve("services/business-api/public", file) });
+    }
     await page.addScriptTag({
       path: path.resolve("services/business-api/public/rider-access.js"),
     });
     await page.evaluate(async () => {
       window.calls = [];
-      window.language = "en";
-      window.EvLocale = {
-        text: (key) => window.EV_MESSAGES[key]?.[window.language] || key,
-        bind: (n, key) => {
-          n.textContent = window.EvLocale.text(key);
-        },
-      };
-      const ui = (tag, key) => {
-        const node = document.createElement(tag);
-        node.textContent = window.EvLocale.text(key);
-        return node;
-      };
+      await EvLanguages.refresh();
+      const ui = (tag, key) => EvLocale.bind(document.createElement(tag), key);
       window.workspace = window.createRiderAccessWorkspace({
         root: document.querySelector("#access"),
         ui,
@@ -110,12 +105,26 @@ async function verifyRiderAccessHistory() {
       await page.getByText("Source start observed", { exact: true }).count(),
       0,
     );
-    await page.evaluate(() => {
-      window.language = "ar";
-      document.documentElement.lang = "ar";
-    });
+    const field = async key => page.getByLabel(
+      await page.evaluate(label => EvLocale.text(label), key), { exact: true },
+    );
+    const labelInput = await field("Token label");
+    const tokenType = page.locator("select[name=token_type]");
+    await labelInput.fill("Saved rider draft");
+    await tokenType.selectOption("ISO15693");
+    await labelInput.focus();
+    const callsBeforeLocale = await page.evaluate(() => window.calls.length);
+    await page.evaluate(() => EvLocale.set("ar"));
+    assert.equal(await page.evaluate(() => EvLocale.language), "ar");
+    const retainedInput = await field("Token label");
+    assert.equal(await retainedInput.inputValue(), "Saved rider draft");
+    assert.equal(await retainedInput.evaluate(input => input === document.activeElement), true);
+    assert.equal(await tokenType.inputValue(), "ISO15693");
+    assert.equal(await tokenType.evaluate(select => select.labels[0].querySelector("span").textContent),
+      await page.evaluate(() => EvLocale.text("Token type")));
+    assert.equal(await page.evaluate(() => window.calls.length), callsBeforeLocale);
     await page
-      .getByRole("button", { name: "Access lifecycle", exact: true })
+      .getByRole("button", { name: await page.evaluate(() => EvLocale.text("Access lifecycle")), exact: true })
       .click();
     await page.getByText("وافق المشغل على الوصول", { exact: true }).waitFor();
     await page.getByText(/\(UTC\)/).waitFor();
@@ -143,7 +152,7 @@ async function verifyRiderAccessHistory() {
       true,
     );
     console.log(
-      "PASS: synthetic browser history navigation, Arabic phone layout, no inferred charging, private background/logout clearing, GET-only requests",
+      "PASS: synthetic browser history navigation, Arabic phone layout, translated form labels and retained focus and drafts, no inferred charging, private background/logout clearing, GET-only requests",
     );
   } finally {
     await browser.close();

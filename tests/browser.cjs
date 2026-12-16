@@ -790,7 +790,12 @@ async function supportCreateReceiptRegression() {
             total: 51, next_page_url: null, prev_page_url: null },
         }) });
     });
-    await customer.page.evaluate((id) => ticketDetail(id), createdTicket.id);
+    const ticketButton = customer.page.locator(`#ticket-list [data-support-ticket-id="${createdTicket.id}"]`);
+    await ticketButton.focus();
+    await customer.page.keyboard.press("Enter");
+    await customer.page.waitForFunction(() => document.activeElement ===
+      document.querySelector("#ticket-detail h3"));
+    assert.equal(await ticketButton.getAttribute("aria-controls"), "ticket-detail");
     assert.equal(await customer.page.locator(
       "#ticket-detail [data-support-message-page-action=previous]").isDisabled(), true);
     await customer.page.locator(
@@ -811,6 +816,7 @@ async function supportCreateReceiptRegression() {
     messagesOutage = false;
     await customer.page.locator("#ticket-detail [data-support-message-retry]").click();
     await customer.page.getByText("Synthetic last visible message").waitFor();
+    await customer.page.waitForFunction(() => document.activeElement === document.querySelector("#ticket-detail h3"));
     await customer.page.unroute(conversationRoute);
     await customer.page.evaluate((id) => ticketDetail(id), createdTicket.id);
 
@@ -891,11 +897,20 @@ async function supportCreateReceiptRegression() {
     await admin.page
       .locator("#ticket-detail textarea")
       .fill("Internal secret QA note " + run);
-    await admin.page.locator("#ticket-detail input[name=internal]").check();
-    await admin.page
-      .locator("#ticket-detail button")
-      .filter({ hasText: "Reply" })
-      .click();
+    const noteCheckbox = admin.page.locator("#ticket-detail input[name=internal]");
+    await noteCheckbox.check();
+    await admin.page.evaluate(() => EvLocale.set("ar"));
+    assert.equal(await admin.page.evaluate(() => EvLocale.language), "ar");
+    assert.equal(await noteCheckbox.isChecked(), true);
+    assert.equal(await admin.page.locator("#ticket-detail textarea").inputValue(),
+      "Internal secret QA note " + run);
+    await admin.page.evaluate(() => EvLocale.set("en"));
+    assert.equal(await noteCheckbox.isChecked(), true);
+    const noteRequest = admin.page.waitForRequest(request =>
+      request.method() === "POST" &&
+      new URL(request.url()).pathname === "/api/support/" + createdTicket.id + "/messages");
+    await admin.page.locator("#ticket-detail").getByRole("button", { name: "Reply", exact: true }).click();
+    assert.equal((await noteRequest).postDataJSON().internal, true);
     await admin.page.waitForFunction(
       (text) =>
         document.querySelector("#ticket-detail").textContent.includes(text),
@@ -1008,13 +1023,13 @@ async function supportCreateReceiptRegression() {
       '[data-notification-id="' + observed.latest_id + '"]',
     );
     const originalLanguage = await customer.page.evaluate(() => EvLocale.language);
+    const rowAction = oldNotification.locator("button").last();
+    await rowAction.focus();
     for (const language of [originalLanguage === "ar" ? "en" : "ar", originalLanguage]) {
       await customer.page.evaluate(value => EvLocale.set(value), language);
       assert.equal(await customer.page.evaluate(() => EvLocale.language), language);
-      assert.equal(await oldNotification.getByRole("button", {
-        name: await customer.page.evaluate(() => EvLocale.text("Mark unread")),
-        exact: true,
-      }).count(), 1);
+      assert.equal(await rowAction.evaluate(button => button === document.activeElement), true);
+      assert.equal(await rowAction.textContent(), await customer.page.evaluate(() => EvLocale.text("Mark unread")));
     }
     const unreadResponse = customer.page.waitForResponse(
       (response) => response.url().endsWith(
