@@ -3,7 +3,7 @@
   "requirement_ids": [
     "4.1.5"
   ],
-  "canonical_sha": "c551b8a6bfad5bcd05ad63b388f8ee76a59603c5",
+  "canonical_sha": "645eabedd91f3bb245d125fe49fdb3ebbe80736b",
   "branch": "integration/agent5-staff-permissions-20261129",
   "pr": 709,
   "last_pushed_source_sha": "4411195c4d75d33068e60a7e81b8395736985495",
@@ -637,8 +637,8 @@
       {
         "id": 49711772451,
         "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null,
+        "status": "completed",
+        "conclusion": "success",
         "run_attempt": 1
       },
       {
@@ -649,8 +649,8 @@
         "run_attempt": 1
       }
     ],
-    "test_status": "All 15 inventory tests and strict source-match inventory generation passed on the candidate. Composer audit and all hosted Finance commercial steps passed. Platform validation 49711772451 in_progress, Finance commercial validation 49711772502 success.",
-    "next_action": "Verify Platform and Finance commercial validation and applicable protected reviews on the refreshed head before integration.",
+    "test_status": "All 15 inventory tests, strict source matching, Composer audit and both required candidate workflows passed. The merged tree matches the verified candidate. Post-merge Platform validation 49728814101 in_progress, Finance commercial validation 49728814068 in_progress, Agent 10 fast offline QA 49728814156 success.",
+    "next_action": "Verify post-merge validation and reconcile remaining dependency and release inventory acceptance.",
     "historical_source_evidence": [
       {
         "source_sha": "8455c3d7140e19a29274b353225cd41c31e3c36d",
@@ -673,6 +673,31 @@
         ],
         "platform_failure": "Checked-in Composer license inventory still listed phpdotenv 5.8.0, while the lock declared 5.8.1."
       }
-    ]
+    ],
+    "merge_sha": "645eabedd91f3bb245d125fe49fdb3ebbe80736b",
+    "post_merge_evidence": [
+      {
+        "id": 49728814101,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null,
+        "run_attempt": 1
+      },
+      {
+        "id": 49728814068,
+        "name": "Finance commercial validation",
+        "status": "in_progress",
+        "conclusion": null,
+        "run_attempt": 1
+      },
+      {
+        "id": 49728814156,
+        "name": "Agent 10 fast offline QA",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1
+      }
+    ],
+    "pending_integration": false
   }
 }

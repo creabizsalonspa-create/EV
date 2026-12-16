@@ -1,5 +1,5 @@
 {
-  "canonical_sha": "c551b8a6bfad5bcd05ad63b388f8ee76a59603c5",
+  "canonical_sha": "645eabedd91f3bb245d125fe49fdb3ebbe80736b",
   "inventory": "docs/evidence/requirements/inventory.json",
   "coverage": {
     "original_requirements": 312,
@@ -304,10 +304,10 @@
       "remaining_functionality": "Verify the connected hosted support workflow and protected review. Continue original translation acceptance across remaining surfaces.",
       "active_branch": "agent4/support-note-language",
       "active_pr": 847,
-      "latest_source_sha": "1488476e788b86e55c54592a970d97480aef57e2",
-      "applicable_tests": "Focused Chromium verification and all six candidate Platform jobs passed. Composer audit reported two advisories against phpdotenv 5.8.0. PR #865 updates the shared lock.",
+      "latest_source_sha": "8e3c9c2dd9b4915ecbfeecc4949e54d2b89fb865",
+      "applicable_tests": "Chromium confirmed the translated note label, preserved draft and checkbox state, and verified submitted internal classification on the refreshed source files. Platform validation 49729025772 in_progress.",
       "external_dependency": null,
-      "next_action": "Refresh after the dependency correction in PR #865 and verify mandatory checks and protected reviews on the updated source."
+      "next_action": "Verify mandatory Platform validation and applicable protected reviews on the refreshed source."
     },
     {
       "id": "2.10.6",
@@ -1360,10 +1360,10 @@
       "remaining_functionality": "Verify the current bounded source and checkout reconciliation. Complete other original eligibility or adapter scope separately.",
       "active_branch": "agent3/collection-job-source-scope-20261204",
       "active_pr": 822,
-      "latest_source_sha": "d59628f49344e10d806a28e2f7367b2c22c956af",
-      "applicable_tests": "SQLite passed 24 tests with 291 assertions. Exact-head hosted Finance commercial validation 49695456116 failure, Platform validation 49695456117 success. Finance audit remains blocked by the two phpdotenv advisories. With the proposed dependency correction installed, Composer audit was clean and all 24 SQLite recurring collection and subscription tests passed with 291 assertions.",
+      "latest_source_sha": "310c93c264bbe36ec1b925df45617db02eb3c5bd",
+      "applicable_tests": "The new candidate tree matches the prospective tree that passed Composer audit and 24 SQLite tests with 291 assertions. Platform validation 49728897004 in_progress, Finance commercial validation 49728897058 in_progress.",
       "external_dependency": null,
-      "next_action": "After the dependency correction in PR #865 is integrated, refresh the source and verify current Platform and Finance commercial validation and protected reviews."
+      "next_action": "Verify Platform and Finance commercial validation and applicable protected reviews on the refreshed source."
     },
     {
       "id": "7.1.7",
@@ -1440,10 +1440,10 @@
       "remaining_functionality": "Verify the current bounded source and checkout reconciliation. Complete other original eligibility or adapter scope separately.",
       "active_branch": "agent3/collection-job-source-scope-20261204",
       "active_pr": 822,
-      "latest_source_sha": "d59628f49344e10d806a28e2f7367b2c22c956af",
-      "applicable_tests": "SQLite passed 24 tests with 291 assertions. Exact-head hosted Finance commercial validation 49695456116 failure, Platform validation 49695456117 success. Finance audit remains blocked by the two phpdotenv advisories. With the proposed dependency correction installed, Composer audit was clean and all 24 SQLite recurring collection and subscription tests passed with 291 assertions.",
+      "latest_source_sha": "310c93c264bbe36ec1b925df45617db02eb3c5bd",
+      "applicable_tests": "The new candidate tree matches the prospective tree that passed Composer audit and 24 SQLite tests with 291 assertions. Platform validation 49728897004 in_progress, Finance commercial validation 49728897058 in_progress.",
       "external_dependency": "Live acceptance requires separately approved PSP/bank access and operator reconciliation evidence.",
-      "next_action": "After the dependency correction in PR #865 is integrated, refresh the source and verify current Platform and Finance commercial validation and protected reviews."
+      "next_action": "Verify Platform and Finance commercial validation and applicable protected reviews on the refreshed source."
     },
     {
       "id": "7.2.6",
@@ -1504,10 +1504,10 @@
       "remaining_functionality": "Verify the current bounded source and checkout reconciliation. Complete other original eligibility or adapter scope separately.",
       "active_branch": "agent3/collection-job-source-scope-20261204",
       "active_pr": 822,
-      "latest_source_sha": "d59628f49344e10d806a28e2f7367b2c22c956af",
-      "applicable_tests": "SQLite passed 24 tests with 291 assertions. Exact-head hosted Finance commercial validation 49695456116 failure, Platform validation 49695456117 success. Finance audit remains blocked by the two phpdotenv advisories. With the proposed dependency correction installed, Composer audit was clean and all 24 SQLite recurring collection and subscription tests passed with 291 assertions.",
+      "latest_source_sha": "310c93c264bbe36ec1b925df45617db02eb3c5bd",
+      "applicable_tests": "The new candidate tree matches the prospective tree that passed Composer audit and 24 SQLite tests with 291 assertions. Platform validation 49728897004 in_progress, Finance commercial validation 49728897058 in_progress.",
       "external_dependency": "Live acceptance requires separately approved PSP/bank access and operator reconciliation evidence.",
-      "next_action": "After the dependency correction in PR #865 is integrated, refresh the source and verify current Platform and Finance commercial validation and protected reviews."
+      "next_action": "Verify Platform and Finance commercial validation and applicable protected reviews on the refreshed source."
     },
     {
       "id": "7.3.9",
@@ -1786,16 +1786,16 @@
       "scope": "Complete dependency/release inventory audit",
       "primary_agent": 5,
       "supporting_agent": null,
-      "status": "TESTING",
-      "implementation_reference": "PR #865 patches the audited PHP dependency",
+      "status": "MERGED_PENDING_EVIDENCE",
+      "implementation_reference": "PR #865 merged at 645eabedd91f3bb245d125fe49fdb3ebbe80736b",
       "historical_lead": "#379 merged; #403 7ace0d4e current-base; resolver 45888208110 passed",
-      "remaining_functionality": "Verify the dependency correction and remaining original dependency and release inventory scope.",
-      "active_branch": "agent5/phpdotenv-security-5.8.1-20261216",
-      "active_pr": 865,
+      "remaining_functionality": "Verify post-merge validation and reconcile remaining dependency and release inventory acceptance.",
+      "active_branch": null,
+      "active_pr": null,
       "latest_source_sha": "5efd2625ebf0db69e5d4553fcd4e3d40dffee4ad",
-      "applicable_tests": "All 15 inventory tests and strict source-match inventory generation passed on the candidate. Composer audit and all hosted Finance commercial steps passed. Platform validation 49711772451 in_progress, Finance commercial validation 49711772502 success.",
+      "applicable_tests": "All 15 inventory tests, strict source matching, Composer audit and both required candidate workflows passed. The merged tree matches the verified candidate. Post-merge Platform validation 49728814101 in_progress, Finance commercial validation 49728814068 in_progress, Agent 10 fast offline QA 49728814156 success.",
       "external_dependency": null,
-      "next_action": "Verify Platform and Finance commercial validation and applicable protected reviews on the refreshed head before integration."
+      "next_action": "Verify post-merge validation and reconcile remaining dependency and release inventory acceptance."
     },
     {
       "id": "9.4.5",

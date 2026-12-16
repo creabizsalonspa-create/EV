@@ -3,7 +3,7 @@
   "requirement_ids": [
     "3.6.2"
   ],
-  "canonical_sha": "c551b8a6bfad5bcd05ad63b388f8ee76a59603c5",
+  "canonical_sha": "645eabedd91f3bb245d125fe49fdb3ebbe80736b",
   "branch": "agent3/vendor-revenue-dashboard-20261204",
   "pr": 833,
   "last_pushed_source_sha": "54dd38f4eb73e21c6ed67dd25a4c9ac8c8cb667c",
@@ -395,26 +395,26 @@
     ],
     "pr": 822,
     "branch": "agent3/collection-job-source-scope-20261204",
-    "source_sha": "d59628f49344e10d806a28e2f7367b2c22c956af",
-    "tree": "3ba9f12d8c65cf59a9a11dc5174a68c848ba88f3",
+    "source_sha": "310c93c264bbe36ec1b925df45617db02eb3c5bd",
+    "tree": "2cb2d5b2cec973b3d419461f3572dfc6d2334dbb",
     "hosted_evidence": [
       {
-        "id": 49695456116,
-        "name": "Finance commercial validation",
-        "status": "completed",
-        "conclusion": "failure",
+        "id": 49728897004,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null,
         "run_attempt": 1
       },
       {
-        "id": 49695456117,
-        "name": "Platform validation",
-        "status": "completed",
-        "conclusion": "success",
+        "id": 49728897058,
+        "name": "Finance commercial validation",
+        "status": "in_progress",
+        "conclusion": null,
         "run_attempt": 1
       }
     ],
-    "test_status": "SQLite passed 24 tests with 291 assertions. Exact-head hosted Finance commercial validation 49695456116 failure, Platform validation 49695456117 success. Finance audit remains blocked by the two phpdotenv advisories.",
-    "next_action": "After the dependency correction in PR #865 is integrated, refresh the source and verify current Platform and Finance commercial validation and protected reviews.",
+    "test_status": "The new candidate tree matches the prospective tree that passed Composer audit and 24 SQLite tests with 291 assertions. Platform validation 49728897004 in_progress, Finance commercial validation 49728897058 in_progress.",
+    "next_action": "Verify Platform and Finance commercial validation and applicable protected reviews on the refreshed source.",
     "previous_exact_source": {
       "source_sha": "0677a3e0ef178bd82afd9eee74bab507326dca54",
       "hosted_evidence": [
@@ -505,6 +505,26 @@
           },
           {
             "id": 49676470034,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          }
+        ]
+      },
+      {
+        "source_sha": "d59628f49344e10d806a28e2f7367b2c22c956af",
+        "tree": "3ba9f12d8c65cf59a9a11dc5174a68c848ba88f3",
+        "hosted_evidence": [
+          {
+            "id": 49695456116,
+            "name": "Finance commercial validation",
+            "status": "completed",
+            "conclusion": "failure",
+            "run_attempt": 1
+          },
+          {
+            "id": 49695456117,
             "name": "Platform validation",
             "status": "completed",
             "conclusion": "success",

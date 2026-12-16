@@ -3,7 +3,7 @@
   "requirement_ids": [
     "2.10.6"
   ],
-  "canonical_sha": "c551b8a6bfad5bcd05ad63b388f8ee76a59603c5",
+  "canonical_sha": "645eabedd91f3bb245d125fe49fdb3ebbe80736b",
   "branch": "agent4/rider-access-label-language-20261214",
   "pr": 864,
   "last_pushed_source_sha": "6b0e06aa324d11a29df3a11428e35779146f18d3",
@@ -142,19 +142,19 @@
     ],
     "pr": 847,
     "branch": "agent4/support-note-language",
-    "source_sha": "1488476e788b86e55c54592a970d97480aef57e2",
-    "tree": "343b38c2267fecd648ce7a48a9433aa1b4c8b18f",
-    "test_status": "Focused Chromium verification and all six candidate Platform jobs passed. Composer audit reported two advisories against phpdotenv 5.8.0. PR #865 updates the shared lock.",
+    "source_sha": "8e3c9c2dd9b4915ecbfeecc4949e54d2b89fb865",
+    "tree": "e291b8f00dc69454f4def386aad132ce11dd58d8",
+    "test_status": "Chromium confirmed the translated note label, preserved draft and checkbox state, and verified submitted internal classification on the refreshed source files. Platform validation 49729025772 in_progress.",
     "hosted_evidence": [
       {
-        "id": 49685913241,
+        "id": 49729025772,
         "name": "Platform validation",
-        "status": "completed",
-        "conclusion": "success",
+        "status": "in_progress",
+        "conclusion": null,
         "run_attempt": 1
       }
     ],
-    "next_action": "Refresh after the dependency correction in PR #865 and verify mandatory checks and protected reviews on the updated source.",
+    "next_action": "Verify mandatory Platform validation and applicable protected reviews on the refreshed source.",
     "pending_integration": true,
     "previous_exact_source": {
       "source_sha": "76996b6b3620c0a1871a3545c5f1429294d75412",
@@ -229,6 +229,19 @@
         "hosted_evidence": [
           {
             "id": 49351450810,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          }
+        ]
+      },
+      {
+        "source_sha": "1488476e788b86e55c54592a970d97480aef57e2",
+        "tree": "343b38c2267fecd648ce7a48a9433aa1b4c8b18f",
+        "hosted_evidence": [
+          {
+            "id": 49685913241,
             "name": "Platform validation",
             "status": "completed",
             "conclusion": "success",
