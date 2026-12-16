@@ -61,15 +61,21 @@ def stop(process):
 
 
 def capture(directory, device, attempt):
-    # Preserve the first startup failure before rebooting the isolated simulator.
-    subprocess.run(['xcrun', 'simctl', 'io', device, 'screenshot',
-                    str(directory / f'ios-attempt-{attempt}.png')],
-                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
+    # The Flutter attempt log is already saved. Collect supplemental diagnostics
+    # independently so a hung screenshot or log request cannot block recovery.
+    screenshot = ['xcrun', 'simctl', 'io', device, 'screenshot',
+                  str(directory / f'ios-attempt-{attempt}.png')]
+    runner_log = ['xcrun', 'simctl', 'spawn', device, 'log', 'show',
+                  '--last', '20m', '--style', 'compact',
+                  '--predicate', 'process == "Runner"']
     with (directory / f'ios-attempt-{attempt}.log').open('w') as output:
-        subprocess.run(['xcrun', 'simctl', 'spawn', device, 'log', 'show',
-                        '--last', '20m', '--style', 'compact',
-                        '--predicate', 'process == "Runner"'], stdout=output,
-                       stderr=subprocess.STDOUT, timeout=30)
+        for label, command in (('screenshot', screenshot), ('Runner log', runner_log)):
+            try:
+                subprocess.run(command, stdout=output, stderr=subprocess.STDOUT,
+                               timeout=30, check=True)
+            except (subprocess.TimeoutExpired, subprocess.CalledProcessError) as error:
+                print(f'iOS attempt {attempt} {label} unavailable: {error}',
+                      file=sys.stderr, flush=True)
 
 
 def reboot_owned(device, directory, attempt):
