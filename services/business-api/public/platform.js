@@ -29,6 +29,8 @@ let reservationPage = 1,
     reservationGeneration = 0,
     reservationRequest = null,
     reservationOwner = null;
+// One original account's pending reservation mutation survives independent refresh requests.
+const reservationMutationOwners = new Map();
 let supportPage = 1,
     supportGeneration = 0,
     supportRequest = null,
@@ -51,7 +53,8 @@ const el = (id) => document.getElementById(id),
 const client = new EvApi(csrf);
 async function api(path, method = "GET", data, signal) {
     if (client.securityChange) throw new SessionChangedError();
-    const changesSecurity = method === "POST" && ["account/second-factor/enable", "account/second-factor/disable", "account/second-factor/recovery-codes"].includes(path);
+    const changesSecurity = method === "POST" && (["account/second-factor/enable", "account/second-factor/disable", "account/second-factor/recovery-codes"].includes(path)
+        || /^account\/privacy-requests\/[1-9][0-9]{0,17}\/secure-account$/.test(path));
     let securityAttempt = null;
     if (changesSecurity) {
         // Fence earlier responses before the server can revoke their session.
@@ -182,6 +185,7 @@ function clearPrivateViews() {
     reservationGeneration++;
     reservationPage = 1;
     reservationOwner = null;
+    reservationMutationOwners.clear();
     el("reservation-list").removeAttribute("aria-busy");
     supportRequest?.abort();
     supportRequest = null;
@@ -218,6 +222,7 @@ function clearPrivateViews() {
     window.EvAdminOperatorRoleHistory?.clear();
     tariffWorkspace.clear();
     window.EvAdminSessions?.clear();
+    window.EvAdminLanguageSettings?.clear();
     window.EvAccountSessions?.clear();
     window.EvUnifiedDiscovery?.active?.clear();
     window.EvPhoneVerification?.clear();
@@ -318,12 +323,19 @@ function renderIdentity() {
     window.EvCompanySessionObservations?.clear();
     window.EvFleetReport?.setActor(user, api);
     window.EvAdminOperationsMap?.setActor(user, api);
+    window.EvAdminProvisioningReview?.setActor(user, api);
     window.EvAdminKycQueue?.setActor(user, api);
     window.EvAdminStaffPermissions?.setActor(user, api);
     window.EvAdminAuditTrail?.setActor(user, api);
-    window.EvPrivacyRequests?.setSelfActor(user, api);
+    window.EvAdminImpersonationReviews?.setActor(user, api);
+    window.EvPrivacyRequests?.setSelfActor(user, api, () => {
+        clearIdentity();
+        signalSessionRevocation();
+        window.location.assign("/?sessions=revoked");
+    });
     window.EvPrivacyRequests?.setAdminActor(user, api);
     window.EvAdminSessions?.setActor(user, api);
+    window.EvAdminLanguageSettings?.setActor(user, api);
     window.EvAccountSessions?.setActor(user, api, () => {
         clearIdentity();
         signalSessionRevocation();
@@ -496,7 +508,7 @@ function reservationForm(s, mapping = null) {
     mode.addEventListener("change", showTimeMode);
     f.append(modeLabel, l, hint);
     showTimeMode();
-    const policy = s.reservation_terms;
+    const policy = mapping?.reservation_terms ?? s.reservation_terms;
     if (policy != null && !window.EvReservationPolicy?.valid(policy)) {
         f.replaceChildren(batteryNode('p', 'Reservation terms are unavailable. Refresh before booking.', 'شروط الحجز غير متاحة. حدّث قبل الحجز.'));
         return f;
@@ -1003,6 +1015,7 @@ async function stations(query = "") {
 async function bookings(page = reservationPage) {
     if (!user || !Number.isSafeInteger(page) || page < 1) return;
     const owner = client.sessionEpoch + ":" + user.id + ":" + user.role;
+    if (reservationMutationOwners.has(owner)) return;
     if (reservationOwner !== owner) {
         reservationOwner = owner;
         reservationPage = 1;
@@ -1017,6 +1030,9 @@ async function bookings(page = reservationPage) {
         epoch === client.sessionEpoch && actor === user?.id &&
         reservationRequest === controller && !controller.signal.aborted;
     const list = el("reservation-list");
+    let pendingActions = 0;
+    const pageControls = [];
+    const syncPagination = () => { for (const [button, disabled] of pageControls) button.disabled = disabled || pendingActions > 0; };
     list.setAttribute("aria-busy", "true");
     list.replaceChildren(batteryNode("p", "Loading reservations…", "جارٍ تحميل الحجوزات…"));
     try {
@@ -1052,46 +1068,99 @@ async function bookings(page = reservationPage) {
         if (stationTimeEn)
             a.append(batteryNode("p", "Station local · " + stationTimeEn,
                 "توقيت المحطة · " + window.EvStationTime.displayStationTime(r.starts_at, r.station_timezone, "ar")));
-        window.EvReservationPolicy?.attach(a, r.reservation_terms_snapshot);
+        const arrivalUtcEn = window.EvStationTime.displayStationTime(r.checked_in_at, "UTC", "en");
+        window.EvReservationPolicy?.attach(a, r.reservation_terms_snapshot, r.status, Boolean(arrivalUtcEn));
         if (r.vehicle_connector_type) a.append(r.vehicle_label
             ? node("p", r.vehicle_label + " · " + r.vehicle_connector_type)
             : batteryNode("p", "Vehicle connector · " + r.vehicle_connector_type, "موصل المركبة · " + r.vehicle_connector_type));
-        if (r.checked_in_at)
-            a.append(
-                ui("p", "Self-reported arrival · {time}", {
-                    time: r.checked_in_at,
-                }),
-            );
+        if (arrivalUtcEn) {
+            const arrivalEn = window.EvStationTime.displayStationTime(r.checked_in_at, r.station_timezone, "en") || arrivalUtcEn;
+            const arrivalAr = window.EvStationTime.displayStationTime(r.checked_in_at, r.station_timezone, "ar") ||
+                window.EvStationTime.displayStationTime(r.checked_in_at, "UTC", "ar");
+            a.append(batteryNode("p", "Self-reported arrival · " + arrivalEn, "الوصول المبلّغ عنه ذاتياً · " + arrivalAr));
+        }
+        if (r.status === 'expired_unused') {
+            const expiryUtcEn = window.EvStationTime.displayStationTime(r.expired_unused_at, "UTC", "en");
+            if (expiryUtcEn) {
+                const expiryEn = window.EvStationTime.displayStationTime(r.expired_unused_at, r.station_timezone, "en") || expiryUtcEn;
+                const expiryAr = window.EvStationTime.displayStationTime(r.expired_unused_at, r.station_timezone, "ar") ||
+                    window.EvStationTime.displayStationTime(r.expired_unused_at, "UTC", "ar");
+                a.append(batteryNode("p", "Expiry recorded · " + expiryEn, "سُجّل انتهاء الحجز · " + expiryAr));
+            }
+        }
+        // Bind every mutation to this rendered row, not the actor at click time.
+        const controls = [];
+        let mutating = false, dispatched = false;
+        const rowOwned = () => active() && a.isConnected &&
+            user?.role === 'customer' && Number.isSafeInteger(r.id) && r.id > 0;
+        const rowCurrent = () => rowOwned() && document.visibilityState === 'visible';
+        const markDispatched = () => {
+            dispatched = true;
+            const recovery = batteryNode("p",
+                "Review refreshed reservation history before another action.",
+                "راجع سجل الحجز المحدّث قبل إجراء آخر.");
+            recovery.setAttribute("role", "status");
+            a.append(recovery);
+        };
+        const runMutation = async (action) => {
+            if (!rowCurrent() || mutating || dispatched || pendingActions || reservationMutationOwners.has(owner)) return;
+            const operation = {};
+            reservationMutationOwners.set(owner, operation);
+            mutating = true;
+            pendingActions++;
+            syncPagination();
+            for (const control of controls) control.disabled = true;
+            try { await action(); }
+            catch (error) { if (rowCurrent()) notice(error); }
+            finally {
+                // After dispatch the old row can never authorize another write.
+                // A failed refresh replaces it with read-only recovery controls.
+                if (reservationMutationOwners.get(owner) === operation) reservationMutationOwners.delete(owner);
+                mutating = false;
+                pendingActions--;
+                if (dispatched && rowCurrent()) await bookings(page);
+                if (rowOwned()) {
+                    syncPagination();
+                    if (!dispatched) for (const control of controls) control.disabled = false;
+                }
+            }
+        };
         if (user.role === "customer" && r.can_check_in) {
             const arrival = ui("button", "Check in");
             arrival.type = "button";
-            arrival.onclick = async () => {
-                if (!confirm(EvLocale.text("Arrival confirmation"))) return;
-                arrival.disabled = true;
-                try {
-                    await api(`reservations/${r.id}/check-in`, "POST", {
-                        self_reported_arrival: true,
-                    });
-                    await bookings();
-                } catch (error) {
-                    notice(error);
-                } finally {
-                    if (arrival.isConnected) arrival.disabled = false;
+            controls.push(arrival);
+            arrival.onclick = () => runMutation(async () => {
+                if (!confirm(EvLocale.text("Arrival confirmation")) || !rowCurrent()) return;
+                markDispatched();
+                const receipt = await api(`reservations/${r.id}/check-in`, "POST", {
+                    self_reported_arrival: true,
+                });
+                if (!rowCurrent()) return;
+                const recorded = receipt?.reservation;
+                const confirmed = receipt?.evidence === 'SELF_REPORTED' &&
+                    receipt.physical_presence_verified === false &&
+                    typeof receipt.replayed === 'boolean' &&
+                    recorded?.id === r.id && recorded.user_id === actor &&
+                    typeof recorded.checked_in_at === 'string' &&
+                    window.EvStationTime.displayStationTime(recorded.checked_in_at, 'UTC', 'en') !== null;
+                // Refresh the authoritative row, never automatically resend.
+                if (!confirmed) {
+                    notice(new Error(document.documentElement.lang === 'ar'
+                        ? 'لم يتم تأكيد تسجيل الوصول. راجع سجل الحجز قبل المحاولة مجدداً.'
+                        : 'Arrival not confirmed. Review reservation history before retrying.'));
                 }
-            };
+            });
             a.append(arrival);
         }
         if (user.role === "customer" && r.status === "confirmed") {
             let b = ui("button", "Cancel");
-            b.onclick = async () => {
-                try {
-                    await api("reservations/" + r.id, "DELETE");
-                    await bookings();
-                    await simulations();
-                } catch (e) {
-                    notice(e);
-                }
-            };
+            controls.push(b);
+            b.onclick = () => runMutation(async () => {
+                markDispatched();
+                await api("reservations/" + r.id, "DELETE");
+                if (!rowCurrent()) return;
+                await simulations();
+            });
             a.append(b);
             let start = ui(
                 "button",
@@ -1100,33 +1169,32 @@ async function bookings(page = reservationPage) {
                     : "Start simulator",
             );
             const reviewPrice = async () => {
-                const epoch = client.sessionEpoch, owner = user?.id;
+                if (!rowCurrent()) return false;
                 return window.EvPrechargePricing.review({api, reservationId:r.id,
-                    current:() => epoch === client.sessionEpoch && owner === user?.id,
+                    current:rowCurrent,
                     ar:document.documentElement.lang === 'ar'});
             };
             const pricing = document.createElement('button');
             pricing.dataset.en = 'Review charging price'; pricing.dataset.ar = 'مراجعة سعر الشحن';
             pricing.textContent = document.documentElement.lang === 'ar' ? pricing.dataset.ar : pricing.dataset.en;
-            pricing.onclick = async () => { pricing.disabled = true; try { await reviewPrice(); } catch (e) { notice(e); } finally { if(pricing.isConnected) pricing.disabled = false; } };
+            controls.push(pricing);
+            pricing.onclick = () => runMutation(async () => { await reviewPrice(); });
             a.append(pricing);
-            start.onclick = async () => {
-                start.disabled = true;
-                try {
-                    if (r.reservation_terms_snapshot?.price_acceptance_required === true && !await reviewPrice()) { await simulations(); return; }
-                    await api(
-                        "reservations/" +
-                            r.id +
-                            (r.csms_bound ? "/csms-start" : "/simulate-start"),
-                        "POST",
-                    );
-                    await simulations();
-                } catch (e) {
-                    notice(e);
-                } finally {
-                    if(start.isConnected) start.disabled = false;
+            controls.push(start);
+            start.onclick = () => runMutation(async () => {
+                if (r.reservation_terms_snapshot?.price_acceptance_required === true && !await reviewPrice()) {
+                    if (rowCurrent()) await simulations();
+                    return;
                 }
-            };
+                if (!rowCurrent()) return;
+                markDispatched();
+                await api(
+                    "reservations/" + r.id +
+                        (r.csms_bound ? "/csms-start" : "/simulate-start"),
+                    "POST",
+                );
+                if (rowCurrent()) await simulations();
+            });
             a.append(start);
         }
             list.append(a);
@@ -1147,8 +1215,10 @@ async function bookings(page = reservationPage) {
             button.type = "button";
             button.dataset.reservationPageAction = key;
             button.disabled = disabled;
+            pageControls.push([button, disabled]);
             button.addEventListener("click", () => {
-                if (active()) void bookings(targetPage);
+                if (active() && !pendingActions && !disabled &&
+                    document.visibilityState === 'visible') void bookings(targetPage);
             });
             pager.append(button);
         }
@@ -1169,6 +1239,7 @@ async function bookings(page = reservationPage) {
 async function simulations(page = simulationPage) {
     if (!user || !Number.isSafeInteger(page) || page < 1) return;
     const owner = client.sessionEpoch + ":" + user.id + ":" + user.role;
+    if (reservationMutationOwners.get(owner)?.kind === 'simulation') return;
     if (simulationOwner !== owner) {
         simulationOwner = owner;
         simulationPage = 1;
@@ -1183,6 +1254,9 @@ async function simulations(page = simulationPage) {
         epoch === client.sessionEpoch && actor === user?.id &&
         simulationRequest === controller && !controller.signal.aborted;
     const list = el("simulation-list");
+    let pending = false;
+    const pageControls = [];
+    const syncPager = () => { for (const [button, disabled] of pageControls) button.disabled = disabled || pending; };
     list.setAttribute("aria-busy", "true");
     list.replaceChildren(batteryNode("p", "Loading charging sessions…",
         "جارٍ تحميل جلسات الشحن…"));
@@ -1214,6 +1288,39 @@ async function simulations(page = simulationPage) {
                 currency: s.currency,
             },
         );
+        const renderedRole = user.role;
+        const controls = [];
+        let dispatched = false;
+        const rowOwned = () => active() && a.isConnected &&
+            user?.role === renderedRole && Number.isSafeInteger(s.id) && s.id > 0;
+        const rowCurrent = () => rowOwned() && document.visibilityState === 'visible';
+        const mutate = async (action, {refreshBookings = false, refreshSessions = true} = {}) => {
+            if (!rowCurrent() || pending || dispatched || reservationMutationOwners.has(owner)) return;
+            const operation = {kind:'simulation'};
+            reservationMutationOwners.set(owner, operation);
+            pending = true;
+            syncPager();
+            for (const control of controls) control.disabled = true;
+            const dispatch = () => {
+                if (!rowCurrent()) return false;
+                dispatched = true;
+                return true;
+            };
+            try { await action(dispatch); }
+            catch (error) { if (rowCurrent()) notice(error); }
+            finally {
+                if (reservationMutationOwners.get(owner) === operation) reservationMutationOwners.delete(owner);
+                pending = false;
+                if (rowOwned()) syncPager();
+                if (dispatched && rowCurrent() && refreshSessions) {
+                    if (refreshBookings) await Promise.all([bookings(), simulations(page)]);
+                    else await simulations(page);
+                } else if (rowOwned() && (!dispatched || !refreshSessions)) {
+                    for (const control of controls) control.disabled = false;
+                    if (!refreshSessions) dispatched = false;
+                }
+            }
+        };
         window.EvSessionCost.attach(a,s.cost_projection);
         if (s.csms_linked) a.append(ui("p", "Source controls disclaimer"));
         if (s.authorization_method === "rider_token")
@@ -1246,28 +1353,19 @@ async function simulations(page = simulationPage) {
                 !["cancelled", "expired_unstarted"].includes(s.status)
             ) {
                 const reconcile = ui("button", "Reconcile received evidence");
-                reconcile.onclick = async () => {
-                    reconcile.disabled = true;
-                    try {
-                        const result = await api(
-                            `charging-sessions/${s.id}/reconcile`,
-                            "POST",
-                            {},
-                        );
-                        await simulations();
-                        notice(
-                            EvLocale.text(
-                                result.reconciled
-                                    ? "Source evidence reconciled"
-                                    : "No new applied source evidence",
-                            ),
-                        );
-                    } catch (error) {
-                        notice(error);
-                    } finally {
-                        if (reconcile.isConnected) reconcile.disabled = false;
+                controls.push(reconcile);
+                reconcile.onclick = () => mutate(async dispatch => {
+                    if (!dispatch()) return;
+                    const result = await api(`charging-sessions/${s.id}/reconcile`, "POST", {});
+                    if (rowCurrent()) {
+                        if (!Number.isSafeInteger(result?.reconciled) || result.reconciled < 0 ||
+                            result.source !== 'authenticated_applied_inbox_only' ||
+                            result.network_requests !== 0 || result.command_acceptance_verified !== false)
+                            throw new Error("Unrecognized reconciliation receipt.");
+                        notice(EvLocale.text(result.reconciled > 0
+                            ? "Source evidence reconciled" : "No new applied source evidence"));
                     }
-                };
+                });
                 a.append(reconcile);
             }
         }
@@ -1277,39 +1375,43 @@ async function simulations(page = simulationPage) {
             a.append(ui("p", "Start admission blocked"));
         if (user.role === "customer" && s.can_cancel_before_dispatch) {
             const cancel = ui("button", "Cancel undispatched start");
-            cancel.onclick = async () => {
-                if (!confirm(EvLocale.text("Cancel undispatched consent")))
-                    return;
-                cancel.disabled = true;
-                try {
-                    await api("reservations/" + s.reservation_id, "DELETE");
-                    await bookings();
-                    await simulations();
-                } catch (e) {
-                    notice(e);
-                } finally {
-                    if (cancel.isConnected) cancel.disabled = false;
-                }
-            };
+            controls.push(cancel);
+            cancel.onclick = () => mutate(async dispatch => {
+                if (!Number.isSafeInteger(s.reservation_id) || s.reservation_id < 1 ||
+                    !confirm(EvLocale.text("Cancel undispatched consent")) || !dispatch()) return;
+                await api("reservations/" + s.reservation_id, "DELETE");
+            }, {refreshBookings:true});
             a.append(cancel);
         }
 
         if (s.status === "stopped") {
             const button = ui("button", "View simulated invoice"),
                 details = document.createElement("div");
-            button.onclick = async () => {
-                button.disabled = true;
-                try {
+            controls.push(button);
+            button.onclick = () => mutate(async dispatch => {
+                    if (!dispatch()) return;
+                    details.replaceChildren();
                     const summary = await api(
                         "finance/sessions/" + s.id + "/invoice",
                         "POST",
                     );
-                    if (
-                        summary.payment_provider !== "SIMULATOR_ONLY" ||
-                        summary.real_payment_processed !== false
-                    )
+                    if (!rowCurrent()) return;
+                    const invoice = summary?.invoice;
+                    const validMinor = amount => Number.isSafeInteger(amount) && amount >= 0;
+                    if (summary?.payment_provider !== "SIMULATOR_ONLY" ||
+                        summary.real_payment_processed !== false ||
+                        invoice?.evidence !== 'SIMULATED' ||
+                        invoice.charging_session_id !== s.id ||
+                        (renderedRole === 'customer' && invoice.user_id !== actor) ||
+                        (renderedRole === 'vendor' && invoice.vendor_id !== actor) ||
+                        typeof invoice.number !== 'string' || !/^SIM-[0-9A-HJKMNP-TV-Z]{26}$/.test(invoice.number) ||
+                        typeof invoice.currency !== 'string' || invoice.currency.length !== 3 ||
+                        !/^[A-Z]{3}$/.test(invoice.currency) ||
+                        ![invoice.subtotal_minor, invoice.tax_minor, invoice.total_minor,
+                            summary.paid_minor, summary.refunded_minor, summary.amount_due_minor].every(validMinor) ||
+                        invoice.subtotal_minor + invoice.tax_minor !== invoice.total_minor ||
+                        typeof summary.ledger_balanced !== 'boolean')
                         throw new Error("Unsupported finance evidence.");
-                    const invoice = summary.invoice;
                     details.replaceChildren(
                         ui("p", "Invoice simulation disclaimer"),
                         node("h4", invoice.number),
@@ -1342,12 +1444,7 @@ async function simulations(page = simulationPage) {
                                 : "Ledger needs reconciliation",
                         ),
                     );
-                } catch (error) {
-                    notice(error);
-                } finally {
-                    button.disabled = false;
-                }
-            };
+            }, {refreshSessions:false});
             a.append(button, details);
         }
         if (s.status === "charging") {
@@ -1355,19 +1452,13 @@ async function simulations(page = simulationPage) {
                 "button",
                 s.csms_linked ? "Request CSMS stop" : "Stop simulation",
             );
-            stop.onclick = async () => {
-                try {
-                    await api(
-                        s.csms_linked
-                            ? "charging-sessions/" + s.id + "/csms-stop"
-                            : "simulations/" + s.id + "/stop",
-                        "POST",
-                    );
-                    await simulations();
-                } catch (e) {
-                    notice(e);
-                }
-            };
+            controls.push(stop);
+            stop.onclick = () => mutate(async dispatch => {
+                if (!dispatch()) return;
+                await api(s.csms_linked
+                    ? "charging-sessions/" + s.id + "/csms-stop"
+                    : "simulations/" + s.id + "/stop", "POST");
+            });
             a.append(stop);
             if (user.role === "vendor" && !s.csms_linked) {
                 let f = document.createElement("form"),
@@ -1383,16 +1474,15 @@ async function simulations(page = simulationPage) {
                 );
                 let b = ui("button", "Submit simulated meter (Wh)");
                 f.append(i, b);
-                f.onsubmit = async (e) => {
+                controls.push(i,b);
+                f.onsubmit = e => {
                     e.preventDefault();
-                    try {
-                        await api("simulations/" + s.id + "/meter", "PUT", {
-                            energy_wh: Number(i.value),
-                        });
-                        await simulations();
-                    } catch (e) {
-                        notice(e);
-                    }
+                    return mutate(async dispatch => {
+                        const amount = Number(i.value);
+                        if (!i.value || !Number.isSafeInteger(amount) ||
+                            amount < s.energy_wh || amount > 1000000 || !dispatch()) return;
+                        await api("simulations/" + s.id + "/meter", "PUT", {energy_wh:amount});
+                    });
                 };
                 a.append(f);
             }
@@ -1415,7 +1505,11 @@ async function simulations(page = simulationPage) {
         button.type = "button";
         button.dataset.simulationPageAction = key;
         button.disabled = disabled;
-        button.onclick = () => { if (active()) void simulations(target); };
+        pageControls.push([button,disabled]);
+        button.onclick = () => {
+            if (active() && !pending && !disabled && document.visibilityState === 'visible')
+                void simulations(target);
+        };
         pager.append(button);
     }
     list.append(pager);
@@ -1433,9 +1527,189 @@ async function simulations(page = simulationPage) {
         if (active()) list.removeAttribute("aria-busy");
     }
 }
+function regionalRolloutReview(region, epoch) {
+    const domains = {
+        legal: ["Legal", "قانوني"], payments: ["Payment provider", "مزود الدفع"],
+        tax: ["Tax", "الضريبة"], telecom: ["Telecom", "الاتصالات"],
+        charging_partners: ["Charging partners", "شركاء الشحن"],
+    };
+    const decisions = {pending: ["Pending", "قيد الانتظار"], reviewed: ["Reviewed", "تمت المراجعة"], blocked: ["Blocked", "متوقف"]};
+    const node = (tag, names) => batteryNode(tag, ...names);
+    const panel = document.createElement("div");
+    panel.dataset.access = "admin";
+    const open = node("button", ["Review country rollout", "مراجعة الإطلاق في البلد"]);
+    open.type = "button";
+    open.setAttribute("aria-label", open.textContent + " · " + region.country);
+    const status = document.createElement("p");
+    status.setAttribute("role", "status");
+    const checks = document.createElement("div");
+    panel.append(open, status, checks);
+    const path = "admin/regions/" + encodeURIComponent(region.country) + "/rollout";
+    const current = () => panel.isConnected && epoch === client.sessionEpoch && user?.role === "admin";
+    const drafts = new Map();
+    let busy = false;
+    let renderGeneration = 0;
+
+    function validate(report) {
+        if (report?.country !== region.country || report.configuration_revision !== region.configuration_revision ||
+            report.external_evidence_verified !== false || report.rollout_authorized !== false ||
+            !Array.isArray(report.checks) || report.checks.length !== Object.keys(domains).length ||
+            new Set(report.checks.map(check => check?.domain)).size !== Object.keys(domains).length) {
+            throw Error("Regional configuration changed");
+        }
+        for (const check of report.checks) {
+            if (!check || !Object.hasOwn(domains, check.domain) || !Object.hasOwn(decisions, check.decision)) {
+                throw Error("Invalid rollout review");
+            }
+            const valid = check.decision === "pending"
+                ? check.review_id === null && check.evidence_reference === null
+                : Number.isSafeInteger(check.review_id) && check.review_id > 0 &&
+                    typeof check.evidence_reference === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(check.evidence_reference);
+            if (!valid) throw Error("Invalid rollout evidence");
+        }
+    }
+
+    function historyControl(domain, generation) {
+        const holder = document.createElement("div");
+        const output = document.createElement("div");
+        const toggle = node("button", ["Review history", "سجل المراجعات"]);
+        toggle.type = "button";
+        let pending = false;
+        let sequence = 0;
+        const active = () => current() && holder.isConnected && generation === renderGeneration;
+        async function load(before = null) {
+            if (!active() || pending) return;
+            pending = true;
+            const own = ++sequence;
+            toggle.disabled = true;
+            output.replaceChildren(node("p", ["Reading private history…", "جارٍ قراءة السجل الخاص…"]));
+            const valid = () => active() && sequence === own;
+            const query = new URLSearchParams({configuration_revision: String(region.configuration_revision), domain});
+            if (before !== null) query.set("before_id", String(before));
+            try {
+                const data = await api(path + "/history?" + query.toString(), "GET");
+                if (!valid()) return;
+                if (data?.country !== region.country || data.configuration_revision !== region.configuration_revision ||
+                    data.current_configuration_revision !== region.configuration_revision || data.domain !== domain ||
+                    data.before_id !== before || data.external_evidence_verified !== false || data.rollout_authorized !== false ||
+                    !Array.isArray(data.entries) || data.entries.length > 25) throw Error("Invalid review history");
+                let previous = before;
+                for (const entry of data.entries) {
+                    if (!entry || !Number.isSafeInteger(entry.review_id) || entry.review_id < 1 ||
+                        (previous !== null && entry.review_id >= previous) || !["reviewed", "blocked"].includes(entry.decision) ||
+                        typeof entry.evidence_reference !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(entry.evidence_reference) ||
+                        typeof entry.recorded_at !== "string" || entry.recorded_at.length > 64) throw Error("Invalid review history");
+                    previous = entry.review_id;
+                }
+                if (data.next_before_id !== null &&
+                    (data.entries.length !== 25 || data.next_before_id !== previous)) throw Error("Invalid history cursor");
+                const list = document.createElement("ul");
+                for (const entry of data.entries) {
+                    const row = document.createElement("li");
+                    row.textContent = "#" + entry.review_id + " · " + node("span", decisions[entry.decision]).textContent +
+                        " · " + entry.evidence_reference + " · " + entry.recorded_at;
+                    list.append(row);
+                }
+                if (!data.entries.length) list.append(node("li", ["No review history", "لا يوجد سجل مراجعة"]));
+                output.replaceChildren(list);
+                if (data.next_before_id !== null) {
+                    const next = node("button", ["Older reviews", "المراجعات الأقدم"]);
+                    next.type = "button";
+                    next.onclick = () => { if (next.isConnected && valid()) return load(data.next_before_id); };
+                    output.append(next);
+                }
+            } catch {
+                if (valid()) output.replaceChildren(node("p", ["History unavailable. Refresh regional settings.", "السجل غير متاح. حدّث إعدادات المنطقة."]));
+            } finally {
+                pending = false;
+                toggle.disabled = false;
+            }
+        }
+        toggle.onclick = () => load();
+        holder.append(toggle, output);
+        return holder;
+    }
+
+    async function request(method, values) {
+        if (!current() || busy) return;
+        busy = true;
+        const generation = ++renderGeneration;
+        open.disabled = true;
+        checks.replaceChildren();
+        status.replaceChildren(node("span", ["Reading rollout reviews…", "جارٍ قراءة مراجعات الإطلاق…"]));
+        try {
+            const report = await api(path, method, values);
+            if (!current()) return;
+            validate(report);
+            if (values && !report.checks.some(check => check.domain === values.domain &&
+                check.decision === values.decision && check.evidence_reference === values.evidence_reference)) {
+                throw Error("Review receipt does not match");
+            }
+            if (values) drafts.delete(values.domain);
+            status.replaceChildren(node("span", ["Rollout reviews loaded", "تم تحميل مراجعات الإطلاق"]));
+            checks.append(node("p", ["Record references to external review evidence. Rollout authorization is separate.", "سجّل مراجع أدلة المراجعة الخارجية. تتم الموافقة على الإطلاق بشكل منفصل."]));
+            for (const check of report.checks) {
+                const form = document.createElement("form");
+                const legend = node("legend", domains[check.domain]);
+                const fieldset = document.createElement("fieldset");
+                const evidence = document.createElement("input");
+                evidence.required = true;
+                evidence.maxLength = 100;
+                evidence.pattern = "[A-Za-z0-9][A-Za-z0-9._\\-]{0,99}";
+                evidence.value = check.evidence_reference ?? "";
+                const reference = document.createElement("label");
+                reference.append(node("span", ["Evidence reference", "مرجع الدليل"]), evidence);
+                const select = document.createElement("select");
+                const decision = document.createElement("label");
+                decision.append(node("span", ["Review decision", "قرار المراجعة"]), select);
+                for (const option of ["reviewed", "blocked"]) {
+                    const choice = node("option", decisions[option]);
+                    choice.value = option;
+                    select.append(choice);
+                }
+                select.value = check.decision === "pending" ? "reviewed" : check.decision;
+                const draft = drafts.get(check.domain);
+                if (draft && draft.reviewId === check.review_id) {
+                    evidence.value = draft.evidence;
+                    select.value = draft.decision;
+                } else {
+                    drafts.delete(check.domain);
+                }
+                const retainDraft = () => {
+                    if (!current() || !form.isConnected) return;
+                    drafts.set(check.domain, {reviewId: check.review_id, evidence: evidence.value, decision: select.value});
+                };
+                evidence.oninput = retainDraft;
+                select.onchange = retainDraft;
+                const save = node("button", ["Save review", "حفظ المراجعة"]);
+                save.type = "submit";
+                fieldset.append(legend, node("p", decisions[check.decision]), reference, decision, save);
+                form.append(fieldset);
+                form.onsubmit = event => {
+                    event.preventDefault();
+                    if (!form.isConnected) return;
+                    retainDraft();
+                    request("POST", {
+                        configuration_revision: region.configuration_revision,
+                        domain: check.domain, decision: select.value,
+                        evidence_reference: evidence.value, expected_review_id: check.review_id,
+                    });
+                };
+                checks.append(form, historyControl(check.domain, generation));
+            }
+        } catch {
+            if (current()) status.replaceChildren(node("span", ["Review could not be confirmed. Refresh regional settings before trying again.", "تعذر تأكيد المراجعة. حدّث إعدادات المنطقة قبل المحاولة مرة أخرى."]));
+        } finally {
+            busy = false;
+            open.disabled = false;
+        }
+    }
+    open.onclick = () => request("GET");
+    return panel;
+}
 async function regions() {
     const epoch = client.sessionEpoch;
-    const rows = await api("regions");
+    const [rows] = await Promise.all([api("regions"), EvLanguages.refresh()]);
     if (epoch !== client.sessionEpoch) return;
     const root = el("region-list");
     root.replaceChildren();
@@ -1463,7 +1737,7 @@ async function regions() {
                 });
                 form.elements.namedItem("currency").focus();
             };
-            root.append(edit);
+            root.append(edit, regionalRolloutReview(region, epoch));
         }
         const enabled = Boolean(region.review_intake_enabled);
         const button = enabled
@@ -2333,7 +2607,9 @@ async function garage(page = garagePage, showNewest = false) {
     vehicleModelCatalog.renderGarage(j.data);
     vehicleManualSoc.renderGarage(j.data);
     el("profile-form").elements.name.value = user.name;
-    el("profile-form").elements.locale.value = user.locale;
+    const profileLocale = el("profile-form").elements.locale;
+    profileLocale.dataset.savedLocale = user.locale;
+    EvLanguages.updateSelector(profileLocale, user.locale);
     const pager = document.createElement("nav");
     pager.className = "pagination";
     pager.dataset.garagePagination = "true";
@@ -2408,16 +2684,14 @@ el("profile-form").onsubmit = async (e) => {
     profileUpdatePending = true;
     if (submit) submit.disabled = true;
     try {
-        const updated = await api(
-            "profile",
-            "PATCH",
-            Object.fromEntries(new FormData(e.target)),
-        );
+        const values = Object.fromEntries(new FormData(e.target));
+        if (!EvLanguages.arabicEnabled) delete values.locale;
+        const updated = await api("profile", "PATCH", values);
         // A previous account's PATCH must never overwrite a newer login,
         // even if the server completed it after the user switched accounts.
         if (!active()) return;
         user = updated;
-        EvLocale.set(user.locale);
+        if (EvLanguages.arabicEnabled) EvLocale.set(user.locale);
         notice("Profile updated.");
         await identity();
     } catch (error) {
@@ -2469,8 +2743,9 @@ async function refreshSupportTickets(page = supportPage) {
             });
             b.dataset.supportTicketId = String(t.id);
             b.type = "button";
+            b.setAttribute("aria-controls", "ticket-detail");
             b.onclick = () => {
-                if (active()) void ticketDetail(t.id).catch((error) => {
+                if (active()) void ticketDetail(t.id, 1, false, b).catch((error) => {
                     if (active()) notice(error);
                 });
             };
@@ -2556,12 +2831,14 @@ async function refreshInbox() {
     if (session !== client.sessionEpoch || account !== user?.id ||
         requestGeneration !== inboxGeneration) return;
     const view = el("notifications");
+    const actionCurrent = control => control.isConnected && !control.disabled &&
+        session === client.sessionEpoch && account === user?.id;
     view.replaceChildren();
     const refreshButton = ui("button", "Refresh notifications");
     refreshButton.id = "notification-refresh";
     refreshButton.type = "button";
     refreshButton.onclick = async () => {
-        if (session !== client.sessionEpoch || account !== user?.id) return;
+        if (!actionCurrent(refreshButton)) return;
         refreshButton.disabled = true;
         try {
             await refreshInbox();
@@ -2576,7 +2853,7 @@ async function refreshInbox() {
     filterButton.type = "button";
     filterButton.id = "notification-unread-filter";
     filterButton.onclick = async () => {
-        if (session !== client.sessionEpoch || account !== user?.id) return;
+        if (!actionCurrent(filterButton)) return;
         inboxUnreadOnly = !inboxUnreadOnly;
         inboxPage = 1;
         filterButton.disabled = true;
@@ -2606,7 +2883,7 @@ async function refreshInbox() {
     }
     categorySelect.value = inboxCategory;
     categorySelect.onchange = async () => {
-        if (session !== client.sessionEpoch || account !== user?.id) return;
+        if (!actionCurrent(categorySelect)) return;
         inboxCategory = categorySelect.value;
         inboxPage = 1;
         categorySelect.disabled = true;
@@ -2690,7 +2967,7 @@ async function refreshInbox() {
         settings.append(save);
         settings.onsubmit = async (event) => {
             event.preventDefault();
-            if (session !== client.sessionEpoch || account !== user?.id) return;
+            if (!actionCurrent(save)) return;
             save.disabled = true;
             const desired = {
                 default_category: defaultCategory.value,
@@ -2734,6 +3011,7 @@ async function refreshInbox() {
             button.type = "button";
             button.id = "notification-read-through";
             button.onclick = async () => {
+                if (!actionCurrent(button)) return;
                 button.disabled = true;
                 try {
                     await api("notifications/read-through", "POST", { through_id: throughId });
@@ -3034,7 +3312,7 @@ async function refreshInbox() {
             const b = ui("button", markRead ? "Mark read" : "Mark unread");
             b.type = "button";
             b.onclick = async () => {
-                if (session !== client.sessionEpoch || account !== user?.id) return;
+                if (!actionCurrent(b)) return;
                 b.disabled = true;
                 try {
                     await api("notifications/" + m.id + (markRead ? "/read" : "/unread"), "POST");
@@ -3058,7 +3336,7 @@ async function refreshInbox() {
         pages.id = "notification-pagination";
         EvLocale.attribute(pages, "aria-label", "Notification pages");
         const move = async (target, button) => {
-            if (session !== client.sessionEpoch || account !== user?.id) return;
+            if (!actionCurrent(button)) return;
             inboxPage = target;
             button.disabled = true;
             try {
@@ -3088,7 +3366,7 @@ async function refreshInbox() {
         view.append(pages);
     }
 }
-async function ticketDetail(id, page = 1, showNewest = false) {
+async function ticketDetail(id, page = 1, showNewest = false, focusFrom = null) {
     if (!user || !Number.isSafeInteger(id) || id < 1 ||
         !Number.isSafeInteger(page) || page < 1) return;
     ticketDetailRequest?.abort();
@@ -3101,6 +3379,12 @@ async function ticketDetail(id, page = 1, showNewest = false) {
         epoch === client.sessionEpoch && owner === user?.id && role === user?.role &&
         ticketDetailRequest === controller && !controller.signal.aborted;
     const d = el("ticket-detail");
+    let focusDestination;
+    if (focusFrom && document.activeElement === focusFrom && d.contains(focusFrom)) {
+        d.tabIndex = -1;
+        d.focus();
+        focusFrom = d;
+    }
     d.setAttribute("aria-busy", "true");
     d.replaceChildren(batteryNode("p", "Loading ticket messages…", "جارٍ تحميل رسائل الدعم…"));
     try {
@@ -3115,15 +3399,16 @@ async function ticketDetail(id, page = 1, showNewest = false) {
         messages.total < 0)
         throw new Error("Unrecognized support conversation response.");
     if (page > messages.last_page || (showNewest && page < messages.last_page)) {
-        await ticketDetail(id, messages.last_page);
+        await ticketDetail(id, messages.last_page, false, focusFrom);
         return;
     }
-    d.replaceChildren(
-        ui("h3", "{subject} · {status}", {
-            subject: j.ticket.subject,
-            status: { translate: j.ticket.status },
-        }),
-    );
+    const heading = ui("h3", "{subject} · {status}", {
+        subject: j.ticket.subject,
+        status: { translate: j.ticket.status },
+    });
+    heading.tabIndex = -1;
+    d.replaceChildren(heading);
+    focusDestination = heading;
     // Support clocks are server UTC, not the browser timezone or station
     // wall clock. Keep an unavailable clock separate from the message body.
     // Non-admin clients never display an internal or unknown visibility row,
@@ -3178,11 +3463,11 @@ async function ticketDetail(id, page = 1, showNewest = false) {
         EvLocale.attribute(body, "aria-label", "Reply message");
         f.append(body, ui("button", "Reply"));
         if (user.role === "admin") {
-            const label = ui("label", "Internal note"),
+            const label = document.createElement("label"),
                 check = document.createElement("input");
             check.type = "checkbox";
             check.name = "internal";
-            label.append(check);
+            label.append(ui("span", "Internal note"), check);
             f.append(label);
         }
         // Freeze the submitted reply until an exact acknowledgement.
@@ -3304,10 +3589,14 @@ async function ticketDetail(id, page = 1, showNewest = false) {
         const retry = batteryNode("button", "Retry support messages", "إعادة تحميل رسائل الدعم");
         retry.type = "button";
         retry.dataset.supportMessageRetry = "true";
-        retry.onclick = () => { if (active()) void ticketDetail(id, page, showNewest); };
+        retry.onclick = () => { if (active()) void ticketDetail(id, page, showNewest, retry); };
         d.append(retry);
+        focusDestination = retry;
     } finally {
-        if (active()) d.removeAttribute("aria-busy");
+        if (active()) {
+            d.removeAttribute("aria-busy");
+            if (focusFrom && document.activeElement === focusFrom) focusDestination?.focus();
+        }
     }
 }
 el("support-create").onsubmit = async (e) => {

@@ -241,19 +241,22 @@ class SimulatedCharger {
       this.socket.send(JSON.stringify([2, id, action, payload]));
     });
   }
-  async boot() {
+  async boot({
+    manufacturer = "CreaBiz Simulator",
+    model = "Session QA",
+  } = {}) {
     const result = await this.call(
       "BootNotification",
       this.version === "1.6"
         ? {
-            chargePointVendor: "CreaBiz Simulator",
-            chargePointModel: "Session QA",
+            chargePointVendor: manufacturer,
+            chargePointModel: model,
           }
         : {
             reason: "PowerUp",
             chargingStation: {
-              vendorName: "CreaBiz Simulator",
-              model: "Session QA",
+              vendorName: manufacturer,
+              model,
             },
           },
     );

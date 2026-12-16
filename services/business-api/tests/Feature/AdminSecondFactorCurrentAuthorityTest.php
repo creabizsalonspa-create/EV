@@ -103,6 +103,47 @@ class AdminSecondFactorCurrentAuthorityTest extends TestCase
             ->where('action', 'admin.second_factor.enrolled')->count());
     }
 
+    public function test_pending_enrollment_cannot_survive_credential_rotation_even_with_fresh_actor(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $this->actingAs($admin, 'web');
+        $secret = $this->postJson('/api/admin/second-factor/begin', [
+            'password' => 'password',
+        ])->assertOk()->json('secret');
+        DB::table('users')->where('id', $admin->id)->update([
+            'auth_epoch' => 1, 'password' => Hash::make('rotated-private-password'),
+        ]);
+        $this->actingAs($admin->fresh(), 'web')->withSession(['account_auth_epoch' => 1]);
+        $this->postJson('/api/admin/second-factor/confirm', [
+            'code' => AdminTotp::codeAtStep($secret, intdiv(now()->timestamp, 30)),
+        ])->assertConflict();
+        $this->assertDatabaseCount('admin_second_factors', 0);
+        $this->assertDatabaseCount('admin_second_factor_recovery_codes', 0);
+        $replacement = $this->postJson('/api/admin/second-factor/begin', [
+            'password' => 'rotated-private-password',
+        ])->assertOk()->json('secret');
+        $this->postJson('/api/admin/second-factor/confirm', [
+            'code' => AdminTotp::codeAtStep($replacement, intdiv(now()->timestamp, 30)),
+        ])->assertOk();
+        $this->assertDatabaseCount('admin_second_factors', 1);
+        $this->assertDatabaseCount('admin_second_factor_recovery_codes', 8);
+    }
+
+    public function test_pending_enrollment_expires_at_exact_deadline(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $this->actingAs($admin, 'web');
+        $secret = $this->postJson('/api/admin/second-factor/begin', [
+            'password' => 'password',
+        ])->assertOk()->json('secret');
+        $this->travel(600)->seconds();
+        $this->postJson('/api/admin/second-factor/confirm', [
+            'code' => AdminTotp::codeAtStep($secret, intdiv(now()->timestamp, 30)),
+        ])->assertConflict();
+        $this->assertDatabaseCount('admin_second_factors', 0);
+        $this->assertDatabaseCount('admin_second_factor_recovery_codes', 0);
+    }
+
     public function test_stale_admin_cannot_consume_totp_or_recovery_code_or_rotate_backup_codes(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
