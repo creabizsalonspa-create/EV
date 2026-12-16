@@ -769,7 +769,7 @@
             ]
         },
         "vlucas/phpdotenv": {
-            "version": "v5.8.0",
+            "version": "v5.8.1",
             "license": [
                 "BSD-3-Clause"
             ]
