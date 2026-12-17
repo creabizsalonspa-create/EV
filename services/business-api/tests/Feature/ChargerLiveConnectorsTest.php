@@ -167,6 +167,40 @@ class ChargerLiveConnectorsTest extends TestCase
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 
+    public function test_direct_fleet_filters_local_registration_workflow_before_pagination_without_source_authority(): void
+    {
+        $first = $this->registeredFixture('1.6');
+        $second = $this->registeredFixture('2.0.1', sourceStationId: 43);
+        Http::fake();
+        DB::table('charger_source_registrations')->where('id', $second['receipt'])->update(['state' => 'requires_inspection']);
+        $unprepared = VendorCharger::create(['company_id' => $first['company']->id,
+            'site_id' => $first['charger']->site_id, 'asset_reference' => 'NOT-PREPARED',
+            'manufacturer' => 'Synthetic', 'model' => 'Fixture', 'source' => 'direct_unverified',
+            'ocpp_protocol' => '2.0.1']);
+        $path = '/api/charging-operations/registered-chargers';
+        $this->actingAs($first['owner'])->getJson($path.'?registration_state=requires_inspection')
+            ->assertOk()->assertJsonPath('chargers.total', 0);
+        $this->getJson($path.'?registration_state=not_prepared')->assertOk()
+            ->assertJsonPath('chargers.total', 1)->assertJsonPath('chargers.data.0.charger_id', $unprepared->id)
+            ->assertJsonPath('chargers.data.0.local_registration_state', 'not_prepared');
+        $this->getJson($path.'?registration_state=registered')->assertOk()
+            ->assertJsonPath('chargers.total', 1)->assertJsonPath('chargers.data.0.charger_id', $first['charger']->id)
+            ->assertJsonPath('chargers.data.0.local_registration_state', 'registered')
+            ->assertJsonPath('chargers.data.0.state', 'not_inspected');
+        $this->actingAs(User::factory()->create(['role' => 'admin']))
+            ->getJson($path.'?registration_state=requires_inspection')->assertOk()
+            ->assertJsonPath('chargers.total', 1)->assertJsonPath('chargers.data.0.charger_id', $second['charger']->id)
+            ->assertJsonPath('chargers.data.0.local_registration_state', 'requires_inspection')
+            ->assertJsonMissingPath('chargers.data.0.registration_id')
+            ->assertJsonMissingPath('chargers.data.0.source_receipt_hash')
+            ->assertJsonPath('physical_availability_verified', false)
+            ->assertJsonPath('remote_control_authorized', false);
+        $this->getJson($path.'?registration_state=online')->assertUnprocessable();
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
     public function test_direct_fleet_paginates_before_projection_and_denies_stale_captured_bearer(): void
     {
         $f = $this->registeredFixture('1.6');
@@ -566,7 +600,7 @@ class ChargerLiveConnectorsTest extends TestCase
             if (str_contains($request['query'], 'ChargingStations')) {
                 $stationReads++;
                 $row = [
-                    'id' => 42, 'protocol' => $fixture['protocol'],
+                    'id' => $case === 'overflow_station' ? 2147483648 : 42, 'protocol' => $fixture['protocol'],
                     'tenantId' => $case === 'wrong_tenant' ? 2 : 1,
                     'ocppConnectionName' => $case === 'wrong_connection' ||
                         ($case === 'connection_changed_during_read' && $stationReads === 2)
@@ -575,7 +609,8 @@ class ChargerLiveConnectorsTest extends TestCase
                     'chargePointVendor' => 'Synthetic', 'chargePointModel' => 'Fixture',
                     'firmwareVersion' => 'sim-fw',
                     'latestOcppMessageTimestamp' => $case === 'stale'
-                        ? now()->subMinutes(10)->toISOString() : now()->toISOString(),
+                        ? now()->subMinutes(10)->toISOString()
+                        : ($case === 'events_ahead_of_heartbeat' ? $eventTime->subMinutes(2)->toISOString() : now()->toISOString()),
                 ];
                 if ($case === 'missing_tenant') {
                     unset($row['tenantId']);
@@ -658,6 +693,12 @@ class ChargerLiveConnectorsTest extends TestCase
                     'errorCode' => 'NoError', 'timestamp' => $eventTime->subMinute()->toISOString(),
                 ],
             ];
+            if ($case === 'overflow_event') {
+                $events[0]['id'] = 2147483648;
+            }
+            if ($case === 'overflow_connector') {
+                $events[1]['connectorDatabaseId'] = 2147483648;
+            }
             if ($case === 'evse_null') {
                 $events[1]['evseId'] = null;
             }
@@ -751,6 +792,29 @@ class ChargerLiveConnectorsTest extends TestCase
                 return Http::response(['data' => ['Connectors' => [], 'StatusNotifications' => null]]);
             }
 
+            if ($case === 'full_history' || $case === 'overflow_history') {
+                // A legitimate full 1,000-row response exceeds the 64 KiB
+                // authorization-receipt budget; it is not an unavailable source.
+                $events = [];
+                $count = $case === 'overflow_history' ? 1001 : 1000;
+                for ($index = 0; $index < $count; $index++) {
+                    $second = $index % 2 === 0;
+                    $events[] = [
+                        'id' => 2000 - $index,
+                        'connectorDatabaseId' => $second ? 8 : 7,
+                        'evseId' => $fixture['protocol'] === '1.6' ? 0 : 1,
+                        'connectorId' => $second ? 2 : 1,
+                        'connectorStatus' => $second ? ($fixture['protocol'] === '1.6' ? 'Charging' : 'Occupied') : 'Available',
+                        'errorCode' => 'NoError',
+                        'timestamp' => $eventTime->subSeconds($index + 1)->toISOString(),
+                    ];
+                }
+            }
+            if ($case === 'numeric_key_history') {
+                return Http::response(['data' => ['Connectors' => [['id' => 7], ['id' => 8]],
+                    'StatusNotifications' => (object) $events]]);
+            }
+
             if ($case === 'missing_event') {
                 array_shift($events);
             }
@@ -767,7 +831,11 @@ class ChargerLiveConnectorsTest extends TestCase
             }
 
             return Http::response(['data' => [
-                'Connectors' => [['id' => $case === 'replacement_source_connector' ? 9 : 7], ['id' => 8]],
+                'Connectors' => [['id' => match ($case) {
+                    'replacement_source_connector' => 9,
+                    'overflow_connector' => 2147483648,
+                    default => 7,
+                }], ['id' => 8]],
                 'StatusNotifications' => $events,
             ]]);
         });
@@ -797,6 +865,25 @@ class ChargerLiveConnectorsTest extends TestCase
             $this->assertDatabaseCount('finance_invoices', 0);
             $this->assertDatabaseCount('charging_status_observations', 0);
         }
+    }
+
+    #[DataProvider('liveSourceModes')]
+    public function test_full_bounded_live_inventory_is_not_limited_to_small_authorization_receipts(string $protocol, bool $direct): void
+    {
+        $f = $direct ? $this->registeredFixture($protocol) : $this->fixture($protocol);
+        $this->source($f, 'full_history');
+        $this->actingAs($f['owner'])->getJson($f['url'])->assertOk()
+            ->assertJsonPath('source_identity_rechecked', true)
+            ->assertJsonPath('physical_availability_verified', false)
+            ->assertJsonPath('commands_sent', false);
+        Http::assertSentCount(3);
+        $this->source($f, 'overflow_history');
+        $this->getJson($f['url'])->assertConflict();
+        $this->source($f, 'numeric_key_history');
+        $this->getJson($f['url'])->assertStatus(503);
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('charging_status_observations', 0);
     }
 
     public function test_live_connector_projection_requires_protocol_exact_evse_identity(): void
@@ -993,6 +1080,35 @@ class ChargerLiveConnectorsTest extends TestCase
             ->assertJsonPath('physical_availability_verified', false)
             ->assertJsonPath('commands_sent', false);
         Http::assertSentCount(3);
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
+    #[DataProvider('liveSourceModes')]
+    public function test_live_health_requires_bounded_ids_and_heartbeat_covering_observations(string $protocol, bool $direct): void
+    {
+        $f = $direct ? $this->registeredFixture($protocol) : $this->fixture($protocol);
+        foreach (['overflow_station' => 1, 'overflow_connector' => 2, 'overflow_event' => 2] as $case => $reads) {
+            $this->source($f, $case);
+            $this->actingAs($f['owner'])->getJson($f['url'])->assertConflict()
+                ->assertJsonMissingPath('connectors');
+            Http::assertSentCount($reads);
+        }
+        $this->source($f, 'events_ahead_of_heartbeat');
+        $this->actingAs($f['owner'])->getJson($f['url'])->assertOk()
+            ->assertJsonPath('source_online', true)
+            ->assertJsonPath('connectors.0.state', 'stale')
+            ->assertJsonPath('connectors.0.reported_status', null)
+            ->assertJsonPath('connectors.1.state', 'stale')
+            ->assertJsonPath('connectors.1.reported_status', null)
+            ->assertJsonPath('physical_availability_verified', false)
+            ->assertJsonPath('remote_control_authorized', false);
+        $this->source($f);
+        $this->getJson($f['url'])->assertOk()
+            ->assertJsonPath('connectors.0.state', 'recent')
+            ->assertJsonPath('connectors.0.reported_status', 'Available')
+            ->assertJsonPath('physical_availability_verified', false);
+        Http::assertNotSent(fn ($request) => str_contains($request['query'], 'mutation'));
         $this->assertDatabaseCount('charger_commands', 0);
         $this->assertDatabaseCount('finance_invoices', 0);
     }

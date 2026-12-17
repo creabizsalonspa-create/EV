@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Http\Controllers\VendorRevenueCohortController;
 use App\Models\ChargingSession;
 use App\Models\Finance\SessionQuote;
+use App\Models\Finance\TariffVersion;
 use App\Models\Reservation;
 use App\Models\Station;
 use App\Models\User;
@@ -15,6 +16,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
@@ -176,24 +178,56 @@ class VendorRevenueCohortTest extends TestCase
         $this->assertSame($before, DB::table('finance_journals')->count());
     }
 
-    public function test_balanced_invoice_linked_to_wrong_vendor_quote_is_not_reported(): void
+    public static function unreconciledQuotes(): array
     {
+        return [
+            'foreign vendor' => [true, 0, 0],
+            'wrong tax allocation' => [false, 500, 0],
+            'wrong commission allocation' => [false, 0, 500],
+        ];
+    }
+
+    public function test_revenue_cohort_matches_half_up_frozen_quote_allocations(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-10 12:00:00', 'UTC'));
+        $session = $this->chargingSession(101, 'rounded-quote');
+        $tariff = TariffVersion::create([
+            'station_id' => Reservation::findOrFail($session->reservation_id)->station_id,
+            'created_by' => $this->admin->id, 'effective_from' => now()->subMinute(),
+            'rate_minor_per_kwh' => 100, 'tax_bps' => 5000, 'commission_bps' => 5000,
+            'currency' => 'AED', 'minor_units' => 2,
+        ]);
+        $finance = app(FinanceService::class);
+        $finance->snapshotSession($session, $tariff);
+        $finance->issue($session, $this->customer->id);
+
+        $base = '/revenue-test/commercial/vendors/'.$this->vendor->id.'/revenue-cohorts';
+        $this->actingAs($this->vendor)->getJson($base.'?currency=AED&from=2026-11-10&to=2026-11-10')
+            ->assertOk()->assertJsonPath('totals.invoiced_minor', 152)
+            ->assertJsonPath('totals.commission_allocated_minor', 51)
+            ->assertJsonPath('totals.vendor_allocated_minor', 50);
+    }
+
+    #[DataProvider('unreconciledQuotes')]
+    public function test_balanced_invoice_with_unreconciled_frozen_quote_is_not_reported(
+        bool $foreignVendor, int $taxBps, int $commissionBps,
+    ): void {
         $this->travelTo(Carbon::parse('2026-11-10 12:00:00', 'UTC'));
         $legitimate = $this->invoice(100, 'correct-quote', false);
         $session = $this->chargingSession(100, 'foreign-quote');
-        $otherVendor = User::factory()->create(['role' => 'vendor']);
-        // Model a legacy import with a foreign quote and otherwise balanced
-        // issuance journal. The normal finance service never rewrites a quote.
+        $quoteVendor = $foreignVendor ? User::factory()->create(['role' => 'vendor']) : $this->vendor;
+        // Import an otherwise balanced issuance journal with a quote
+        // whose identity or allocation contradicts the invoice.
         $quote = SessionQuote::create([
             'charging_session_id' => $session->id,
             'user_id' => $this->customer->id,
-            'vendor_id' => $otherVendor->id,
+            'vendor_id' => $quoteVendor->id,
             'country' => 'AE',
             'currency' => 'AED',
             'minor_units' => 2,
             'rate_minor_per_kwh' => 100,
-            'tax_bps' => 0,
-            'commission_bps' => 0,
+            'tax_bps' => $taxBps,
+            'commission_bps' => $commissionBps,
             'evidence' => 'SIMULATED',
         ]);
         $record = $legitimate->getAttributes();

@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\ChargerCommand;
+use App\Models\ChargingSession;
+use App\Models\Reservation;
 use App\Models\Station;
 use App\Models\User;
 use App\Models\VendorOps\VendorCharger;
@@ -249,7 +251,8 @@ class ChargerResetTest extends TestCase
         $out = [];
         foreach (['1.6', '2.0.1'] as $protocol) {
             foreach (['station_object', 'station_string_id', 'station_string_online', 'connector_object', 'connector_string_id',
-                'connector_duplicate', 'status_object', 'status_string_connector', 'status_missing_time', 'active_transaction', 'fault_code', 'malformed_fault_code'] as $kind) {
+                'connector_duplicate', 'status_object', 'status_string_connector', 'status_missing_time', 'active_transaction', 'fault_code', 'malformed_fault_code',
+                'duplicate_station', 'object_transactions', 'duplicate_transactions', 'duplicate_status', 'explicit_errors', 'oversized'] as $kind) {
                 $out[$protocol.'_'.$kind] = [$protocol, $kind];
             }
             if ($protocol === '1.6') {
@@ -277,6 +280,10 @@ class ChargerResetTest extends TestCase
                     $station['isOnline'] = 'true';
                 }
                 $rows = $kind === 'station_object' ? ['station' => $station] : [$station];
+
+                if ($kind === 'duplicate_station') {
+                    return Http::response('{"data":{"ChargingStations":[],"ChargingStations":'.json_encode($rows, JSON_THROW_ON_ERROR).'}}', 200);
+                }
 
                 return Http::response(['data' => ['ChargingStations' => $rows]]);
             }
@@ -307,11 +314,25 @@ class ChargerResetTest extends TestCase
             }
             $notifications = $kind === 'status_object' ? ['status' => $status] : [$status];
 
-            return Http::response(['data' => [
-                'Transactions' => $kind === 'active_transaction' ? [['id' => 11]] : [],
+            $data = [
+                'Transactions' => match ($kind) {
+                    'active_transaction' => [['id' => 11]],
+                    'object_transactions' => (object) [],
+                    default => [],
+                },
                 'Connectors' => $connectors,
                 'StatusNotifications' => $notifications,
-            ]]);
+            ];
+            $body = json_encode(['data' => $data], JSON_THROW_ON_ERROR);
+            $body = match ($kind) {
+                'duplicate_transactions' => str_replace('"Transactions":[]', '"Transactions":[{"id":11}],"Transactions":[]', $body),
+                'duplicate_status' => str_replace('"connectorStatus":"Available"', '"connectorStatus":"Faulted","connectorStatus":"Available"', $body),
+                'explicit_errors' => substr($body, 0, -1).',"errors":null}',
+                'oversized' => substr($body, 0, -1).',"padding":"'.str_repeat('x', 2 * 1024 * 1024).'"}',
+                default => $body,
+            };
+
+            return Http::response($body, 200, ['Content-Type' => 'application/json']);
         });
         $this->actingAs($f['owner'])->postJson($f['path'], [
             'reason' => 'Reject malformed reset source evidence safely',
@@ -442,6 +463,44 @@ class ChargerResetTest extends TestCase
                 $this->assertDatabaseCount('charger_commands', 0);
                 $this->assertDatabaseCount('finance_invoices', 0);
             }
+        }
+    }
+
+    public function test_older_same_time_conflict_blocks_reset_even_when_newest_status_is_available(): void
+    {
+        foreach (['1.6', '2.0.1'] as $protocol) {
+            $f = $this->fixture($protocol);
+            Http::swap(new Factory);
+            Http::preventStrayRequests();
+            Http::fake(function ($request) use ($protocol) {
+                if (str_contains($request['query'], 'ChargingStations')) {
+                    return Http::response(['data' => ['ChargingStations' => [
+                        ['id' => 9, 'isOnline' => true, 'protocol' => $protocol],
+                    ]]]);
+                }
+                $older = now()->subMinute()->toISOString();
+
+                return Http::response(['data' => [
+                    'Transactions' => [],
+                    'Connectors' => [['id' => 7], ['id' => 8]],
+                    'StatusNotifications' => [
+                        ['connectorDatabaseId' => 7, 'connectorStatus' => 'Available', 'errorCode' => 'NoError', 'timestamp' => now()->toISOString()],
+                        ['connectorDatabaseId' => 8, 'connectorStatus' => 'Available', 'errorCode' => 'NoError', 'timestamp' => $older],
+                        ['connectorDatabaseId' => 7, 'connectorStatus' => 'Faulted', 'errorCode' => 'GroundFailure', 'timestamp' => $older],
+                        ['connectorDatabaseId' => 8, 'connectorStatus' => 'Available', 'errorCode' => 'NoError', 'timestamp' => $older],
+                        ['connectorDatabaseId' => 7, 'connectorStatus' => 'Available', 'errorCode' => 'NoError', 'timestamp' => $older],
+                    ],
+                ]]);
+            });
+            $this->actingAs($f['owner'])->postJson($f['path'], [
+                'reason' => 'Quarantine older contradictory connector history',
+                'idempotency_key' => 'historical-conflict-'.$protocol,
+            ])->assertConflict();
+            $this->assertSame(0, DB::table('charger_reset_operations')->where('binding_id', $f['binding'])->count());
+            Http::assertNotSent(fn ($request) => str_contains($request->url(), '/dev/token')
+                || str_contains($request->url(), '/configuration/reset'));
+            $this->assertDatabaseCount('charger_commands', 0);
+            $this->assertDatabaseCount('finance_invoices', 0);
         }
     }
 
@@ -576,6 +635,88 @@ class ChargerResetTest extends TestCase
         $this->assertDatabaseCount('charger_reset_operations', 1);
         $this->assertDatabaseCount('charger_commands', 0);
         $this->assertDatabaseCount('charging_sessions', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
+    #[DataProvider('malformedResetReceiptCases')]
+    public function test_unlinked_local_session_blocks_reset_and_hold_review(string $protocol): void
+    {
+        $f = $this->fixture($protocol);
+        $this->source($f);
+        $reservation = Reservation::create([
+            'user_id' => User::factory()->create(['role' => 'customer'])->id,
+            'station_id' => $f['station']->id,
+            'starts_at' => now()->subHour()->format('Y-m-d H:i:s'),
+            'idempotency_key' => 'reset-unlinked-'.$f['binding'],
+        ]);
+        $session = ChargingSession::create([
+            'reservation_id' => $reservation->id,
+            'status' => 'pending_start',
+            'rate_minor_per_kwh' => 100,
+            'currency' => 'AED',
+        ]);
+        $body = ['reason' => 'Preserve unlinked local charging session capacity',
+            'idempotency_key' => 'reset-unlinked-'.$protocol];
+
+        foreach (['pending_start', 'charging', 'stopping'] as $status) {
+            $session->update(['status' => $status]);
+            $this->actingAs($f['owner'])->postJson($f['path'], $body)->assertConflict();
+            $this->assertDatabaseCount('charger_reset_operations', 0);
+            Http::assertNothingSent();
+        }
+
+        $session->update(['status' => 'stopped', 'stopped_at' => now()]);
+        $id = $this->postJson($f['path'], $body)->assertCreated()
+            ->assertJsonPath('status', 'transport_submitted')->json('id');
+        $this->travel(21)->seconds();
+        $this->source($f);
+        $session->update(['status' => 'charging', 'stopped_at' => null]);
+        $review = ['note' => 'Retain hold while local charging remains unresolved'];
+        $this->postJson($f['path'].'/'.$id.'/review', $review)->assertConflict();
+        Http::assertNothingSent();
+        $this->assertDatabaseHas('charger_reset_operations', ['id' => $id, 'reviewed_at' => null]);
+
+        $session->update(['status' => 'stopped', 'stopped_at' => now()]);
+        $this->postJson($f['path'].'/'.$id.'/review', $review)->assertOk()
+            ->assertJsonPath('physical_execution_verified', false);
+        $this->assertDatabaseCount('csms_session_links', 0);
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
+    #[DataProvider('malformedResetReceiptCases')]
+    public function test_unlinked_local_session_created_during_idle_read_prevents_reset_claim(string $protocol): void
+    {
+        $f = $this->fixture($protocol);
+        $reservation = Reservation::create([
+            'user_id' => User::factory()->create(['role' => 'customer'])->id,
+            'station_id' => $f['station']->id,
+            'starts_at' => now()->subHour()->format('Y-m-d H:i:s'),
+            'idempotency_key' => 'reset-race-'.$f['binding'],
+        ]);
+        $inserted = false;
+        $this->source($f, duringSource: function ($request) use ($reservation, &$inserted) {
+            if (! $inserted && str_contains($request['query'], 'StatusNotifications')) {
+                $inserted = true;
+                ChargingSession::create([
+                    'reservation_id' => $reservation->id,
+                    'status' => 'pending_start',
+                    'rate_minor_per_kwh' => 100,
+                    'currency' => 'AED',
+                ]);
+            }
+        });
+        $this->actingAs($f['owner'])->postJson($f['path'], [
+            'reason' => 'Recheck capacity after every idle source read',
+            'idempotency_key' => 'reset-unlinked-race',
+        ])->assertConflict();
+        $this->assertTrue($inserted);
+        Http::assertSentCount(2);
+        Http::assertNotSent(fn ($r) => str_contains($r->url(), '/configuration/reset?')
+            || str_ends_with($r->url(), '/dev/token'));
+        $this->assertDatabaseCount('charger_reset_operations', 0);
+        $this->assertDatabaseCount('csms_session_links', 0);
+        $this->assertDatabaseCount('charger_commands', 0);
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 

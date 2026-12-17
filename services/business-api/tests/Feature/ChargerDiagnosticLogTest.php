@@ -84,7 +84,7 @@ class ChargerDiagnosticLogTest extends TestCase
     {
         [$owner,$company,$charger,$url] = $this->setupLog();
         $body = $this->requestBody();
-        $created = $this->actingAs($owner)->postJson($url, $body)->assertCreated()->assertJsonPath('dispatch_state', 'transport_submitted');
+        $created = $this->actingAs($owner)->postJson($url, $body)->assertCreated()->assertJsonPath('dispatch_state', 'transport_submitted')->assertJsonPath('dispatch_failure_stage', null);
         $id = $created->json('id');
         $this->postJson($url, $body)->assertOk()->assertJsonPath('id', $id);
         $this->assertCount(1, Http::recorded(fn ($q) => str_contains($q->url(), '/reporting/')));
@@ -399,6 +399,55 @@ class ChargerDiagnosticLogTest extends TestCase
             $this->assertDatabaseCount('charger_commands', 0);
             $this->assertDatabaseCount('finance_invoices', 0);
         }
+    }
+
+    #[DataProvider('diagnosticFailureStages')]
+    public function test_failed_dispatch_exposes_only_safe_stage_and_never_automatically_retries(string $protocol, string $failure): void
+    {
+        [$owner, , , $url] = $this->setupLog($protocol);
+        Http::swap(new Factory);
+        Http::preventStrayRequests();
+        $stationReads = 0;
+        Http::fake(function ($request) use ($protocol, $failure, &$stationReads) {
+            if (str_ends_with($request->url(), '/dev/token')) {
+                return $failure === 'service_credentials'
+                    ? Http::response(['message' => 'PRIVATE-SERVICE-ERROR'], 503)
+                    : Http::response(['accessToken' => 'private-service-token']);
+            }
+            if (str_contains($request->url(), '/reporting/')) {
+                return Http::response(['message' => 'PRIVATE-TRANSPORT-ERROR'], 503);
+            }
+            $stationReads++;
+
+            return Http::response(['data' => ['ChargingStations' => [[
+                'id' => 42, 'protocol' => $protocol,
+                'isOnline' => $failure !== 'source_preflight' && ! ($failure === 'source_recheck' && $stationReads === 2),
+            ]]]]);
+        });
+        $body = $this->requestBody();
+        $state = $failure === 'transport_unconfirmed' ? 'outcome_unknown' : 'not_dispatched';
+        $created = $this->actingAs($owner)->postJson($url, $body)->assertCreated()
+            ->assertJsonPath('dispatch_state', $state)->assertJsonPath('dispatch_failure_stage', $failure);
+        $this->assertStringNotContainsString('PRIVATE-', $created->getContent());
+        $calls = count(Http::recorded());
+        $this->postJson($url, $body)->assertOk()->assertJsonPath('id', $created->json('id'))
+            ->assertJsonPath('dispatch_failure_stage', $failure);
+        $this->getJson($url)->assertOk()->assertJsonPath('data.0.dispatch_failure_stage', $failure);
+        Http::assertSentCount($calls);
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
+    public static function diagnosticFailureStages(): array
+    {
+        $cases = [];
+        foreach (['1.6', '2.0.1'] as $protocol) {
+            foreach (['source_preflight', 'service_credentials', 'source_recheck', 'transport_unconfirmed'] as $stage) {
+                $cases[] = [$protocol, $stage];
+            }
+        }
+
+        return $cases;
     }
 
     public function test_token_endpoint_change_blocks_diagnostic_dispatch_and_replay_for_both_protocols(): void

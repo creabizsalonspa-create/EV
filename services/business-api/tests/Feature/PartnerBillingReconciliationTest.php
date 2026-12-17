@@ -253,6 +253,7 @@ class PartnerBillingReconciliationTest extends TestCase
 
     public function test_private_exports_preserve_exact_units_filters_and_credit_references_without_collection(): void
     {
+        $this->enableArabicFixture();
         [$owner, $driver, $other, $invoice, $credit, $intent, , $provider] = $this->scenario('KWD', 3, '0.251', 251, 500);
         app(FinanceService::class)->creditUnpaid($invoice, $owner->id, $intent);
         $path = '/api/ocpi/providers/'.$provider->id.'/billing-reconciliation/';

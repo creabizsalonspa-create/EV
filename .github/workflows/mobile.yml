@@ -371,6 +371,7 @@ jobs:
         shell: bash
         run: |
           ./scripts/setup
+          ./scripts/php tests/Fixtures/enable-browser-arabic.php --synthetic-ci-browser
           ./scripts/loyalty-test-setup
           ./scripts/start
           node tests/native-connected.cjs

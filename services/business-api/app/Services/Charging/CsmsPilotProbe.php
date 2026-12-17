@@ -83,7 +83,9 @@ final class CsmsPilotProbe
     /** Validate JSON container types before converting to associative arrays. */
     private function decodeProjection(string $body): array
     {
-        $envelope = json_decode($body, false, 32, JSON_THROW_ON_ERROR);
+        // Bound the full 1,001-event source projection and refuse conflicting
+        // members before any observation can establish a healthy source.
+        $envelope = SourceJson::decode($body, 2 * 1024 * 1024, 32);
         abort_unless($envelope instanceof stdClass && ! property_exists($envelope, 'errors')
             && ($envelope->data ?? null) instanceof stdClass, 503, 'Pilot source evidence is unavailable.');
         foreach (get_object_vars($envelope->data) as $rows) {
@@ -253,6 +255,7 @@ final class CsmsPilotProbe
         $afterSeen = SourceStatusTime::parse($afterRows[0]['latestOcppMessageTimestamp']);
         abort_unless($lastSeen === null || ! $afterSeen->lt($lastSeen), 409,
             'CSMS station source message clock regressed.');
+        $stableInventory = PilotObservationWindow::stable($lastSeen, $afterSeen);
         $stationOnline = $station['isOnline'] && $afterRows[0]['isOnline'];
         $recent = $recent && $afterSeen->gte(now()->subMinutes(5));
 
@@ -315,6 +318,10 @@ final class CsmsPilotProbe
         // A source-only snapshot cannot override durable local uncertainty.
         $localHold = DB::table('csms_session_links')->where('binding_id', $bindingId)
             ->whereNull('ended_at')->whereNull('closed_without_dispatch_at')->exists() ||
+            DB::table('charging_sessions as session')
+                ->join('reservations as reservation', 'reservation.id', '=', 'session.reservation_id')
+                ->where('reservation.station_id', $binding->station_id)
+                ->whereIn('session.status', ['pending_start', 'charging', 'stopping'])->exists() ||
             DB::table('charger_reset_operations')->where('binding_id', $bindingId)
                 ->whereNull('reviewed_at')->exists() ||
             DB::table('charger_firmware_operations')->where('binding_id', $bindingId)
@@ -327,7 +334,9 @@ final class CsmsPilotProbe
                 ->where('starts_at', '>', now()->subMinutes(30))->exists();
         $this->requireSource($url, $key, $inboxKey);
         $covered = $recentConnectorCount === count($known);
-        $idle = $idleConnectorCount === count($known) && count($active) === 0;
+        // A new OCPP message can represent a transaction or status change.
+        // Do not certify idle using the earlier inventory across that boundary.
+        $idle = $stableInventory && $idleConnectorCount === count($known) && count($active) === 0;
         $observed = $stationOnline && $recent && $covered && $idle &&
             $sourceConnectorTargetsMatchLocal && ! $localHold;
 
@@ -338,6 +347,7 @@ final class CsmsPilotProbe
             'status' => $observed ? 'simulated_source_observed' : 'requires_source_review',
             'source_online' => $stationOnline,
             'source_identity_rechecked_after_inventory' => true,
+            'source_inventory_message_watermark_stable' => $stableInventory,
             'latest_message_at' => $afterSeen->toISOString(),
             'recent_message' => $recent,
             'connector_count' => count($known),
