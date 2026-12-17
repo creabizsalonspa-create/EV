@@ -75,7 +75,7 @@
             ]
         },
         "guzzlehttp/guzzle": {
-            "version": "7.17.4",
+            "version": "7.19.1",
             "license": [
                 "MIT"
             ]
@@ -87,7 +87,7 @@
             ]
         },
         "guzzlehttp/psr7": {
-            "version": "2.13.7",
+            "version": "2.13.8",
             "license": [
                 "MIT"
             ]
