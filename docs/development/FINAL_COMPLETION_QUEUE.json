@@ -1,5 +1,5 @@
 {
-  "canonical_sha": "a2eabd42bf1bf54841f2a84fe69c759609740881",
+  "canonical_sha": "10b8a08d91e5b5613899afca1fd0be4ec6899d4b",
   "inventory": "docs/evidence/requirements/inventory.json",
   "coverage": {
     "original_requirements": 312,
@@ -240,10 +240,10 @@
       "remaining_functionality": null,
       "active_branch": "agent3/financial-issuer-scope-integrity-20261204",
       "active_pr": 812,
-      "latest_source_sha": "29c3cf3bd2247b18c19574fc3424b9a272de8106",
-      "applicable_tests": "Exact-source Finance commercial and Laravel suite passed. Current Platform validation is incomplete. Local syntax and focused SQLite tests passed.",
+      "latest_source_sha": "42d61959e8e723b4502688fada51114d5e49dba9",
+      "applicable_tests": "Earlier successful candidate file blobs are identical. The refreshed Finance audit stopped on the shared Guzzle advisory PKSA-m2sm-vwsc-j9wy. Current source: Platform validation 49952658328 in_progress, Finance commercial validation 49952658403 failure.",
       "external_dependency": "External legal/finance approval for jurisdiction-specific issuer and buyer fields, numbering, language, retention and tax treatment before real issuance (docs/FINANCIAL_DOCUMENTS.md).",
-      "next_action": "Verify mandatory hosted validation and protected reviews. Track jurisdiction-specific issuer authorization separately."
+      "next_action": "Complete the shared security lock integration and verify this candidate against it."
     },
     {
       "id": "2.8.10",
@@ -299,15 +299,15 @@
       "primary_agent": 4,
       "supporting_agent": null,
       "status": "MERGED_PENDING_EVIDENCE",
-      "implementation_reference": "PR #847 merged at 705ba31f48b4ec0d9748f40056e4b45d0446a5e9 PR #731 locale binding resilience follow-up. Merged at 78bad0e3b679db9173c228295bbc5c55a9cb2c4f.",
+      "implementation_reference": "PR #847 merged at 705ba31f48b4ec0d9748f40056e4b45d0446a5e9 PR #731 locale binding resilience follow-up. Merged at 78bad0e3b679db9173c228295bbc5c55a9cb2c4f. Integrated notification locale controls in PR #842 at 10b8a08d91e5b5613899afca1fd0be4ec6899d4b.",
       "historical_lead": "#342, #228",
       "remaining_functionality": "Continue translation acceptance across the original workflows.",
-      "active_branch": "agent4/inbox-localized-actions",
-      "active_pr": 842,
+      "active_branch": null,
+      "active_pr": null,
       "latest_source_sha": "6e1b899e81e254e8e894fd31b42c3aeb090c1988",
-      "applicable_tests": "Previously validated candidate file blobs are identical. All mandatory hosted checks passed on prior source 0977990943be98dcdb84c12486a06d2957633539. Current-source runs: Platform validation 49934453472 in_progress.",
+      "applicable_tests": "All six mandatory Platform jobs passed on the exact source. The protected merge tree matches that source. Platform validation 49952516431 in_progress, Agent 10 fast offline QA 49952516364 success.",
       "external_dependency": null,
-      "next_action": "Verify current-head mandatory checks and applicable reviews before protected integration."
+      "next_action": "Verify post-merge Platform and continue translation acceptance across the original workflows."
     },
     {
       "id": "2.10.6",
@@ -320,10 +320,10 @@
       "remaining_functionality": "Reconcile remaining device and assistive-technology acceptance.",
       "active_branch": "agent4/reservation-keyboard-and-status",
       "active_pr": 839,
-      "latest_source_sha": "404db9426a1dd526702d05ff634ef886e4aef053",
-      "applicable_tests": "Previously validated candidate file blobs are identical. All mandatory hosted checks passed on prior source 62ecc900e4b77b04a501df0640242d28a5bd91dc. Current-source runs: Platform validation 49934460404 queued.",
+      "latest_source_sha": "45c5f02502c4a914dcadd835936c309bf147960e",
+      "applicable_tests": "The reconciliation preserved the inbox locale change. All 19 focused Node assertions, syntax checks and git diff check passed. Current source: Platform validation 49952692163 in_progress.",
       "external_dependency": null,
-      "next_action": "Verify current-head mandatory checks and applicable reviews before protected integration."
+      "next_action": "Verify mandatory current-head checks and applicable reviews before protected integration."
     },
     {
       "id": "2.10.7",
@@ -539,15 +539,15 @@
       "primary_agent": 3,
       "supporting_agent": null,
       "status": "MERGED_PENDING_EVIDENCE",
-      "implementation_reference": "PR #852 merged at 352afae1b09be067314b1c340c6526ec8322ec77 PR #808 settlement document source follow-up. Integrated PR #808 at a2eabd42bf1bf54841f2a84fe69c759609740881.",
+      "implementation_reference": "PR #852 merged at 352afae1b09be067314b1c340c6526ec8322ec77 PR #808 settlement document source follow-up. Integrated PR #808 at a2eabd42bf1bf54841f2a84fe69c759609740881. Both post-merge hosted validation workflows passed for settlement source PR #808.",
       "historical_lead": "#247; #378/#372/#362/#359/#398",
       "remaining_functionality": "Reconcile remaining earnings and settlement reporting across clients.",
-      "active_branch": null,
-      "active_pr": null,
-      "latest_source_sha": "bee74e7edcd2f5a23023157a68b5c1fb933be3dd",
-      "applicable_tests": "All six Platform jobs and the Finance browser job passed on exact source bee74e7edcd2f5a23023157a68b5c1fb933be3dd. Post-merge Agent 10 fast offline QA 49934317433 success, Platform validation 49934316560 in_progress, Finance commercial validation 49934316536 success.",
+      "active_branch": "agent3/settlement-adjustment-chronology-20261204",
+      "active_pr": 814,
+      "latest_source_sha": "494a7edc3233ace62c2a054b1811c8a44c06d9dc",
+      "applicable_tests": "Both exact PHP files passed syntax checks. Focused valid and invalid clock normalization checks passed. Finance audit stopped on shared Guzzle advisory PKSA-m2sm-vwsc-j9wy. Finance commercial validation 49952855867 failure, Platform validation 49952855873 in_progress.",
       "external_dependency": null,
-      "next_action": "Verify post-merge evidence and complete broader original earnings and tax-document acceptance."
+      "next_action": "Complete the shared dependency correction, then verify current-source Laravel, PostgreSQL and Finance validation."
     },
     {
       "id": "3.6.2",
@@ -1472,10 +1472,10 @@
       "remaining_functionality": null,
       "active_branch": "agent3/financial-issuer-scope-integrity-20261204",
       "active_pr": 812,
-      "latest_source_sha": "29c3cf3bd2247b18c19574fc3424b9a272de8106",
-      "applicable_tests": "Exact-source Finance commercial and Laravel suite passed. Current Platform validation is incomplete. Local syntax and focused SQLite tests passed.",
+      "latest_source_sha": "42d61959e8e723b4502688fada51114d5e49dba9",
+      "applicable_tests": "Earlier successful candidate file blobs are identical. The refreshed Finance audit stopped on the shared Guzzle advisory PKSA-m2sm-vwsc-j9wy. Current source: Platform validation 49952658328 in_progress, Finance commercial validation 49952658403 failure.",
       "external_dependency": "External legal/finance approval for jurisdiction-specific issuer and buyer fields, numbering, language, retention and tax treatment before real issuance (docs/FINANCIAL_DOCUMENTS.md).",
-      "next_action": "Verify mandatory hosted validation and protected reviews. Track jurisdiction-specific issuer authorization separately."
+      "next_action": "Complete the shared security lock integration and verify this candidate against it."
     },
     {
       "id": "7.3.7",
@@ -1502,12 +1502,12 @@
       "implementation_reference": "PR #822 merged at 7b5614b6ebf4a343ff479b962c11ef871ac34380",
       "historical_lead": "#372, #362",
       "remaining_functionality": "Reconcile remaining original eligibility and adapter scope and separately authorized operator acceptance.",
-      "active_branch": null,
-      "active_pr": null,
-      "latest_source_sha": "310c93c264bbe36ec1b925df45617db02eb3c5bd",
-      "applicable_tests": "Composer audit, 24 SQLite tests with 291 assertions and all required candidate jobs passed. All three post-merge workflows passed. Agent 10 fast offline QA 49746055293 success, Finance commercial validation 49746055311 success, Platform validation 49746055229 success.",
+      "active_branch": "agent3/settlement-adjustment-chronology-20261204",
+      "active_pr": 814,
+      "latest_source_sha": "494a7edc3233ace62c2a054b1811c8a44c06d9dc",
+      "applicable_tests": "Both exact PHP files passed syntax checks. Focused valid and invalid clock normalization checks passed. Finance audit stopped on shared Guzzle advisory PKSA-m2sm-vwsc-j9wy. Finance commercial validation 49952855867 failure, Platform validation 49952855873 in_progress.",
       "external_dependency": "Live acceptance requires separately approved PSP/bank access and operator reconciliation evidence.",
-      "next_action": "Reconcile remaining original eligibility and adapter scope and separately authorized operator acceptance."
+      "next_action": "Complete the shared dependency correction, then verify current-source Laravel, PostgreSQL and Finance validation."
     },
     {
       "id": "7.3.9",
@@ -1774,12 +1774,12 @@
       "implementation_reference": null,
       "historical_lead": "#326 recovery; #404 green; #348",
       "remaining_functionality": null,
-      "active_branch": null,
-      "active_pr": null,
-      "latest_source_sha": null,
-      "applicable_tests": null,
+      "active_branch": "agent5/guzzle-security-lock-20261217",
+      "active_pr": 867,
+      "latest_source_sha": "a90a40970e5c1409b444cf5be8797b4ededf98e9",
+      "applicable_tests": "Guzzle 7.19.1 and PSR-7 2.13.8 are the only dependency changes. Matching license declarations verified. Fresh locked installation and Composer validate passed, and Composer audit reported no advisories. Platform validation 49953320264 queued, Finance commercial validation 49953320261 in_progress.",
       "external_dependency": null,
-      "next_action": "Compare the original PRD acceptance criteria with canonical source and existing candidates before implementing the first missing behavior."
+      "next_action": "Require green exact-source Platform and Finance checks and applicable reviews before merging. Refresh audit-blocked candidates only after the shared lock is integrated."
     },
     {
       "id": "9.3.8",
@@ -1790,12 +1790,12 @@
       "implementation_reference": "PR #865 and PR #866. Symfony fix merged at 66365093b19c7355dbfe092b60b4e61f1d6f58ae.",
       "historical_lead": "#379 merged; #403 7ace0d4e current-base; resolver 45888208110 passed",
       "remaining_functionality": "Reconcile remaining dependency and release inventory acceptance.",
-      "active_branch": null,
-      "active_pr": null,
-      "latest_source_sha": "4ee6e96f99efaff0c9c3d939f6eb27547a1a9480",
-      "applicable_tests": "Strict Composer audit and all candidate and post-merge workflows passed. Finance commercial validation 49810155988 success, Agent 10 fast offline QA 49810156159 success, Platform validation 49810156114 success.",
+      "active_branch": "agent5/guzzle-security-lock-20261217",
+      "active_pr": 867,
+      "latest_source_sha": "a90a40970e5c1409b444cf5be8797b4ededf98e9",
+      "applicable_tests": "Guzzle 7.19.1 and PSR-7 2.13.8 are the only dependency changes. Matching license declarations verified. Fresh locked installation and Composer validate passed, and Composer audit reported no advisories. Platform validation 49953320264 queued, Finance commercial validation 49953320261 in_progress.",
       "external_dependency": null,
-      "next_action": "Reconcile remaining dependency and release inventory acceptance."
+      "next_action": "Require green exact-source Platform and Finance checks and applicable reviews before merging. Refresh audit-blocked candidates only after the shared lock is integrated."
     },
     {
       "id": "9.4.5",

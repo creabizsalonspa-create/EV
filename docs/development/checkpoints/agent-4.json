@@ -3,7 +3,7 @@
   "requirement_ids": [
     "2.10.6"
   ],
-  "canonical_sha": "a2eabd42bf1bf54841f2a84fe69c759609740881",
+  "canonical_sha": "10b8a08d91e5b5613899afca1fd0be4ec6899d4b",
   "branch": "agent4/rider-access-label-language-20261214",
   "pr": 864,
   "last_pushed_source_sha": "6b0e06aa324d11a29df3a11428e35779146f18d3",
@@ -706,8 +706,8 @@
       {
         "id": 49934453472,
         "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null,
+        "status": "completed",
+        "conclusion": "success",
         "run_attempt": 1
       }
     ],
@@ -759,8 +759,27 @@
         ]
       }
     ],
-    "test_status": "Previously validated candidate file blobs are identical. All mandatory hosted checks passed on prior source 0977990943be98dcdb84c12486a06d2957633539. Current-source runs: Platform validation 49934453472 in_progress.",
-    "next_action": "Verify current-head mandatory checks and applicable reviews before protected integration."
+    "test_status": "All six mandatory Platform jobs passed on the exact source. The protected merge tree matches that source.",
+    "next_action": "Verify post-merge Platform and continue translation acceptance across the original workflows.",
+    "merge_sha": "10b8a08d91e5b5613899afca1fd0be4ec6899d4b",
+    "merge_tree_matches_candidate": true,
+    "pending_integration": false,
+    "post_merge_evidence": [
+      {
+        "id": 49952516431,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null,
+        "run_attempt": 1
+      },
+      {
+        "id": 49952516364,
+        "name": "Agent 10 fast offline QA",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1
+      }
+    ]
   },
   "native_release_fixture_candidate": {
     "requirement_ids": [
@@ -769,22 +788,22 @@
     ],
     "pr": 806,
     "branch": "agent4/mobile-release-artifact-validation-20261204",
-    "source_sha": "08158991505c4355dbebe5195a65296d078034e1",
-    "tree": "a206dd67152a6661c23b163ea7c1574766453eb9",
-    "base_sha": "a2eabd42bf1bf54841f2a84fe69c759609740881",
+    "source_sha": "dd716e625256fc2a0525814898e77884330c10b1",
+    "tree": "9e3f82910b9c43834fd4fce966fe85f3be969a1b",
+    "base_sha": "10b8a08d91e5b5613899afca1fd0be4ec6899d4b",
     "hosted_evidence": [
       {
-        "id": 49934447126,
+        "id": 49952645339,
         "name": "Platform validation",
         "status": "in_progress",
         "conclusion": null,
         "run_attempt": 1
       },
       {
-        "id": 49934447128,
+        "id": 49952645375,
         "name": "Native client validation",
-        "status": "completed",
-        "conclusion": "success",
+        "status": "in_progress",
+        "conclusion": null,
         "run_attempt": 1
       }
     ],
@@ -827,21 +846,41 @@
             "run_attempt": 1
           }
         ]
+      },
+      {
+        "source_sha": "08158991505c4355dbebe5195a65296d078034e1",
+        "tree": "a206dd67152a6661c23b163ea7c1574766453eb9",
+        "hosted_evidence": [
+          {
+            "id": 49934447128,
+            "name": "Native client validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          },
+          {
+            "id": 49934447126,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          }
+        ]
       }
     ],
-    "test_status": "Previously validated candidate file blobs are identical. All mandatory hosted checks passed on prior source fb6693c092a96e35b1b85b1c75903a6292e305c6. Current-source runs: Platform validation 49934447126 in_progress, Native client validation 49934447128 in_progress.",
-    "next_action": "Verify current-head mandatory checks and applicable reviews before protected integration."
+    "test_status": "Earlier successful candidate file blobs are identical. Current source: Platform validation 49952645339 in_progress, Native client validation 49952645375 in_progress.",
+    "next_action": "Verify mandatory current-head checks and applicable reviews before protected integration."
   },
   "reservation_history_accessibility_candidate": {
     "requirement_id": "2.10.6",
     "pr": 839,
     "branch": "agent4/reservation-keyboard-and-status",
-    "source_sha": "404db9426a1dd526702d05ff634ef886e4aef053",
-    "tree": "0f1ead26acc6e0a6ad6b4622262768b17faec310",
-    "base_sha": "a2eabd42bf1bf54841f2a84fe69c759609740881",
+    "source_sha": "45c5f02502c4a914dcadd835936c309bf147960e",
+    "tree": "6d4dba794ac7df4c2bcf8479aa6a85c9023d13d3",
+    "base_sha": "10b8a08d91e5b5613899afca1fd0be4ec6899d4b",
     "hosted_evidence": [
       {
-        "id": 49934460404,
+        "id": 49952692163,
         "name": "Platform validation",
         "status": "in_progress",
         "conclusion": null,
@@ -881,10 +920,23 @@
             "run_attempt": 1
           }
         ]
+      },
+      {
+        "source_sha": "404db9426a1dd526702d05ff634ef886e4aef053",
+        "tree": "0f1ead26acc6e0a6ad6b4622262768b17faec310",
+        "hosted_evidence": [
+          {
+            "id": 49934460404,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          }
+        ]
       }
     ],
     "pending_integration": true,
-    "test_status": "Previously validated candidate file blobs are identical. All mandatory hosted checks passed on prior source 62ecc900e4b77b04a501df0640242d28a5bd91dc. Current-source runs: Platform validation 49934460404 queued.",
-    "next_action": "Verify current-head mandatory checks and applicable reviews before protected integration."
+    "test_status": "The reconciliation preserved the inbox locale change. All 19 focused Node assertions, syntax checks and git diff check passed. Current source: Platform validation 49952692163 in_progress.",
+    "next_action": "Verify mandatory current-head checks and applicable reviews before protected integration."
   }
 }

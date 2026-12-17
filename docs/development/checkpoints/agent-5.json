@@ -3,7 +3,7 @@
   "requirement_ids": [
     "4.1.5"
   ],
-  "canonical_sha": "a2eabd42bf1bf54841f2a84fe69c759609740881",
+  "canonical_sha": "10b8a08d91e5b5613899afca1fd0be4ec6899d4b",
   "branch": "integration/agent5-staff-permissions-20261129",
   "pr": 709,
   "last_pushed_source_sha": "4411195c4d75d33068e60a7e81b8395736985495",
@@ -870,5 +870,35 @@
     "pending_integration": true,
     "test_status": "All 18 focused Node regressions and both PHP syntax checks passed on exact refreshed blobs. All six Platform jobs passed on prior source 3b1b65f1a700761b319bf11eb199dfa4bbb28b10. Current source: Platform validation 49944020048 in_progress.",
     "next_action": "Verify Platform validation and applicable protected reviews on the refreshed commit before integration."
+  },
+  "guzzle_security_lock_candidate": {
+    "requirement_ids": [
+      "9.3.7",
+      "9.3.8"
+    ],
+    "pr": 867,
+    "branch": "agent5/guzzle-security-lock-20261217",
+    "source_sha": "a90a40970e5c1409b444cf5be8797b4ededf98e9",
+    "tree": "5b8fb2644135c3e93d37f747cc6454e4ea6943a8",
+    "base_sha": "10b8a08d91e5b5613899afca1fd0be4ec6899d4b",
+    "hosted_evidence": [
+      {
+        "id": 49953320264,
+        "name": "Platform validation",
+        "status": "queued",
+        "conclusion": null,
+        "run_attempt": 1
+      },
+      {
+        "id": 49953320261,
+        "name": "Finance commercial validation",
+        "status": "in_progress",
+        "conclusion": null,
+        "run_attempt": 1
+      }
+    ],
+    "pending_integration": true,
+    "test_status": "Guzzle 7.19.1 and PSR-7 2.13.8 are the only dependency changes. Matching license declarations verified. Fresh locked installation and Composer validate passed, and Composer audit reported no advisories. Platform validation 49953320264 queued, Finance commercial validation 49953320261 in_progress.",
+    "next_action": "Require green exact-source Platform and Finance checks and applicable reviews before merging. Refresh audit-blocked candidates only after the shared lock is integrated."
   }
 }

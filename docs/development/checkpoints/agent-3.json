@@ -3,7 +3,7 @@
   "requirement_ids": [
     "3.6.2"
   ],
-  "canonical_sha": "a2eabd42bf1bf54841f2a84fe69c759609740881",
+  "canonical_sha": "10b8a08d91e5b5613899afca1fd0be4ec6899d4b",
   "branch": "agent3/vendor-revenue-dashboard-20261204",
   "pr": 833,
   "last_pushed_source_sha": "54dd38f4eb73e21c6ed67dd25a4c9ac8c8cb667c",
@@ -721,8 +721,8 @@
     "pending_integration": false,
     "post_merge_evidence": [
       {
-        "id": 49934317433,
-        "name": "Agent 10 fast offline QA",
+        "id": 49934316536,
+        "name": "Finance commercial validation",
         "status": "completed",
         "conclusion": "success",
         "run_attempt": 1
@@ -730,13 +730,13 @@
       {
         "id": 49934316560,
         "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null,
+        "status": "completed",
+        "conclusion": "success",
         "run_attempt": 1
       },
       {
-        "id": 49934316536,
-        "name": "Finance commercial validation",
+        "id": 49934317433,
+        "name": "Agent 10 fast offline QA",
         "status": "completed",
         "conclusion": "success",
         "run_attempt": 1
@@ -750,22 +750,22 @@
     ],
     "pr": 812,
     "branch": "agent3/financial-issuer-scope-integrity-20261204",
-    "source_sha": "29c3cf3bd2247b18c19574fc3424b9a272de8106",
-    "tree": "53311ed5c0726b57a3139d94bf53353734c4d906",
-    "base_sha": "a2eabd42bf1bf54841f2a84fe69c759609740881",
+    "source_sha": "42d61959e8e723b4502688fada51114d5e49dba9",
+    "tree": "23b750bf10f47ec7d630380b5ab6e787c5ceda89",
+    "base_sha": "10b8a08d91e5b5613899afca1fd0be4ec6899d4b",
     "hosted_evidence": [
       {
-        "id": 49934635712,
+        "id": 49952658328,
         "name": "Platform validation",
         "status": "in_progress",
         "conclusion": null,
         "run_attempt": 1
       },
       {
-        "id": 49934635711,
+        "id": 49952658403,
         "name": "Finance commercial validation",
         "status": "completed",
-        "conclusion": "success",
+        "conclusion": "failure",
         "run_attempt": 1
       }
     ],
@@ -788,10 +788,81 @@
             "run_attempt": 1
           }
         ]
+      },
+      {
+        "source_sha": "29c3cf3bd2247b18c19574fc3424b9a272de8106",
+        "tree": "53311ed5c0726b57a3139d94bf53353734c4d906",
+        "hosted_evidence": [
+          {
+            "id": 49934635712,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          },
+          {
+            "id": 49934635711,
+            "name": "Finance commercial validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          }
+        ]
       }
     ],
     "pending_integration": true,
-    "test_status": "PHP syntax passed on both exact blobs. Isolated SQLite test confirmed latest-per-jurisdiction ranking and visibility of collisions. Connected Laravel, PostgreSQL and Finance validation pending. Platform validation 49934635712 queued, Finance commercial validation 49934635711 queued",
-    "next_action": "Verify mandatory hosted validation and protected reviews. Track jurisdiction-specific issuer authorization separately."
+    "test_status": "Earlier successful candidate file blobs are identical. The refreshed Finance audit stopped on the shared Guzzle advisory PKSA-m2sm-vwsc-j9wy. Current source: Platform validation 49952658328 in_progress, Finance commercial validation 49952658403 failure.",
+    "next_action": "Complete the shared security lock integration and verify this candidate against it."
+  },
+  "settlement_adjustment_chronology_candidate": {
+    "requirement_ids": [
+      "3.5.9",
+      "7.3.8"
+    ],
+    "pr": 814,
+    "branch": "agent3/settlement-adjustment-chronology-20261204",
+    "source_sha": "494a7edc3233ace62c2a054b1811c8a44c06d9dc",
+    "tree": "8ea823e6dd21d3e937a98d993c125adc9eabf5dd",
+    "base_sha": "10b8a08d91e5b5613899afca1fd0be4ec6899d4b",
+    "hosted_evidence": [
+      {
+        "id": 49952855867,
+        "name": "Finance commercial validation",
+        "status": "completed",
+        "conclusion": "failure",
+        "run_attempt": 1
+      },
+      {
+        "id": 49952855873,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null,
+        "run_attempt": 1
+      }
+    ],
+    "historical_source_evidence": [
+      {
+        "source_sha": "87a2fb89eb28cb82b60c9e28edaa831701a557f1",
+        "hosted_evidence": [
+          {
+            "id": 47272152268,
+            "name": "Finance commercial validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          },
+          {
+            "id": 47272152209,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          }
+        ]
+      }
+    ],
+    "pending_integration": true,
+    "test_status": "Both exact PHP files passed syntax checks. Focused valid and invalid clock normalization checks passed. Finance audit stopped on shared Guzzle advisory PKSA-m2sm-vwsc-j9wy. Finance commercial validation 49952855867 failure, Platform validation 49952855873 in_progress.",
+    "next_action": "Complete the shared dependency correction, then verify current-source Laravel, PostgreSQL and Finance validation."
   }
 }
