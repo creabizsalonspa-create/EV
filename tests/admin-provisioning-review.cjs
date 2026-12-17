@@ -21,7 +21,7 @@ function fixture(lang='en'){
 }
 const data={station_id:9,source:'simulator',state:'inventory_mapped',owned_site_count:1,inconsistent_site_count:0,
     charger_count:1,inconsistent_charger_count:0,connector_count:2,consistent_mapping_count:2,unmapped_connector_count:0,
-    inconsistent_station_mapping_count:0,as_of:'2026-11-29T03:00:00.000000Z',evidence:'LOCAL_INVENTORY_ASSOCIATIONS_ONLY',
+    inconsistent_station_mapping_count:0,foreign_station_mapping_count:0,as_of:'2026-11-29T03:00:00.000000Z',evidence:'LOCAL_INVENTORY_ASSOCIATIONS_ONLY',
     physical_connectivity_verified:false,production_provisioning_verified:false,commands_sent:false,external_requests_sent:false};
 test('only current Admin may explicitly inspect exact station, with no automatic network activity',async()=>{
     const ui=fixture(),calls=[];
@@ -64,4 +64,20 @@ test('visibility clears observations and Arabic discrepancy labels remain explic
     ui.document.hidden=true;ui.events.visibilitychange();
     assert.equal(ui.find('dl').length,0);
     ui.events.pagehide();assert.equal(ui.root.textContent,'');
+});
+
+test('outbound station mapping discrepancies require explicit association review',async()=>{
+    const ui=fixture();let result={...data,foreign_station_mapping_count:1,
+        consistent_mapping_count:1,unmapped_connector_count:1,state:'incomplete'};
+    ui.setActor({role:'admin'},async()=>result);
+    await ui.submit('9');
+    assert.match(ui.root.textContent,/Inventory review unavailable/);
+    assert.equal(ui.find('dl').length,0);
+    result={...result,state:'association_review_required'};
+    await ui.submit('9');
+    assert.match(ui.root.textContent,/Association review required/);
+    assert.match(ui.root.textContent,/Owned connectors mapped to other stations/);
+    result={...data};delete result.foreign_station_mapping_count;
+    await ui.submit('9');
+    assert.equal(ui.find('dl').length,0);
 });

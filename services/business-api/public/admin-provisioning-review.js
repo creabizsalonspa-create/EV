@@ -15,6 +15,7 @@ window.EvAdminProvisioningReview = (() => {
         consistent_mapping_count: ["Consistent mappings", "الارتباطات المتطابقة"],
         unmapped_connector_count: ["Unmapped connectors", "الموصلات غير المرتبطة"],
         inconsistent_station_mapping_count: ["Inconsistent station mappings", "ارتباطات المحطة غير المتطابقة"],
+        foreign_station_mapping_count: ["Owned connectors mapped to other stations", "ارتباطات الموصلات المملوكة بمحطات أخرى"],
     };
     const states = {
         association_review_required: ["Association review required", "تتطلب الارتباطات مراجعة"],
@@ -49,6 +50,7 @@ window.EvAdminProvisioningReview = (() => {
             || new Date(data.as_of).toISOString().slice(0,19) !== data.as_of.slice(0,19)) throw Error("Invalid inventory evidence");
         const expected = data.owned_site_count !== 1 || data.inconsistent_site_count !== 0
             || data.inconsistent_charger_count !== 0 || data.inconsistent_station_mapping_count !== 0
+            || data.foreign_station_mapping_count !== 0
             ? "association_review_required"
             : data.connector_count === 0 || data.charger_count === 0 || data.unmapped_connector_count !== 0
                 ? "incomplete" : "inventory_mapped";
