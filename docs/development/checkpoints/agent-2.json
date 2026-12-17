@@ -277,19 +277,19 @@
     ],
     "pr": 827,
     "branch": "agent2/credential-peer-contract-20261204",
-    "source_sha": "992d65c19d2bca27f0dd241821c2c067577fce52",
-    "tree": "bb76eceabf101f78f03eab48c1ac4b068158edf7",
+    "source_sha": "ebc7bd947110d12deb22bd4db835327e2c936534",
+    "tree": "610061f2c75992809e7a13c1acf10e7112769dd1",
     "base_sha": "2f70e2c3d138af7b40aad691f78813a59250feb6",
     "hosted_evidence": [
       {
-        "id": 50033776905,
+        "id": 50046401085,
         "name": "Platform validation",
         "status": "in_progress",
         "conclusion": null,
         "run_attempt": 1
       },
       {
-        "id": 50033777135,
+        "id": 50046400993,
         "name": "Native client validation",
         "status": "in_progress",
         "conclusion": null,
@@ -373,10 +373,64 @@
             "run_attempt": 1
           }
         ]
+      },
+      {
+        "source_sha": "992d65c19d2bca27f0dd241821c2c067577fce52",
+        "tree": "bb76eceabf101f78f03eab48c1ac4b068158edf7",
+        "base_sha": "2f70e2c3d138af7b40aad691f78813a59250feb6",
+        "hosted_evidence": [
+          {
+            "id": 50033777135,
+            "name": "Native client validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          },
+          {
+            "id": 50033776905,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "failure",
+            "run_attempt": 1
+          }
+        ]
       }
     ],
     "pending_integration": true,
-    "test_status": "Exact current head: Platform validation 50033776905 in_progress (attempt 1), Native client validation 50033777135 in_progress (attempt 1). Prior evidence retained separately.",
-    "next_action": "Verify all mandatory current-head checks and applicable reviews before protected integration."
+    "test_status": "Recorded exact source hosted evidence: Platform validation 50046401085 in_progress (attempt 1), Native client validation 50046400993 in_progress (attempt 1).",
+    "next_action": "Verify all mandatory current-head checks and applicable reviews before protected integration.",
+    "hosted_run_attempt_history": [
+      {
+        "source_sha": "992d65c19d2bca27f0dd241821c2c067577fce52",
+        "run_id": 50033776905,
+        "attempt": 1,
+        "job_id": 154238003055,
+        "result": "failure",
+        "reason": "Vendor browser staff invitation timed out waiting for a response on retry. The server trace shows the company detail was reloaded between attempts."
+      }
+    ],
+    "exact_source_local_evidence": {
+      "source_sha": "ebc7bd947110d12deb22bd4db835327e2c936534",
+      "business_api_blob_count": 1244,
+      "baseline_manifest_sha256": "b74924eb249aa7a1b9cd1cedfb2d8d5a54a95137348c13107821e054d676c92c",
+      "verified_test_blob_sha": "4d352c8e73172f5c633400c2f677b8fee2415cfe",
+      "sqlite": {
+        "tests": 45,
+        "assertions": 470,
+        "result": "pass"
+      },
+      "postgresql": {
+        "version": "17.12",
+        "tests": 45,
+        "assertions": 470,
+        "result": "pass"
+      },
+      "composer_audit_locked": "pass",
+      "chromium": {
+        "version": "158.0.8127.0",
+        "vendor_workflow": "Passed the complete browser workflow on isolated Laravel/SQLite with the patched script.",
+        "focused_regression": "Under a synthetic 429 followed by a detail refresh, the original script timed out. The patched script submitted the same email and permissions on retry. The isolated Laravel rate limiter returned 429 on that forced second request; the normal workflow passed separately."
+      }
+    }
   }
 }
