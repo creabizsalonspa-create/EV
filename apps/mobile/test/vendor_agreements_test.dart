@@ -48,7 +48,9 @@ class AgreementApi extends FixtureApi {
       });
       consent = true;
       if (loseReply) throw const ApiException(503, 'PRIVATE LOST REPLY');
-      return {'id': 'receipt-1'};
+      return {'id': 'receipt-1', 'version_id': 'version-1', 'sha256': 'reviewed-hash',
+        'charging_authority_granted': false, 'payment_authority_granted': false,
+        'legal_acceptance_verified': false};
     }
     return delayed == null ? view() : delayed!.future;
   }
@@ -62,6 +64,54 @@ Widget screen(AgreementApi api, {bool ar = false}) => MaterialApp(
 );
 
 void main() {
+  testWidgets('retained agreement consent cannot accept for a replacement company', (tester) async {
+    final api = AgreementApi(), replacement = AgreementApi();
+    addTearDown(api.close);
+    addTearDown(replacement.close);
+    Widget view(AgreementApi source, int company) => MaterialApp(home:
+      VendorAgreementsView(api: source, companyId: company, onExpired: () {}));
+    await tester.pumpWidget(view(api, 1));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(CheckboxListTile));
+    await tester.pump();
+    final stale = tester.widget<FilledButton>(find.widgetWithText(
+      FilledButton, 'Accept reviewed agreement')).onPressed!;
+    final refresh = tester.widget<TextButton>(find.widgetWithText(TextButton, 'Refresh')).onPressed!;
+    await tester.pumpWidget(view(replacement, 2));
+    await tester.pumpAndSettle();
+    stale(); refresh();
+    await tester.pumpAndSettle();
+    expect(api.posts, 0);
+    expect(replacement.posts, 0);
+    expect(find.text('PRIVATE COMPANY TERMS'), findsNothing);
+    expect(find.byType(CheckboxListTile), findsNothing);
+  });
+
+  testWidgets('backgrounded agreement cannot reuse captured acceptance after resume', (tester) async {
+    final api = AgreementApi();
+    addTearDown(api.close);
+    addTearDown(() => tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed));
+    await tester.pumpWidget(screen(api));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(CheckboxListTile));
+    await tester.pump();
+    final stale = tester.widget<FilledButton>(find.widgetWithText(
+      FilledButton, 'Accept reviewed agreement')).onPressed!;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    stale();
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Refresh'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(CheckboxListTile));
+    await tester.pump();
+    stale();
+    await tester.pumpAndSettle();
+    expect(api.posts, 0);
+    expect(find.byType(CheckboxListTile), findsOneWidget);
+  });
+
   for (final ar in [false, true]) {
     testWidgets(
       'explicit owner review sends exactly the displayed version/hash ($ar)',
