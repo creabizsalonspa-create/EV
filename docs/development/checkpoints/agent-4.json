@@ -3,7 +3,7 @@
   "requirement_ids": [
     "2.10.6"
   ],
-  "canonical_sha": "89efe36905fca101e603c62f3382f585147c54ea",
+  "canonical_sha": "49d9f209497fbbdfac594b4b4528f48ae2c4829e",
   "branch": "agent4/rider-access-label-language-20261214",
   "pr": 864,
   "last_pushed_source_sha": "6b0e06aa324d11a29df3a11428e35779146f18d3",
@@ -788,22 +788,22 @@
     ],
     "pr": 806,
     "branch": "agent4/mobile-release-artifact-validation-20261204",
-    "source_sha": "2c642d4b771064cf12bb557caf791cdc96c82537",
-    "tree": "25d32b1a2f55ad11cc12fd688f9c0577f8d5b41e",
-    "base_sha": "89efe36905fca101e603c62f3382f585147c54ea",
+    "source_sha": "63dd230a9dcf1afed0aa2668a246215fb03865cb",
+    "tree": "8132804b40088e20456c23dac67e3cd417dc01df",
+    "base_sha": "49d9f209497fbbdfac594b4b4528f48ae2c4829e",
     "hosted_evidence": [
       {
-        "id": 49986005986,
+        "id": 50003383930,
         "name": "Platform validation",
         "status": "in_progress",
         "conclusion": null,
         "run_attempt": 1
       },
       {
-        "id": 49986005910,
+        "id": 50003383833,
         "name": "Native client validation",
-        "status": "completed",
-        "conclusion": "success",
+        "status": "in_progress",
+        "conclusion": null,
         "run_attempt": 1
       }
     ],
@@ -906,10 +906,30 @@
             "run_attempt": 1
           }
         ]
+      },
+      {
+        "source_sha": "2c642d4b771064cf12bb557caf791cdc96c82537",
+        "tree": "25d32b1a2f55ad11cc12fd688f9c0577f8d5b41e",
+        "hosted_evidence": [
+          {
+            "id": 49986005910,
+            "name": "Native client validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          },
+          {
+            "id": 49986005986,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          }
+        ]
       }
     ],
-    "test_status": "Previously tested candidate file blobs are identical. All mandatory jobs passed on prior source 54f732ba8188a70ddf08310539dab283e4dc901b. Current source: Native client validation 49986005910 in_progress, Platform validation 49986005986 in_progress.",
-    "next_action": "Verify mandatory exact current-head checks and applicable reviews before protected integration."
+    "test_status": "Previously tested candidate file blobs are identical. All mandatory hosted jobs passed on prior source 2c642d4b771064cf12bb557caf791cdc96c82537. Current source: Platform validation 50003383930 in_progress, Native client validation 50003383833 in_progress.",
+    "next_action": "Verify mandatory current-head checks and applicable reviews before protected integration."
   },
   "reservation_history_accessibility_candidate": {
     "requirement_id": "2.10.6",
@@ -1004,8 +1024,8 @@
       {
         "id": 49985879123,
         "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null,
+        "status": "completed",
+        "conclusion": "success",
         "run_attempt": 1
       }
     ]

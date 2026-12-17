@@ -1,5 +1,5 @@
 {
-  "canonical_sha": "89efe36905fca101e603c62f3382f585147c54ea",
+  "canonical_sha": "49d9f209497fbbdfac594b4b4528f48ae2c4829e",
   "inventory": "docs/evidence/requirements/inventory.json",
   "coverage": {
     "original_requirements": 312,
@@ -234,16 +234,16 @@
       "scope": "Legal tax invoice artifacts",
       "primary_agent": 3,
       "supporting_agent": null,
-      "status": "TESTING",
-      "implementation_reference": null,
+      "status": "MERGED_PENDING_EVIDENCE",
+      "implementation_reference": "Integrated issuer jurisdiction PR #812 at 49d9f209497fbbdfac594b4b4528f48ae2c4829e.",
       "historical_lead": "#272",
       "remaining_functionality": null,
-      "active_branch": "agent3/financial-issuer-scope-integrity-20261204",
-      "active_pr": 812,
+      "active_branch": null,
+      "active_pr": null,
       "latest_source_sha": "c18b8f96db30c3185a4e9b04f8babced8707bf46",
-      "applicable_tests": "Current Finance commercial validation passed. Platform validation is in progress. Finance commercial validation 49986010918 success, Platform validation 49986010960 in_progress.",
+      "applicable_tests": "All six Platform jobs and Finance commercial validation passed on the exact issuer source. The protected merge tree matches the tested tree. Post-merge Platform validation 50003221926 in_progress, Finance commercial validation 50003221870 in_progress, Agent 10 fast offline QA 50003221872 success.",
       "external_dependency": "External legal/finance approval for jurisdiction-specific issuer and buyer fields, numbering, language, retention and tax treatment before real issuance (docs/FINANCIAL_DOCUMENTS.md).",
-      "next_action": "Verify mandatory exact current-head checks and applicable reviews before protected integration."
+      "next_action": "Verify post-merge Platform and Finance. Keep jurisdiction-specific legal approval and broader numbered document acceptance open."
     },
     {
       "id": "2.8.10",
@@ -539,15 +539,15 @@
       "primary_agent": 3,
       "supporting_agent": null,
       "status": "MERGED_PENDING_EVIDENCE",
-      "implementation_reference": "PR #852 merged at 352afae1b09be067314b1c340c6526ec8322ec77 PR #808 settlement document source follow-up. Integrated PR #808 at a2eabd42bf1bf54841f2a84fe69c759609740881. Both post-merge hosted validation workflows passed for settlement source PR #808. Related refund audit candidate #811 is undergoing hosted validation; exact local evidence is in the finance checkpoint.",
+      "implementation_reference": "PR #852 merged at 352afae1b09be067314b1c340c6526ec8322ec77 PR #808 settlement document source follow-up. Integrated PR #808 at a2eabd42bf1bf54841f2a84fe69c759609740881. Both post-merge hosted validation workflows passed for settlement source PR #808. Related refund audit candidate #811 is undergoing hosted validation; exact local evidence is in the finance checkpoint. Related TEST recipient validation candidate #813 is undergoing hosted verification.",
       "historical_lead": "#247; #378/#372/#362/#359/#398",
       "remaining_functionality": "Reconcile remaining earnings and settlement reporting across clients.",
       "active_branch": "agent3/settlement-adjustment-chronology-20261204",
       "active_pr": 814,
-      "latest_source_sha": "ca2a02cba90b21dc56133d708c1be6b65b7e7aae",
-      "applicable_tests": "Current Finance commercial validation passed. Platform validation is in progress. Finance commercial validation 49985996094 success, Platform validation 49985996129 in_progress.",
+      "latest_source_sha": "23d38c87ed801af11437324901fbd15b242cbff1",
+      "applicable_tests": "Previously tested candidate file blobs are identical. All mandatory hosted jobs passed on prior source ca2a02cba90b21dc56133d708c1be6b65b7e7aae. Current source: Finance commercial validation 50003367654 in_progress, Platform validation 50003367528 in_progress.",
       "external_dependency": null,
-      "next_action": "Verify mandatory exact current-head checks and applicable reviews before protected integration."
+      "next_action": "Verify mandatory current-head checks and applicable reviews before protected integration."
     },
     {
       "id": "3.6.2",
@@ -1467,15 +1467,15 @@
       "primary_agent": 3,
       "supporting_agent": null,
       "status": "MERGED_PENDING_EVIDENCE",
-      "implementation_reference": "PR #808 settlement document source follow-up. Integrated PR #808 at a2eabd42bf1bf54841f2a84fe69c759609740881.",
+      "implementation_reference": "PR #808 settlement document source follow-up. Integrated PR #808 at a2eabd42bf1bf54841f2a84fe69c759609740881. Integrated issuer jurisdiction PR #812 at 49d9f209497fbbdfac594b4b4528f48ae2c4829e.",
       "historical_lead": "#272",
       "remaining_functionality": null,
-      "active_branch": "agent3/financial-issuer-scope-integrity-20261204",
-      "active_pr": 812,
+      "active_branch": null,
+      "active_pr": null,
       "latest_source_sha": "c18b8f96db30c3185a4e9b04f8babced8707bf46",
-      "applicable_tests": "Current Finance commercial validation passed. Platform validation is in progress. Finance commercial validation 49986010918 success, Platform validation 49986010960 in_progress.",
+      "applicable_tests": "All six Platform jobs and Finance commercial validation passed on the exact issuer source. The protected merge tree matches the tested tree. Post-merge Platform validation 50003221926 in_progress, Finance commercial validation 50003221870 in_progress, Agent 10 fast offline QA 50003221872 success.",
       "external_dependency": "External legal/finance approval for jurisdiction-specific issuer and buyer fields, numbering, language, retention and tax treatment before real issuance (docs/FINANCIAL_DOCUMENTS.md).",
-      "next_action": "Verify mandatory exact current-head checks and applicable reviews before protected integration."
+      "next_action": "Verify post-merge Platform and Finance. Keep jurisdiction-specific legal approval and broader numbered document acceptance open."
     },
     {
       "id": "7.3.7",
@@ -1499,15 +1499,15 @@
       "primary_agent": 3,
       "supporting_agent": null,
       "status": "MERGED_PENDING_EVIDENCE",
-      "implementation_reference": "PR #822 merged at 7b5614b6ebf4a343ff479b962c11ef871ac34380 Related refund audit candidate #811 is undergoing hosted validation; exact local evidence is in the finance checkpoint.",
+      "implementation_reference": "PR #822 merged at 7b5614b6ebf4a343ff479b962c11ef871ac34380 Related refund audit candidate #811 is undergoing hosted validation; exact local evidence is in the finance checkpoint. Related TEST recipient validation candidate #813 is undergoing hosted verification.",
       "historical_lead": "#372, #362",
       "remaining_functionality": "Reconcile remaining original eligibility and adapter scope and separately authorized operator acceptance.",
       "active_branch": "agent3/settlement-adjustment-chronology-20261204",
       "active_pr": 814,
-      "latest_source_sha": "ca2a02cba90b21dc56133d708c1be6b65b7e7aae",
-      "applicable_tests": "Current Finance commercial validation passed. Platform validation is in progress. Finance commercial validation 49985996094 success, Platform validation 49985996129 in_progress.",
+      "latest_source_sha": "23d38c87ed801af11437324901fbd15b242cbff1",
+      "applicable_tests": "Previously tested candidate file blobs are identical. All mandatory hosted jobs passed on prior source ca2a02cba90b21dc56133d708c1be6b65b7e7aae. Current source: Finance commercial validation 50003367654 in_progress, Platform validation 50003367528 in_progress.",
       "external_dependency": "Live acceptance requires separately approved PSP/bank access and operator reconciliation evidence.",
-      "next_action": "Verify mandatory exact current-head checks and applicable reviews before protected integration."
+      "next_action": "Verify mandatory current-head checks and applicable reviews before protected integration."
     },
     {
       "id": "7.3.9",

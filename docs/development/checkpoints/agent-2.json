@@ -3,7 +3,7 @@
   "requirement_ids": [
     "6.4.7"
   ],
-  "canonical_sha": "89efe36905fca101e603c62f3382f585147c54ea",
+  "canonical_sha": "49d9f209497fbbdfac594b4b4528f48ae2c4829e",
   "branch": "agent2/ocpi-polling-snapshot-20261214",
   "pr": 862,
   "last_pushed_source_sha": "068a90963a00f546a2c8473e7775a897277ceb4d",
@@ -282,17 +282,17 @@
     "base_sha": "89efe36905fca101e603c62f3382f585147c54ea",
     "hosted_evidence": [
       {
-        "id": 49994066140,
-        "name": "Native client validation",
+        "id": 49994066170,
+        "name": "Platform validation",
         "status": "in_progress",
         "conclusion": null,
         "run_attempt": 1
       },
       {
-        "id": 49994066170,
-        "name": "Platform validation",
-        "status": "queued",
-        "conclusion": null,
+        "id": 49994066140,
+        "name": "Native client validation",
+        "status": "completed",
+        "conclusion": "success",
         "run_attempt": 1
       }
     ],
