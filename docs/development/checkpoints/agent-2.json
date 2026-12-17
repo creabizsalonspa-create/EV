@@ -277,22 +277,22 @@
     ],
     "pr": 827,
     "branch": "agent2/credential-peer-contract-20261204",
-    "source_sha": "b37ff82b894027f37323f9e7985e1c26a11d8f14",
-    "tree": "0388a30ebf4f7825a3232c932ea61bd03a8b85b5",
-    "base_sha": "89efe36905fca101e603c62f3382f585147c54ea",
+    "source_sha": "adc115cf4846ee088ef6c313de7d8b2be7f6bf85",
+    "tree": "0f71f38c5abae07e80705862fefd2ea79aa1a268",
+    "base_sha": "49d9f209497fbbdfac594b4b4528f48ae2c4829e",
     "hosted_evidence": [
       {
-        "id": 49994066170,
-        "name": "Platform validation",
+        "id": 50011923610,
+        "name": "Native client validation",
         "status": "in_progress",
         "conclusion": null,
         "run_attempt": 1
       },
       {
-        "id": 49994066140,
-        "name": "Native client validation",
-        "status": "completed",
-        "conclusion": "success",
+        "id": 50011923511,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null,
         "run_attempt": 1
       }
     ],
@@ -316,26 +316,46 @@
           }
         ],
         "note": "Historical Platform attempt stopped at the recovery-acceptance job."
+      },
+      {
+        "source_sha": "b37ff82b894027f37323f9e7985e1c26a11d8f14",
+        "tree": "0388a30ebf4f7825a3232c932ea61bd03a8b85b5",
+        "hosted_evidence": [
+          {
+            "id": 49994066170,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          },
+          {
+            "id": 49994066140,
+            "name": "Native client validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          }
+        ],
+        "exact_source_local_evidence": {
+          "business_api_blob_count": 1242,
+          "manifest_sha256": "15c938c4b3a30583142be2e63050fad0fb7495b4c4928cb16706c209d02e8866",
+          "sqlite": {
+            "tests": 45,
+            "assertions": 470,
+            "result": "pass"
+          },
+          "postgresql": {
+            "version": "17.12",
+            "tests": 45,
+            "assertions": 470,
+            "result": "pass"
+          },
+          "scope": "OCPI credential lifecycle suite with simulated peers."
+        }
       }
     ],
     "pending_integration": true,
-    "exact_source_local_evidence": {
-      "business_api_blob_count": 1242,
-      "manifest_sha256": "15c938c4b3a30583142be2e63050fad0fb7495b4c4928cb16706c209d02e8866",
-      "sqlite": {
-        "tests": 45,
-        "assertions": 470,
-        "result": "pass"
-      },
-      "postgresql": {
-        "version": "17.12",
-        "tests": 45,
-        "assertions": 470,
-        "result": "pass"
-      },
-      "scope": "OCPI credential lifecycle suite with simulated peers."
-    },
-    "test_status": "45 OCPI credential tests and 470 assertions passed on each of SQLite and PostgreSQL 17.12. Composer audit and PHP syntax checks passed. Current hosted workflows: Native client validation 49994066140 in_progress, Platform validation 49994066170 queued.",
-    "next_action": "Verify mandatory current-head Platform and Native checks and applicable reviews. Track actual partner authorization and contractual acceptance separately."
+    "test_status": "All required hosted jobs passed on the previous source. Candidate file blobs are identical. Current source: Native client validation 50011923610 in_progress, Platform validation 50011923511 in_progress.",
+    "next_action": "Verify current-head mandatory checks and applicable protected reviews before integration."
   }
 }
