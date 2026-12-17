@@ -9,6 +9,8 @@ use App\Models\User;
 use App\Services\Commercial\Payments\GatewayService;
 use App\Services\Commercial\Payments\PaymentRecovery;
 use App\Services\Commercial\Payments\StripeSandboxProvider;
+use App\Services\Commercial\SubscriptionGateway;
+use App\Services\Commercial\SubscriptionService;
 use App\Services\Finance\FinanceService;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\DB;
@@ -52,7 +54,7 @@ class PaymentRecoveryTest extends TestCase
         $this->artisan('migrate:fresh', ['--force' => true])->assertExitCode(0);
     }
 
-    private function fixture(bool $captured = false): array
+    private function fixture(bool $captured = false, string $providerReference = 'pi_recovery'): array
     {
         $vendor = User::factory()->create(['role' => 'vendor']);
         $user = User::factory()->create();
@@ -61,7 +63,7 @@ class PaymentRecoveryTest extends TestCase
         $session = ChargingSession::create(['reservation_id' => $reservation->id, 'status' => 'stopped', 'energy_wh' => 1000, 'rate_minor_per_kwh' => 100, 'currency' => 'AED', 'total_minor' => 100, 'stopped_at' => now()]);
         $invoice = app(FinanceService::class)->issue($session, $user->id);
         $checkout = app(GatewayService::class)->checkout($invoice, $user->id, 100, 'recovery-fixture');
-        DB::table('gateway_checkouts')->where('id', $checkout->id)->update(['provider_reference' => 'pi_recovery', 'status' => $captured ? 'captured' : 'authorized', 'authorization_expires_at' => now()->addDays(3)]);
+        DB::table('gateway_checkouts')->where('id', $checkout->id)->update(['provider_reference' => $providerReference, 'status' => $captured ? 'captured' : 'authorized', 'authorization_expires_at' => now()->addDays(3)]);
         if ($captured) {
             app(FinanceService::class)->pay($invoice, $user->id, 100, 'explicit-recovery-test-fixture');
         }
@@ -85,7 +87,7 @@ class PaymentRecoveryTest extends TestCase
     public function test_durable_intent_survives_provider_success_followed_by_business_transaction_rollback(): void
     {
         [$user, , $checkout] = $this->fixture();
-        Http::fake(['*' => Http::response(['id' => 'pi_recovery', 'livemode' => false, 'status' => 'succeeded', 'amount_received' => 100, 'client_secret' => 'must_not_persist', 'payment_method' => 'pm_must_not_persist'])]);
+        Http::fake(['*' => Http::response(['id' => 'pi_recovery', 'livemode' => false, 'status' => 'succeeded', 'amount_received' => 100, 'payment_intent' => ['id' => 'pi_recovery', 'client_secret' => 'nested_must_not_persist'], 'client_secret' => 'must_not_persist', 'payment_method' => 'pm_must_not_persist'])]);
         try {
             app(PaymentRecovery::class)->run('charging', $checkout, $user->id, 'capture', 'before-rollback', ['capture', 100, null, ''], fn () => DB::transaction(function () use ($checkout) {
                 (new StripeSandboxProvider)->capture('pi_recovery', 100, 'caller-key');
@@ -188,6 +190,41 @@ class PaymentRecoveryTest extends TestCase
         Http::assertSentCount(1);
     }
 
+    public function test_direct_capture_retry_cannot_complete_an_orphan_operation(): void
+    {
+        [$user, $invoice, $checkout] = $this->fixture();
+        Http::fake(['*' => Http::failedConnection()]);
+        $gateway = app(GatewayService::class);
+        $this->failure(fn () => $gateway->operate($checkout->id, $user->id, 'capture', 'lost-capture'), 503);
+        DB::table('gateway_checkouts')->where('id', $checkout->id)->update(['status' => 'captured']);
+        DB::table('gateway_operations')->insert([
+            'checkout_id' => $checkout->id, 'kind' => 'capture',
+            'request_key' => hash('sha256', 'direct-orphan-capture'),
+            'fingerprint' => hash('sha256', 'direct-orphan-capture'),
+            'amount_minor' => 100, 'provider_reference' => 'pi_recovery:capture',
+            'payment_id' => null, 'created_at' => now(),
+        ]);
+        $before = DB::table('finance_journals')->count();
+        $this->failure(fn () => $gateway->operate($checkout->id, $user->id, 'capture', 'retry-capture'), 409);
+        $this->assertDatabaseHas('payment_recovery_intents', ['checkout_id' => $checkout->id, 'status' => 'uncertain']);
+        $this->assertDatabaseCount('finance_payments', 0);
+        $this->assertDatabaseCount('finance_journals', $before);
+        Http::assertSentCount(1);
+    }
+
+    public function test_direct_test_provider_fractional_capture_never_posts_a_receipt(): void
+    {
+        [$user, $invoice, $checkout] = $this->fixture();
+        Http::fake(['*' => Http::response(['id' => 'pi_recovery', 'livemode' => false,
+            'status' => 'succeeded', 'amount_received' => 100.5])]);
+        $before = DB::table('finance_journals')->count();
+        $this->failure(fn () => app(GatewayService::class)->operate($checkout->id, $user->id, 'capture', 'fractional-capture'), 409);
+        $this->assertDatabaseCount('finance_payments', 0);
+        $this->assertDatabaseCount('finance_journals', $before);
+        $this->assertDatabaseHas('payment_recovery_intents', ['checkout_id' => $checkout->id, 'status' => 'uncertain']);
+        Http::assertSentCount(1);
+    }
+
     public function test_local_capture_operation_without_linked_receipt_cannot_release_recovery_hold(): void
     {
         [$user, $invoice, $checkout] = $this->fixture();
@@ -212,6 +249,252 @@ class PaymentRecoveryTest extends TestCase
         Http::assertSentCount(1);
     }
 
+    public function test_local_capture_recovery_distinguishes_reconciled_posting_from_unlinked_journal(): void
+    {
+        [$user, $invoice, $checkout] = $this->fixture();
+        [$other, $damagedInvoice, $damagedCheckout] = $this->fixture(providerReference: 'pi_damagedRecovery');
+        Http::fake(['*' => Http::failedConnection()]);
+        $gateway = app(GatewayService::class);
+        foreach ([[$user, $invoice, $checkout], [$other, $damagedInvoice, $damagedCheckout]] as [$owner, $source, $paymentCheckout]) {
+            $this->failure(fn () => $gateway->operate($paymentCheckout->id, $owner->id, 'capture', 'lost-local-capture'), 503);
+            $receipt = app(FinanceService::class)->pay($source, $owner->id, 100, 'local-post-'.$source->id);
+            DB::table('gateway_checkouts')->where('id', $paymentCheckout->id)->update(['status' => 'captured']);
+            DB::table('gateway_operations')->insert([
+                'checkout_id' => $paymentCheckout->id, 'kind' => 'capture',
+                'request_key' => hash('sha256', 'local-capture-'.$source->id),
+                'fingerprint' => hash('sha256', 'local-capture-'.$source->id),
+                'amount_minor' => 100, 'provider_reference' => $paymentCheckout->provider_reference.':capture',
+                'payment_id' => $receipt->id, 'created_at' => now(),
+            ]);
+        }
+        // Append corrupt imported evidence without bypassing immutable guards.
+        DB::table('finance_journals')->insert([
+            'invoice_id' => $damagedInvoice->id, 'kind' => 'payment',
+            'idempotency_key' => 'unlinked-local-recovery-journal',
+            'fingerprint' => hash('sha256', 'unlinked-local-recovery-journal'),
+            'currency' => 'AED', 'amount_minor' => 25, 'created_at' => now(),
+        ]);
+        $before = DB::table('finance_journals')->count();
+        $this->assertSame(2, app(PaymentRecovery::class)->scan(2));
+        $this->assertDatabaseHas('payment_recovery_intents', ['checkout_id' => $checkout->id, 'status' => 'completed']);
+        $this->assertDatabaseHas('payment_recovery_intents', ['checkout_id' => $damagedCheckout->id, 'status' => 'needs_review']);
+        $this->assertSame(1, app(PaymentRecovery::class)->scan(2));
+        $this->assertDatabaseCount('finance_payments', 2);
+        $this->assertDatabaseCount('finance_journals', $before);
+        Http::assertSentCount(2);
+    }
+
+    public function test_local_capture_cannot_reuse_a_valid_posting_from_another_provider_identity(): void
+    {
+        [$user, $invoice, $checkout] = $this->fixture();
+        Http::fake(['*' => Http::failedConnection()]);
+        $this->failure(fn () => app(GatewayService::class)->operate($checkout->id, $user->id, 'capture', 'lost-capture'), 503);
+        $intent = DB::table('payment_recovery_intents')->sole();
+        $payment = app(FinanceService::class)->pay($invoice, $user->id, 100, 'synthetic-import-payment');
+        DB::table('gateway_checkouts')->where('id', $checkout->id)->update(['status' => 'captured']);
+        DB::table('gateway_operations')->insert([
+            'checkout_id' => $checkout->id, 'kind' => 'capture',
+            'request_key' => hash('sha256', 'foreign-provider-capture'),
+            'fingerprint' => hash('sha256', 'foreign-provider-capture'),
+            'amount_minor' => 100, 'provider_reference' => 'pi_foreign:capture',
+            'payment_id' => $payment->id, 'created_at' => now(),
+        ]);
+        $before = DB::table('finance_journals')->count();
+        $this->assertSame(1, app(PaymentRecovery::class)->scan());
+        $this->assertDatabaseHas('payment_recovery_intents', ['id' => $intent->id, 'status' => 'needs_review']);
+        $this->assertDatabaseMissing('payment_recovery_events', ['intent_id' => $intent->id, 'status' => 'completed']);
+        $this->assertDatabaseCount('finance_payments', 1);
+        $this->assertDatabaseCount('finance_journals', $before);
+        Http::assertSentCount(1);
+    }
+
+    public function test_subscription_capture_recovery_requires_exact_provider_and_ledger_evidence(): void
+    {
+        Http::fake(['*' => Http::failedConnection()]);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $subscriptions = app(SubscriptionService::class);
+        $gateway = app(SubscriptionGateway::class);
+        $plan = $subscriptions->publish($admin, [
+            'code' => 'capture-recovery', 'name' => 'Recovery test plan', 'audience' => 'customer',
+            'currency' => 'AED', 'minor_units' => 2, 'price_minor' => 1000, 'tax_bps' => 0,
+            'interval' => 'month', 'entitlements' => '{}',
+        ]);
+        $expected = [];
+        foreach (['Exact', 'Foreign', 'MissingLedger'] as $sample) {
+            $owner = User::factory()->create();
+            $subscription = $subscriptions->subscribe($owner, $plan->id, 'enroll');
+            $subscriptionId = $subscription['subscription']->id;
+            $invoice = $subscription['invoices']->first();
+            $checkout = $gateway->checkout($owner, $subscriptionId, $invoice->id, 'checkout');
+            $reference = 'pi_'.$sample;
+            DB::table('subscription_gateway_checkouts')->where('id', $checkout->id)->update([
+                'status' => 'authorized', 'provider_reference' => $reference, 'authorization_expires_at' => now()->addHour(),
+            ]);
+            $this->failure(fn () => $gateway->operate($owner, $checkout->id, 'capture', 'capture', null), 503);
+            $operationReference = ($sample === 'Foreign' ? 'pi_otherIntent' : $reference).':capture';
+            $receipt = $sample === 'MissingLedger'
+                ? DB::table('commercial_subscription_receipts')->insertGetId([
+                    'invoice_id' => $invoice->id, 'provider_reference' => $operationReference,
+                    'amount_minor' => 1000, 'currency' => 'AED', 'evidence' => 'STRIPE_TEST_CONTRACT',
+                    'created_at' => now(),
+                ])
+                : $subscriptions->recordProviderReceipt($subscriptionId, $invoice->id, $operationReference, 1000, 'AED', 'STRIPE_TEST_CONTRACT', null)->id;
+            DB::table('subscription_gateway_checkouts')->where('id', $checkout->id)->update(['status' => 'captured']);
+            DB::table('subscription_gateway_operations')->insert([
+                'checkout_id' => $checkout->id, 'kind' => 'capture',
+                'request_key' => hash('sha256', $operationReference), 'fingerprint' => hash('sha256', $operationReference),
+                'provider_operation_reference' => $operationReference, 'amount_minor' => 1000,
+                'receipt_id' => $receipt, 'created_at' => now(),
+            ]);
+            $expected[$checkout->id] = $sample === 'Exact' ? 'completed' : 'needs_review';
+        }
+
+        $this->assertSame(3, app(PaymentRecovery::class)->scan(3));
+        foreach ($expected as $checkoutId => $status) {
+            $this->assertDatabaseHas('payment_recovery_intents', [
+                'scope' => 'subscription', 'checkout_id' => $checkoutId, 'status' => $status,
+            ]);
+        }
+        $this->assertDatabaseCount('commercial_subscription_receipts', 3);
+        $this->assertSame(4, DB::table('commercial_subscription_ledger')->where('kind', 'payment')->count());
+        Http::assertSentCount(3);
+    }
+
+    public function test_subscription_capture_webhook_only_completes_reconciled_integer_evidence(): void
+    {
+        Http::fake(['*' => Http::failedConnection()]);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $subscriptions = app(SubscriptionService::class);
+        $gateway = app(SubscriptionGateway::class);
+        $plan = $subscriptions->publish($admin, [
+            'code' => 'webhook-recovery', 'name' => 'Recovery webhook plan', 'audience' => 'customer',
+            'currency' => 'AED', 'minor_units' => 2, 'price_minor' => 1000, 'tax_bps' => 0,
+            'interval' => 'month', 'entitlements' => '{}',
+        ]);
+        foreach (['Orphan', 'Valid'] as $sample) {
+            $owner = User::factory()->create();
+            $subscription = $subscriptions->subscribe($owner, $plan->id, 'enroll');
+            $i = $subscription['invoices']->first();
+            $checkout = $gateway->checkout($owner, $subscription['subscription']->id, $i->id, 'checkout');
+            $reference = 'pi_webhook'.$sample;
+            DB::table('subscription_gateway_checkouts')->where('id', $checkout->id)->update([
+                'status' => 'authorized', 'provider_reference' => $reference, 'authorization_expires_at' => now()->addHour(),
+            ]);
+            $this->failure(fn () => $gateway->operate($owner, $checkout->id, 'capture', 'capture', null), 503);
+            if ($sample === 'Orphan') {
+                DB::table('commercial_subscription_receipts')->insert([
+                    'invoice_id' => $i->id, 'provider_reference' => $reference.':capture', 'amount_minor' => 1000,
+                    'currency' => 'AED', 'evidence' => 'STRIPE_TEST_CONTRACT', 'created_at' => now(),
+                ]);
+            }
+            $webhook = function (int|float $amount, int|float $received) use ($gateway, $reference, $sample): array {
+                $raw = json_encode(['id' => 'evt_subscription'.$sample, 'type' => 'payment_intent.succeeded',
+                    'livemode' => false, 'data' => ['object' => ['id' => $reference,
+                        'status' => 'succeeded', 'livemode' => false, 'amount' => $amount,
+                        'amount_received' => $received, 'currency' => 'aed']]], JSON_THROW_ON_ERROR);
+                $timestamp = time();
+                $signature = 't='.$timestamp.',v1='.hash_hmac('sha256', $timestamp.'.'.$raw, 'whsec_'.str_repeat('r', 40));
+
+                return $gateway->stripeWebhook($raw, $signature);
+            };
+            $this->failure(fn () => $webhook(1000.5, 1000), 409);
+            $this->failure(fn () => $webhook(1000, 1000.5), 409);
+            if ($sample === 'Orphan') {
+                $this->failure(fn () => $webhook(1000, 1000), 409);
+                DB::table('subscription_gateway_checkouts')->where('id', $checkout->id)->update(['status' => 'captured']);
+                $this->failure(fn () => $gateway->operate($owner, $checkout->id, 'capture', 'retry', null), 409);
+            } else {
+                $this->assertTrue($webhook(1000, 1000)['accepted']);
+                $this->assertTrue($webhook(1000, 1000)['duplicate']);
+            }
+            $this->assertDatabaseHas('payment_recovery_intents', [
+                'scope' => 'subscription', 'checkout_id' => $checkout->id,
+                'status' => $sample === 'Orphan' ? 'uncertain' : 'completed',
+            ]);
+        }
+        $this->assertDatabaseCount('subscription_gateway_webhooks', 1);
+        $this->assertDatabaseCount('commercial_subscription_receipts', 2);
+        $this->assertSame(2, DB::table('commercial_subscription_ledger')->where('kind', 'payment')->count());
+        Http::assertSentCount(2);
+    }
+
+    public function test_bounded_scheduled_recovery_reaches_newer_intents_after_a_failed_provider_read(): void
+    {
+        [$first, , $firstCheckout] = $this->fixture();
+        [$second, , $secondCheckout] = $this->fixture(providerReference: 'pi_recoverySecond');
+        Http::fake(['*' => Http::failedConnection()]);
+        $gateway = app(GatewayService::class);
+        $this->failure(fn () => $gateway->operate($firstCheckout->id, $first->id, 'capture', 'first'), 503);
+        $this->failure(fn () => $gateway->operate($secondCheckout->id, $second->id, 'capture', 'second'), 503);
+
+        $this->artisan('commercial:reconcile-payments', ['--limit' => 1, '--provider' => true])->assertFailed();
+        $this->assertDatabaseHas('payment_recovery_intents', ['checkout_id' => $firstCheckout->id, 'status' => 'needs_review']);
+        $this->assertDatabaseHas('payment_recovery_intents', ['checkout_id' => $secondCheckout->id, 'status' => 'uncertain']);
+        $this->travel(1)->minutes();
+        $this->artisan('commercial:reconcile-payments', ['--limit' => 1, '--provider' => true])->assertFailed();
+        $this->assertDatabaseHas('payment_recovery_intents', ['checkout_id' => $secondCheckout->id, 'status' => 'needs_review']);
+
+        $reads = Http::recorded(fn ($request) => $request->method() === 'GET')
+            ->map(fn ($entry) => parse_url($entry[0]->url(), PHP_URL_PATH))->values()->all();
+        $this->assertSame(['/v1/payment_intents/pi_recovery', '/v1/payment_intents/pi_recoverySecond'], $reads);
+        $this->assertCount(2, Http::recorded(fn ($request) => $request->method() === 'POST'));
+        $this->assertDatabaseCount('finance_payments', 0);
+        $this->actingAs($first)->getJson('/api/commercial/payment-recovery')->assertOk()
+            ->assertJsonMissingPath('data.0.last_local_scan_at')
+            ->assertJsonMissingPath('data.0.last_provider_scan_at');
+    }
+
+    public function test_damaged_refund_observation_does_not_starve_other_local_recovery(): void
+    {
+        [, $invoice, $refundCheckout] = $this->fixture(true);
+        [$customer, , $captureCheckout] = $this->fixture(providerReference: 'pi_recoverySecond');
+        Http::fake(['*' => Http::failedConnection()]);
+        $gateway = app(GatewayService::class);
+        $this->failure(fn () => $gateway->operate($refundCheckout->id, $invoice->vendor_id, 'refund', 'damaged-refund', 50, null, 'Original'), 503);
+        $this->failure(fn () => $gateway->operate($captureCheckout->id, $customer->id, 'capture', 'later-capture'), 503);
+        $damaged = str_repeat('[', 20).'"re_synthetic"'.str_repeat(']', 20);
+        DB::table('payment_recovery_intents')->where('checkout_id', $refundCheckout->id)->update(['observation' => $damaged]);
+
+        $this->assertSame(2, app(PaymentRecovery::class)->scan(2));
+        $this->assertDatabaseHas('payment_recovery_intents', ['checkout_id' => $refundCheckout->id, 'status' => 'needs_review']);
+        $this->assertDatabaseHas('payment_recovery_intents', ['checkout_id' => $captureCheckout->id, 'status' => 'needs_review']);
+        $this->assertDatabaseCount('finance_refunds', 0);
+        $this->assertDatabaseCount('finance_payments', 1);
+        Http::assertSentCount(2);
+    }
+
+    public function test_authenticated_replay_does_not_release_orphan_capture_or_fractional_provider_amount(): void
+    {
+        [$user, $invoice, $checkout] = $this->fixture();
+        Http::fake(['*' => Http::failedConnection()]);
+        $gateway = app(GatewayService::class);
+        $this->failure(fn () => $gateway->operate($checkout->id, $user->id, 'capture', 'orphan-webhook'), 503);
+        DB::table('gateway_checkouts')->where('id', $checkout->id)->update(['status' => 'captured']);
+        DB::table('gateway_operations')->insert([
+            'checkout_id' => $checkout->id, 'kind' => 'capture',
+            'request_key' => hash('sha256', 'orphan-webhook-operation'),
+            'fingerprint' => hash('sha256', 'orphan-webhook-operation'),
+            'amount_minor' => 100, 'provider_reference' => 'pi_recovery:capture',
+            'payment_id' => null, 'created_at' => now(),
+        ]);
+        $before = DB::table('finance_journals')->count();
+        foreach ([[100.5, 100], [100, 100.5], [100, 100]] as [$amount, $received]) {
+            $event = ['id' => 'evt_orphan_replay', 'type' => 'payment_intent.succeeded',
+                'livemode' => false, 'data' => ['object' => ['id' => 'pi_recovery',
+                    'status' => 'succeeded', 'livemode' => false, 'amount' => $amount,
+                    'amount_received' => $received, 'currency' => 'aed']]];
+            $raw = json_encode($event, JSON_THROW_ON_ERROR);
+            $timestamp = time();
+            $signature = 't='.$timestamp.',v1='.hash_hmac('sha256', $timestamp.'.'.$raw, 'whsec_'.str_repeat('r', 40));
+            $this->failure(fn () => $gateway->stripeWebhook($raw, $signature), 409);
+        }
+        $this->assertDatabaseCount('gateway_webhook_events', 0);
+        $this->assertDatabaseCount('finance_payments', 0);
+        $this->assertDatabaseCount('finance_journals', $before);
+        $this->assertDatabaseMissing('payment_recovery_intents', ['status' => 'completed']);
+        Http::assertSentCount(1);
+    }
+
     public function test_authenticated_capture_webhook_completes_uncertain_recovery_only_with_committed_ledger(): void
     {
         [$user, $invoice, $checkout] = $this->fixture();
@@ -219,6 +502,7 @@ class PaymentRecoveryTest extends TestCase
         $gateway = app(GatewayService::class);
         $this->failure(fn () => $gateway->operate($checkout->id, $user->id, 'capture', 'lost-capture'), 503);
         $this->assertDatabaseCount('finance_payments', 0);
+        DB::table('payment_recovery_intents')->update(['observation' => str_repeat('[', 20).'"damaged"'.str_repeat(']', 20)]);
         $event = ['id' => 'evt_recovery_final', 'type' => 'payment_intent.succeeded', 'livemode' => false, 'data' => ['object' => ['id' => 'pi_recovery', 'status' => 'succeeded', 'livemode' => false, 'amount' => 100, 'amount_received' => 100, 'currency' => 'aed']]];
         $raw = json_encode($event, JSON_THROW_ON_ERROR);
         $timestamp = time();
@@ -391,6 +675,71 @@ class PaymentRecoveryTest extends TestCase
         $this->assertSame('pi_recovery', DB::table('gateway_checkouts')->find($checkout->id)->provider_reference);
         $this->assertDatabaseCount('finance_payments', 0);
         $this->assertDatabaseCount('gateway_webhook_events', 0);
+    }
+
+    public function test_recovery_provider_read_rejects_fractional_amount_and_incomplete_refund_listing(): void
+    {
+        [, , $checkout] = $this->fixture(true);
+        $provider = new StripeSandboxProvider;
+        $damaged = str_repeat('[', 20).'"damaged"'.str_repeat(']', 20);
+        $capture = (object) ['id' => 999, 'kind' => 'capture', 'observation' => $damaged,
+            'amount_minor' => 100, 'currency' => 'AED'];
+        $refund = (object) ['id' => 999, 'kind' => 'refund', 'observation' => $damaged,
+            'amount_minor' => 25, 'currency' => 'AED'];
+        Http::fake(function ($request) {
+            if (str_contains($request->url(), '/payment_intents/')) {
+                return Http::response(['id' => 'pi_recovery', 'livemode' => false,
+                    'status' => 'succeeded', 'amount' => 100.5, 'currency' => 'aed']);
+            }
+
+            return Http::response(['livemode' => false, 'has_more' => true, 'data' => [[
+                'id' => 're_candidate', 'livemode' => false, 'status' => 'succeeded',
+                'amount' => 25, 'currency' => 'aed', 'payment_intent' => 'pi_recovery',
+                'metadata' => ['creabiz_recovery' => '999'],
+            ]]]);
+        });
+        $this->failure(fn () => $provider->recoveryEvidence($capture, $checkout), 409);
+        $this->failure(fn () => $provider->recoveryEvidence($refund, $checkout), 409);
+        Http::assertSentCount(2);
+        Http::assertNotSent(fn ($request) => $request->method() !== 'GET');
+        $this->assertDatabaseCount('finance_refunds', 0);
+    }
+
+    public function test_refund_recovery_rejects_malformed_metadata_without_coercing_provider_identity(): void
+    {
+        [, , $checkout] = $this->fixture(true);
+        $intent = (object) ['id' => 1, 'kind' => 'refund', 'observation' => null,
+            'amount_minor' => 25, 'currency' => 'AED'];
+        Http::fake(['*' => Http::response(['has_more' => false, 'data' => [[
+            'id' => 're_candidate', 'livemode' => false, 'status' => 'succeeded',
+            'amount' => 25, 'currency' => 'aed', 'payment_intent' => 'pi_recovery',
+            'metadata' => ['creabiz_recovery' => true],
+        ]]])]);
+        $this->failure(fn () => (new StripeSandboxProvider)->recoveryEvidence($intent, $checkout), 409);
+        Http::assertSentCount(1);
+        Http::assertNotSent(fn ($request) => $request->method() !== 'GET');
+        $this->assertDatabaseCount('finance_refunds', 0);
+    }
+
+    public function test_local_cancellation_receipt_cannot_release_hold_before_checkout_is_cancelled(): void
+    {
+        [$user, , $checkout] = $this->fixture();
+        Http::fake(['*' => Http::failedConnection()]);
+        $this->failure(fn () => app(GatewayService::class)->operate($checkout->id, $user->id, 'cancel', 'lost-cancel'), 503);
+        $intent = DB::table('payment_recovery_intents')->sole();
+        DB::table('gateway_operations')->insert([
+            'checkout_id' => $checkout->id, 'kind' => 'cancel',
+            'request_key' => hash('sha256', 'imported-cancellation'),
+            'fingerprint' => hash('sha256', 'imported-cancellation'),
+            'amount_minor' => $intent->amount_minor, 'provider_reference' => 'imported-cancellation',
+            'created_at' => now(),
+        ]);
+        $recovery = app(PaymentRecovery::class);
+        $recovery->scan(1);
+        $this->assertDatabaseHas('payment_recovery_intents', ['id' => $intent->id, 'status' => 'needs_review']);
+        $this->assertDatabaseHas('gateway_checkouts', ['id' => $checkout->id, 'status' => 'authorized']);
+        $this->assertDatabaseCount('finance_payments', 0);
+        Http::assertSentCount(1);
     }
 
     public function test_refund_lookup_requires_its_own_recovery_metadata_even_on_same_capture(): void
