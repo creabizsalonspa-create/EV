@@ -3,7 +3,7 @@
   "requirement_ids": [
     "2.10.6"
   ],
-  "canonical_sha": "10b8a08d91e5b5613899afca1fd0be4ec6899d4b",
+  "canonical_sha": "a4476786a5e8a8e08f3aee821a2d648c96c99374",
   "branch": "agent4/rider-access-label-language-20261214",
   "pr": 864,
   "last_pushed_source_sha": "6b0e06aa324d11a29df3a11428e35779146f18d3",
@@ -766,15 +766,15 @@
     "pending_integration": false,
     "post_merge_evidence": [
       {
-        "id": 49952516431,
-        "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null,
+        "id": 49952516364,
+        "name": "Agent 10 fast offline QA",
+        "status": "completed",
+        "conclusion": "success",
         "run_attempt": 1
       },
       {
-        "id": 49952516364,
-        "name": "Agent 10 fast offline QA",
+        "id": 49952516431,
+        "name": "Platform validation",
         "status": "completed",
         "conclusion": "success",
         "run_attempt": 1
@@ -788,22 +788,22 @@
     ],
     "pr": 806,
     "branch": "agent4/mobile-release-artifact-validation-20261204",
-    "source_sha": "dd716e625256fc2a0525814898e77884330c10b1",
-    "tree": "9e3f82910b9c43834fd4fce966fe85f3be969a1b",
-    "base_sha": "10b8a08d91e5b5613899afca1fd0be4ec6899d4b",
+    "source_sha": "54f732ba8188a70ddf08310539dab283e4dc901b",
+    "tree": "5d6b20b32f53b8df2a7cd9302767811aae9b60c7",
+    "base_sha": "a4476786a5e8a8e08f3aee821a2d648c96c99374",
     "hosted_evidence": [
       {
-        "id": 49952645339,
-        "name": "Platform validation",
+        "id": 49969881207,
+        "name": "Native client validation",
         "status": "in_progress",
         "conclusion": null,
         "run_attempt": 1
       },
       {
-        "id": 49952645375,
-        "name": "Native client validation",
-        "status": "completed",
-        "conclusion": "success",
+        "id": 49969881222,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null,
         "run_attempt": 1
       }
     ],
@@ -866,23 +866,43 @@
             "run_attempt": 1
           }
         ]
+      },
+      {
+        "source_sha": "dd716e625256fc2a0525814898e77884330c10b1",
+        "tree": "9e3f82910b9c43834fd4fce966fe85f3be969a1b",
+        "hosted_evidence": [
+          {
+            "id": 49952645375,
+            "name": "Native client validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          },
+          {
+            "id": 49952645339,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          }
+        ]
       }
     ],
-    "test_status": "Earlier successful candidate file blobs are identical. Current source: Platform validation 49952645339 in_progress, Native client validation 49952645375 in_progress.",
-    "next_action": "Verify mandatory current-head checks and applicable reviews before protected integration."
+    "test_status": "The candidate file blobs are identical to the previous head. Current source: Native client validation 49969881207 in_progress, Platform validation 49969881222 in_progress.",
+    "next_action": "Verify mandatory current-head checks and applicable protected reviews before integration."
   },
   "reservation_history_accessibility_candidate": {
     "requirement_id": "2.10.6",
     "pr": 839,
     "branch": "agent4/reservation-keyboard-and-status",
-    "source_sha": "45c5f02502c4a914dcadd835936c309bf147960e",
-    "tree": "6d4dba794ac7df4c2bcf8479aa6a85c9023d13d3",
-    "base_sha": "10b8a08d91e5b5613899afca1fd0be4ec6899d4b",
+    "source_sha": "9861978b7af0dae5eb288f3be8b6a22b5083bda1",
+    "tree": "d4e2537774107594833ca8c72dc3f8608099fa8c",
+    "base_sha": "a4476786a5e8a8e08f3aee821a2d648c96c99374",
     "hosted_evidence": [
       {
-        "id": 49952692163,
+        "id": 49969886262,
         "name": "Platform validation",
-        "status": "in_progress",
+        "status": "queued",
         "conclusion": null,
         "run_attempt": 1
       }
@@ -933,10 +953,23 @@
             "run_attempt": 1
           }
         ]
+      },
+      {
+        "source_sha": "45c5f02502c4a914dcadd835936c309bf147960e",
+        "tree": "6d4dba794ac7df4c2bcf8479aa6a85c9023d13d3",
+        "hosted_evidence": [
+          {
+            "id": 49952692163,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          }
+        ]
       }
     ],
     "pending_integration": true,
-    "test_status": "The reconciliation preserved the inbox locale change. All 19 focused Node assertions, syntax checks and git diff check passed. Current source: Platform validation 49952692163 in_progress.",
-    "next_action": "Verify mandatory current-head checks and applicable reviews before protected integration."
+    "test_status": "The candidate file blobs are identical to the previous head. Current source: Platform validation 49969886262 queued.",
+    "next_action": "Verify mandatory current-head checks and applicable protected reviews before integration."
   }
 }

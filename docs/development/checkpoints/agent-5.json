@@ -3,7 +3,7 @@
   "requirement_ids": [
     "4.1.5"
   ],
-  "canonical_sha": "10b8a08d91e5b5613899afca1fd0be4ec6899d4b",
+  "canonical_sha": "a4476786a5e8a8e08f3aee821a2d648c96c99374",
   "branch": "integration/agent5-staff-permissions-20261129",
   "pr": 709,
   "last_pushed_source_sha": "4411195c4d75d33068e60a7e81b8395736985495",
@@ -897,22 +897,47 @@
     "base_sha": "10b8a08d91e5b5613899afca1fd0be4ec6899d4b",
     "hosted_evidence": [
       {
-        "id": 49953320264,
-        "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null,
-        "run_attempt": 1
-      },
-      {
         "id": 49953320261,
         "name": "Finance commercial validation",
         "status": "completed",
         "conclusion": "success",
         "run_attempt": 1
+      },
+      {
+        "id": 49953320264,
+        "name": "Platform validation",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1
       }
     ],
-    "pending_integration": true,
-    "test_status": "A fresh locked install, dependency validation and Composer audit passed locally. Exact-source Finance commercial validation 49953320261 passed. Platform validation 49953320264 is running.",
-    "next_action": "Require green exact-source Platform and Finance checks and applicable reviews before merging. Refresh audit-blocked candidates only after the shared lock is integrated."
+    "pending_integration": false,
+    "test_status": "All six Platform jobs and Finance commercial validation passed on exact source. Fresh locked install, Composer validate and Composer audit also passed. Merge tree matches the tested tree.",
+    "next_action": "Verify post-merge Platform and Finance. Keep broader original dependency and release inventory requirements open.",
+    "merge_sha": "a4476786a5e8a8e08f3aee821a2d648c96c99374",
+    "merge_tree_matches_candidate": true,
+    "post_merge_evidence": [
+      {
+        "id": 49969735096,
+        "name": "Agent 10 fast offline QA",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1
+      },
+      {
+        "id": 49969735177,
+        "name": "Finance commercial validation",
+        "status": "in_progress",
+        "conclusion": null,
+        "run_attempt": 1
+      },
+      {
+        "id": 49969735098,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null,
+        "run_attempt": 1
+      }
+    ]
   }
 }

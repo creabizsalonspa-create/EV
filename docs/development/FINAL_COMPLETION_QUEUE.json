@@ -1,5 +1,5 @@
 {
-  "canonical_sha": "10b8a08d91e5b5613899afca1fd0be4ec6899d4b",
+  "canonical_sha": "a4476786a5e8a8e08f3aee821a2d648c96c99374",
   "inventory": "docs/evidence/requirements/inventory.json",
   "coverage": {
     "original_requirements": 312,
@@ -240,10 +240,10 @@
       "remaining_functionality": null,
       "active_branch": "agent3/financial-issuer-scope-integrity-20261204",
       "active_pr": 812,
-      "latest_source_sha": "42d61959e8e723b4502688fada51114d5e49dba9",
-      "applicable_tests": "The candidate’s hosted Finance audit is blocked by the old shared lock. A separately verified local combination with the security patch passed all six focused Laravel tests and 54 assertions on each of SQLite and PostgreSQL 17.12. Current-head hosted checks remain required.",
+      "latest_source_sha": "9539e8f9694337aa1c59d187eeffbb0a8287277a",
+      "applicable_tests": "Four Laravel tests and 33 assertions passed independently on each of SQLite and PostgreSQL 17.12 on this exact Business API source. Current source: Finance commercial validation 49969872054 in_progress, Platform validation 49969871960 in_progress.",
       "external_dependency": "External legal/finance approval for jurisdiction-specific issuer and buyer fields, numbering, language, retention and tax treatment before real issuance (docs/FINANCIAL_DOCUMENTS.md).",
-      "next_action": "Complete the shared security lock integration and verify this candidate against it."
+      "next_action": "Verify mandatory current-head checks and applicable protected reviews before integration."
     },
     {
       "id": "2.8.10",
@@ -320,10 +320,10 @@
       "remaining_functionality": "Reconcile remaining device and assistive-technology acceptance.",
       "active_branch": "agent4/reservation-keyboard-and-status",
       "active_pr": 839,
-      "latest_source_sha": "45c5f02502c4a914dcadd835936c309bf147960e",
-      "applicable_tests": "The reconciliation preserved the inbox locale change. All 19 focused Node assertions, syntax checks and git diff check passed. Current source: Platform validation 49952692163 in_progress.",
+      "latest_source_sha": "9861978b7af0dae5eb288f3be8b6a22b5083bda1",
+      "applicable_tests": "The candidate file blobs are identical to the previous head. Current source: Platform validation 49969886262 queued.",
       "external_dependency": null,
-      "next_action": "Verify mandatory current-head checks and applicable reviews before protected integration."
+      "next_action": "Verify mandatory current-head checks and applicable protected reviews before integration."
     },
     {
       "id": "2.10.7",
@@ -544,10 +544,10 @@
       "remaining_functionality": "Reconcile remaining earnings and settlement reporting across clients.",
       "active_branch": "agent3/settlement-adjustment-chronology-20261204",
       "active_pr": 814,
-      "latest_source_sha": "494a7edc3233ace62c2a054b1811c8a44c06d9dc",
-      "applicable_tests": "The candidate’s hosted Finance audit is blocked by the old shared lock. A separately verified local combination with the security patch passed all six focused Laravel tests and 54 assertions on each of SQLite and PostgreSQL 17.12. Current-head hosted checks remain required.",
+      "latest_source_sha": "883416d7b94f58910700e8253f4106be818245e2",
+      "applicable_tests": "Four Laravel tests and 40 assertions passed independently on each of SQLite and PostgreSQL 17.12 on this exact Business API source. Current source: Platform validation 49969881669 queued, Finance commercial validation 49969881861 in_progress.",
       "external_dependency": null,
-      "next_action": "Complete the shared dependency correction, then verify current-source Laravel, PostgreSQL and Finance validation."
+      "next_action": "Verify mandatory current-head checks and applicable protected reviews before integration."
     },
     {
       "id": "3.6.2",
@@ -1472,10 +1472,10 @@
       "remaining_functionality": null,
       "active_branch": "agent3/financial-issuer-scope-integrity-20261204",
       "active_pr": 812,
-      "latest_source_sha": "42d61959e8e723b4502688fada51114d5e49dba9",
-      "applicable_tests": "The candidate’s hosted Finance audit is blocked by the old shared lock. A separately verified local combination with the security patch passed all six focused Laravel tests and 54 assertions on each of SQLite and PostgreSQL 17.12. Current-head hosted checks remain required.",
+      "latest_source_sha": "9539e8f9694337aa1c59d187eeffbb0a8287277a",
+      "applicable_tests": "Four Laravel tests and 33 assertions passed independently on each of SQLite and PostgreSQL 17.12 on this exact Business API source. Current source: Finance commercial validation 49969872054 in_progress, Platform validation 49969871960 in_progress.",
       "external_dependency": "External legal/finance approval for jurisdiction-specific issuer and buyer fields, numbering, language, retention and tax treatment before real issuance (docs/FINANCIAL_DOCUMENTS.md).",
-      "next_action": "Complete the shared security lock integration and verify this candidate against it."
+      "next_action": "Verify mandatory current-head checks and applicable protected reviews before integration."
     },
     {
       "id": "7.3.7",
@@ -1504,10 +1504,10 @@
       "remaining_functionality": "Reconcile remaining original eligibility and adapter scope and separately authorized operator acceptance.",
       "active_branch": "agent3/settlement-adjustment-chronology-20261204",
       "active_pr": 814,
-      "latest_source_sha": "494a7edc3233ace62c2a054b1811c8a44c06d9dc",
-      "applicable_tests": "The candidate’s hosted Finance audit is blocked by the old shared lock. A separately verified local combination with the security patch passed all six focused Laravel tests and 54 assertions on each of SQLite and PostgreSQL 17.12. Current-head hosted checks remain required.",
+      "latest_source_sha": "883416d7b94f58910700e8253f4106be818245e2",
+      "applicable_tests": "Four Laravel tests and 40 assertions passed independently on each of SQLite and PostgreSQL 17.12 on this exact Business API source. Current source: Platform validation 49969881669 queued, Finance commercial validation 49969881861 in_progress.",
       "external_dependency": "Live acceptance requires separately approved PSP/bank access and operator reconciliation evidence.",
-      "next_action": "Complete the shared dependency correction, then verify current-source Laravel, PostgreSQL and Finance validation."
+      "next_action": "Verify mandatory current-head checks and applicable protected reviews before integration."
     },
     {
       "id": "7.3.9",
@@ -1770,16 +1770,16 @@
       "scope": "Comprehensive performance/security/restore validation",
       "primary_agent": 5,
       "supporting_agent": null,
-      "status": "READY",
-      "implementation_reference": null,
+      "status": "MERGED_PENDING_EVIDENCE",
+      "implementation_reference": "Integrated Guzzle security lock PR #867 at a4476786a5e8a8e08f3aee821a2d648c96c99374.",
       "historical_lead": "#326 recovery; #404 green; #348",
       "remaining_functionality": null,
-      "active_branch": "agent5/guzzle-security-lock-20261217",
-      "active_pr": 867,
+      "active_branch": null,
+      "active_pr": null,
       "latest_source_sha": "a90a40970e5c1409b444cf5be8797b4ededf98e9",
-      "applicable_tests": "A fresh locked install, dependency validation and Composer audit passed locally. Exact-source Finance commercial validation 49953320261 passed. Platform validation 49953320264 is running.",
+      "applicable_tests": "All six Platform jobs and Finance commercial validation passed on exact source. Fresh locked install, Composer validate and Composer audit also passed. Merge tree matches the tested tree. Post-merge: Agent 10 fast offline QA 49969735096 success, Finance commercial validation 49969735177 in_progress, Platform validation 49969735098 in_progress.",
       "external_dependency": null,
-      "next_action": "Require green exact-source Platform and Finance checks and applicable reviews before merging. Refresh audit-blocked candidates only after the shared lock is integrated."
+      "next_action": "Verify post-merge Platform and Finance. Keep broader original dependency and release inventory requirements open."
     },
     {
       "id": "9.3.8",
@@ -1787,15 +1787,15 @@
       "primary_agent": 5,
       "supporting_agent": null,
       "status": "MERGED_PENDING_EVIDENCE",
-      "implementation_reference": "PR #865 and PR #866. Symfony fix merged at 66365093b19c7355dbfe092b60b4e61f1d6f58ae.",
+      "implementation_reference": "PR #865 and PR #866. Symfony fix merged at 66365093b19c7355dbfe092b60b4e61f1d6f58ae. Integrated Guzzle security lock PR #867 at a4476786a5e8a8e08f3aee821a2d648c96c99374.",
       "historical_lead": "#379 merged; #403 7ace0d4e current-base; resolver 45888208110 passed",
       "remaining_functionality": "Reconcile remaining dependency and release inventory acceptance.",
-      "active_branch": "agent5/guzzle-security-lock-20261217",
-      "active_pr": 867,
+      "active_branch": null,
+      "active_pr": null,
       "latest_source_sha": "a90a40970e5c1409b444cf5be8797b4ededf98e9",
-      "applicable_tests": "A fresh locked install, dependency validation and Composer audit passed locally. Exact-source Finance commercial validation 49953320261 passed. Platform validation 49953320264 is running.",
+      "applicable_tests": "All six Platform jobs and Finance commercial validation passed on exact source. Fresh locked install, Composer validate and Composer audit also passed. Merge tree matches the tested tree. Post-merge: Agent 10 fast offline QA 49969735096 success, Finance commercial validation 49969735177 in_progress, Platform validation 49969735098 in_progress.",
       "external_dependency": null,
-      "next_action": "Require green exact-source Platform and Finance checks and applicable reviews before merging. Refresh audit-blocked candidates only after the shared lock is integrated."
+      "next_action": "Verify post-merge Platform and Finance. Keep broader original dependency and release inventory requirements open."
     },
     {
       "id": "9.4.5",

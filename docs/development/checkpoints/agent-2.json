@@ -3,7 +3,7 @@
   "requirement_ids": [
     "6.4.7"
   ],
-  "canonical_sha": "10b8a08d91e5b5613899afca1fd0be4ec6899d4b",
+  "canonical_sha": "a4476786a5e8a8e08f3aee821a2d648c96c99374",
   "branch": "agent2/ocpi-polling-snapshot-20261214",
   "pr": 862,
   "last_pushed_source_sha": "068a90963a00f546a2c8473e7775a897277ceb4d",
