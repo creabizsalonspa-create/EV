@@ -288,3 +288,28 @@ test('account MFA observations are explicitly scoped and cannot render stale Adm
     response=denial();await button.onclick();
     assert.match(ui.root.textContent,/Observed Admin MFA denials/);
 });
+
+test('controls from a replaced Admin view cannot read or clear the current audit view', async () => {
+    const ui = fixture();
+    const api = async path => path.startsWith('admin/security-denials?') ? denial() : page([]);
+    const review = () => nodes(ui.root, 'button').find(x => x.textContent.includes('Review MFA denial evidence'));
+    ui.setActor({role:'admin'}, api);
+    await tick();
+    const previousReview = review();
+    const previousWindow = nodes(ui.root, 'select')[0];
+    const previousForm = nodes(ui.root, 'form')[0];
+
+    const paths = [];
+    ui.setActor({role:'admin'}, async path => {
+        paths.push(path);
+        return api(path);
+    });
+    await tick();
+    await review().onclick();
+    const requestCount = paths.length;
+    previousWindow.onchange();
+    await previousReview.onclick();
+    await previousForm.onsubmit({preventDefault() {}});
+    assert.equal(paths.length, requestCount);
+    assert.match(ui.root.textContent, /Observed Admin MFA denials/);
+});
