@@ -479,8 +479,10 @@ class LoyaltyService
                 }
                 $activation->requirePointIsolation((int) $hint->user_id);
             }
-            User::whereKey($hint->user_id)->lockForUpdate()->firstOrFail();
+            $member = User::whereKey($hint->user_id)->lockForUpdate()->firstOrFail();
             if ($partnerClaim && $action === 'fulfill' && $hint->status !== 'fulfilled') {
+                abort_unless($member->role === 'customer' && $member->account_status === 'active'
+                    && $member->email_verified_at !== null, 409, 'The partner reward member is no longer eligible for fulfillment.');
                 app(PartnerRewardGovernance::class)->lockEligibleSandboxReview((int) $partnerClaim->review_id, (int) $partnerClaim->approval_event_id);
             }
             $backing = DB::table('loyalty_referral_rewards as rr')->join('loyalty_referral_qualifications as q', 'q.id', '=', 'rr.qualification_id')
@@ -492,6 +494,10 @@ class LoyaltyService
             DB::table('finance_invoices')->whereIn('id', $invoiceIds)->orderBy('id')->lockForUpdate()->get();
             DB::table('loyalty_rewards')->where('id', $hint->reward_id)->lockForUpdate()->first();
             $row = DB::table('loyalty_redemptions')->where('id', $id)->lockForUpdate()->first();
+            if ($partnerClaim) {
+                $governance = app(PartnerRewardGovernance::class);
+                $governance->requireClaimEvidence($governance->claimEvidenceQuery()->where('claim.id', $partnerClaim->id)->first());
+            }
             $target = ['fulfill' => 'fulfilled', 'reject' => 'rejected'][$action] ?? null;
             abort_unless($target, 422);
             if ($row->status === $target) {
