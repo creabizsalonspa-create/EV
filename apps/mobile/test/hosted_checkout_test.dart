@@ -48,7 +48,8 @@ class HostedApi extends FixtureApi {
   @override bool Function() sessionFence() { final captured=epoch; return () => captured==epoch; }
   void rotate() { epoch++; changes.add(epoch); }
   Map<String, dynamic>? row;
-  bool lose = false, deny = false;
+  bool lose = false, deny = false, duplicateHistory = false;
+  int? historyPage;
   final requests = <Map<String, dynamic>>[];
   Completer<dynamic>? paused;
   @override
@@ -86,10 +87,10 @@ class HostedApi extends FixtureApi {
     }
     if (path == 'commercial/hosted-checkouts')
       return {
-        'data': row == null ? [] : [row],
-        'current_page': int.parse(query['page'] ?? '1'),
+        'data': row == null ? [] : [row, if (duplicateHistory) row],
+        'current_page': historyPage ?? int.parse(query['page'] ?? '1'),
         'last_page': 1,
-        'total': row == null ? 0 : 1,
+        'total': row == null ? 0 : (duplicateHistory ? 2 : 1),
       };
     if (paused != null) return paused!.future;
     return {'checkout': row};
@@ -145,6 +146,27 @@ Future<void> tap(WidgetTester tester, String key) async {
 }
 
 void main() {
+  testWidgets('mismatched checkout pages and duplicate records cannot expose actions',
+      (tester) async {
+    final api = HostedApi()..row = hostedFixture()..historyPage = 2;
+    addTearDown(api.close);
+    addTearDown(api.changes.close);
+    await mount(tester, api);
+    expect(find.byKey(const Key('hosted-error')), findsOneWidget);
+    expect(find.byKey(const Key('hosted-create')), findsNothing);
+
+    api.historyPage = null;
+    api.duplicateHistory = true;
+    await tap(tester, 'hosted-refresh');
+    expect(find.byKey(const Key('hosted-error')), findsOneWidget);
+    expect(find.byKey(const Key('hosted-create')), findsNothing);
+
+    api.duplicateHistory = false;
+    await tap(tester, 'hosted-refresh');
+    expect(find.byKey(const Key('hosted-error')), findsNothing);
+    expect(api.requests.every((request) => request['method'] == 'GET'), isTrue);
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() {
     HostedPaymentReturnBridge.started = false;

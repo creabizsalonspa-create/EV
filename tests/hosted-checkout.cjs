@@ -501,6 +501,22 @@ const { chromium } = require("playwright"),
       ).status,
       404,
     );
+    const listRoute = "**/api/commercial/hosted-checkouts?page=*";
+    await vendor.route(listRoute, async route => {
+      const response = await route.fetch();
+      const original = await response.json();
+      const existing = original.data.find(row => row.id === vh.id);
+      assert.ok(existing);
+      await route.fulfill({response, json:{...original, total:2, data:[existing, existing]}});
+    }, {times:1});
+    await vendor.getByRole("button", {name:"Hosted subscription payment", exact:true}).click();
+    const reloadHistory = vendorPanel.getByRole("button", {name:"Reload checkout history", exact:true});
+    await reloadHistory.waitFor();
+    const checkoutRow = vendorPanel.getByRole("button", {name:new RegExp("^#" + vh.id + " ·")});
+    assert.equal(await checkoutRow.count(), 0);
+    await reloadHistory.click();
+    await checkoutRow.waitFor();
+
     const foreign = await login("foreign", false);
     assert.equal(
       (await api(foreign, `commercial/hosted-checkouts/${h.id}`)).status,
