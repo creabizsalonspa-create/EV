@@ -293,11 +293,10 @@
             // This class describes source evidence, never actual occupancy.
             // Mixed clusters are marked uncertain whenever a source clock is
             // missing or ahead, and stale whenever any report exceeds 24h.
-            const freshnessClass = group.some(row =>
-                row.source_clock_evidence === "PARTNER_CLOCK_AHEAD" ||
-                !Number.isSafeInteger(row.reported_source_age_minutes))
+            const projected = group.map(row => window.EvPartnerCatalogPolicy?.project(row));
+            const freshnessClass = projected.some(clocks => clocks?.sourceAge == null)
                 ? "partner-pin-uncertain"
-                : group.some(row => row.reported_source_age_minutes >= 1440)
+                : projected.some(clocks => clocks.sourceAge >= 1440)
                     ? "partner-pin-stale" : "partner-pin-reported";
             const popup = document.createElement("div");
             for (const row of group) {
@@ -326,9 +325,7 @@
                         "طابع وقت الشريك في المستقبل؛ حداثة البيانات غير معروفة.",
                     ));
                 }
-                const age = Number.isSafeInteger(row.reported_source_age_minutes) &&
-                    row.reported_source_age_minutes >= 0
-                    ? row.reported_source_age_minutes : null;
+                const age = window.EvPartnerCatalogPolicy?.project(row)?.sourceAge ?? null;
                 const stale = age !== null && age >= 1440;
                 popup.append(make(
                     "p",

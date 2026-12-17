@@ -73,14 +73,20 @@ const assert = require("node:assert/strict");
                 source_timestamp_evidence: "PARTNER_REPORTED_ONLY",
                 reported_source_age_minutes: partnerClockAhead ? null : partnerAgeMinutes,
                 source_clock_evidence: partnerClockAhead ? "PARTNER_CLOCK_AHEAD" : "PARTNER_REPORTED_TIME",
+                catalog_checked_at: "2026-11-07T12:00:00Z",
+                source_updated_at: new Date(Date.parse("2026-11-07T12:00:00Z") +
+                    (partnerClockAhead ? 60000 : -partnerAgeMinutes * 60000)).toISOString(),
                 received_at: "2026-11-07T12:00:00Z",
+                received_age_minutes: 0,
+                received_timestamp_evidence: "LOCAL_INGESTION_TIME",
                 location: {
                   id: "partner-mock",
                   name: "<img src=x onerror=alert(2)>",
                   address: "Fixture partner address",
                   city: "Fixture city", country: "ARE",
                   latitude: "25.21", longitude: "55.31",
-                  last_updated: "2026-11-07T10:00:00Z",
+                  last_updated: new Date(Date.parse("2026-11-07T12:00:00Z") +
+                    (partnerClockAhead ? 60000 : -partnerAgeMinutes * 60000)).toISOString(),
                   availability: "unknown", remote_control: false, reservable: false,
                   evses: [],
                 },
