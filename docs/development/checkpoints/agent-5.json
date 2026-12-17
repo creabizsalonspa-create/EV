@@ -3,7 +3,7 @@
   "requirement_ids": [
     "4.1.5"
   ],
-  "canonical_sha": "49d9f209497fbbdfac594b4b4528f48ae2c4829e",
+  "canonical_sha": "23b0ddb67418ff047962a503b8b2799b6554a4ae",
   "branch": "integration/agent5-staff-permissions-20261129",
   "pr": 709,
   "last_pushed_source_sha": "4411195c4d75d33068e60a7e81b8395736985495",
@@ -923,7 +923,7 @@
     ],
     "pending_integration": true,
     "test_status": "All required hosted jobs passed on the previous source. Candidate file blobs are identical. Current source: Platform validation 50011909556 in_progress.",
-    "next_action": "Verify current-head mandatory checks and applicable protected reviews before integration."
+    "next_action": "Complete and record hosted evidence for this exact source. Bring the candidate onto the protected branch and verify the new head before integration."
   },
   "guzzle_security_lock_candidate": {
     "requirement_ids": [

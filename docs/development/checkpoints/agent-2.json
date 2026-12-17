@@ -3,7 +3,7 @@
   "requirement_ids": [
     "6.4.7"
   ],
-  "canonical_sha": "49d9f209497fbbdfac594b4b4528f48ae2c4829e",
+  "canonical_sha": "23b0ddb67418ff047962a503b8b2799b6554a4ae",
   "branch": "agent2/ocpi-polling-snapshot-20261214",
   "pr": 862,
   "last_pushed_source_sha": "068a90963a00f546a2c8473e7775a897277ceb4d",
@@ -282,17 +282,17 @@
     "base_sha": "49d9f209497fbbdfac594b4b4528f48ae2c4829e",
     "hosted_evidence": [
       {
-        "id": 50011923610,
-        "name": "Native client validation",
+        "id": 50011923511,
+        "name": "Platform validation",
         "status": "in_progress",
         "conclusion": null,
         "run_attempt": 1
       },
       {
-        "id": 50011923511,
-        "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null,
+        "id": 50011923610,
+        "name": "Native client validation",
+        "status": "completed",
+        "conclusion": "success",
         "run_attempt": 1
       }
     ],
@@ -356,6 +356,6 @@
     ],
     "pending_integration": true,
     "test_status": "All required hosted jobs passed on the previous source. Candidate file blobs are identical. Current source: Native client validation 50011923610 in_progress, Platform validation 50011923511 in_progress.",
-    "next_action": "Verify current-head mandatory checks and applicable protected reviews before integration."
+    "next_action": "Complete and record hosted evidence for this exact source. Bring the candidate onto the protected branch and verify the new head before integration."
   }
 }

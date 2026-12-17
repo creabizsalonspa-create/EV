@@ -1,5 +1,5 @@
 {
-  "canonical_sha": "49d9f209497fbbdfac594b4b4528f48ae2c4829e",
+  "canonical_sha": "23b0ddb67418ff047962a503b8b2799b6554a4ae",
   "inventory": "docs/evidence/requirements/inventory.json",
   "coverage": {
     "original_requirements": 312,
@@ -224,10 +224,10 @@
       "remaining_functionality": "Confirm provider dispute submission and automated reconciliation acceptance against the original PRD after the candidate passes CI.",
       "active_branch": "development/agent3-payment-recovery-scan-fairness",
       "active_pr": 575,
-      "latest_source_sha": "911ef8a0861bd7c9922fce42b7f7da024d509641",
-      "applicable_tests": "Platform validation 47479833092 success. Finance commercial validation 47479833103 success. Native client validation 47479833106 success.",
+      "latest_source_sha": "b03162ec3b66db949b2cf5f907a8ced64691b714",
+      "applicable_tests": "Platform validation 50017798538 queued, Finance commercial validation 50017798728 queued, Native client validation 50017798482 queued. Local exact-source Laravel evidence is in the finance checkpoint.",
       "external_dependency": null,
-      "next_action": "Verify original acceptance scope and recorded integration review before credit."
+      "next_action": "Verify applicable current-head hosted checks and reviews before protected integration."
     },
     {
       "id": "2.8.9",
@@ -369,9 +369,9 @@
       "active_branch": "agent3/kyc-current-license-evidence-20261204",
       "active_pr": 807,
       "latest_source_sha": "4dc19441f0c2857198edb8f59843863847fdc028",
-      "applicable_tests": "All required hosted jobs passed on the previous source. Candidate file blobs are identical. Current source: Platform validation 50013074062 in_progress, Native client validation 50013074094 in_progress.",
+      "applicable_tests": "Platform validation 50013074062 in_progress, Native client validation 50013074094 in_progress.",
       "external_dependency": null,
-      "next_action": "Verify current-head mandatory checks and applicable protected reviews before integration."
+      "next_action": "Verify remaining checks on this source, then refresh against the protected branch before integration."
     },
     {
       "id": "3.2.6",
@@ -544,10 +544,10 @@
       "remaining_functionality": "Reconcile remaining earnings and settlement reporting across clients.",
       "active_branch": "agent3/settlement-adjustment-chronology-20261204",
       "active_pr": 814,
-      "latest_source_sha": "23d38c87ed801af11437324901fbd15b242cbff1",
-      "applicable_tests": "Current Finance validation passed. Platform validation remains in progress. Finance commercial validation 50003367654 success, Platform validation 50003367528 in_progress.",
+      "latest_source_sha": "c9ba37a3ab21a2868ab4745af864608e57d51e10",
+      "applicable_tests": "Finance commercial validation 50017753920 in_progress, Platform validation 50017753876 in_progress.",
       "external_dependency": null,
-      "next_action": "Verify mandatory current-head checks and applicable reviews before protected integration."
+      "next_action": "Verify applicable current-head hosted checks and reviews before protected integration."
     },
     {
       "id": "3.6.2",
@@ -801,9 +801,9 @@
       "active_branch": "agent5/incident-observation-review-context-20261129",
       "active_pr": 779,
       "latest_source_sha": "3b248ef8b74186eb4ad85af4d8cb5b39a19c9511",
-      "applicable_tests": "All required hosted jobs passed on the previous source. Candidate file blobs are identical. Current source: Platform validation 50011909556 in_progress.",
+      "applicable_tests": "Platform validation 50011909556 in_progress.",
       "external_dependency": null,
-      "next_action": "Verify current-head mandatory checks and applicable protected reviews before integration."
+      "next_action": "Verify remaining checks on this source, then refresh against the protected branch before integration."
     },
     {
       "id": "4.3.7",
@@ -929,9 +929,9 @@
       "active_branch": "agent5/incident-observation-review-context-20261129",
       "active_pr": 779,
       "latest_source_sha": "3b248ef8b74186eb4ad85af4d8cb5b39a19c9511",
-      "applicable_tests": "All required hosted jobs passed on the previous source. Candidate file blobs are identical. Current source: Platform validation 50011909556 in_progress.",
+      "applicable_tests": "Platform validation 50011909556 in_progress.",
       "external_dependency": null,
-      "next_action": "Verify current-head mandatory checks and applicable protected reviews before integration."
+      "next_action": "Verify remaining checks on this source, then refresh against the protected branch before integration."
     },
     {
       "id": "4.5.6",
@@ -1249,9 +1249,9 @@
       "active_branch": "agent2/credential-peer-contract-20261204",
       "active_pr": 827,
       "latest_source_sha": "adc115cf4846ee088ef6c313de7d8b2be7f6bf85",
-      "applicable_tests": "All required hosted jobs passed on the previous source. Candidate file blobs are identical. Current source: Native client validation 50011923610 in_progress, Platform validation 50011923511 in_progress.",
+      "applicable_tests": "Platform validation 50011923511 in_progress, Native client validation 50011923610 success.",
       "external_dependency": null,
-      "next_action": "Verify current-head mandatory checks and applicable protected reviews before integration."
+      "next_action": "Verify remaining checks on this source, then refresh against the protected branch before integration."
     },
     {
       "id": "6.3.6",
@@ -1313,9 +1313,9 @@
       "active_branch": "agent2/credential-peer-contract-20261204",
       "active_pr": 827,
       "latest_source_sha": "adc115cf4846ee088ef6c313de7d8b2be7f6bf85",
-      "applicable_tests": "All required hosted jobs passed on the previous source. Candidate file blobs are identical. Current source: Native client validation 50011923610 in_progress, Platform validation 50011923511 in_progress.",
+      "applicable_tests": "Platform validation 50011923511 in_progress, Native client validation 50011923610 success.",
       "external_dependency": null,
-      "next_action": "Verify current-head mandatory checks and applicable protected reviews before integration."
+      "next_action": "Verify remaining checks on this source, then refresh against the protected branch before integration."
     },
     {
       "id": "6.4.7",
@@ -1345,9 +1345,9 @@
       "active_branch": "agent2/credential-peer-contract-20261204",
       "active_pr": 827,
       "latest_source_sha": "adc115cf4846ee088ef6c313de7d8b2be7f6bf85",
-      "applicable_tests": "All required hosted jobs passed on the previous source. Candidate file blobs are identical. Current source: Native client validation 50011923610 in_progress, Platform validation 50011923511 in_progress.",
+      "applicable_tests": "Platform validation 50011923511 in_progress, Native client validation 50011923610 success.",
       "external_dependency": null,
-      "next_action": "Verify current-head mandatory checks and applicable protected reviews before integration."
+      "next_action": "Verify remaining checks on this source, then refresh against the protected branch before integration."
     },
     {
       "id": "7.1.6",
@@ -1361,9 +1361,9 @@
       "active_branch": "agent3/mandate-consent-source-validity-20261204",
       "active_pr": 820,
       "latest_source_sha": "a49eb62cc9166190fd665462bb4327668b0eb96d",
-      "applicable_tests": "26 tests and 384 assertions passed on each of SQLite and PostgreSQL 17.12. The regression rejects invalid, future, expired or detached sources and tests the UTC month cutoff. Current source: Platform validation 50014276472 in_progress, Finance commercial validation 50014276297 in_progress.",
+      "applicable_tests": "Platform validation 50014276472 in_progress, Finance commercial validation 50014276297 success.",
       "external_dependency": null,
-      "next_action": "Verify exact-head Platform and Finance validation and protected reviews. Keep original production, SCA and live-mode acceptance separate."
+      "next_action": "Verify remaining checks on this source, then refresh against the protected branch before integration."
     },
     {
       "id": "7.1.7",
@@ -1441,9 +1441,9 @@
       "active_branch": "agent3/mandate-consent-source-validity-20261204",
       "active_pr": 820,
       "latest_source_sha": "a49eb62cc9166190fd665462bb4327668b0eb96d",
-      "applicable_tests": "26 tests and 384 assertions passed on each of SQLite and PostgreSQL 17.12. The regression rejects invalid, future, expired or detached sources and tests the UTC month cutoff. Current source: Platform validation 50014276472 in_progress, Finance commercial validation 50014276297 in_progress.",
+      "applicable_tests": "Platform validation 50014276472 in_progress, Finance commercial validation 50014276297 success.",
       "external_dependency": "Live acceptance requires separately approved PSP/bank access and operator reconciliation evidence.",
-      "next_action": "Verify exact-head Platform and Finance validation and protected reviews. Keep original production, SCA and live-mode acceptance separate."
+      "next_action": "Verify remaining checks on this source, then refresh against the protected branch before integration."
     },
     {
       "id": "7.2.6",
@@ -1457,9 +1457,9 @@
       "active_branch": "agent3/mandate-consent-source-validity-20261204",
       "active_pr": 820,
       "latest_source_sha": "a49eb62cc9166190fd665462bb4327668b0eb96d",
-      "applicable_tests": "26 tests and 384 assertions passed on each of SQLite and PostgreSQL 17.12. The regression rejects invalid, future, expired or detached sources and tests the UTC month cutoff. Current source: Platform validation 50014276472 in_progress, Finance commercial validation 50014276297 in_progress.",
+      "applicable_tests": "Platform validation 50014276472 in_progress, Finance commercial validation 50014276297 success.",
       "external_dependency": null,
-      "next_action": "Verify exact-head Platform and Finance validation and protected reviews. Keep original production, SCA and live-mode acceptance separate."
+      "next_action": "Verify remaining checks on this source, then refresh against the protected branch before integration."
     },
     {
       "id": "7.2.7",
@@ -1504,10 +1504,10 @@
       "remaining_functionality": "Reconcile remaining original eligibility and adapter scope and separately authorized operator acceptance.",
       "active_branch": "agent3/settlement-adjustment-chronology-20261204",
       "active_pr": 814,
-      "latest_source_sha": "23d38c87ed801af11437324901fbd15b242cbff1",
-      "applicable_tests": "Current Finance validation passed. Platform validation remains in progress. Finance commercial validation 50003367654 success, Platform validation 50003367528 in_progress.",
+      "latest_source_sha": "c9ba37a3ab21a2868ab4745af864608e57d51e10",
+      "applicable_tests": "Finance commercial validation 50017753920 in_progress, Platform validation 50017753876 in_progress.",
       "external_dependency": "Live acceptance requires separately approved PSP/bank access and operator reconciliation evidence.",
-      "next_action": "Verify mandatory current-head checks and applicable reviews before protected integration."
+      "next_action": "Verify applicable current-head hosted checks and reviews before protected integration."
     },
     {
       "id": "7.3.9",
@@ -1723,13 +1723,13 @@
       "primary_agent": 4,
       "supporting_agent": null,
       "status": "EXTERNAL_BLOCKED",
-      "implementation_reference": null,
+      "implementation_reference": "Mobile release fixture validation integrated through PR #806.",
       "historical_lead": null,
       "remaining_functionality": null,
       "active_branch": null,
       "active_pr": null,
       "latest_source_sha": null,
-      "applicable_tests": null,
+      "applicable_tests": "Exact-source Platform workflow 50003383930 and Native workflow 50003383833 passed. Signing and store acceptance remain external.",
       "external_dependency": "Authorized Android signing and store access",
       "next_action": "Confirm external deliverable and complete independent software verification."
     },
@@ -1739,13 +1739,13 @@
       "primary_agent": 4,
       "supporting_agent": null,
       "status": "EXTERNAL_BLOCKED",
-      "implementation_reference": null,
+      "implementation_reference": "Mobile release fixture validation integrated through PR #806.",
       "historical_lead": null,
       "remaining_functionality": null,
       "active_branch": null,
       "active_pr": null,
       "latest_source_sha": null,
-      "applicable_tests": null,
+      "applicable_tests": "Exact-source Platform workflow 50003383930 and Native workflow 50003383833 passed. Signing and store acceptance remain external.",
       "external_dependency": "Authorized iOS signing and store access",
       "next_action": "Confirm external deliverable and complete independent software verification."
     },
