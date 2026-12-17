@@ -820,12 +820,12 @@
     ],
     "pr": 779,
     "branch": "agent5/incident-observation-review-context-20261129",
-    "source_sha": "11206dd6e8f98fd6f1527fcc0bfbae9b5368c4aa",
-    "tree": "ebe5fcb5afbc20604124e54ca8fb117a4aada202",
-    "base_sha": "10b8a08d91e5b5613899afca1fd0be4ec6899d4b",
+    "source_sha": "4a7fc5edd588a375d57f8a8544b07704fc050173",
+    "tree": "1908306320b5c62f32fa2065d34dfdb1a772d089",
+    "base_sha": "a4476786a5e8a8e08f3aee821a2d648c96c99374",
     "hosted_evidence": [
       {
-        "id": 49961625799,
+        "id": 49977552839,
         "name": "Platform validation",
         "status": "in_progress",
         "conclusion": null,
@@ -879,11 +879,25 @@
           }
         ],
         "test_status": "All six required Platform jobs passed and retained operational-browser evidence."
+      },
+      {
+        "source_sha": "11206dd6e8f98fd6f1527fcc0bfbae9b5368c4aa",
+        "tree": "ebe5fcb5afbc20604124e54ca8fb117a4aada202",
+        "hosted_evidence": [
+          {
+            "id": 49961625799,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          }
+        ],
+        "test_status": "All six Platform jobs passed on this prior source."
       }
     ],
     "pending_integration": true,
-    "test_status": "Four previously tested incident blobs are identical. All six Platform jobs passed on prior source c53311f43c34ac7baca5d55d0a3d04acc270f216. Fresh Platform validation is running on the current head.",
-    "next_action": "Verify mandatory Platform jobs and applicable reviews on the live-base refresh."
+    "test_status": "All six Platform jobs passed on the previous head. Incident file blobs are identical and current-base hosted validation is running.",
+    "next_action": "Verify all Platform jobs and applicable protected reviews on the current source."
   },
   "guzzle_security_lock_candidate": {
     "requirement_ids": [
@@ -918,17 +932,17 @@
     "merge_tree_matches_candidate": true,
     "post_merge_evidence": [
       {
-        "id": 49969735096,
-        "name": "Agent 10 fast offline QA",
+        "id": 49969735177,
+        "name": "Finance commercial validation",
         "status": "completed",
         "conclusion": "success",
         "run_attempt": 1
       },
       {
-        "id": 49969735177,
-        "name": "Finance commercial validation",
-        "status": "in_progress",
-        "conclusion": null,
+        "id": 49969735096,
+        "name": "Agent 10 fast offline QA",
+        "status": "completed",
+        "conclusion": "success",
         "run_attempt": 1
       },
       {
