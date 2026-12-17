@@ -16,7 +16,9 @@
             record.vehicle_id === id &&
             record.scope === "DRIVER_PREFERENCE_ONLY" &&
             record.applied_to_charging === false &&
-            Number.isInteger(record.revision) && record.revision >= 0 &&
+            Number.isInteger(record.revision) && record.revision >= 0 && record.revision <= 2147483647 &&
+            (record.preferred_power_kw === null || (Number.isInteger(record.preferred_power_kw) && record.preferred_power_kw >= 1 && record.preferred_power_kw <= 1000)) &&
+            typeof record.accessible_site_required === "boolean" && typeof record.avoid_paid_parking === "boolean" &&
             ["balanced","fastest","lowest_cost"].includes(record.charging_goal);
         function clear() {
             seq++;renderVersion++;
@@ -108,13 +110,14 @@
             const submit = document.createElement("button");
             submit.type = "submit";
             submit.append(words("Save preferences", "حفظ التفضيلات"));
+            submit.disabled = data.revision >= 2147483647;
             form.append(submit);
             const apply = document.createElement("button");
             apply.type = "button";
             apply.append(words("Use preferred kW in station search", "استخدم القدرة المفضلة في بحث المحطات"));
             apply.disabled = !(data.preferred_power_kw > 0);
             apply.onclick = () => {
-                if (!renderedForCurrentVehicle()) return;
+                if (!renderedForCurrentVehicle() || submit.disabled && data.revision < 2147483647) return;
                 const input = document.querySelector('#filters [name="min_power_kw"]');
                 const filters = document.getElementById("filters");
                 if (!input || !filters || !(data.preferred_power_kw > 0)) return;
@@ -134,13 +137,14 @@
             status("");
             form.onsubmit = async event => {
                 event.preventDefault();
-                if (!renderedForCurrentVehicle() || submit.disabled) return;
+                if (!renderedForCurrentVehicle() || submit.disabled || data.revision >= 2147483647) return;
                 const raw = power.value.trim();
                 const value = raw === "" ? null : Number(raw);
                 if (value !== null && (!Number.isInteger(value) || value < 1 || value > 1000)) {
                     status(document.documentElement.lang === "ar" ? "اختر قدرة من 1 إلى 1000." : "Choose 1–1000 kW.", true);
                     return;
                 }
+                if (!["balanced","fastest","lowest_cost"].includes(goal.value)) return;
                 const payload = {
                     revision: data.revision,
                     preferred_power_kw: value,
@@ -150,28 +154,35 @@
                 };
                 const ticket = seq, original = owner, ownerId = vehicleId, ownerEpoch = session;
                 submit.disabled = true;
+                power.disabled = goal.disabled = accessible.disabled = parking.disabled = apply.disabled = true;
+                root.setAttribute("aria-busy", "true");
                 status(document.documentElement.lang === "ar" ? "جارٍ الحفظ..." : "Saving…");
                 try {
                     const saved = await api("vehicles/" + ownerId + "/driver-preferences", "PUT", payload);
                     if (!current(ticket) || owner !== original || session !== ownerEpoch) return;
                     if (!renderedForCurrentVehicle()) return;
                     if (!validRecord(saved, ownerId) ||
-                        saved.revision !== payload.revision + 1) {
-                        status("Unexpected driver preference response; refresh before editing.", true);
+                        saved.revision !== payload.revision + 1 ||
+                        ["preferred_power_kw","charging_goal","accessible_site_required","avoid_paid_parking"].some(key => saved[key] !== payload[key])) {
+                        data = null;
+                        render(vehicle);
+                        status(document.documentElement.lang === "ar" ? "استجابة تفضيلات غير متوقعة؛ حدّث قبل التعديل." : "Unexpected driver preference response; refresh before editing.", true);
                         return;
                     }
                     data = saved;
                     render(vehicle);
                     status(document.documentElement.lang === "ar" ? "تم حفظ التفضيلات." : "Preferences saved.");
                 } catch (error) {
-                    if (!current(ticket)) return;
+                    if (!renderedForCurrentVehicle()) return;
+                    data = null;
+                    render(vehicle);
                     status(error.status === 409
                         ? (document.documentElement.lang === "ar"
                             ? "تغيرت التفضيلات في جهاز آخر. حدث قبل الحفظ."
                             : "Preferences changed on another device. Reload before saving.")
-                        : String(error.message || error), true);
+                        : (document.documentElement.lang === "ar" ? "لم يتأكد حفظ التفضيلات؛ حدّث قبل التعديل." : "Preference update not confirmed; refresh before editing."), true);
                 } finally {
-                    if (current(ticket)) submit.disabled = false;
+                    if (current(ticket)) root.removeAttribute("aria-busy");
                 }
             };
         }
@@ -195,7 +206,7 @@
             } catch (error) {
                 if (!current(ticket)) return;
                 render(vehicle);
-                status(String(error.message || error), true);
+                status(document.documentElement.lang === "ar" ? "استجابة تفضيلات غير متوقعة؛ حدّث قبل التعديل." : "Unexpected driver preference response; refresh before editing.", true);
             } finally {
                 if (current(ticket)) root.removeAttribute("aria-busy");
             }
