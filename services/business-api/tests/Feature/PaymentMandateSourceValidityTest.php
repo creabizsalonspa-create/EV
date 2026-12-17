@@ -27,7 +27,8 @@ class PaymentMandateSourceValidityTest extends TestCase
         $this->assertTrue($service->usable((object) $valid));
         foreach ([
             ['exp_month' => 13], ['exp_month' => 0], ['exp_month' => true],
-            ['exp_month' => 12.0], ['exp_year' => 10000],
+            ['exp_month' => 12.0], ['exp_month' => '+12'], ['exp_month' => '12 '],
+            ['exp_year' => 10000], ['exp_year' => '+2026'],
             ['consented_at' => '2026-12-04 04:00:00.000001'],
             ['consented_at' => 'tomorrow'], ['consent_expires_at' => 'next year'],
             ['consent_expires_at' => '2027-02-30 00:00:00'],
@@ -37,6 +38,10 @@ class PaymentMandateSourceValidityTest extends TestCase
         ] as $invalid) {
             $this->assertFalse($service->usable((object) array_replace($valid, $invalid)));
         }
+        $this->travelTo(CarbonImmutable::parse('2027-01-01 00:00:00', 'UTC'));
+        $this->assertFalse($service->usable((object) $valid));
+        $this->assertTrue($service->usable((object) array_replace($valid, ['exp_month' => '1', 'exp_year' => '2027'])));
+
         $this->assertDatabaseCount('payment_mandates', 0);
         $this->assertDatabaseCount('subscription_collections', 0);
         Http::assertNothingSent();

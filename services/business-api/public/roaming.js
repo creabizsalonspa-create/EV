@@ -99,6 +99,40 @@ window.createRoamingWorkspace = ({
         ])
             button(parent, label, () => load(target)).disabled = !enabled;
     }
+    function connectorRatings(connector, ar) {
+        const ratings = [];
+        if (connector.format === "SOCKET") ratings.push(ar ? "مقبس" : "Socket");
+        if (connector.format === "CABLE") ratings.push(ar ? "كابل" : "Cable");
+        if (["AC_1_PHASE", "AC_2_PHASE", "AC_2_PHASE_SPLIT", "AC_3_PHASE", "DC"].includes(connector.power_type))
+            ratings.push(connector.power_type);
+        for (const [field, unit] of [
+            ["max_voltage", ar ? "فولت" : "V"],
+            ["max_amperage", ar ? "أمبير" : "A"],
+            ["max_electric_power", ar ? "واط" : "W"],
+        ]) {
+            const value = connector[field];
+            if (Number.isInteger(value) && value > 0 && value <= 2147483647)
+                ratings.push(`${value} ${unit}`);
+        }
+        return ratings.length
+            ? (ar ? "مواصفات الشريك المعلنة: " : "Partner-reported ratings: ") + ratings.join(" · ")
+            : null;
+    }
+    function evseCapabilities(evse, ar) {
+        const allowed = [
+            "CHARGING_PROFILE_CAPABLE", "CHARGING_PREFERENCES_CAPABLE", "CHIP_CARD_SUPPORT",
+            "CONTACTLESS_CARD_SUPPORT", "CREDIT_CARD_PAYABLE", "DEBIT_CARD_PAYABLE",
+            "PED_TERMINAL", "REMOTE_START_STOP_CAPABLE", "RESERVABLE", "RFID_READER",
+            "START_SESSION_CONNECTOR_REQUIRED", "TOKEN_GROUP_CAPABLE", "UNLOCK_CAPABLE",
+        ];
+        if (!Array.isArray(evse.capabilities) || evse.capabilities.length > allowed.length ||
+            new Set(evse.capabilities).size !== evse.capabilities.length ||
+            evse.capabilities.some(value => !allowed.includes(value))) return null;
+        return evse.capabilities.length
+            ? (ar ? "إمكانات نقطة الشحن المعلنة من الشريك: " : "Partner-reported EVSE capabilities: ") +
+                evse.capabilities.join(" · ")
+            : null;
+    }
     function location(parent, item, metadata = null) {
         const card = document.createElement("article");
         card.className = "station-card";
@@ -142,12 +176,25 @@ window.createRoamingWorkspace = ({
             const group = document.createElement("div");
             line(group, "Roaming EVSE", evse.uid);
             line(group, "Roaming reported status", evse.reported_status);
-            for (const connector of evse.connectors || [])
-                line(
-                    group,
-                    "Roaming connector",
-                    `${connector.id} · ${connector.standard}`,
-                );
+            const capabilityEn = evseCapabilities(evse, false);
+            if (capabilityEn) {
+                const capabilityAr = evseCapabilities(evse, true);
+                const capabilities = raw("p", document.documentElement.lang === "ar" ? capabilityAr : capabilityEn);
+                capabilities.dataset.en = capabilityEn;
+                capabilities.dataset.ar = capabilityAr;
+                group.append(capabilities);
+            }
+            for (const connector of evse.connectors || []) {
+                line(group, "Roaming connector", `${connector.id} · ${connector.standard}`);
+                const en = connectorRatings(connector, false);
+                if (en) {
+                    const ar = connectorRatings(connector, true);
+                    const rating = raw("p", document.documentElement.lang === "ar" ? ar : en);
+                    rating.dataset.en = en;
+                    rating.dataset.ar = ar;
+                    group.append(rating);
+                }
+            }
             card.append(group);
         }
         card.append(ui("p", "Roaming unknown availability"));
@@ -1652,7 +1699,11 @@ window.createRoamingWorkspace = ({
                     (typeof m.local_receiver_request_ready === "boolean" &&
                         (!m.local_receiver_request_ready || m.local_receiver_active))) &&
                 (!m.local_sender_active || (m.local_sender_configured && matrix.credentials_current)) &&
-                (!m.sandbox_delivery_software_enabled || m.local_sender_active)
+                (!m.sandbox_delivery_software_enabled || m.local_sender_active) &&
+                (!Object.hasOwn(m, "partner_receiver_negotiated") ||
+                    (typeof m.partner_receiver_negotiated === "boolean" &&
+                        (!m.partner_receiver_negotiated || matrix.credentials_current) &&
+                        (!m.sandbox_delivery_software_enabled || m.partner_receiver_negotiated)))
             )
         );
         const extendedMatrix = matrix && ["contract_review_required","contract_review_permits_new_work","local_role",
@@ -1718,6 +1769,7 @@ window.createRoamingWorkspace = ({
                     ["local_receiver_active", ar ? "استقبال محلي" : "Local receive"],
                     ...(typeof capability.local_receiver_request_ready === "boolean" ? [["local_receiver_request_ready", ar ? "جاهزية طلب الاستقبال" : "Receive requests ready"]] : []),
                     ["local_sender_active", ar ? "إرسال محلي" : "Local send"],
+                    ...(typeof capability.partner_receiver_negotiated === "boolean" ? [["partner_receiver_negotiated", ar ? "مستقبل الشريك المتفاوض عليه" : "Peer receiver negotiated"]] : []),
                     ["sandbox_delivery_software_enabled", ar ? "إرسال تجريبي" : "Sandbox delivery"],
                 ];
                 target.append(raw("p", `${capability.module}: ${labels.map(([key, label]) =>

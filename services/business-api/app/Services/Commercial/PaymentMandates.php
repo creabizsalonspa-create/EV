@@ -276,20 +276,24 @@ class PaymentMandates
             || $m->consent_version !== config('payments.mandate_consent_version')) {
             return false;
         }
-        $month = filter_var($m->exp_month, FILTER_VALIDATE_INT);
-        $year = filter_var($m->exp_year, FILTER_VALIDATE_INT);
-        if ((! is_int($m->exp_month) && ! is_string($m->exp_month))
-            || (! is_int($m->exp_year) && ! is_string($m->exp_year))
+        $rawMonth = $m->exp_month ?? null;
+        $rawYear = $m->exp_year ?? null;
+        $month = filter_var($rawMonth, FILTER_VALIDATE_INT);
+        $year = filter_var($rawYear, FILTER_VALIDATE_INT);
+        if ((! is_int($rawMonth) && ! is_string($rawMonth))
+            || (! is_int($rawYear) && ! is_string($rawYear))
+            || (string) $rawMonth !== (string) $month || (string) $rawYear !== (string) $year
             || $month === false || $month < 1 || $month > 12
             || $year === false || $year < 1 || $year > 9998) {
             return false;
         }
         $start = self::consentClock($m->consented_at);
         $end = self::consentClock($m->consent_expires_at);
-        $clock = CarbonImmutable::now('UTC')->format('Y-m-d H:i:s.u');
+        $now = CarbonImmutable::now('UTC');
+        $clock = $now->format('Y-m-d H:i:s.u');
 
         return $start !== null && $end !== null && $start <= $clock && $end > $clock
-            && CarbonImmutable::create($year, $month, 1, 0, 0, 0, 'UTC')->addMonth()->isFuture();
+            && CarbonImmutable::create($year, $month, 1, 0, 0, 0, 'UTC')->addMonth()->gt($now);
     }
 
     private static function consentClock(mixed $value): ?string
