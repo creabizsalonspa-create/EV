@@ -28,6 +28,7 @@ class InventoryApi extends FixtureApi {
   @override bool Function() sessionFence() { final captured = epoch; return () => captured == epoch; }
   void rotate() { epoch++; changes.add(epoch); }
   int writes = 0;
+  bool failReadAfterWrite = false;
   Completer<dynamic>? pending;
   Map<String, dynamic> page(
     List<Map<String, dynamic>> items, [
@@ -61,6 +62,7 @@ class InventoryApi extends FixtureApi {
       expect(body!['maintenance_reason'], 'Literal <reason>');
       blocked = body['maintenance_blocked'] as bool;
       writes++;
+      if (failReadAfterWrite) fail = true;
       if (loseAck) throw const ApiException(0, 'transport lost');
       return {'id':corruptAck?99:4,'charger_id':3,'maintenance_blocked':blocked,
         'maintenance_reason':body['maintenance_reason'],'availability':'unknown','remote_control_enabled':false};
@@ -335,6 +337,36 @@ void main() {
       expect(find.text('Maintenance block active'), findsOneWidget);
     },
   );
+  for (final lost in [false, true]) {
+    testWidgets('maintenance recovery survives repeated read failure (lost acknowledgement: $lost)', (tester) async {
+      final api = InventoryApi()..failReadAfterWrite = true..loseAck = lost;
+      addTearDown(api.close);
+      await tester.pumpWidget(app(connectors(api)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Block new starts'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField), 'Literal <reason>');
+      await tester.tap(find.text('Confirm'));
+      await tester.pumpAndSettle();
+      final message = inventoryEnglish[lost ? 'uncertain' : 'confirmedRefreshFailed']!;
+      final other = inventoryEnglish[lost ? 'confirmedRefreshFailed' : 'uncertain']!;
+      expect(api.writes, 1);
+      expect(find.text(message), findsOneWidget);
+      expect(find.text(other), findsNothing);
+      expect(find.text('Connector 1'), findsNothing);
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(find.text(message), findsOneWidget);
+      expect(api.writes, 1);
+      api.fail = false;
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(find.text(message), findsNothing);
+      expect(find.text('Maintenance block active'), findsOneWidget);
+      expect(api.writes, 1);
+    });
+  }
+
   testWidgets(
     'read-only staff cannot change maintenance and revoked scope clears private rows',
     (tester) async {
