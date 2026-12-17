@@ -241,8 +241,8 @@
       "active_branch": "agent3/financial-issuer-scope-integrity-20261204",
       "active_pr": 812,
       "latest_source_sha": "29c3cf3bd2247b18c19574fc3424b9a272de8106",
-      "applicable_tests": "PHP syntax passed on both exact blobs. Isolated SQLite test confirmed latest-per-jurisdiction ranking and visibility of collisions. Connected Laravel, PostgreSQL and Finance validation pending. Platform validation 49934635712 queued, Finance commercial validation 49934635711 queued",
-      "external_dependency": null,
+      "applicable_tests": "Exact-source Finance commercial and Laravel suite passed. Current Platform validation is incomplete. Local syntax and focused SQLite tests passed.",
+      "external_dependency": "External legal/finance approval for jurisdiction-specific issuer and buyer fields, numbering, language, retention and tax treatment before real issuance (docs/FINANCIAL_DOCUMENTS.md).",
       "next_action": "Verify mandatory hosted validation and protected reviews. Track jurisdiction-specific issuer authorization separately."
     },
     {
@@ -545,7 +545,7 @@
       "active_branch": null,
       "active_pr": null,
       "latest_source_sha": "bee74e7edcd2f5a23023157a68b5c1fb933be3dd",
-      "applicable_tests": "All six Platform jobs and the Finance browser job passed on exact source bee74e7edcd2f5a23023157a68b5c1fb933be3dd. Post-merge Finance commercial validation 49934316536 in_progress, Agent 10 fast offline QA 49934317433 success, Platform validation 49934316560 in_progress.",
+      "applicable_tests": "All six Platform jobs and the Finance browser job passed on exact source bee74e7edcd2f5a23023157a68b5c1fb933be3dd. Post-merge Agent 10 fast offline QA 49934317433 success, Platform validation 49934316560 in_progress, Finance commercial validation 49934316536 success.",
       "external_dependency": null,
       "next_action": "Verify post-merge evidence and complete broader original earnings and tax-document acceptance."
     },
@@ -800,10 +800,10 @@
       "remaining_functionality": "Reconcile remaining response, routing and closure scope.",
       "active_branch": "agent5/incident-observation-review-context-20261129",
       "active_pr": 779,
-      "latest_source_sha": "3b1b65f1a700761b319bf11eb199dfa4bbb28b10",
-      "applicable_tests": "All 18 local Admin observation regressions passed. The two added regressions failed against the canonical pre-fix UI. PHP and JavaScript syntax checks and Git diff checks passed. Hosted Laravel and Platform validation pending.",
+      "latest_source_sha": "c53311f43c34ac7baca5d55d0a3d04acc270f216",
+      "applicable_tests": "All 18 focused Node regressions and both PHP syntax checks passed on exact refreshed blobs. All six Platform jobs passed on prior source 3b1b65f1a700761b319bf11eb199dfa4bbb28b10. Current source: Platform validation 49944020048 in_progress.",
       "external_dependency": null,
-      "next_action": "Verify mandatory Platform results, including Laravel coverage, and applicable protected reviews on this source. Retain separate delivery acceptance."
+      "next_action": "Verify Platform validation and applicable protected reviews on the refreshed commit before integration."
     },
     {
       "id": "4.3.7",
@@ -928,10 +928,10 @@
       "remaining_functionality": null,
       "active_branch": "agent5/incident-observation-review-context-20261129",
       "active_pr": 779,
-      "latest_source_sha": "3b1b65f1a700761b319bf11eb199dfa4bbb28b10",
-      "applicable_tests": "All 18 local Admin observation regressions passed. The two added regressions failed against the canonical pre-fix UI. PHP and JavaScript syntax checks and Git diff checks passed. Hosted Laravel and Platform validation pending.",
+      "latest_source_sha": "c53311f43c34ac7baca5d55d0a3d04acc270f216",
+      "applicable_tests": "All 18 focused Node regressions and both PHP syntax checks passed on exact refreshed blobs. All six Platform jobs passed on prior source 3b1b65f1a700761b319bf11eb199dfa4bbb28b10. Current source: Platform validation 49944020048 in_progress.",
       "external_dependency": null,
-      "next_action": "Verify mandatory Platform results, including Laravel coverage, and applicable protected reviews on this source. Retain separate delivery acceptance."
+      "next_action": "Verify Platform validation and applicable protected reviews on the refreshed commit before integration."
     },
     {
       "id": "4.5.6",
@@ -1473,8 +1473,8 @@
       "active_branch": "agent3/financial-issuer-scope-integrity-20261204",
       "active_pr": 812,
       "latest_source_sha": "29c3cf3bd2247b18c19574fc3424b9a272de8106",
-      "applicable_tests": "PHP syntax passed on both exact blobs. Isolated SQLite test confirmed latest-per-jurisdiction ranking and visibility of collisions. Connected Laravel, PostgreSQL and Finance validation pending. Platform validation 49934635712 queued, Finance commercial validation 49934635711 queued",
-      "external_dependency": null,
+      "applicable_tests": "Exact-source Finance commercial and Laravel suite passed. Current Platform validation is incomplete. Local syntax and focused SQLite tests passed.",
+      "external_dependency": "External legal/finance approval for jurisdiction-specific issuer and buyer fields, numbering, language, retention and tax treatment before real issuance (docs/FINANCIAL_DOCUMENTS.md).",
       "next_action": "Verify mandatory hosted validation and protected reviews. Track jurisdiction-specific issuer authorization separately."
     },
     {

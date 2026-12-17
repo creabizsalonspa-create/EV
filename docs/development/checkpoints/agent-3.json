@@ -721,13 +721,6 @@
     "pending_integration": false,
     "post_merge_evidence": [
       {
-        "id": 49934316536,
-        "name": "Finance commercial validation",
-        "status": "in_progress",
-        "conclusion": null,
-        "run_attempt": 1
-      },
-      {
         "id": 49934317433,
         "name": "Agent 10 fast offline QA",
         "status": "completed",
@@ -739,6 +732,13 @@
         "name": "Platform validation",
         "status": "in_progress",
         "conclusion": null,
+        "run_attempt": 1
+      },
+      {
+        "id": 49934316536,
+        "name": "Finance commercial validation",
+        "status": "completed",
+        "conclusion": "success",
         "run_attempt": 1
       }
     ]
@@ -757,15 +757,15 @@
       {
         "id": 49934635712,
         "name": "Platform validation",
-        "status": "queued",
+        "status": "in_progress",
         "conclusion": null,
         "run_attempt": 1
       },
       {
         "id": 49934635711,
         "name": "Finance commercial validation",
-        "status": "queued",
-        "conclusion": null,
+        "status": "completed",
+        "conclusion": "success",
         "run_attempt": 1
       }
     ],

@@ -783,8 +783,8 @@
       {
         "id": 49934447128,
         "name": "Native client validation",
-        "status": "in_progress",
-        "conclusion": null,
+        "status": "completed",
+        "conclusion": "success",
         "run_attempt": 1
       }
     ],
@@ -843,7 +843,7 @@
       {
         "id": 49934460404,
         "name": "Platform validation",
-        "status": "queued",
+        "status": "in_progress",
         "conclusion": null,
         "run_attempt": 1
       }
