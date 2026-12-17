@@ -187,6 +187,7 @@ function clearPrivateViews() {
     reservationOwner = null;
     reservationMutationOwners.clear();
     el("reservation-list").removeAttribute("aria-busy");
+    el("reservation-status").replaceChildren();
     supportRequest?.abort();
     supportRequest = null;
     supportGeneration++;
@@ -1012,7 +1013,7 @@ async function stations(query = "") {
         el("stations").append(a);
     }
 }
-async function bookings(page = reservationPage) {
+async function bookings(page = reservationPage, focusAction = null) {
     if (!user || !Number.isSafeInteger(page) || page < 1) return;
     const owner = client.sessionEpoch + ":" + user.id + ":" + user.role;
     if (reservationMutationOwners.has(owner)) return;
@@ -1030,11 +1031,18 @@ async function bookings(page = reservationPage) {
         epoch === client.sessionEpoch && actor === user?.id &&
         reservationRequest === controller && !controller.signal.aborted;
     const list = el("reservation-list");
+    const status = el("reservation-status");
+    const heading = el("reservation-heading");
+    if (focusAction) heading.focus();
+    const restoreFocus = (control) => {
+        if (focusAction && document.activeElement === heading) control?.focus();
+    };
     let pendingActions = 0;
     const pageControls = [];
     const syncPagination = () => { for (const [button, disabled] of pageControls) button.disabled = disabled || pendingActions > 0; };
     list.setAttribute("aria-busy", "true");
-    list.replaceChildren(batteryNode("p", "Loading reservations…", "جارٍ تحميل الحجوزات…"));
+    list.replaceChildren();
+    status.replaceChildren(batteryNode("span", "Loading reservations…", "جارٍ تحميل الحجوزات…"));
     try {
         const j = await api("reservations?page=" + page, "GET", undefined, controller.signal);
         if (!active()) return;
@@ -1044,7 +1052,7 @@ async function bookings(page = reservationPage) {
             j.current_page !== page)
             throw new Error("Unrecognized reservation response.");
         if (page > j.last_page) {
-            await bookings(j.last_page);
+            await bookings(j.last_page, document.activeElement === heading ? focusAction : null);
             return;
         }
         reservationPage = page;
@@ -1203,7 +1211,7 @@ async function bookings(page = reservationPage) {
         pager.className = "pagination";
         pager.dataset.reservationPagination = "true";
         pager.setAttribute("aria-label", "Reservation pages / صفحات الحجوزات");
-        pager.append(ui("span", "Page {page} of {last} · {total} records", {
+        status.replaceChildren(ui("span", "Page {page} of {last} · {total} records", {
             page: j.current_page, last: j.last_page, total: j.total,
         }));
         for (const [key, label, ar, targetPage, disabled] of [
@@ -1218,20 +1226,27 @@ async function bookings(page = reservationPage) {
             pageControls.push([button, disabled]);
             button.addEventListener("click", () => {
                 if (active() && !pendingActions && !disabled &&
-                    document.visibilityState === 'visible') void bookings(targetPage);
+                    document.visibilityState === 'visible')
+                    void bookings(targetPage, document.activeElement === button ? key : null);
             });
             pager.append(button);
         }
         list.append(pager);
+        if (focusAction) {
+            const focusControl = ([button, disabled]) =>
+                !disabled && button.dataset.reservationPageAction === focusAction;
+            restoreFocus((pageControls.find(focusControl) ?? pageControls.at(-1))?.[0]);
+        }
     } catch (error) {
         if (!active()) return;
-        list.replaceChildren(batteryNode("p", "Reservations could not be loaded. Refresh to retry.",
+        status.replaceChildren(batteryNode("span", "Reservations could not be loaded. Refresh to retry.",
             "تعذر تحميل الحجوزات. حدّث للمحاولة مرة أخرى."));
         const retry = batteryNode("button", "Retry reservations", "إعادة محاولة تحميل الحجوزات");
         retry.type = "button";
         retry.dataset.reservationRetry = "true";
-        retry.onclick = () => { if (active()) void bookings(page); };
+        retry.onclick = () => { if (active()) void bookings(page, document.activeElement === retry ? "refresh" : null); };
         list.append(retry);
+        restoreFocus(retry);
     } finally {
         if (active()) list.removeAttribute("aria-busy");
     }
