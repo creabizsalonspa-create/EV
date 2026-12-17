@@ -49,7 +49,9 @@ class CorporateHostedCollectionTest extends TestCase
         $this->getJson($url)->assertOk()
             ->assertHeader('Cache-Control', 'no-store, private')
             ->assertJsonPath('data.0.checkout_id', $id)
-            ->assertJsonPath('data.0.kind', 'mock_opened');
+            ->assertJsonPath('data.0.kind', 'mock_opened')
+            ->assertJsonMissingPath('data.0.provider_event_id')
+            ->assertJsonMissingPath('data.0.fingerprint');
         $this->actingAs($f['driver'])->getJson($url)->assertNotFound();
         $this->actingAs(User::factory()->create())->getJson($url)->assertNotFound();
         $this->assertDatabaseCount('finance_payments', 0);

@@ -95,6 +95,20 @@ Future<void> press(WidgetTester tester, String label) async {
 }
 
 void main() {
+  testWidgets('checkout activity exposes its pending read to accessibility', (tester) async {
+    final pending = Completer<dynamic>();
+    final api = CheckoutEventsApi()..pending = pending;
+    addTearDown(api.close);
+    addTearDown(api.changes.close);
+    await tester.pumpWidget(checkoutActivity(api, ar: true));
+    final progress = find.byType(LinearProgressIndicator);
+    expect(tester.widget<LinearProgressIndicator>(progress).semanticsLabel,
+        'جارٍ تحميل نشاط عملية الدفع');
+    pending.complete(api.page('1'));
+    await tester.pumpAndSettle();
+    expect(progress, findsNothing);
+  });
+
   for (final ar in [false,true]) {
     testWidgets('visible checkout activity and retained pagination retire on account revocation ($ar)', (tester) async {
       final api = CheckoutEventsApi();

@@ -253,7 +253,9 @@ export function mountHostedCheckout({
         eventRequests.set(area, request);
         const current = () => scoped() && eventRequests.get(area) === request;
         const read = (page) => { if (current()) return loadEvents(area, id, page); };
-        area.replaceChildren();
+        const loading = t("p", "Loading checkout activity…", "جارٍ تحميل نشاط عملية الدفع…");
+        loading.setAttribute("role", "status");
+        area.replaceChildren(loading);
         const refresh = () => activityButton(
             area, "Refresh activity", "تحديث النشاط", () => read(number),
         );
@@ -292,7 +294,7 @@ export function mountHostedCheckout({
                 item.append(t("span", ...name), document.createTextNode(" · "), time);
                 return item;
             });
-            area.append(t("h5", "Checkout activity", "نشاط عملية الدفع"));
+            area.replaceChildren(t("h5", "Checkout activity", "نشاط عملية الدفع"));
             refresh();
             if (rows.length) {
                 const list = n("ul", "");
@@ -304,7 +306,11 @@ export function mountHostedCheckout({
             if (number > 1) activityButton(area, "Previous activity", "النشاط السابق", () => read(number - 1));
             if (number < response.last_page) activityButton(area, "Next activity", "النشاط التالي", () => read(number + 1));
         } catch (error) {
-            if (!current() || ["AbortError", "SessionChangedError"].includes(error.name)) return;
+            if (!current()) return;
+            if (["AbortError", "SessionChangedError"].includes(error.name)) {
+                area.replaceChildren();
+                return;
+            }
             const feedback = t("p", "Could not load checkout activity.", "تعذر تحميل نشاط عملية الدفع.");
             feedback.setAttribute("role", "status");
             area.replaceChildren(feedback);

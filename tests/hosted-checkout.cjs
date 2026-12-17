@@ -459,12 +459,16 @@ const { chromium } = require("playwright"),
     await viewActivity.click();
     for (let i=0; i<100 && held.length<1; i++) await new Promise(r=>setTimeout(r,20));
     assert.equal(held.length,1);
+    const activityLoading = activity.getByRole("status")
+      .filter({hasText:"Loading checkout activity…"});
+    await activityLoading.waitFor();
     await viewActivity.click();
     for (let i=0; i<100 && held.length<2; i++) await new Promise(r=>setTimeout(r,20));
     assert.equal(held.length,2);
     const eventPage = (kind) => ({current_page:1,last_page:1,per_page:25,total:1,data:[{id:1,hosted_checkout_id:vh.id,kind,created_at:"2026-02-28 04:30:00"}]});
     await held[1].route.fulfill({json:eventPage("capture_observed")}); held[1].resolve();
     await activity.getByText("Test capture recorded",{exact:true}).waitFor();
+    assert.equal(await activityLoading.count(), 0);
     await held[0].route.fulfill({json:eventPage("prepared")}); held[0].resolve();
     await vendor.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     assert.equal(await activity.getByText("Checkout prepared",{exact:true}).count(),0);
