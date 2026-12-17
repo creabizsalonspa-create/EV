@@ -40,18 +40,18 @@ class NotificationCenterController extends Controller
         // All fields derive from the same tenant-scoped SQL snapshot. Unknown
         // kinds are grouped in "other", not silently lost.
         $fields = [
-            'support' => 'support.%',
-            'vehicle' => 'vehicle.%',
-            'charging' => 'charging.%',
-            'fleet' => 'fleet.%',
+            'support' => 'support.',
+            'vehicle' => 'vehicle.',
+            'charging' => 'charging.',
+            'fleet' => 'fleet.',
         ];
         $query = InboxNotification::visibleTo($this->currentActor($request, true))
             ->selectRaw('COALESCE(SUM(CASE WHEN read_at IS NULL THEN 1 ELSE 0 END), 0) AS unread_count, COALESCE(MAX(id), 0) AS latest_id');
 
         foreach ($fields as $category => $prefix) {
             $query->selectRaw(
-                "COALESCE(SUM(CASE WHEN read_at IS NULL AND kind LIKE ? THEN 1 ELSE 0 END), 0) AS unread_{$category}",
-                [$prefix]
+                "COALESCE(SUM(CASE WHEN read_at IS NULL AND SUBSTR(kind, 1, ?) = ? THEN 1 ELSE 0 END), 0) AS unread_{$category}",
+                [strlen($prefix), $prefix]
             );
         }
         $snapshot = $query->firstOrFail();

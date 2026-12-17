@@ -265,11 +265,15 @@ class SupportController extends Controller
                 if ($filters['category'] === 'other') {
                     // This is exactly the complement of the four fixed
                     // category prefixes used by notification summary counts.
+                    // SQLite LIKE is case-insensitive by default, unlike
+                    // PostgreSQL. Match the literal canonical prefix on both.
                     foreach (['support', 'vehicle', 'charging', 'fleet'] as $category) {
-                        $q->where('kind', 'not like', $category.'.%');
+                        $prefix = $category.'.';
+                        $q->whereRaw('SUBSTR(kind, 1, ?) <> ?', [strlen($prefix), $prefix]);
                     }
                 } else {
-                    $q->where('kind', 'like', $filters['category'].'.%');
+                    $prefix = $filters['category'].'.';
+                    $q->whereRaw('SUBSTR(kind, 1, ?) = ?', [strlen($prefix), $prefix]);
                 }
             })
             ->orderByDesc('id')->paginate(25, ['*'], 'page', (int) ($filters['page'] ?? 1))
