@@ -32,6 +32,12 @@ window.mountCommercialCampaigns = ({ container, api, ui, actor }) => {
         n.dataset.ar = ar;
         return n;
     }
+    function formatCampaignDate(date) {
+        return date.toLocaleString(
+            document.documentElement.lang === "ar" ? "ar" : "en",
+            { timeZoneName: "longOffset" },
+        );
+    }
     function localDate(raw) {
         const n = document.createElement("time");
         let value = String(raw || "");
@@ -42,9 +48,7 @@ window.mountCommercialCampaigns = ({ container, api, ui, actor }) => {
         n.dataset.campaignDate = "true";
         n.textContent = Number.isNaN(d.getTime())
             ? value
-            : d.toLocaleString(
-                  document.documentElement.lang === "ar" ? "ar" : "en",
-              );
+            : formatCampaignDate(d);
         return n;
     }
     window.addEventListener(
@@ -54,9 +58,7 @@ window.mountCommercialCampaigns = ({ container, api, ui, actor }) => {
                 "time[data-campaign-date]",
             )) {
                 if (n.dateTime)
-                    n.textContent = new Date(n.dateTime).toLocaleString(
-                        document.documentElement.lang === "ar" ? "ar" : "en",
-                    );
+                    n.textContent = formatCampaignDate(new Date(n.dateTime));
             }
         },
         { signal: abort.signal },
