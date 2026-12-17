@@ -341,18 +341,25 @@ class SubscriptionCreditService
             abort_unless($exactId > 0, 409, 'Invalid subscription refund recovery identity.');
             $evidence['recovery_id'] = $exactId;
         }
+        $intents = DB::table('payment_recovery_intents')->where('scope', 'subscription')
+            ->where('checkout_id', $checkout->id)->where('kind', 'refund')->where('provider', 'stripe_test');
         if ($credit) {
             abort_unless((int) $credit->invoice_id === (int) $checkout->invoice_id && self::exactMinor($credit->amount_minor) === $amount && $credit->currency === $currency && $credit->evidence === 'STRIPE_TEST_CONTRACT', 409, 'Subscription refund does not match its posted credit.');
             $request = DB::table('subscription_credit_requests')->find($credit->request_id);
-            $intent = DB::table('payment_recovery_intents')->where('identity', $request->recovery_identity)->first();
+            $intent = $intents->where('identity', $request->recovery_identity)->first();
             abort_unless($intent && ($expectedRecovery === null || (int) $intent->id === $expectedRecovery) && (! isset($evidence['recovery_id']) || $evidence['recovery_id'] === (int) $intent->id), 409, 'Posted credit recovery identity does not match.');
         } else {
-            $intents = DB::table('payment_recovery_intents')->where('scope', 'subscription')->where('checkout_id', $checkout->id)->where('kind', 'refund')->get();
-            $intent = $intents->first(function ($i) use ($evidence) {
-                $observation = $i->observation ? json_decode($i->observation, true, 512, JSON_THROW_ON_ERROR) : [];
+            if (isset($evidence['recovery_id'])) {
+                $intent = $intents->find($evidence['recovery_id']);
+            } else {
+                $matches = $intents->whereNotNull('observation')->cursor()
+                    ->filter(function (object $candidate) use ($evidence): bool {
+                        $observation = json_decode($candidate->observation, true, 16);
 
-                return isset($evidence['recovery_id']) ? (int) $i->id === $evidence['recovery_id'] : ($observation['id'] ?? null) === $evidence['id'];
-            });
+                        return is_array($observation) && ($observation['id'] ?? null) === $evidence['id'];
+                    })->take(2)->collect();
+                $intent = $matches->count() === 1 ? $matches->first() : null;
+            }
             abort_unless($intent && ($expectedRecovery === null || (int) $intent->id === $expectedRecovery), 409, 'Uncorrelated provider refund requires financial review.');
             $request = DB::table('subscription_credit_requests')->where('recovery_identity', $intent->identity)->first();
             abort_unless($request && (int) $request->checkout_id === (int) $checkout->id && self::exactMinor($request->amount_minor) === $amount
