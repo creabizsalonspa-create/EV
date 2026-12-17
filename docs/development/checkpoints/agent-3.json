@@ -909,15 +909,15 @@
     "base_sha": "2f70e2c3d138af7b40aad691f78813a59250feb6",
     "hosted_evidence": [
       {
-        "id": 50045110559,
-        "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null,
+        "id": 50045110573,
+        "name": "Finance commercial validation",
+        "status": "completed",
+        "conclusion": "success",
         "run_attempt": 1
       },
       {
-        "id": 50045110573,
-        "name": "Finance commercial validation",
+        "id": 50045110559,
+        "name": "Platform validation",
         "status": "completed",
         "conclusion": "success",
         "run_attempt": 1
@@ -1065,8 +1065,8 @@
       }
     ],
     "pending_integration": true,
-    "test_status": "Recorded source predates the protected integration head. Exact hosted evidence: Platform validation 50045110559 in_progress (attempt 1), Finance commercial validation 50045110573 success (attempt 1).",
-    "next_action": "Preserve the active workflow. Refresh against the protected integration head and verify new exact-head evidence before integration."
+    "test_status": "Exact hosted evidence for the recorded source: Finance commercial validation 50045110573 success (attempt 1), Platform validation 50045110559 success (attempt 1).",
+    "next_action": "Current recorded head passed hosted checks on the prior baseline. Refresh against the protected integration head and verify the new source before integration."
   },
   "guzzle_finance_combination_local_evidence": {
     "base_sha": "10b8a08d91e5b5613899afca1fd0be4ec6899d4b",
@@ -1116,8 +1116,8 @@
       {
         "id": 50054654210,
         "name": "Native client validation",
-        "status": "in_progress",
-        "conclusion": null,
+        "status": "completed",
+        "conclusion": "success",
         "run_attempt": 1
       },
       {
@@ -1227,7 +1227,7 @@
       }
     ],
     "pending_integration": true,
-    "test_status": "Disposable SQLite and PostgreSQL feature suites passed. Exact head hosted evidence: Native client validation 50054654210 in_progress (attempt 1), Platform validation 50054654351 in_progress (attempt 1).",
+    "test_status": "Exact hosted evidence for the recorded source: Native client validation 50054654210 success (attempt 1), Platform validation 50054654351 in_progress (attempt 1).",
     "next_action": "Verify all applicable exact-head CI and reviews before protected integration. Reconcile broader original operating acceptance separately.",
     "exact_source_local_evidence": {
       "source_sha": "87beadaf3418a353e7483288300be13e6fd873db",
@@ -1263,15 +1263,15 @@
     "base_sha": "2f70e2c3d138af7b40aad691f78813a59250feb6",
     "hosted_evidence": [
       {
-        "id": 50045110912,
-        "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null,
+        "id": 50045110922,
+        "name": "Finance commercial validation",
+        "status": "completed",
+        "conclusion": "success",
         "run_attempt": 1
       },
       {
-        "id": 50045110922,
-        "name": "Finance commercial validation",
+        "id": 50045110912,
+        "name": "Platform validation",
         "status": "completed",
         "conclusion": "success",
         "run_attempt": 1
@@ -1377,8 +1377,8 @@
       }
     ],
     "pending_integration": true,
-    "test_status": "Recorded source predates the protected integration head. Exact hosted evidence: Platform validation 50045110912 in_progress (attempt 1), Finance commercial validation 50045110922 success (attempt 1).",
-    "next_action": "Preserve the active workflow. Refresh against the protected integration head and verify new exact-head evidence before integration."
+    "test_status": "Exact hosted evidence for the recorded source: Finance commercial validation 50045110922 success (attempt 1), Platform validation 50045110912 success (attempt 1).",
+    "next_action": "Current recorded head passed hosted checks on the prior baseline. Refresh against the protected integration head and verify the new source before integration."
   },
   "payout_recipient_verification_candidate": {
     "requirement_ids": [
@@ -1392,15 +1392,15 @@
     "base_sha": "2f70e2c3d138af7b40aad691f78813a59250feb6",
     "hosted_evidence": [
       {
-        "id": 50045119927,
-        "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null,
+        "id": 50045120096,
+        "name": "Finance commercial validation",
+        "status": "completed",
+        "conclusion": "success",
         "run_attempt": 1
       },
       {
-        "id": 50045120096,
-        "name": "Finance commercial validation",
+        "id": 50045119927,
+        "name": "Platform validation",
         "status": "completed",
         "conclusion": "success",
         "run_attempt": 1
@@ -1487,8 +1487,8 @@
       }
     ],
     "pending_integration": true,
-    "test_status": "Recorded source predates the protected integration head. Exact hosted evidence: Platform validation 50045119927 in_progress (attempt 1), Finance commercial validation 50045120096 success (attempt 1).",
-    "next_action": "Preserve the active workflow. Refresh against the protected integration head and verify new exact-head evidence before integration.",
+    "test_status": "Exact hosted evidence for the recorded source: Finance commercial validation 50045120096 success (attempt 1), Platform validation 50045119927 success (attempt 1).",
+    "next_action": "Current recorded head passed hosted checks on the prior baseline. Refresh against the protected integration head and verify the new source before integration.",
     "hosted_run_attempt_history": [
       {
         "source_sha": "bc89b9a88e2b04224a642dc13e74ff5a8e87bf9a",
@@ -1524,14 +1524,14 @@
       {
         "id": 50054760769,
         "name": "Finance commercial validation",
-        "status": "in_progress",
-        "conclusion": null,
+        "status": "completed",
+        "conclusion": "success",
         "run_attempt": 1
       },
       {
         "id": 50054760730,
         "name": "Platform validation",
-        "status": "queued",
+        "status": "in_progress",
         "conclusion": null,
         "run_attempt": 1
       }
@@ -1617,7 +1617,7 @@
       "focused_pint": "pass",
       "scope": "Recurring mandate eligibility, consent, source scope and collection using disposable Laravel environments and test fixtures."
     },
-    "test_status": "Disposable SQLite and PostgreSQL feature suites passed. Exact head hosted evidence: Finance commercial validation 50054760769 in_progress (attempt 1), Platform validation 50054760730 queued (attempt 1).",
+    "test_status": "Exact hosted evidence for the recorded source: Finance commercial validation 50054760769 success (attempt 1), Platform validation 50054760730 in_progress (attempt 1).",
     "next_action": "Verify all applicable exact-head CI and reviews before protected integration. Reconcile broader original operating acceptance separately."
   },
   "payment_recovery_dispute_candidate": {
@@ -1753,26 +1753,11 @@
     ],
     "pr": 821,
     "branch": "agent3/dispute-provider-transport-scope-20261204",
-    "source_sha": "8f424ec3deffc03a09fbbeeb8c644835970b56ea",
-    "tree": "f5a7a2adc6b5e2a827dc4b4aa1f6ca12066d7fdd",
-    "base_sha": "2f70e2c3d138af7b40aad691f78813a59250feb6",
+    "source_sha": "aadae27992183fc0468c7f816eb0c9bbca8f891b",
+    "tree": "92f3e4c49e3cb73b88a0a6be75110084eedd795d",
+    "base_sha": "6f5ae5e702cb4976d1d138081a93e4521977bf14",
     "pending_integration": true,
-    "hosted_evidence": [
-      {
-        "id": 50044931506,
-        "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null,
-        "run_attempt": 1
-      },
-      {
-        "id": 50044931497,
-        "name": "Finance commercial validation",
-        "status": "completed",
-        "conclusion": "success",
-        "run_attempt": 1
-      }
-    ],
+    "hosted_evidence": [],
     "historical_source_evidence": [
       {
         "source_sha": "e313f534d59a599bb7b5dcaea7b25a66c4dbd735",
@@ -1834,17 +1819,60 @@
           "focused_pint": "pass",
           "scope": "Synthetic TEST transport resource and response identity, dispute evidence and deadlines, and concurrent dispute events."
         }
+      },
+      {
+        "source_sha": "8f424ec3deffc03a09fbbeeb8c644835970b56ea",
+        "tree": "f5a7a2adc6b5e2a827dc4b4aa1f6ca12066d7fdd",
+        "base_sha": "2f70e2c3d138af7b40aad691f78813a59250feb6",
+        "hosted_evidence": [
+          {
+            "id": 50044931497,
+            "name": "Finance commercial validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          },
+          {
+            "id": 50044931506,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          }
+        ],
+        "exact_source_local_evidence": {
+          "source_sha": "8f424ec3deffc03a09fbbeeb8c644835970b56ea",
+          "tree": "f5a7a2adc6b5e2a827dc4b4aa1f6ca12066d7fdd",
+          "base_sha": "2f70e2c3d138af7b40aad691f78813a59250feb6",
+          "php": "8.4.28",
+          "business_api_blob_count": 1245,
+          "manifest_sha256": "ed3e20c07ca58f62b8527c8c08fadf73e1efe6d6a40fc5bffb3684a9383c8be7",
+          "sqlite": {
+            "tests": 60,
+            "assertions": 835,
+            "result": "pass"
+          },
+          "postgresql": {
+            "version": "17.12",
+            "tests": 64,
+            "assertions": 896,
+            "result": "pass",
+            "scope": "Includes dispute and payment recovery concurrency."
+          },
+          "composer_audit_locked": "pass",
+          "focused_pint": "pass",
+          "scope": "Combined synthetic dispute provider transport contract and protected payment recovery code."
+        }
       }
     ],
-    "next_action": "Preserve the active workflow. Refresh against the protected integration head and verify new exact-head evidence before integration.",
-    "test_status": "Recorded source predates the protected integration head. Exact hosted evidence: Platform validation 50044931506 in_progress (attempt 1), Finance commercial validation 50044931497 success (attempt 1).",
+    "next_action": "Verify all mandatory current-head evidence and applicable reviews before protected integration.",
+    "test_status": "Exact hosted evidence for the recorded source: GitHub Actions registration pending.",
     "exact_source_local_evidence": {
-      "source_sha": "8f424ec3deffc03a09fbbeeb8c644835970b56ea",
-      "tree": "f5a7a2adc6b5e2a827dc4b4aa1f6ca12066d7fdd",
-      "base_sha": "2f70e2c3d138af7b40aad691f78813a59250feb6",
+      "source_sha": "aadae27992183fc0468c7f816eb0c9bbca8f891b",
+      "tree": "92f3e4c49e3cb73b88a0a6be75110084eedd795d",
+      "source_blob_count": 1245,
+      "manifest_sha256": "bded9ce4cfff16427454bfda2d692cf05ec98a66de2b42c0b40c39d4c1e68b42",
       "php": "8.4.28",
-      "business_api_blob_count": 1245,
-      "manifest_sha256": "ed3e20c07ca58f62b8527c8c08fadf73e1efe6d6a40fc5bffb3684a9383c8be7",
       "sqlite": {
         "tests": 60,
         "assertions": 835,
@@ -1854,12 +1882,10 @@
         "version": "17.12",
         "tests": 64,
         "assertions": 896,
-        "result": "pass",
-        "scope": "Includes dispute and payment recovery concurrency."
+        "result": "pass"
       },
       "composer_audit_locked": "pass",
-      "focused_pint": "pass",
-      "scope": "Combined synthetic dispute provider transport contract and protected payment recovery code."
+      "scope": "Synthetic dispute transport and payment recovery. Includes PostgreSQL concurrency for disputes and durable recovery."
     }
   }
 }

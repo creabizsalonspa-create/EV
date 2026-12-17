@@ -277,22 +277,22 @@
     ],
     "pr": 827,
     "branch": "agent2/credential-peer-contract-20261204",
-    "source_sha": "ebc7bd947110d12deb22bd4db835327e2c936534",
-    "tree": "610061f2c75992809e7a13c1acf10e7112769dd1",
-    "base_sha": "2f70e2c3d138af7b40aad691f78813a59250feb6",
+    "source_sha": "6e423c5b71613dd0eed4e58b683e8276fbcd22c6",
+    "tree": "8a5e8157836451630444436bd3f5a8d062acb4a1",
+    "base_sha": "6f5ae5e702cb4976d1d138081a93e4521977bf14",
     "hosted_evidence": [
       {
-        "id": 50046401085,
-        "name": "Platform validation",
+        "id": 50066337289,
+        "name": "Native client validation",
         "status": "in_progress",
         "conclusion": null,
         "run_attempt": 1
       },
       {
-        "id": 50046400993,
-        "name": "Native client validation",
-        "status": "completed",
-        "conclusion": "success",
+        "id": 50066337288,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null,
         "run_attempt": 1
       }
     ],
@@ -394,11 +394,55 @@
             "run_attempt": 1
           }
         ]
+      },
+      {
+        "source_sha": "ebc7bd947110d12deb22bd4db835327e2c936534",
+        "tree": "610061f2c75992809e7a13c1acf10e7112769dd1",
+        "base_sha": "2f70e2c3d138af7b40aad691f78813a59250feb6",
+        "hosted_evidence": [
+          {
+            "id": 50046401085,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          },
+          {
+            "id": 50046400993,
+            "name": "Native client validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          }
+        ],
+        "exact_source_local_evidence": {
+          "source_sha": "ebc7bd947110d12deb22bd4db835327e2c936534",
+          "business_api_blob_count": 1244,
+          "baseline_manifest_sha256": "b74924eb249aa7a1b9cd1cedfb2d8d5a54a95137348c13107821e054d676c92c",
+          "verified_test_blob_sha": "4d352c8e73172f5c633400c2f677b8fee2415cfe",
+          "sqlite": {
+            "tests": 45,
+            "assertions": 470,
+            "result": "pass"
+          },
+          "postgresql": {
+            "version": "17.12",
+            "tests": 45,
+            "assertions": 470,
+            "result": "pass"
+          },
+          "composer_audit_locked": "pass",
+          "chromium": {
+            "version": "158.0.8127.0",
+            "vendor_workflow": "Passed the complete browser workflow on isolated Laravel/SQLite with the patched script.",
+            "focused_regression": "Under a synthetic 429 followed by a detail refresh, the original script timed out. The patched script submitted the same email and permissions on retry. The isolated Laravel rate limiter returned 429 on that forced second request; the normal workflow passed separately."
+          }
+        }
       }
     ],
     "pending_integration": true,
-    "test_status": "Recorded source predates the protected integration head. Exact hosted evidence: Platform validation 50046401085 in_progress (attempt 1), Native client validation 50046400993 success (attempt 1).",
-    "next_action": "Preserve the active workflow. Refresh against the protected integration head and verify new exact-head evidence before integration.",
+    "test_status": "Exact hosted evidence for the recorded source: Native client validation 50066337289 in_progress (attempt 1), Platform validation 50066337288 in_progress (attempt 1).",
+    "next_action": "Verify all mandatory current-head evidence and applicable reviews before protected integration.",
     "hosted_run_attempt_history": [
       {
         "source_sha": "992d65c19d2bca27f0dd241821c2c067577fce52",
@@ -410,10 +454,11 @@
       }
     ],
     "exact_source_local_evidence": {
-      "source_sha": "ebc7bd947110d12deb22bd4db835327e2c936534",
-      "business_api_blob_count": 1244,
-      "baseline_manifest_sha256": "b74924eb249aa7a1b9cd1cedfb2d8d5a54a95137348c13107821e054d676c92c",
-      "verified_test_blob_sha": "4d352c8e73172f5c633400c2f677b8fee2415cfe",
+      "source_sha": "6e423c5b71613dd0eed4e58b683e8276fbcd22c6",
+      "tree": "8a5e8157836451630444436bd3f5a8d062acb4a1",
+      "source_blob_count": 1245,
+      "manifest_sha256": "4bf84b8747a63906ff93a7f602f5897ea3cec3b3dc8b0fcbfdf49ce2ae698b42",
+      "php": "8.4.28",
       "sqlite": {
         "tests": 45,
         "assertions": 470,
@@ -426,10 +471,10 @@
         "result": "pass"
       },
       "composer_audit_locked": "pass",
-      "chromium": {
-        "version": "158.0.8127.0",
-        "vendor_workflow": "Passed the complete browser workflow on isolated Laravel/SQLite with the patched script.",
-        "focused_regression": "Under a synthetic 429 followed by a detail refresh, the original script timed out. The patched script submitted the same email and permissions on retry. The isolated Laravel rate limiter returned 429 on that forced second request; the normal workflow passed separately."
+      "scope": "Simulated OCPI credential lifecycle. Vendor browser file identity and JavaScript syntax checked separately. Full browser evidence remains scoped to the historical candidate.",
+      "vendor_browser_script_syntax": {
+        "result": "pass",
+        "blob": "4d352c8e73172f5c633400c2f677b8fee2415cfe"
       }
     }
   }
