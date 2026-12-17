@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\ChargerCommand;
 use App\Models\Charging\ConnectorMapping;
 use App\Models\Charging\Evse;
+use App\Models\ChargingSession;
 use App\Models\Reservation;
 use App\Models\Station;
 use App\Models\User;
@@ -12,6 +13,7 @@ use App\Models\VendorOps\VendorCharger;
 use App\Models\VendorOps\VendorCompany;
 use App\Models\VendorOps\VendorConnector;
 use App\Models\VendorOps\VendorSite;
+use App\Services\Charging\CsmsPilotProbe;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\Artisan;
@@ -93,7 +95,8 @@ class CsmsPilotProbeTest extends TestCase
         Http::swap(new Factory);
         Http::preventStrayRequests();
         $stationReads = 0;
-        Http::fake(function ($request) use ($fixture, $state, &$stationReads) {
+        $stationWatermark = now()->toImmutable()->subSecond();
+        Http::fake(function ($request) use ($fixture, $state, $stationWatermark, &$stationReads) {
             $this->assertSame('http://127.0.0.1:8095/v1/graphql', $request->url());
             $this->assertSame(str_repeat('a', 64), $request->header('x-hasura-admin-secret')[0] ?? null);
             if ($state === 'http_503') {
@@ -118,7 +121,7 @@ class CsmsPilotProbeTest extends TestCase
                     'firmwareVersion' => $state === 'no_firmware' ? null : 'sim-fw-v1',
                     'latestOcppMessageTimestamp' => $state === 'relative_clock' ? 'now'
                         : ($state === 'future_station_clock' ? now()->addMinute()->toISOString()
-                        : ($state === 'stale' ? now()->subMinutes(10)->toISOString() : now()->toISOString())),
+                        : ($state === 'stale' ? now()->subMinutes(10)->toISOString() : $stationWatermark->toISOString())),
                 ];
                 if ($stationReads === 2) {
                     if ($state === 'station_offline_after_inventory') {
@@ -126,6 +129,9 @@ class CsmsPilotProbeTest extends TestCase
                     }
                     if ($state === 'station_firmware_changed') {
                         $row['firmwareVersion'] = 'sim-fw-v2';
+                    }
+                    if ($state === 'station_message_advanced') {
+                        $row['latestOcppMessageTimestamp'] = $stationWatermark->addMicrosecond()->toISOString();
                     }
                     if ($state === 'station_clock_regressed') {
                         $row['latestOcppMessageTimestamp'] = now()->subSeconds(20)->toISOString();
@@ -308,6 +314,7 @@ class CsmsPilotProbeTest extends TestCase
             $this->assertSame(2, $report['connectors_with_recent_status']);
             $this->assertTrue($report['software_source_observed']);
             $this->assertTrue($report['source_identity_rechecked_after_inventory']);
+            $this->assertTrue($report['source_inventory_message_watermark_stable']);
             $this->assertTrue($report['source_idle_candidate']);
             $this->assertTrue($report['source_connector_count_matches_local_topology']);
             $this->assertTrue($report['source_connector_targets_match_local_topology']);
@@ -404,6 +411,28 @@ class CsmsPilotProbeTest extends TestCase
         $this->assertDatabaseCount('charging_status_observations', 0);
     }
 
+    public function test_new_station_message_during_inventory_blocks_idle_snapshot_for_both_protocols(): void
+    {
+        foreach (['1.6', '2.0.1'] as $protocol) {
+            $f = $this->fixture($protocol);
+            $this->source($f, 'station_message_advanced');
+            $report = app(CsmsPilotProbe::class)->inspect($f['binding']);
+            $this->assertSame('requires_source_review', $report['status']);
+            $this->assertTrue($report['source_identity_rechecked_after_inventory']);
+            $this->assertFalse($report['source_inventory_message_watermark_stable']);
+            $this->assertFalse($report['source_idle_candidate']);
+            $this->assertFalse($report['software_source_observed']);
+            $this->assertFalse($report['physical_hardware_accepted']);
+            $this->assertFalse($report['production_accepted']);
+            Http::assertSentCount(3);
+            $this->source($f);
+            $this->assertTrue(app(CsmsPilotProbe::class)->inspect($f['binding'])['software_source_observed']);
+        }
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('charging_sessions', 0);
+    }
+
     public function test_station_offline_during_inventory_never_promotes_source_read_to_success(): void
     {
         foreach (['1.6', '2.0.1'] as $protocol) {
@@ -481,7 +510,7 @@ class CsmsPilotProbeTest extends TestCase
     {
         foreach (['1.6', '2.0.1'] as $protocol) {
             foreach ([1, 2, 3] as $changeAt) {
-                foreach (['null_errors', 'empty_errors', 'false_errors', 'object_collection', 'array_row'] as $kind) {
+                foreach (['null_errors', 'empty_errors', 'false_errors', 'object_collection', 'array_row', 'duplicate_collection', 'duplicate_data', 'oversized'] as $kind) {
                     $f = $this->fixture($protocol);
                     $reads = 0;
                     Http::swap(new Factory);
@@ -504,6 +533,16 @@ class CsmsPilotProbeTest extends TestCase
                         $body = ['data' => $data];
                         if (++$reads === $changeAt) {
                             $field = $stationRead ? 'ChargingStations' : 'Transactions';
+                            $encoded = json_encode($data, JSON_THROW_ON_ERROR);
+                            if ($kind === 'duplicate_collection') {
+                                return Http::response('{"data":{"'.$field.'":[{}],'.substr($encoded, 1).'}', 200, ['Content-Type' => 'application/json']);
+                            }
+                            if ($kind === 'duplicate_data') {
+                                return Http::response('{"data":{},"\u0064ata":'.$encoded.'}', 200, ['Content-Type' => 'application/json']);
+                            }
+                            if ($kind === 'oversized') {
+                                return Http::response('{"data":'.$encoded.',"padding":"'.str_repeat('x', 2 * 1024 * 1024).'"}', 200, ['Content-Type' => 'application/json']);
+                            }
                             match ($kind) {
                                 'null_errors' => $body['errors'] = null,
                                 'empty_errors' => $body['errors'] = [],
@@ -609,6 +648,43 @@ class CsmsPilotProbeTest extends TestCase
         $this->assertTrue($report['pending_local_charging_or_maintenance_review']);
         $this->assertFalse($report['software_source_observed']);
         $this->assertFalse($report['device_commands_sent']);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
+    public function test_unresolved_local_session_without_source_link_blocks_pilot_for_both_protocols(): void
+    {
+        foreach (['1.6', '2.0.1'] as $protocol) {
+            $f = $this->fixture($protocol);
+            $reservation = Reservation::create([
+                'user_id' => User::factory()->create(['role' => 'customer'])->id,
+                'station_id' => $f['station']->id,
+                'starts_at' => now()->subHour()->format('Y-m-d H:i:s'),
+                'idempotency_key' => 'pilot-unlinked-'.$f['binding'],
+            ]);
+            $session = ChargingSession::create([
+                'reservation_id' => $reservation->id,
+                'status' => 'pending_start',
+                'rate_minor_per_kwh' => 100,
+                'currency' => 'AED',
+            ]);
+            foreach (['pending_start', 'charging', 'stopping'] as $status) {
+                $session->update(['status' => $status]);
+                $this->source($f);
+                $report = app(CsmsPilotProbe::class)->inspect($f['binding']);
+                $this->assertTrue($report['source_idle_candidate']);
+                $this->assertTrue($report['pending_local_charging_or_maintenance_review']);
+                $this->assertFalse($report['software_source_observed']);
+                $this->assertFalse($report['device_commands_sent']);
+                Http::assertSentCount(3);
+            }
+            $session->update(['status' => 'stopped', 'stopped_at' => now()]);
+            $this->source($f);
+            $report = app(CsmsPilotProbe::class)->inspect($f['binding']);
+            $this->assertFalse($report['pending_local_charging_or_maintenance_review']);
+            $this->assertTrue($report['software_source_observed']);
+        }
+        $this->assertDatabaseCount('csms_session_links', 0);
+        $this->assertDatabaseCount('charger_commands', 0);
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 

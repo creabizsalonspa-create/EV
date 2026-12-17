@@ -187,6 +187,7 @@ function clearPrivateViews() {
     reservationOwner = null;
     reservationMutationOwners.clear();
     el("reservation-list").removeAttribute("aria-busy");
+    el("reservation-status").replaceChildren();
     supportRequest?.abort();
     supportRequest = null;
     supportGeneration++;
@@ -1012,7 +1013,7 @@ async function stations(query = "") {
         el("stations").append(a);
     }
 }
-async function bookings(page = reservationPage) {
+async function bookings(page = reservationPage, focusAction = null) {
     if (!user || !Number.isSafeInteger(page) || page < 1) return;
     const owner = client.sessionEpoch + ":" + user.id + ":" + user.role;
     if (reservationMutationOwners.has(owner)) return;
@@ -1030,11 +1031,18 @@ async function bookings(page = reservationPage) {
         epoch === client.sessionEpoch && actor === user?.id &&
         reservationRequest === controller && !controller.signal.aborted;
     const list = el("reservation-list");
+    const status = el("reservation-status");
+    const heading = el("reservation-heading");
+    if (focusAction) heading.focus();
+    const restoreFocus = (control) => {
+        if (focusAction && document.activeElement === heading) control?.focus();
+    };
     let pendingActions = 0;
     const pageControls = [];
     const syncPagination = () => { for (const [button, disabled] of pageControls) button.disabled = disabled || pendingActions > 0; };
     list.setAttribute("aria-busy", "true");
-    list.replaceChildren(batteryNode("p", "Loading reservations…", "جارٍ تحميل الحجوزات…"));
+    list.replaceChildren();
+    status.replaceChildren(batteryNode("span", "Loading reservations…", "جارٍ تحميل الحجوزات…"));
     try {
         const j = await api("reservations?page=" + page, "GET", undefined, controller.signal);
         if (!active()) return;
@@ -1044,7 +1052,7 @@ async function bookings(page = reservationPage) {
             j.current_page !== page)
             throw new Error("Unrecognized reservation response.");
         if (page > j.last_page) {
-            await bookings(j.last_page);
+            await bookings(j.last_page, document.activeElement === heading ? focusAction : null);
             return;
         }
         reservationPage = page;
@@ -1203,7 +1211,7 @@ async function bookings(page = reservationPage) {
         pager.className = "pagination";
         pager.dataset.reservationPagination = "true";
         pager.setAttribute("aria-label", "Reservation pages / صفحات الحجوزات");
-        pager.append(ui("span", "Page {page} of {last} · {total} records", {
+        status.replaceChildren(ui("span", "Page {page} of {last} · {total} records", {
             page: j.current_page, last: j.last_page, total: j.total,
         }));
         for (const [key, label, ar, targetPage, disabled] of [
@@ -1218,20 +1226,27 @@ async function bookings(page = reservationPage) {
             pageControls.push([button, disabled]);
             button.addEventListener("click", () => {
                 if (active() && !pendingActions && !disabled &&
-                    document.visibilityState === 'visible') void bookings(targetPage);
+                    document.visibilityState === 'visible')
+                    void bookings(targetPage, document.activeElement === button ? key : null);
             });
             pager.append(button);
         }
         list.append(pager);
+        if (focusAction) {
+            const focusControl = ([button, disabled]) =>
+                !disabled && button.dataset.reservationPageAction === focusAction;
+            restoreFocus((pageControls.find(focusControl) ?? pageControls.at(-1))?.[0]);
+        }
     } catch (error) {
         if (!active()) return;
-        list.replaceChildren(batteryNode("p", "Reservations could not be loaded. Refresh to retry.",
+        status.replaceChildren(batteryNode("span", "Reservations could not be loaded. Refresh to retry.",
             "تعذر تحميل الحجوزات. حدّث للمحاولة مرة أخرى."));
         const retry = batteryNode("button", "Retry reservations", "إعادة محاولة تحميل الحجوزات");
         retry.type = "button";
         retry.dataset.reservationRetry = "true";
-        retry.onclick = () => { if (active()) void bookings(page); };
+        retry.onclick = () => { if (active()) void bookings(page, document.activeElement === retry ? "refresh" : null); };
         list.append(retry);
+        restoreFocus(retry);
     } finally {
         if (active()) list.removeAttribute("aria-busy");
     }
@@ -1546,6 +1561,7 @@ function regionalRolloutReview(region, epoch) {
     panel.append(open, status, checks);
     const path = "admin/regions/" + encodeURIComponent(region.country) + "/rollout";
     const current = () => panel.isConnected && epoch === client.sessionEpoch && user?.role === "admin";
+    const drafts = new Map();
     let busy = false;
     let renderGeneration = 0;
 
@@ -1644,6 +1660,7 @@ function regionalRolloutReview(region, epoch) {
                 check.decision === values.decision && check.evidence_reference === values.evidence_reference)) {
                 throw Error("Review receipt does not match");
             }
+            if (values) drafts.delete(values.domain);
             status.replaceChildren(node("span", ["Rollout reviews loaded", "تم تحميل مراجعات الإطلاق"]));
             checks.append(node("p", ["Record references to external review evidence. Rollout authorization is separate.", "سجّل مراجع أدلة المراجعة الخارجية. تتم الموافقة على الإطلاق بشكل منفصل."]));
             for (const check of report.checks) {
@@ -1666,6 +1683,19 @@ function regionalRolloutReview(region, epoch) {
                     select.append(choice);
                 }
                 select.value = check.decision === "pending" ? "reviewed" : check.decision;
+                const draft = drafts.get(check.domain);
+                if (draft && draft.reviewId === check.review_id) {
+                    evidence.value = draft.evidence;
+                    select.value = draft.decision;
+                } else {
+                    drafts.delete(check.domain);
+                }
+                const retainDraft = () => {
+                    if (!current() || !form.isConnected) return;
+                    drafts.set(check.domain, {reviewId: check.review_id, evidence: evidence.value, decision: select.value});
+                };
+                evidence.oninput = retainDraft;
+                select.onchange = retainDraft;
                 const save = node("button", ["Save review", "حفظ المراجعة"]);
                 save.type = "submit";
                 fieldset.append(legend, node("p", decisions[check.decision]), reference, decision, save);
@@ -1673,6 +1703,7 @@ function regionalRolloutReview(region, epoch) {
                 form.onsubmit = event => {
                     event.preventDefault();
                     if (!form.isConnected) return;
+                    retainDraft();
                     request("POST", {
                         configuration_revision: region.configuration_revision,
                         domain: check.domain, decision: select.value,
@@ -2440,10 +2471,8 @@ function batteryText(element, en, ar) {
 }
 function batteryNode(tag, en, ar) { return batteryText(node(tag, ""), en, ar); }
 function batteryNotification(message) {
-    const row = node("p", "");
     const suffix = message.metadata.vehicle_id + " · " + message.metadata.battery_percent + "%";
-    row.append(batteryNode("span", "Simulated low battery · Vehicle " + suffix, "محاكاة بطارية منخفضة · المركبة " + suffix));
-    return row;
+    return batteryNode("span", "Simulated low battery · Vehicle " + suffix, "محاكاة بطارية منخفضة · المركبة " + suffix);
 }
 
 
@@ -2727,8 +2756,9 @@ async function refreshSupportTickets(page = supportPage) {
             });
             b.dataset.supportTicketId = String(t.id);
             b.type = "button";
+            b.setAttribute("aria-controls", "ticket-detail");
             b.onclick = () => {
-                if (active()) void ticketDetail(t.id).catch((error) => {
+                if (active()) void ticketDetail(t.id, 1, false, b).catch((error) => {
                     if (active()) notice(error);
                 });
             };
@@ -2814,12 +2844,14 @@ async function refreshInbox() {
     if (session !== client.sessionEpoch || account !== user?.id ||
         requestGeneration !== inboxGeneration) return;
     const view = el("notifications");
+    const actionCurrent = control => control.isConnected && !control.disabled &&
+        session === client.sessionEpoch && account === user?.id;
     view.replaceChildren();
     const refreshButton = ui("button", "Refresh notifications");
     refreshButton.id = "notification-refresh";
     refreshButton.type = "button";
     refreshButton.onclick = async () => {
-        if (session !== client.sessionEpoch || account !== user?.id) return;
+        if (!actionCurrent(refreshButton)) return;
         refreshButton.disabled = true;
         try {
             await refreshInbox();
@@ -2834,7 +2866,7 @@ async function refreshInbox() {
     filterButton.type = "button";
     filterButton.id = "notification-unread-filter";
     filterButton.onclick = async () => {
-        if (session !== client.sessionEpoch || account !== user?.id) return;
+        if (!actionCurrent(filterButton)) return;
         inboxUnreadOnly = !inboxUnreadOnly;
         inboxPage = 1;
         filterButton.disabled = true;
@@ -2864,7 +2896,7 @@ async function refreshInbox() {
     }
     categorySelect.value = inboxCategory;
     categorySelect.onchange = async () => {
-        if (session !== client.sessionEpoch || account !== user?.id) return;
+        if (!actionCurrent(categorySelect)) return;
         inboxCategory = categorySelect.value;
         inboxPage = 1;
         categorySelect.disabled = true;
@@ -2948,7 +2980,7 @@ async function refreshInbox() {
         settings.append(save);
         settings.onsubmit = async (event) => {
             event.preventDefault();
-            if (session !== client.sessionEpoch || account !== user?.id) return;
+            if (!actionCurrent(save)) return;
             save.disabled = true;
             const desired = {
                 default_category: defaultCategory.value,
@@ -2992,6 +3024,7 @@ async function refreshInbox() {
             button.type = "button";
             button.id = "notification-read-through";
             button.onclick = async () => {
+                if (!actionCurrent(button)) return;
                 button.disabled = true;
                 try {
                     await api("notifications/read-through", "POST", { through_id: throughId });
@@ -3009,105 +3042,107 @@ async function refreshInbox() {
     }
     for (const m of n.data) {
         const securityLabels = {"account.security.enabled": "Authenticator enabled for your account. If this was not you, change your password and contact support.", "account.security.disabled": "Authenticator disabled for your account. If this was not you, change your password and contact support.", "account.security.recovery_rotated": "Authenticator recovery codes replaced. If this was not you, change your password and contact support.", "account.security.recovery_used": "An authenticator recovery code was used. If this was not you, change your password and contact support."};
-        const row = Object.hasOwn(securityLabels, m.kind)
-            ? ui("p", securityLabels[m.kind])
+        const label = Object.hasOwn(securityLabels, m.kind)
+            ? ui("span", securityLabels[m.kind])
             : m.kind === "payment.provider_dispute.test"
-            ? ui("p", "Test-provider dispute updated · invoice #{id}", {id: m.metadata?.invoice_id ?? "?"})
+            ? ui("span", "Test-provider dispute updated · invoice #{id}", {id: m.metadata?.invoice_id ?? "?"})
             : m.kind === "vehicle.battery.simulated"
             ? batteryNotification(m)
             : m.kind === "charging.fault.simulated"
-                ? ui("p", "Observed simulated charger fault · station #{id}", {
+                ? ui("span", "Observed simulated charger fault · station #{id}", {
                     id: m.metadata?.station_id ?? "?",
                 })
                 : m.kind === "charging.fault.recovered.simulated"
-                    ? ui("p", "Simulator source reported recovery · station #{id}", {
+                    ? ui("span", "Simulator source reported recovery · station #{id}", {
                         id: m.metadata?.station_id ?? "?",
                     })
                     : m.kind === "charging.fault.reminder.simulated"
-                        ? ui("p", "Unacknowledged simulated charger fault reminder · station #{id}", {
+                        ? ui("span", "Unacknowledged simulated charger fault reminder · station #{id}", {
                             id: m.metadata?.station_id ?? "?",
                         })
                     : m.kind === "charging.fault.escalated.simulated"
-                        ? ui("p", "Unresolved simulated charger fault escalated to on-call Admin · station #{id}", {
+                        ? ui("span", "Unresolved simulated charger fault escalated to on-call Admin · station #{id}", {
                             id: m.metadata?.station_id ?? "?",
                         })
                     : m.kind === "charging.fault.escalation_closed.simulated"
-                        ? ui("p", m.metadata?.resolution_source === "source_recovered"
+                        ? ui("span", m.metadata?.resolution_source === "source_recovered"
                             ? "Simulator source fault escalation resolved · station #{id}"
                             : "Operator acknowledged simulator fault escalation · station #{id}", {
                                 id: m.metadata?.station_id ?? "?",
                             })
                     : m.kind === "charging.repair.opened.simulated"
-                        ? ui("p", "Simulated charger repair opened · station #{id}", {
+                        ? ui("span", "Simulated charger repair opened · station #{id}", {
                             id: m.metadata?.station_id ?? "?",
                         })
                     : m.kind === "charging.repair.work_started.simulated"
-                        ? ui("p", "Simulated charger repair work started · station #{id}", {
+                        ? ui("span", "Simulated charger repair work started · station #{id}", {
                             id: m.metadata?.station_id ?? "?",
                         })
                     : m.kind === "charging.repair.reopened.simulated"
-                        ? ui("p", "Simulated charger repair reopened · station #{id}", {
+                        ? ui("span", "Simulated charger repair reopened · station #{id}", {
                             id: m.metadata?.station_id ?? "?",
                         })
                     : m.kind === "charging.repair.review_requested.simulated"
-                        ? ui("p", "Simulated charger repair review requested · station #{id}", {
+                        ? ui("span", "Simulated charger repair review requested · station #{id}", {
                             id: m.metadata?.station_id ?? "?",
                         })
                     : m.kind === "charging.repair.review_closed.simulated"
-                        ? ui("p", "Simulator source repair review closed · station #{id}", {
+                        ? ui("span", "Simulator source repair review closed · station #{id}", {
                             id: m.metadata?.station_id ?? "?",
                         })
                     : m.kind === "charging.operational_case.opened"
-                        ? ui("p", "Charging command requires operator recovery · station #{id}", {
+                        ? ui("span", "Charging command requires operator recovery · station #{id}", {
                             id: m.metadata?.station_id ?? "?",
                         })
                         : m.kind === "charging.operational_case.source_observed"
-                            ? ui("p", "Charging command source evidence recorded · station #{id}", {
+                            ? ui("span", "Charging command source evidence recorded · station #{id}", {
                                 id: m.metadata?.station_id ?? "?",
                             })
                             : m.kind === "charging.operational_case.review_resolved"
-                                ? ui("p", "Source-based operator review closed · station #{id}", {
+                                ? ui("span", "Source-based operator review closed · station #{id}", {
                                     id: m.metadata?.station_id ?? "?",
                                 })
                             : m.kind === "charging.monitor.requires_review.simulated"
-                                ? ui("p", "Simulator charger monitor requires review · station #{id}", {
+                                ? ui("span", "Simulator charger monitor requires review · station #{id}", {
                                     id: m.metadata?.station_id ?? "?",
                                 })
                         : m.kind === "charging.monitor.resumed.simulated"
-                            ? ui("p", "Simulator charger monitor caught up · station #{id}", {
+                            ? ui("span", "Simulator charger monitor caught up · station #{id}", {
                                 id: m.metadata?.station_id ?? "?",
                             })
                     : m.kind === "fleet.invitation"
-                        ? ui("p", "Fleet invitation · fleet #{id}", {
+                        ? ui("span", "Fleet invitation · fleet #{id}", {
                             id: m.metadata?.fleet_id ?? "?",
                         })
                         : m.kind === "fleet.invitation.accepted"
-                            ? ui("p", "Fleet invitation accepted · fleet #{id}", {
+                            ? ui("span", "Fleet invitation accepted · fleet #{id}", {
                                 id: m.metadata?.fleet_id ?? "?",
                             })
                             : m.kind === "fleet.membership.revoked"
-                                ? ui("p", "Fleet access revoked · fleet #{id}", {
+                                ? ui("span", "Fleet access revoked · fleet #{id}", {
                                     id: m.metadata?.fleet_id ?? "?",
                                 })
                                 : m.kind === "fleet.invitation.withdrawn"
-                                    ? ui("p", "Fleet invitation withdrawn · fleet #{id}", {
+                                    ? ui("span", "Fleet invitation withdrawn · fleet #{id}", {
                                         id: m.metadata?.fleet_id ?? "?",
                                     })
                                 : m.kind === "fleet.vehicle.assigned"
-                                    ? ui("p", "Vehicle assigned to fleet #{id}", {
+                                    ? ui("span", "Vehicle assigned to fleet #{id}", {
                                         id: m.metadata?.fleet_id ?? "?",
                                     })
                                     : m.kind === "fleet.vehicle.cost_center_changed"
-                                        ? ui("p", "Fleet vehicle cost center changed · fleet #{id}", {
+                                        ? ui("span", "Fleet vehicle cost center changed · fleet #{id}", {
                                             id: m.metadata?.fleet_id ?? "?",
                                         })
                                         : (typeof m.kind === "string" &&
                                             m.kind.startsWith("support."))
-                                            ? ui("p", "{kind} · ticket #{id}", {
+                                            ? ui("span", "{kind} · ticket #{id}", {
                                                 kind: { translate: m.kind },
                                                 id: m.support_ticket_id,
                                             })
-                                            : ui("p", "Other operational notification");
+                                            : ui("span", "Other operational notification");
+        const row = document.createElement("p");
+        row.append(label);
         if (m.kind === "vehicle.battery.simulated") {
             const discover = batteryNode("button", "Find compatible chargers", "البحث عن شواحن متوافقة");
             discover.onclick = () => {
@@ -3292,7 +3327,7 @@ async function refreshInbox() {
             const b = ui("button", markRead ? "Mark read" : "Mark unread");
             b.type = "button";
             b.onclick = async () => {
-                if (session !== client.sessionEpoch || account !== user?.id) return;
+                if (!actionCurrent(b)) return;
                 b.disabled = true;
                 try {
                     await api("notifications/" + m.id + (markRead ? "/read" : "/unread"), "POST");
@@ -3316,7 +3351,7 @@ async function refreshInbox() {
         pages.id = "notification-pagination";
         EvLocale.attribute(pages, "aria-label", "Notification pages");
         const move = async (target, button) => {
-            if (session !== client.sessionEpoch || account !== user?.id) return;
+            if (!actionCurrent(button)) return;
             inboxPage = target;
             button.disabled = true;
             try {
@@ -3346,7 +3381,7 @@ async function refreshInbox() {
         view.append(pages);
     }
 }
-async function ticketDetail(id, page = 1, showNewest = false) {
+async function ticketDetail(id, page = 1, showNewest = false, focusFrom = null) {
     if (!user || !Number.isSafeInteger(id) || id < 1 ||
         !Number.isSafeInteger(page) || page < 1) return;
     ticketDetailRequest?.abort();
@@ -3359,6 +3394,12 @@ async function ticketDetail(id, page = 1, showNewest = false) {
         epoch === client.sessionEpoch && owner === user?.id && role === user?.role &&
         ticketDetailRequest === controller && !controller.signal.aborted;
     const d = el("ticket-detail");
+    let focusDestination;
+    if (focusFrom && document.activeElement === focusFrom && d.contains(focusFrom)) {
+        d.tabIndex = -1;
+        d.focus();
+        focusFrom = d;
+    }
     d.setAttribute("aria-busy", "true");
     d.replaceChildren(batteryNode("p", "Loading ticket messages…", "جارٍ تحميل رسائل الدعم…"));
     try {
@@ -3373,15 +3414,16 @@ async function ticketDetail(id, page = 1, showNewest = false) {
         messages.total < 0)
         throw new Error("Unrecognized support conversation response.");
     if (page > messages.last_page || (showNewest && page < messages.last_page)) {
-        await ticketDetail(id, messages.last_page);
+        await ticketDetail(id, messages.last_page, false, focusFrom);
         return;
     }
-    d.replaceChildren(
-        ui("h3", "{subject} · {status}", {
-            subject: j.ticket.subject,
-            status: { translate: j.ticket.status },
-        }),
-    );
+    const heading = ui("h3", "{subject} · {status}", {
+        subject: j.ticket.subject,
+        status: { translate: j.ticket.status },
+    });
+    heading.tabIndex = -1;
+    d.replaceChildren(heading);
+    focusDestination = heading;
     // Support clocks are server UTC, not the browser timezone or station
     // wall clock. Keep an unavailable clock separate from the message body.
     // Non-admin clients never display an internal or unknown visibility row,
@@ -3436,11 +3478,11 @@ async function ticketDetail(id, page = 1, showNewest = false) {
         EvLocale.attribute(body, "aria-label", "Reply message");
         f.append(body, ui("button", "Reply"));
         if (user.role === "admin") {
-            const label = ui("label", "Internal note"),
+            const label = document.createElement("label"),
                 check = document.createElement("input");
             check.type = "checkbox";
             check.name = "internal";
-            label.append(check);
+            label.append(ui("span", "Internal note"), check);
             f.append(label);
         }
         // Freeze the submitted reply until an exact acknowledgement.
@@ -3562,10 +3604,14 @@ async function ticketDetail(id, page = 1, showNewest = false) {
         const retry = batteryNode("button", "Retry support messages", "إعادة تحميل رسائل الدعم");
         retry.type = "button";
         retry.dataset.supportMessageRetry = "true";
-        retry.onclick = () => { if (active()) void ticketDetail(id, page, showNewest); };
+        retry.onclick = () => { if (active()) void ticketDetail(id, page, showNewest, retry); };
         d.append(retry);
+        focusDestination = retry;
     } finally {
-        if (active()) d.removeAttribute("aria-busy");
+        if (active()) {
+            d.removeAttribute("aria-busy");
+            if (focusFrom && document.activeElement === focusFrom) focusDestination?.focus();
+        }
     }
 }
 el("support-create").onsubmit = async (e) => {

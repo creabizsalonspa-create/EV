@@ -41,7 +41,7 @@ class ChargerDiagnosticLogController extends Controller
 
     private function present(object $row, bool $private): array
     {
-        return ['id' => $row->id, 'repair_order_id' => $row->repair_order_id, 'protocol' => $row->protocol, 'dispatch_state' => $row->dispatch_state, 'created_at' => $row->created_at, 'expires_at' => $row->expires_at, 'expired' => now()->gte(CarbonImmutable::parse($row->expires_at)), 'cancelled_at' => $row->cancelled_at, 'device_status' => $row->device_status, 'accepted_at' => $row->accepted_at, 'source_status_at' => $row->source_status_at, 'file_received_at' => $row->file_received_at, 'file_expires_at' => $row->file_expires_at, 'file_size' => $row->file_size, 'file_sha256' => $row->file_sha256, 'content_removed_at' => $row->content_removed_at, 'can_download' => $private && $row->accepted_at !== null && $row->source_request_id !== null && $row->source_reply_id !== null && $row->source_reply_digest !== null && $row->cancelled_at === null && $row->file_ciphertext !== null && now()->lt(CarbonImmutable::parse($row->file_expires_at)), 'evidence' => $row->consent_registration_id !== null ? 'AUTHENTICATED_SOURCE' : 'SIMULATED_SOURCE', 'physical_device_verified' => false];
+        return ['id' => $row->id, 'repair_order_id' => $row->repair_order_id, 'protocol' => $row->protocol, 'dispatch_state' => $row->dispatch_state, 'dispatch_failure_stage' => $row->dispatch_failure_stage, 'created_at' => $row->created_at, 'expires_at' => $row->expires_at, 'expired' => now()->gte(CarbonImmutable::parse($row->expires_at)), 'cancelled_at' => $row->cancelled_at, 'device_status' => $row->device_status, 'accepted_at' => $row->accepted_at, 'source_status_at' => $row->source_status_at, 'file_received_at' => $row->file_received_at, 'file_expires_at' => $row->file_expires_at, 'file_size' => $row->file_size, 'file_sha256' => $row->file_sha256, 'content_removed_at' => $row->content_removed_at, 'can_download' => $private && $row->accepted_at !== null && $row->source_request_id !== null && $row->source_reply_id !== null && $row->source_reply_digest !== null && $row->cancelled_at === null && $row->file_ciphertext !== null && now()->lt(CarbonImmutable::parse($row->file_expires_at)), 'evidence' => $row->consent_registration_id !== null ? 'AUTHENTICATED_SOURCE' : 'SIMULATED_SOURCE', 'physical_device_verified' => false];
     }
 
     private function json(mixed $data, int $status = 200)
@@ -113,12 +113,15 @@ class ChargerDiagnosticLogController extends Controller
         $row = $op['row'];
         if ($op['created'] && DB::table('charger_diagnostic_logs')->where('id', $row->id)->where('dispatch_state', 'requested')->where('expires_at', '>', now('UTC')->format('Y-m-d H:i:s.u'))->update(['dispatch_state' => 'dispatching', 'attempted_at' => now()->utc()->format('Y-m-d H:i:s.u'), 'updated_at' => now()])) {
             $sent = false;
+            $failureStage = 'source_preflight';
             try {
                 $source->requireAuthority($b, $authority);
                 $stationId = $probe->station($b);
                 $source->requireAuthority($b, $authority);
                 abort_unless(empty($b->diagnostic_direct) || $stationId === $b->diagnostic_source_station_id, 409, 'Registered source station identity changed.');
+                $failureStage = 'service_credentials';
                 $credential = app(OperationsCredentials::class)->tokenForDispatch($authority[0]);
+                $failureStage = 'source_recheck';
                 $source->requireAuthority($b, $authority);
                 abort_unless($probe->station($b) === $stationId, 409, 'Diagnostic source station changed before dispatch.');
                 $source->requireAuthority($b, $authority);
@@ -131,7 +134,8 @@ class ChargerDiagnosticLogController extends Controller
                         'source_station_id' => $stationId, 'source_authority_fingerprint' => $fingerprint,
                         'updated_at' => now(),
                     ]) === 1, 409);
-                DB::transaction(function () use ($r, $company, $charger, $b, $row, $source, $credential, $authority, $stationId, $fingerprint, &$sent) {
+                $failureStage = 'local_consent';
+                DB::transaction(function () use ($r, $company, $charger, $b, $row, $source, $credential, $authority, $stationId, $fingerprint, &$sent, &$failureStage) {
                     VendorCompany::whereKey($company->id)->lockForUpdate()->firstOrFail();
                     User::whereKey($r->user()->id)->lockForUpdate()->firstOrFail();
                     $current = $this->scope($r, $company, $charger, true);
@@ -146,18 +150,20 @@ class ChargerDiagnosticLogController extends Controller
                     app(DiagnosticAuthority::class)->uploadConsent($fresh, $r->user(), $current);
                     $payload = json_decode(Crypt::decryptString($fresh->payload_ciphertext), true, flags: JSON_THROW_ON_ERROR);
 
-                    $state = $source->submit($current, function () use ($credential, &$sent): string {
+                    $state = $source->submit($current, function () use ($credential, &$sent, &$failureStage): string {
+                        $failureStage = 'service_credentials';
                         $token = $credential();
                         $sent = true;
 
                         return $token;
                     }, $payload, $authority) ? 'transport_submitted' : 'outcome_unknown';
                     DB::table('charger_diagnostic_logs')->where('id', $fresh->id)
-                        ->update(['dispatch_state' => $state, 'updated_at' => now()]);
+                        ->update(['dispatch_state' => $state, 'dispatch_failure_stage' => $state === 'outcome_unknown' ? 'transport_unconfirmed' : null, 'updated_at' => now()]);
                 }); // One attempt only: a network write must never be transaction-retried.
             } catch (Throwable) {
                 DB::table('charger_diagnostic_logs')->where('id', $row->id)->where('dispatch_state', 'dispatching')
-                    ->update(['dispatch_state' => $sent ? 'outcome_unknown' : 'not_dispatched', 'updated_at' => now()]);
+                    ->update(['dispatch_state' => $sent ? 'outcome_unknown' : 'not_dispatched',
+                        'dispatch_failure_stage' => $sent ? 'transport_unconfirmed' : $failureStage, 'updated_at' => now()]);
             }
         }
         $this->scope($r, $company, $charger, true);
