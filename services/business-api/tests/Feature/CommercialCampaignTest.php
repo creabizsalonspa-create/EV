@@ -162,6 +162,35 @@ class CommercialCampaignTest extends TestCase
         $this->assertSame($before, DB::table('commercial_campaign_deliveries')->count());
     }
 
+    public function test_private_campaign_review_rejects_off_page_receipts_outside_immutable_interval(): void
+    {
+        $this->freezeTime();
+        $f = $this->fixture();
+        $c = $this->approved($f);
+        $cash = DB::table('commercial_subscription_ledger')->count();
+        $base = '/campaign-test/commercial/campaigns/'.$c['id'];
+        $this->delivery($c['id'], 'interval-valid-first')->assertOk();
+        $this->actingAs($f['vendor'])->getJson($base)->assertOk();
+        $invalid = \Carbon\CarbonImmutable::parse($c['created_at'])->subSecond();
+        // An imported older receipt has valid structural ancestry but cannot
+        // have occurred before the campaign itself existed.
+        DB::table('commercial_campaign_deliveries')->insert([
+            'campaign_id' => $c['id'], 'event_id' => 'interval-invalid-import',
+            'fingerprint' => hash('sha256', 'interval-invalid-import'),
+            'parent_delivery_id' => null, 'kind' => 'delivery',
+            'occurred_at' => $invalid, 'created_at' => now(),
+        ]);
+        $this->delivery($c['id'], 'interval-valid-newest')->assertOk();
+        foreach ([$f['vendor'], $f['admin']] as $reader) {
+            $this->actingAs($reader);
+            $this->getJson($base.'?per_page=1&page=1')->assertConflict();
+            $this->getJson($base.'?per_page=1&page=100')->assertConflict();
+        }
+        $this->assertDatabaseCount('commercial_campaign_deliveries', 3);
+        $this->assertSame($cash, DB::table('commercial_subscription_ledger')->count());
+        $this->assertDatabaseCount('finance_payments', 0);
+    }
+
     public function test_campaign_private_review_filters_narrow_authorized_scope_and_bound_pages(): void
     {
         $first = $this->fixture();
