@@ -38,7 +38,7 @@ final class EmailNoticeHistory
         }
     }
 
-    public static function project(object $row): array
+    public static function project(object $row, DateTimeImmutable $observedAt): array
     {
         $id = $row->id ?? null;
         $id = is_string($id) && preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i', $id) ? $id : null;
@@ -59,8 +59,10 @@ final class EmailNoticeHistory
             $createdInstant = new DateTimeImmutable($created, $utc);
             $claimedInstant = $claimed === null ? null : new DateTimeImmutable($claimed, $utc);
             $completedInstant = $completed === null ? null : new DateTimeImmutable($completed, $utc);
-            $known = ($claimedInstant === null || $claimedInstant >= $createdInstant)
-                && ($completedInstant === null || $completedInstant >= ($claimedInstant ?? $createdInstant));
+            $known = $createdInstant <= $observedAt
+                && ($claimedInstant === null || ($claimedInstant >= $createdInstant && $claimedInstant <= $observedAt))
+                && ($completedInstant === null || ($completedInstant >= ($claimedInstant ?? $createdInstant)
+                    && $completedInstant <= $observedAt));
         }
         if ($known) {
             $known = match ($state) {
