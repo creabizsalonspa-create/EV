@@ -3,7 +3,7 @@
   "requirement_ids": [
     "6.4.7"
   ],
-  "canonical_sha": "6f5ae5e702cb4976d1d138081a93e4521977bf14",
+  "canonical_sha": "9cbacf5c37ac9bebe998625a5cd8c11296119b0b",
   "branch": "agent2/ocpi-polling-snapshot-20261214",
   "pr": 862,
   "last_pushed_source_sha": "068a90963a00f546a2c8473e7775a897277ceb4d",
@@ -282,17 +282,17 @@
     "base_sha": "6f5ae5e702cb4976d1d138081a93e4521977bf14",
     "hosted_evidence": [
       {
-        "id": 50066337289,
-        "name": "Native client validation",
+        "id": 50066337288,
+        "name": "Platform validation",
         "status": "in_progress",
         "conclusion": null,
         "run_attempt": 1
       },
       {
-        "id": 50066337288,
-        "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null,
+        "id": 50066337289,
+        "name": "Native client validation",
+        "status": "completed",
+        "conclusion": "success",
         "run_attempt": 1
       }
     ],
@@ -441,8 +441,8 @@
       }
     ],
     "pending_integration": true,
-    "test_status": "Exact hosted evidence for the recorded source: Native client validation 50066337289 in_progress (attempt 1), Platform validation 50066337288 in_progress (attempt 1).",
-    "next_action": "Verify all mandatory current-head evidence and applicable reviews before protected integration.",
+    "test_status": "Recorded source predates the current protected integration head. Exact-source hosted evidence: Platform validation 50066337288 in_progress (attempt 1), Native client validation 50066337289 success (attempt 1).",
+    "next_action": "Preserve the active workflow. Refresh against the protected branch before integration.",
     "hosted_run_attempt_history": [
       {
         "source_sha": "992d65c19d2bca27f0dd241821c2c067577fce52",

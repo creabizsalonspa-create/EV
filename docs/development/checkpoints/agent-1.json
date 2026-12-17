@@ -3,7 +3,7 @@
   "requirement_ids": [
     "5.2.9"
   ],
-  "canonical_sha": "6f5ae5e702cb4976d1d138081a93e4521977bf14",
+  "canonical_sha": "9cbacf5c37ac9bebe998625a5cd8c11296119b0b",
   "branch": "agent1/diagnostic-file-page-20261214",
   "pr": 863,
   "last_pushed_source_sha": "7f1d9c360f440515d216f77953db6d124278dc8e",
