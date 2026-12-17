@@ -922,7 +922,7 @@
       }
     ],
     "pending_integration": true,
-    "test_status": "All required hosted jobs passed on the previous source. Candidate file blobs are identical. Current source: Platform validation 50011909556 in_progress.",
+    "test_status": "Current exact source hosted evidence: Platform validation 50011909556 in_progress (attempt 1). Prior source evidence is retained separately.",
     "next_action": "Complete and record hosted evidence for this exact source. Bring the candidate onto the protected branch and verify the new head before integration."
   },
   "guzzle_security_lock_candidate": {

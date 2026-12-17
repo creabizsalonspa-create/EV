@@ -282,17 +282,17 @@
     "base_sha": "49d9f209497fbbdfac594b4b4528f48ae2c4829e",
     "hosted_evidence": [
       {
-        "id": 50011923511,
-        "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null,
-        "run_attempt": 1
-      },
-      {
         "id": 50011923610,
         "name": "Native client validation",
         "status": "completed",
         "conclusion": "success",
+        "run_attempt": 1
+      },
+      {
+        "id": 50011923511,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null,
         "run_attempt": 1
       }
     ],
@@ -355,7 +355,7 @@
       }
     ],
     "pending_integration": true,
-    "test_status": "All required hosted jobs passed on the previous source. Candidate file blobs are identical. Current source: Native client validation 50011923610 in_progress, Platform validation 50011923511 in_progress.",
+    "test_status": "Current exact source hosted evidence: Native client validation 50011923610 success (attempt 1), Platform validation 50011923511 in_progress (attempt 1). Prior source evidence is retained separately.",
     "next_action": "Complete and record hosted evidence for this exact source. Bring the candidate onto the protected branch and verify the new head before integration."
   }
 }

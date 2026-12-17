@@ -225,7 +225,7 @@
       "active_branch": "development/agent3-payment-recovery-scan-fairness",
       "active_pr": 575,
       "latest_source_sha": "b03162ec3b66db949b2cf5f907a8ced64691b714",
-      "applicable_tests": "Platform validation 50017798538 queued, Finance commercial validation 50017798728 queued, Native client validation 50017798482 queued. Local exact-source Laravel evidence is in the finance checkpoint.",
+      "applicable_tests": "Platform validation 50017798538 in_progress (attempt 1), Native client validation 50017798482 in_progress (attempt 1), Finance commercial validation 50017798728 success (attempt 1). Local exact-source results are in the finance checkpoint.",
       "external_dependency": null,
       "next_action": "Verify applicable current-head hosted checks and reviews before protected integration."
     },
@@ -369,7 +369,7 @@
       "active_branch": "agent3/kyc-current-license-evidence-20261204",
       "active_pr": 807,
       "latest_source_sha": "4dc19441f0c2857198edb8f59843863847fdc028",
-      "applicable_tests": "Platform validation 50013074062 in_progress, Native client validation 50013074094 in_progress.",
+      "applicable_tests": "Platform validation 50013074062 in_progress (attempt 1), Native client validation 50013074094 success (attempt 1).",
       "external_dependency": null,
       "next_action": "Verify remaining checks on this source, then refresh against the protected branch before integration."
     },
@@ -522,16 +522,16 @@
       "scope": "External dispute evidence/deadlines",
       "primary_agent": 3,
       "supporting_agent": null,
-      "status": "READY",
-      "implementation_reference": null,
+      "status": "TESTING",
+      "implementation_reference": "PR #821 covers exact TEST dispute transport and response identity. Related recovery candidate: PR #575.",
       "historical_lead": "#247 backend subset integrated; #344, #363",
-      "remaining_functionality": null,
-      "active_branch": null,
-      "active_pr": null,
-      "latest_source_sha": null,
-      "applicable_tests": null,
+      "remaining_functionality": "Verify complete original dispute evidence, deadline handling and provider reconciliation acceptance after both candidates are tested and integrated.",
+      "active_branch": "agent3/dispute-provider-transport-scope-20261204",
+      "active_pr": 821,
+      "latest_source_sha": "08958acc70f136ff54ba2704af75ee5f592fef57",
+      "applicable_tests": "Exact-source SQLite and PostgreSQL Laravel suites passed. Finance commercial validation 50023673468 in_progress (attempt 1), Platform validation 50023673500 in_progress (attempt 1).",
       "external_dependency": null,
-      "next_action": "Compare the original PRD acceptance criteria with canonical source and existing candidates before implementing the first missing behavior."
+      "next_action": "Verify current hosted checks and applicable reviews before integration."
     },
     {
       "id": "3.5.9",
@@ -545,7 +545,7 @@
       "active_branch": "agent3/settlement-adjustment-chronology-20261204",
       "active_pr": 814,
       "latest_source_sha": "c9ba37a3ab21a2868ab4745af864608e57d51e10",
-      "applicable_tests": "Finance commercial validation 50017753920 in_progress, Platform validation 50017753876 in_progress.",
+      "applicable_tests": "Platform validation 50017753876 in_progress (attempt 1), Finance commercial validation 50017753920 success (attempt 1).",
       "external_dependency": null,
       "next_action": "Verify applicable current-head hosted checks and reviews before protected integration."
     },
@@ -801,7 +801,7 @@
       "active_branch": "agent5/incident-observation-review-context-20261129",
       "active_pr": 779,
       "latest_source_sha": "3b248ef8b74186eb4ad85af4d8cb5b39a19c9511",
-      "applicable_tests": "Platform validation 50011909556 in_progress.",
+      "applicable_tests": "Platform validation 50011909556 in_progress (attempt 1).",
       "external_dependency": null,
       "next_action": "Verify remaining checks on this source, then refresh against the protected branch before integration."
     },
@@ -929,7 +929,7 @@
       "active_branch": "agent5/incident-observation-review-context-20261129",
       "active_pr": 779,
       "latest_source_sha": "3b248ef8b74186eb4ad85af4d8cb5b39a19c9511",
-      "applicable_tests": "Platform validation 50011909556 in_progress.",
+      "applicable_tests": "Platform validation 50011909556 in_progress (attempt 1).",
       "external_dependency": null,
       "next_action": "Verify remaining checks on this source, then refresh against the protected branch before integration."
     },
@@ -1249,7 +1249,7 @@
       "active_branch": "agent2/credential-peer-contract-20261204",
       "active_pr": 827,
       "latest_source_sha": "adc115cf4846ee088ef6c313de7d8b2be7f6bf85",
-      "applicable_tests": "Platform validation 50011923511 in_progress, Native client validation 50011923610 success.",
+      "applicable_tests": "Native client validation 50011923610 success (attempt 1), Platform validation 50011923511 in_progress (attempt 1).",
       "external_dependency": null,
       "next_action": "Verify remaining checks on this source, then refresh against the protected branch before integration."
     },
@@ -1313,7 +1313,7 @@
       "active_branch": "agent2/credential-peer-contract-20261204",
       "active_pr": 827,
       "latest_source_sha": "adc115cf4846ee088ef6c313de7d8b2be7f6bf85",
-      "applicable_tests": "Platform validation 50011923511 in_progress, Native client validation 50011923610 success.",
+      "applicable_tests": "Native client validation 50011923610 success (attempt 1), Platform validation 50011923511 in_progress (attempt 1).",
       "external_dependency": null,
       "next_action": "Verify remaining checks on this source, then refresh against the protected branch before integration."
     },
@@ -1345,7 +1345,7 @@
       "active_branch": "agent2/credential-peer-contract-20261204",
       "active_pr": 827,
       "latest_source_sha": "adc115cf4846ee088ef6c313de7d8b2be7f6bf85",
-      "applicable_tests": "Platform validation 50011923511 in_progress, Native client validation 50011923610 success.",
+      "applicable_tests": "Native client validation 50011923610 success (attempt 1), Platform validation 50011923511 in_progress (attempt 1).",
       "external_dependency": null,
       "next_action": "Verify remaining checks on this source, then refresh against the protected branch before integration."
     },
@@ -1361,7 +1361,7 @@
       "active_branch": "agent3/mandate-consent-source-validity-20261204",
       "active_pr": 820,
       "latest_source_sha": "a49eb62cc9166190fd665462bb4327668b0eb96d",
-      "applicable_tests": "Platform validation 50014276472 in_progress, Finance commercial validation 50014276297 success.",
+      "applicable_tests": "Finance commercial validation 50014276297 success (attempt 1), Platform validation 50014276472 in_progress (attempt 1). Local exact-source results are in the finance checkpoint.",
       "external_dependency": null,
       "next_action": "Verify remaining checks on this source, then refresh against the protected branch before integration."
     },
@@ -1441,7 +1441,7 @@
       "active_branch": "agent3/mandate-consent-source-validity-20261204",
       "active_pr": 820,
       "latest_source_sha": "a49eb62cc9166190fd665462bb4327668b0eb96d",
-      "applicable_tests": "Platform validation 50014276472 in_progress, Finance commercial validation 50014276297 success.",
+      "applicable_tests": "Finance commercial validation 50014276297 success (attempt 1), Platform validation 50014276472 in_progress (attempt 1). Local exact-source results are in the finance checkpoint.",
       "external_dependency": "Live acceptance requires separately approved PSP/bank access and operator reconciliation evidence.",
       "next_action": "Verify remaining checks on this source, then refresh against the protected branch before integration."
     },
@@ -1457,7 +1457,7 @@
       "active_branch": "agent3/mandate-consent-source-validity-20261204",
       "active_pr": 820,
       "latest_source_sha": "a49eb62cc9166190fd665462bb4327668b0eb96d",
-      "applicable_tests": "Platform validation 50014276472 in_progress, Finance commercial validation 50014276297 success.",
+      "applicable_tests": "Finance commercial validation 50014276297 success (attempt 1), Platform validation 50014276472 in_progress (attempt 1). Local exact-source results are in the finance checkpoint.",
       "external_dependency": null,
       "next_action": "Verify remaining checks on this source, then refresh against the protected branch before integration."
     },
@@ -1505,7 +1505,7 @@
       "active_branch": "agent3/settlement-adjustment-chronology-20261204",
       "active_pr": 814,
       "latest_source_sha": "c9ba37a3ab21a2868ab4745af864608e57d51e10",
-      "applicable_tests": "Finance commercial validation 50017753920 in_progress, Platform validation 50017753876 in_progress.",
+      "applicable_tests": "Platform validation 50017753876 in_progress (attempt 1), Finance commercial validation 50017753920 success (attempt 1).",
       "external_dependency": "Live acceptance requires separately approved PSP/bank access and operator reconciliation evidence.",
       "next_action": "Verify applicable current-head hosted checks and reviews before protected integration."
     },
@@ -1514,16 +1514,16 @@
       "scope": "External dispute evidence/deadlines",
       "primary_agent": 3,
       "supporting_agent": null,
-      "status": "READY",
-      "implementation_reference": null,
+      "status": "TESTING",
+      "implementation_reference": "PR #821 covers exact TEST dispute transport and response identity. Related recovery candidate: PR #575.",
       "historical_lead": "#247 backend subset integrated; #363, #344",
-      "remaining_functionality": null,
-      "active_branch": null,
-      "active_pr": null,
-      "latest_source_sha": null,
-      "applicable_tests": null,
+      "remaining_functionality": "Verify complete original dispute evidence, deadline handling and provider reconciliation acceptance after both candidates are tested and integrated.",
+      "active_branch": "agent3/dispute-provider-transport-scope-20261204",
+      "active_pr": 821,
+      "latest_source_sha": "08958acc70f136ff54ba2704af75ee5f592fef57",
+      "applicable_tests": "Exact-source SQLite and PostgreSQL Laravel suites passed. Finance commercial validation 50023673468 in_progress (attempt 1), Platform validation 50023673500 in_progress (attempt 1).",
       "external_dependency": null,
-      "next_action": "Compare the original PRD acceptance criteria with canonical source and existing candidates before implementing the first missing behavior."
+      "next_action": "Verify current hosted checks and applicable reviews before integration."
     },
     {
       "id": "7.4.1",
