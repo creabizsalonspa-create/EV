@@ -755,15 +755,15 @@
     "base_sha": "89efe36905fca101e603c62f3382f585147c54ea",
     "hosted_evidence": [
       {
-        "id": 49986010960,
-        "name": "Platform validation",
-        "status": "queued",
-        "conclusion": null,
+        "id": 49986010918,
+        "name": "Finance commercial validation",
+        "status": "completed",
+        "conclusion": "success",
         "run_attempt": 1
       },
       {
-        "id": 49986010918,
-        "name": "Finance commercial validation",
+        "id": 49986010960,
+        "name": "Platform validation",
         "status": "in_progress",
         "conclusion": null,
         "run_attempt": 1
@@ -886,8 +886,8 @@
       {
         "id": 49985996094,
         "name": "Finance commercial validation",
-        "status": "in_progress",
-        "conclusion": null,
+        "status": "completed",
+        "conclusion": "success",
         "run_attempt": 1
       },
       {
@@ -1022,20 +1022,20 @@
     "requirement_id": "3.1.8",
     "pr": 807,
     "branch": "agent3/kyc-current-license-evidence-20261204",
-    "source_sha": "32e8165519815d65d369bd41fb3a2e42a90f3560",
-    "tree": "c7007c46ae9a9be1ddc599e9b135240799ff42e1",
-    "base_sha": "a4476786a5e8a8e08f3aee821a2d648c96c99374",
+    "source_sha": "93c81866390794829ec2ee5bd3c04b499633aa60",
+    "tree": "46ef0a4f848300ffcb2e690ba6ff398cf46d11dc",
+    "base_sha": "89efe36905fca101e603c62f3382f585147c54ea",
     "hosted_evidence": [
       {
-        "id": 49977844558,
-        "name": "Native client validation",
-        "status": "completed",
-        "conclusion": "success",
+        "id": 49993807780,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null,
         "run_attempt": 1
       },
       {
-        "id": 49977844566,
-        "name": "Platform validation",
+        "id": 49993807768,
+        "name": "Native client validation",
         "status": "in_progress",
         "conclusion": null,
         "run_attempt": 1
@@ -1060,27 +1060,47 @@
             "run_attempt": 1
           }
         ]
+      },
+      {
+        "source_sha": "32e8165519815d65d369bd41fb3a2e42a90f3560",
+        "tree": "c7007c46ae9a9be1ddc599e9b135240799ff42e1",
+        "hosted_evidence": [
+          {
+            "id": 49977844558,
+            "name": "Native client validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          },
+          {
+            "id": 49977844566,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          }
+        ],
+        "exact_source_local_evidence": {
+          "business_api_blob_count": 1243,
+          "manifest_sha256": "3145cb414df7db269d75b911a6173779bc794158ff2bbb0b45abdbe2e113a8e3",
+          "pre_fix": "Focused regression failed on canonical readiness after a legal edit.",
+          "sqlite": {
+            "tests": 16,
+            "assertions": 191,
+            "result": "pass"
+          },
+          "postgresql": {
+            "version": "17.12",
+            "tests": 1,
+            "assertions": 24,
+            "result": "pass"
+          }
+        }
       }
     ],
     "pending_integration": true,
-    "exact_source_local_evidence": {
-      "business_api_blob_count": 1243,
-      "manifest_sha256": "3145cb414df7db269d75b911a6173779bc794158ff2bbb0b45abdbe2e113a8e3",
-      "pre_fix": "Focused regression failed on canonical readiness after a legal edit.",
-      "sqlite": {
-        "tests": 16,
-        "assertions": 191,
-        "result": "pass"
-      },
-      "postgresql": {
-        "version": "17.12",
-        "tests": 1,
-        "assertions": 24,
-        "result": "pass"
-      }
-    },
-    "test_status": "Verified the stale-license readiness failure on the prior source. VendorOps passed 16 tests and 191 assertions on SQLite, and the focused regression passed 24 assertions on PostgreSQL 17.12. Hosted validation is pending.",
-    "next_action": "Verify hosted current-source checks and protected reviews; continue the original verification-service and legal workflow acceptance."
+    "test_status": "All required hosted jobs passed on the previous source. Candidate file blobs are identical. Current source: Platform validation 49993807780 in_progress, Native client validation 49993807768 in_progress.",
+    "next_action": "Verify current-head mandatory checks and applicable protected reviews before integration."
   },
   "refund_capture_chronology_candidate": {
     "requirement_ids": [
@@ -1096,14 +1116,14 @@
       {
         "id": 49986211851,
         "name": "Finance commercial validation",
-        "status": "queued",
-        "conclusion": null,
+        "status": "completed",
+        "conclusion": "success",
         "run_attempt": 1
       },
       {
         "id": 49986211849,
         "name": "Platform validation",
-        "status": "queued",
+        "status": "in_progress",
         "conclusion": null,
         "run_attempt": 1
       }

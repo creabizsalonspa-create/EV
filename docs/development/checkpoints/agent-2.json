@@ -268,5 +268,74 @@
       }
     ],
     "pending_integration": false
+  },
+  "credential_metadata_validation_candidate": {
+    "requirement_ids": [
+      "6.3.5",
+      "6.4.6",
+      "6.4.8"
+    ],
+    "pr": 827,
+    "branch": "agent2/credential-peer-contract-20261204",
+    "source_sha": "b37ff82b894027f37323f9e7985e1c26a11d8f14",
+    "tree": "0388a30ebf4f7825a3232c932ea61bd03a8b85b5",
+    "base_sha": "89efe36905fca101e603c62f3382f585147c54ea",
+    "hosted_evidence": [
+      {
+        "id": 49994066140,
+        "name": "Native client validation",
+        "status": "in_progress",
+        "conclusion": null,
+        "run_attempt": 1
+      },
+      {
+        "id": 49994066170,
+        "name": "Platform validation",
+        "status": "queued",
+        "conclusion": null,
+        "run_attempt": 1
+      }
+    ],
+    "historical_source_evidence": [
+      {
+        "source_sha": "95cbdbfc4fae1b4ea28aef84b585db9911506eff",
+        "hosted_evidence": [
+          {
+            "id": 47274612539,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "failure",
+            "run_attempt": 2
+          },
+          {
+            "id": 47274612026,
+            "name": "Native client validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          }
+        ],
+        "note": "Historical Platform attempt stopped at the recovery-acceptance job."
+      }
+    ],
+    "pending_integration": true,
+    "exact_source_local_evidence": {
+      "business_api_blob_count": 1242,
+      "manifest_sha256": "15c938c4b3a30583142be2e63050fad0fb7495b4c4928cb16706c209d02e8866",
+      "sqlite": {
+        "tests": 45,
+        "assertions": 470,
+        "result": "pass"
+      },
+      "postgresql": {
+        "version": "17.12",
+        "tests": 45,
+        "assertions": 470,
+        "result": "pass"
+      },
+      "scope": "OCPI credential lifecycle suite with simulated peers."
+    },
+    "test_status": "45 OCPI credential tests and 470 assertions passed on each of SQLite and PostgreSQL 17.12. Composer audit and PHP syntax checks passed. Current hosted workflows: Native client validation 49994066140 in_progress, Platform validation 49994066170 queued.",
+    "next_action": "Verify mandatory current-head Platform and Native checks and applicable reviews. Track actual partner authorization and contractual acceptance separately."
   }
 }

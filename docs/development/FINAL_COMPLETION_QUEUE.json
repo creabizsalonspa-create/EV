@@ -241,7 +241,7 @@
       "active_branch": "agent3/financial-issuer-scope-integrity-20261204",
       "active_pr": 812,
       "latest_source_sha": "c18b8f96db30c3185a4e9b04f8babced8707bf46",
-      "applicable_tests": "Previously tested candidate file blobs are identical. All mandatory jobs passed on prior source 9539e8f9694337aa1c59d187eeffbb0a8287277a. Current source: Platform validation 49986010960 queued, Finance commercial validation 49986010918 in_progress.",
+      "applicable_tests": "Current Finance commercial validation passed. Platform validation is in progress. Finance commercial validation 49986010918 success, Platform validation 49986010960 in_progress.",
       "external_dependency": "External legal/finance approval for jurisdiction-specific issuer and buyer fields, numbering, language, retention and tax treatment before real issuance (docs/FINANCIAL_DOCUMENTS.md).",
       "next_action": "Verify mandatory exact current-head checks and applicable reviews before protected integration."
     },
@@ -368,10 +368,10 @@
       "remaining_functionality": null,
       "active_branch": "agent3/kyc-current-license-evidence-20261204",
       "active_pr": 807,
-      "latest_source_sha": "32e8165519815d65d369bd41fb3a2e42a90f3560",
-      "applicable_tests": "Verified the stale-license readiness failure on the prior source. VendorOps passed 16 tests and 191 assertions on SQLite, and the focused regression passed 24 assertions on PostgreSQL 17.12. Hosted validation is pending.",
+      "latest_source_sha": "93c81866390794829ec2ee5bd3c04b499633aa60",
+      "applicable_tests": "All required hosted jobs passed on the previous source. Candidate file blobs are identical. Current source: Platform validation 49993807780 in_progress, Native client validation 49993807768 in_progress.",
       "external_dependency": null,
-      "next_action": "Verify hosted current-source checks and protected reviews; continue the original verification-service and legal workflow acceptance."
+      "next_action": "Verify current-head mandatory checks and applicable protected reviews before integration."
     },
     {
       "id": "3.2.6",
@@ -545,7 +545,7 @@
       "active_branch": "agent3/settlement-adjustment-chronology-20261204",
       "active_pr": 814,
       "latest_source_sha": "ca2a02cba90b21dc56133d708c1be6b65b7e7aae",
-      "applicable_tests": "Previously tested candidate file blobs are identical. All mandatory jobs passed on prior source 883416d7b94f58910700e8253f4106be818245e2. Current source: Finance commercial validation 49985996094 in_progress, Platform validation 49985996129 in_progress.",
+      "applicable_tests": "Current Finance commercial validation passed. Platform validation is in progress. Finance commercial validation 49985996094 success, Platform validation 49985996129 in_progress.",
       "external_dependency": null,
       "next_action": "Verify mandatory exact current-head checks and applicable reviews before protected integration."
     },
@@ -800,10 +800,10 @@
       "remaining_functionality": "Reconcile remaining response, routing and closure scope.",
       "active_branch": "agent5/incident-observation-review-context-20261129",
       "active_pr": 779,
-      "latest_source_sha": "4a7fc5edd588a375d57f8a8544b07704fc050173",
-      "applicable_tests": "All six Platform jobs passed on the previous head. Incident file blobs are identical and current-base hosted validation is running.",
+      "latest_source_sha": "f413c3595ef0c4a15f3c0753e12848eb0093536c",
+      "applicable_tests": "All required hosted jobs passed on the previous source. Candidate file blobs are identical. Current source: Platform validation 49993791314 in_progress.",
       "external_dependency": null,
-      "next_action": "Verify all Platform jobs and applicable protected reviews on the current source."
+      "next_action": "Verify current-head mandatory checks and applicable protected reviews before integration."
     },
     {
       "id": "4.3.7",
@@ -928,10 +928,10 @@
       "remaining_functionality": null,
       "active_branch": "agent5/incident-observation-review-context-20261129",
       "active_pr": 779,
-      "latest_source_sha": "4a7fc5edd588a375d57f8a8544b07704fc050173",
-      "applicable_tests": "All six Platform jobs passed on the previous head. Incident file blobs are identical and current-base hosted validation is running.",
+      "latest_source_sha": "f413c3595ef0c4a15f3c0753e12848eb0093536c",
+      "applicable_tests": "All required hosted jobs passed on the previous source. Candidate file blobs are identical. Current source: Platform validation 49993791314 in_progress.",
       "external_dependency": null,
-      "next_action": "Verify all Platform jobs and applicable protected reviews on the current source."
+      "next_action": "Verify current-head mandatory checks and applicable protected reviews before integration."
     },
     {
       "id": "4.5.6",
@@ -1242,16 +1242,16 @@
       "scope": "Credential/token lifecycle",
       "primary_agent": 2,
       "supporting_agent": null,
-      "status": "READY",
-      "implementation_reference": null,
+      "status": "TESTING",
+      "implementation_reference": "OCPI peer identity and endpoint list validation (PR #827).",
       "historical_lead": "#350 merged; #327, #319",
       "remaining_functionality": null,
-      "active_branch": null,
-      "active_pr": null,
-      "latest_source_sha": null,
-      "applicable_tests": null,
+      "active_branch": "agent2/credential-peer-contract-20261204",
+      "active_pr": 827,
+      "latest_source_sha": "b37ff82b894027f37323f9e7985e1c26a11d8f14",
+      "applicable_tests": "45 OCPI credential tests and 470 assertions passed on each of SQLite and PostgreSQL 17.12. Composer audit and PHP syntax checks passed. Current hosted workflows: Native client validation 49994066140 in_progress, Platform validation 49994066170 queued.",
       "external_dependency": null,
-      "next_action": "Compare the original PRD acceptance criteria with canonical source and existing candidates before implementing the first missing behavior."
+      "next_action": "Verify mandatory current-head Platform and Native checks and applicable reviews. Track actual partner authorization and contractual acceptance separately."
     },
     {
       "id": "6.3.6",
@@ -1306,16 +1306,16 @@
       "scope": "Full credential rotation lifecycle",
       "primary_agent": 2,
       "supporting_agent": null,
-      "status": "READY",
-      "implementation_reference": null,
+      "status": "TESTING",
+      "implementation_reference": "OCPI peer identity and endpoint list validation (PR #827).",
       "historical_lead": "#350 merged; #327/#284/#376",
       "remaining_functionality": null,
-      "active_branch": null,
-      "active_pr": null,
-      "latest_source_sha": null,
-      "applicable_tests": null,
+      "active_branch": "agent2/credential-peer-contract-20261204",
+      "active_pr": 827,
+      "latest_source_sha": "b37ff82b894027f37323f9e7985e1c26a11d8f14",
+      "applicable_tests": "45 OCPI credential tests and 470 assertions passed on each of SQLite and PostgreSQL 17.12. Composer audit and PHP syntax checks passed. Current hosted workflows: Native client validation 49994066140 in_progress, Platform validation 49994066170 queued.",
       "external_dependency": null,
-      "next_action": "Compare the original PRD acceptance criteria with canonical source and existing candidates before implementing the first missing behavior."
+      "next_action": "Verify mandatory current-head Platform and Native checks and applicable reviews. Track actual partner authorization and contractual acceptance separately."
     },
     {
       "id": "6.4.7",
@@ -1338,16 +1338,16 @@
       "scope": "Contractual onboarding software",
       "primary_agent": 2,
       "supporting_agent": null,
-      "status": "READY",
-      "implementation_reference": null,
+      "status": "TESTING",
+      "implementation_reference": "OCPI peer identity and endpoint list validation (PR #827).",
       "historical_lead": "#284",
       "remaining_functionality": null,
-      "active_branch": null,
-      "active_pr": null,
-      "latest_source_sha": null,
-      "applicable_tests": null,
+      "active_branch": "agent2/credential-peer-contract-20261204",
+      "active_pr": 827,
+      "latest_source_sha": "b37ff82b894027f37323f9e7985e1c26a11d8f14",
+      "applicable_tests": "45 OCPI credential tests and 470 assertions passed on each of SQLite and PostgreSQL 17.12. Composer audit and PHP syntax checks passed. Current hosted workflows: Native client validation 49994066140 in_progress, Platform validation 49994066170 queued.",
       "external_dependency": null,
-      "next_action": "Compare the original PRD acceptance criteria with canonical source and existing candidates before implementing the first missing behavior."
+      "next_action": "Verify mandatory current-head Platform and Native checks and applicable reviews. Track actual partner authorization and contractual acceptance separately."
     },
     {
       "id": "7.1.6",
@@ -1473,7 +1473,7 @@
       "active_branch": "agent3/financial-issuer-scope-integrity-20261204",
       "active_pr": 812,
       "latest_source_sha": "c18b8f96db30c3185a4e9b04f8babced8707bf46",
-      "applicable_tests": "Previously tested candidate file blobs are identical. All mandatory jobs passed on prior source 9539e8f9694337aa1c59d187eeffbb0a8287277a. Current source: Platform validation 49986010960 queued, Finance commercial validation 49986010918 in_progress.",
+      "applicable_tests": "Current Finance commercial validation passed. Platform validation is in progress. Finance commercial validation 49986010918 success, Platform validation 49986010960 in_progress.",
       "external_dependency": "External legal/finance approval for jurisdiction-specific issuer and buyer fields, numbering, language, retention and tax treatment before real issuance (docs/FINANCIAL_DOCUMENTS.md).",
       "next_action": "Verify mandatory exact current-head checks and applicable reviews before protected integration."
     },
@@ -1505,7 +1505,7 @@
       "active_branch": "agent3/settlement-adjustment-chronology-20261204",
       "active_pr": 814,
       "latest_source_sha": "ca2a02cba90b21dc56133d708c1be6b65b7e7aae",
-      "applicable_tests": "Previously tested candidate file blobs are identical. All mandatory jobs passed on prior source 883416d7b94f58910700e8253f4106be818245e2. Current source: Finance commercial validation 49985996094 in_progress, Platform validation 49985996129 in_progress.",
+      "applicable_tests": "Current Finance commercial validation passed. Platform validation is in progress. Finance commercial validation 49985996094 success, Platform validation 49985996129 in_progress.",
       "external_dependency": "Live acceptance requires separately approved PSP/bank access and operator reconciliation evidence.",
       "next_action": "Verify mandatory exact current-head checks and applicable reviews before protected integration."
     },

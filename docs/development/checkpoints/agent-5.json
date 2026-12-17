@@ -820,12 +820,12 @@
     ],
     "pr": 779,
     "branch": "agent5/incident-observation-review-context-20261129",
-    "source_sha": "4a7fc5edd588a375d57f8a8544b07704fc050173",
-    "tree": "1908306320b5c62f32fa2065d34dfdb1a772d089",
-    "base_sha": "a4476786a5e8a8e08f3aee821a2d648c96c99374",
+    "source_sha": "f413c3595ef0c4a15f3c0753e12848eb0093536c",
+    "tree": "1f456486dbd095398de0bc52aa49b26738e7d07e",
+    "base_sha": "89efe36905fca101e603c62f3382f585147c54ea",
     "hosted_evidence": [
       {
-        "id": 49977552839,
+        "id": 49993791314,
         "name": "Platform validation",
         "status": "in_progress",
         "conclusion": null,
@@ -893,11 +893,24 @@
           }
         ],
         "test_status": "All six Platform jobs passed on this prior source."
+      },
+      {
+        "source_sha": "4a7fc5edd588a375d57f8a8544b07704fc050173",
+        "tree": "1908306320b5c62f32fa2065d34dfdb1a772d089",
+        "hosted_evidence": [
+          {
+            "id": 49977552839,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          }
+        ]
       }
     ],
     "pending_integration": true,
-    "test_status": "All six Platform jobs passed on the previous head. Incident file blobs are identical and current-base hosted validation is running.",
-    "next_action": "Verify all Platform jobs and applicable protected reviews on the current source."
+    "test_status": "All required hosted jobs passed on the previous source. Candidate file blobs are identical. Current source: Platform validation 49993791314 in_progress.",
+    "next_action": "Verify current-head mandatory checks and applicable protected reviews before integration."
   },
   "guzzle_security_lock_candidate": {
     "requirement_ids": [

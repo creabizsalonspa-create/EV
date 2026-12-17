@@ -793,17 +793,17 @@
     "base_sha": "89efe36905fca101e603c62f3382f585147c54ea",
     "hosted_evidence": [
       {
-        "id": 49986005910,
-        "name": "Native client validation",
+        "id": 49986005986,
+        "name": "Platform validation",
         "status": "in_progress",
         "conclusion": null,
         "run_attempt": 1
       },
       {
-        "id": 49986005986,
-        "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null,
+        "id": 49986005910,
+        "name": "Native client validation",
+        "status": "completed",
+        "conclusion": "success",
         "run_attempt": 1
       }
     ],
@@ -995,17 +995,17 @@
     "merge_tree_matches_candidate": true,
     "post_merge_evidence": [
       {
-        "id": 49985879123,
-        "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null,
-        "run_attempt": 1
-      },
-      {
         "id": 49985879138,
         "name": "Agent 10 fast offline QA",
         "status": "completed",
         "conclusion": "success",
+        "run_attempt": 1
+      },
+      {
+        "id": 49985879123,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null,
         "run_attempt": 1
       }
     ]
