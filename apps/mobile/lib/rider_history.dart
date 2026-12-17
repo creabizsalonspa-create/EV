@@ -42,6 +42,26 @@ class _RiderHistoryState extends State<RiderHistoryView>
   }
 
   @override
+  void didUpdateWidget(covariant RiderHistoryView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (identical(oldWidget.api, widget.api) &&
+        oldWidget.tokenId == widget.tokenId &&
+        oldWidget.companyId == widget.companyId &&
+        oldWidget.grantId == widget.grantId) return;
+
+    // A mounted route may be reused for a different token or vendor grant.
+    // Neither existing rows nor outstanding requests belong to the new scope.
+    generation++;
+    data = null;
+    error = null;
+    busy = false;
+    kind = 'events';
+    fence = widget.api.sessionFence();
+    // Preserve the explicit refresh requirement after backgrounding.
+    if (!paused) load();
+  }
+
+  @override
   void dispose() {
     generation++;
     data = null;
@@ -175,13 +195,26 @@ class _RiderHistoryState extends State<RiderHistoryView>
             'سجل اختبار للقراءة فقط. الموافقة ليست معاملة مصدر ولا يوقف الإبطال جلسة نشطة. لا يثبت شحناً فعلياً أو دفعاً.',
           ),
         ),
-        if (busy) const LinearProgressIndicator(),
-        if (error != null) Text(EvStrings.of(context).t(errorKey(error!))),
+        if (busy)
+          Semantics(
+            liveRegion: true,
+            child: LinearProgressIndicator(
+              semanticsLabel: t('Loading activity', 'جارٍ تحميل النشاط'),
+            ),
+          ),
+        if (error != null)
+          Semantics(
+            liveRegion: true,
+            child: Text(EvStrings.of(context).t(errorKey(error!))),
+          ),
         if (paused)
-          Text(
-            t(
-              'History hidden. Refresh to reload.',
-              'تم إخفاء السجل. حدّث لإعادة تحميله.',
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              t(
+                'History hidden. Refresh to reload.',
+                'تم إخفاء السجل. حدّث لإعادة تحميله.',
+              ),
             ),
           ),
         TextButton(
@@ -190,21 +223,30 @@ class _RiderHistoryState extends State<RiderHistoryView>
         ),
         Wrap(
           children: [
-            TextButton(
-              onPressed: busy ? null : () => load(nextKind: 'events'),
-              child: Text(t('Access lifecycle', 'دورة حياة الوصول')),
+            Semantics(
+              selected: kind == 'events',
+              child: TextButton(
+                onPressed: busy ? null : () => load(nextKind: 'events'),
+                child: Text(t('Access lifecycle', 'دورة حياة الوصول')),
+              ),
             ),
-            TextButton(
-              onPressed: busy ? null : () => load(nextKind: 'sessions'),
-              child: Text(
-                t('Card charging attempts', 'محاولات الشحن بالبطاقة'),
+            Semantics(
+              selected: kind == 'sessions',
+              child: TextButton(
+                onPressed: busy ? null : () => load(nextKind: 'sessions'),
+                child: Text(
+                  t('Card charging attempts', 'محاولات الشحن بالبطاقة'),
+                ),
               ),
             ),
           ],
         ),
         if (fence()) ...[
           if (data != null && data!.items.isEmpty)
-            Text(t('No activity recorded', 'لا توجد أنشطة مسجلة')),
+            Semantics(
+              liveRegion: true,
+              child: Text(t('No activity recorded', 'لا توجد أنشطة مسجلة')),
+            ),
           for (final row in data?.items ?? <Map<String, dynamic>>[])
             Card(
               child: ListTile(
