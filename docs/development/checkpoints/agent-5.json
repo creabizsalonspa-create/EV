@@ -3,7 +3,7 @@
   "requirement_ids": [
     "4.1.5"
   ],
-  "canonical_sha": "23b0ddb67418ff047962a503b8b2799b6554a4ae",
+  "canonical_sha": "2f70e2c3d138af7b40aad691f78813a59250feb6",
   "branch": "integration/agent5-staff-permissions-20261129",
   "pr": 709,
   "last_pushed_source_sha": "4411195c4d75d33068e60a7e81b8395736985495",
@@ -820,12 +820,12 @@
     ],
     "pr": 779,
     "branch": "agent5/incident-observation-review-context-20261129",
-    "source_sha": "3b248ef8b74186eb4ad85af4d8cb5b39a19c9511",
-    "tree": "4131775f033fef103586a1a4dc58ac120b30a92b",
-    "base_sha": "49d9f209497fbbdfac594b4b4528f48ae2c4829e",
+    "source_sha": "04f3918810526bf1ed797b5e3aac07a02d549c42",
+    "tree": "4ed70ddf8e12dcd60ec0693e5e3e3d70a37f1629",
+    "base_sha": "2f70e2c3d138af7b40aad691f78813a59250feb6",
     "hosted_evidence": [
       {
-        "id": 50011909556,
+        "id": 50033790911,
         "name": "Platform validation",
         "status": "in_progress",
         "conclusion": null,
@@ -919,11 +919,30 @@
             "run_attempt": 1
           }
         ]
+      },
+      {
+        "source_sha": "3b248ef8b74186eb4ad85af4d8cb5b39a19c9511",
+        "tree": "4131775f033fef103586a1a4dc58ac120b30a92b",
+        "base_sha": "49d9f209497fbbdfac594b4b4528f48ae2c4829e",
+        "hosted_evidence": [
+          {
+            "id": 50011909556,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          }
+        ]
       }
     ],
     "pending_integration": true,
-    "test_status": "Current exact source hosted evidence: Platform validation 50011909556 in_progress (attempt 1). Prior source evidence is retained separately.",
-    "next_action": "Complete and record hosted evidence for this exact source. Bring the candidate onto the protected branch and verify the new head before integration."
+    "test_status": "Exact current head: Platform validation 50033790911 in_progress (attempt 1). Prior evidence retained separately.",
+    "next_action": "Verify all mandatory current-head checks and applicable reviews before protected integration.",
+    "exact_source_web_unit_evidence": {
+      "tests": 18,
+      "result": "pass",
+      "scope": "Bilingual operational-health browser logic with source and test blob identities verified."
+    }
   },
   "guzzle_security_lock_candidate": {
     "requirement_ids": [

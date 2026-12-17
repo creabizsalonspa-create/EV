@@ -3,7 +3,7 @@
   "requirement_ids": [
     "2.10.6"
   ],
-  "canonical_sha": "23b0ddb67418ff047962a503b8b2799b6554a4ae",
+  "canonical_sha": "2f70e2c3d138af7b40aad691f78813a59250feb6",
   "branch": "agent4/rider-access-label-language-20261214",
   "pr": 864,
   "last_pushed_source_sha": "6b0e06aa324d11a29df3a11428e35779146f18d3",
@@ -942,17 +942,17 @@
         "run_attempt": 1
       },
       {
-        "id": 50017475775,
-        "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null,
+        "id": 50017475687,
+        "name": "Native client validation",
+        "status": "completed",
+        "conclusion": "success",
         "run_attempt": 1
       },
       {
-        "id": 50017475687,
-        "name": "Native client validation",
-        "status": "in_progress",
-        "conclusion": null,
+        "id": 50017475775,
+        "name": "Platform validation",
+        "status": "completed",
+        "conclusion": "success",
         "run_attempt": 1
       }
     ]

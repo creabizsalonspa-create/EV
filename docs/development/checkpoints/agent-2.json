@@ -3,7 +3,7 @@
   "requirement_ids": [
     "6.4.7"
   ],
-  "canonical_sha": "23b0ddb67418ff047962a503b8b2799b6554a4ae",
+  "canonical_sha": "2f70e2c3d138af7b40aad691f78813a59250feb6",
   "branch": "agent2/ocpi-polling-snapshot-20261214",
   "pr": 862,
   "last_pushed_source_sha": "068a90963a00f546a2c8473e7775a897277ceb4d",
@@ -277,20 +277,20 @@
     ],
     "pr": 827,
     "branch": "agent2/credential-peer-contract-20261204",
-    "source_sha": "adc115cf4846ee088ef6c313de7d8b2be7f6bf85",
-    "tree": "0f71f38c5abae07e80705862fefd2ea79aa1a268",
-    "base_sha": "49d9f209497fbbdfac594b4b4528f48ae2c4829e",
+    "source_sha": "992d65c19d2bca27f0dd241821c2c067577fce52",
+    "tree": "bb76eceabf101f78f03eab48c1ac4b068158edf7",
+    "base_sha": "2f70e2c3d138af7b40aad691f78813a59250feb6",
     "hosted_evidence": [
       {
-        "id": 50011923610,
-        "name": "Native client validation",
-        "status": "completed",
-        "conclusion": "success",
+        "id": 50033776905,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null,
         "run_attempt": 1
       },
       {
-        "id": 50011923511,
-        "name": "Platform validation",
+        "id": 50033777135,
+        "name": "Native client validation",
         "status": "in_progress",
         "conclusion": null,
         "run_attempt": 1
@@ -352,10 +352,31 @@
           },
           "scope": "OCPI credential lifecycle suite with simulated peers."
         }
+      },
+      {
+        "source_sha": "adc115cf4846ee088ef6c313de7d8b2be7f6bf85",
+        "tree": "0f71f38c5abae07e80705862fefd2ea79aa1a268",
+        "base_sha": "49d9f209497fbbdfac594b4b4528f48ae2c4829e",
+        "hosted_evidence": [
+          {
+            "id": 50011923610,
+            "name": "Native client validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          },
+          {
+            "id": 50011923511,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          }
+        ]
       }
     ],
     "pending_integration": true,
-    "test_status": "Current exact source hosted evidence: Native client validation 50011923610 success (attempt 1), Platform validation 50011923511 in_progress (attempt 1). Prior source evidence is retained separately.",
-    "next_action": "Complete and record hosted evidence for this exact source. Bring the candidate onto the protected branch and verify the new head before integration."
+    "test_status": "Exact current head: Platform validation 50033776905 in_progress (attempt 1), Native client validation 50033777135 in_progress (attempt 1). Prior evidence retained separately.",
+    "next_action": "Verify all mandatory current-head checks and applicable reviews before protected integration."
   }
 }
