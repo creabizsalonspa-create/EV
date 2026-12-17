@@ -104,8 +104,8 @@ class ChargerAdmissionController extends Controller
             abort_unless($p->credential_version === (int) $v['expected_version'], 409, 'Credential changed; refresh before another explicit rotation.');
             $certificate = app(ChargerCertificates::class)->usable($p);
             $expiry = now()->addDays($v['days']);
-            if ($certificate && CarbonImmutable::parse($certificate->not_after)->lt($expiry)) {
-                $expiry = CarbonImmutable::parse($certificate->not_after);
+            if ($certificate && CarbonImmutable::parse($certificate->not_after, 'UTC')->lt($expiry)) {
+                $expiry = CarbonImmutable::parse($certificate->not_after, 'UTC');
             }
             $secret = bin2hex(random_bytes(20));
             $p->update(['credential_digest' => hash('sha256', $secret), 'credential_version' => $p->credential_version + 1, 'expires_at' => $expiry, 'enabled' => true, 'revoked_at' => null]);

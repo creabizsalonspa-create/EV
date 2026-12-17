@@ -1,0 +1,64 @@
+{
+  "agent": 2,
+  "requirement_ids": [
+    "6.4.7"
+  ],
+  "canonical_sha": "7108e23b652cfa0c5fbb5187419045ba0cf4b102",
+  "branch": "agent2/ocpi-polling-snapshot-20261214",
+  "pr": 862,
+  "last_pushed_source_sha": "f8c268c67ce5f9b26c373b4df155ae97c2c5ce88",
+  "completed_implementation": "Validate OCPI polling snapshots for the requested history page, unique module plans and supported intervals before showing consent controls.",
+  "remaining_implementation": "Verify remaining authorized adapter scope.",
+  "test_status": "English and Arabic Chromium passed invalid snapshot rejection, recovery and existing consent and visibility fences. Platform 49187101070 in progress.",
+  "pending_ci": [
+    49187101070
+  ],
+  "pending_integration": true,
+  "blockers": [
+    "Remaining original adapter acceptance pending."
+  ],
+  "next_action": "Verify hosted polling and scope coverage. Live adapter interoperability still requires authorized partner evidence.",
+  "resume_status": "Tested draft candidate saved for hosted validation and review.",
+  "hosted_evidence": [
+    {
+      "id": 49187101070,
+      "name": "Platform validation",
+      "status": "in_progress",
+      "conclusion": null
+    }
+  ],
+  "previous_candidate_checkpoint": {
+    "commit": "6a734112d0725d31b9d0d2e48a03c832be0d94f3",
+    "path": "docs/development/checkpoints/agent-2.json"
+  },
+  "quality_history_integration": {
+    "requirement_id": "6.4.7",
+    "pr": 854,
+    "source_sha": "6fad60713fa5ba0d1a6db60fae1213d640c2d87c",
+    "merge_sha": "d72b1159b2d7fd047108e1444477429c94d08c29",
+    "source_platform_run": 49098411836,
+    "post_merge_platform_run": 49110215357,
+    "post_merge_offline_run": 49110215351,
+    "test_status": "Candidate Platform, post-merge Platform and offline QA passed."
+  },
+  "previous_integrated_candidate": {
+    "pr": 843,
+    "branch": "agent2/polling-workspace-recovery",
+    "last_pushed_source_sha": "aad808d9b207da566a54f61458b7237a6eeb3521",
+    "test_status": "Candidate Platform 48926584518 and Native 48926584519 passed. Post-merge Platform 48936634106, Native 48936634137 and offline QA 48936634115 passed.",
+    "hosted_evidence": [
+      {
+        "id": 48926584518,
+        "name": "Platform validation",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 48926584519,
+        "name": "Native client validation",
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ]
+  }
+}
