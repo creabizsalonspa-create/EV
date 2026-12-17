@@ -14,9 +14,9 @@ import subprocess
 import sys
 
 try:
-    from mobile_apk_evidence import EvidenceError, verified_snapshot, verify_backup_resource_refs, verify_single_signer
+    from mobile_apk_evidence import EvidenceError, verified_snapshot, verify_backup_resource_refs, verify_single_config_backup_refs, verify_single_signer
 except ModuleNotFoundError:
-    from scripts.mobile_apk_evidence import EvidenceError, verified_snapshot, verify_backup_resource_refs, verify_single_signer
+    from scripts.mobile_apk_evidence import EvidenceError, verified_snapshot, verify_backup_resource_refs, verify_single_config_backup_refs, verify_single_signer
 
 
 class AuditError(ValueError):
@@ -45,9 +45,38 @@ def _run(command):
     return process.stdout
 
 
+def _application_policy_rows(manifest, name):
+    """Bind security attributes to the single application element."""
+    stack = []
+    applications = 0
+    rows = []
+    for line in manifest.splitlines():
+        indent = len(line) - len(line.lstrip(" "))
+        element = re.fullmatch(r" *E: ([^\s]+)(?: \(line=\d+\))? *", line)
+        if element:
+            while stack and stack[-1][0] >= indent:
+                stack.pop()
+            stack.append((indent, element[1]))
+            if element[1] == "application":
+                applications += 1
+                if len(stack) > 1 and stack[-2][1] != "manifest":
+                    raise AuditError("Invalid compiled application hierarchy")
+            continue
+        if re.match(r" *A: android:" + re.escape(name) + r"\(", line):
+            if not stack or stack[-1][1] != "application" or indent <= stack[-1][0]:
+                raise AuditError("Misplaced compiled Android " + name + " attribute")
+            rows.append(line.strip())
+    if applications != 1:
+        raise AuditError("Expected one compiled application element")
+    return rows
+
+
 def _required_false(manifest, name):
-    pattern = r"android:" + re.escape(name) + r"[^\n]*\(type 0x12\)0x0\b"
-    if not re.search(pattern, manifest):
+    rows = _application_policy_rows(manifest, name)
+    if len(rows) != 1 or not re.fullmatch(
+        r"A: android:" + re.escape(name) + r"\([^)]*\)=\(type 0x12\)0x0",
+        rows[0],
+    ):
         raise AuditError("Compiled Android manifest must set " + name + "=false")
 
 
@@ -57,41 +86,93 @@ BACKUP_DOMAINS = frozenset({
 })
 
 
-def _assert_compiled_exclusions(xml, label):
-    if re.search(r"\bE: include\b", xml):
-        raise AuditError("Compiled " + label + " unexpectedly allows inclusions")
-    for domain in BACKUP_DOMAINS:
-        pair = (r'A:\s+domain="' + re.escape(domain) +
-                r'"[^\n]*\n\s*A:\s+path="\.\"')
-        if not re.search(pair, xml):
-            raise AuditError(
-                "Compiled " + label + " missing full " + domain + " exclusion"
-            )
+def _backup_tree(xml):
+    """Parse only the small aapt XML tree vocabulary used by backup rules."""
+    root = None
+    stack = []
+    for line in xml.splitlines():
+        if not line.strip():
+            continue
+        element = re.fullmatch(r" *(E: ([a-z-]+)(?: \(line=\d+\))?)", line)
+        attribute = re.fullmatch(
+            r' *(A: (domain|path)="([^"]*)"(?: \(Raw: "([^"]*)"\))?)', line
+        )
+        indent = len(line) - len(line.lstrip(" "))
+        if element:
+            while stack and stack[-1][0] >= indent:
+                stack.pop()
+            node = {"name": element.group(2), "attrs": {}, "children": []}
+            if stack:
+                stack[-1][1]["children"].append(node)
+            elif root is None:
+                root = node
+            else:
+                raise AuditError("Multiple compiled backup document roots")
+            stack.append((indent, node))
+        elif attribute and stack and indent > stack[-1][0]:
+            name, value, raw = attribute.group(2, 3, 4)
+            node = stack[-1][1]
+            if name in node["attrs"] or node["children"] or (raw is not None and raw != value):
+                raise AuditError("Ambiguous compiled backup attribute")
+            node["attrs"][name] = value
+        else:
+            raise AuditError("Unexpected compiled backup document content")
+    if root is None:
+        raise AuditError("Compiled backup document is unavailable")
+    return root
+
+
+def _assert_compiled_exclusions(node, label):
+    if node["attrs"]:
+        raise AuditError("Unexpected compiled " + label + " attributes")
+    domains = set()
+    for rule in node["children"]:
+        if rule["name"] == "include":
+            raise AuditError("Compiled " + label + " unexpectedly allows inclusions")
+        if (rule["name"] != "exclude" or rule["children"]
+                or set(rule["attrs"]) != {"domain", "path"}
+                or rule["attrs"]["path"] != "."):
+            raise AuditError("Unexpected compiled " + label + " exclusion structure")
+        domain = rule["attrs"]["domain"]
+        if domain in domains:
+            raise AuditError("Duplicate compiled " + label + " exclusion")
+        domains.add(domain)
+    missing = BACKUP_DOMAINS - domains
+    if missing:
+        raise AuditError("Compiled " + label + " missing full " + sorted(missing)[0] + " exclusion")
+    if domains != BACKUP_DOMAINS:
+        raise AuditError("Unexpected compiled " + label + " exclusion domain")
 
 
 def _verify_compiled_backup_rules(legacy, extraction):
-    if not legacy or "E: full-backup-content" not in legacy:
+    if not legacy or not extraction:
+        raise AuditError("Compiled backup documents are unavailable")
+    old = _backup_tree(legacy)
+    if old["name"] != "full-backup-content":
         raise AuditError("Compiled legacy backup rule document is unavailable")
-    _assert_compiled_exclusions(legacy, "legacy backup")
-    if not extraction or "E: data-extraction-rules" not in extraction:
-        raise AuditError("Compiled Android 12+ extraction rules are unavailable")
-    if "E: cloud-backup" not in extraction or \
-            "E: device-transfer" not in extraction:
-        raise AuditError("Compiled extraction rules lack cloud/device sections")
-    cloud = extraction.split("E: cloud-backup", 1)[1].split(
-        "E: device-transfer", 1
-    )[0]
-    transfer = extraction.split("E: device-transfer", 1)[1]
-    _assert_compiled_exclusions(cloud, "cloud backup")
-    _assert_compiled_exclusions(transfer, "device transfer")
+    _assert_compiled_exclusions(old, "legacy backup")
+    new = _backup_tree(extraction)
+    sections = new["children"]
+    if (new["name"] != "data-extraction-rules" or new["attrs"]
+            or sorted(section["name"] for section in sections) != ["cloud-backup", "device-transfer"]):
+        raise AuditError("Compiled extraction rules lack exact cloud/device sections")
+    for section in sections:
+        _assert_compiled_exclusions(section, section["name"])
 
 
 def _verify_network_security(manifest, mode, resources, rules):
-    reference = re.search(
-        r"android:networkSecurityConfig\([^)]*\)=@0x([0-9a-fA-F]+)",
-        manifest,
-    )
+    rows = _application_policy_rows(manifest, "networkSecurityConfig")
+    if len(rows) > 1:
+        raise AuditError("Ambiguous compiled network security reference")
+    reference = re.fullmatch(
+        r"A: android:networkSecurityConfig\([^)]*\)=@0x([0-9a-fA-F]{8})",
+        rows[0],
+    ) if rows else None
+    if mode == "release" and "android:networkSecurityConfig" in manifest:
+        raise AuditError("Distribution APK contains a network security override")
     if reference is None:
+        if "android:networkSecurityConfig" in manifest:
+            raise AuditError("Unresolved compiled network security reference")
         return
     if mode == "release":
         # Android may override usesCleartextTraffic when this is present.
@@ -131,7 +212,7 @@ def audit_manifest(
     badging, manifest, *, expected_package, mode="debug",
     maps_required=False, expected_signer_sha256=None, signer_output=None,
     backup_rules=None, extraction_rules=None,
-    network_resources=None, network_rules=None,
+    network_resources=None, network_rules=None, expected_version_code=None,
 ):
     """Evaluate compiled aapt/apksigner output; safe to test with fixtures."""
     match = re.search(r"(?m)^package: name='([^']+)'", badging)
@@ -140,16 +221,24 @@ def audit_manifest(
     package = match.group(1)
     if package != expected_package:
         raise AuditError("Compiled APK package identity does not match expected ID")
+    package_rows = re.findall(r"(?m)^package: [^\n]+$", badging)
+    versions = re.findall(r"\bversionCode='([1-9][0-9]*)'", package_rows[0]) if len(package_rows) == 1 else []
+    if len(versions) != 1 or int(versions[0]) > 2100000000:
+        raise AuditError("Missing or invalid compiled APK version code")
+    if expected_version_code is not None and str(expected_version_code) != versions[0]:
+        raise AuditError("Compiled APK version code does not match approved release")
 
     sdk = re.search(r"(?m)^targetSdkVersion:'([0-9]+)'", badging)
-    if sdk is None:
+    if sdk is None or int(sdk.group(1)) < 1:
         raise AuditError("Compiled target Android SDK version is missing")
 
     _required_false(manifest, "allowBackup")
     _required_false(manifest, "usesCleartextTraffic")
     for name in ("fullBackupContent", "dataExtractionRules"):
-        if not re.search(r"android:" + name + r"\([^)]*\)=@0x[0-9a-fA-F]+",
-                         manifest):
+        rows = _application_policy_rows(manifest, name)
+        if len(rows) != 1 or not re.fullmatch(
+            r"A: android:" + name + r"\([^)]*\)=@0x[0-9a-fA-F]{8}", rows[0]
+        ):
             raise AuditError("Compiled Android manifest is missing " + name)
     _verify_compiled_backup_rules(backup_rules, extraction_rules)
     _verify_network_security(manifest, mode, network_resources, network_rules)
@@ -164,7 +253,9 @@ def audit_manifest(
                 maps.group(1).startswith("$("):
             raise AuditError("Compiled APK is missing its Google Maps API key")
 
-    result = {"package": package, "target_sdk": int(sdk.group(1)),
+    result = {"package": package, "version_code": versions[0],
+              "version_code_matches_approved": expected_version_code is not None,
+              "target_sdk": int(sdk.group(1)),
               "mode": mode, "backup_disabled": True,
               "compiled_backup_exclusions_verified": True,
               "remote_cleartext_disabled": True}
@@ -172,16 +263,15 @@ def audit_manifest(
         # BuildType can accidentally be configured as debuggable/testOnly even
         # when its name is release and it has a non-debug signing certificate.
         for unsafe_attribute in ("debuggable", "testOnly"):
-            if re.search(
-                r"android:" + unsafe_attribute +
-                r"[^\n]*\(type 0x12\)0x(?:ffffffff|1)\b",
-                manifest,
-                flags=re.IGNORECASE,
-            ):
+            rows = _application_policy_rows(manifest, unsafe_attribute)
+            if rows and (len(rows) != 1 or not re.fullmatch(
+                r"\s*A:\s*android:" + unsafe_attribute + r"\([^)]*\)=\(type 0x12\)0x0\s*",
+                rows[0],
+            )):
                 raise AuditError(
                     "Distribution APK enables Android " + unsafe_attribute
                 )
-        if package.endswith((".dev", ".debug", ".test")):
+        if package.lower().endswith((".dev", ".debug", ".test")):
             raise AuditError("Distribution APK uses a nonproduction package ID")
         if not expected_signer_sha256 or \
                 not re.fullmatch(r"[0-9a-fA-F]{64}", expected_signer_sha256):
@@ -228,8 +318,11 @@ def _audit_snapshot(args, apk):
                    "res/xml/ev_backup_rules.xml"])
     extraction = _run([aapt, "dump", "xmltree", str(apk),
                        "res/xml/ev_data_extraction_rules.xml"])
-    resources = _run([aapt, "dump", "resources", str(apk)])
-    verify_backup_resource_refs(manifest, resources, args.expected_package)
+    resources = _run([aapt, "dump", "--values", "resources", str(apk)]) if args.mode == "release" else _run([aapt, "dump", "resources", str(apk)])
+    if args.mode == "release":
+        verify_single_config_backup_refs(manifest, resources, args.expected_package)
+    else:
+        verify_backup_resource_refs(manifest, resources, args.expected_package)
     network_rules = None
     if "android:networkSecurityConfig" in manifest and args.mode == "debug":
         network_rules = _run([
@@ -250,7 +343,9 @@ def _audit_snapshot(args, apk):
         extraction_rules=extraction,
         network_resources=resources,
         network_rules=network_rules,
+        expected_version_code=getattr(args, "expected_version_code", None),
     )
+    result["backup_resource_default_config_verified"] = args.mode == "release"
     return result
 
 
@@ -258,6 +353,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("apk", help="Local compiled APK to inspect")
     parser.add_argument("--expected-package", required=True)
+    parser.add_argument("--expected-version-code", help="Independently approved release versionCode")
     parser.add_argument("--mode", choices=("debug", "release"), default="debug")
     parser.add_argument("--expected-signer-sha256",
                         help="Mandatory expected certificate SHA-256 for release")

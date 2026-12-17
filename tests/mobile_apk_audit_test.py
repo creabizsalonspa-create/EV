@@ -26,7 +26,7 @@ MANIFEST = """E: application
     A: android:value(0x01010024)="" (Raw: "")
 """
 EXPECTED = "com.creabiz.hasone.customer.dev"
-DEBUG_CONFIG_REF = "  A: android:networkSecurityConfig(0x01010527)=@0x7f140002\\n"
+DEBUG_CONFIG_REF = "  A: android:networkSecurityConfig(0x01010527)=@0x7f140002\n"
 DEBUG_RESOURCES = (
     "spec resource 0x7f140002 "
     "com.creabiz.hasone.customer.dev:xml/ev_debug_network_security: flags=0x0"
@@ -108,6 +108,35 @@ class MobileApkAuditTests(unittest.TestCase):
         with self.assertRaisesRegex(audit.AuditError, "unexpectedly allows"):
             self.audit(backup_rules=LEGACY + "  E: include\n")
 
+    def test_compiled_backup_tree_rejects_decoy_nested_and_duplicate_rules(self):
+        # Old text matching accepted domain/path pairs under any element.
+        variants = [
+            LEGACY.replace("E: exclude", "E: ignored"),
+            LEGACY.replace("  E: exclude\n", "  E: wrapper\n    E: exclude\n", 1),
+            LEGACY + exclusions(2),
+            LEGACY.replace('A: path="." (Raw: ".")',
+                           'A: path="." (Raw: "different")', 1),
+            LEGACY.replace('A: path="." (Raw: ".")',
+                           'A: path="." (Raw: ".")\n    A: path="."', 1),
+        ]
+        for variant in variants:
+            with self.subTest(variant=variant[:80]), self.assertRaises(audit.AuditError):
+                self.audit(backup_rules=variant)
+
+    def test_compiled_extraction_requires_exact_direct_sections(self):
+        for variant in [
+            EXTRACTION + "  E: cloud-backup\n" + exclusions(4),
+            EXTRACTION.replace("  E: cloud-backup", "  E: ignored"),
+            "E: data-extraction-rules\n  E: wrapper\n" +
+            "\n".join("  " + line for line in EXTRACTION.splitlines()[1:]),
+        ]:
+            with self.subTest(variant=variant[:80]), self.assertRaises(audit.AuditError):
+                self.audit(extraction_rules=variant)
+        # Actual aapt output includes line annotations.
+        annotated = "\n".join(line + " (line=2)" if line.strip().startswith("E:") else line
+                              for line in LEGACY.splitlines())
+        self.assertTrue(self.audit(backup_rules=annotated)["compiled_backup_exclusions_verified"])
+
     def test_compiled_cloud_and_transfer_exclusions_are_both_required(self):
         missing_transfer = EXTRACTION.split("  E: device-transfer", 1)[0]
         with self.assertRaisesRegex(audit.AuditError, "cloud/device"):
@@ -120,6 +149,34 @@ class MobileApkAuditTests(unittest.TestCase):
         with self.assertRaisesRegex(audit.AuditError, "device_sharedpref"):
             self.audit(extraction_rules=cloud + "  E: device-transfer" + broken_transfer)
 
+    def test_privacy_attributes_must_belong_to_application(self):
+        # Full aapt tree shape, including a namespace and manifest parent.
+        full = "N: android=http://schemas.android.com/apk/res/android\n  E: manifest (line=1)\n"
+        full += "\n".join("    " + line for line in MANIFEST.splitlines())
+        self.assertTrue(self.audit(manifest=full)["backup_disabled"])
+        for name in ("allowBackup", "usesCleartextTraffic", "fullBackupContent", "dataExtractionRules"):
+            rows = MANIFEST.splitlines()
+            attr = next(line for line in rows if "android:" + name + "(" in line)
+            # An attribute moved onto a nested child is not application policy.
+            nested = "\n".join(line for line in rows if line != attr) + "\n  E: activity\n  " + attr
+            with self.subTest(name=name), self.assertRaises(audit.AuditError):
+                self.audit(manifest=nested)
+        with self.assertRaises(audit.AuditError):
+            self.audit(manifest=MANIFEST + "\nE: application\n")
+
+    def test_backup_and_cleartext_require_unique_exact_boolean_evidence(self):
+        for name, attribute_id in (("allowBackup", "0x01010280"),
+                                   ("usesCleartextTraffic", "0x010104ec")):
+            original = "  A: android:" + name + "(" + attribute_id + ")=(type 0x12)0x0"
+            for variant in [
+                MANIFEST + original + "\n",
+                MANIFEST + original.replace("=(type 0x12)0x0", "=(type 0x12)0xffffffff") + "\n",
+                MANIFEST.replace(original, original + " trailing evidence"),
+                MANIFEST.replace(original, original.replace("=(type 0x12)0x0", "=@0x7f140000")),
+            ]:
+                with self.subTest(name=name, variant=variant), self.assertRaises(audit.AuditError):
+                    self.audit(manifest=variant)
+
     def test_cleartext_enabled_is_rejected(self):
         unsafe = MANIFEST.replace(
             "android:usesCleartextTraffic(0x010104ec)=(type 0x12)0x0",
@@ -129,7 +186,7 @@ class MobileApkAuditTests(unittest.TestCase):
             self.audit(manifest=unsafe)
 
     def test_debug_policy_permits_only_exact_loopback_origins(self):
-        manifest = MANIFEST + DEBUG_CONFIG_REF
+        manifest = MANIFEST.replace('  E: meta-data', DEBUG_CONFIG_REF + '  E: meta-data')
         result = self.audit(
             manifest=manifest,
             network_resources=DEBUG_RESOURCES,
@@ -154,7 +211,7 @@ class MobileApkAuditTests(unittest.TestCase):
                     )
 
     def test_debug_policy_requires_exact_compiled_resource_reference(self):
-        manifest = MANIFEST + DEBUG_CONFIG_REF
+        manifest = MANIFEST.replace('  E: meta-data', DEBUG_CONFIG_REF + '  E: meta-data')
         with self.assertRaisesRegex(audit.AuditError, "resource"):
             self.audit(
                 manifest=manifest,
@@ -165,7 +222,7 @@ class MobileApkAuditTests(unittest.TestCase):
             )
 
     def test_distribution_cannot_load_debug_network_security_config(self):
-        manifest = MANIFEST + DEBUG_CONFIG_REF
+        manifest = MANIFEST.replace('  E: meta-data', DEBUG_CONFIG_REF + '  E: meta-data')
         prod = BADGING.replace(EXPECTED, "com.creabiz.approved.production")
         with self.assertRaisesRegex(audit.AuditError, "network security override"):
             self.audit(
@@ -238,9 +295,9 @@ class MobileApkAuditTests(unittest.TestCase):
         for unsafe_attribute in ("debuggable", "testOnly"):
             with self.subTest(attribute=unsafe_attribute):
                 manifest = (
-                    MANIFEST +
+                    MANIFEST.replace("  E: meta-data",
                     "  A: android:" + unsafe_attribute +
-                    "(0x0101000f)=(type 0x12)0xffffffff\\n"
+                    "(0x0101000f)=(type 0x12)0xffffffff\n  E: meta-data")
                 )
                 with self.assertRaisesRegex(audit.AuditError, unsafe_attribute):
                     self.audit(
@@ -277,6 +334,33 @@ class MobileApkAuditTests(unittest.TestCase):
                 resources.replace("ev_backup_rules", "unexpected")
             ]), self.assertRaises(audit.AuditError):
                 audit.audit_file(args)
+
+    def test_version_identity_is_bound_when_approved(self):
+        self.assertTrue(self.audit(expected_version_code="1")["version_code_matches_approved"])
+        self.assertFalse(self.audit()["version_code_matches_approved"])
+        self.assertEqual("1", self.audit()["version_code"])
+        for text in [BADGING.replace("versionCode='1'", ""),
+                     BADGING.replace("versionCode='1'", "versionCode='0'"),
+                     BADGING.replace("versionCode='1'", "versionCode='2100000001'"),
+                     BADGING + BADGING]:
+            with self.subTest(text=text), self.assertRaises(audit.AuditError):
+                self.audit(badging=text)
+        with self.assertRaisesRegex(audit.AuditError, "approved release"):
+            self.audit(expected_version_code="2")
+
+    def test_release_rejects_unresolved_policy_attributes(self):
+        prod = BADGING.replace(EXPECTED, "com.creabiz.production.example")
+        args = dict(badging=prod, package="com.creabiz.production.example",
+                    mode="release", expected_signer_sha256="a" * 64,
+                    signer_output="Signer #1 certificate SHA-256 digest: " + "a" * 64)
+        for attribute in ["debuggable", "testOnly", "networkSecurityConfig"]:
+            for value in ["@0x7f140002", "(type 0x12)0x2"]:
+                with self.subTest(attribute=attribute, value=value), self.assertRaises(audit.AuditError):
+                    self.audit(manifest=MANIFEST + "  A: android:" + attribute +
+                               "(0x0101000f)=" + value + "\n", **args)
+        self.assertTrue(self.audit(manifest=MANIFEST.replace("  E: meta-data",
+                                  "  A: android:debuggable(0x0101000f)=(type 0x12)0x0\n  E: meta-data"),
+                                  **args)["compiled_backup_exclusions_verified"])
 
     def test_missing_target_sdk_is_rejected(self):
         text = BADGING.replace("targetSdkVersion:'36'\n", "")
