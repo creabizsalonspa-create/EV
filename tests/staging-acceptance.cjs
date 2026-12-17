@@ -157,7 +157,7 @@ test('CLI writes FAILED evidence only after source and output validations',async
 test('actual loopback HTTP pass through existing seven-route gate',async()=>{
   const server=http.createServer((req,res)=>{
     if (['/api/me','/api/v1/me','/api/admin/overview'].includes(req.url)) {res.writeHead(401,{'content-type':'application/json'});return res.end(JSON.stringify({message:'Unauthenticated.'}));}
-    if(req.url==='/up'){res.writeHead(200);return res.end('up');}
+    if(req.url==='/up'){res.writeHead(200,{'content-type':'text/html'});return res.end('<h2>Application up</h2>');}
     if(req.url==='/'){res.writeHead(200,{'content-type':'text/html','x-content-type-options':'nosniff','content-security-policy':"default-src 'self'"});return res.end('<html></html>');}
     res.writeHead(200,{'content-type':'application/json'});res.end(JSON.stringify({data:[],total:0}));
   });
