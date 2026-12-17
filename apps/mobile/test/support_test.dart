@@ -46,6 +46,7 @@ class SupportFixture extends FixtureApi {
       final created = {
         'id': createdTickets.length + 2,
         'subject': body?['subject'],
+        'user_id': 42,
         'status': 'open',
       };
       createdTickets.add(created);
@@ -54,13 +55,15 @@ class SupportFixture extends FixtureApi {
     if (path == 'support/1/messages') {
       lastReplyKey = body?['idempotency_key'] as String?;
       publicMessages.add(body!['body'] as String);
-      return {'id': 3};
+      return {'id': 3, 'support_ticket_id': 1, 'author_id': 42,
+        'body': body['body'], 'internal': false};
     }
     if (path == 'support/1')
       return {
         'ticket': {
           'id': 1,
           'subject': 'Synthetic support thread',
+          'user_id': 42,
           'status': status,
         },
         'messages': {
@@ -1589,6 +1592,69 @@ void main() {
       expect(find.byKey(const Key('ticket-reply')), findsNothing);
     },
   );
+  testWidgets('retained send button cannot submit a replacement account draft', (tester) async {
+    final api = ActorScopedTicketFixture();
+    addTearDown(api.close);
+    Widget app() => MaterialApp(home: TicketPage(
+      api: api, id: 1, accountId: 42, onSessionExpired: () {},
+    ));
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    final oldSend = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, 'Send reply'),
+    ).onPressed!;
+    api.actorEpoch++;
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Refresh'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('ticket-reply')), 'New account draft');
+    oldSend();
+    await tester.pumpAndSettle();
+    expect(api.lastReplyKey, isNull);
+    expect(api.publicMessages, ['Original public message']);
+    await tester.ensureVisible(find.text('Send reply'));
+    await tester.tap(find.text('Send reply'));
+    await tester.pumpAndSettle();
+    expect(api.publicMessages, contains('New account draft'));
+    expect(api.lastReplyKey, isNotNull);
+  });
+
+  testWidgets('ticket owner mismatch does not expose a private thread', (tester) async {
+    final api = SupportFixture();
+    addTearDown(api.close);
+    await tester.pumpWidget(MaterialApp(home: TicketPage(
+      api: api, id: 1, accountId: 43, onSessionExpired: () {},
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('Original public message'), findsNothing);
+    expect(find.byKey(const Key('ticket-reply')), findsNothing);
+    expect(find.text('Send reply'), findsNothing);
+    expect(api.lastReplyKey, isNull);
+  });
+
+  testWidgets('retained bulk read cannot acknowledge a replacement inbox', (tester) async {
+    final api = SupportFixture();
+    addTearDown(api.close);
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SupportView(
+      api: api, onSessionExpired: () {},
+    ))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('support-notifications')));
+    await tester.pumpAndSettle();
+    final button = find.byKey(const Key('mark-current-notifications-read'));
+    final oldRead = tester.widget<TextButton>(button).onPressed!;
+    final state = tester.state<SupportViewState>(find.byType(SupportView));
+    await state.refresh();
+    await tester.pumpAndSettle();
+    oldRead();
+    await tester.pumpAndSettle();
+    expect(api.lastBulkThroughId, isNull);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(api.lastBulkThroughId, 2);
+  });
+
   testWidgets('unconfirmed support reply never clears draft or changes idempotency key', (
     tester,
   ) async {
