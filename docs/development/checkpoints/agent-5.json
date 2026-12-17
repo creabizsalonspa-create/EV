@@ -3,7 +3,7 @@
   "requirement_ids": [
     "4.1.5"
   ],
-  "canonical_sha": "2f70e2c3d138af7b40aad691f78813a59250feb6",
+  "canonical_sha": "6f5ae5e702cb4976d1d138081a93e4521977bf14",
   "branch": "integration/agent5-staff-permissions-20261129",
   "pr": 709,
   "last_pushed_source_sha": "4411195c4d75d33068e60a7e81b8395736985495",
@@ -827,8 +827,8 @@
       {
         "id": 50033790911,
         "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null,
+        "status": "completed",
+        "conclusion": "success",
         "run_attempt": 1
       }
     ],
@@ -935,14 +935,32 @@
         ]
       }
     ],
-    "pending_integration": true,
-    "test_status": "Exact current head: Platform validation 50033790911 in_progress (attempt 1). Prior evidence retained separately.",
-    "next_action": "Verify all mandatory current-head checks and applicable reviews before protected integration.",
+    "pending_integration": false,
+    "test_status": "All six Platform jobs passed on the exact head. Protected merge tree matches. Post-merge evidence is tracked separately.",
+    "next_action": "Reconcile remaining incident routing, escalation, response and closure criteria for 4.2.7 and 4.5.5.",
     "exact_source_web_unit_evidence": {
       "tests": 18,
       "result": "pass",
       "scope": "Bilingual operational-health browser logic with source and test blob identities verified."
-    }
+    },
+    "merge_sha": "6f5ae5e702cb4976d1d138081a93e4521977bf14",
+    "merge_tree_matches_candidate": true,
+    "post_merge_evidence": [
+      {
+        "id": 50054054739,
+        "name": "Agent 10 fast offline QA",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1
+      },
+      {
+        "id": 50054054688,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null,
+        "run_attempt": 1
+      }
+    ]
   },
   "guzzle_security_lock_candidate": {
     "requirement_ids": [

@@ -3,7 +3,7 @@
   "requirement_ids": [
     "6.4.7"
   ],
-  "canonical_sha": "2f70e2c3d138af7b40aad691f78813a59250feb6",
+  "canonical_sha": "6f5ae5e702cb4976d1d138081a93e4521977bf14",
   "branch": "agent2/ocpi-polling-snapshot-20261214",
   "pr": 862,
   "last_pushed_source_sha": "068a90963a00f546a2c8473e7775a897277ceb4d",
@@ -291,8 +291,8 @@
       {
         "id": 50046400993,
         "name": "Native client validation",
-        "status": "in_progress",
-        "conclusion": null,
+        "status": "completed",
+        "conclusion": "success",
         "run_attempt": 1
       }
     ],
@@ -397,8 +397,8 @@
       }
     ],
     "pending_integration": true,
-    "test_status": "Recorded exact source hosted evidence: Platform validation 50046401085 in_progress (attempt 1), Native client validation 50046400993 in_progress (attempt 1).",
-    "next_action": "Verify all mandatory current-head checks and applicable reviews before protected integration.",
+    "test_status": "Recorded source predates the protected integration head. Exact hosted evidence: Platform validation 50046401085 in_progress (attempt 1), Native client validation 50046400993 success (attempt 1).",
+    "next_action": "Preserve the active workflow. Refresh against the protected integration head and verify new exact-head evidence before integration.",
     "hosted_run_attempt_history": [
       {
         "source_sha": "992d65c19d2bca27f0dd241821c2c067577fce52",
