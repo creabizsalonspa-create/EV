@@ -118,7 +118,8 @@ def verify_signature(source, bundle_id, version, build, team_id, leaf_sha256, pr
                 'Signed team identifier mismatch')
         require(entitlements.get('get-task-allow', False) is False,
                 'Debug entitlement is not permitted')
-        profile = (profile_evidence(app, team_id, bundle_id, leaf.read_bytes(), profile_sha256)
+        profile = (profile_evidence(app, team_id, bundle_id, leaf.read_bytes(), profile_sha256,
+                                    signed_entitlements=entitlements)
                    if profile_sha256 is not None else {})
         require(digest(frozen) == evidence['sha256'], 'Frozen artifact changed')
         require(digest(source) == evidence['sha256'], 'Original artifact changed')
