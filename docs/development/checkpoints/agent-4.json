@@ -3,7 +3,7 @@
   "requirement_ids": [
     "2.10.6"
   ],
-  "canonical_sha": "a4476786a5e8a8e08f3aee821a2d648c96c99374",
+  "canonical_sha": "89efe36905fca101e603c62f3382f585147c54ea",
   "branch": "agent4/rider-access-label-language-20261214",
   "pr": 864,
   "last_pushed_source_sha": "6b0e06aa324d11a29df3a11428e35779146f18d3",
@@ -788,19 +788,19 @@
     ],
     "pr": 806,
     "branch": "agent4/mobile-release-artifact-validation-20261204",
-    "source_sha": "54f732ba8188a70ddf08310539dab283e4dc901b",
-    "tree": "5d6b20b32f53b8df2a7cd9302767811aae9b60c7",
-    "base_sha": "a4476786a5e8a8e08f3aee821a2d648c96c99374",
+    "source_sha": "2c642d4b771064cf12bb557caf791cdc96c82537",
+    "tree": "25d32b1a2f55ad11cc12fd688f9c0577f8d5b41e",
+    "base_sha": "89efe36905fca101e603c62f3382f585147c54ea",
     "hosted_evidence": [
       {
-        "id": 49969881207,
+        "id": 49986005910,
         "name": "Native client validation",
-        "status": "completed",
-        "conclusion": "success",
+        "status": "in_progress",
+        "conclusion": null,
         "run_attempt": 1
       },
       {
-        "id": 49969881222,
+        "id": 49986005986,
         "name": "Platform validation",
         "status": "in_progress",
         "conclusion": null,
@@ -886,10 +886,30 @@
             "run_attempt": 1
           }
         ]
+      },
+      {
+        "source_sha": "54f732ba8188a70ddf08310539dab283e4dc901b",
+        "tree": "5d6b20b32f53b8df2a7cd9302767811aae9b60c7",
+        "hosted_evidence": [
+          {
+            "id": 49969881207,
+            "name": "Native client validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          },
+          {
+            "id": 49969881222,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          }
+        ]
       }
     ],
-    "test_status": "The candidate file blobs are identical to the previous head. Current source: Native client validation 49969881207 in_progress, Platform validation 49969881222 in_progress.",
-    "next_action": "Verify mandatory current-head checks and applicable protected reviews before integration."
+    "test_status": "Previously tested candidate file blobs are identical. All mandatory jobs passed on prior source 54f732ba8188a70ddf08310539dab283e4dc901b. Current source: Native client validation 49986005910 in_progress, Platform validation 49986005986 in_progress.",
+    "next_action": "Verify mandatory exact current-head checks and applicable reviews before protected integration."
   },
   "reservation_history_accessibility_candidate": {
     "requirement_id": "2.10.6",
@@ -902,8 +922,8 @@
       {
         "id": 49969886262,
         "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null,
+        "status": "completed",
+        "conclusion": "success",
         "run_attempt": 1
       }
     ],
@@ -968,8 +988,26 @@
         ]
       }
     ],
-    "pending_integration": true,
-    "test_status": "The candidate file blobs are identical to the previous head. Current source: Platform validation 49969886262 queued.",
-    "next_action": "Verify mandatory current-head checks and applicable protected reviews before integration."
+    "pending_integration": false,
+    "test_status": "All six Platform jobs passed on the exact reservation source. The protected merge tree matches the tested tree.",
+    "next_action": "Verify post-merge Platform results. Continue broader device and assistive-technology acceptance.",
+    "merge_sha": "89efe36905fca101e603c62f3382f585147c54ea",
+    "merge_tree_matches_candidate": true,
+    "post_merge_evidence": [
+      {
+        "id": 49985879123,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null,
+        "run_attempt": 1
+      },
+      {
+        "id": 49985879138,
+        "name": "Agent 10 fast offline QA",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1
+      }
+    ]
   }
 }
