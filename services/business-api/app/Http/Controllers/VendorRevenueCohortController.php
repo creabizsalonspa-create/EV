@@ -215,6 +215,19 @@ final class VendorRevenueCohortController extends Controller
             AND q.vendor_id = i.vendor_id AND q.country = i.country AND q.currency = i.currency
             AND q.minor_units = i.minor_units AND q.created_at <= i.created_at
             AND a.issuance_count = 1 AND a.source_valid = 1";
+        // Match Money::multiplyDivide's half-up quote allocation on the
+        // issued subtotal. Separate quotient and remainder to stay exact
+        // without multiplying a full safe-integer subtotal by basis points.
+        foreach (['tax', 'commission'] as $component) {
+            $bps = 'q.'.$component.'_bps';
+            $bounded = "i.subtotal_minor BETWEEN 0 AND {$max} AND {$bps} BETWEEN 0 AND 10000";
+            if ($sqlite) {
+                $bounded .= " AND typeof(i.subtotal_minor) = 'integer' AND typeof({$bps}) = 'integer'";
+            }
+            $invoiceValid .= " AND i.{$component}_minor = CASE WHEN {$bounded}
+                THEN (i.subtotal_minor / 10000) * {$bps}
+                    + ((i.subtotal_minor % 10000) * {$bps} + 5000) / 10000 END";
+        }
         // Every non-issuance journal needs its single canonical receipt as of
         // this cutoff. A balanced orphan posting must not silently disappear.
         $invoiceValid .= ' AND a.payment_count = COALESCE(p.receipt_count,0) AND a.refund_count = COALESCE(r.receipt_count,0) AND a.credit_count = COALESCE(c.receipt_count,0)';

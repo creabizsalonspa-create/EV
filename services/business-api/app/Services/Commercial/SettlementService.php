@@ -109,9 +109,10 @@ class SettlementService
         $creator = self::exactMinor($adjustment->created_by);
         $approver = self::exactMinor($adjustment->approved_by);
         $approvedAt = self::sourceClock($adjustment->approved_at);
+        $observedAt = self::sourceClock(now('UTC')->format('Y-m-d H:i:s.u'));
         abort_unless($amount !== 0 && $creator > 0 && $approver > 0 && $creator !== $approver
             && self::sourceClock($adjustment->created_at) <= $approvedAt
-            && $approvedAt <= self::sourceClock(now()->format('Y-m-d H:i:s.u')),
+            && $approvedAt <= $observedAt,
             409, 'Settlement adjustment approval requires reconciliation.');
         $absolute = abs($amount);
         $expected = [
@@ -119,10 +120,10 @@ class SettlementService
             'platform_adjustment' => $amount > 0 ? [$absolute, 0] : [0, $absolute],
         ];
         foreach (DB::table('commercial_adjustment_entries')->where('adjustment_id', $adjustment->id)->get() as $entry) {
+            $postedAt = self::sourceClock($entry->created_at);
             abort_unless(isset($expected[$entry->account])
                 && $expected[$entry->account] === [self::exactMinor($entry->debit_minor), self::exactMinor($entry->credit_minor)]
-                && $approvedAt <= self::sourceClock($entry->created_at)
-                && self::sourceClock($entry->created_at) <= self::sourceClock(now()->format('Y-m-d H:i:s.u')),
+                && $approvedAt <= $postedAt && $postedAt <= $observedAt,
                 409, 'Settlement adjustment journal requires reconciliation.');
             unset($expected[$entry->account]);
         }

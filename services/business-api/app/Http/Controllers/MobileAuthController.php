@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\Configuration\PlatformLanguages;
 use App\Services\Identity\AccountSecondFactor;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -54,10 +55,17 @@ class MobileAuthController extends Controller
 
     public function register(Request $r)
     {
-        $v = $r->validate(['name' => 'required|string|max:100', 'email' => 'required|email|max:254|unique:users', 'password' => 'required|string|min:12|max:128']);
-        $u = User::create(['name' => $v['name'], 'email' => $v['email'], 'password' => Hash::make($v['password'])]);
+        $v = $r->validate(['name' => 'required|string|max:100', 'email' => 'required|email|max:254|unique:users', 'password' => 'required|string|min:12|max:128', 'locale' => 'sometimes|required|in:en,ar']);
 
-        return $this->issue($u)->setStatusCode(201);
+        return DB::transaction(function () use ($v) {
+            $locale = $v['locale'] ?? 'en';
+            PlatformLanguages::requireEnabled($locale);
+            $user = User::create(['name' => $v['name'], 'email' => $v['email'], 'password' => Hash::make($v['password'])]);
+            $user->locale = $locale;
+            $user->save();
+
+            return $this->issue($user)->setStatusCode(201);
+        }, 3);
     }
 
     public function logout(Request $r)
