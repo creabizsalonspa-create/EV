@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'api.dart';
 import 'strings.dart';
 import 'money_input.dart';
+import 'reservation_times.dart';
 import 'vendor_company.dart' show VendorDocumentPreview;
 
 const operationalLabels = {
@@ -101,13 +102,15 @@ class _OperationalState extends State<OperationalAnalyticsView>
   Object? error;
   bool busy = false, hidden = false, foreground = true;
   bool Function()? currentSession;
+  late bool Function() ownerSession;
+  bool get authorized => mounted && foreground && ownerSession();
   StreamSubscription<int>? sessionEvents;
   int generation = 0;
 
   void observe(EvApi api) {
     sessionEvents?.cancel();
     sessionEvents = api.sessionEvents.listen((_) {
-      if (!mounted) return;
+      if (!mounted || !identical(api, widget.api) || ownerSession()) return;
       setState(() {
         invalidate();
         currentSession = null;
@@ -127,7 +130,7 @@ class _OperationalState extends State<OperationalAnalyticsView>
   void edited(String _) => setState(invalidate);
 
   bool active(int request, bool Function() session) =>
-      mounted && foreground && generation == request && session();
+      authorized && generation == request && session();
   String get path =>
       'vendor-ops/companies/${widget.companyId}/operational-analytics';
   bool get ar => Localizations.localeOf(context).languageCode == 'ar';
@@ -136,6 +139,7 @@ class _OperationalState extends State<OperationalAnalyticsView>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    ownerSession = widget.api.sessionFence();
     observe(widget.api);
     foreground = WidgetsBinding.instance.lifecycleState == null ||
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
@@ -164,14 +168,17 @@ class _OperationalState extends State<OperationalAnalyticsView>
   void didUpdateWidget(covariant OperationalAnalyticsView old) {
     super.didUpdateWidget(old);
     if (old.api != widget.api || old.companyId != widget.companyId) {
-      if (old.api != widget.api) observe(widget.api);
+      if (old.api != widget.api) {
+        ownerSession = widget.api.sessionFence();
+        observe(widget.api);
+      }
       invalidate();
       currentSession = null;
       site.clear();
       if (foreground) {
         final api = widget.api, company = widget.companyId;
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && foreground &&
+          if (authorized &&
               identical(widget.api, api) && widget.companyId == company) {
             load();
           }
@@ -315,8 +322,8 @@ class _OperationalState extends State<OperationalAnalyticsView>
   }
 
   Future<void> load() async {
-    if (!foreground) return;
-    final session = widget.api.sessionFence();
+    if (!authorized || busy) return;
+    final session = ownerSession;
     currentSession = session;
     final query = {
       'from': from.text.trim(),
@@ -349,14 +356,15 @@ class _OperationalState extends State<OperationalAnalyticsView>
   }
 
   Future<void> pdf() async {
-    if (busy || applied == null || !foreground ||
+    if (busy || applied == null || !authorized ||
         !(currentSession?.call() ?? false)) return;
     final epoch = generation;
-    final session = widget.api.sessionFence();
+    final session = ownerSession;
+    final api = widget.api;
     final filters = {...applied!, 'locale': ar ? 'ar' : 'en'};
     setState(() => busy = true);
     try {
-      final doc = await widget.api.downloadOperationalAnalytics(
+      final doc = await api.downloadOperationalAnalytics(
         '$path/pdf',
         filters,
       );
@@ -367,12 +375,13 @@ class _OperationalState extends State<OperationalAnalyticsView>
       if (!active(epoch, session)) return;
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => VendorDocumentPreview(
+          builder: (_) => active(epoch, session) && identical(api, widget.api)
+              ? VendorDocumentPreview(
             document: doc,
-            revokedSessionEvents: widget.api.sessionEvents,
+            revokedSessionEvents: api.sessionEvents,
             title: tr('Charging operational analytics', 'تحليلات تشغيل الشحن'),
             notice: operationalNotice[ar ? 1 : 0],
-          ),
+          ) : const Scaffold(body: SizedBox.shrink()),
         ),
       );
     } catch (e) {
@@ -384,8 +393,10 @@ class _OperationalState extends State<OperationalAnalyticsView>
 
   @override
   Widget build(BuildContext context) {
-    final report = foreground && (currentSession?.call() ?? false)
+    final report = authorized && (currentSession?.call() ?? false)
         ? this.report : null;
+    final rendered = generation;
+    bool live() => authorized && generation == rendered && !busy;
     return Scaffold(
     appBar: AppBar(
       title: Text(tr('Charging operational analytics', 'تحليلات تشغيل الشحن')),
@@ -407,12 +418,12 @@ class _OperationalState extends State<OperationalAnalyticsView>
         ])
           TextField(
             controller: pair.$1,
-            enabled: !busy,
+            enabled: authorized && !busy,
             decoration: InputDecoration(labelText: pair.$2),
             onChanged: edited,
           ),
-        if (busy) const LinearProgressIndicator(),
-        if (error != null) Text(EvStrings.of(context).t(errorKey(error!))),
+        if (busy) LinearProgressIndicator(semanticsLabel: tr('Loading report', 'جارٍ تحميل التقرير')),
+        if (error != null) Semantics(liveRegion: true, child: Text(EvStrings.of(context).t(errorKey(error!)))),
         if (hidden)
           Text(
             tr(
@@ -421,18 +432,18 @@ class _OperationalState extends State<OperationalAnalyticsView>
             ),
           ),
         TextButton(
-          onPressed: busy ? null : load,
+          onPressed: !authorized || busy ? null : () { if (live()) load(); },
           child: Text(tr('Apply and refresh', 'تطبيق وتحديث')),
         ),
         if (report != null && foreground) ...[
           Text('${report['from']} — ${report['to']} UTC'),
-          Text('${report['as_of']}'),
+          Text(serverEventTime(context, report['as_of'])),
           Text(tr(
             'Demand sums floored accepted meter interval averages wholly inside the window. Overlapping sessions on the same EVSE are excluded. Coverage is partial; this is not grid peak or instantaneous power.',
             'الطلب يجمع متوسطات فترات العدادات المقبولة داخل الفترة، بعد التقريب لأسفل. تُستبعد فترات تداخل الجلسات على EVSE نفسها. التغطية جزئية ولا تمثل ذروة الشبكة أو قياساً لحظياً.',
           )),
           TextButton(
-            onPressed: busy ? null : pdf,
+            onPressed: busy ? null : () { if (live()) pdf(); },
             child: Text(tr('View private report PDF', 'عرض التقرير الخاص PDF')),
           ),
           for (final row in report['sites'])
