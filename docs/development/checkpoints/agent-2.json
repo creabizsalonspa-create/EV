@@ -277,22 +277,22 @@
     ],
     "pr": 827,
     "branch": "agent2/credential-peer-contract-20261204",
-    "source_sha": "6e423c5b71613dd0eed4e58b683e8276fbcd22c6",
-    "tree": "8a5e8157836451630444436bd3f5a8d062acb4a1",
-    "base_sha": "6f5ae5e702cb4976d1d138081a93e4521977bf14",
+    "source_sha": "c0f0cd04a220c36a74301c3525db0ef1d947d1ca",
+    "tree": "fcbe410c1deebee0141c2f71b2c464bb9aa62e3e",
+    "base_sha": "9cbacf5c37ac9bebe998625a5cd8c11296119b0b",
     "hosted_evidence": [
       {
-        "id": 50066337288,
+        "id": 50091240735,
         "name": "Platform validation",
         "status": "in_progress",
         "conclusion": null,
         "run_attempt": 1
       },
       {
-        "id": 50066337289,
+        "id": 50091240651,
         "name": "Native client validation",
-        "status": "completed",
-        "conclusion": "success",
+        "status": "in_progress",
+        "conclusion": null,
         "run_attempt": 1
       }
     ],
@@ -438,11 +438,56 @@
             "focused_regression": "Under a synthetic 429 followed by a detail refresh, the original script timed out. The patched script submitted the same email and permissions on retry. The isolated Laravel rate limiter returned 429 on that forced second request; the normal workflow passed separately."
           }
         }
+      },
+      {
+        "source_sha": "6e423c5b71613dd0eed4e58b683e8276fbcd22c6",
+        "tree": "8a5e8157836451630444436bd3f5a8d062acb4a1",
+        "base_sha": "6f5ae5e702cb4976d1d138081a93e4521977bf14",
+        "hosted_evidence": [
+          {
+            "id": 50066337289,
+            "name": "Native client validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          },
+          {
+            "id": 50066337288,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          }
+        ],
+        "exact_source_local_evidence": {
+          "source_sha": "6e423c5b71613dd0eed4e58b683e8276fbcd22c6",
+          "tree": "8a5e8157836451630444436bd3f5a8d062acb4a1",
+          "source_blob_count": 1245,
+          "manifest_sha256": "4bf84b8747a63906ff93a7f602f5897ea3cec3b3dc8b0fcbfdf49ce2ae698b42",
+          "php": "8.4.28",
+          "sqlite": {
+            "tests": 45,
+            "assertions": 470,
+            "result": "pass"
+          },
+          "postgresql": {
+            "version": "17.12",
+            "tests": 45,
+            "assertions": 470,
+            "result": "pass"
+          },
+          "composer_audit_locked": "pass",
+          "scope": "Simulated OCPI credential lifecycle. Vendor browser file identity and JavaScript syntax checked separately. Full browser evidence remains scoped to the historical candidate.",
+          "vendor_browser_script_syntax": {
+            "result": "pass",
+            "blob": "4d352c8e73172f5c633400c2f677b8fee2415cfe"
+          }
+        }
       }
     ],
     "pending_integration": true,
-    "test_status": "Recorded source predates the current protected integration head. Exact-source hosted evidence: Platform validation 50066337288 in_progress (attempt 1), Native client validation 50066337289 success (attempt 1).",
-    "next_action": "Preserve the active workflow. Refresh against the protected branch before integration.",
+    "test_status": "Local SQLite and PostgreSQL feature suites passed. Recorded source hosted evidence: Platform validation 50091240735 in_progress (attempt 1), Native client validation 50091240651 in_progress (attempt 1).",
+    "next_action": "Verify all required hosted evidence and applicable reviews on the current protected base before integration.",
     "hosted_run_attempt_history": [
       {
         "source_sha": "992d65c19d2bca27f0dd241821c2c067577fce52",
@@ -454,28 +499,27 @@
       }
     ],
     "exact_source_local_evidence": {
-      "source_sha": "6e423c5b71613dd0eed4e58b683e8276fbcd22c6",
-      "tree": "8a5e8157836451630444436bd3f5a8d062acb4a1",
-      "source_blob_count": 1245,
-      "manifest_sha256": "4bf84b8747a63906ff93a7f602f5897ea3cec3b3dc8b0fcbfdf49ce2ae698b42",
+      "source_sha": "c0f0cd04a220c36a74301c3525db0ef1d947d1ca",
+      "tree": "fcbe410c1deebee0141c2f71b2c464bb9aa62e3e",
+      "source_blob_count": 1246,
+      "manifest_sha256": "b6cd9ccb551d34ef457621c73e79182a2af2b9ee72375be5e6f05d892404d573",
       "php": "8.4.28",
       "sqlite": {
-        "tests": 45,
-        "assertions": 470,
+        "tests": 61,
+        "assertions": 661,
         "result": "pass"
       },
       "postgresql": {
         "version": "17.12",
-        "tests": 45,
-        "assertions": 470,
+        "tests": 61,
+        "passed": 61,
+        "skipped": 0,
+        "assertions": 661,
         "result": "pass"
       },
       "composer_audit_locked": "pass",
-      "scope": "Simulated OCPI credential lifecycle. Vendor browser file identity and JavaScript syntax checked separately. Full browser evidence remains scoped to the historical candidate.",
-      "vendor_browser_script_syntax": {
-        "result": "pass",
-        "blob": "4d352c8e73172f5c633400c2f677b8fee2415cfe"
-      }
+      "focused_pint": "pass",
+      "scope": "Simulated OCPI credential lifecycle and vendor KYC and trade-license coverage. Browser gate remains hosted."
     }
   }
 }

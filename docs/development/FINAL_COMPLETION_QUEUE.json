@@ -61,7 +61,7 @@
       "platform_run": 50077807284,
       "native_run": 50077807062,
       "offline_run": 50077807068,
-      "status": "Agent 10 fast offline QA 50077807068 success (attempt 1), Native client validation 50077807062 in_progress (attempt 1), Platform validation 50077807284 in_progress (attempt 1)"
+      "status": "Agent 10 fast offline QA 50077807068 success (attempt 1), Platform validation 50077807284 in_progress (attempt 1), Native client validation 50077807062 success (attempt 1)"
     },
     "language_settings_candidate": {
       "pr": 848,
@@ -224,9 +224,9 @@
       "active_branch": "agent3/dispute-provider-transport-scope-20261204",
       "active_pr": 821,
       "latest_source_sha": "aadae27992183fc0468c7f816eb0c9bbca8f891b",
-      "applicable_tests": "Platform validation 50066720907 in_progress (attempt 1), Finance commercial validation 50066721016 success (attempt 1).",
+      "applicable_tests": "Platform validation 50066720907 success (attempt 1), Finance commercial validation 50066721016 success (attempt 1).",
       "external_dependency": null,
-      "next_action": "Preserve the active workflow. Refresh against the protected branch before integration."
+      "next_action": "The previous baseline has complete hosted evidence. Refresh against the protected base and require new exact-head evidence."
     },
     {
       "id": "2.8.9",
@@ -528,9 +528,9 @@
       "active_branch": "agent3/dispute-provider-transport-scope-20261204",
       "active_pr": 821,
       "latest_source_sha": "aadae27992183fc0468c7f816eb0c9bbca8f891b",
-      "applicable_tests": "Platform validation 50066720907 in_progress (attempt 1), Finance commercial validation 50066721016 success (attempt 1).",
+      "applicable_tests": "Platform validation 50066720907 success (attempt 1), Finance commercial validation 50066721016 success (attempt 1).",
       "external_dependency": null,
-      "next_action": "Preserve the active workflow. Refresh against the protected branch before integration."
+      "next_action": "The previous baseline has complete hosted evidence. Refresh against the protected base and require new exact-head evidence."
     },
     {
       "id": "3.5.9",
@@ -543,10 +543,10 @@
       "remaining_functionality": "Reconcile remaining earnings and settlement reporting across clients.",
       "active_branch": "agent3/settlement-adjustment-chronology-20261204",
       "active_pr": 814,
-      "latest_source_sha": "ef147b1da723b98b43c19e679428ad419678e987",
-      "applicable_tests": "Finance commercial validation 50045110573 success (attempt 1), Platform validation 50045110559 success (attempt 1).",
+      "latest_source_sha": "b712c69c909b8e8bdbedbc662bcf2f2f6baccbce",
+      "applicable_tests": "Local SQLite and PostgreSQL suites passed. Finance commercial validation 50091259334 queued (attempt 1).",
       "external_dependency": null,
-      "next_action": "Refresh against the protected branch and require fresh exact-head validation before integration."
+      "next_action": "Verify all required hosted evidence and applicable reviews on the current protected base before integration."
     },
     {
       "id": "3.6.2",
@@ -1247,10 +1247,10 @@
       "remaining_functionality": null,
       "active_branch": "agent2/credential-peer-contract-20261204",
       "active_pr": 827,
-      "latest_source_sha": "6e423c5b71613dd0eed4e58b683e8276fbcd22c6",
-      "applicable_tests": "Platform validation 50066337288 in_progress (attempt 1), Native client validation 50066337289 success (attempt 1).",
+      "latest_source_sha": "c0f0cd04a220c36a74301c3525db0ef1d947d1ca",
+      "applicable_tests": "Local SQLite and PostgreSQL suites passed. Platform validation 50091240735 in_progress (attempt 1), Native client validation 50091240651 in_progress (attempt 1).",
       "external_dependency": null,
-      "next_action": "Preserve the active workflow. Refresh against the protected branch before integration."
+      "next_action": "Verify all required hosted evidence and applicable reviews on the current protected base before integration."
     },
     {
       "id": "6.3.6",
@@ -1311,10 +1311,10 @@
       "remaining_functionality": null,
       "active_branch": "agent2/credential-peer-contract-20261204",
       "active_pr": 827,
-      "latest_source_sha": "6e423c5b71613dd0eed4e58b683e8276fbcd22c6",
-      "applicable_tests": "Platform validation 50066337288 in_progress (attempt 1), Native client validation 50066337289 success (attempt 1).",
+      "latest_source_sha": "c0f0cd04a220c36a74301c3525db0ef1d947d1ca",
+      "applicable_tests": "Local SQLite and PostgreSQL suites passed. Platform validation 50091240735 in_progress (attempt 1), Native client validation 50091240651 in_progress (attempt 1).",
       "external_dependency": null,
-      "next_action": "Preserve the active workflow. Refresh against the protected branch before integration."
+      "next_action": "Verify all required hosted evidence and applicable reviews on the current protected base before integration."
     },
     {
       "id": "6.4.7",
@@ -1343,10 +1343,10 @@
       "remaining_functionality": null,
       "active_branch": "agent2/credential-peer-contract-20261204",
       "active_pr": 827,
-      "latest_source_sha": "6e423c5b71613dd0eed4e58b683e8276fbcd22c6",
-      "applicable_tests": "Platform validation 50066337288 in_progress (attempt 1), Native client validation 50066337289 success (attempt 1).",
+      "latest_source_sha": "c0f0cd04a220c36a74301c3525db0ef1d947d1ca",
+      "applicable_tests": "Local SQLite and PostgreSQL suites passed. Platform validation 50091240735 in_progress (attempt 1), Native client validation 50091240651 in_progress (attempt 1).",
       "external_dependency": null,
-      "next_action": "Preserve the active workflow. Refresh against the protected branch before integration."
+      "next_action": "Verify all required hosted evidence and applicable reviews on the current protected base before integration."
     },
     {
       "id": "7.1.6",
@@ -1360,7 +1360,7 @@
       "active_branch": "agent3/mandate-consent-source-validity-20261204",
       "active_pr": 820,
       "latest_source_sha": "be17f3a42a4e493f84e00de03e940d111de3ed1a",
-      "applicable_tests": "GitHub Actions registration pending.",
+      "applicable_tests": "Finance commercial validation 50078354388 success (attempt 1), Platform validation 50078354347 in_progress (attempt 1).",
       "external_dependency": null,
       "next_action": "Verify all mandatory exact-head CI and applicable reviews before protected integration."
     },
@@ -1440,7 +1440,7 @@
       "active_branch": "agent3/mandate-consent-source-validity-20261204",
       "active_pr": 820,
       "latest_source_sha": "be17f3a42a4e493f84e00de03e940d111de3ed1a",
-      "applicable_tests": "GitHub Actions registration pending.",
+      "applicable_tests": "Finance commercial validation 50078354388 success (attempt 1), Platform validation 50078354347 in_progress (attempt 1).",
       "external_dependency": "Live acceptance requires separately approved PSP/bank access and operator reconciliation evidence.",
       "next_action": "Verify all mandatory exact-head CI and applicable reviews before protected integration."
     },
@@ -1456,7 +1456,7 @@
       "active_branch": "agent3/mandate-consent-source-validity-20261204",
       "active_pr": 820,
       "latest_source_sha": "be17f3a42a4e493f84e00de03e940d111de3ed1a",
-      "applicable_tests": "GitHub Actions registration pending.",
+      "applicable_tests": "Finance commercial validation 50078354388 success (attempt 1), Platform validation 50078354347 in_progress (attempt 1).",
       "external_dependency": null,
       "next_action": "Verify all mandatory exact-head CI and applicable reviews before protected integration."
     },
@@ -1503,10 +1503,10 @@
       "remaining_functionality": "Reconcile remaining original eligibility and adapter scope and separately authorized operator acceptance.",
       "active_branch": "agent3/settlement-adjustment-chronology-20261204",
       "active_pr": 814,
-      "latest_source_sha": "ef147b1da723b98b43c19e679428ad419678e987",
-      "applicable_tests": "Finance commercial validation 50045110573 success (attempt 1), Platform validation 50045110559 success (attempt 1).",
+      "latest_source_sha": "b712c69c909b8e8bdbedbc662bcf2f2f6baccbce",
+      "applicable_tests": "Local SQLite and PostgreSQL suites passed. Finance commercial validation 50091259334 queued (attempt 1).",
       "external_dependency": "Live acceptance requires separately approved PSP/bank access and operator reconciliation evidence.",
-      "next_action": "Refresh against the protected branch and require fresh exact-head validation before integration."
+      "next_action": "Verify all required hosted evidence and applicable reviews on the current protected base before integration."
     },
     {
       "id": "7.3.9",
@@ -1520,9 +1520,9 @@
       "active_branch": "agent3/dispute-provider-transport-scope-20261204",
       "active_pr": 821,
       "latest_source_sha": "aadae27992183fc0468c7f816eb0c9bbca8f891b",
-      "applicable_tests": "Platform validation 50066720907 in_progress (attempt 1), Finance commercial validation 50066721016 success (attempt 1).",
+      "applicable_tests": "Platform validation 50066720907 success (attempt 1), Finance commercial validation 50066721016 success (attempt 1).",
       "external_dependency": null,
-      "next_action": "Preserve the active workflow. Refresh against the protected branch before integration."
+      "next_action": "The previous baseline has complete hosted evidence. Refresh against the protected base and require new exact-head evidence."
     },
     {
       "id": "7.4.1",
