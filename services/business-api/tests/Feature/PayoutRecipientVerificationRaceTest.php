@@ -39,7 +39,7 @@ class PayoutRecipientVerificationRaceTest extends TestCase
         // callbacks and could accidentally exercise the first case twice.
         $change = null;
         $bankReads = 0;
-        Http::fake(function ($request) use ($vendor, &$change, &$bankReads) {
+        Http::fake(function ($request) use ($service, $id, $vendor, &$change, &$bankReads) {
             $this->assertSame('GET', $request->method());
             if (str_ends_with($request->url(), '/accounts/acct_Payout')) {
                 return Http::response(['id' => 'acct_Payout', 'object' => 'account',
@@ -52,6 +52,8 @@ class PayoutRecipientVerificationRaceTest extends TestCase
                 DB::table('users')->where('id', $vendor)->update(['account_status' => 'suspended']);
             } elseif ($change === 'consent') {
                 config(['payouts.consent_version' => 'changed-during-verification']);
+            } elseif ($change === 'revocation') {
+                $service->revoke($id, $vendor);
             }
 
             return Http::response(['id' => 'ba_Payout', 'object' => 'bank_account',
@@ -89,7 +91,16 @@ class PayoutRecipientVerificationRaceTest extends TestCase
             'id' => $id, 'status' => 'active', 'verified_by' => $admin,
         ]);
         $this->assertDatabaseCount('commercial_payout_events', $before + 1);
-        Http::assertSentCount(6);
+        $change = 'revocation';
+        try {
+            $service->verify($id, $admin);
+            $this->fail('Verification accepted an account revoked during the provider read.');
+        } catch (HttpException $error) {
+            $this->assertSame(409, $error->getStatusCode());
+        }
+        $this->assertDatabaseHas('commercial_payout_accounts', ['id' => $id, 'status' => 'revoked']);
+        $this->assertDatabaseCount('commercial_payout_events', $before + 2);
+        Http::assertSentCount(8);
         Http::assertNotSent(fn ($request) => $request->method() === 'POST');
         $this->assertDatabaseCount('commercial_payouts', 0);
         $this->assertDatabaseCount('commercial_payout_attempts', 0);

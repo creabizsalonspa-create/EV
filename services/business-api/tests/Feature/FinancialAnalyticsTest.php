@@ -107,6 +107,7 @@ class FinancialAnalyticsTest extends TestCase
 
     public function test_revoked_cached_financial_reader_cannot_view_private_json_csv_or_pdf(): void
     {
+        $this->enableArabicFixture();
         $f = $this->fixture();
         $admin = User::factory()->create(['role' => 'admin']);
         $before = DB::table('finance_journals')->count();
@@ -282,6 +283,7 @@ class FinancialAnalyticsTest extends TestCase
 
     public function test_real_private_arabic_management_pdf_is_not_a_tax_invoice(): void
     {
+        $this->enableArabicFixture();
         $f = $this->fixture();
         $this->actingAs($f['customer']);
         $response = $this->get('/api/financial/analytics/pdf?locale=ar')->assertOk()->assertHeader('Content-Type', 'application/pdf');

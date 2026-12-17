@@ -47,6 +47,17 @@ const assert = require("node:assert/strict");
       .locator("#notice")
       .getByText("Signed in.", { exact: true })
       .waitFor();
+    const status = page.locator('#reservation-status[role="status"]');
+    await status.getByText(/^Page 1 of /).waitFor();
+    const refresh = page.locator('[data-reservation-page-action="refresh"]');
+    await refresh.focus();
+    const reservationRefresh = page.waitForResponse(response =>
+      new URL(response.url()).pathname === '/api/reservations',
+    );
+    await page.keyboard.press('Enter');
+    assert.equal((await reservationRefresh).status(), 200);
+    await status.getByText(/^Page 1 of /).waitFor();
+    assert.equal(await refresh.evaluate(button => document.activeElement === button), true);
     const reservation = (id) => page.locator("#reservation-list article")
       .filter({ hasText: new RegExp(`^#${id} · `) });
     const current = reservation(f.current);
