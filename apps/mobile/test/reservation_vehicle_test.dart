@@ -65,6 +65,40 @@ class ScopedPendingVehicles extends PendingVehicles {
 }
 
 void main() {
+  testWidgets('idle garage revocation clears rows and same-client rebuild cannot rebind', (tester) async {
+    final api = VehicleFixture();
+    addTearDown(api.close);
+    Widget screen(String connector) => MaterialApp(home: ReservationVehiclePicker(
+      api: api, connector: connector, onExpired: () {},
+    ));
+    await tester.pumpWidget(screen('Type2'));
+    await tester.pumpAndSettle();
+    expect(find.text('My EV'), findsOneWidget);
+    final stale = tester.widget<ListTile>(find.widgetWithText(ListTile, 'My EV')).onTap!;
+    await api.forgetSession();
+    await tester.pumpAndSettle();
+    expect(find.text('My EV'), findsNothing);
+    stale();
+    await tester.pumpWidget(screen('CCS2'));
+    await tester.pumpAndSettle();
+    expect(api.queries, hasLength(1));
+    expect(find.text('Session changed. Reopen your garage.'), findsOneWidget);
+    expect(find.byType(ReservationVehiclePicker), findsOneWidget);
+  });
+
+  testWidgets('garage error never exposes transport details or a false empty result', (tester) async {
+    final api = PendingVehicles();
+    addTearDown(api.close);
+    await tester.pumpWidget(MaterialApp(home: ReservationVehiclePicker(
+      api: api, connector: 'Type2', onExpired: () {},
+    )));
+    api.response.completeError(const ApiException(503, 'PRIVATE TRANSPORT SECRET'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('PRIVATE TRANSPORT SECRET'), findsNothing);
+    expect(find.text('No compatible vehicle in your garage.'), findsNothing);
+    expect(find.text('Retry vehicles'), findsOneWidget);
+  });
+
   testWidgets(
     'owned compatible vehicle picker paginates and returns explicit selection',
     (tester) async {

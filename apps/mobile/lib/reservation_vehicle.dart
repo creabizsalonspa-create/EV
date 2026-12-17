@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'api.dart';
 import 'strings.dart';
@@ -25,7 +26,20 @@ class _ReservationVehiclePickerState extends State<ReservationVehiclePicker> wit
   Object? error;
   late bool Function() accountFence;
   bool _backgroundHidden = false, _expiredNotified = false;
-  bool get _sameSession => accountFence();
+  bool _foreground = true;
+  StreamSubscription<int>? sessionEvents;
+  bool get _sameSession => !_expiredNotified && accountFence();
+
+  void observeSession() {
+    final api = widget.api, fence = accountFence;
+    sessionEvents = api.sessionEvents.listen((_) {
+      if (mounted && identical(api, widget.api) &&
+          identical(fence, accountFence) && !fence()) {
+        _clearPrivate();
+        _notifyExpired();
+      }
+    });
+  }
   String t(String en, String ar) => EvStrings.of(context).arabic ? ar : en;
 
   void _clearPrivate({bool background = false}) {
@@ -50,7 +64,7 @@ class _ReservationVehiclePickerState extends State<ReservationVehiclePicker> wit
   bool scopedSelection(
     EvApi source, bool Function() fence, String connector,
     int epoch,
-  ) => mounted && !_backgroundHidden &&
+  ) => mounted && _foreground && !loading && !_backgroundHidden && _sameSession &&
       identical(widget.api, source) &&
       identical(accountFence, fence) &&
       widget.connector == connector &&
@@ -58,11 +72,14 @@ class _ReservationVehiclePickerState extends State<ReservationVehiclePicker> wit
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) {
+    _foreground = state == AppLifecycleState.resumed;
+    if (!_foreground) {
       _clearPrivate(background: true);
     } else if (!_sameSession) {
       _clearPrivate();
       _notifyExpired();
+    } else if (mounted) {
+      setState(() {});
     }
   }
   @override
@@ -74,20 +91,34 @@ class _ReservationVehiclePickerState extends State<ReservationVehiclePicker> wit
     // previous customer's private garage or briefly expose its controls.
     _backgroundHidden = lifecycle != null &&
         lifecycle != AppLifecycleState.resumed;
+    _foreground = !_backgroundHidden;
     WidgetsBinding.instance.addObserver(this);
-    if (!_backgroundHidden) load(1);
+    observeSession();
+    if (_foreground) load(1);
   }
 
   @override
   void didUpdateWidget(covariant ReservationVehiclePicker oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (identical(oldWidget.api, widget.api) &&
-        oldWidget.connector == widget.connector &&
-        accountFence()) return;
+    final apiChanged = !identical(oldWidget.api, widget.api);
+    if (!apiChanged && !_sameSession) {
+      // A connector change or ordinary rebuild cannot adopt credentials
+      // rotated within the same client while this booking dialog is open.
+      generation++;
+      vehicles.clear();
+      page = 0; last = 1; loading = false; error = null;
+      return;
+    }
+    if (!apiChanged && oldWidget.connector == widget.connector) return;
     // The dialog State can be reused for a different account or connector.
     // Never show the prior actor's garage while a new GET is pending.
     generation++;
-    accountFence = widget.api.sessionFence();
+    if (apiChanged) {
+      sessionEvents?.cancel();
+      accountFence = widget.api.sessionFence();
+      _expiredNotified = false;
+      observeSession();
+    }
     vehicles.clear();
     page = 0;
     last = 1;
@@ -96,12 +127,16 @@ class _ReservationVehiclePickerState extends State<ReservationVehiclePicker> wit
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     _backgroundHidden = lifecycle != null &&
         lifecycle != AppLifecycleState.resumed;
-    _expiredNotified = false;
-    if (!_backgroundHidden) load(1);
+    _foreground = !_backgroundHidden;
+    final view = generation;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _foreground && !_backgroundHidden && _sameSession &&
+          view == generation) load(1);
+    });
   }
 
   Future<void> load(int target) async {
-    if (!mounted) return;
+    if (!mounted || !_foreground || loading || target < 1 || target > 100000) return;
     if (!_sameSession) {
       _clearPrivate();
       _notifyExpired();
@@ -131,6 +166,14 @@ class _ReservationVehiclePickerState extends State<ReservationVehiclePicker> wit
         return;
       }
       final data = ApiPage.fromJson(response, (row) => row);
+      final ids = <int>{for (final v in vehicles) v['id'] as int};
+      if (data.current != target || data.last < target || data.last > 100000 ||
+          data.total < data.items.length || (data.total == 0 && data.last != 1) ||
+          data.items.any((v) => v['id'] is! int || v['id'] < 1 ||
+              !ids.add(v['id'] as int) || v['name'] is! String ||
+              v['connector_type'] is! String)) {
+        throw const FormatException('Inconsistent garage page.');
+      }
       setState(() {
         if (target == 1) vehicles.clear();
         vehicles.addAll(
@@ -158,6 +201,7 @@ class _ReservationVehiclePickerState extends State<ReservationVehiclePicker> wit
   @override
   void dispose() {
     generation++;
+    sessionEvents?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     vehicles.clear();
     super.dispose();
@@ -165,12 +209,12 @@ class _ReservationVehiclePickerState extends State<ReservationVehiclePicker> wit
 
   @override
   Widget build(BuildContext context) {
-    final showPrivate = _sameSession && !_backgroundHidden;
+    final showPrivate = _sameSession && _foreground && !_backgroundHidden;
     final source = widget.api, connector = widget.connector;
     final fence = accountFence, epoch = generation;
     bool active() => scopedSelection(source, fence, connector, epoch);
     bool mayRefreshHidden() => mounted && _backgroundHidden &&
-        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+        _foreground && !loading &&
         identical(widget.api, source) &&
         identical(accountFence, fence) &&
         widget.connector == connector &&
@@ -190,7 +234,7 @@ class _ReservationVehiclePickerState extends State<ReservationVehiclePicker> wit
             ),
           ),
           if (!_sameSession)
-            Text(t('Session changed. Reopen your garage.', 'تغيرت الجلسة. افتح مرآبك من جديد.')),
+            Semantics(liveRegion: true, child: Text(t('Session changed. Reopen your garage.', 'تغيرت الجلسة. افتح مرآبك من جديد.'))),
           if (_backgroundHidden)
             Text(t('Garage hidden. Refresh to reload.', 'تم إخفاء المرآب. حدّث لإعادة التحميل.')),
           if (_backgroundHidden && _sameSession)
@@ -200,9 +244,12 @@ class _ReservationVehiclePickerState extends State<ReservationVehiclePicker> wit
               },
               child: Text(t('Refresh garage', 'تحديث المرآب')),
             ),
-          if (loading && showPrivate) const LinearProgressIndicator(),
-          if (error != null && showPrivate) Text('$error'),
-          if (showPrivate && !loading && vehicles.isEmpty)
+          if (loading && showPrivate) Semantics(liveRegion: true, child: LinearProgressIndicator(
+            semanticsLabel: t('Loading compatible vehicles', 'جارٍ تحميل المركبات المتوافقة'),
+          )),
+          if (error != null && showPrivate) Semantics(liveRegion: true,
+            child: Text(EvStrings.of(context).t(errorKey(error!)))),
+          if (showPrivate && !loading && error == null && vehicles.isEmpty)
             Text(
               t(
                 'No compatible vehicle in your garage.',
@@ -254,7 +301,7 @@ class _ReservationVehiclePickerState extends State<ReservationVehiclePicker> wit
         child: Text(t('Open garage', 'فتح المرآب')),
       ),
       TextButton(
-        onPressed: !showPrivate
+        onPressed: loading || !showPrivate
             ? null
             : () {
                 if (active()) Navigator.pop(context, {'unassigned': true});
