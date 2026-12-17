@@ -241,7 +241,7 @@
       "active_branch": "agent3/financial-issuer-scope-integrity-20261204",
       "active_pr": 812,
       "latest_source_sha": "42d61959e8e723b4502688fada51114d5e49dba9",
-      "applicable_tests": "Earlier successful candidate file blobs are identical. The refreshed Finance audit stopped on the shared Guzzle advisory PKSA-m2sm-vwsc-j9wy. Current source: Platform validation 49952658328 in_progress, Finance commercial validation 49952658403 failure.",
+      "applicable_tests": "The candidate’s hosted Finance audit is blocked by the old shared lock. A separately verified local combination with the security patch passed all six focused Laravel tests and 54 assertions on each of SQLite and PostgreSQL 17.12. Current-head hosted checks remain required.",
       "external_dependency": "External legal/finance approval for jurisdiction-specific issuer and buyer fields, numbering, language, retention and tax treatment before real issuance (docs/FINANCIAL_DOCUMENTS.md).",
       "next_action": "Complete the shared security lock integration and verify this candidate against it."
     },
@@ -545,7 +545,7 @@
       "active_branch": "agent3/settlement-adjustment-chronology-20261204",
       "active_pr": 814,
       "latest_source_sha": "494a7edc3233ace62c2a054b1811c8a44c06d9dc",
-      "applicable_tests": "Both exact PHP files passed syntax checks. Focused valid and invalid clock normalization checks passed. Finance audit stopped on shared Guzzle advisory PKSA-m2sm-vwsc-j9wy. Finance commercial validation 49952855867 failure, Platform validation 49952855873 in_progress.",
+      "applicable_tests": "The candidate’s hosted Finance audit is blocked by the old shared lock. A separately verified local combination with the security patch passed all six focused Laravel tests and 54 assertions on each of SQLite and PostgreSQL 17.12. Current-head hosted checks remain required.",
       "external_dependency": null,
       "next_action": "Complete the shared dependency correction, then verify current-source Laravel, PostgreSQL and Finance validation."
     },
@@ -800,10 +800,10 @@
       "remaining_functionality": "Reconcile remaining response, routing and closure scope.",
       "active_branch": "agent5/incident-observation-review-context-20261129",
       "active_pr": 779,
-      "latest_source_sha": "c53311f43c34ac7baca5d55d0a3d04acc270f216",
-      "applicable_tests": "All 18 focused Node regressions and both PHP syntax checks passed on exact refreshed blobs. All six Platform jobs passed on prior source 3b1b65f1a700761b319bf11eb199dfa4bbb28b10. Current source: Platform validation 49944020048 in_progress.",
+      "latest_source_sha": "11206dd6e8f98fd6f1527fcc0bfbae9b5368c4aa",
+      "applicable_tests": "Four previously tested incident blobs are identical. All six Platform jobs passed on prior source c53311f43c34ac7baca5d55d0a3d04acc270f216. Fresh Platform validation is running on the current head.",
       "external_dependency": null,
-      "next_action": "Verify Platform validation and applicable protected reviews on the refreshed commit before integration."
+      "next_action": "Verify mandatory Platform jobs and applicable reviews on the live-base refresh."
     },
     {
       "id": "4.3.7",
@@ -928,10 +928,10 @@
       "remaining_functionality": null,
       "active_branch": "agent5/incident-observation-review-context-20261129",
       "active_pr": 779,
-      "latest_source_sha": "c53311f43c34ac7baca5d55d0a3d04acc270f216",
-      "applicable_tests": "All 18 focused Node regressions and both PHP syntax checks passed on exact refreshed blobs. All six Platform jobs passed on prior source 3b1b65f1a700761b319bf11eb199dfa4bbb28b10. Current source: Platform validation 49944020048 in_progress.",
+      "latest_source_sha": "11206dd6e8f98fd6f1527fcc0bfbae9b5368c4aa",
+      "applicable_tests": "Four previously tested incident blobs are identical. All six Platform jobs passed on prior source c53311f43c34ac7baca5d55d0a3d04acc270f216. Fresh Platform validation is running on the current head.",
       "external_dependency": null,
-      "next_action": "Verify Platform validation and applicable protected reviews on the refreshed commit before integration."
+      "next_action": "Verify mandatory Platform jobs and applicable reviews on the live-base refresh."
     },
     {
       "id": "4.5.6",
@@ -1473,7 +1473,7 @@
       "active_branch": "agent3/financial-issuer-scope-integrity-20261204",
       "active_pr": 812,
       "latest_source_sha": "42d61959e8e723b4502688fada51114d5e49dba9",
-      "applicable_tests": "Earlier successful candidate file blobs are identical. The refreshed Finance audit stopped on the shared Guzzle advisory PKSA-m2sm-vwsc-j9wy. Current source: Platform validation 49952658328 in_progress, Finance commercial validation 49952658403 failure.",
+      "applicable_tests": "The candidate’s hosted Finance audit is blocked by the old shared lock. A separately verified local combination with the security patch passed all six focused Laravel tests and 54 assertions on each of SQLite and PostgreSQL 17.12. Current-head hosted checks remain required.",
       "external_dependency": "External legal/finance approval for jurisdiction-specific issuer and buyer fields, numbering, language, retention and tax treatment before real issuance (docs/FINANCIAL_DOCUMENTS.md).",
       "next_action": "Complete the shared security lock integration and verify this candidate against it."
     },
@@ -1505,7 +1505,7 @@
       "active_branch": "agent3/settlement-adjustment-chronology-20261204",
       "active_pr": 814,
       "latest_source_sha": "494a7edc3233ace62c2a054b1811c8a44c06d9dc",
-      "applicable_tests": "Both exact PHP files passed syntax checks. Focused valid and invalid clock normalization checks passed. Finance audit stopped on shared Guzzle advisory PKSA-m2sm-vwsc-j9wy. Finance commercial validation 49952855867 failure, Platform validation 49952855873 in_progress.",
+      "applicable_tests": "The candidate’s hosted Finance audit is blocked by the old shared lock. A separately verified local combination with the security patch passed all six focused Laravel tests and 54 assertions on each of SQLite and PostgreSQL 17.12. Current-head hosted checks remain required.",
       "external_dependency": "Live acceptance requires separately approved PSP/bank access and operator reconciliation evidence.",
       "next_action": "Complete the shared dependency correction, then verify current-source Laravel, PostgreSQL and Finance validation."
     },
@@ -1777,7 +1777,7 @@
       "active_branch": "agent5/guzzle-security-lock-20261217",
       "active_pr": 867,
       "latest_source_sha": "a90a40970e5c1409b444cf5be8797b4ededf98e9",
-      "applicable_tests": "Guzzle 7.19.1 and PSR-7 2.13.8 are the only dependency changes. Matching license declarations verified. Fresh locked installation and Composer validate passed, and Composer audit reported no advisories. Platform validation 49953320264 queued, Finance commercial validation 49953320261 in_progress.",
+      "applicable_tests": "A fresh locked install, dependency validation and Composer audit passed locally. Exact-source Finance commercial validation 49953320261 passed. Platform validation 49953320264 is running.",
       "external_dependency": null,
       "next_action": "Require green exact-source Platform and Finance checks and applicable reviews before merging. Refresh audit-blocked candidates only after the shared lock is integrated."
     },
@@ -1793,7 +1793,7 @@
       "active_branch": "agent5/guzzle-security-lock-20261217",
       "active_pr": 867,
       "latest_source_sha": "a90a40970e5c1409b444cf5be8797b4ededf98e9",
-      "applicable_tests": "Guzzle 7.19.1 and PSR-7 2.13.8 are the only dependency changes. Matching license declarations verified. Fresh locked installation and Composer validate passed, and Composer audit reported no advisories. Platform validation 49953320264 queued, Finance commercial validation 49953320261 in_progress.",
+      "applicable_tests": "A fresh locked install, dependency validation and Composer audit passed locally. Exact-source Finance commercial validation 49953320261 passed. Platform validation 49953320264 is running.",
       "external_dependency": null,
       "next_action": "Require green exact-source Platform and Finance checks and applicable reviews before merging. Refresh audit-blocked candidates only after the shared lock is integrated."
     },

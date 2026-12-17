@@ -820,12 +820,12 @@
     ],
     "pr": 779,
     "branch": "agent5/incident-observation-review-context-20261129",
-    "source_sha": "c53311f43c34ac7baca5d55d0a3d04acc270f216",
-    "tree": "dc0c21e36f58a31ccaef001d663b2e1f815524ee",
-    "base_sha": "a2eabd42bf1bf54841f2a84fe69c759609740881",
+    "source_sha": "11206dd6e8f98fd6f1527fcc0bfbae9b5368c4aa",
+    "tree": "ebe5fcb5afbc20604124e54ca8fb117a4aada202",
+    "base_sha": "10b8a08d91e5b5613899afca1fd0be4ec6899d4b",
     "hosted_evidence": [
       {
-        "id": 49944020048,
+        "id": 49961625799,
         "name": "Platform validation",
         "status": "in_progress",
         "conclusion": null,
@@ -865,11 +865,25 @@
           }
         ],
         "test_status": "All six Platform jobs passed. Hosted artifacts include operational browser evidence."
+      },
+      {
+        "source_sha": "c53311f43c34ac7baca5d55d0a3d04acc270f216",
+        "tree": "dc0c21e36f58a31ccaef001d663b2e1f815524ee",
+        "hosted_evidence": [
+          {
+            "id": 49944020048,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          }
+        ],
+        "test_status": "All six required Platform jobs passed and retained operational-browser evidence."
       }
     ],
     "pending_integration": true,
-    "test_status": "All 18 focused Node regressions and both PHP syntax checks passed on exact refreshed blobs. All six Platform jobs passed on prior source 3b1b65f1a700761b319bf11eb199dfa4bbb28b10. Current source: Platform validation 49944020048 in_progress.",
-    "next_action": "Verify Platform validation and applicable protected reviews on the refreshed commit before integration."
+    "test_status": "Four previously tested incident blobs are identical. All six Platform jobs passed on prior source c53311f43c34ac7baca5d55d0a3d04acc270f216. Fresh Platform validation is running on the current head.",
+    "next_action": "Verify mandatory Platform jobs and applicable reviews on the live-base refresh."
   },
   "guzzle_security_lock_candidate": {
     "requirement_ids": [
@@ -885,20 +899,20 @@
       {
         "id": 49953320264,
         "name": "Platform validation",
-        "status": "queued",
+        "status": "in_progress",
         "conclusion": null,
         "run_attempt": 1
       },
       {
         "id": 49953320261,
         "name": "Finance commercial validation",
-        "status": "in_progress",
-        "conclusion": null,
+        "status": "completed",
+        "conclusion": "success",
         "run_attempt": 1
       }
     ],
     "pending_integration": true,
-    "test_status": "Guzzle 7.19.1 and PSR-7 2.13.8 are the only dependency changes. Matching license declarations verified. Fresh locked installation and Composer validate passed, and Composer audit reported no advisories. Platform validation 49953320264 queued, Finance commercial validation 49953320261 in_progress.",
+    "test_status": "A fresh locked install, dependency validation and Composer audit passed locally. Exact-source Finance commercial validation 49953320261 passed. Platform validation 49953320264 is running.",
     "next_action": "Require green exact-source Platform and Finance checks and applicable reviews before merging. Refresh audit-blocked candidates only after the shared lock is integrated."
   }
 }

@@ -826,17 +826,17 @@
     "base_sha": "10b8a08d91e5b5613899afca1fd0be4ec6899d4b",
     "hosted_evidence": [
       {
-        "id": 49952855867,
-        "name": "Finance commercial validation",
-        "status": "completed",
-        "conclusion": "failure",
-        "run_attempt": 1
-      },
-      {
         "id": 49952855873,
         "name": "Platform validation",
         "status": "in_progress",
         "conclusion": null,
+        "run_attempt": 1
+      },
+      {
+        "id": 49952855867,
+        "name": "Finance commercial validation",
+        "status": "completed",
+        "conclusion": "failure",
         "run_attempt": 1
       }
     ],
@@ -864,5 +864,42 @@
     "pending_integration": true,
     "test_status": "Both exact PHP files passed syntax checks. Focused valid and invalid clock normalization checks passed. Finance audit stopped on shared Guzzle advisory PKSA-m2sm-vwsc-j9wy. Finance commercial validation 49952855867 failure, Platform validation 49952855873 in_progress.",
     "next_action": "Complete the shared dependency correction, then verify current-source Laravel, PostgreSQL and Finance validation."
+  },
+  "guzzle_finance_combination_local_evidence": {
+    "base_sha": "10b8a08d91e5b5613899afca1fd0be4ec6899d4b",
+    "source_candidates": [
+      {
+        "pr": 812,
+        "source_sha": "42d61959e8e723b4502688fada51114d5e49dba9"
+      },
+      {
+        "pr": 814,
+        "source_sha": "494a7edc3233ace62c2a054b1811c8a44c06d9dc"
+      },
+      {
+        "pr": 867,
+        "source_sha": "a90a40970e5c1409b444cf5be8797b4ededf98e9"
+      }
+    ],
+    "verified_business_api_blobs": 1244,
+    "source_manifest_sha256": "df580aa4bd40a55c36b7ca5eb821201608b1c9fb6b36ada3909dce5ed9c02a8b",
+    "composer_audit": "No security vulnerability advisories found on the patched combined lock.",
+    "scope": "Local combined source only. This evidence is separate from each PR head’s required hosted checks.",
+    "test_files": [
+      "FinancialIssuerScopeTest.php",
+      "SettlementAdjustmentChronologyTest.php",
+      "FinancialSettlementDocumentScopeTest.php"
+    ],
+    "sqlite": {
+      "tests": 6,
+      "assertions": 54,
+      "result": "pass"
+    },
+    "postgresql": {
+      "version": "17.12",
+      "tests": 6,
+      "assertions": 54,
+      "result": "pass"
+    }
   }
 }
