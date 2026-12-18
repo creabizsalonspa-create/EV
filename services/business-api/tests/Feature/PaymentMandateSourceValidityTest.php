@@ -25,6 +25,10 @@ class PaymentMandateSourceValidityTest extends TestCase
             'exp_month' => 12, 'exp_year' => 2026,
         ];
         $this->assertTrue($service->usable((object) $valid));
+        $this->assertTrue($service->usable((object) array_replace($valid, [
+            'consented_at' => '2026-12-04 04:00:00.000000',
+            'consent_expires_at' => '2026-12-04 04:00:00.000001',
+        ])));
         foreach (array_keys($valid) as $field) {
             $partial = $valid;
             unset($partial[$field]);

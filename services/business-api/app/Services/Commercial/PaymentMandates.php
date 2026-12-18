@@ -85,7 +85,7 @@ class PaymentMandates
                 return false;
             }
             abort_if($e->lease_until && CarbonImmutable::parse($e->lease_until)->isFuture(), 409, 'Enrollment is executing; refresh status.');
-            abort_unless(CarbonImmutable::parse($e->expires_at)->isFuture(), 409, 'Enrollment expired; inspect its provider outcome before replacing it.');
+            abort_unless(self::currentConsent($e) && CarbonImmutable::parse($e->expires_at)->isFuture(), 409, 'Enrollment expired; inspect its provider outcome before replacing it.');
             DB::table('payment_enrollments')->where('id', $e->id)->update(['lease' => $lease, 'lease_until' => now()->addMinutes(3), 'status' => 'executing', 'updated_at' => now()]);
 
             return true;
@@ -133,8 +133,7 @@ class PaymentMandates
             ->where('status', 'executing')->lockForUpdate()->first();
         abort_unless($current && CarbonImmutable::parse($current->expires_at)->isFuture()
             && CarbonImmutable::parse($current->lease_until)->isFuture()
-            && CarbonImmutable::parse($current->consent_expires_at)->isFuture()
-            && $current->consent_version === config('payments.mandate_consent_version'),
+            && self::currentConsent($current),
             409, 'Refresh enrollment after a lost or expired lease or changed consent.');
         $account = DB::table('payment_customer_accounts')->where('id', $current->account_id)
             ->where('user_id', $user->id)->lockForUpdate()->firstOrFail();
@@ -208,8 +207,7 @@ class PaymentMandates
         if ($status === 'expired') {
             DB::table('payment_enrollments')->where('id', $id)->update(['status' => 'expired', 'lease' => null, 'lease_until' => null, 'updated_at' => now()]);
         } elseif ($status === 'complete') {
-            abort_unless($e->consent_version === config('payments.mandate_consent_version')
-                && CarbonImmutable::parse($e->consent_expires_at)->isFuture(), 409, 'Enrollment consent expired or changed.');
+            abort_unless(self::currentConsent($e), 409, 'Enrollment consent expired or changed.');
             $setup = $response['setup_intent'] ?? null;
             abort_unless(is_array($setup) && ($setup['livemode'] ?? null) === false && ($setup['customer'] ?? null) === $customer && ($setup['status'] ?? null) === 'succeeded' && ($setup['usage'] ?? null) === 'off_session' && ($setup['metadata']['creabiz_enrollment'] ?? null) === $e->reference && is_string($setup['id'] ?? null) && preg_match('/^seti_[A-Za-z0-9]+$/D', $setup['id']) && is_string($setup['payment_method'] ?? null), 409, 'Authenticated off-session consent is not complete.');
             $method = $provider->method($setup['payment_method']);
@@ -220,8 +218,10 @@ class PaymentMandates
                 if ($current->status === 'completed') {
                     return;
                 }
-                abort_unless($current->consent_version === config('payments.mandate_consent_version')
-                    && CarbonImmutable::parse($current->consent_expires_at)->isFuture(), 409, 'Enrollment consent expired or changed.');
+                abort_unless(self::currentConsent($current)
+                    && $current->consented_at === $e->consented_at
+                    && $current->consent_expires_at === $e->consent_expires_at,
+                    409, 'Enrollment consent expired or changed.');
                 $hash = hash('sha256', $method['id']);
                 $old = DB::table('payment_mandates')->where('user_id', $user->id)->where('method_hash', $hash)->first();
                 abort_if($old && $old->status === 'revoked' && $old->detach_status !== 'detached', 409, 'Reconcile removal before enrolling that method again.');
@@ -243,8 +243,7 @@ class PaymentMandates
         } else {
             // Keep original provider identity for reconciliation, but never
             // issue a fresh action link against expired or superseded consent.
-            if ($e->consent_version === config('payments.mandate_consent_version')
-                && CarbonImmutable::parse($e->consent_expires_at)->isFuture()
+            if (self::currentConsent($e)
                 && CarbonImmutable::parse($e->expires_at)->isFuture()) {
                 $url = $this->hostedUrl($response['url'] ?? null);
             }
@@ -273,9 +272,7 @@ class PaymentMandates
         // A malformed imported card month or consent clock must never
         // normalize into an apparently usable off-session payment method.
         if (($m->status ?? null) !== 'active' || ($m->detach_status ?? null) !== 'not_requested'
-            || ($m->revoked_at ?? null) !== null
-            || ! is_string($m->consent_version ?? null) || trim($m->consent_version) === ''
-            || $m->consent_version !== config('payments.mandate_consent_version')) {
+            || ($m->revoked_at ?? null) !== null || ! self::currentConsent($m)) {
             return false;
         }
         $rawMonth = $m->exp_month ?? null;
@@ -289,13 +286,21 @@ class PaymentMandates
             || $year === false || $year < 1 || $year > 9998) {
             return false;
         }
-        $start = self::consentClock($m->consented_at ?? null);
-        $end = self::consentClock($m->consent_expires_at ?? null);
-        $now = CarbonImmutable::now('UTC');
-        $clock = $now->format('Y-m-d H:i:s.u');
 
-        return $start !== null && $end !== null && $start <= $clock && $end > $clock
-            && CarbonImmutable::create($year, $month, 1, 0, 0, 0, 'UTC')->addMonth()->gt($now);
+        return CarbonImmutable::create($year, $month, 1, 0, 0, 0, 'UTC')->addMonth()->gt(CarbonImmutable::now('UTC'));
+    }
+
+    private static function currentConsent(object $source): bool
+    {
+        $version = config('payments.mandate_consent_version');
+        if (! is_string($version) || trim($version) === '' || ($source->consent_version ?? null) !== $version) {
+            return false;
+        }
+        $start = self::consentClock($source->consented_at ?? null);
+        $end = self::consentClock($source->consent_expires_at ?? null);
+        $clock = CarbonImmutable::now('UTC')->format('Y-m-d H:i:s.u');
+
+        return $start !== null && $end !== null && $start <= $clock && $end > $clock;
     }
 
     private static function consentClock(mixed $value): ?string
