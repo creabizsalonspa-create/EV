@@ -162,8 +162,8 @@ class CdrReconciler
         }
         $a = $left['cdr_token'] ?? null;
         $b = $right['cdr_token'] ?? null;
-        if ((array_key_exists('cdr_token', $left) && (! is_array($a) || array_is_list($a)))
-            || (array_key_exists('cdr_token', $right) && (! is_array($b) || array_is_list($b)))) {
+        if ((array_key_exists('cdr_token', $left) && (! is_array($a) || ! array_key_exists('uid', $a)))
+            || (array_key_exists('cdr_token', $right) && (! is_array($b) || ! array_key_exists('uid', $b)))) {
             $issues[] = 'cdr_token_identity_mismatch';
         } else {
             foreach (['uid', 'type', 'country_code', 'party_id', 'contract_id'] as $field) {

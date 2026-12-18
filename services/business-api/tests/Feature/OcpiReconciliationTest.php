@@ -135,6 +135,20 @@ class OcpiReconciliationTest extends TestCase
         $this->assertDatabaseCount('finance_journals', 0);
     }
 
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function test_present_token_without_uid_cannot_be_treated_as_absent_legacy_evidence(bool $onSession): void
+    {
+        $malformed = ['cdr_token' => ['type' => 'RFID', 'contract_id' => 'PRIVATE-CONTRACT']];
+        [$provider, $cdr] = $this->source($onSession ? $malformed : [], $onSession ? [] : $malformed);
+        $report = app(CdrReconciler::class)->inspect($provider, $cdr);
+        $this->assertSame('requires_review', $report['status']);
+        $this->assertContains('cdr_token_identity_mismatch', $report['issues']);
+        $this->assertStringNotContainsString('PRIVATE-', json_encode($report, JSON_THROW_ON_ERROR));
+        $this->assertFalse($report['billing_eligible']);
+        $this->assertDatabaseCount('finance_journals', 0);
+    }
+
     public function test_credit_cannot_match_original_with_a_different_private_token(): void
     {
         [$provider, $original, $raw] = $this->source();
