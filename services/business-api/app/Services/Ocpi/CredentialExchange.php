@@ -20,7 +20,7 @@ class CredentialExchange
     {
         $c = config('ocpi.connections.'.$p->connection_key);
         abort_unless(is_array($c) && ($c['managed_credentials'] ?? false) === true, 409, 'Managed OCPI credentials are not configured.');
-        abort_unless(preg_match('/^[A-Z]{2}$/D', $c['party_country'] ?? '') && preg_match('/^[A-Z0-9]{3}$/D', $c['party_id'] ?? '') && in_array($c['party_role'] ?? null, ['CPO', 'EMSP'], true), 409, 'Approved peer identity is required.');
+        abort_unless(is_string($c['party_country'] ?? null) && preg_match('/^[A-Z]{2}$/D', $c['party_country']) && is_string($c['party_id'] ?? null) && preg_match('/^[A-Z0-9]{3}$/D', $c['party_id']) && in_array($c['party_role'] ?? null, ['CPO', 'EMSP'], true), 409, 'Approved peer identity is required.');
         app(PartnerClient::class)->connection($p, true);
 
         return [$c, $this->localConfiguration($p)];
@@ -41,10 +41,18 @@ class CredentialExchange
 
     private function validateLocal(array $local): void
     {
-        $u = parse_url($local['url'] ?? '');
+        $u = is_string($local['url'] ?? null) ? parse_url($local['url']) : false;
         abort_unless($u && ($u['scheme'] ?? null) === 'https' && isset($u['host']) && preg_match('/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}$/D', $u['host']) && ! preg_match('/(?:^|\.)(?:localhost|local|internal|invalid)$/D', $u['host']) && ! isset($u['user']) && ! isset($u['pass']) && ! isset($u['query']) && ! isset($u['fragment']) && ($u['port'] ?? 443) === 443 && ($u['path'] ?? '') === '/api/roaming-protocol/versions' && is_array($local['roles'] ?? null) && array_is_list($local['roles']) && count($local['roles']) === 1, 409, 'Approved public OCPI versions URL and one local role are required.');
         $r = $local['roles'][0];
-        abort_unless(is_array($r) && preg_match('/^[A-Z]{2}$/D', $r['country_code'] ?? '') && preg_match('/^[A-Z0-9]{3}$/D', $r['party_id'] ?? '') && in_array($r['role'] ?? null, ['CPO', 'EMSP'], true) && is_string($r['business_details']['name'] ?? null) && strlen($r['business_details']['name']) >= 1 && strlen($r['business_details']['name']) <= 100, 409, 'Configured local OCPI business identity is required.');
+        abort_unless(is_array($r) && is_string($r['country_code'] ?? null) && preg_match('/^[A-Z]{2}$/D', $r['country_code']) && is_string($r['party_id'] ?? null) && preg_match('/^[A-Z0-9]{3}$/D', $r['party_id']) && in_array($r['role'] ?? null, ['CPO', 'EMSP'], true) && $this->validBusinessIdentity($r['business_details'] ?? null), 409, 'Configured local OCPI business identity is required.');
+    }
+
+    private function validBusinessIdentity(mixed $details): bool
+    {
+        $name = is_array($details) ? ($details['name'] ?? null) : null;
+
+        return is_string($name) && trim($name) !== '' && strlen($name) <= 100
+            && preg_match('//u', $name) === 1 && preg_match('/[\x00-\x1f\x7f]/', $name) === 0;
     }
 
     public function configurationHash(OcpiProvider $p): string
@@ -114,6 +122,8 @@ class CredentialExchange
         $role = $body['roles'][0];
         abort_unless(is_array($role) && $url === rtrim($c['origin'], '/').($c['versions_path'] ?? '/ocpi/versions') && ($role['country_code'] ?? null) === $c['party_country'] && ($role['party_id'] ?? null) === $c['party_id'] && ($role['role'] ?? null) === $c['party_role'], 409, 'Peer credentials escaped the approved source identity.');
 
+        abort_unless($this->validBusinessIdentity($role['business_details'] ?? null), 409, 'Peer business identity is invalid.');
+
         return ['token' => $body['token']];
     }
 
@@ -178,10 +188,20 @@ class CredentialExchange
             $reply = json_decode($text, true, flags: JSON_THROW_ON_ERROR);
             abort_unless(is_array($reply) && ($reply['status_code'] ?? null) === 1000 && $this->validPeerTimestamp($reply['timestamp'] ?? null) && ($method === 'DELETE' || array_key_exists('data', $reply)), 503);
 
-            return $reply;
+            $data = json_decode($text, false, flags: JSON_THROW_ON_ERROR)->data ?? null;
         } catch (Throwable) {
             throw new OcpiException('Partner credentials request failed; private transport details are withheld.');
         }
+
+        // Associative decoding turns {"0": ...} into a PHP list. Verify the
+        // original collection types before discovery or credential installation.
+        if ($method === 'GET') {
+            abort_unless(is_array($data) || is_array($data->endpoints ?? null), 409, 'Invalid peer discovery collection.');
+        } elseif ($method !== 'DELETE') {
+            abort_unless(is_array($data->roles ?? null), 409, 'Invalid peer credential roles.');
+        }
+
+        return $reply;
     }
 
     public function endpoint(OcpiProvider $p, string $token, ?object $peerLink = null, ?Closure $guard = null): string
@@ -201,7 +221,7 @@ class CredentialExchange
         if ($guard !== null) {
             $guard();
         }
-        abort_unless(is_array($details) && ($details['version'] ?? null) === '2.2.1' && is_array($details['endpoints'] ?? null) && count($details['endpoints']) <= 30, 409);
+        abort_unless(is_array($details) && ($details['version'] ?? null) === '2.2.1' && is_array($details['endpoints'] ?? null) && array_is_list($details['endpoints']) && count($details['endpoints']) <= 30, 409);
         $endpoints = array_values(array_filter($details['endpoints'], fn ($e) => is_array($e) && ($e['identifier'] ?? null) === 'credentials' && ($e['role'] ?? null) === 'RECEIVER'));
         abort_unless(count($endpoints) === 1 && is_string($endpoints[0]['url'] ?? null), 409, 'Unique peer credentials receiver is required.');
 

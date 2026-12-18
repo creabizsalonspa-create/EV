@@ -14,7 +14,20 @@ final class OperationalHealth
 
     private function scope(string $component): string
     {
-        return hash('sha256', json_encode($component === 'queue_worker' ? ['queue_worker', config('queue.default'), $this->queueName()] : ['scheduler'], JSON_THROW_ON_ERROR));
+        if ($component !== 'queue_worker') {
+            return hash('sha256', json_encode(['scheduler'], JSON_THROW_ON_ERROR));
+        }
+        $connection = (string) config('queue.default');
+        $queue = config('queue.connections.'.$connection, []);
+        // A worker observation for the old database table or connection
+        // must not certify a replacement queue with the same logical name.
+        $identity = ['queue_worker', $connection, $this->queueName(), $queue['driver'] ?? null];
+        if (($queue['driver'] ?? null) === 'database') {
+            $identity[] = $queue['connection'] ?? config('database.default');
+            $identity[] = $queue['table'] ?? 'jobs';
+        }
+
+        return hash('sha256', json_encode($identity, JSON_THROW_ON_ERROR));
     }
 
     private function queueName(): string
@@ -75,12 +88,16 @@ final class OperationalHealth
                 // Laravel's database worker may claim either a due job or a job
                 // whose prior reservation expired. Read the buckets together.
                 $ready = '(reserved_at IS NULL AND available_at <= ?) OR reserved_at <= ?';
+                $invalidClock = $queueDatabase->getDriverName() === 'sqlite'
+                    ? "(created_at IS NULL OR typeof(created_at) != 'integer' OR created_at < 0 OR created_at > ?)"
+                    : '(created_at IS NULL OR created_at < 0 OR created_at > ?)';
                 $counts = $queueDatabase->table($config['table'] ?? 'jobs')->where('queue', $this->queueName())
                     ->selectRaw("COUNT(CASE WHEN {$ready} THEN 1 END) AS ready", [$timestamp, $expired])
                     ->selectRaw('COUNT(CASE WHEN reserved_at > ? THEN 1 END) AS reserved', [$expired])
                     ->selectRaw('COUNT(CASE WHEN reserved_at IS NULL AND available_at > ? THEN 1 END) AS delayed', [$timestamp])
                     ->selectRaw("MIN(CASE WHEN {$ready} THEN created_at END) AS oldest_ready", [$timestamp, $expired])
                     ->selectRaw("MAX(CASE WHEN {$ready} THEN created_at END) AS newest_ready", [$timestamp, $expired])
+                    ->selectRaw("COUNT(CASE WHEN ({$ready}) AND {$invalidClock} THEN 1 END) AS invalid_ready_clock", [$timestamp, $expired, $timestamp])
                     ->first();
                 $created = $counts->oldest_ready;
                 // A future ready-row creation time makes the oldest-ready
@@ -103,7 +120,7 @@ final class OperationalHealth
 
                 return ['state' => 'available', 'ready' => (int) $counts->ready, 'reserved' => (int) $counts->reserved,
                     'delayed' => (int) $counts->delayed, 'failed' => $failed,
-                    'oldest_ready_age_seconds' => $created !== null && $newest !== null && (int) $created >= 0 && (int) $newest <= $now->getTimestamp() ? $now->getTimestamp() - (int) $created : null];
+                    'oldest_ready_age_seconds' => (int) $counts->invalid_ready_clock === 0 && $created !== null && $newest !== null && (int) $created >= 0 && (int) $newest <= $now->getTimestamp() ? $now->getTimestamp() - (int) $created : null];
             });
         } catch (\Throwable) {
             return $unknown;
