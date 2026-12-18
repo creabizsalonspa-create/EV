@@ -144,10 +144,10 @@
     ],
     "branch": "agent4/vendor-report-scope-20261218",
     "canonical_sha": "22c45bd2e53121d1b4445f13448516aec2a8770e",
-    "implementation": "Preserve applied reports and both exports on draft edits. Cancel in-flight refreshes on edits. Clear results on reset, pagehide or workspace removal.",
-    "test_status": "50195774975 timed out on applied CSV after draft edit. Corrected and passed isolated V8 handler tests and syntax checks. Hosted rerun required.",
-    "next_action": "Verify hosted operational-report-proof with Laravel and Chromium before protected integration. Physical station evidence outstanding.",
+    "implementation": "Preserve applied reports and both exports on draft edits. Cancel in-flight refreshes on edits. Clear results on reset, pagehide or workspace removal. Web and Flutter reject duplicate invoice groups and nonpositive or fractional invoice counts. Web rejects negative totals, negative allocations and non-string currency.",
+    "test_status": "Node 24 isolated web panel accepted 2 valid and blocked 7 invalid fixtures. Parent allowed all 9. Browser helper syntax passed. No local Flutter SDK or Chromium binary.",
+    "next_action": "Run operational_analytics_test.dart, vendor-section-read and Laravel operational-report-proof on the new commit. Verify protected CI before integration. Physical station evidence outstanding.",
     "pr": 868,
-    "previous_head": "7518682748aaaa1e94912fd7bdb493e738fb8dd4"
+    "previous_head": "67693c32c5a0a5a75d24d2ef251dcca7dbea1af6"
   }
 }

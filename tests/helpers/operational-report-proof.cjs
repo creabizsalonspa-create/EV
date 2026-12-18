@@ -183,6 +183,12 @@ module.exports = async function (fixture, clients) {
         await page.unroute(reportUrl, handler);
       }
     };
+    // Laravel emits one nonempty rollup per simulated currency and precision.
+    await forge((data) => { data.invoice_facts.push({ ...data.invoice_facts[0] }); });
+    await forge((data) => { data.invoice_facts[0].invoices = 0; });
+    await forge((data) => { data.invoice_facts[0].vendor_allocated_minor = -1; });
+    await forge((data) => { data.invoice_facts[0].invoiced_minor = -1; });
+    await forge((data) => { data.invoice_facts[0].currency = ["AED"]; });
     // Even internally balanced coverage must agree with mapped equipment.
     await forge((data) => {
       data.sites[0].possible_connector_seconds++;

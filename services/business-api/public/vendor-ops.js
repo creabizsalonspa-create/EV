@@ -2039,10 +2039,14 @@ window.createVendorWorkspace = ({
                     content.append(
                         ui("h4", "Invoice references, not cash or settlements"),
                     );
+                const invoiceGroups = new Set();
                 for (const row of data.invoice_facts) {
                     if (
                         !data.financial_visible ||
-                        !Number.isSafeInteger(row.invoiced_minor) ||
+                        !row || typeof row.currency !== "string" ||
+                        !Number.isSafeInteger(row.invoices) || row.invoices < 1 ||
+                        !Number.isSafeInteger(row.invoiced_minor) || row.invoiced_minor < 0 ||
+                        row.vendor_allocated_minor < 0 ||
                         !Number.isSafeInteger(row.vendor_allocated_minor) ||
                         !Number.isInteger(row.minor_units) ||
                         row.minor_units < 0 ||
@@ -2051,6 +2055,9 @@ window.createVendorWorkspace = ({
                         row.evidence !== "SIMULATED"
                     )
                         throw Error("Invalid invoice fact.");
+                    const group = row.currency + ":" + row.minor_units;
+                    if (invoiceGroups.has(group)) throw Error("Duplicate invoice group.");
+                    invoiceGroups.add(group);
                     content.append(ui("p", "Invoiced amount"));
                     content.append(
                         raw(
