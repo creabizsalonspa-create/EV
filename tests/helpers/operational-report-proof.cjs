@@ -147,20 +147,32 @@ module.exports = async function (fixture, clients) {
     }
     assert.equal(await panel.locator("a").count(), 2);
     const release = Promise.withResolvers();
+    const entered = Promise.withResolvers();
+    const finished = Promise.withResolvers();
+    let intercepted = false;
     const delayReport = async (route) => {
-      await release.promise;
-      await route.fulfill({ json: report });
+      intercepted = true;
+      entered.resolve();
+      try {
+        await release.promise;
+        await route.fulfill({ json: report });
+      } finally {
+        finished.resolve();
+      }
     };
-    await page.route(reportUrl, delayReport);
+    await page.route(reportUrl, delayReport, { times: 1 });
     try {
       await siteFilter.fill("");
       await Promise.all([page.waitForRequest(reportUrl), apply.click()]);
+      await entered.promise;
       await siteFilter.fill(String(report.sites[1].site_id));
       assert.equal(await apply.isEnabled(), true);
       assert.equal(await panel.locator("article, a").count(), 0);
     } finally {
       release.resolve();
+      // Drain the one-shot handler before installing another report fixture.
       await page.unroute(reportUrl, delayReport);
+      if (intercepted) await finished.promise;
     }
     await siteFilter.fill("");
     const unavailable = panel.getByText("Operational report unavailable. Apply filters to retry.", { exact: true });
