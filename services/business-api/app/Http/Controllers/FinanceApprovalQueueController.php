@@ -48,7 +48,7 @@ final class FinanceApprovalQueueController extends Controller
         return DB::transaction(fn () => $this->currentIndex($request), 3);
     }
 
-    private function currentIndex(Request $request, bool $export = false)
+    private function currentIndex(Request $request, bool $export = false, ?string $expectedSnapshot = null)
     {
         $current = app(CurrentFinanceReader::class)->requireCurrent($request);
         abort_unless($current->role === 'admin', 403);
@@ -171,7 +171,7 @@ final class FinanceApprovalQueueController extends Controller
             409, 'Financial approval snapshot is inconsistent.');
         $page = new LengthAwarePaginator($pageRows, $groupCount, $perPage, $pageNumber);
 
-        $response = response()->json([
+        $payload = [
             'data' => $page->getCollection()->map(static function ($row): array {
                 // Refuse silently rounded JSON amounts in Customer/Vendor/Admin.
                 $amount = self::exactMinor($row->amount_minor);
@@ -220,7 +220,14 @@ final class FinanceApprovalQueueController extends Controller
             'real_money_moved' => false,
             'evidence' => 'SIMULATED_FINANCIAL_APPROVAL_REVIEW',
             'not_a_payment_or_payout_authority' => true,
-        ])->header('Cache-Control', 'private, no-store');
+        ];
+        // A content identifier binds the selected page, filters and all
+        // filtered pending groups. It is not an authorization credential.
+        $payload['snapshot_id'] = hash('sha256', json_encode($payload, JSON_THROW_ON_ERROR));
+        if ($expectedSnapshot !== null && ! hash_equals($payload['snapshot_id'], $expectedSnapshot)) {
+            return null;
+        }
+        $response = response()->json($payload)->header('Cache-Control', 'private, no-store');
 
         // Record only the validated review scope, not amounts, customer
         // details, private reasons or raw request data. Materialization and
@@ -248,7 +255,16 @@ final class FinanceApprovalQueueController extends Controller
     public function export(Request $request)
     {
         try {
-            $payload = DB::transaction(fn () => $this->currentIndex($request, true), 3)->getData(true);
+            $options = $request->validate([
+                'expected_snapshot_id' => ['sometimes', 'required', 'regex:/\A[a-f0-9]{64}\z/'],
+            ]);
+            $review = DB::transaction(fn () => $this->currentIndex($request, true, $options['expected_snapshot_id'] ?? null), 3);
+            if ($review === null) {
+                return response()->json(['message' => 'Financial approval review changed. Refresh before exporting.'], 409)
+                    ->header('Cache-Control', 'private, no-store')
+                    ->header('X-Content-Type-Options', 'nosniff');
+            }
+            $payload = $review->getData(true);
         } catch (ValidationException $error) {
             // CSV downloads are often plain browser GETs, not Accept: JSON.
             // Invalid paging must be an explicit API 422, never a 302
