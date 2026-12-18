@@ -195,6 +195,11 @@ def inspect_proofs(business, csms, sha, run_id, attempt):
             csms['encrypted_archive_sha256'] != csms['database_archive_sha256'] and
             valid_hash(csms.get('synthetic_geospatial_data_md5'), 32),
             'PostGIS archive/data fingerprint invalid')
+    # Independent SQL, private files, PostGIS and encrypted PostGIS
+    # archives cannot all be evidenced by reusing one artifact.
+    archives = {business['dump_sha256'], business['synthetic_private_archive_sha256'],
+                csms['database_archive_sha256'], csms['encrypted_archive_sha256']}
+    require(len(archives) == 4, 'Recovery archive digests must be distinct')
     require(csms.get('classification') ==
             'disposable synthetic PostGIS recovery, not CitrineOS acceptance',
             'PostGIS acceptance classification invalid')

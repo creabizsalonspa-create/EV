@@ -85,6 +85,17 @@ def evidence():
     return business, csms
 
 class GateTest(unittest.TestCase):
+    def test_each_independent_archive_needs_a_distinct_digest(self):
+        from itertools import combinations
+        fields = [(0, 'dump_sha256'), (0, 'synthetic_private_archive_sha256'),
+                  (1, 'database_archive_sha256'), (1, 'encrypted_archive_sha256')]
+        for (i, source), (j, target) in combinations(fields, 2):
+            with self.subTest(source=source, target=target):
+                records = evidence()
+                records[j][target] = records[i][source]
+                with self.assertRaises(gate.EvidenceError):
+                    gate.inspect_proofs(*records, SHA, '1234567', '1')
+
     def test_missing_partial_or_malformed_canonical_domain_proof_rejected(self):
         import copy
         original, csms = evidence()
