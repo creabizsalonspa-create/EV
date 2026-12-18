@@ -171,7 +171,7 @@ module.exports = async function (fixture, clients) {
     }, "/api/" + reportPath);
     try {
       await siteFilter.fill("");
-      await Promise.all([page.waitForRequest(reportUrl), apply.click()]);
+      await Promise.all([page.waitForRequest(request => reportUrl(new URL(request.url())) && request.method() === "GET"), apply.click()]);
       await page.waitForFunction(() => window.__operationalReportGate.entered);
       await siteFilter.fill(String(report.sites[1].site_id));
       assert.equal(await apply.isEnabled(), true);
