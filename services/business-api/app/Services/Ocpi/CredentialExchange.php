@@ -188,10 +188,20 @@ class CredentialExchange
             $reply = json_decode($text, true, flags: JSON_THROW_ON_ERROR);
             abort_unless(is_array($reply) && ($reply['status_code'] ?? null) === 1000 && $this->validPeerTimestamp($reply['timestamp'] ?? null) && ($method === 'DELETE' || array_key_exists('data', $reply)), 503);
 
-            return $reply;
+            $data = json_decode($text, false, flags: JSON_THROW_ON_ERROR)->data ?? null;
         } catch (Throwable) {
             throw new OcpiException('Partner credentials request failed; private transport details are withheld.');
         }
+
+        // Associative decoding turns {"0": ...} into a PHP list. Verify the
+        // original collection types before discovery or credential installation.
+        if ($method === 'GET') {
+            abort_unless(is_array($data) || is_array($data->endpoints ?? null), 409, 'Invalid peer discovery collection.');
+        } elseif ($method !== 'DELETE') {
+            abort_unless(is_array($data->roles ?? null), 409, 'Invalid peer credential roles.');
+        }
+
+        return $reply;
     }
 
     public function endpoint(OcpiProvider $p, string $token, ?object $peerLink = null, ?Closure $guard = null): string
