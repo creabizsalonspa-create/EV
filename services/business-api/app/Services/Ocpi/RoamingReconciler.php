@@ -133,8 +133,15 @@ class RoamingReconciler
             // terminal timing must never release the held target.
             $sourceTimeValid = $start !== null && $start->betweenIncluded($consentedAt->subSeconds(2), $expiresAt)
                 && $start->lte($sessionReceived->addSeconds(2));
-            if ($n['status'] === 'COMPLETED' && ! $sourceTimeValid) {
-                return $this->review($row);
+            if ($n['status'] === 'COMPLETED') {
+                $end = self::storedInstant($n['end_date_time'] ?? null);
+                // A terminal report cannot prove that capacity is free if
+                // its purported completion has not occurred by receipt time.
+                // Consent expiry limits the start, not the charging duration.
+                if (! $sourceTimeValid || $end === null || $end->lt($start)
+                    || $end->gt($sessionReceived->addSeconds(2))) {
+                    return $this->review($row);
+                }
             }
             $review = $n['currency'] !== $target['tariff']['currency'] || ! $sourceTimeValid;
             try {
