@@ -303,6 +303,16 @@ mv -- "$scratch/private.decrypted" "$scratch/private-probe.tar.gz"
 
 python3 "$root/scripts/backup-artifact-guard.py" record --pg-dump "$archive" --private-tar "$scratch/private-probe.tar.gz" --manifest "$scratch/backup-proof.json" --auth-key-file "$auth_key"
 python3 "$root/scripts/backup-artifact-guard.py" check --pg-dump "$archive" --private-tar "$scratch/private-probe.tar.gz" --manifest "$scratch/backup-proof.json" --auth-key-file "$auth_key"
+# A second valid gzip stream must not hide an unreviewed tar after the first.
+cat "$scratch/private-probe.tar.gz" "$scratch/private-probe.tar.gz" > "$scratch/double.tar.gz"
+if python3 "$root/scripts/backup-artifact-guard.py" record \
+    --pg-dump "$archive" --private-tar "$scratch/double.tar.gz" \
+    --manifest "$scratch/double.json" --auth-key-file "$auth_key" 2>"$scratch/double.err"; then
+  echo 'Unexpected second tar stream received a signed manifest.' >&2
+  exit 1
+fi
+grep -Fxq 'FAIL: Unexpected data after private tar members' "$scratch/double.err" &&
+  [[ ! -e "$scratch/double.json" ]] || { echo 'Unexpected backup rejection result.' >&2; exit 1; }
 # Prove real backup-byte tampering is rejected before the restored DB is touched.
 cp -- "$archive" "$scratch/tampered-business.dump"
 printf 'tampered-after-snapshot' >> "$scratch/tampered-business.dump"
