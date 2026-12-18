@@ -137,6 +137,9 @@ final class InvoiceReconciliationAudit
             ];
         }
 
+        // Cache valid funding receipts so exports never parse UTC clocks
+        // for every payment/refund pair in the invoice.
+        $captures = [];
         foreach ($payments as $payment) {
             if ((int) $payment->amount_minor <= 0) {
                 $flag('collection_out_of_bounds');
@@ -147,6 +150,8 @@ final class InvoiceReconciliationAudit
                 || ! self::ordered($journal->created_at, $payment->created_at) ||
                 (int) $journal->amount_minor !== (int) $payment->amount_minor) {
                 $flag('payment_journal_mismatch');
+            } else {
+                $captures[] = [(int) $journal->id, self::sourceClock($payment->created_at), (int) $payment->amount_minor];
             }
             $linked[(string) $payment->journal_id] = true;
             if ($journal && $journal->kind === 'payment') {
@@ -301,13 +306,10 @@ final class InvoiceReconciliationAudit
                 continue;
             }
             $capturedBeforeRefund = 0;
-            foreach ($payments as $payment) {
-                $paymentJournal = $byId->get($payment->journal_id);
-                if ($paymentJournal && $paymentJournal->kind === 'payment'
-                    && (int) $paymentJournal->id < (int) $refundJournal->id
-                    && self::ordered($paymentJournal->created_at, $payment->created_at)
-                    && self::ordered($payment->created_at, $refundJournal->created_at)) {
-                    $capturedBeforeRefund = self::exactMinor($capturedBeforeRefund + (int) $payment->amount_minor);
+            $refundAt = self::sourceClock($refundJournal->created_at);
+            foreach ($captures as [$captureId, $capturedAt, $amount]) {
+                if ($captureId < (int) $refundJournal->id && $refundAt !== null && $capturedAt <= $refundAt) {
+                    $capturedBeforeRefund = self::exactMinor($capturedBeforeRefund + $amount);
                 }
             }
             if ($refundedSoFar > $capturedBeforeRefund) {
