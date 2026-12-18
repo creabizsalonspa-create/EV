@@ -146,34 +146,46 @@ module.exports = async function (fixture, clients) {
       assert.equal(new URL(href).searchParams.has("site_id"), false);
     }
     assert.equal(await panel.locator("a").count(), 2);
-    const release = Promise.withResolvers();
-    const entered = Promise.withResolvers();
-    const finished = Promise.withResolvers();
-    let intercepted = false;
-    const delayReport = async (route) => {
-      intercepted = true;
-      entered.resolve();
-      try {
-        await release.promise;
-        await route.fulfill({ json: report });
-      } finally {
-        finished.resolve();
-      }
-    };
-    await page.route(reportUrl, delayReport, { times: 1 });
+    // Hold the response at the fetch boundary, not a Playwright Route:
+    // aborting the browser request can dispose a Route before fulfill().
+    await page.evaluate((reportPathname) => {
+      const original = window.fetch;
+      let release;
+      const gate = new Promise(resolve => { release = resolve; });
+      const state = { entered: false, finished: false, release, original };
+      window.__operationalReportGate = state;
+      window.fetch = async function (...args) {
+        const url = new URL(typeof args[0] === "string" ? args[0] : args[0].url || String(args[0]), location.href);
+        if (!state.entered && url.pathname === reportPathname) {
+          state.entered = true;
+          try {
+            const response = await original.apply(this, args);
+            await gate;
+            return response;
+          } finally {
+            state.finished = true;
+          }
+        }
+        return original.apply(this, args);
+      };
+    }, "/api/" + reportPath);
     try {
       await siteFilter.fill("");
       await Promise.all([page.waitForRequest(reportUrl), apply.click()]);
-      await entered.promise;
+      await page.waitForFunction(() => window.__operationalReportGate.entered);
       await siteFilter.fill(String(report.sites[1].site_id));
       assert.equal(await apply.isEnabled(), true);
       assert.equal(await panel.locator("article, a").count(), 0);
     } finally {
-      release.resolve();
-      // Drain the one-shot handler before installing another report fixture.
-      await page.unroute(reportUrl, delayReport);
-      if (intercepted) await finished.promise;
+      await page.evaluate(() => {
+        const state = window.__operationalReportGate;
+        window.fetch = state.original;
+        state.release();
+      });
+      await page.waitForFunction(() => window.__operationalReportGate.finished);
+      await page.evaluate(() => { delete window.__operationalReportGate; });
     }
+    assert.equal(await panel.locator("article, a").count(), 0);
     await siteFilter.fill("");
     const unavailable = panel.getByText("Operational report unavailable. Apply filters to retry.", { exact: true });
     const forge = async (mutate) => {
@@ -234,8 +246,10 @@ module.exports = async function (fixture, clients) {
     await panel.locator("[name=operational_site_id]").fill("");
     await apply.click();
     await panel.getByText(/Operational metric: Completed energy/).first().waitFor();
+    const prior = await csvLink.getAttribute("href");
     await siteFilter.fill("999999");
-    assert.equal(await panel.locator("article, a").count(), 0);
+    assert.equal(await csvLink.getAttribute("href"), prior);
+    assert.equal(await panel.locator("a").count(), 2);
     await siteFilter.fill("");
     await apply.click();
     await csvLink.waitFor();
