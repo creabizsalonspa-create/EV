@@ -47,9 +47,21 @@ const assert = require("node:assert/strict");
       .locator("#notice")
       .getByText("Signed in.", { exact: true })
       .waitFor();
-    const button = page
-      .locator("#reservation-list")
-      .getByRole("button", { name: "Check in", exact: true });
+    const status = page.locator('#reservation-status[role="status"]');
+    await status.getByText(/^Page 1 of /).waitFor();
+    const refresh = page.locator('[data-reservation-page-action="refresh"]');
+    await refresh.focus();
+    const reservationRefresh = page.waitForResponse(response =>
+      new URL(response.url()).pathname === '/api/reservations',
+    );
+    await page.keyboard.press('Enter');
+    assert.equal((await reservationRefresh).status(), 200);
+    await status.getByText(/^Page 1 of /).waitFor();
+    assert.equal(await refresh.evaluate(button => document.activeElement === button), true);
+    const reservation = (id) => page.locator("#reservation-list article")
+      .filter({ hasText: new RegExp(`^#${id} · `) });
+    const current = reservation(f.current);
+    const button = current.getByRole("button", { name: "Check in", exact: true });
     await button.waitFor();
     page.once("dialog", async (dialog) => {
       assert.match(dialog.message(), /self-reported/);
@@ -66,23 +78,23 @@ const assert = require("node:assert/strict");
     assert.equal(reply.status(), 201);
     const data = await reply.json();
     assert.equal(data.physical_presence_verified, false);
-    await page
-      .locator("#reservation-list")
-      .getByText(/Self-reported arrival/)
-      .waitFor();
-    assert.equal(
-      await page
-        .locator("#reservation-list")
-        .getByRole("button", { name: "Check in", exact: true })
-        .count(),
-      0,
-    );
-    assert(
-      await page
-        .locator("#reservation-list")
-        .innerText()
-        .then((t) => t.includes("Reservation window ended")),
-    );
+    await current.getByText(/^Self-reported arrival · /).waitFor();
+    assert.equal(await button.count(), 0);
+    const unused = reservation(f.unused);
+    assert.match(await unused.innerText(), /Reservation window ended/);
+    await unused.getByText(
+      "The slot expired without a linked charging session. The no-show fee is zero, and the record does not verify physical attendance.",
+      { exact: true },
+    ).waitFor();
+    assert.equal(await unused.getByRole("button", { name: "Check in", exact: true }).count(), 0);
+    assert.equal(await unused.getByRole("button", { name: "Start simulator", exact: true }).count(), 0);
+    await unused.getByText(/^Expiry recorded · .+/).waitFor();
+    await page.locator("#language").click();
+    await unused.getByText(
+      "انتهت مدة الحجز دون جلسة شحن مرتبطة. رسوم عدم الحضور صفر ولا يثبت السجل الحضور الفعلي.",
+      { exact: true },
+    ).waitFor();
+    await unused.getByText(/^سُجّل انتهاء الحجز · .+/).waitFor();
     assert.equal(
       await page.evaluate(
         () => document.documentElement.scrollWidth > innerWidth,

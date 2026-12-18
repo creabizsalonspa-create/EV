@@ -20,7 +20,7 @@ class CredentialExchange
     {
         $c = config('ocpi.connections.'.$p->connection_key);
         abort_unless(is_array($c) && ($c['managed_credentials'] ?? false) === true, 409, 'Managed OCPI credentials are not configured.');
-        abort_unless(preg_match('/^[A-Z]{2}$/D', $c['party_country'] ?? '') && preg_match('/^[A-Z0-9]{3}$/D', $c['party_id'] ?? '') && in_array($c['party_role'] ?? null, ['CPO', 'EMSP'], true), 409, 'Approved peer identity is required.');
+        abort_unless(is_string($c['party_country'] ?? null) && preg_match('/^[A-Z]{2}$/D', $c['party_country']) && is_string($c['party_id'] ?? null) && preg_match('/^[A-Z0-9]{3}$/D', $c['party_id']) && in_array($c['party_role'] ?? null, ['CPO', 'EMSP'], true), 409, 'Approved peer identity is required.');
         app(PartnerClient::class)->connection($p, true);
 
         return [$c, $this->localConfiguration($p)];
@@ -41,10 +41,18 @@ class CredentialExchange
 
     private function validateLocal(array $local): void
     {
-        $u = parse_url($local['url'] ?? '');
+        $u = is_string($local['url'] ?? null) ? parse_url($local['url']) : false;
         abort_unless($u && ($u['scheme'] ?? null) === 'https' && isset($u['host']) && preg_match('/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}$/D', $u['host']) && ! preg_match('/(?:^|\.)(?:localhost|local|internal|invalid)$/D', $u['host']) && ! isset($u['user']) && ! isset($u['pass']) && ! isset($u['query']) && ! isset($u['fragment']) && ($u['port'] ?? 443) === 443 && ($u['path'] ?? '') === '/api/roaming-protocol/versions' && is_array($local['roles'] ?? null) && array_is_list($local['roles']) && count($local['roles']) === 1, 409, 'Approved public OCPI versions URL and one local role are required.');
         $r = $local['roles'][0];
-        abort_unless(is_array($r) && preg_match('/^[A-Z]{2}$/D', $r['country_code'] ?? '') && preg_match('/^[A-Z0-9]{3}$/D', $r['party_id'] ?? '') && in_array($r['role'] ?? null, ['CPO', 'EMSP'], true) && is_string($r['business_details']['name'] ?? null) && strlen($r['business_details']['name']) >= 1 && strlen($r['business_details']['name']) <= 100, 409, 'Configured local OCPI business identity is required.');
+        abort_unless(is_array($r) && is_string($r['country_code'] ?? null) && preg_match('/^[A-Z]{2}$/D', $r['country_code']) && is_string($r['party_id'] ?? null) && preg_match('/^[A-Z0-9]{3}$/D', $r['party_id']) && in_array($r['role'] ?? null, ['CPO', 'EMSP'], true) && $this->validBusinessIdentity($r['business_details'] ?? null), 409, 'Configured local OCPI business identity is required.');
+    }
+
+    private function validBusinessIdentity(mixed $details): bool
+    {
+        $name = is_array($details) ? ($details['name'] ?? null) : null;
+
+        return is_string($name) && trim($name) !== '' && strlen($name) <= 100
+            && preg_match('//u', $name) === 1 && preg_match('/[\x00-\x1f\x7f]/', $name) === 0;
     }
 
     public function configurationHash(OcpiProvider $p): string
@@ -70,6 +78,11 @@ class CredentialExchange
         if (($c['test_reservations'] ?? false) === true) {
             abort_unless(($c['test_commands'] ?? false) === true && is_string($c['test_reservation_contract'] ?? null) && preg_match('/^[A-Za-z0-9_-]{1,80}$/D', $c['test_reservation_contract']), 409);
             $identity[] = ['sandbox_reservations', $c['test_reservation_contract']];
+        }
+        $tokenReceiverContract = $c['test_token_receiver_contract'] ?? null;
+        if ($tokenReceiverContract !== null) {
+            abort_unless(is_string($tokenReceiverContract) && preg_match('/^[A-Za-z0-9_-]{1,80}$/D', $tokenReceiverContract), 409);
+            $identity[] = ['sandbox_token_receiver', $tokenReceiverContract];
         }
         $identity[] = $local;
 
@@ -109,6 +122,8 @@ class CredentialExchange
         $role = $body['roles'][0];
         abort_unless(is_array($role) && $url === rtrim($c['origin'], '/').($c['versions_path'] ?? '/ocpi/versions') && ($role['country_code'] ?? null) === $c['party_country'] && ($role['party_id'] ?? null) === $c['party_id'] && ($role['role'] ?? null) === $c['party_role'], 409, 'Peer credentials escaped the approved source identity.');
 
+        abort_unless($this->validBusinessIdentity($role['business_details'] ?? null), 409, 'Peer business identity is invalid.');
+
         return ['token' => $body['token']];
     }
 
@@ -116,7 +131,8 @@ class CredentialExchange
     private function validPeerTimestamp(mixed $value): bool
     {
         if (! is_string($value)
-            || ! preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z?$/D', $value)) {
+            || ! preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z?$/D', $value)
+            || str_starts_with($value, '0000-')) {
             return false;
         }
         $format = '!Y-m-d\TH:i:s'
@@ -162,19 +178,12 @@ class CredentialExchange
         try {
             $trace = ['X-Request-ID' => (string) Str::uuid(), 'X-Correlation-ID' => (string) Str::uuid()];
             $response = Http::connectTimeout(5)->timeout(20)->withoutRedirecting()->withOptions(['stream' => true])->withHeaders(['Accept' => 'application/json', 'Authorization' => 'Token '.$encodedToken] + $trace)->send($method, $url, $body === null ? [] : ['json' => $body]);
-            abort_unless($response->successful(), 503);
             $stream = $response->toPsrResponse()->getBody();
-            $text = '';
-            try {
-                while (! $stream->eof() && strlen($text) <= 65536) {
-                    $chunk = $stream->read(min(8192, 65537 - strlen($text)));
-                    abort_if(! $stream->eof() && strlen($chunk) === 0, 503);
-                    $text .= $chunk;
-                }
-            } finally {
+            if (! $response->successful()) {
                 $stream->close();
+                throw new OcpiException('Partner credential HTTP request failed.');
             }
-            abort_unless(strlen($text) <= 65536, 503);
+            $text = BoundedPartnerBody::read($stream, 65536);
             $this->verifyCredentialTrace($response, $trace);
             $reply = json_decode($text, true, flags: JSON_THROW_ON_ERROR);
             abort_unless(is_array($reply) && ($reply['status_code'] ?? null) === 1000 && $this->validPeerTimestamp($reply['timestamp'] ?? null) && ($method === 'DELETE' || array_key_exists('data', $reply)), 503);
@@ -202,7 +211,7 @@ class CredentialExchange
         if ($guard !== null) {
             $guard();
         }
-        abort_unless(is_array($details) && ($details['version'] ?? null) === '2.2.1' && is_array($details['endpoints'] ?? null) && count($details['endpoints']) <= 30, 409);
+        abort_unless(is_array($details) && ($details['version'] ?? null) === '2.2.1' && is_array($details['endpoints'] ?? null) && array_is_list($details['endpoints']) && count($details['endpoints']) <= 30, 409);
         $endpoints = array_values(array_filter($details['endpoints'], fn ($e) => is_array($e) && ($e['identifier'] ?? null) === 'credentials' && ($e['role'] ?? null) === 'RECEIVER'));
         abort_unless(count($endpoints) === 1 && is_string($endpoints[0]['url'] ?? null), 409, 'Unique peer credentials receiver is required.');
 
@@ -247,6 +256,7 @@ class CredentialExchange
 
             return $this->operation($old);
         }
+        $reviewAuthority = ContractAuthorizationGate::credentialAuthority($p, $v['action']);
         [$c] = $this->configuration($p);
         $configuration = $this->configurationHash($p);
         $client = app(PartnerClient::class);
@@ -268,10 +278,11 @@ class CredentialExchange
         }
         // Read-only discovery also transmits a credential. Do not issue a
         // second request after a changed approval, peer or source generation.
-        $guard = function () use ($p, $approval, $configuration, $link, $v) {
+        $guard = function () use ($p, $approval, $configuration, $link, $v, $reviewAuthority) {
             app(AdminCredentialApproval::class)->current($approval);
             $current = OcpiProvider::findOrFail($p->id);
             $this->unchanged($p, $current, $configuration, $v['action'] === 'unregister');
+            ContractAuthorizationGate::assertCredentialAuthority($current, $v['action'], $reviewAuthority);
             $latest = DB::table('ocpi_credential_links')->where('provider_id', $p->id)->first();
             abort_unless($this->sameLink($link, $latest), 409, 'Credential state changed during discovery.');
         };
@@ -295,10 +306,11 @@ class CredentialExchange
             'local_token_ciphertext' => Crypt::encryptString($localToken),
             'remote_token_ciphertext' => $link->remote_token_ciphertext ?? null,
         ];
-        $opId = DB::transaction(function () use ($p, $v, $configuration, $link, $expectedOperation, $expectedLink, $approval) {
+        $opId = DB::transaction(function () use ($p, $v, $configuration, $link, $expectedOperation, $expectedLink, $approval, $reviewAuthority) {
             app(AdminCredentialApproval::class)->current($approval, true);
             $current = OcpiProvider::whereKey($p->id)->lockForUpdate()->firstOrFail();
             $this->unchanged($p, $current, $configuration, $v['action'] === 'unregister');
+            ContractAuthorizationGate::assertCredentialAuthority($current, $v['action'], $reviewAuthority);
             $existing = DB::table('ocpi_credential_links')->where('provider_id', $p->id)->lockForUpdate()->first();
             abort_unless($this->sameLink($link, $existing), 409, 'Credential state changed before dispatch.');
             abort_if(DB::table('ocpi_credential_operations')->where('provider_id', $p->id)->where('idempotency_key', $v['idempotency_key'])->exists(), 409);
@@ -312,10 +324,11 @@ class CredentialExchange
             return $id;
         }, 3);
         try {
-            DB::transaction(function () use ($p, $configuration, $opId, $token, $endpoint, $payload, $v, $localToken, $approval, $expectedOperation, $expectedLink) {
+            DB::transaction(function () use ($p, $configuration, $opId, $token, $endpoint, $payload, $v, $localToken, $approval, $expectedOperation, $expectedLink, $reviewAuthority) {
                 app(AdminCredentialApproval::class)->current($approval, true);
                 $current = OcpiProvider::whereKey($p->id)->lockForUpdate()->firstOrFail();
                 $this->unchanged($p, $current, $configuration, $v['action'] === 'unregister');
+                ContractAuthorizationGate::assertCredentialAuthority($current, $v['action'], $reviewAuthority);
                 $op = DB::table('ocpi_credential_operations')->where('id', $opId)->lockForUpdate()->firstOrFail();
                 $link = DB::table('ocpi_credential_links')->where('provider_id', $p->id)->lockForUpdate()->firstOrFail();
                 $this->assertClaim($op, $expectedOperation, true);
@@ -333,6 +346,7 @@ class CredentialExchange
                 app(AdminCredentialApproval::class)->current($approval, true);
                 $current = OcpiProvider::whereKey($p->id)->lockForUpdate()->firstOrFail();
                 $this->unchanged($p, $current, $configuration, $v['action'] === 'unregister');
+                ContractAuthorizationGate::assertCredentialAuthority($current, $v['action'], $reviewAuthority);
                 $op = DB::table('ocpi_credential_operations')->where('id', $opId)->lockForUpdate()->firstOrFail();
                 $link = DB::table('ocpi_credential_links')->where('provider_id', $p->id)->lockForUpdate()->firstOrFail();
                 $this->assertClaim($op, $expectedOperation, true);

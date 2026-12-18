@@ -4,10 +4,31 @@ window.EvAdminStaffPermissions = (() => {
     const root = document.getElementById("admin-staff-permissions");
     const statuses = ["active", "invited", "revoked"];
     const pageLimit = 100000;
+    const knownScopes = ["company.read", "inventory.read", "inventory.write", "charging.read"];
+    const reviewLabels = {
+        held: "Admin hold / تعليق إداري",
+        inactive_membership: "Membership not active / العضوية غير نشطة",
+        not_evaluable: "Evidence requires review / الأدلة تحتاج مراجعة",
+        inactive_account: "Account not active / الحساب غير نشط",
+        email_unverified: "Email not verified / البريد الإلكتروني غير موثق",
+        no_recognized_scopes: "No stored scopes / لا توجد صلاحيات مخزنة",
+        stored_scopes_present: "Stored scopes present; runtime authorization not verified / صلاحيات مخزنة دون تحقق من الوصول الفعلي",
+    };
+    function expectedReview(grant) {
+        if (grant.admin_emergency_hold) return "held";
+        if (grant.status !== "active") return "inactive_membership";
+        if (!grant.company || !grant.user || !grant.permissions_integrity) return "not_evaluable";
+        if (grant.user.account_status !== "active") return "inactive_account";
+        if (!grant.user.email_verified) return "email_unverified";
+        return grant.permissions.length ? "stored_scopes_present" : "no_recognized_scopes";
+    }
+    let currentFilters = null;
+    let mutation = null;
     let currentRequest = null;
     let request = null;
     let status = null;
     let company = null;
+    let staff = null;
     let hold = null;
     let message = null;
     let results = null;
@@ -77,22 +98,31 @@ window.EvAdminStaffPermissions = (() => {
         return positiveInteger(grant?.id) && positiveInteger(grant.company_id)
             && positiveInteger(grant.user_id) && positiveInteger(grant.invitation_version)
             && statuses.includes(grant.status) && typeof grant.admin_emergency_hold === "boolean"
-            && Array.isArray(grant.permissions) && grant.permissions.every(value => typeof value === "string")
+            && typeof grant.permissions_integrity === "boolean"
+            && Array.isArray(grant.permissions) && grant.permissions.every(value => knownScopes.includes(value))
+            && new Set(grant.permissions).size === grant.permissions.length
+            && (grant.permissions_integrity || grant.permissions.length === 0)
+            && (grant.user === null || (typeof grant.user?.email_verified === "boolean" && typeof grant.user?.account_status === "string"))
+            && grant.delegation_review === expectedReview(grant)
             && (grant.company === null || grant.company?.id === grant.company_id)
             && (grant.user === null || grant.user?.id === grant.user_id)
             && (scope.company_id === null || scope.company_id === grant.company_id)
+            && (scope.user_id === null || scope.user_id === grant.user_id)
             && (scope.status === null || scope.status === grant.status)
             && (scope.hold === null || (scope.hold === "held") === grant.admin_emergency_hold);
     }
 
-    function actionControl(grant, controller, refresh) {
+    function actionControl(grant, controller, refresh, mutation) {
         const host = node("div");
         const releasing = grant.admin_emergency_hold;
         const action = releasing ? "release" : "revoke";
+        let formRevision = 0;
         const trigger = button(
-            releasing ? "Release Admin hold / رفع التعليق" : "Emergency revoke / إلغاء الوصول",
+            releasing ? "Release Admin hold / رفع التعليق" : grant.status === "revoked"
+                ? "Place Admin hold / فرض تعليق إداري" : "Emergency revoke / إلغاء الوصول",
             () => {
-                if (!active(controller)) return;
+                if (!active(controller) || mutation.pending) return;
+                const own = ++formRevision;
                 const form = node("form");
                 form.setAttribute("aria-label", (releasing ? "Release permission hold " : "Revoke permission grant ") + grant.id);
                 const reason = node("textarea");
@@ -102,16 +132,24 @@ window.EvAdminStaffPermissions = (() => {
                 reason.setAttribute("aria-label", releasing ? "Private hold release reason" : "Private revocation reason");
                 const confirm = node("button", releasing ? "Confirm hold release / تأكيد رفع التعليق" : "Confirm access revocation / تأكيد");
                 confirm.type = "submit";
-                const cancel = button("Cancel / إلغاء", () => host.replaceChildren(trigger));
+                const cancel = button("Cancel / إلغاء", () => {
+                    if (!active(controller) || mutation.pending || own !== formRevision) return;
+                    formRevision++;
+                    host.replaceChildren(trigger);
+                    trigger.focus();
+                });
                 form.append(field("Private reason (10–2000 characters)", reason), confirm, cancel);
                 form.onsubmit = async event => {
                     event.preventDefault();
-                    if (!active(controller) || confirm.disabled) return;
+                    if (!active(controller) || mutation.pending || confirm.disabled || own !== formRevision) return;
                     const explanation = reason.value.trim();
                     if (explanation.length < 10 || explanation.length > 2000) {
                         message.textContent = "A documented review reason is required.";
                         return;
                     }
+                    mutation.setPending(true);
+                    message.textContent = "Saving permission change… / جارٍ حفظ تغيير الصلاحيات…";
+                    if (form.contains(document.activeElement)) message.focus();
                     confirm.disabled = true;
                     cancel.disabled = true;
                     let notice;
@@ -126,47 +164,124 @@ window.EvAdminStaffPermissions = (() => {
                             || (releasing && receipt.requires_fresh_invitation !== true)) {
                             throw new Error("Invalid permission receipt");
                         }
-                        notice = releasing ? "Hold released. The company owner must re-invite staff." : "Staff access revoked.";
+                        notice = releasing ? "Hold released. The company owner must re-invite staff."
+                            : grant.status === "revoked" ? "Admin hold placed. Re-invitation is blocked." : "Staff access revoked.";
                     } catch {
                         notice = "The change could not be confirmed. Review the current grant before trying again.";
                     }
-                    if (active(controller)) await refresh(notice);
+                    if (active(controller)) {
+                        mutation.setPending(false);
+                        await refresh(notice);
+                    }
                 };
                 host.replaceChildren(form);
+                reason.focus();
             }
         );
         host.append(trigger);
         return host;
     }
 
+    function restrictionControl(grant, controller, refresh, mutation) {
+        const disclosure = node("details");
+        disclosure.append(node("summary", "Restrict stored scopes / تقييد الصلاحيات"));
+        const form = node("form");
+        form.setAttribute("aria-label", "Restrict permission grant " + grant.id);
+        const scopes = node("fieldset");
+        scopes.append(node("legend", "Keep selected scopes / الاحتفاظ بالصلاحيات المحددة"));
+        const selections = grant.permissions.map(scope => {
+            const input = node("input");
+            input.type = "checkbox";
+            input.name = "scope";
+            input.value = scope;
+            input.checked = true;
+            scopes.append(field(scope, input));
+            return input;
+        });
+        const reason = node("textarea");
+        reason.required = true;
+        reason.minLength = 10;
+        reason.maxLength = 2000;
+        const submit = node("button", "Save restrictions / حفظ القيود");
+        submit.type = "submit";
+        form.append(scopes, field("Private reason / السبب الخاص", reason), submit);
+        disclosure.append(form);
+        form.onsubmit = async event => {
+            event.preventDefault();
+            if (!active(controller) || mutation.pending || submit.disabled) return;
+            const permissions = selections.filter(input => input.checked).map(input => input.value);
+            const explanation = reason.value.trim();
+            if (!permissions.length || permissions.length === selections.length || explanation.length < 10 || explanation.length > 2000) {
+                message.textContent = "Keep at least one scope, remove at least one, and enter a review reason.";
+                return;
+            }
+            mutation.setPending(true);
+            message.textContent = "Saving permission change… / جارٍ حفظ تغيير الصلاحيات…";
+            if (form.contains(document.activeElement)) message.focus();
+            submit.disabled = true;
+            let outcome;
+            try {
+                const receipt = await request("admin/permission-grants/" + grant.id + "/restrict", "POST", {
+                    expected_version: grant.invitation_version,
+                    permissions,
+                    reason: explanation,
+                }, controller.signal);
+                if (receipt?.id !== grant.id || receipt.status !== "active"
+                    || receipt.invitation_version !== grant.invitation_version + 1
+                    || !Array.isArray(receipt.permissions) || receipt.permissions.length !== permissions.length
+                    || !permissions.every((scope, index) => receipt.permissions[index] === scope)) {
+                    throw new Error("Invalid permission restriction receipt");
+                }
+                outcome = "Staff permission scopes restricted.";
+            } catch {
+                outcome = "The restriction could not be confirmed. Review the current grant before trying again.";
+            }
+            if (active(controller)) {
+                mutation.setPending(false);
+                await refresh(outcome);
+            }
+        };
+        return disclosure;
+    }
+
     function privateHistory(grant, controller) {
         const container = node("div");
         const history = node("div");
+        history.tabIndex = -1;
         history.setAttribute("aria-live", "polite");
+        let historyRevision = 0;
 
         async function load(page = 1) {
-            if (!active(controller) || open.disabled) return;
+            if (!active(controller) || open.disabled || !positiveInteger(page) || page > pageLimit) return;
+            const own = ++historyRevision;
+            const restoreFocus = container.contains(document.activeElement);
             open.disabled = true;
             history.replaceChildren(node("p", "Loading private history…"));
+            if (restoreFocus) history.focus();
             try {
                 const response = await request("admin/permission-grants/" + grant.id + "/revocations?page=" + page,
                     "GET", undefined, controller.signal);
-                if (!active(controller)) return;
-                if (!validPage(response, page) || response.membership_id !== grant.id
+                if (!active(controller) || own !== historyRevision) return;
+                if (!validPage(response, page) || page > response.last_page || response.membership_id !== grant.id
                     || !response.data.every(record => positiveInteger(record?.id)
                         && positiveInteger(record.replaced_version)
-                        && ["revoked", "released"].includes(record.action)
-                        && typeof record.created_at === "string" && typeof record.reason === "string")) {
+                        && ["revoked", "released", "restricted"].includes(record.action)
+                        && typeof record.created_at === "string" && typeof record.reason === "string" && record.reason.length <= 2000)
+                    || response.data.some((record, i) => i > 0 && response.data[i - 1].id <= record.id)) {
                     throw new Error("Invalid permission history");
                 }
                 const events = node("ul");
                 for (const record of response.data) {
-                    const action = record.action === "released" ? "Admin hold released" : "Admin revoked";
+                    const action = {
+                        released: "Admin hold released", revoked: "Admin revoked", restricted: "Admin restricted scopes",
+                    }[record.action];
                     events.append(node("li", record.created_at + " · " + action
                         + " · " + record.reason + " · prior version " + record.replaced_version));
                 }
                 if (!response.data.length) events.append(node("li", "No revocation events"));
-                history.replaceChildren(events, pagination(page, response.last_page, load));
+                history.replaceChildren(events, pagination(page, response.last_page, next => {
+                    if (own === historyRevision && next >= 1 && next <= response.last_page) return load(next);
+                }));
             } catch {
                 if (active(controller)) history.replaceChildren(node("p", "Private history unavailable."));
             } finally {
@@ -180,7 +295,7 @@ window.EvAdminStaffPermissions = (() => {
     }
 
     async function load(page = 1, notice = "") {
-        if (!request || !positiveInteger(page) || page > pageLimit) return;
+        if (!request || mutation?.pending || !positiveInteger(page) || page > pageLimit) return;
         invalidate();
         results.replaceChildren();
         const companyText = company.value.trim();
@@ -189,10 +304,17 @@ window.EvAdminStaffPermissions = (() => {
             return;
         }
 
+        const staffText = staff.value.trim();
+        if (staffText && (!/^\d+$/.test(staffText) || !positiveInteger(Number(staffText)))) {
+            message.textContent = "Enter a valid staff account ID / أدخل معرف حساب موظف صالحاً.";
+            return;
+        }
+
         const controller = new AbortController();
         currentRequest = controller;
         const scope = {
             company_id: companyText ? Number(companyText) : null,
+            user_id: staffText ? Number(staffText) : null,
             status: status.value || null,
             hold: hold.value || null,
         };
@@ -208,8 +330,13 @@ window.EvAdminStaffPermissions = (() => {
             if (!validPage(response, page) || !response.filters
                 || !Object.keys(scope).every(key => response.filters[key] === scope[key])
                 || !response.data.every(grant => validGrant(grant, scope))
-                || new Set(response.data.map(grant => grant.id)).size !== response.data.length) {
+                || new Set(response.data.map(grant => grant.id)).size !== response.data.length
+                || (page > response.last_page && response.data.length !== 0)) {
                 throw new Error("Invalid permission grant page");
+            }
+
+            if (page > response.last_page) {
+                return load(1, notice);
             }
 
             for (const grant of response.data) {
@@ -218,23 +345,32 @@ window.EvAdminStaffPermissions = (() => {
                     node("h4", (grant.company?.name ?? "Unknown company") + " · " + (grant.user?.name ?? "Unknown")),
                     node("p", String(grant.user?.email ?? "") + " · Company #" + grant.company_id),
                     node("p", "Permission status: " + grant.status + " · Version " + grant.invitation_version),
-                    node("p", "Granted scopes: " + (grant.permissions.join(", ") || "None"))
+                    node("p", "Stored scopes: " + (grant.permissions_integrity ? (grant.permissions.join(", ") || "None") : "Unavailable / غير متاحة")),
+                    node("p", "Delegated grant review: " + reviewLabels[grant.delegation_review])
                 );
                 if (grant.admin_emergency_hold) {
                     card.append(node("p", "Admin security hold active. The company owner cannot re-invite this person."));
                 } else if (grant.status === "revoked") {
                     card.append(node("p", "Company access is revoked. Place an Admin hold to block re-invitation."));
                 }
-                card.append(actionControl(grant, controller, outcome => load(page, outcome)));
+                card.append(actionControl(grant, controller, outcome => load(page, outcome), mutation));
+                if (!grant.admin_emergency_hold && grant.status === "active"
+                    && grant.permissions_integrity && grant.permissions.length > 1) {
+                    card.append(restrictionControl(grant, controller, outcome => load(page, outcome), mutation));
+                }
                 card.append(privateHistory(grant, controller));
                 results.append(card);
             }
             if (!response.data.length) results.append(node("p", "No grants match these filters."));
-            results.append(pagination(page, response.last_page, load));
+            results.append(pagination(page, response.last_page, next => {
+                if (active(controller)) return load(next);
+            }));
             message.textContent = [notice, response.total + " staff permission records."].filter(Boolean).join(" ");
         } catch {
             if (active(controller)) {
-                results.replaceChildren(button("Retry / إعادة المحاولة", () => load(page, notice)));
+                results.replaceChildren(button("Retry / إعادة المحاولة", () => {
+                    if (active(controller)) return load(page, notice);
+                }));
                 message.textContent = [notice, "Staff permission records unavailable."].filter(Boolean).join(" ");
             }
         }
@@ -242,6 +378,8 @@ window.EvAdminStaffPermissions = (() => {
 
     function setActor(user, api) {
         invalidate();
+        currentFilters = null;
+        mutation = null;
         request = null;
         root.replaceChildren();
         if (user?.role !== "admin") return;
@@ -257,17 +395,36 @@ window.EvAdminStaffPermissions = (() => {
         company.min = 1;
         company.max = Number.MAX_SAFE_INTEGER;
         company.setAttribute("aria-label", "Company ID");
+        staff = node("input");
+        staff.type = "number";
+        staff.min = 1;
+        staff.max = Number.MAX_SAFE_INTEGER;
+        staff.setAttribute("aria-label", "Staff account ID");
         const submit = node("button", "Search / بحث");
         submit.type = "submit";
         filters.append(field("Status", status), field("Company ID (optional)", company),
-            field("Admin hold", hold), submit);
-        filters.onsubmit = event => { event.preventDefault(); load(); };
+            field("Staff account ID / معرف حساب الموظف", staff), field("Admin hold", hold), submit);
+        currentFilters = filters;
+        const controls = [status, hold, company, staff, submit];
+        mutation = {
+            pending: false,
+            setPending(value) {
+                this.pending = value;
+                for (const control of controls) control.disabled = value;
+            },
+        };
+        filters.onsubmit = event => {
+            event.preventDefault();
+            if (filters === currentFilters) return load();
+        };
         filters.oninput = () => {
+            if (filters !== currentFilters || mutation.pending) return;
             invalidate();
             results.replaceChildren();
             message.textContent = "Search to apply the filters.";
         };
         message = node("p");
+        message.tabIndex = -1;
         message.setAttribute("role", "status");
         message.setAttribute("aria-live", "polite");
         results = node("div");

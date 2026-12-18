@@ -2,6 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Models\ChargingSession;
+use App\Models\Finance\TariffVersion;
+use App\Models\Reservation;
+use App\Models\Station;
 use App\Models\User;
 use App\Services\Commercial\Payouts\PayoutService;
 use App\Services\Commercial\SettlementService;
@@ -14,6 +18,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
@@ -354,6 +359,28 @@ class VendorPayoutTest extends TestCase
         });
     }
 
+    public function test_obsolete_consent_cannot_prepare_or_approve_new_payout_but_cancellation_remains_available(): void
+    {
+        $f = $this->fixture();
+        $service = app(PayoutService::class);
+        $service->verify($f['account']->id, $f['maker']->id);
+        config(['payouts.consent_version' => 'published-v2']);
+        $this->actingAs($f['maker'])->postJson('/payout-test/commercial/settlements/'.$f['settlement']->id.'/payouts', [
+            'account_id' => $f['account']->id, 'idempotency_key' => 'stale-consent',
+        ])->assertConflict();
+        $this->assertDatabaseCount('commercial_payouts', 0);
+        config(['payouts.consent_version' => 'vendor-payout-v1']);
+        $id = $this->prepared($f, 'valid-consent');
+        config(['payouts.consent_version' => 'published-v2']);
+        $this->actingAs($f['checker'])->postJson($this->path($id, 'approve'))->assertConflict();
+        $this->assertDatabaseHas('commercial_payouts', ['id' => $id, 'status' => 'prepared']);
+        $this->assertDatabaseCount('commercial_payout_attempts', 0);
+        $this->postJson($this->path($id, 'cancel'))->assertOk()->assertJsonPath('payout.status', 'cancelled');
+        $this->assertDatabaseHas('commercial_settlements', ['id' => $f['settlement']->id, 'state' => 'approved']);
+        $this->assertDatabaseCount('finance_payments', 1);
+        Http::assertNothingSent();
+    }
+
     public function test_mock_payout_has_maker_checker_source_state_and_no_invoice_cash_mutation(): void
     {
         $f = $this->fixture();
@@ -525,6 +552,38 @@ class VendorPayoutTest extends TestCase
         $this->actingAs($f['customer'])->getJson('/payout-test/commercial/payouts')->assertForbidden();
         $this->expectException(QueryException::class);
         DB::table('commercial_payouts')->where('id', $id)->update(['amount_minor' => 1]);
+    }
+
+    public function test_refunded_reserved_source_cannot_dispatch_using_unrelated_paid_invoice_earnings(): void
+    {
+        $f = $this->fixture('stripe_test');
+        $this->state['vendor'] = $f['vendor']->id;
+        $this->stripeFake();
+        $id = $this->approved($f);
+        $finance = app(FinanceService::class);
+        $finance->refund($f['invoice'], $f['maker']->id, 525, 'source-coverage-payout-refund', 'Half refund before dispatch');
+        $station = Station::where('vendor_id', $f['vendor']->id)->firstOrFail();
+        $tariff = TariffVersion::where('station_id', $station->id)->firstOrFail();
+        $reservation = Reservation::create([
+            'user_id' => $f['customer']->id, 'station_id' => $station->id,
+            'starts_at' => now()->addHour(), 'status' => 'confirmed',
+            'idempotency_key' => (string) Str::ulid(),
+        ]);
+        $session = ChargingSession::create([
+            'reservation_id' => $reservation->id, 'status' => 'stopped', 'energy_wh' => 10000,
+            'rate_minor_per_kwh' => 100, 'currency' => 'AED', 'total_minor' => 1000, 'stopped_at' => now(),
+        ]);
+        $finance->snapshotSession($session, $tariff);
+        $unrelated = $finance->issue($session, $f['customer']->id);
+        $finance->pay($unrelated, $f['customer']->id, 1050, 'unrelated-payout-earnings');
+        $this->assertSame(450, app(SettlementService::class)->balances($f['vendor']->id, 'AED')['available_minor']);
+        $before = DB::table('finance_journals')->count();
+        $this->actingAs($f['checker'])->postJson($this->path($id, 'execute'))->assertConflict();
+        $this->assertDatabaseCount('commercial_payout_attempts', 0);
+        $this->assertDatabaseHas('commercial_payouts', ['id' => $id, 'status' => 'approved']);
+        $this->assertDatabaseHas('commercial_settlements', ['id' => $f['settlement']->id, 'state' => 'approved']);
+        Http::assertNotSent(fn ($request) => $request->method() === 'POST');
+        $this->assertSame($before, DB::table('finance_journals')->count());
     }
 
     public function test_refund_request_after_payout_approval_holds_dispatch_without_creating_an_attempt(): void

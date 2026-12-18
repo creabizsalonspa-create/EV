@@ -156,7 +156,7 @@ class OcpiCredentialTraceTest extends TestCase
                 'X-Correlation-ID' => $request->header('X-Correlation-ID')[0],
             ]);
         });
-        foreach (['yesterday', '2025-02-30T08:00:00Z', '2025-03-10 08:00:00', '2025-03-10T08:00:00+00:00'] as $time) {
+        foreach (['yesterday', '2025-02-30T08:00:00Z', '2025-03-10 08:00:00', '2025-03-10T08:00:00+00:00', '0000-01-01T00:00:00Z'] as $time) {
             try {
                 app(CredentialExchange::class)->endpoint($provider, base64_encode('SYNTHETIC-NON-LIVE-BOOTSTRAP'));
                 $this->fail('Malformed credentials response timestamp was accepted.');
@@ -164,9 +164,34 @@ class OcpiCredentialTraceTest extends TestCase
                 $this->assertStringContainsString('credentials request failed', $error->getMessage());
             }
         }
-        Http::assertSentCount(4);
+        Http::assertSentCount(5);
         $this->assertDatabaseCount('ocpi_credential_links', 0);
         $this->assertDatabaseCount('ocpi_credential_operations', 0);
+    }
+
+    public function test_failed_or_oversized_credential_response_cannot_continue_discovery(): void
+    {
+        $provider = $this->fixture();
+        $status = 503;
+        Http::fake(function ($request) use (&$status) {
+            return Http::response(str_repeat('S', 65537), $status, [
+                'X-Request-ID' => $request->header('X-Request-ID')[0],
+                'X-Correlation-ID' => $request->header('X-Correlation-ID')[0],
+            ]);
+        });
+        foreach ([503, 200] as $status) {
+            try {
+                app(CredentialExchange::class)->endpoint($provider, base64_encode('SYNTHETIC-NON-LIVE-BOOTSTRAP'));
+                $this->fail('An unsuccessful or oversized credential response continued discovery.');
+            } catch (OcpiException $error) {
+                $this->assertSame('Partner credentials request failed; private transport details are withheld.', $error->getMessage());
+            }
+        }
+        Http::assertSentCount(2);
+        $this->assertDatabaseCount('ocpi_credential_links', 0);
+        $this->assertDatabaseCount('ocpi_credential_operations', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('charger_commands', 0);
     }
 
     public function test_credentials_discovery_accepts_ocpi_implicit_utc_envelope(): void
