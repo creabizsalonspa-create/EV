@@ -91,7 +91,10 @@ window.EvAdminAccounts = (() => {
                 new Set(response.data.map(account => account?.id)).size !== response.data.length ||
                 !response.data.every(account => Number.isSafeInteger(account?.id) && account.id > 0 &&
                     ['customer','vendor','admin'].includes(account.role) && ['active','suspended'].includes(account.account_status) &&
+                    typeof account.name === 'string' && typeof account.email === 'string' &&
                     typeof account.email_verified === 'boolean' && Array.isArray(account.companies) &&
+                    account.companies.every(company => typeof company?.legal_name === 'string' &&
+                        typeof company.country === 'string' && typeof company.status === 'string') &&
                     (account.role === 'admin' ? account.moderation_revision === null : validGeneration(account.moderation_revision)))) throw Error('Invalid account directory');
             if (page > response.last_page) {
                 if (response.data.length) throw Error('Invalid account directory page');
