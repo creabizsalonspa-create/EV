@@ -3,51 +3,12 @@
   "requirement_ids": [
     "5.2.9"
   ],
-  "canonical_sha": "7108e23b652cfa0c5fbb5187419045ba0cf4b102",
-  "branch": "agent1/diagnostic-file-page-20261214",
-  "pr": 863,
-  "last_pushed_source_sha": "340de42bf94c6312368ac155ae1ebed5ef6776e2",
-  "completed_implementation": "Reject an inconsistent diagnostic receipt history page before displaying a source badge or private download controls.",
-  "remaining_implementation": "Verify remaining diagnostics scope against the original requirement.",
-  "test_status": "Chromium reproduced partial display and verified rejection and explicit recovery. All 13 adjacent diagnostics Node tests passed. Platform 49187114464 in progress.",
-  "pending_ci": [
-    49187114464
-  ],
+  "canonical_sha": "525d4a6cd540e3f86a29564199bc76a97cc018db",
+  "branch": "agent1/diagnostic-read-lifetime-20261218",
+  "previous_checkpoint": "525d4a6cd540e3f86a29564199bc76a97cc018db",
+  "completed_implementation": "Cancel diagnostic history and file reads on hide, pane replacement and logout. Bound reads by receipt size.",
+  "test_status": "Node syntax and four isolated lifetime checks passed. Local Chromium executable missing.",
   "pending_integration": true,
-  "blockers": [
-    "Remaining original diagnostics acceptance pending."
-  ],
-  "next_action": "Confirm hosted diagnostics coverage and preserve separate operator-authorized physical equipment and native acceptance.",
-  "resume_status": "Tested draft candidate saved for hosted validation and review.",
-  "hosted_evidence": [
-    {
-      "id": 49187114464,
-      "name": "Platform validation",
-      "status": "in_progress",
-      "conclusion": null
-    }
-  ],
-  "previous_candidate_checkpoint": {
-    "commit": "6a734112d0725d31b9d0d2e48a03c832be0d94f3",
-    "path": "docs/development/checkpoints/agent-1.json"
-  },
-  "prior_failure": {
-    "source_sha": "38708f08413dd3c5342d5f9d3cc192dd3fd09333",
-    "run": 48729466746,
-    "reason": "Charger operation fixture returned stale before station clock coverage."
-  },
-  "previous_integrated_candidate": {
-    "pr": 857,
-    "branch": "agent1/diagnostic-history-lifetime",
-    "last_pushed_source_sha": "1311215084e3a7b7a070b38a40507d9d5b82f406",
-    "test_status": "Candidate Platform 48957975358 passed. Post-merge Platform 48964808803 and offline QA 48964808785 passed.",
-    "hosted_evidence": [
-      {
-        "id": 48957975358,
-        "name": "Platform validation",
-        "status": "completed",
-        "conclusion": "success"
-      }
-    ]
-  }
+  "remaining_implementation": "Full diagnostics acceptance remains open.",
+  "next_action": "Verify hosted vendor-section-read including private download cancellation, then coordinate protected integration with Agent 5."
 }
