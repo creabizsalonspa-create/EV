@@ -195,8 +195,15 @@ class SimulatedCharger {
       }
     });
     await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(Error("Connect timeout")), CONNECT_TIMEOUT_MS);
-      this.socket.addEventListener(
+      const timer = setTimeout(() => {
+        reject(Error("Connect timeout"));
+        socket.close();
+      }, CONNECT_TIMEOUT_MS);
+      socket.addEventListener("close", () => {
+        clearTimeout(timer);
+        reject(Error("Simulator closed before handshake"));
+      }, { once: true });
+      socket.addEventListener(
         "open",
         () => {
           clearTimeout(timer);
@@ -204,7 +211,7 @@ class SimulatedCharger {
         },
         { once: true },
       );
-      this.socket.addEventListener(
+      socket.addEventListener(
         "error",
         (event) => {
           clearTimeout(timer);
@@ -266,19 +273,22 @@ class SimulatedCharger {
       }
     });
   }
-  async boot() {
+  async boot({
+    manufacturer = "CreaBiz Simulator",
+    model = "Session QA",
+  } = {}) {
     const result = await this.call(
       "BootNotification",
       this.version === "1.6"
         ? {
-            chargePointVendor: "CreaBiz Simulator",
-            chargePointModel: "Session QA",
+            chargePointVendor: manufacturer,
+            chargePointModel: model,
           }
         : {
             reason: "PowerUp",
             chargingStation: {
-              vendorName: "CreaBiz Simulator",
-              model: "Session QA",
+              vendorName: manufacturer,
+              model,
             },
           },
     );

@@ -63,6 +63,16 @@ test("in-flight simulator requests and replies stay on their originating connect
     old.receive([3, "reused", { source: "old" }]);
     charger.socket.receive([3, "reused", { source: "current" }]);
     assert.deepEqual(await second, { source: "current" });
+    const boot = charger.boot({ manufacturer: "Lab", model: "QA2" });
+    const [, id, operation, payload] = charger.socket.frames.at(-1);
+    assert.equal(operation, "BootNotification");
+    assert.equal(payload.chargePointVendor ?? payload.chargingStation.vendorName, "Lab");
+    assert.equal(payload.chargePointModel ?? payload.chargingStation.model, "QA2");
+    charger.socket.receive([3, id, { status: "Accepted" }]);
+    await boot;
     await charger.close();
+    const handshake = charger.connect();
+    charger.socket.close();
+    await assert.rejects(handshake, /closed before handshake/);
   }
 });

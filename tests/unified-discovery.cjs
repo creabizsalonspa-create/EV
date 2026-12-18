@@ -14,6 +14,20 @@ function fixture(lang='en',api=async()=>sample){const events=[],listeners=new Ma
 for(const lang of ['en','ar'])test('actual unified DOM query, typed identities and safe source text '+lang,async()=>{
  const f=fixture(lang);assert.equal(f.calls.length,0);f.form.children[0].children.find(n=>n.tag==='input').value='100%_hub';f.form.onsubmit({preventDefault(){}});await tick();assert.equal(new URLSearchParams(f.calls[0][0].split('?')[1]).get('q'),'100%_hub');assert.equal(f.list.children.length,2);assert.match(f.list.textContent,/<img src=x>/);assert.equal(f.list.children[1].children.some(n=>n.tag==='button'),false);f.list.children[0].children.find(n=>n.tag==='button').onclick();assert.deepEqual(f.chosen,[7]);assert.equal(f.list.children[0].children[0].innerHTML,undefined);assert.match(f.list.textContent,lang==='ar'?/التوفر غير معروف/:/availability unknown/);f.nav.children.find(n=>n.tag==='button').onclick();await tick();assert.equal(new URLSearchParams(f.calls[1][0].split('?')[1]).get('page'),'2');assert(f.calls.every(args=>args.length===1));
 });
+for (const language of ['en', 'ar']) test('source ratings omit removed and malformed connectors '+language, async () => {
+ const partner = {...sample.data[1], location: {...sample.data[1].location, evses: [
+  {reported_status:'AVAILABLE', connectors:[{max_electric_power:50000},{max_electric_power:95000},{max_electric_power:'100000'}]},
+  {reported_status:'REMOVED', connectors:[{max_electric_power:250000}]},
+  {reported_status:'UNKNOWN', connectors:[{max_electric_power:2147483648}, null]},
+ ]}};
+ const f = fixture(language, async () => ({...sample, data:[sample.data[0],partner]}));
+ f.form.onsubmit({preventDefault(){}});
+ await tick();
+ assert.match(f.list.children[1].textContent, language === 'ar' ? /أعلى قدرة موصل أبلغ عنها الشريك: 95000 واط/ : /Highest partner-reported connector rating: 95000 W/);
+ assert.doesNotMatch(f.list.children[0].textContent, /95000/);
+ assert.doesNotMatch(f.list.children[1].textContent, /100000|250000|2147483648/);
+ assert.equal(f.list.children[1].children.some(n => n.tag === 'button'), false);
+});
 test('late results are discarded after explicit clear without another lookup',async()=>{
  let finish;const f=fixture('en',()=>new Promise(resolve=>finish=resolve));f.form.onsubmit({preventDefault(){}});f.control.clear();finish(sample);await tick();assert.equal(f.list.children.length,0);assert.equal(f.calls.length,1);
 });

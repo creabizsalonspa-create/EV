@@ -156,9 +156,11 @@ test("repeated regional wall clocks disclose distinct source-instant UTC offsets
 
 test("mounted event labels switch through the actual locale engine without source replay", () => {
     const nodes = [{dataset:{}},{dataset:{}}];
-    const document = {documentElement:{lang:"en"},querySelectorAll:()=>nodes,getElementById:()=>null,addEventListener:()=>{}};
-    const window = {EV_MESSAGES:{},dispatchEvent:()=>{}};
-    const env = {document,window,Element:class{},localStorage:{getItem:()=>null,setItem:()=>{}},Event:class{}};
+    const document = {documentElement:{lang:"en"},querySelectorAll:()=>nodes,getElementById:()=>null,querySelector:()=>null,addEventListener:()=>{}};
+    let onActivation;
+    const window = {EV_MESSAGES:{},dispatchEvent:()=>{},addEventListener:(_,callback)=>{onActivation=callback;}};
+    const EvLanguages = {language:"en",updateSelector:()=>{},select(value){this.language=value;onActivation();}};
+    const env = {document,window,EvLanguages,Element:class{},localStorage:{getItem:()=>null,setItem:()=>{}},Event:class{}};
     vm.runInNewContext(fs.readFileSync("services/business-api/public/station-time.js","utf8"),env);
     vm.runInNewContext(fs.readFileSync("services/business-api/public/locale.js","utf8"),env);
     window.EvStationTime.bindServerEventTime(nodes[0],"2026-11-07T12:00:00+04:00");
