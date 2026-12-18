@@ -41,6 +41,8 @@ Map<String, dynamic> verifyFleetReport(dynamic raw, int fleetId, Map<String, Str
         g['amount_minor'] is! String || !RegExp(r'^(0|[1-9][0-9]{0,22})$').hasMatch(g['amount_minor']) ||
         !count(g['claims']) || g['claims'] == 0 ||
         g['claims'] > raw['approved_claims'] - claims ||
+        BigInt.parse(g['amount_minor'] as String) >
+            BigInt.from(g['claims'] as int) * BigInt.parse('9999999999999999999') ||
         !keys.add((g['cost_center_id'],g['code'],g['name'],g['currency'],g['minor_units']))) {
       throw const FormatException('Invalid fleet report group.');
     }

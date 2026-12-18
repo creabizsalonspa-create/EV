@@ -29,7 +29,8 @@ window.EvFleetReport = (() => {
                 typeof g.code!=='string'||typeof g.name!=='string'||typeof g.currency!=='string'||
                 !/^[A-Z]{3}$/.test(g.currency)||!Number.isInteger(g.minor_units)||g.minor_units<0||g.minor_units>3||
                 typeof g.amount_minor!=='string'||!/^(0|[1-9][0-9]{0,22})$/.test(g.amount_minor)||
-                !count(g.claims)||g.claims===0||g.claims>d.approved_claims-claims)
+                !count(g.claims)||g.claims===0||g.claims>d.approved_claims-claims||
+                BigInt(g.amount_minor)>BigInt(g.claims)*9999999999999999999n)
                 throw Error('Invalid fleet report group.');
             const key=JSON.stringify([g.cost_center_id,g.code,g.name,g.currency,g.minor_units]);
             if(groups.has(key))throw Error('Duplicate fleet report group.');

@@ -29,6 +29,10 @@ function verifyReportProjection(){
  current_inventory:{active_members:2,invited_members:1,assigned_vehicles:3,cost_centers:1,extra:'hidden'},
  approved_claims:1,groups:[{cost_center_id:9,code:'OPS',name:'Operations',currency:'AED',minor_units:2,claims:1,amount_minor:'9007199254740993',extra:'hidden'}]};
  const query=new URLSearchParams({from:'2026-11-01',through:'2026-11-15',cost_center_id:'9'});
+ const grouped=(claims,amount_minor)=>verify({...raw,approved_claims:claims,groups:[{...raw.groups[0],claims,amount_minor}]},7,query);
+ assert.equal(grouped(2,'19999999999999999998').approved_claims,2);
+ assert.throws(()=>grouped(2,'19999999999999999999'),/Invalid fleet report group/);
+ assert.throws(()=>grouped(1,'10000000000000000000'),/Invalid fleet report group/);
  const accepted=verify(raw,7,query);
  raw.fleet.name='Replacement';raw.groups[0].amount_minor='1';raw.current_inventory.active_members=999;
  assert.equal(accepted.fleet.name,'Private fleet');

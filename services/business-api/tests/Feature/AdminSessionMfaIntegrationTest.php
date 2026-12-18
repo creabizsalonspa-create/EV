@@ -44,6 +44,7 @@ class AdminSessionMfaIntegrationTest extends TestCase
         $moderation = "/api/admin/accounts/{$customer->id}/moderate";
         $this->patchJson($moderation, [
             'expected_status' => 'active',
+            'expected_revision' => (string) $customer->auth_epoch,
             'account_status' => 'suspended',
             'reason' => 'Synthetic MFA security regression confirmation.',
         ])->assertForbidden()->assertJsonPath('admin_second_factor_required', true);
@@ -70,6 +71,7 @@ class AdminSessionMfaIntegrationTest extends TestCase
             ->assertJsonPath('admin_second_factor_required', true);
         $this->patchJson($moderation, [
             'expected_status' => 'active',
+            'expected_revision' => (string) $customer->auth_epoch,
             'account_status' => 'suspended',
             'reason' => 'Synthetic MFA security regression confirmation.',
         ])->assertOk()->assertJsonPath('account_status', 'suspended');

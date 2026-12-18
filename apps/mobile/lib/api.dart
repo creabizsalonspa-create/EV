@@ -497,6 +497,18 @@ class EvApi {
         as PrivateDocument;
   }
 
+  Future<PrivateDocument> downloadVendorSettlementPage(
+    Map<String, String> query,
+  ) async =>
+      await _request(
+            'commercial/settlements/export',
+            query: query,
+            binary: true,
+            binaryTypes: const ['text/csv'],
+            binaryLimit: 65536,
+          )
+          as PrivateDocument;
+
   /// Same authenticated issuance-date scope as the accepted revenue report.
   Future<PrivateDocument> downloadVendorRevenueCohort(
     int vendorId, {
@@ -532,12 +544,30 @@ class EvApi {
     if (page == null || page < 1 || page > 10000 ||
         query['per_page'] != '20' ||
         !RegExp(r'^[A-Z]{3}$').hasMatch(query['currency'] ?? '') ||
-        query.keys.any((key) => !const ['currency', 'page', 'per_page', 'from', 'to'].contains(key))) {
+        (query.containsKey('expected_snapshot_id') &&
+            !RegExp(r'^[a-f0-9]{64}$').hasMatch(query['expected_snapshot_id']!)) ||
+        query.keys.any((key) => !const ['currency', 'page', 'per_page', 'from', 'to', 'expected_snapshot_id'].contains(key))) {
       throw ArgumentError('Invalid private audit export scope.');
     }
     return await _request('finance/reconciliation-audit/export',
       query: query, binary: true, binaryTypes: const ['text/csv'],
       binaryLimit: 65536) as PrivateDocument;
+  }
+
+  /// Export the exact reviewed audit snapshot as a private PDF.
+  Future<PrivateDocument> downloadInvoiceAuditPdf(Map<String, String> query) async {
+    final page = int.tryParse(query['page'] ?? '');
+    if (page == null || page < 1 || page > 10000 || query['per_page'] != '20' ||
+        !RegExp(r'^[A-Z]{3}$').hasMatch(query['currency'] ?? '') ||
+        !RegExp(r'^[a-f0-9]{64}$').hasMatch(query['expected_snapshot_id'] ?? '') ||
+        !['en', 'ar'].contains(query['locale']) ||
+        query.keys.any((key) => !const ['currency', 'page', 'per_page', 'from', 'to',
+          'locale', 'expected_snapshot_id'].contains(key))) {
+      throw ArgumentError('Invalid private audit PDF scope.');
+    }
+    return await _request('finance/reconciliation-audit/pdf', query: query,
+      binary: true, binaryTypes: const ['application/pdf'],
+      binaryLimit: 5 * 1024 * 1024) as PrivateDocument;
   }
 
   Future<PrivateDocument> downloadPartnerBilling(

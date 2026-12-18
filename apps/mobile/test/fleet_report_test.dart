@@ -86,6 +86,7 @@ void main() {
     expect(() => report['groups'].clear(), throwsUnsupportedError);
     expect(() => report['fleet']['name'] = 'Other', throwsUnsupportedError);
     for (final corrupt in [
+      {...api.fixture(), 'groups': [{...api.fixture()['groups'][0], 'amount_minor': '10000000000000000000'}]},
       {...api.fixture(), 'fleet': {'id': 7.0, 'name': 'Private company'}},
       {...api.fixture(), 'period': {...api.fixture()['period'], 'cost_center_id': 9.0}},
       {...api.fixture(), 'groups': [{...api.fixture()['groups'][0], 'claims': 9007199254740991}]},

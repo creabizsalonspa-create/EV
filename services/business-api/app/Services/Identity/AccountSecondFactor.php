@@ -75,12 +75,34 @@ final class AccountSecondFactor
 
     public function authenticate(User $actor, string $code): User
     {
-        return DB::transaction(function () use ($actor, $code) {
+        $result = DB::transaction(function () use ($actor, $code) {
             $user = $this->account($actor);
-            $this->consume($user, $code);
+            try {
+                // Keep any factor mutation atomic even if future validation
+                // is added after a write. A denied attempt cannot consume a
+                // factor or recovery code.
+                DB::transaction(fn () => $this->consume($user, $code));
+            } catch (ValidationException $error) {
+                // Only a verified current account's rejected factor check
+                // is evidence. Never include the submitted code or request.
+                DB::table('audit_events')->insert([
+                    'actor_id' => $user->id,
+                    'action' => 'account.second_factor.signin_denied',
+                    'subject' => (string) $user->id,
+                    'created_at' => now(),
+                ]);
+
+                return $error;
+            }
 
             return $user;
         });
+        // Throw after committing denial evidence, not inside its transaction.
+        if ($result instanceof ValidationException) {
+            throw $result;
+        }
+
+        return $result;
     }
 
     public function recoveryCodes(): array
