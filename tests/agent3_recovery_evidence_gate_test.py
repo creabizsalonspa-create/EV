@@ -351,6 +351,28 @@ class GateTest(unittest.TestCase):
             self.assertEqual(code,1)
             self.assertFalse(output.exists())
 
+    def test_output_does_not_unlink_special_files_or_unrelated_links(self):
+        import os
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            b, c = root/'business', root/'csms'
+            for path, record in zip((b, c), evidence()):
+                path.write_text(json.dumps(record))
+            target = root/'unrelated'
+            target.write_text('preserve')
+            link, hardlink, pipe = root/'link', root/'hardlink', root/'pipe'
+            link.symlink_to(target)
+            os.link(target, hardlink)
+            os.mkfifo(pipe)
+            for output in (link, hardlink, pipe):
+                with self.subTest(output=output):
+                    before = output.lstat()
+                    self.assertEqual(1, gate.main([
+                        '--business', str(b), '--csms', str(c), '--sha', SHA,
+                        '--run-id', '1234567', '--attempt', '1', '--output', str(output)]))
+                    self.assertEqual(before, output.lstat())
+            self.assertEqual('preserve', target.read_text())
+
     def test_output_alias_cannot_remove_input_proof(self):
         import os
         with tempfile.TemporaryDirectory() as d:

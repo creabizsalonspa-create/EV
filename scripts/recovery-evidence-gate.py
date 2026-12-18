@@ -256,7 +256,17 @@ def main(argv=None):
                         'Recovery output must be distinct from input proofs')
             except FileNotFoundError:
                 pass
-        args.output.unlink(missing_ok=True)
+        # A stale result may be replaced only if it is an ordinary file
+        # owned by this runner. Never remove a socket, FIFO or shared link.
+        try:
+            previous = args.output.lstat()
+        except FileNotFoundError:
+            pass
+        else:
+            require(stat.S_ISREG(previous.st_mode) and previous.st_nlink == 1
+                    and previous.st_uid == os.geteuid(),
+                    'Unsafe recovery output destination')
+            args.output.unlink()
         result = inspect_proofs(read_proof(args.business), read_proof(args.csms),
                                 args.sha, args.run_id, args.attempt)
         # Publication is part of the gate, not a best-effort follow-up.
