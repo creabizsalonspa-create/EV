@@ -212,13 +212,15 @@ module.exports = async function (fixture, clients) {
     await panel.locator("[name=operational_site_id]").fill("");
     await apply.click();
     await panel.getByText(/Operational metric: Completed energy/).first().waitFor();
-    const prior = await csvLink.getAttribute("href");
-    await panel.locator("[name=operational_site_id]").fill("999999");
-    assert.equal(
-      await csvLink.getAttribute("href"),
-      prior,
-      "Unapplied filter edits must not change report exports",
-    );
+    await siteFilter.fill("999999");
+    assert.equal(await panel.locator("article, a").count(), 0);
+    await siteFilter.fill("");
+    await apply.click();
+    await csvLink.waitFor();
+    await panel.locator("form").evaluate((form) => form.reset());
+    assert.equal(await panel.locator("article, a").count(), 0);
+    await apply.click();
+    await csvLink.waitFor();
     await page.locator("#language").click();
     await panel
       .getByText(/مقياس التشغيل: الطاقة المكتملة/)

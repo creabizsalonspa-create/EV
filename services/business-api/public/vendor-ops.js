@@ -1798,7 +1798,7 @@ window.createVendorWorkspace = ({
                 input = document.createElement("input");
             input.type = type;
             input.name = "operational_" + name;
-            input.value = value;
+            input.defaultValue = value;
             if (type === "date") input.required = true;
             else {
                 input.min = "1";
@@ -2102,6 +2102,7 @@ window.createVendorWorkspace = ({
         };
         form.addEventListener("input", invalidate);
         form.addEventListener("change", invalidate);
+        form.addEventListener("reset", invalidate);
         const visibility = () => {
             if (document.hidden) invalidate();
         };
