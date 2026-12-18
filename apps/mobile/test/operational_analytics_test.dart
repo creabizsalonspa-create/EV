@@ -10,6 +10,7 @@ class OpsApi extends FixtureApi {
   bool wrongPeriod = false, inconsistentCoverage = false;
   bool forgedUnavailable = false, forgedDowntime = false;
   bool forgedConnectorExposure = false, forgedEvseExposure = false;
+  final facts = <Map<String, dynamic>>[];
   Completer<dynamic>? held;
   final applied = <Map<String, String>>[];
   @override
@@ -28,7 +29,7 @@ class OpsApi extends FixtureApi {
       'physical_uptime_verified': unsafe,
       'physical_site_demand_verified': false,
       'billing_authority': false,
-      'financial_visible': false,
+      'financial_visible': facts.isNotEmpty,
       'from': wrongPeriod ? '2026-11-01' : query['from'],
       'to': query['to'],
       'as_of': DateTime.now().toUtc().toIso8601String(),
@@ -37,7 +38,7 @@ class OpsApi extends FixtureApi {
       'status_freshness_seconds': 300,
       'demand_scope':
         'sum_of_floored_accepted_session_interval_averages_within_window_excluding_same_evse_overlaps',
-      'invoice_facts': [],
+      'invoice_facts': facts,
       'feedback_scope': 'currently_published_revisions_created_in_window',
       'feedback_physical_charging_verified': unsafeFeedback,
       'feedback_groups': [
@@ -81,6 +82,34 @@ Widget app(OpsApi api, VoidCallback expired) => MaterialApp(
   home: OperationalAnalyticsView(api: api, companyId: 2, onExpired: expired),
 );
 void main() {
+  const fact = <String, dynamic>{
+    'currency': 'AED', 'minor_units': 2, 'invoices': 1,
+    'invoiced_minor': 500, 'vendor_allocated_minor': 400, 'evidence': 'SIMULATED',
+  };
+  for (final entry in {
+    'duplicate': [fact, fact],
+    'empty': [{...fact, 'invoices': 0}],
+    'fractional': [{...fact, 'invoices': 1.5}],
+    'negative allocation': [{...fact, 'vendor_allocated_minor': -1}],
+  }.entries) {
+    testWidgets('reject ${entry.key} invoice rollup before export', (tester) async {
+      final api = OpsApi()..facts.addAll(entry.value);
+      await tester.pumpWidget(app(api, () {}));
+      await tester.pumpAndSettle();
+      expect(find.text('View private report PDF'), findsNothing);
+      expect(find.textContaining('Completed energy (Wh): 1250'), findsNothing);
+    });
+  }
+  testWidgets('distinct invoice precisions remain separate', (tester) async {
+    final api = OpsApi()..facts.addAll([fact, {...fact, 'minor_units': 3}]);
+    await tester.pumpWidget(app(api, () {}));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('View private report PDF'), 200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('View private report PDF'), findsOneWidget);
+  });
   testWidgets('missing demand remains unknown without hiding the report', (tester) async {
     final api = OpsApi()..unknownDemand = true;
     await tester.pumpWidget(app(api, () {}));
