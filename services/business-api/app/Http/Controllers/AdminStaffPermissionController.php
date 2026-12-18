@@ -103,10 +103,7 @@ class AdminStaffPermissionController extends Controller
                 $permissions = $staff->permissions;
                 // A malformed legacy row remains reviewable and revocable,
                 // but never displays arbitrary values as permission scopes.
-                $integrity = is_array($permissions) && array_is_list($permissions)
-                    && count($permissions) <= count(VendorAccess::PERMISSIONS)
-                    && collect($permissions)->every(fn ($scope) => in_array($scope, VendorAccess::PERMISSIONS, true))
-                    && count(array_unique($permissions)) === count($permissions);
+                $integrity = VendorAccess::validStoredPermissions($permissions);
                 $permissions = $integrity ? $permissions : [];
 
                 return [
@@ -295,9 +292,7 @@ class AdminStaffPermissionController extends Controller
 
             $previous = $locked->permissions;
             $requested = $input['permissions'];
-            abort_unless(is_array($previous) && array_is_list($previous)
-                && collect($previous)->every(fn ($scope) => in_array($scope, VendorAccess::PERMISSIONS, true))
-                && count(array_unique($previous)) === count($previous), 409, 'Stored permission scopes require review.');
+            abort_unless(VendorAccess::validStoredPermissions($previous), 409, 'Stored permission scopes require review.');
             abort_unless(count($requested) < count($previous) && array_diff($requested, $previous) === [],
                 422, 'Choose a strict subset of the current grant.');
 
