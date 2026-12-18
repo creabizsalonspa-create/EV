@@ -144,5 +144,15 @@
       }
     ],
     "next_action": "Verify exact-source hosted Finance and Platform and applicable protected review. Record issuer and jurisdiction-specific legal approval separately."
+  },
+  "current_recovery_work": {
+    "requirement": "9.1.10",
+    "branch": "integration/agent5-infrastructure-resilience-20261129",
+    "base": "525d4a6cd540e3f86a29564199bc76a97cc018db",
+    "parent": "ff14cd41dc86f9281b722c622ba0f0b104980712",
+    "pr": 745,
+    "implementation": "Reject reused archive fingerprints across both recovery proofs.",
+    "tests": "23 gate tests pass locally. Five duplicated archive cases failed on parent.",
+    "next_action": "Verify hosted Platform validation on the branch tip before protected integration. Production disaster recovery remains untested."
   }
 }

@@ -141,7 +141,11 @@ module.exports = async function (fixture, clients) {
     const apply = panel.getByRole("button", { name: "Apply and refresh", exact: true });
     const siteFilter = panel.locator("[name=operational_site_id]");
     await siteFilter.fill(String(report.sites[0].site_id));
-    assert.equal(await panel.locator("article, a").count(), 0);
+    assert.equal(await panel.locator("article").count(), report.sites.length);
+    for (const href of await panel.locator("a").evaluateAll(links => links.map(link => link.href))) {
+      assert.equal(new URL(href).searchParams.has("site_id"), false);
+    }
+    assert.equal(await panel.locator("a").count(), 2);
     const release = Promise.withResolvers();
     const delayReport = async (route) => {
       await release.promise;

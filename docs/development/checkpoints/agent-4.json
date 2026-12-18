@@ -143,11 +143,11 @@
       "3.6.4"
     ],
     "branch": "agent4/vendor-report-scope-20261218",
-    "canonical_sha": "525d4a6cd540e3f86a29564199bc76a97cc018db",
-    "implementation": "Clear metrics and both exports on filter edits, form reset and page hide. Restore initial UTC dates on reset. Cancel stale reads on edits, reset or panel removal.",
-    "test_status": "Node 24 isolated panel passed input, change, reset, late response, pagehide and removal. Browser proof syntax passed. Local Chromium launcher lacks binary. Hosted verification pending.",
+    "canonical_sha": "22c45bd2e53121d1b4445f13448516aec2a8770e",
+    "implementation": "Preserve applied reports and both exports on draft edits. Cancel in-flight refreshes on edits. Clear results on reset, pagehide or workspace removal.",
+    "test_status": "50195774975 timed out on applied CSV after draft edit. Corrected and passed isolated V8 handler tests and syntax checks. Hosted rerun required.",
     "next_action": "Verify hosted operational-report-proof with Laravel and Chromium before protected integration. Physical station evidence outstanding.",
     "pr": 868,
-    "previous_head": "7f183a86ffdded09b29eea7474977e8c5ddc3320"
+    "previous_head": "7518682748aaaa1e94912fd7bdb493e738fb8dd4"
   }
 }
