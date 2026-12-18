@@ -10,6 +10,14 @@ window.EvFleetReport = (() => {
             /^[1-9][0-9]{0,15}$/.test(String(value)) && Number.isSafeInteger(Number(value));
     }
     function verified(d,id,query){
+        // Count calendar dates independently of DST in the fleet timezone.
+        const day=value=>{
+            if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return NaN;
+            const ms=Date.parse(value+'T00:00:00Z');
+            return Number.isFinite(ms)&&new Date(ms).toISOString().slice(0,10)===value?ms:NaN;
+        };
+        const span=day(query.get('through'))-day(query.get('from'));
+        if(!(span>=0&&span<=365*86400000))throw Error('Invalid fleet report scope.');
         const count=v=>Number.isSafeInteger(v)&&v>=0;
         if(!positiveId(id)||(query.has('cost_center_id')&&!positiveId(query.get('cost_center_id'))))
             throw Error('Invalid fleet report scope.');
@@ -18,7 +26,8 @@ window.EvFleetReport = (() => {
             !d.fleet||!count(d.fleet.id)||d.fleet.id===0||d.fleet.id!==Number(id)||typeof d.fleet.name!=='string'||
             !d.period||d.period.from!==query.get('from')||d.period.through!==query.get('through')||
             d.period.cost_center_id!==(query.has('cost_center_id')?Number(query.get('cost_center_id')):null)||
-            typeof d.period.timezone!=='string'||typeof d.as_of!=='string'||!Number.isFinite(Date.parse(d.as_of))||
+            typeof d.period.timezone!=='string'||!d.period.timezone.trim()||typeof d.as_of!=='string'||
+            !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?Z$/.test(d.as_of)||!Number.isFinite(day(d.as_of.slice(0,10)))||!Number.isFinite(Date.parse(d.as_of))||
             !d.current_inventory||!keys.every(k=>count(d.current_inventory[k]))||
             !count(d.approved_claims)||d.approved_claims>2500||!Array.isArray(d.groups)||d.groups.length>2500)
             throw Error('Invalid fleet report scope.');

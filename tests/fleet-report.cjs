@@ -33,6 +33,16 @@ function verifyReportProjection(){
  assert.equal(grouped(2,'19999999999999999998').approved_claims,2);
  assert.throws(()=>grouped(2,'19999999999999999999'),/Invalid fleet report group/);
  assert.throws(()=>grouped(1,'10000000000000000000'),/Invalid fleet report group/);
+ const period=(from,through)=>verify({...raw,period:{...raw.period,from,through}},7,
+  new URLSearchParams({from,through,cost_center_id:'9'}));
+ assert.equal(period('2024-01-01','2024-12-31').approved_claims,1);
+ assert.equal(period('2024-02-29','2024-02-29').approved_claims,1);
+ for(const dates of [['2024-01-01','2025-01-01'],['2026-02-29','2026-03-01'],['2026-03-01','2026-02-28']])
+  assert.throws(()=>period(...dates),/Invalid fleet report scope/);
+ for(const as_of of ['0','2026-02-30T12:00:00Z','2026-01-01T12:00:00'])
+  assert.throws(()=>verify({...raw,as_of},7,query),/Invalid fleet report scope/);
+ assert.throws(()=>verify({...raw,period:{...raw.period,timezone:' '}},7,query));
+ assert.equal(verify({...raw,as_of:'2026-11-15T10:00:00.123456Z'},7,query).approved_claims,1);
  const accepted=verify(raw,7,query);
  raw.fleet.name='Replacement';raw.groups[0].amount_minor='1';raw.current_inventory.active_members=999;
  assert.equal(accepted.fleet.name,'Private fleet');
