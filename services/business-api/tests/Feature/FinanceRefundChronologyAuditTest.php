@@ -17,6 +17,38 @@ class FinanceRefundChronologyAuditTest extends TestCase
 {
     use FinancialDocumentFixtures, RefreshDatabase;
 
+    public function test_balanced_unverified_payment_cannot_fund_a_refund_in_the_audit(): void
+    {
+        Http::preventStrayRequests();
+        $this->travelTo(now()->startOfSecond());
+        $f = $this->documentFixture();
+        $invoice = $f['invoice'];
+        $customer = $f['customer'];
+        $journal = DB::table('finance_journals')->insertGetId([
+            'invoice_id' => $invoice->id, 'kind' => 'payment',
+            'idempotency_key' => 'audit-unverified-payment-'.$invoice->id,
+            'fingerprint' => hash('sha256', 'audit-unverified-payment'),
+            'currency' => $invoice->currency, 'amount_minor' => 50, 'created_at' => now(),
+        ]);
+        DB::table('finance_entries')->insert([
+            ['journal_id' => $journal, 'account' => 'cash:simulator', 'debit_minor' => 50, 'credit_minor' => 0, 'created_at' => now()],
+            ['journal_id' => $journal, 'account' => 'receivable:user:'.$customer->id, 'debit_minor' => 0, 'credit_minor' => 50, 'created_at' => now()],
+        ]);
+        DB::table('finance_payments')->insert([
+            'invoice_id' => $invoice->id, 'journal_id' => $journal, 'actor_id' => $customer->id,
+            'amount_minor' => 50, 'evidence' => 'UNVERIFIED_IMPORT', 'created_at' => now(),
+        ]);
+
+        app(FinanceService::class)->refund($invoice, $f['vendor']->id, 50, 'unverified-funding', 'Imported funding regression');
+        $before = DB::table('finance_journals')->count();
+        $audit = app(InvoiceReconciliationAudit::class)->inspect($invoice);
+        $this->assertSame('attention_required', $audit['status']);
+        $this->assertContains('payment_journal_mismatch', $audit['issues']);
+        $this->assertContains('refund_precedes_capture', $audit['issues']);
+        $this->assertDatabaseCount('finance_journals', $before);
+        Http::assertNothingSent();
+    }
+
     public function test_final_balanced_amounts_do_not_certify_refunds_funded_by_later_capture(): void
     {
         Http::preventStrayRequests();
