@@ -6,6 +6,8 @@ import 'test_support.dart';
 
 class RepairApi extends FixtureApi {
   bool lose = false, unsafe = false, denied = false;
+  bool showHistory = false;
+  List<Map<String, dynamic>> historyRows = [];
   int attempts = 0, writes = 0;
   Map<String, dynamic>? first;
   Map<String, String>? lastReadQuery;
@@ -29,12 +31,29 @@ class RepairApi extends FixtureApi {
       }
       return {'state': 'open', 'version': 1};
     }
+    if (path.endsWith('/history')) {
+      return {
+        'data': historyRows,
+        'current_page': 1,
+        'last_page': 1,
+      };
+    }
     lastReadQuery = Map<String, String>.from(query);
     readQueries.add(lastReadQuery!);
     final requested = query['focus_order_id'] != null ? 2
         : int.tryParse(query['page'] ?? '1') ?? 1;
     return {
-      'data': <dynamic>[],
+      'data': showHistory
+          ? [
+              {
+                'id': 44,
+                'alert_id': 7,
+                'state': 'closed',
+                'version': 4,
+                'recovery_observation_id': 9,
+              },
+            ]
+          : <dynamic>[],
       'current_page': requested,
       if (query['focus_order_id'] != null) 'focus_page': requested,
       'last_page': 1,
@@ -59,6 +78,58 @@ Widget app(RepairApi api, VoidCallback expired,
   ),
 );
 void main() {
+  testWidgets(
+    'repair history displays only retained source evidence and fails closed for legacy closure',
+    (tester) async {
+      final api = RepairApi()
+        ..showHistory = true
+        ..historyRows = [
+          {
+            'state': 'closed',
+            'version': 4,
+            'created_at': '2026-12-04T05:00:00Z',
+            'note': 'Synthetic review closed',
+            'closure_evidence': {
+              'status': 'source_recovery_recorded',
+              'physical_repair_verified': false,
+              'reviewed_at': '2026-12-04T05:00:00Z',
+              'fault': {
+                'source_event_id': 1,
+                'occurred_at': '2026-12-04T04:00:00Z',
+                'fingerprint': 'PRIVATE_DIGEST',
+              },
+              'recovery': {
+                'source_event_id': 2,
+                'occurred_at': '2026-12-04T04:58:00Z',
+              },
+              'latest': {
+                'source_event_id': 3,
+                'occurred_at': '2026-12-04T04:59:00Z',
+              },
+            },
+          },
+          {
+            'state': 'closed',
+            'version': 1,
+            'created_at': '2026-12-03T05:00:00Z',
+            'note': 'Legacy repair review',
+          },
+        ];
+      await tester.pumpWidget(app(api, () {}));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Repair history'));
+      await tester.pumpAndSettle();
+      expect(find.text('Historical source recovery recorded'), findsOneWidget);
+      expect(find.textContaining('Fault #1'), findsOneWidget);
+      expect(find.textContaining('Recovery #2'), findsOneWidget);
+      expect(find.textContaining('Latest observation #3'), findsOneWidget);
+      expect(find.text('Physical repair not verified'), findsOneWidget);
+      expect(find.text('Closure evidence requires review'), findsOneWidget);
+      expect(find.textContaining('PRIVATE_DIGEST'), findsNothing);
+      expect(api.attempts, 0);
+    },
+  );
+
   testWidgets('repair alert focuses older scoped page only once', (tester) async {
     final api = RepairApi();
     await tester.pumpWidget(app(api, () {}, orderId: 44, alertId: 7));

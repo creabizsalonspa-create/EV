@@ -22,6 +22,8 @@ window.EvAdminStaffPermissions = (() => {
         if (!grant.user.email_verified) return "email_unverified";
         return grant.permissions.length ? "stored_scopes_present" : "no_recognized_scopes";
     }
+    let currentFilters = null;
+    let mutation = null;
     let currentRequest = null;
     let request = null;
     let status = null;
@@ -134,6 +136,7 @@ window.EvAdminStaffPermissions = (() => {
                     if (!active(controller) || mutation.pending || own !== formRevision) return;
                     formRevision++;
                     host.replaceChildren(trigger);
+                    trigger.focus();
                 });
                 form.append(field("Private reason (10–2000 characters)", reason), confirm, cancel);
                 form.onsubmit = async event => {
@@ -144,7 +147,9 @@ window.EvAdminStaffPermissions = (() => {
                         message.textContent = "A documented review reason is required.";
                         return;
                     }
-                    mutation.pending = true;
+                    mutation.setPending(true);
+                    message.textContent = "Saving permission change… / جارٍ حفظ تغيير الصلاحيات…";
+                    if (form.contains(document.activeElement)) message.focus();
                     confirm.disabled = true;
                     cancel.disabled = true;
                     let notice;
@@ -164,9 +169,13 @@ window.EvAdminStaffPermissions = (() => {
                     } catch {
                         notice = "The change could not be confirmed. Review the current grant before trying again.";
                     }
-                    if (active(controller)) await refresh(notice);
+                    if (active(controller)) {
+                        mutation.setPending(false);
+                        await refresh(notice);
+                    }
                 };
                 host.replaceChildren(form);
+                reason.focus();
             }
         );
         host.append(trigger);
@@ -206,7 +215,9 @@ window.EvAdminStaffPermissions = (() => {
                 message.textContent = "Keep at least one scope, remove at least one, and enter a review reason.";
                 return;
             }
-            mutation.pending = true;
+            mutation.setPending(true);
+            message.textContent = "Saving permission change… / جارٍ حفظ تغيير الصلاحيات…";
+            if (form.contains(document.activeElement)) message.focus();
             submit.disabled = true;
             let outcome;
             try {
@@ -225,7 +236,10 @@ window.EvAdminStaffPermissions = (() => {
             } catch {
                 outcome = "The restriction could not be confirmed. Review the current grant before trying again.";
             }
-            if (active(controller)) await refresh(outcome);
+            if (active(controller)) {
+                mutation.setPending(false);
+                await refresh(outcome);
+            }
         };
         return disclosure;
     }
@@ -233,14 +247,17 @@ window.EvAdminStaffPermissions = (() => {
     function privateHistory(grant, controller) {
         const container = node("div");
         const history = node("div");
+        history.tabIndex = -1;
         history.setAttribute("aria-live", "polite");
         let historyRevision = 0;
 
         async function load(page = 1) {
             if (!active(controller) || open.disabled || !positiveInteger(page) || page > pageLimit) return;
             const own = ++historyRevision;
+            const restoreFocus = container.contains(document.activeElement);
             open.disabled = true;
             history.replaceChildren(node("p", "Loading private history…"));
+            if (restoreFocus) history.focus();
             try {
                 const response = await request("admin/permission-grants/" + grant.id + "/revocations?page=" + page,
                     "GET", undefined, controller.signal);
@@ -278,7 +295,7 @@ window.EvAdminStaffPermissions = (() => {
     }
 
     async function load(page = 1, notice = "") {
-        if (!request || !positiveInteger(page) || page > pageLimit) return;
+        if (!request || mutation?.pending || !positiveInteger(page) || page > pageLimit) return;
         invalidate();
         results.replaceChildren();
         const companyText = company.value.trim();
@@ -313,8 +330,13 @@ window.EvAdminStaffPermissions = (() => {
             if (!validPage(response, page) || !response.filters
                 || !Object.keys(scope).every(key => response.filters[key] === scope[key])
                 || !response.data.every(grant => validGrant(grant, scope))
-                || new Set(response.data.map(grant => grant.id)).size !== response.data.length) {
+                || new Set(response.data.map(grant => grant.id)).size !== response.data.length
+                || (page > response.last_page && response.data.length !== 0)) {
                 throw new Error("Invalid permission grant page");
+            }
+
+            if (page > response.last_page) {
+                return load(1, notice);
             }
 
             for (const grant of response.data) {
@@ -331,7 +353,6 @@ window.EvAdminStaffPermissions = (() => {
                 } else if (grant.status === "revoked") {
                     card.append(node("p", "Company access is revoked. Place an Admin hold to block re-invitation."));
                 }
-                const mutation = {pending: false};
                 card.append(actionControl(grant, controller, outcome => load(page, outcome), mutation));
                 if (!grant.admin_emergency_hold && grant.status === "active"
                     && grant.permissions_integrity && grant.permissions.length > 1) {
@@ -341,11 +362,15 @@ window.EvAdminStaffPermissions = (() => {
                 results.append(card);
             }
             if (!response.data.length) results.append(node("p", "No grants match these filters."));
-            results.append(pagination(page, response.last_page, load));
+            results.append(pagination(page, response.last_page, next => {
+                if (active(controller)) return load(next);
+            }));
             message.textContent = [notice, response.total + " staff permission records."].filter(Boolean).join(" ");
         } catch {
             if (active(controller)) {
-                results.replaceChildren(button("Retry / إعادة المحاولة", () => load(page, notice)));
+                results.replaceChildren(button("Retry / إعادة المحاولة", () => {
+                    if (active(controller)) return load(page, notice);
+                }));
                 message.textContent = [notice, "Staff permission records unavailable."].filter(Boolean).join(" ");
             }
         }
@@ -353,6 +378,8 @@ window.EvAdminStaffPermissions = (() => {
 
     function setActor(user, api) {
         invalidate();
+        currentFilters = null;
+        mutation = null;
         request = null;
         root.replaceChildren();
         if (user?.role !== "admin") return;
@@ -377,13 +404,27 @@ window.EvAdminStaffPermissions = (() => {
         submit.type = "submit";
         filters.append(field("Status", status), field("Company ID (optional)", company),
             field("Staff account ID / معرف حساب الموظف", staff), field("Admin hold", hold), submit);
-        filters.onsubmit = event => { event.preventDefault(); load(); };
+        currentFilters = filters;
+        const controls = [status, hold, company, staff, submit];
+        mutation = {
+            pending: false,
+            setPending(value) {
+                this.pending = value;
+                for (const control of controls) control.disabled = value;
+            },
+        };
+        filters.onsubmit = event => {
+            event.preventDefault();
+            if (filters === currentFilters) return load();
+        };
         filters.oninput = () => {
+            if (filters !== currentFilters || mutation.pending) return;
             invalidate();
             results.replaceChildren();
             message.textContent = "Search to apply the filters.";
         };
         message = node("p");
+        message.tabIndex = -1;
         message.setAttribute("role", "status");
         message.setAttribute("aria-live", "polite");
         results = node("div");

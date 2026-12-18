@@ -17,6 +17,7 @@ window.EvAdminAccounts = (() => {
     let companyStatus = null;
     let output = null;
     let state = null;
+    let filters = [];
 
     function element(tag, value) {
         const node = document.createElement(tag);
@@ -56,12 +57,21 @@ window.EvAdminAccounts = (() => {
         return revision === expected && !signal.aborted && request !== null;
     }
 
-    async function load(page = 1) {
+    async function load(page = 1, notice = "") {
         if (!request || !Number.isSafeInteger(page) || page < 1 || page > 100000) return;
         currentRequest?.abort();
         const controller = new AbortController();
         currentRequest = controller;
         const expected = revision;
+        // Decisions share the directory controller. A competing refresh would
+        // abort the response even when the server already committed the change.
+        const controls = filters;
+        let saving = false;
+        const setSaving = value => {
+            saving = value;
+            for (const control of controls) control.disabled = value;
+        };
+        const current = () => active(expected, controller.signal) && currentRequest === controller;
         const params = new URLSearchParams({ page: String(page) });
         const q = search.value.trim();
         if (q) params.set("q", q);
@@ -71,18 +81,22 @@ window.EvAdminAccounts = (() => {
         if (companySearch.value.trim()) params.set("company_q", companySearch.value.trim());
         if (companyCountry.value.trim()) params.set("company_country", companyCountry.value.trim().toUpperCase());
         if (companyStatus.value) params.set("company_status", companyStatus.value);
-        state.textContent = "Loading private account directory / جاري التحميل…";
+        state.textContent = notice + "Loading private account directory / جاري التحميل…";
         output.replaceChildren();
         try {
             const response = await request("admin/accounts?" + params.toString(), "GET", undefined, controller.signal);
-            if (!active(expected, controller.signal) || currentRequest !== controller) return;
-            if (response?.current_page !== page || !Number.isSafeInteger(response.last_page) || response.last_page < page ||
+            if (!current()) return;
+            if (response?.current_page !== page || !Number.isSafeInteger(response.last_page) || response.last_page < 1 ||
                 !Number.isSafeInteger(response.total) || response.total < 0 || !Array.isArray(response.data) || response.data.length > 25 ||
                 new Set(response.data.map(account => account?.id)).size !== response.data.length ||
                 !response.data.every(account => Number.isSafeInteger(account?.id) && account.id > 0 &&
                     ['customer','vendor','admin'].includes(account.role) && ['active','suspended'].includes(account.account_status) &&
                     typeof account.email_verified === 'boolean' && Array.isArray(account.companies) &&
                     (account.role === 'admin' ? account.moderation_revision === null : validGeneration(account.moderation_revision)))) throw Error('Invalid account directory');
+            if (page > response.last_page) {
+                if (response.data.length) throw Error('Invalid account directory page');
+                return load(response.last_page, notice);
+            }
             currentPage = response.current_page;
             const table = element("table");
             table.className = "audit-table";
@@ -114,16 +128,14 @@ window.EvAdminAccounts = (() => {
                 tr.append(businesses);
 
                 const actionCell = element("td");
-                const current = () => active(expected, controller.signal) && currentRequest === controller;
                 let actionRevision = 0;
                 let decisionUnconfirmed = false;
-                let decisionPending = false;
                 if (account.role === "admin") {
                     actionCell.textContent = "Protected Admin account";
                 } else {
                     const nextStatus = currentStatus === "active" ? "suspended" : "active";
                     const action = button(nextStatus === "suspended" ? "Suspend / إيقاف" : "Restore / استعادة", () => {
-                        if (!current() || decisionUnconfirmed || decisionPending) return;
+                        if (!current() || saving || decisionUnconfirmed) return;
                         const own = ++actionRevision;
                         const form = element("form");
                         const reason = element("textarea");
@@ -134,20 +146,21 @@ window.EvAdminAccounts = (() => {
                         const submit = button("Confirm decision / تأكيد", () => {});
                         submit.type = "submit";
                         const cancel = button("Cancel / إلغاء", () => {
-                            if (!current() || own !== actionRevision || submit.disabled) return;
+                            if (!current() || saving || own !== actionRevision || submit.disabled) return;
                             actionRevision++;
                             actionCell.replaceChildren(action, history);
                         });
                         form.append(field("Private reason (10-2000 characters)", reason), submit, cancel);
                         form.onsubmit = async (event) => {
                             event.preventDefault();
-                            if (!current() || own !== actionRevision || submit.disabled || decisionPending) return;
+                            if (!current() || saving || own !== actionRevision || submit.disabled) return;
                             if (reason.value.trim().length < 10 || reason.value.trim().length > 2000) {
                                 state.textContent = "Enter a review reason of 10–2000 characters.";
                                 return;
                             }
-                            decisionPending = true;
                             submit.disabled = true;
+                            setSaving(true);
+                            state.textContent = "Saving moderation decision… / جارٍ حفظ القرار…";
                             try {
                                 const receipt = await request("admin/accounts/" + account.id + "/moderate", "PATCH", {
                                     expected_status: currentStatus,
@@ -160,8 +173,8 @@ window.EvAdminAccounts = (() => {
                                         !validGeneration(receipt.moderation_revision) ||
                                         BigInt(receipt.moderation_revision) !== BigInt(account.moderation_revision) + 1n)
                                         throw Error("Unexpected moderation receipt");
-                                    state.textContent = "Moderation saved. Existing sessions were revoked.";
-                                    await load(currentPage);
+                                    setSaving(false);
+                                    await load(currentPage, "Moderation saved. / تم حفظ القرار. ");
                                 }
                             } catch {
                                 if (current() && own === actionRevision) {
@@ -171,14 +184,14 @@ window.EvAdminAccounts = (() => {
                                     state.textContent = "Moderation outcome unconfirmed. Refresh before another decision.";
                                 }
                             } finally {
-                                decisionPending = false;
+                                if (current()) setSaving(false);
                                 submit.disabled = false;
                             }
                         };
                         actionCell.replaceChildren(form);
                     });
                     async function loadHistory(historyPage = 1) {
-                        if (!current() || decisionPending || !Number.isSafeInteger(historyPage) || historyPage < 1 || historyPage > 100000) return;
+                        if (!current() || saving || !Number.isSafeInteger(historyPage) || historyPage < 1 || historyPage > 100000) return;
                         const own = ++actionRevision;
                         actionCell.replaceChildren(element("p", "Loading private review history… / جارٍ تحميل سجل المراجعة…"));
                         try {
@@ -188,8 +201,8 @@ window.EvAdminAccounts = (() => {
                             if (response?.target_user_id !== account.id || !Array.isArray(response.data) || response.data.length > 25 ||
                                 !Number.isSafeInteger(response.current_page) || response.current_page !== historyPage ||
                                 !Number.isSafeInteger(response.last_page) || response.last_page < historyPage || response.last_page > 100000 ||
-                                response.data.some((event, i) => i > 0 && response.data[i - 1]?.id <= event?.id) ||
                                 new Set(response.data.map(event => event?.id)).size !== response.data.length ||
+                                response.data.some((event, i) => i > 0 && response.data[i - 1]?.id <= event?.id) ||
                                 !response.data.every(event => event && Number.isSafeInteger(event.id) && event.id > 0 && ["active","suspended"].includes(event.from_status) &&
                                     ["active","suspended"].includes(event.to_status) && event.from_status !== event.to_status &&
                                     typeof event.created_at === "string" && typeof event.reason === "string" && event.reason.length <= 2000))
@@ -233,24 +246,23 @@ window.EvAdminAccounts = (() => {
             scroller.append(table);
             const nav = element("div");
             nav.className = "pagination";
-            const pageCurrent = () => active(expected, controller.signal) && currentRequest === controller;
-            const prev = button("Previous / السابق", () => {
-                if (pageCurrent() && page > 1) return load(page - 1);
-            });
-            const next = button("Next / التالي", () => {
-                if (pageCurrent() && page < Math.min(response.last_page, 100000)) return load(page + 1);
-            });
+            const paginate = (target) => {
+                if (current() && !saving && target >= 1 &&
+                    target <= Math.min(response.last_page, 100000)) return load(target);
+            };
+            const prev = button("Previous / السابق", () => paginate(page - 1));
+            const next = button("Next / التالي", () => paginate(page + 1));
             prev.disabled = currentPage <= 1;
             next.disabled = currentPage >= Math.min(response.last_page, 100000);
             nav.append(prev, element("span", "Page " + currentPage + " / " + response.last_page), next);
             output.replaceChildren(scroller, nav);
-            state.textContent = response.total + " matching accounts / حساب مطابق. Admin review actions are audited.";
+            state.textContent = notice + response.total + " matching accounts / حساب مطابق. Admin review actions are audited.";
         } catch (error) {
-            if (active(expected, controller.signal)) {
+            if (current()) {
                 output.replaceChildren();
-                state.textContent = "Account directory unavailable. Retry / تعذر التحميل.";
+                state.textContent = notice + "Account directory unavailable. Retry / تعذر التحميل.";
                 const retry = button("Retry / إعادة المحاولة", () => {
-                    if (active(expected, controller.signal) && currentRequest === controller) return load(page);
+                    if (current()) return load(page, notice);
                 });
                 output.append(retry);
             }
@@ -262,9 +274,11 @@ window.EvAdminAccounts = (() => {
         currentRequest?.abort();
         currentRequest = null;
         request = null;
+        filters = [];
         root.replaceChildren();
         if (account?.role !== "admin") return;
         request = api;
+        const actorRevision = revision;
         const form = element("form");
         form.setAttribute("aria-label", "Account filters");
         search = element("input");
@@ -300,9 +314,9 @@ window.EvAdminAccounts = (() => {
             field("Business name / اسم الشركة", companySearch),
             field("Business country / الدولة", companyCountry),
             field("Business review / حالة الشركة", companyStatus), submit);
-        const actorRevision = revision;
+        filters = [search, role, verified, accountStatus, companySearch, companyCountry, companyStatus, submit];
         form.oninput = () => {
-            if (revision !== actorRevision || !request) return;
+            if (revision !== actorRevision || submit.disabled) return;
             currentRequest?.abort();
             currentRequest = null;
             output.replaceChildren();
@@ -310,7 +324,7 @@ window.EvAdminAccounts = (() => {
         };
         form.onsubmit = event => {
             event.preventDefault();
-            if (revision === actorRevision && request) load(1);
+            if (revision === actorRevision && !submit.disabled) load(1);
         };
         state = element("p");
         state.setAttribute("role", "status");

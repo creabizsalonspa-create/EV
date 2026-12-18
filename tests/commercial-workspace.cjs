@@ -275,6 +275,13 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       getByRole("heading", { name: "Invoice-cohort totals (simulated)" }).waitFor();
     const invoiceDays = await vr.locator("[data-vendor-revenue-results] [data-revenue-date]").count();
     assert(invoiceDays > 0 && invoiceDays <= 93);
+    const meters = await vr.locator("[data-vendor-revenue-results] meter").evaluateAll(
+      elements => elements.map(meter => ({ value: meter.value, max: meter.max })),
+    );
+    const peakCollection = Math.max(1, ...cohorts.data.map(row => row.net_collected_minor));
+    assert.deepEqual(meters, cohorts.data.map(row => ({
+      value: row.net_collected_minor, max: peakCollection,
+    })));
     const exportLink = vr.locator("[data-vendor-revenue-results]")
       .getByRole("link", { name: "Download private CSV", exact: true });
     assert.match(await exportLink.getAttribute("href"), /\/api\/commercial\/vendors\/\d+\/revenue-cohorts\/export\?/);

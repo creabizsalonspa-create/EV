@@ -21,6 +21,9 @@ class Element {
   append(...children) { this.children.push(...children); }
   replaceChildren(...children) { this._text = ''; this.children = children; }
   setAttribute(key, value) { this.attributes[key] = value; }
+  contains(element) {
+    return this === element || this.children.some(child => child.contains(element));
+  }
 }
 function fixture() {
   const root = new Element('div');
@@ -30,13 +33,17 @@ function fixture() {
       assert.equal(key, 'admin-staff-permissions');
       return root;
     },
-    createElement(tag) { return new Element(tag); },
+    createElement(tag) {
+      const element = new Element(tag);
+      element.focus = () => { document.activeElement = element; };
+      return element;
+    },
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,
     '../services/business-api/public/admin-staff-permissions.js'), 'utf8'), {
     window, document, AbortController, URLSearchParams,
   });
-  return {root, setActor:window.EvAdminStaffPermissions.setActor};
+  return {root, document, setActor:window.EvAdminStaffPermissions.setActor};
 }
 function nodes(root, tag) {
   const found = [];
@@ -466,4 +473,146 @@ test('one grant cannot submit concurrent restriction and emergency hold decision
   finish({id:17,status:'revoked',invitation_version:5,admin_emergency_hold:true});
   await pending;
   assert.equal(calls.length,1);
+});
+
+test('a removed final grant returns to the first page with the mutation receipt', async () => {
+  const ui = fixture();
+  const viewedPages = [];
+  let revoked = false;
+  ui.setActor({role:'admin'}, async (url, method) => {
+    if (method === 'POST') {
+      revoked = true;
+      return {id:17, status:'revoked', invitation_version:5, admin_emergency_hold:true};
+    }
+    const current = Number(new URLSearchParams(url.split('?')[1]).get('page'));
+    viewedPages.push(current);
+    if (revoked) return {...page([], url), last_page:1, total:0};
+    return page([grant], url);
+  });
+  await tick();
+  const initialNext = nodes(ui.root, 'button').find(item => item.textContent.startsWith('Next'));
+  await initialNext.onclick();
+  nodes(ui.root, 'button').find(item => item.textContent.includes('Emergency revoke')).onclick();
+  const form = nodes(ui.root, 'form').find(item => nodes(item, 'textarea').length);
+  nodes(form, 'textarea')[0].value = 'Documented staff review reason';
+  await form.onsubmit({preventDefault() {}});
+
+  assert.deepEqual(viewedPages, [1, 2, 2, 1]);
+  assert.match(ui.root.textContent, /Staff access revoked\./);
+  assert.match(ui.root.textContent, /Page 1 \/ 1/);
+  await initialNext.onclick();
+  assert.deepEqual(viewedPages, [1, 2, 2, 1]);
+});
+
+test('obsolete search events cannot clear or reload a replacement admin session', async () => {
+  const ui = fixture();
+  ui.setActor({role:'admin'}, async () => page());
+  await tick();
+  const old = nodes(ui.root, 'form')[0];
+  let reads = 0;
+  ui.setActor({role:'admin'}, async () => { reads++; return page(); });
+  await tick();
+  const card = nodes(ui.root, 'article')[0];
+  old.oninput();
+  old.onsubmit({preventDefault() {}});
+  await tick();
+  assert.equal(reads, 1);
+  assert.equal(nodes(ui.root, 'article')[0], card);
+});
+
+test('a page refresh cannot interrupt another grant decision on the same page', async () => {
+  const ui = fixture(), writes = [];
+  let finish;
+  ui.setActor({role:'admin'}, async (url, method) => {
+    if (method !== 'POST') return page([grant, {...grant, id:18}], url);
+    writes.push(url);
+    if (writes.length === 1) return new Promise(resolve => { finish = resolve; });
+    throw Error('unexpected competing mutation');
+  });
+  await tick();
+  const forms = nodes(ui.root, 'article').map(card => {
+    nodes(card, 'button').find(b => b.textContent.includes('Emergency revoke')).onclick();
+    const form = nodes(card, 'form').find(f => f.attributes['aria-label'].startsWith('Revoke'));
+    nodes(form, 'textarea')[0].value = 'Documented staff security review';
+    return form;
+  });
+  const pending = forms[0].onsubmit({preventDefault() {}});
+  await forms[1].onsubmit({preventDefault() {}});
+  finish({id:17, status:'revoked', invitation_version:5, admin_emergency_hold:true});
+  await pending;
+  assert.deepEqual(writes, ['admin/permission-grants/17/revoke']);
+  assert.match(ui.root.textContent, /Staff access revoked/);
+});
+
+test('paging and filter edits cannot cancel a pending permission decision', async () => {
+  const ui = fixture(), calls = [];
+  let finish;
+  ui.setActor({role:'admin'}, async (url, method) => {
+    calls.push(method);
+    if (method === 'POST') return new Promise(resolve => { finish = resolve; });
+    return page([grant], url);
+  });
+  await tick();
+  const filters = nodes(ui.root, 'form')[0];
+  nodes(ui.root, 'button').find(b => b.textContent.includes('Emergency revoke')).onclick();
+  const form = nodes(ui.root, 'form').find(f => nodes(f, 'textarea').length);
+  nodes(form, 'textarea')[0].value = 'Documented staff security review';
+  const pending = form.onsubmit({preventDefault() {}});
+  const next = nodes(ui.root, 'button').find(b => b.textContent.startsWith('Next'));
+  await next.onclick();
+  filters.oninput();
+  await filters.onsubmit({preventDefault() {}});
+  finish({id:17, status:'revoked', invitation_version:5, admin_emergency_hold:true});
+  await pending;
+  assert.deepEqual(calls, ['GET','POST','GET']);
+  assert.match(ui.root.textContent, /Staff access revoked/);
+  assert.equal(nodes(filters, 'button')[0].disabled, false);
+});
+
+test('keyboard focus follows revoke confirmation, cancellation and the decision receipt', async () => {
+  const ui = fixture();
+  ui.setActor({role:'admin'}, async (url, method) => method === 'POST'
+    ? {id:17, status:'revoked', invitation_version:5, admin_emergency_hold:true}
+    : page([grant], url));
+  await tick();
+  const trigger = nodes(ui.root, 'button').find(b => b.textContent.includes('Emergency revoke'));
+  trigger.focus();
+  trigger.onclick();
+  const form = () => nodes(ui.root, 'form').find(f => nodes(f, 'textarea').length);
+  assert.equal(ui.document.activeElement, nodes(form(), 'textarea')[0]);
+  const cancel = nodes(form(), 'button').find(b => b.textContent.includes('Cancel'));
+  cancel.focus();
+  cancel.onclick();
+  assert.equal(ui.document.activeElement, trigger);
+  trigger.onclick();
+  nodes(form(), 'textarea')[0].value = 'Documented staff security review';
+  const confirm = nodes(form(), 'button').find(b => b.type === 'submit');
+  confirm.focus();
+  await form().onsubmit({preventDefault() {}});
+  const status = nodes(ui.root, 'p').find(p => p.attributes.role === 'status');
+  assert.equal(ui.document.activeElement, status);
+  assert.match(status.textContent, /Staff access revoked/);
+});
+
+test('keyboard focus stays on private history through pagination', async () => {
+  const ui = fixture();
+  const record = {id:1, replaced_version:3, action:'revoked', created_at:'2026-12-01T10:11:12Z', reason:'Documented permission review'};
+  ui.setActor({role:'admin'}, async url => {
+    if (url.includes('/revocations?')) {
+      const current = Number(new URLSearchParams(url.split('?')[1]).get('page'));
+      return historyPage([{...record, id:3-current}], current);
+    }
+    return page([grant], url);
+  });
+  await tick();
+  const open = nodes(ui.root, 'button').find(b => b.textContent.includes('Private revocation history'));
+  open.focus();
+  await open.onclick();
+  const history = nodes(ui.root, 'div').find(node => node.attributes['aria-live'] === 'polite');
+  assert.equal(ui.document.activeElement, history);
+  const next = nodes(history, 'button').find(b => b.textContent.startsWith('Next'));
+  next.focus();
+  await next.onclick();
+  assert.equal(ui.document.activeElement, history);
+  assert.match(history.textContent, /Page 2 \/ 2/);
 });
