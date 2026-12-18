@@ -436,8 +436,13 @@ function verifyRevenueCohortParser() {
     );
     const approvalCsv = maker.locator("[data-finance-approval-queue]")
       .getByRole("link", { name: "Download current approval page CSV", exact: true });
-    assert.match(await approvalCsv.getAttribute("href"),
-      /^\/api\/finance\/approval-queue\/export\?kind=all&per_page=20&page=1$/);
+    const approvalHref = new URL(await approvalCsv.getAttribute("href"), base);
+    assert.equal(approvalHref.pathname, "/api/finance/approval-queue/export");
+    assert.equal(approvalHref.searchParams.get("kind"), "all");
+    assert.equal(approvalHref.searchParams.get("per_page"), "20");
+    assert.equal(approvalHref.searchParams.get("page"), "1");
+    assert.equal(approvalHref.searchParams.get("expected_snapshot_id"), queueBody.snapshot_id);
+    assert.match(queueBody.snapshot_id, /^[a-f0-9]{64}$/);
     const approvalDownload = maker.waitForEvent("download");
     await approvalCsv.click();
     const exportFile = await approvalDownload;
@@ -469,6 +474,7 @@ function verifyRevenueCohortParser() {
     const scopedLink = new URL(await approvalCsv.getAttribute("href"), base);
     assert.equal(scopedLink.searchParams.get("currency"), "AED");
     assert.equal(scopedLink.searchParams.get("vendor_id"), String(f.vendor));
+    assert.equal(scopedLink.searchParams.get("expected_snapshot_id"), scopedBody.snapshot_id);
     const filteredDownload = maker.waitForEvent("download");
     await approvalCsv.click();
     const filteredFile = await filteredDownload;

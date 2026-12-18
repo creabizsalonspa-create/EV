@@ -107,6 +107,45 @@ class FinanceApprovalQueueTest extends TestCase
         $this->assertDatabaseCount('commercial_adjustment_approvals', 1);
     }
 
+    public function test_snapshot_bound_export_rejects_changed_groups_or_scope_before_disclosure_audit(): void
+    {
+        $this->seedApprovals();
+        $this->actingAs($this->admin);
+        $query = '?kind=all&per_page=1&page=1';
+        $before = DB::table('finance_journals')->count();
+        $snapshot = $this->getJson($this->base().$query)->assertOk()->json('snapshot_id');
+        $this->assertMatchesRegularExpression('/\A[a-f0-9]{64}\z/', $snapshot);
+        $export = $this->base().'/export';
+        $auditCount = fn () => DB::table('audit_events')
+            ->where('action', 'admin.private_list.finance_approvals_exported')->count();
+
+        $this->get($export.$query.'&expected_snapshot_id='.$snapshot)->assertOk()->streamedContent();
+        $this->assertSame(1, $auditCount());
+        $this->get($export.'?kind=refund&per_page=1&page=1&expected_snapshot_id='.$snapshot)->assertConflict();
+        $this->get($export.$query.'&expected_snapshot_id=invalid')->assertUnprocessable();
+        $this->assertSame(1, $auditCount());
+
+        // Insert an older synthetic pending adjustment instead of modifying
+        // an immutable existing record. The selected page remains identical.
+        DB::table('commercial_adjustments')->insert([
+            'vendor_id' => $this->vendor->id, 'currency' => 'AED',
+            'amount_minor' => -11, 'minor_units' => 2, 'reason' => 'Synthetic off-page adjustment',
+            'request_key' => hash('sha256', 'approval-queue-off-page-adjustment'),
+            'created_by' => $this->vendor->id, 'created_at' => now()->subDay(),
+        ]);
+        $this->get($export.$query.'&expected_snapshot_id='.$snapshot)
+            ->assertConflict()->assertHeader('Cache-Control', 'no-store, private');
+        $this->assertSame(1, $auditCount());
+        $fresh = $this->getJson($this->base().$query)->assertOk()->json('snapshot_id');
+        $this->assertNotSame($snapshot, $fresh);
+        $this->get($export.$query.'&expected_snapshot_id='.$fresh)->assertOk()->streamedContent();
+        $this->assertSame(2, $auditCount());
+        $this->assertSame($before, DB::table('finance_journals')->count());
+        $this->assertDatabaseCount('finance_refunds', 0);
+        $this->assertDatabaseCount('commercial_settlement_events', 0);
+        $this->assertDatabaseCount('commercial_adjustment_approvals', 1);
+    }
+
     public function test_approval_page_and_summary_share_one_database_statement(): void
     {
         $this->seedApprovals();
