@@ -186,6 +186,45 @@ class RiderSourceTimeTest extends TestCase
         $this->assertFalse($guard->remoteSessionTargetMatches($binding, $map, $evse, $scope));
     }
 
+    #[DataProvider('protocols')]
+    public function test_ambiguous_source_envelopes_cannot_authorize_rider_or_existing_remote_session(string $protocol): void
+    {
+        config(['csms.graphql_secret' => str_repeat('s', 64), 'csms.graphql_url' => 'https://source.test/graph']);
+        Http::preventStrayRequests();
+        $binding = (object) ['identifier' => 'ev-test-rider-ambiguous-source', 'protocol' => $protocol];
+        $wire = $protocol === '1.6' ? 0 : 1;
+        $map = new ConnectorMapping(['source_connector_number' => 1]);
+        $evse = new Evse(['source_evse_number' => $wire]);
+        $station = ['id' => 42, 'isOnline' => true, 'protocol' => $protocol];
+        $connector = ['id' => 7, 'evseId' => 77];
+        $status = ['evseId' => $wire, 'connectorId' => 1, 'connectorStatus' => 'Available',
+            'errorCode' => 'NoError', 'timestamp' => now()->subSecond()->toISOString()];
+        $stationBody = json_encode(['data' => ['ChargingStations' => [$station]]], JSON_THROW_ON_ERROR);
+        $targetBody = json_encode(['data' => ['Connectors' => [$connector], 'StatusNotifications' => [$status]]], JSON_THROW_ON_ERROR);
+        $cases = [
+            [str_replace('"isOnline":true', '"isOnline":false,"isOnline":true', $stationBody), $targetBody],
+            [json_encode(['data' => ['ChargingStations' => (object) [$station]]], JSON_THROW_ON_ERROR), $targetBody],
+            [$stationBody, str_replace('"connectorStatus":"Available"', '"connectorStatus":"Faulted","connectorStatus":"Available"', $targetBody)],
+            [$stationBody, json_encode(['data' => ['Connectors' => (object) [$connector], 'StatusNotifications' => [$status]]], JSON_THROW_ON_ERROR)],
+            [$stationBody, json_encode(['data' => ['Connectors' => [$connector], 'StatusNotifications' => (object) [$status]]], JSON_THROW_ON_ERROR)],
+            [$stationBody, substr($targetBody, 0, -1).',"errors":null}'],
+            [$stationBody, substr($targetBody, 0, -1).',"padding":"'.str_repeat('x', 65536).'"}'],
+        ];
+        $current = [$stationBody, $targetBody];
+        Http::fake(function ($request) use (&$current) {
+            return Http::response($current[str_contains($request['query'], 'ChargingStations') ? 0 : 1], 200,
+                ['Content-Type' => 'application/json']);
+        });
+        $guard = app(RiderSourceController::class);
+        $scope = ['connectorId' => 7, 'evseId' => 77];
+        $this->assertTrue($guard->targetMatches($binding, $map, $evse, $scope));
+        $this->assertTrue($guard->remoteSessionTargetMatches($binding, $map, $evse, $scope));
+        foreach ($cases as $current) {
+            $this->assertFalse($guard->targetMatches($binding, $map, $evse, $scope));
+            $this->assertFalse($guard->remoteSessionTargetMatches($binding, $map, $evse, $scope));
+        }
+    }
+
     public static function authorityChanges(): array
     {
         return [['1.6', 'endpoint'], ['1.6', 'secret'], ['2.0.1', 'endpoint'], ['2.0.1', 'secret']];

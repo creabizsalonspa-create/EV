@@ -5,11 +5,12 @@ import 'strings.dart';
 class ChargerSourceRegistrationSnapshot {
   final String state;
   final String? verifiedAt;
-  final bool inventoryMatches;
+  final bool inventoryMatches, retainedMutationReceiptPending;
   const ChargerSourceRegistrationSnapshot._(
     this.state,
     this.verifiedAt,
     this.inventoryMatches,
+    this.retainedMutationReceiptPending,
   );
   static ChargerSourceRegistrationSnapshot parse(dynamic value) {
     const states = [
@@ -30,11 +31,19 @@ class ChargerSourceRegistrationSnapshot {
         value['charger_hardware_verified'] != false ||
         value['automatic_retry_allowed'] != false ||
         value['can_prepare'] != false ||
-        value['can_register'] != false) {
+        value['can_register'] != false ||
+        (value.containsKey('can_recover_readback') &&
+            value['can_recover_readback'] != false) ||
+        (value.containsKey('retained_mutation_receipt_pending') &&
+            value['retained_mutation_receipt_pending'] is! bool)) {
       throw const FormatException('Unsupported source registration evidence.');
     }
     bool identifier(dynamic v) => v is int && v > 0 && v <= 9007199254740991;
     final state = value['state'] as String;
+    final retained = value['retained_mutation_receipt_pending'] == true;
+    if (retained && state != 'requires_inspection') {
+      throw const FormatException('Conflicting retained mutation evidence.');
+    }
     if (state == 'not_prepared') {
       if ([
         'registration_id',
@@ -75,6 +84,7 @@ class ChargerSourceRegistrationSnapshot {
       state,
       value['verified_at'] as String?,
       value['current_inventory_matches_registration'] as bool,
+      retained,
     );
   }
 }
@@ -242,6 +252,13 @@ class _RegistrationState extends State<ChargerSourceRegistrationView>
               stateLabel(data!.state),
               key: const Key('source-registration-state'),
             ),
+            if (data!.retainedMutationReceiptPending)
+              Text(
+                tr(
+                  'A source creation acknowledgement is retained but registration is not verified. Authorized web administrators can inspect the original source record without repeating creation.',
+                  'تم حفظ إقرار إنشاء المصدر لكن التسجيل غير متحقق منه. يمكن لمسؤولي الويب المصرح لهم فحص سجل المصدر الأصلي دون تكرار الإنشاء.',
+                ),
+              ),
             if (data!.state == 'registered' && !data!.inventoryMatches)
               Text(
                 tr(

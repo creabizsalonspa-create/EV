@@ -1,0 +1,385 @@
+{
+  "agent": 3,
+  "requirement_ids": [
+    "3.6.2"
+  ],
+  "canonical_sha": "7108e23b652cfa0c5fbb5187419045ba0cf4b102",
+  "branch": "agent3/vendor-revenue-dashboard-20261204",
+  "pr": 833,
+  "last_pushed_source_sha": "54dd38f4eb73e21c6ed67dd25a4c9ac8c8cb667c",
+  "completed_implementation": "Frozen quote allocations and web and Flutter daily net collection trends integrated.",
+  "remaining_implementation": "Complete dashboard trend and original financial acceptance across clients.",
+  "test_status": "Candidate Platform, Finance and Native passed. Post-merge Platform 49174212931, Finance 49174212984, Native 49174213044 and offline QA 49174212957 passed.",
+  "pending_ci": [],
+  "pending_integration": false,
+  "blockers": [
+    "Original realized revenue and operator financial acceptance remain pending."
+  ],
+  "next_action": "Reconcile the remaining realized revenue, settlement and operator-specific financial acceptance against original requirements.",
+  "resume_status": "Revenue trends integrated with verified post-merge checks.",
+  "hosted_evidence": [
+    {
+      "id": 49161497236,
+      "name": "Finance commercial validation",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 49161497224,
+      "name": "Native client validation",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 49161497222,
+      "name": "Platform validation",
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "previous_candidate_checkpoint": {
+    "commit": "9f05f55f17a2edd2250a6956920828f479005bad",
+    "path": "docs/development/checkpoints/agent-3.json"
+  },
+  "previous_source_evidence": {
+    "source_sha": "6af334c4518f71b7802358e97c7de44efaadf687",
+    "hosted_evidence": [
+      {
+        "id": 48986682286,
+        "name": "Finance commercial validation",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 48986682316,
+        "name": "Native client validation",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 48986682293,
+        "name": "Platform validation",
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ]
+  },
+  "parallel_candidate": {
+    "requirement_id": "3.5.9",
+    "pr": 852,
+    "source_sha": "5b5e5ac0ccd92d323ec7ac19206db450af92b4af",
+    "test_status": "Candidate Finance and Platform passed. Post-merge Finance, Platform and offline QA passed.",
+    "hosted_evidence": [
+      {
+        "id": 49023010569,
+        "name": "Finance commercial validation",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 49023010542,
+        "name": "Platform validation",
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ],
+    "previous_source": {
+      "requirement_id": "3.5.9",
+      "pr": 852,
+      "source_sha": "2220a932072f050e49ecff6e20525f425325645d",
+      "change": "The existing connected test checks the exact browser-created operation again only while its simulated reply is pending. It retains strict observation and no-redispatch assertions.",
+      "test_status": "Ten adjacent Node cases and two mocked browser observation paths passed. Platform was cancelled when a newer candidate was published.",
+      "hosted_evidence": [
+        {
+          "id": 49017751450,
+          "name": "Finance commercial validation",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 49017751458,
+          "name": "Platform validation",
+          "status": "completed",
+          "conclusion": "cancelled"
+        }
+      ],
+      "previous_source": {
+        "source_sha": "0d71be52799e031fa68774351b81e0e4b5cccd3c",
+        "hosted_evidence": [
+          {
+            "id": 49004234269,
+            "name": "Finance commercial validation",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 49004234215,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "failure"
+          }
+        ],
+        "failure": "Paced charger configuration test failed in OCPP 1.6 browser observation."
+      },
+      "next_action": "Verify paced OCPP 1.6 and 2.0.1 browser observation and remaining hosted jobs, then confirm protected review and original cross-client scope."
+    },
+    "merge_sha": "352afae1b09be067314b1c340c6526ec8322ec77"
+  },
+  "prior_refresh_evidence": {
+    "source_sha": "6031aa18c228bdcd2eb5ed92c92c8b87f5c20c5f",
+    "hosted_evidence": [
+      {
+        "id": 49029646177,
+        "status": "completed",
+        "conclusion": "success",
+        "name": "Finance commercial validation"
+      },
+      {
+        "id": 49029646119,
+        "status": "completed",
+        "conclusion": "failure",
+        "name": "Native client validation"
+      },
+      {
+        "id": 49029646115,
+        "status": "completed",
+        "conclusion": "cancelled",
+        "name": "Platform validation"
+      }
+    ]
+  },
+  "integrated_quote_validation": {
+    "pr": 858,
+    "source_sha": "3750874b298b6580bf3803967dd25f349667bf60",
+    "merge_sha": "dc857dcd9de65796129710b5f15a91c7fb8fb32d",
+    "candidate_evidence": [
+      {
+        "id": 49035160645,
+        "name": "Finance commercial validation",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 49035160627,
+        "name": "Platform validation",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 49035160691,
+        "name": "Native client validation",
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ],
+    "post_merge_evidence": [
+      {
+        "id": 49045978675,
+        "name": "Platform validation",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 49045978798,
+        "name": "Agent 10 fast offline QA",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 49045978709,
+        "name": "Finance commercial validation",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 49045978677,
+        "name": "Native client validation",
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ]
+  },
+  "prior_trend_candidate": {
+    "source_sha": "ee21011a2be5574d57b9ed71f81ef219ec82a445",
+    "platform_run": 47469283509,
+    "finance_run": 47469283511,
+    "status": "Both passed on that source."
+  },
+  "operational_export_candidate": {
+    "requirement_ids": [
+      "3.6.3",
+      "3.6.4"
+    ],
+    "pr": 856,
+    "source_sha": "0fa4284168c6e125900b0e3f4cbcc6e863481c3c",
+    "branch": "agent3/operational-export-filter-snapshot",
+    "test_status": "Candidate Platform 49078030883, post-merge Platform 49087700978 and offline QA 49087700970 passed.",
+    "hosted_evidence": [
+      {
+        "id": 49078030883,
+        "name": "Platform validation",
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ],
+    "next_action": "Reconcile the remaining original analysis scope and record approved hardware evidence separately.",
+    "previous_source_evidence": {
+      "source_sha": "c27ac8c87b153489508fa9f496bde3053430480c",
+      "platform_run": 48537110471,
+      "native_run": 48537110472,
+      "status": "Passed with then-current fixture test dependencies."
+    },
+    "prior_read_fence_evidence": {
+      "source_sha": "993a3c6fea3d731e99a6f65f101f61c58fd318fd",
+      "hosted_evidence": [
+        {
+          "id": 49063137425,
+          "name": "Platform validation",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    "merge_sha": "87284096693e5ae04e5a6adab87916da9f5d86e5"
+  },
+  "previous_current_base_trend_evidence": {
+    "source_sha": "ae8c09f536dbfdc4a3ba5cf97cf60eb84b35b2cd",
+    "hosted_evidence": [
+      {
+        "id": 49051970263,
+        "name": "Platform validation",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 49051970246,
+        "name": "Finance commercial validation",
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ]
+  },
+  "previous_web_trend_evidence": {
+    "source_sha": "0b2292a7db9c0f478a9542f53a91ebdf26683f12",
+    "hosted_evidence": [
+      {
+        "id": 49072970819,
+        "name": "Platform validation",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 49072970788,
+        "name": "Finance commercial validation",
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ]
+  },
+  "native_attempt_1": {
+    "source_sha": "074abf9b3e2dbb148e961e8184acede22206f207",
+    "run_id": 49093485556,
+    "failed_job_id": 151015057717,
+    "conclusion": "failure",
+    "reason": "iOS simulator debug connection failed before Dart integration assertions. Flutter widget suite and Ubuntu job passed."
+  },
+  "previous_native_trend_evidence": {
+    "source_sha": "074abf9b3e2dbb148e961e8184acede22206f207",
+    "hosted_evidence": [
+      {
+        "id": 49093485583,
+        "name": "Finance commercial validation",
+        "status": "completed",
+        "conclusion": "success",
+        "attempt": 1
+      },
+      {
+        "id": 49093485571,
+        "name": "Platform validation",
+        "status": "completed",
+        "conclusion": "success",
+        "attempt": 1
+      },
+      {
+        "id": 49093485556,
+        "name": "Native client validation",
+        "status": "completed",
+        "conclusion": "success",
+        "attempt": 2
+      }
+    ]
+  },
+  "prior_reservation_base_trend_evidence": {
+    "source_sha": "28c53e52ec4fff6b8f307d52c84b154a0a35ddb1",
+    "hosted_evidence": [
+      {
+        "id": 49129112837,
+        "name": "Finance commercial validation",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 49129112825,
+        "name": "Platform validation",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 49129112845,
+        "name": "Native client validation",
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ]
+  },
+  "prior_incident_base_trend_evidence": {
+    "source_sha": "d318359010220e5841b7c640e04644f68453d08e",
+    "hosted_evidence": [
+      {
+        "id": 49148255803,
+        "name": "Platform validation",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 49148255846,
+        "name": "Native client validation",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 49148255889,
+        "name": "Finance commercial validation",
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ]
+  },
+  "merge_sha": "788b05b222a7812885261238b9f1e1a24cbe1af8",
+  "post_merge_evidence": [
+    {
+      "id": 49174212931,
+      "name": "Platform validation",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 49174212957,
+      "name": "Agent 10 fast offline QA",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 49174212984,
+      "name": "Finance commercial validation",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 49174213044,
+      "name": "Native client validation",
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ]
+}

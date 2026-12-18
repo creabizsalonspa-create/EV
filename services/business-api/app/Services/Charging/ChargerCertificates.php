@@ -7,7 +7,6 @@ use App\Models\User;
 use App\Models\VendorOps\VendorCharger;
 use App\Models\VendorOps\VendorCompany;
 use App\Services\VendorOps\VendorAccess;
-use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -32,12 +31,18 @@ class ChargerCertificates
             return null;
         }
         $cert = DB::table('charger_certificates')->find($profile->managed_certificate_id);
-        abort_unless($cert && $cert->profile_id === $profile->id && $cert->identity === $profile->identity && hash_equals($cert->fingerprint, $profile->certificate_sha256 ?? '') && CarbonImmutable::parse($cert->not_before)->lte(now()) && CarbonImmutable::parse($cert->not_after)->gt(now()), 409, 'Managed charger certificate is not currently usable.');
+        abort_unless($cert && $cert->profile_id === $profile->id && $cert->identity === $profile->identity && hash_equals($cert->fingerprint, $profile->certificate_sha256 ?? ''), 409, 'Managed charger certificate is not currently usable.');
+        $before = FaultRecoveryEvidence::timestamp($cert->not_before ?? null);
+        $after = FaultRecoveryEvidence::timestamp($cert->not_after ?? null);
+        $now = now()->toImmutable();
+        abort_unless($before !== null && $after !== null && $before <= $now && $after > $now, 409, 'Managed charger certificate is not currently usable.');
         abort_if(DB::table('charger_certificate_actions')->where('certificate_id', $cert->id)->where('action', 'revoke')->where('state', 'completed')->exists(), 409, 'Managed charger certificate is revoked.');
         $chain = $cert->issuer_chain === null ? '' : Crypt::decryptString($cert->issuer_chain);
         abort_unless(($cert->chain_sha256 === null && $chain === '') || ($cert->chain_sha256 !== null && hash_equals($cert->chain_sha256, hash('sha256', $chain))), 409, 'Certificate issuer chain changed.');
         $verified = app(ChargerCertificateVerifier::class)->verify(Crypt::decryptString($cert->public_certificate), $profile->identity, $chain);
         abort_unless(hash_equals($cert->fingerprint, $verified['fingerprint']) && hash_equals($cert->issuer_fingerprint, $verified['issuer_fingerprint']) && hash_equals($cert->trust_anchor_fingerprint ?? $cert->issuer_fingerprint, $verified['trust_anchor_fingerprint']) && (int) $cert->chain_length === $verified['chain_length'], 409, 'Managed certificate fingerprints changed.');
+
+        abort_unless(ChargerCertificateVerifier::matchesValidity($cert, $verified), 409, 'Managed certificate validity metadata changed.');
 
         return $cert;
     }
@@ -45,11 +50,18 @@ class ChargerCertificates
     public function present(object $cert, ?AdmissionProfile $profile = null): array
     {
         $revoked = DB::table('charger_certificate_actions')->where('certificate_id', $cert->id)->where('action', 'revoke')->where('state', 'completed')->exists();
-        $state = $revoked ? 'revoked' : (CarbonImmutable::parse($cert->not_after)->lte(now()) ? 'expired' : 'registered');
+        $before = FaultRecoveryEvidence::timestamp($cert->not_before ?? null);
+        $after = FaultRecoveryEvidence::timestamp($cert->not_after ?? null);
+        $state = $revoked ? 'revoked' : match (true) {
+            $before === null || $after === null || $before >= $after => 'requires_review',
+            $after <= now()->toImmutable() => 'expired',
+            $before > now()->toImmutable() => 'requires_review',
+            default => 'registered',
+        };
         if ($profile && $profile->managed_certificate_id === $cert->id && $state === 'registered') {
             try {
                 $this->usable($profile);
-                $state = CarbonImmutable::parse($cert->not_after)->lte(now()->addDays(7)) ? 'expiring' : 'current';
+                $state = $after <= now()->addDays(7)->toImmutable() ? 'expiring' : 'current';
             } catch (\Throwable) {
                 $state = 'requires_review';
             }

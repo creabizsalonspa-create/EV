@@ -25,6 +25,10 @@ class CompleteApiAuthenticationInventoryTest extends TestCase
         'GET|HEAD api/regions',
         'GET|HEAD api/roaming-protocol/2.2.1',
         'GET|HEAD api/roaming-protocol/2.2.1/cdrs/{external}',
+        // CPO token receiver is TEST-only and accepts no browser identity. Its active
+        // scoped peer credential, reviewed sandbox contract, ownership/party binding,
+        // throttling, and encrypted cache grant no charger authorization or billing effect.
+        'GET|HEAD|PATCH|PUT api/roaming-protocol/2.2.1/cpo/tokens/{country}/{party}/{uid}',
         // CPO sender reads require negotiated peer credentials and a current catalog contract.
         'GET|HEAD api/roaming-protocol/2.2.1/cpo/{module}',
         'GET|HEAD api/roaming-protocol/2.2.1/cpo/{module}/{external}/{evse?}/{connector?}',

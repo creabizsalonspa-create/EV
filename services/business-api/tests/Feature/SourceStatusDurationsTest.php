@@ -122,6 +122,23 @@ class SourceStatusDurationsTest extends TestCase
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 
+    public function test_exact_source_ids_and_same_second_raw_disagreement_fail_closed(): void
+    {
+        foreach ([true, false, 1.0, '01', '1e2', '2147483648', 2147483648, [], null, 0, -1] as $invalid) {
+            $this->assertFalse(SourceStatusDurations::followsSourceEvent($invalid, 0));
+        }
+        $this->assertTrue(SourceStatusDurations::followsSourceEvent('2147483647', 2147483646));
+        $this->assertFalse(SourceStatusDurations::followsSourceEvent(2, 2));
+        $binding = $this->binding();
+        $this->observe($binding, 240, 'Faulted', error: 'GroundFailure');
+        $this->observe($binding, 240, 'Faulted', error: 'InternalError');
+        $this->observe($binding, 180, 'Charging', error: null);
+        $this->observe($binding, 120, 'Charging');
+        $report = app(SourceStatusDurations::class)->report($binding);
+        $this->assertSame(['Charging' => 120], (array) $report['components'][0]['observed_status_seconds']);
+        $this->assertSame(86280, $report['components'][0]['unknown_seconds']);
+    }
+
     public function test_observation_budget_fails_closed_without_partial_duration_claims(): void
     {
         $binding = $this->binding();
@@ -140,6 +157,41 @@ class SourceStatusDurationsTest extends TestCase
         $this->assertSame('requires_review', $report['state']);
         $this->assertSame('observation_budget_exceeded', $report['reason']);
         $this->assertSame([], $report['components']);
+    }
+
+    public function test_fractional_observations_count_only_fully_supported_seconds(): void
+    {
+        $binding = $this->binding();
+        app(FaultMonitor::class)->ingest($binding, ['source_generation' => FaultMonitor::generation($binding), 'events' => [
+            ['id' => 1, 'evseId' => 1, 'connectorId' => 1, 'connectorStatus' => 'Available', 'errorCode' => 'NoError', 'timestamp' => '2026-11-28T11:58:00.250000Z'],
+            ['id' => 2, 'evseId' => 1, 'connectorId' => 1, 'connectorStatus' => 'Faulted', 'errorCode' => 'GroundFailure', 'timestamp' => '2026-11-28T11:59:00.750000Z'],
+        ]]);
+        $report = app(SourceStatusDurations::class)->report($binding);
+        $this->assertSame('observed', $report['state']);
+        $this->assertCount(1, $report['components']);
+        $this->assertSame(['Available' => 59, 'Faulted' => 59], (array) $report['components'][0]['observed_status_seconds']);
+        $this->assertSame(86282, $report['components'][0]['unknown_seconds']);
+        $this->assertFalse($report['physical_uptime_verified']);
+    }
+
+    public function test_fractional_observations_never_round_backwards_into_known_uptime(): void
+    {
+        foreach (['1.6', '2.0.1'] as $protocol) {
+            $binding = $this->binding($protocol);
+            $this->observe($binding, 2, 'Available');
+            DB::table('charging_status_observations')->where('binding_id', $binding->id)
+                ->update(['occurred_at' => '2026-11-28 11:59:58.900000']);
+            $this->observe($binding, 1, 'Faulted');
+            DB::table('charging_status_observations')->where('binding_id', $binding->id)
+                ->where('status', 'Faulted')->update(['occurred_at' => '2026-11-28 11:59:59.100000']);
+            $report = app(SourceStatusDurations::class)->report($binding);
+            $this->assertSame('observed', $report['state']);
+            $this->assertSame([], (array) $report['components'][0]['observed_status_seconds']);
+            $this->assertSame(86400, $report['components'][0]['unknown_seconds']);
+            $this->assertFalse($report['physical_uptime_verified']);
+        }
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
     }
 
     public function test_current_fractional_second_is_observed_without_counting_future_or_unelapsed_time(): void
