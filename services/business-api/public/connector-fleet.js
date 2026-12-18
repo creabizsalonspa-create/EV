@@ -47,8 +47,16 @@ window.renderConnectorFleetAction = (root, { api, actor, openDiagnostics, filter
         // Input is draft-only, not permission to send a request. Rebuilding
         // this same-actor panel must not silently erase an explicitly typed
         // station before the user clicks Read.
+        // Keep focus and drafts while retiring results and in-flight reads
+        // for the previous scope, including pagination and diagnostic actions.
+        const invalidateScope = () => {
+            generation++;
+            request?.abort();
+            while (form.nextSibling) form.nextSibling.remove();
+        };
         station.oninput = () => {
             if (!form.isConnected || actor() !== viewer || document.hidden) return;
+            invalidateScope();
             draftStation = station.value.trim();
             if (filterState) filterState.draftStation = draftStation;
         };
@@ -57,7 +65,7 @@ window.renderConnectorFleetAction = (root, { api, actor, openDiagnostics, filter
         direct.onclick = () => {
             if (!form.isConnected || actor() !== viewer || document.hidden) return;
             const id = station.value.trim();
-            if (!validStation(id)) return;
+            if (!station.reportValidity() || !validStation(id)) return;
             selectedStation = draftStation = id;
             selectedRegistration = draftRegistration = registration.value;
             if (filterState) { filterState.selectedStation = id; filterState.draftStation = id; }
@@ -71,14 +79,18 @@ window.renderConnectorFleetAction = (root, { api, actor, openDiagnostics, filter
             const option = node('option', label); option.value = key; registration.append(option);
         }
         registration.value = draftRegistration;
-        registration.onchange = () => { if (form.isConnected && actor() === viewer && !document.hidden) draftRegistration = registration.value; };
+        registration.onchange = () => {
+            if (!form.isConnected || actor() !== viewer || document.hidden) return;
+            invalidateScope();
+            draftRegistration = registration.value;
+        };
         registrationField.append(registration);
         form.append(field, submit, registrationField, direct); panel.append(form);
         form.onsubmit = e => {
             e.preventDefault();
             if (!form.isConnected || actor() !== viewer || document.hidden) return;
             const id = station.value.trim();
-            if (!validStation(id)) return;
+            if (!station.reportValidity() || !validStation(id)) return;
             selectedStation = id;
             draftStation = id;
             if (filterState) {
