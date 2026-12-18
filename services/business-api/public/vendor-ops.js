@@ -2167,22 +2167,27 @@ window.createVendorWorkspace = ({
         );
         const history = document.createElement("section");
         pane.append(history);
+        const reads = new AbortController();
         let invalidated = false;
         const historyCurrent = () => !invalidated && !document.hidden && current();
         const invalidateHistory = () => {
             invalidated = true;
+            reads.abort();
             history.replaceChildren();
         };
         const hidden = () => {
             if (document.hidden) invalidateHistory();
         };
-        const lifecycle = { signal: controller.signal };
+        controller.signal.addEventListener("abort", invalidateHistory, {
+            once: true,
+            signal: reads.signal,
+        });
+        const lifecycle = { signal: reads.signal };
         document.addEventListener("visibilitychange", hidden, lifecycle);
         window.addEventListener("pagehide", invalidateHistory, lifecycle);
         const observer = new MutationObserver(() => {
             if (!current()) {
-                document.removeEventListener("visibilitychange", hidden);
-                window.removeEventListener("pagehide", invalidateHistory);
+                invalidateHistory();
                 observer.disconnect();
             }
         });
@@ -2233,7 +2238,7 @@ window.createVendorWorkspace = ({
                 {
                     credentials: "same-origin",
                     redirect: "error",
-                    signal: controller.signal,
+                    signal: reads.signal,
                 },
             );
             if (!historyCurrent()) return;
@@ -2255,7 +2260,7 @@ window.createVendorWorkspace = ({
                     const item = await reader.read();
                     if (item.done) break;
                     size += item.value.length;
-                    if (size > 524288)
+                    if (size > row.file_size)
                         throw Error("Diagnostic file exceeds limit.");
                     parts.push(item.value);
                 }
@@ -2306,7 +2311,7 @@ window.createVendorWorkspace = ({
                     }),
                 "GET",
                 undefined,
-                controller.signal,
+                reads.signal,
             );
             if (!historyCurrent()) return;
             if (
