@@ -272,7 +272,9 @@ class PaymentMandates
     {
         // A malformed imported card month or consent clock must never
         // normalize into an apparently usable off-session payment method.
-        if ($m->status !== 'active' || $m->detach_status !== 'not_requested'
+        if (($m->status ?? null) !== 'active' || ($m->detach_status ?? null) !== 'not_requested'
+            || ($m->revoked_at ?? null) !== null
+            || ! is_string($m->consent_version ?? null) || trim($m->consent_version) === ''
             || $m->consent_version !== config('payments.mandate_consent_version')) {
             return false;
         }
@@ -287,8 +289,8 @@ class PaymentMandates
             || $year === false || $year < 1 || $year > 9998) {
             return false;
         }
-        $start = self::consentClock($m->consented_at);
-        $end = self::consentClock($m->consent_expires_at);
+        $start = self::consentClock($m->consented_at ?? null);
+        $end = self::consentClock($m->consent_expires_at ?? null);
         $now = CarbonImmutable::now('UTC');
         $clock = $now->format('Y-m-d H:i:s.u');
 

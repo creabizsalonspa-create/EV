@@ -25,7 +25,13 @@ class PaymentMandateSourceValidityTest extends TestCase
             'exp_month' => 12, 'exp_year' => 2026,
         ];
         $this->assertTrue($service->usable((object) $valid));
+        foreach (array_keys($valid) as $field) {
+            $partial = $valid;
+            unset($partial[$field]);
+            $this->assertFalse($service->usable((object) $partial));
+        }
         foreach ([
+            ['revoked_at' => '2026-12-04 04:00:00'], ['revoked_at' => ''],
             ['exp_month' => 13], ['exp_month' => 0], ['exp_month' => true],
             ['exp_month' => 12.0], ['exp_month' => '+12'], ['exp_month' => '12 '],
             ['exp_year' => 10000], ['exp_year' => '+2026'],
