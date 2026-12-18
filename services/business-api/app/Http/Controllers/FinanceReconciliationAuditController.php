@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Finance\Invoice;
 use App\Security\CurrentFinanceReader;
 use App\Services\Commercial\Analytics\AnalyticsPresentation;
+use App\Services\Configuration\PlatformLanguages;
 use App\Services\Finance\InvoiceReconciliationAudit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -150,7 +151,7 @@ final class FinanceReconciliationAuditController extends Controller
     {
         try {
             $options = $request->validate([
-                'locale' => 'sometimes|in:en,ar',
+                'locale' => ['sometimes', PlatformLanguages::selectionRule()],
                 'expected_snapshot_id' => ['sometimes', 'required', 'regex:/\A[a-f0-9]{64}\z/'],
             ]);
             $locale = $options['locale'] ?? 'en';

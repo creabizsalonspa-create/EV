@@ -11,6 +11,7 @@ use App\Services\Commercial\Documents\FinancialProfiles;
 use App\Services\Commercial\Documents\FinancialSources;
 use App\Services\Commercial\SettlementService;
 use App\Services\Finance\FinanceService;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
 use Illuminate\Encryption\Encrypter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -50,6 +51,32 @@ class FinancialDocumentsTest extends TestCase
     private function generate(int $source, string $kind = 'charging_invoice', string $locale = 'en')
     {
         return $this->postJson('/document-test/financial/documents', ['source_kind' => $kind, 'source_id' => $source, 'locale' => $locale]);
+    }
+
+    public function test_document_number_and_counter_share_the_year_when_issuance_crosses_midnight(): void
+    {
+        $this->travelTo(now()->setDate(2026, 12, 31)->setTime(23, 59, 59));
+        $f = $this->documentFixture();
+        $crossedYear = false;
+        DB::listen(function (QueryExecuted $query) use (&$crossedYear) {
+            if (! $crossedYear && str_contains($query->sql, 'financial_document_sequences')) {
+                $crossedYear = true;
+                $this->travelTo(now()->addSecond());
+            }
+        });
+        $this->actingAs($f['customer']);
+
+        $document = $this->generate($f['invoice']->id)->assertCreated()->json();
+
+        $this->assertTrue($crossedYear, 'The clock must advance after choosing the sequence.');
+        $this->assertSame('2027', now()->format('Y'));
+        $this->assertStringEndsWith('-2026-000000001', $document['number']);
+        $this->assertSame('2026-12-31T23:59:59+00:00', $document['snapshot']['captured_at']);
+        $this->assertDatabaseHas('financial_document_sequences', [
+            'sequence_key' => $f['profile']->scope_key.':2026', 'next_number' => 2,
+        ]);
+        $this->generate($f['invoice']->id)->assertCreated()->assertJsonPath('number', $document['number']);
+        $this->assertDatabaseCount('financial_document_sequences', 1);
     }
 
     public function test_real_pdf_csv_private_encryption_exact_amounts_and_natural_replay(): void
@@ -92,6 +119,12 @@ class FinancialDocumentsTest extends TestCase
         foreach (['page=0', 'page=100001', 'source_id=0001', 'source_id=9007199254740992'] as $invalid) {
             $this->getJson($base.'?'.$invalid)->assertUnprocessable();
         }
+        foreach (['0'.$f['invoice']->id, '0', '9007199254740992'] as $invalidId) {
+            $this->postJson($base, [
+                'source_kind' => 'charging_invoice', 'source_id' => $invalidId, 'locale' => 'en',
+            ])->assertUnprocessable();
+        }
+        $this->generate($f['invoice']->id, 'charging_invoice', 'ar')->assertUnprocessable();
         $this->getJson($base.'?source_kind=charging_invoice&source_id='.$f['invoice']->id.'&page=2')
             ->assertOk()->assertJsonPath('current_page', 2)->assertJsonCount(0, 'data');
         $this->actingAs(User::factory()->create())->getJson($detail)->assertNotFound();
@@ -336,6 +369,34 @@ class FinancialDocumentsTest extends TestCase
         $this->assertSame($subscriptionBefore, DB::table('commercial_subscription_ledger')->count());
     }
 
+    public function test_subscription_credit_documents_require_reconciled_source_identity(): void
+    {
+        $f = $this->documentFixture();
+        [, $validCredit] = $this->subscriptionDocumentFixture($f);
+        $row = (array) DB::table('subscription_credits')->find($validCredit);
+        $request = (array) DB::table('subscription_credit_requests')->find($row['request_id']);
+        unset($row['id'], $request['id']);
+        $before = DB::table('commercial_subscription_ledger')->count();
+
+        $this->actingAs($f['customer']);
+        foreach (['currency' => 'USD', 'reason' => 'Unreconciled synthetic reason'] as $field => $value) {
+            $request['request_key'] = hash('sha256', 'document-reconciliation-'.$field);
+            $import = DB::table('subscription_credits')->insertGetId(array_replace($row, [
+                'request_id' => DB::table('subscription_credit_requests')->insertGetId($request),
+                'number' => 'TEST-CN-RECONCILIATION-'.$field,
+                'provider_reference' => 'synthetic-document-reconciliation-'.$field,
+                $field => $value,
+            ]));
+            $this->generate($import, 'subscription_credit')->assertConflict();
+        }
+        $this->assertDatabaseCount('financial_documents', 0);
+        $this->assertDatabaseCount('financial_document_sequences', 0);
+        $this->generate($validCredit, 'subscription_credit')->assertCreated()
+            ->assertJsonPath('snapshot.source.currency', 'AED');
+        $this->assertSame($before, DB::table('commercial_subscription_ledger')->count());
+        Http::assertNothingSent();
+    }
+
     public function test_wrong_tenants_cannot_generate_list_read_or_download_and_issuer_controls_are_admin_only(): void
     {
         $f = $this->documentFixture();
@@ -421,6 +482,7 @@ class FinancialDocumentsTest extends TestCase
 
     public function test_english_arabic_documents_are_distinct_unicode_pdf_assets_with_immutable_snapshots(): void
     {
+        $this->enableArabicFixture();
         $f = $this->documentFixture();
         $this->actingAs($f['customer']);
         $en = $this->generate($f['invoice']->id, 'charging_invoice', 'en')->assertCreated()->json();
@@ -464,6 +526,17 @@ class FinancialDocumentsTest extends TestCase
         $row = DB::table('financial_documents')->find($doc['id']);
         $service = app(FinancialDocuments::class);
         $base = '/document-test/financial/documents/'.$doc['id'];
+        // Model a malformed historical import without modifying an immutable row.
+        $import = (array) $row;
+        unset($import['id']);
+        $corruptId = DB::table('financial_documents')->insertGetId(array_replace($import, [
+            'number' => $row->number.'-IMPORT-FIXTURE',
+            'template_version' => 'corrupt-import-fixture',
+            'encrypted_snapshot' => 'corrupted-encrypted-snapshot',
+            'pdf_path' => 'corrupt-import-fixture.pdf.enc',
+            'csv_path' => 'corrupt-import-fixture.csv.enc',
+        ]));
+        $this->getJson('/document-test/financial/documents/'.$corruptId)->assertStatus(503);
         // Simulate an unavailable decryption key without bypassing the
         // database's immutable snapshot guard in either SQL engine.
         $originalEncrypter = Crypt::getFacadeRoot();
@@ -484,11 +557,12 @@ class FinancialDocumentsTest extends TestCase
             'finance.private_test_document_csv_prepared',
         ])->count());
         $this->generate($f['invoice']->id)->assertCreated()->assertJsonPath('id', $doc['id'])->assertJsonPath('pdf_sha256', $doc['pdf_sha256']);
-        $this->assertDatabaseCount('financial_documents', 1);
+        $this->assertDatabaseCount('financial_documents', 2);
     }
 
     public function test_vendor_settlement_statements_snapshot_signed_lines_and_state_without_claiming_bank_payment(): void
     {
+        $this->enableArabicFixture();
         $f = $this->documentFixture();
         $finance = app(FinanceService::class);
         $finance->pay($f['invoice'], $f['customer']->id, $f['invoice']->total_minor, 'statement-payment');
@@ -520,6 +594,7 @@ class FinancialDocumentsTest extends TestCase
 
     public function test_corporate_document_permissions_follow_current_company_owner_and_keep_issued_source_snapshots(): void
     {
+        $this->enableArabicFixture();
         $f = $this->documentFixture();
         [$owner, $fleet, $corporate, $statement] = $this->corporateDocumentFixture($f);
         $this->actingAs($f['customer']);

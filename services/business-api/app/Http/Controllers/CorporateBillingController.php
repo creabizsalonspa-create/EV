@@ -182,10 +182,19 @@ class CorporateBillingController extends Controller
         }, 3);
     }
 
-    public function show(Request $r, int $statement, CorporateBilling $s)
+    private function statementReadId(string $value): int
+    {
+        abort_unless(preg_match('/\A[1-9][0-9]{0,15}\z/', $value) === 1
+            && (int) $value <= 9_007_199_254_740_991, 404);
+
+        return (int) $value;
+    }
+
+    public function show(Request $r, string $statement, CorporateBilling $s)
     {
         return DB::transaction(function () use ($r, $statement, $s) {
             $actor = app(CurrentFinanceReader::class)->requireCurrent($r);
+            $statement = $this->statementReadId($statement);
 
             $data = $s->statement($statement, $actor->id);
             $data['statement'] = $this->safe($data['statement']);
@@ -212,13 +221,14 @@ class CorporateBillingController extends Controller
         }, 3);
     }
 
-    public function csv(Request $r, int $statement, CorporateBilling $s)
+    public function csv(Request $r, string $statement, CorporateBilling $s)
     {
         // Materialize a complete private ledger statement while the current
         // owner/Admin identity is still locked. Build and validate the bounded
         // CSV before recording successful preparation in that transaction.
         $data = DB::transaction(function () use ($r, $statement, $s) {
             $actor = app(CurrentFinanceReader::class)->requireCurrent($r);
+            $statement = $this->statementReadId($statement);
             $v = $s->statement($statement, $actor->id);
             $currency = $v['statement']->currency;
             $precision = self::exactMinor($v['statement']->minor_units);
