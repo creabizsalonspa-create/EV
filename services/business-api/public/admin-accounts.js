@@ -202,6 +202,7 @@ window.EvAdminAccounts = (() => {
                                 !Number.isSafeInteger(response.current_page) || response.current_page !== historyPage ||
                                 !Number.isSafeInteger(response.last_page) || response.last_page < historyPage || response.last_page > 100000 ||
                                 new Set(response.data.map(event => event?.id)).size !== response.data.length ||
+                                response.data.some((event, i) => i > 0 && response.data[i - 1]?.id <= event?.id) ||
                                 !response.data.every(event => event && Number.isSafeInteger(event.id) && event.id > 0 && ["active","suspended"].includes(event.from_status) &&
                                     ["active","suspended"].includes(event.to_status) && event.from_status !== event.to_status &&
                                     typeof event.created_at === "string" && typeof event.reason === "string" && event.reason.length <= 2000))
