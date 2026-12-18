@@ -71,6 +71,41 @@ class OcpiCredentialsTest extends TestCase
         $this->assertDatabaseCount('ocpi_credential_operations', 0);
     }
 
+    #[TestWith(['versions', 1])]
+    #[TestWith(['endpoints', 2])]
+    #[TestWith(['roles', 3])]
+    public function test_numeric_key_objects_cannot_replace_peer_lists(string $field, int $requests): void
+    {
+        [, $admin, , $url] = $this->fixture();
+        Http::fake(function ($request) use ($field) {
+            if (str_ends_with($request->url(), '/ocpi/versions')) {
+                $versions = [['version' => '2.2.1', 'url' => 'https://partner.example/ocpi/2.2.1']];
+
+                return Http::response($this->envelope($field === 'versions' ? (object) $versions : $versions));
+            }
+            if ($request->method() === 'GET') {
+                $endpoints = [['identifier' => 'credentials', 'role' => 'RECEIVER', 'url' => 'https://partner.example/ocpi/2.2.1/credentials']];
+
+                return Http::response($this->envelope(['version' => '2.2.1', 'endpoints' => $field === 'endpoints' ? (object) $endpoints : $endpoints]));
+            }
+            $peer = $this->peer('REMOTE-C-SYNTHETIC');
+            $peer['roles'] = (object) $peer['roles'];
+
+            return Http::response($this->envelope($peer));
+        });
+
+        $response = $this->actingAs($admin)->postJson($url, $this->intent());
+        Http::assertSentCount($requests);
+        if ($field === 'roles') {
+            $response->assertOk()->assertJsonPath('state', 'outcome_unknown');
+            $this->assertDatabaseHas('ocpi_credential_links', ['remote_token_ciphertext' => null, 'local_token_digest' => null]);
+        } else {
+            $response->assertConflict();
+            $this->assertDatabaseCount('ocpi_credential_links', 0);
+            $this->assertDatabaseCount('ocpi_credential_operations', 0);
+        }
+    }
+
     public function test_object_shaped_endpoint_collection_cannot_authorize_credential_dispatch(): void
     {
         [, $admin, , $url] = $this->fixture();
