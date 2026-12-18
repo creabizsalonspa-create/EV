@@ -46,7 +46,7 @@ final class AdminSecurityDenialSummaryController extends Controller
                 '24h' => 24,
                 '7d' => 168,
             };
-            $asOf = now();
+            $asOf = now('UTC');
             $from = $asOf->copy()->subHours($hours);
             $limit = 500;
 
@@ -54,7 +54,9 @@ final class AdminSecurityDenialSummaryController extends Controller
                 ->whereIn('action', $actions)
                 ->where('created_at', '>=', $from)
                 ->where('created_at', '<=', $asOf)
-                ->orderByDesc('id')
+                // Imported older records may have newer IDs. Select the
+                // newest observed timestamps, using ID only as a tie-break.
+                ->orderByDesc('created_at')->orderByDesc('id')
                 ->limit($limit + 1);
             if (isset($v['actor_id'])) {
                 $query->where('actor_id', (int) $v['actor_id']);

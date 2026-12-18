@@ -35,7 +35,7 @@ require('node:test')('fleet edits retire stale reads and page controls', async (
                 scope: 'direct_charger_fleet', evidence: 'INVENTORY_ONLY',
                 physical_availability_verified: false, remote_control_authorized: false,
                 billing_authority: false, as_of: '2026-12-18T00:00:00Z',
-                chargers: { current_page: 1, last_page: 2, data: [{
+                chargers: { current_page: url.includes('page=2') ? 2 : 1, last_page: 2, data: [{
                     company_id: 1, station_id: 7, charger_id: 3, protocol: '1.6',
                     station_name: 'Seven', asset_reference: 'A', state: 'not_inspected',
                     local_registration_state: 'registered',
@@ -65,6 +65,11 @@ require('node:test')('fleet edits retire stale reads and page controls', async (
     registration.onchange();
     assert.equal(find('article'), undefined);
     assert.equal(window.calls.length, 3);
+    assert.ok(find('Next'));
+    find('Next').onclick();
+    await new Promise(setImmediate);
+    assert.equal(window.calls.at(-1), 'charging-operations/registered-chargers?page=2&station_id=7');
+    assert.equal(find('fleet-registration-state').value, 'registered');
     await read();
     assert.match(window.calls.at(-1), /station_id=7&registration_state=registered/);
 });
