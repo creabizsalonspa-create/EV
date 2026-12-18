@@ -85,7 +85,7 @@ class PaymentMandates
                 return false;
             }
             abort_if($e->lease_until && CarbonImmutable::parse($e->lease_until)->isFuture(), 409, 'Enrollment is executing; refresh status.');
-            abort_unless(self::currentConsent($e) && CarbonImmutable::parse($e->expires_at)->isFuture(), 409, 'Enrollment expired; inspect its provider outcome before replacing it.');
+            abort_unless(self::currentConsent($e) && CarbonImmutable::parse($e->expires_at)->isFuture(), 409, 'Enrollment expired or consent is not current; inspect its provider outcome before replacing it.');
             DB::table('payment_enrollments')->where('id', $e->id)->update(['lease' => $lease, 'lease_until' => now()->addMinutes(3), 'status' => 'executing', 'updated_at' => now()]);
 
             return true;

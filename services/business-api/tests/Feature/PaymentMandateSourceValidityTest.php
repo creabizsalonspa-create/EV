@@ -2,15 +2,51 @@
 
 namespace Tests\Feature;
 
+use App\Models\User;
 use App\Services\Commercial\PaymentMandates;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 class PaymentMandateSourceValidityTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_retry_cannot_lease_an_enrollment_before_consent_is_effective(): void
+    {
+        Http::preventStrayRequests();
+        $this->freezeTime();
+        config(['payments.provider' => 'stripe_test', 'payments.hosted_return_url' => 'https://example.test/return']);
+        $user = User::factory()->create(['role' => 'customer'])->refresh();
+        $version = config('payments.mandate_consent_version');
+        $key = 'future-consent';
+        $account = DB::table('payment_customer_accounts')->insertGetId([
+            'user_id' => $user->id, 'reference' => (string) Str::uuid(),
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $id = DB::table('payment_enrollments')->insertGetId([
+            'account_id' => $account, 'user_id' => $user->id, 'reference' => (string) Str::uuid(),
+            'request_key' => hash('sha256', $user->id.':'.$key), 'consent_version' => $version,
+            'consented_at' => now()->addMinute(), 'consent_expires_at' => now()->addDay(),
+            'expires_at' => now()->addMinutes(30), 'status' => 'prepared',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        try {
+            app(PaymentMandates::class)->begin($user, $key, $version);
+            $this->fail('A future consent cannot authorize a retry.');
+        } catch (HttpException $exception) {
+            $this->assertSame(409, $exception->getStatusCode());
+            $this->assertStringContainsString('Enrollment expired', $exception->getMessage());
+        }
+        $this->assertDatabaseHas('payment_enrollments', ['id' => $id, 'status' => 'prepared', 'lease' => null]);
+        $this->assertDatabaseCount('payment_mandates', 0);
+        Http::assertNothingSent();
+    }
 
     public function test_malformed_imported_consent_and_expiry_cannot_authorize_off_session_use(): void
     {
