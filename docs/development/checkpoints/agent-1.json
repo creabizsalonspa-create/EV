@@ -1,14 +1,14 @@
 {
   "agent": 1,
   "requirement_ids": [
-    "5.2.9"
+    "3.3.4"
   ],
-  "canonical_sha": "525d4a6cd540e3f86a29564199bc76a97cc018db",
-  "branch": "agent1/diagnostic-read-lifetime-20261218",
-  "previous_checkpoint": "525d4a6cd540e3f86a29564199bc76a97cc018db",
-  "completed_implementation": "Cancel diagnostic history and file reads on hide, pane replacement and logout. Bound reads by receipt size.",
-  "test_status": "Node syntax and four isolated lifetime checks passed. Local Chromium executable missing.",
+  "branch": "agent1/fleet-scope-20261218",
+  "pr": 874,
+  "canonical_sha": "22c45bd2e53121d1b4445f13448516aec2a8770e",
+  "previous_checkpoint": "22c45bd2e53121d1b4445f13448516aec2a8770e",
+  "completed_implementation": "Keep submitted pagination during draft edits while retiring cards and inspection reads. Prior 5.2.9 diagnostic transfer fix merged via #869.",
+  "test_status": "Node connector-fleet-scope passed. Browser script syntax passed. Prior 50195716387 timed out on Next. Chromium unavailable locally.",
   "pending_integration": true,
-  "remaining_implementation": "Full diagnostics acceptance remains open.",
-  "next_action": "Verify hosted vendor-section-read including private download cancellation, then coordinate protected integration with Agent 5."
+  "next_action": "Verify hosted EN/AR paging, stale read cancellation and protected integration. Recheck #871 and #828."
 }

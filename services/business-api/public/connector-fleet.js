@@ -14,6 +14,7 @@ window.renderConnectorFleetAction = (root, { api, actor, openDiagnostics, filter
         ? filterState.selectedStation : '';
     let draftStation = validStation(filterState?.draftStation)
         ? filterState.draftStation : selectedStation;
+    const paging = new Set();
     let generation = 0, request, disposed = false;
     let selectedRegistration = '', draftRegistration = '';
     const registrationLabels = () => ({
@@ -35,7 +36,7 @@ window.renderConnectorFleetAction = (root, { api, actor, openDiagnostics, filter
         panel.append(b);
         return b;
     };
-    function clear() { generation++; request?.abort(); panel.replaceChildren(); }
+    function clear() { paging.clear(); generation++; request?.abort(); panel.replaceChildren(); }
     function reset() {
         clear();
         panel.append(node('h3', t('Recorded connector fleet', 'سجل موصلات الأسطول')),
@@ -47,8 +48,21 @@ window.renderConnectorFleetAction = (root, { api, actor, openDiagnostics, filter
         // Input is draft-only, not permission to send a request. Rebuilding
         // this same-actor panel must not silently erase an explicitly typed
         // station before the user clicks Read.
+        // Keep focus and drafts while retiring results and in-flight reads
+        // for the previous scope. Only completed snapshot paging survives a draft edit.
+        const invalidateScope = () => {
+            generation++;
+            request?.abort();
+            let item = form.nextSibling;
+            while (item) {
+                const next = item.nextSibling;
+                if (!paging.has(item)) item.remove();
+                item = next;
+            }
+        };
         station.oninput = () => {
             if (!form.isConnected || actor() !== viewer || document.hidden) return;
+            invalidateScope();
             draftStation = station.value.trim();
             if (filterState) filterState.draftStation = draftStation;
         };
@@ -57,7 +71,7 @@ window.renderConnectorFleetAction = (root, { api, actor, openDiagnostics, filter
         direct.onclick = () => {
             if (!form.isConnected || actor() !== viewer || document.hidden) return;
             const id = station.value.trim();
-            if (!validStation(id)) return;
+            if (!station.reportValidity() || !validStation(id)) return;
             selectedStation = draftStation = id;
             selectedRegistration = draftRegistration = registration.value;
             if (filterState) { filterState.selectedStation = id; filterState.draftStation = id; }
@@ -71,14 +85,18 @@ window.renderConnectorFleetAction = (root, { api, actor, openDiagnostics, filter
             const option = node('option', label); option.value = key; registration.append(option);
         }
         registration.value = draftRegistration;
-        registration.onchange = () => { if (form.isConnected && actor() === viewer && !document.hidden) draftRegistration = registration.value; };
+        registration.onchange = () => {
+            if (!form.isConnected || actor() !== viewer || document.hidden) return;
+            invalidateScope();
+            draftRegistration = registration.value;
+        };
         registrationField.append(registration);
         form.append(field, submit, registrationField, direct); panel.append(form);
         form.onsubmit = e => {
             e.preventDefault();
             if (!form.isConnected || actor() !== viewer || document.hidden) return;
             const id = station.value.trim();
-            if (!validStation(id)) return;
+            if (!station.reportValidity() || !validStation(id)) return;
             selectedStation = id;
             draftStation = id;
             if (filterState) {
@@ -90,6 +108,7 @@ window.renderConnectorFleetAction = (root, { api, actor, openDiagnostics, filter
     }
     async function loadDirect(page) {
         const n = ++generation;
+        paging.clear();
         request?.abort(); request = new AbortController();
         if (!current(n)) return;
         const query = new URLSearchParams({page: String(page), ...(selectedStation ? {station_id: selectedStation} : {}), ...(selectedRegistration ? {registration_state: selectedRegistration} : {})});
@@ -132,6 +151,7 @@ window.renderConnectorFleetAction = (root, { api, actor, openDiagnostics, filter
                 const read = button(t('Read registered sources for this page', 'قراءة المصادر المسجلة لهذه الصفحة'), async () => {
                     if (read.disabled || !read.isConnected || actor() !== viewer || document.hidden) return;
                     const epoch = ++generation;
+                    paging.clear();
                     request?.abort(); request = new AbortController();
                     const signal = request.signal;
                     read.disabled = true;
@@ -230,15 +250,19 @@ window.renderConnectorFleetAction = (root, { api, actor, openDiagnostics, filter
                     } finally { if (current(epoch)) read.disabled = false; }
                 });
             } else panel.append(node('p', t('No direct chargers in this scope.', 'لا توجد شواحن مباشرة في هذا النطاق.')));
-            const snapshot = selectedStation;
-            for (const [label,next,enabled] of [[t('Previous','السابق'),page-1,page>1],[t('Next','التالي'),page+1,page<p.last_page]])
-                button(label, () => { selectedStation = snapshot; void loadDirect(next); }).disabled = !enabled;
+            const snapshot = selectedStation, registrationSnapshot = selectedRegistration;
+            for (const [label,next,enabled] of [[t('Previous','السابق'),page-1,page>1],[t('Next','التالي'),page+1,page<p.last_page]]) {
+                const control = button(label, () => { selectedStation = snapshot; selectedRegistration = registrationSnapshot; void loadDirect(next); });
+                control.disabled = !enabled;
+                paging.add(control);
+            }
         } catch {
             if (current(n)) { reset(); panel.append(node('p', unknown)); }
         }
     }
     async function load(page) {
         const n = ++generation;
+        paging.clear();
         request?.abort(); request = new AbortController();
         if (!current(n)) return;
         const query = new URLSearchParams({page: String(page), ...(selectedStation ? {station_id: selectedStation} : {})});
@@ -300,6 +324,7 @@ window.renderConnectorFleetAction = (root, { api, actor, openDiagnostics, filter
                 const liveRead = button(t('Read live sources for this page', 'قراءة المصادر المباشرة لهذه الصفحة'), async () => {
 
                     const liveEpoch = ++generation;
+                    paging.clear();
                     request?.abort(); request = new AbortController();
                     const signal = request.signal;
                     liveRead.disabled = true;
@@ -369,7 +394,9 @@ window.renderConnectorFleetAction = (root, { api, actor, openDiagnostics, filter
             if (!data.connectors.data.length) panel.append(node('p', t('No mapped connectors in this scope.', 'لا توجد موصلات مرتبطة ضمن هذا النطاق.')));
             const stationSnapshot = selectedStation;
             for (const [label, next, enabled] of [[t('Previous','السابق'), page - 1, page > 1], [t('Next','التالي'), page + 1, page < data.connectors.last_page]]) {
-                button(label, () => {selectedStation = stationSnapshot; void load(next);}).disabled = !enabled;
+                const control = button(label, () => {selectedStation = stationSnapshot; void load(next);});
+                control.disabled = !enabled;
+                paging.add(control);
             }
         } catch (e) {
             if (!current(n)) return;
