@@ -529,3 +529,14 @@ test('ascending private history identities fail closed',async()=>{
   assert(!ui.root.textContent.includes('SYNTHETIC PRIVATE HISTORY'));
   assert.match(ui.root.textContent,/history unavailable/);
 });
+
+test('malformed identity and business records suppress all private rows and decisions', async () => {
+  for (const patch of [{name: null}, {email: {}}, {companies: [{}]},
+      {companies: [{legal_name:'Example', country:'AE', status:[]}] }]) {
+    const ui = fixture();
+    ui.setActor({role:'admin'}, async () => ({...data, data:[data.data[0], {...data.data[0], id:43, ...patch}]}));
+    await tick();
+    assert.match(ui.root.textContent, /directory unavailable/);
+    assert.doesNotMatch(ui.root.textContent, /private@example|Review history/);
+  }
+});
