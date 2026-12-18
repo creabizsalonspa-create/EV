@@ -136,5 +136,16 @@
         "conclusion": "success"
       }
     ]
+  },
+  "vendor_report_scope": {
+    "requirement_ids": [
+      "3.6.3",
+      "3.6.4"
+    ],
+    "branch": "agent4/vendor-report-scope-20261218",
+    "canonical_sha": "525d4a6cd540e3f86a29564199bc76a97cc018db",
+    "implementation": "Clear vendor results and CSV/PDF links on edits and pagehide. Cancel obsolete reads on edits or ancestor removal.",
+    "test_status": "Node syntax checks and isolated DOM fixture passed. Chromium executable missing locally.",
+    "next_action": "Verify hosted operational-report-proof with Laravel and Chromium before protected integration. Physical station evidence outstanding."
   }
 }

@@ -2092,24 +2092,32 @@ window.createVendorWorkspace = ({
                 if (current() && version === own) submit.disabled = false;
             }
         }
+        // A report and both downloads belong to the submitted filters only.
+        const invalidate = () => {
+            version++;
+            request?.abort();
+            request = undefined;
+            content.replaceChildren();
+            submit.disabled = false;
+        };
+        form.addEventListener("input", invalidate);
+        form.addEventListener("change", invalidate);
         const visibility = () => {
-            if (document.hidden) {
-                version++;
-                request?.abort();
-                content.replaceChildren();
-                submit.disabled = false;
-            }
+            if (document.hidden) invalidate();
         };
         document.addEventListener("visibilitychange", visibility);
+        window.addEventListener("pagehide", invalidate);
         const observer = new MutationObserver(() => {
             if (!current()) {
-                version++;
-                request?.abort();
-                document.removeEventListener("visibilitychange", visibility);
                 observer.disconnect();
+                document.removeEventListener("visibilitychange", visibility);
+                window.removeEventListener("pagehide", invalidate);
+                invalidate();
             }
         });
-        observer.observe(parent, { childList: true });
+        // A company switch can detach an ancestor without mutating parent.
+        for (let node = pane.parentNode; node; node = node.parentNode)
+            observer.observe(node, { childList: true });
         form.onsubmit = (event) => {
             event.preventDefault();
             load();

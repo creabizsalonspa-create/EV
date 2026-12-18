@@ -139,6 +139,26 @@ module.exports = async function (fixture, clients) {
     assert((await pdf.body()).subarray(0, 5).equals(Buffer.from("%PDF-")));
     const reportUrl = (url) => url.pathname === "/api/" + reportPath;
     const apply = panel.getByRole("button", { name: "Apply and refresh", exact: true });
+    const siteFilter = panel.locator("[name=operational_site_id]");
+    await siteFilter.fill(String(report.sites[0].site_id));
+    assert.equal(await panel.locator("article, a").count(), 0);
+    const release = Promise.withResolvers();
+    const delayReport = async (route) => {
+      await release.promise;
+      await route.fulfill({ json: report });
+    };
+    await page.route(reportUrl, delayReport);
+    try {
+      await siteFilter.fill("");
+      await Promise.all([page.waitForRequest(reportUrl), apply.click()]);
+      await siteFilter.fill(String(report.sites[1].site_id));
+      assert.equal(await apply.isEnabled(), true);
+      assert.equal(await panel.locator("article, a").count(), 0);
+    } finally {
+      release.resolve();
+      await page.unroute(reportUrl, delayReport);
+    }
+    await siteFilter.fill("");
     const unavailable = panel.getByText("Operational report unavailable. Apply filters to retry.", { exact: true });
     const forge = async (mutate) => {
       const handler = async (route) => {
