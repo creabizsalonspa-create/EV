@@ -63,3 +63,28 @@ for (const version of ['ocpp1.6', 'ocpp2.0.1']) {
     }
   });
 }
+
+const {outageHistory} = require('./ocpp-source-matrix.cjs');
+for (const version of ['1.6', '2.0.1']) {
+  for (const interrupted of [true, false]) {
+    test(`${version} durable recovery for ${interrupted ? 'interrupted' : 'unaffected'} charger`, () => {
+      const rows = ['Available', interrupted ? 'Faulted' : 'Unavailable', 'Available']
+        .map((connectorStatus, index) => ({
+          id: 10 + index, stationId: 9, evseId: 1, connectorId: 1, connectorStatus,
+          errorCode: version === '1.6' ? (connectorStatus === 'Faulted' ? 'PowerSwitchFailure' : 'NoError') : null,
+          timestamp: new Date(index * 1000).toISOString(),
+        }));
+      const verify = input => outageHistory(input, version, 9, interrupted);
+      assert(verify(rows));
+      assert.equal(verify([rows[0], ...rows]), null);
+      assert.equal(verify(rows.slice(1)), null);
+      for (const patch of [
+        {stationId: 10}, {connectorId: 2}, {id: 10}, {timestamp: rows[0].timestamp},
+        {connectorStatus: interrupted ? 'Unavailable' : 'Faulted'}, {errorCode: 'GroundFailure'},
+        ...(version === '2.0.1' ? [{evseId: 2}] : []),
+      ]) {
+        assert.equal(verify([rows[0], {...rows[1], ...patch}, rows[2]]), null);
+      }
+    });
+  }
+}
