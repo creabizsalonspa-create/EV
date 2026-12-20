@@ -20,19 +20,24 @@ final class IncidentAlertRouting
         $row = DB::table('operational_incident_alert_preferences')->where('user_id', $user->id)->first();
 
         return ['enabled' => (bool) ($row->enabled ?? false), 'consent_current' => $this->eligible($user, $row),
+            'revision' => (string) ($row->revision ?? 0),
             'scope' => 'current_admin_local_inbox', 'external_delivery_confirmed' => false];
     }
 
     /** Caller holds the current Admin account lock. */
-    public function setPreference(User $user, bool $enabled): array
+    public function setPreference(User $user, bool $enabled, string $expectedRevision): array
     {
         abort_unless(DB::transactionLevel() > 0 && $user->role === 'admin' && $user->account_status === 'active', 403);
         $row = DB::table('operational_incident_alert_preferences')->where('user_id', $user->id)->lockForUpdate()->first();
+        $revision = (int) ($row->revision ?? 0);
+        abort_unless((string) $revision === $expectedRevision, 409, 'Alert preference changed. Refresh before trying again.');
         if (($enabled && $this->eligible($user, $row)) || (! $enabled && ! ($row->enabled ?? false))) {
             return $this->preference($user);
         }
+        abort_if($revision >= 999999999999999999, 409, 'Alert preference revision cannot be advanced safely.');
         DB::table('operational_incident_alert_preferences')->updateOrInsert(['user_id' => $user->id], [
-            'enabled' => $enabled, 'consent_epoch' => $user->auth_epoch, 'updated_at' => now('UTC'),
+            'enabled' => $enabled, 'consent_epoch' => $user->auth_epoch, 'revision' => $revision + 1,
+            'updated_at' => now('UTC'),
         ]);
         DB::table('audit_events')->insert([
             'actor_id' => $user->id, 'action' => $enabled ? 'operations.alerts_opt_in' : 'operations.alerts_opt_out',

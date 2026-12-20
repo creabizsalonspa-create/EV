@@ -41,14 +41,15 @@ final class AdminOperationalHealthController extends Controller
     {
         return DB::transaction(function () use ($request, $routing) {
             $actor = $this->currentAdmin($request);
-            $request->validate([
+            $values = $request->validate([
                 'enabled' => 'required|boolean',
+                'expected_revision' => ['required', 'string', 'regex:/\A(?:0|[1-9][0-9]{0,17})\z/'],
                 'user_id' => 'prohibited',
                 'recipient' => 'prohibited',
                 'email' => 'prohibited',
             ]);
 
-            return response()->json($routing->setPreference($actor, $request->boolean('enabled')))
+            return response()->json($routing->setPreference($actor, $request->boolean('enabled'), $values['expected_revision']))
                 ->header('Cache-Control', 'private, no-store');
         }, 3);
     }

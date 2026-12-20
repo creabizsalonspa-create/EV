@@ -11,8 +11,20 @@ const{BusinessClient}=require('./helpers/business-client.cjs');let stage='fixtur
   const context=await browser.newContext({viewport:{width:390,height:844}});await context.addCookies([...c.cookies].map(([name,value])=>({name,value,url:c.base})));
   const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.name));stage='english-web';await page.goto(c.base);
   const root=page.locator('#admin-operational-health');await root.getByRole('button',{name:'Refresh process observations',exact:true}).click();await root.getByRole('heading',{name:'Scheduler process',exact:true}).waitFor();assert.equal(await root.locator('article').count(),2);
-  assert((await root.textContent()).includes('does not prove successful jobs'));stage='arabic-web';await page.locator('#language').click();await root.getByRole('button',{name:'تحديث ملاحظات العمليات',exact:true}).click();await root.getByRole('heading',{name:'عملية الجدولة',exact:true}).waitFor();assert.equal(await root.locator('article').count(),2);assert.equal(await page.locator('html').getAttribute('dir'),'rtl');assert.deepEqual(errors,[]);
+  assert((await root.textContent()).includes('does not prove successful jobs'));
+  stage='stale-alert-preference';
+  const preferencePath='admin/operational-health/alert-preference';
+  const enabled=await c.request(preferencePath,'PUT',{enabled:true,expected_revision:snapshot.alert_preferences.revision});
+  const disabled=await c.request(preferencePath,'PUT',{enabled:false,expected_revision:enabled.revision});
+  const rejected=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/'+preferencePath && response.request().method()==='PUT');
+  await root.getByRole('button',{name:'Enable incident alerts',exact:true}).click();
+  assert.equal((await rejected).status(),409);
+  await root.getByRole('status').getByText(/Alert preference not confirmed/).waitFor();
+  const current=await c.request('admin/operational-health');
+  assert.equal(current.alert_preferences.enabled,false);
+  assert.equal(current.alert_preferences.revision,disabled.revision);
+  stage='arabic-web';await page.locator('#language').click();await root.getByRole('button',{name:'تحديث ملاحظات العمليات',exact:true}).click();await root.getByRole('heading',{name:'عملية الجدولة',exact:true}).waitFor();assert.equal(await root.locator('article').count(),2);assert.equal(await page.locator('html').getAttribute('dir'),'rtl');assert.deepEqual(errors,[]);
   stage='customer-isolation';const customer=await login(f.customer_email);await assert.rejects(customer.request('admin/operational-health'),/403/);
-  console.log('Actual Laravel/Admin EN/AR process snapshots and customer denial passed. Heartbeat is observation only; no payload reads, job retries, charger or payment commands.');
+  console.log('Actual Laravel/Admin EN/AR process snapshots, stale preference rejection and customer denial passed.');
  }finally{await browser.close();}
 })().catch(error=>{console.error(JSON.stringify({suite:'admin_operational_health',stage,error:error?.name==='TimeoutError'?'TimeoutError':'Error'}));process.exitCode=1;});
