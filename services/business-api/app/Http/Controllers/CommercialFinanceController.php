@@ -17,14 +17,33 @@ class CommercialFinanceController extends Controller
     private const MAX_EXACT_MINOR = 9_007_199_254_740_991;
 
     /** Never serialize >2^53-1 integers that native/browser reports round. */
-    private static function exactAggregate(mixed $value): int
+    private static function exactAggregate(mixed $value, bool $sqlite = false): int
     {
-        $number = filter_var($value, FILTER_VALIDATE_INT);
+        if ($sqlite && is_float($value)) {
+            abort_unless(is_finite($value) && $value >= 0 && $value <= self::MAX_EXACT_MINOR
+                && floor($value) === $value, 409, 'Financial aggregate exceeds supported exact integer bounds; narrow the period.');
+
+            return (int) $value;
+        }
+        $number = (is_int($value) || is_string($value)) ? filter_var($value, FILTER_VALIDATE_INT) : false;
         abort_if($number === false || $number < 0 ||
             $number > self::MAX_EXACT_MINOR,
             409, 'Financial aggregate exceeds supported exact integer bounds; narrow the period.');
 
         return $number;
+    }
+
+    /**
+     * Invoice allocations are original nonnegative postings, not signed
+     * settlement balances. Refunds and unpaid credits cannot reverse more
+     * than their original allocation, even when each aggregate fits JSON.
+     */
+    private static function netAllocation(int $original, int $refunded, int $credited = 0): int
+    {
+        abort_if($refunded > $original || $credited > $original - $refunded,
+            409, 'Financial reversals exceed the original posting; reconcile the source.');
+
+        return $original - $refunded - $credited;
     }
 
     /** Never echo client replay keys or their future fingerprints in an API DTO. */
@@ -57,6 +76,44 @@ class CommercialFinanceController extends Controller
         return DB::transaction(fn () => $this->currentReport($r), 3);
     }
 
+    /** Only scoped, individually valid receipt facts enter the report aggregate. */
+    private function receiptAggregate($scope, string $table, string $kind, string $alias, bool $sqlite)
+    {
+        $max = self::MAX_EXACT_MINOR;
+        $sum = $sqlite ? 'TOTAL' : 'SUM';
+        $evidence = $kind === 'unpaid_credit' ? 'SIMULATED_NONCASH' : 'SIMULATED';
+        $valid = "p.amount_minor BETWEEN 1 AND {$max} AND p.amount_minor <= i.total_minor AND p.evidence = '{$evidence}' AND j.invoice_id = i.id AND j.kind = '{$kind}' AND j.currency = i.currency AND j.amount_minor = p.amount_minor";
+        if ($sqlite) {
+            $valid .= " AND typeof(p.amount_minor) = 'integer' AND typeof(j.amount_minor) = 'integer'";
+        }
+        if ($kind !== 'payment') {
+            foreach (['tax_minor', 'commission_minor', 'vendor_minor'] as $field) {
+                $valid .= " AND p.{$field} BETWEEN 0 AND {$max} AND p.{$field} <= i.{$field}";
+                if ($sqlite) {
+                    $valid .= " AND typeof(p.{$field}) = 'integer'";
+                }
+            }
+            $valid .= ' AND CAST(p.tax_minor AS DECIMAL) + CAST(p.commission_minor AS DECIMAL) + CAST(p.vendor_minor AS DECIMAL) = p.amount_minor';
+        }
+        if ($kind === 'unpaid_credit') {
+            $valid .= ' AND p.currency = i.currency AND p.minor_units = i.minor_units AND p.amount_minor = i.total_minor';
+        }
+        $q = DB::table($table.' as p')->join('finance_invoices as i', 'i.id', '=', 'p.invoice_id')
+            ->leftJoin('finance_journals as j', 'j.id', '=', 'p.journal_id')
+            ->whereIn('p.invoice_id', (clone $scope)->select('id'))
+            ->select('p.invoice_id')->groupBy('p.invoice_id')
+            ->selectRaw("MIN(CASE WHEN {$valid} THEN 1 ELSE 0 END) AS source_valid")
+            ->selectRaw('COUNT(*) AS receipt_count')
+            ->selectRaw("{$sum}(CASE WHEN {$valid} THEN p.amount_minor ELSE 0 END) AS {$alias}");
+        if ($kind !== 'payment') {
+            foreach (['tax', 'commission', 'vendor'] as $field) {
+                $q->selectRaw("{$sum}(CASE WHEN {$valid} THEN p.{$field}_minor ELSE 0 END) AS {$field}_{$alias}");
+            }
+        }
+
+        return $q;
+    }
+
     private function currentReport(Request $r)
     {
         app(CurrentFinanceReader::class)->requireCurrent($r);
@@ -70,26 +127,65 @@ class CommercialFinanceController extends Controller
         }
         // One SQL statement observes invoice/payment/refund postings in a consistent
         // database snapshot and avoids a query per invoice on long financial reports.
-        $payments = DB::table('finance_payments')->select('invoice_id')->selectRaw('SUM(amount_minor) AS paid')->groupBy('invoice_id');
-        $refunds = DB::table('finance_refunds')->select('invoice_id')->selectRaw('SUM(amount_minor) AS refunded, SUM(commission_minor) AS commission_refunded, SUM(vendor_minor) AS vendor_refunded')->groupBy('invoice_id');
-        $credits = DB::table('finance_unpaid_credits')->select('invoice_id')->selectRaw('SUM(amount_minor) AS credited, SUM(commission_minor) AS commission_credited, SUM(vendor_minor) AS vendor_credited')->groupBy('invoice_id');
-        $rows = DB::query()->fromSub($q->select('id', 'currency', 'minor_units', 'total_minor', 'commission_minor', 'vendor_minor'), 'i')
+        $sqlite = DB::connection()->getDriverName() === 'sqlite';
+        $payments = $this->receiptAggregate($q, 'finance_payments', 'payment', 'paid', $sqlite);
+        $refunds = $this->receiptAggregate($q, 'finance_refunds', 'refund', 'refunded', $sqlite);
+        $credits = $this->receiptAggregate($q, 'finance_unpaid_credits', 'unpaid_credit', 'credited', $sqlite);
+        $max = self::MAX_EXACT_MINOR;
+        $valid = "i.minor_units BETWEEN 0 AND 3 AND i.evidence = 'SIMULATED'";
+        foreach (['total_minor', 'subtotal_minor', 'tax_minor', 'commission_minor', 'vendor_minor'] as $field) {
+            $valid .= " AND i.{$field} BETWEEN 0 AND {$max}";
+            if ($sqlite) {
+                $valid .= " AND typeof(i.{$field}) = 'integer'";
+            }
+        }
+        if ($sqlite) {
+            $valid .= " AND typeof(i.minor_units) = 'integer'";
+        }
+        $valid .= ' AND CAST(i.vendor_minor AS DECIMAL) + CAST(i.commission_minor AS DECIMAL) = i.subtotal_minor AND CAST(i.subtotal_minor AS DECIMAL) + CAST(i.tax_minor AS DECIMAL) = i.total_minor';
+        $valid .= ' AND COALESCE(p.source_valid,1) = 1 AND COALESCE(r.source_valid,1) = 1 AND COALESCE(c.source_valid,1) = 1';
+        // Invoice issuance must itself be represented by exactly one matching
+        // journal, not merely by an imported invoice with plausible totals.
+        $issuanceValid = 'source_invoice.currency = i.currency AND source_invoice.amount_minor = i.total_minor';
+        if ($sqlite) {
+            $issuanceValid .= " AND typeof(source_invoice.amount_minor) = 'integer'";
+        }
+        $valid .= " AND (SELECT COUNT(*) FROM finance_journals AS source_invoice WHERE source_invoice.invoice_id = i.id AND source_invoice.kind = 'invoice') = 1";
+        $valid .= " AND EXISTS (SELECT 1 FROM finance_journals AS source_invoice WHERE source_invoice.invoice_id = i.id AND source_invoice.kind = 'invoice' AND {$issuanceValid})";
+        // Count the authoritative journals in the same snapshot. An orphaned
+        // payment/refund/credit journal must not silently disappear from totals.
+        foreach (['payment' => 'p', 'refund' => 'r', 'unpaid_credit' => 'c'] as $kind => $alias) {
+            $valid .= " AND COALESCE({$alias}.receipt_count,0) = (SELECT COUNT(*) FROM finance_journals AS source_journal WHERE source_journal.invoice_id = i.id AND source_journal.kind = '{$kind}')";
+        }
+        $valid .= ' AND COALESCE(p.paid,0) + COALESCE(c.credited,0) <= i.total_minor AND COALESCE(r.refunded,0) <= COALESCE(p.paid,0)';
+        $valid .= ' AND COALESCE(r.commission_refunded,0) + COALESCE(c.commission_credited,0) <= i.commission_minor AND COALESCE(r.vendor_refunded,0) + COALESCE(c.vendor_credited,0) <= i.vendor_minor';
+        $valid .= ' AND COALESCE(r.tax_refunded,0) + COALESCE(c.tax_credited,0) <= i.tax_minor';
+        $projection = 'COUNT(*) AS invoice_count, SUM(i.total_minor) AS invoiced_minor, SUM(COALESCE(p.paid,0)) AS paid_minor, SUM(COALESCE(r.refunded,0)) AS refunded_minor, SUM(COALESCE(c.credited,0)) AS unpaid_credited_minor, SUM(CASE WHEN i.total_minor > COALESCE(p.paid,0) + COALESCE(c.credited,0) THEN i.total_minor - COALESCE(p.paid,0) - COALESCE(c.credited,0) ELSE 0 END) AS outstanding_minor, SUM(i.commission_minor) AS commission_minor, SUM(i.vendor_minor) AS vendor_allocated_minor, SUM(COALESCE(r.commission_refunded,0)) AS commission_refunded_minor, SUM(COALESCE(r.vendor_refunded,0)) AS vendor_refunded_minor, SUM(COALESCE(c.commission_credited,0)) AS commission_credited_minor, SUM(COALESCE(c.vendor_credited,0)) AS vendor_credited_minor';
+        if ($sqlite) {
+            // Nonnegative validated facts are exact up to 2^53-1; TOTAL
+            // avoids SQLite signed-64-bit SUM overflow on oversized groups.
+            $projection = str_replace('SUM(', 'TOTAL(', $projection);
+        }
+        $rows = DB::query()->fromSub($q->select('id', 'currency', 'minor_units', 'total_minor', 'subtotal_minor', 'tax_minor', 'commission_minor', 'vendor_minor', 'evidence'), 'i')
             ->leftJoinSub($payments, 'p', 'p.invoice_id', '=', 'i.id')->leftJoinSub($refunds, 'r', 'r.invoice_id', '=', 'i.id')->leftJoinSub($credits, 'c', 'c.invoice_id', '=', 'i.id')
-            ->select('i.currency', 'i.minor_units')->selectRaw('COUNT(*) AS invoice_count, SUM(i.total_minor) AS invoiced_minor, SUM(COALESCE(p.paid,0)) AS paid_minor, SUM(COALESCE(r.refunded,0)) AS refunded_minor, SUM(COALESCE(c.credited,0)) AS unpaid_credited_minor, SUM(CASE WHEN i.total_minor > COALESCE(p.paid,0) + COALESCE(c.credited,0) THEN i.total_minor - COALESCE(p.paid,0) - COALESCE(c.credited,0) ELSE 0 END) AS outstanding_minor, SUM(i.commission_minor) AS commission_minor, SUM(i.vendor_minor) AS vendor_allocated_minor, SUM(COALESCE(r.commission_refunded,0)) AS commission_refunded_minor, SUM(COALESCE(r.vendor_refunded,0)) AS vendor_refunded_minor, SUM(COALESCE(c.commission_credited,0)) AS commission_credited_minor, SUM(COALESCE(c.vendor_credited,0)) AS vendor_credited_minor')
+            ->select('i.currency', 'i.minor_units')->selectRaw($projection)
+            ->selectRaw("MIN(CASE WHEN {$valid} THEN 1 ELSE 0 END) AS source_valid")
             ->groupBy('i.currency', 'i.minor_units')->orderBy('i.currency')->orderBy('i.minor_units')->get();
-        $groups = $rows->map(function ($row) use ($r) {
+        $groups = $rows->map(function ($row) use ($r, $sqlite) {
+            abort_unless((int) $row->source_valid === 1 && preg_match('/\A[A-Z]{3}\z/', $row->currency) === 1,
+                409, 'Financial report source requires reconciliation.');
             $result = ['currency' => $row->currency, 'minor_units' => (int) $row->minor_units, 'evidence' => 'SIMULATED'];
             $fields = ['invoice_count', 'invoiced_minor', 'paid_minor', 'refunded_minor', 'unpaid_credited_minor', 'outstanding_minor'];
             if (in_array($r->user()->role, ['vendor', 'admin'], true)) {
                 $fields = array_merge($fields, ['commission_minor', 'vendor_allocated_minor', 'commission_refunded_minor', 'vendor_refunded_minor', 'commission_credited_minor', 'vendor_credited_minor']);
             }
             foreach ($fields as $field) {
-                $result[$field] = self::exactAggregate($row->$field);
+                $result[$field] = self::exactAggregate($row->$field, $sqlite);
             }
-            $result['net_collected_minor'] = $result['paid_minor'] - $result['refunded_minor'];
+            $result['net_collected_minor'] = self::netAllocation($result['paid_minor'], $result['refunded_minor']);
             if (isset($result['commission_minor'])) {
-                $result['net_commission_allocated_minor'] = $result['commission_minor'] - $result['commission_refunded_minor'] - $result['commission_credited_minor'];
-                $result['net_vendor_allocated_minor'] = $result['vendor_allocated_minor'] - $result['vendor_refunded_minor'] - $result['vendor_credited_minor'];
+                $result['net_commission_allocated_minor'] = self::netAllocation($result['commission_minor'], $result['commission_refunded_minor'], $result['commission_credited_minor']);
+                $result['net_vendor_allocated_minor'] = self::netAllocation($result['vendor_allocated_minor'], $result['vendor_refunded_minor'], $result['vendor_credited_minor']);
             }
 
             return $result;
