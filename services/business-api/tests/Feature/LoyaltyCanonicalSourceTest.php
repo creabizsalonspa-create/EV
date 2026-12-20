@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\User;
 use App\Services\Commercial\Loyalty\LoyaltyService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -70,6 +71,32 @@ class LoyaltyCanonicalSourceTest extends TestCase
         $this->assertSourceRejected(fn () => $service->earn($f['invoice']->id, $f['customer']->id));
         $this->assertDatabaseCount('loyalty_awards', 0);
         $this->assertDatabaseCount('loyalty_ledger', 0);
+        $this->assertSame($before, DB::table('finance_journals')->count());
+    }
+
+    public function test_imported_award_requires_the_same_member_as_its_invoice(): void
+    {
+        $f = $this->fixture();
+        $other = User::factory()->create();
+        $award = DB::table('loyalty_awards')->insertGetId([
+            'user_id' => $other->id, 'invoice_id' => $f['invoice']->id,
+            'policy_id' => DB::table('loyalty_policies')->value('id'),
+            'qualifying_minor' => $f['invoice']->subtotal_minor,
+            'points' => 100, 'tier' => 'Silver', 'multiplier_bps' => 10000,
+            'expires_at' => now()->addDay(), 'created_at' => now(),
+        ]);
+        DB::table('loyalty_ledger')->insert([
+            'user_id' => $other->id, 'award_id' => $award, 'redemption_id' => null,
+            'kind' => 'earn', 'points' => 100, 'actor_id' => $other->id, 'created_at' => now(),
+        ]);
+        $service = app(LoyaltyService::class);
+        $before = DB::table('finance_journals')->count();
+
+        $this->assertTrue($service->promotionSource($f['invoice'])['qualified']);
+        $this->assertSourceRejected(fn () => $service->account($other->id));
+        $this->assertSourceRejected(fn () => $service->earn($f['invoice']->id, $f['customer']->id));
+        $this->assertSourceRejected(fn () => $service->reconcile($other->id, $other->id));
+        $this->assertDatabaseCount('loyalty_ledger', 1);
         $this->assertSame($before, DB::table('finance_journals')->count());
     }
 

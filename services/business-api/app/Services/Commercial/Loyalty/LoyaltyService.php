@@ -68,12 +68,15 @@ class LoyaltyService
         return DB::table('loyalty_policies')->where('currency', $currency)->where('effective_from', '<=', $at)->orderByDesc('effective_from')->orderByDesc('id')->first();
     }
 
-    private function source(object $invoice): array
+    private function source(int $invoiceId, ?int $awardMemberId = null): array
     {
+        $invoice = Invoice::findOrFail($invoiceId);
+        abort_unless($awardMemberId === null || (int) $invoice->user_id === $awardMemberId, 409,
+            'Promotional award member does not match the invoice owner.');
+
         // A matching sum alone cannot establish a qualifying capture: imported
         // opposite amounts or wrong-currency journals may cancel in that sum.
         // Reuse the canonical source audit before awarding or reversing points.
-        $invoice = Invoice::findOrFail($invoice->id);
         $audit = app(InvoiceReconciliationAudit::class)->inspect($invoice);
         abort_unless($audit['status'] === 'reconciled', 409, 'Promotional invoice source requires reconciliation.');
         $paid = $audit['paid_minor'];
@@ -89,7 +92,7 @@ class LoyaltyService
 
     private function target(object $award, ?array $source = null): int
     {
-        $source ??= $this->source(DB::table('finance_invoices')->find($award->invoice_id));
+        $source ??= $this->source((int) $award->invoice_id, (int) $award->user_id);
 
         return min((int) $award->points, $this->floor((int) $award->points, $source['remaining_minor'], (int) $award->qualifying_minor));
     }
@@ -150,7 +153,7 @@ class LoyaltyService
         $pending = 0;
         $held = false;
         foreach ($awards as $award) {
-            $source = $this->source(DB::table('finance_invoices')->find($award->invoice_id));
+            $source = $this->source((int) $award->invoice_id, (int) $award->user_id);
             $target = $this->target($award, $source);
             $qualified += $target;
             $expired = $this->deducted($award->id, 'expiry');
@@ -182,9 +185,12 @@ class LoyaltyService
             $invoice = DB::table('finance_invoices')->where('id', $hint->id)->lockForUpdate()->first();
             $this->reconcileLocked($invoice->user_id, $actor);
             if ($old = DB::table('loyalty_awards')->where('invoice_id', $invoice->id)->first()) {
+                abort_unless((int) $old->user_id === (int) $invoice->user_id, 409,
+                    'Promotional award member does not match the invoice owner.');
+
                 return $old;
             }
-            $source = $this->source($invoice);
+            $source = $this->source((int) $invoice->id);
             abort_unless($source['qualified'] && $source['remaining_minor'] > 0, 409, 'Only fully captured canonical invoices without unresolved payment, refund or dispute evidence qualify.');
             $policy = $this->policy($invoice->currency, $invoice->created_at);
             abort_unless($policy && $policy->enabled && (int) $policy->minor_units === (int) $invoice->minor_units, 409, 'No enabled effective earning policy for this invoice currency/precision.');
@@ -401,7 +407,7 @@ class LoyaltyService
     /** Read-only canonical receipt/refund/uncertainty evidence; never a new ledger. */
     public function promotionSource(object $invoice): array
     {
-        return $this->source($invoice);
+        return $this->source((int) $invoice->id);
     }
 
     public function reserveReferralReward(int $qualificationId, string $role): object
