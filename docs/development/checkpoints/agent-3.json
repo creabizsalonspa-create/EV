@@ -3,7 +3,7 @@
   "requirement_ids": [
     "3.6.2"
   ],
-  "canonical_sha": "9cbacf5c37ac9bebe998625a5cd8c11296119b0b",
+  "canonical_sha": "ea140bb7d58d5e31cabfdca8b0b3ec8365f3ab29",
   "branch": "agent3/vendor-revenue-dashboard-20261204",
   "pr": 833,
   "last_pushed_source_sha": "54dd38f4eb73e21c6ed67dd25a4c9ac8c8cb667c",
@@ -2092,5 +2092,66 @@
       "composer_audit_locked": "pass",
       "scope": "Synthetic dispute transport and payment recovery. Includes PostgreSQL concurrency for disputes and durable recovery."
     }
+  },
+  "loyalty_award_owner_candidate": {
+    "pr": 780,
+    "requirement_ids": [
+      "3.7.6",
+      "7.1.8",
+      "2.9.6"
+    ],
+    "branch": "agent3/loyalty-canonical-source-20261129",
+    "source_sha": "1b4afaaf603825551b31bab236d0c93e5b06c832",
+    "base_sha": "ea140bb7d58d5e31cabfdca8b0b3ec8365f3ab29",
+    "tree": "c29a826d71fee5e282e355e53fd0a071e325e4d0",
+    "implementation": "Require award owner to match invoice owner before displaying or reconciling points or returning an earning retry.",
+    "exact_source_local_evidence": {
+      "sqlite": {
+        "tests": 44,
+        "assertions": 643,
+        "result": "pass"
+      },
+      "pint": "pass",
+      "regression": "Failed before the guard and passed after it. Disposable scoped backend."
+    },
+    "hosted_evidence": [
+      {
+        "id": 50577151585,
+        "name": "Finance commercial validation",
+        "status": "in_progress",
+        "conclusion": null,
+        "run_attempt": 1
+      },
+      {
+        "id": 50577151594,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null,
+        "run_attempt": 1
+      }
+    ],
+    "pending_integration": true,
+    "next_action": "Verify mandatory hosted CI and applicable reviews on this head before protected integration.",
+    "historical_source_evidence": [
+      {
+        "source_sha": "567a223a2599caa0ddb47222c1009d1628d08009",
+        "hosted_evidence": [
+          {
+            "id": 50222582287,
+            "name": "Finance commercial validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          },
+          {
+            "id": 50222582307,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          }
+        ]
+      }
+    ]
   }
 }

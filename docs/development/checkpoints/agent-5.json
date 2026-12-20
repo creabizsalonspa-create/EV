@@ -3,7 +3,7 @@
   "requirement_ids": [
     "4.1.5"
   ],
-  "canonical_sha": "9cbacf5c37ac9bebe998625a5cd8c11296119b0b",
+  "canonical_sha": "ea140bb7d58d5e31cabfdca8b0b3ec8365f3ab29",
   "branch": "integration/agent5-staff-permissions-20261129",
   "pr": 709,
   "last_pushed_source_sha": "4411195c4d75d33068e60a7e81b8395736985495",
@@ -1014,6 +1014,49 @@
         "status": "completed",
         "conclusion": "success",
         "run_attempt": 1
+      }
+    ]
+  },
+  "private_restore_integrity_candidate": {
+    "pr": 875,
+    "requirement_ids": [
+      "9.1.10"
+    ],
+    "branch": "agent5/restore-integrity-20261218",
+    "source_sha": "1323e3f676ef99b7490d65ab2dedbd97be2108ad",
+    "base_sha": "ea140bb7d58d5e31cabfdca8b0b3ec8365f3ab29",
+    "tree": "be59674ec5b073a092e55949ce5f2f58cab909d0",
+    "implementation": "Require complete private archive terminators and disposable restore proof.",
+    "exact_source_local_evidence": {
+      "python_tests": 124,
+      "result": "pass",
+      "shell_syntax": "pass",
+      "source_blobs": 417,
+      "manifest_sha256": "dd00300e08f5b261870e9ab4bc024a27163c0da0d931cdcc9919b3c35f5f5ada"
+    },
+    "hosted_evidence": [
+      {
+        "id": 50577160769,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null,
+        "run_attempt": 1
+      }
+    ],
+    "pending_integration": true,
+    "next_action": "Verify mandatory hosted CI and applicable reviews on this head before protected integration.",
+    "historical_source_evidence": [
+      {
+        "source_sha": "375fcd5b2a66cca1884d43c2093657411890f324",
+        "hosted_evidence": [
+          {
+            "id": 50549019394,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          }
+        ]
       }
     ]
   }

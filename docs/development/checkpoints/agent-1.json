@@ -3,7 +3,7 @@
   "requirement_ids": [
     "5.2.9"
   ],
-  "canonical_sha": "9cbacf5c37ac9bebe998625a5cd8c11296119b0b",
+  "canonical_sha": "ea140bb7d58d5e31cabfdca8b0b3ec8365f3ab29",
   "branch": "agent1/diagnostic-file-page-20261214",
   "pr": 863,
   "last_pushed_source_sha": "7f1d9c360f440515d216f77953db6d124278dc8e",
@@ -257,5 +257,61 @@
     "runbook": "docs/OCPP_PILOT_ACCEPTANCE.md",
     "test_status": "All 22 Node manifest/evidence tests passed on canonical file blobs, including exact-byte scope and manifest signature verification using synthetic fixtures.",
     "remaining_acceptance": "Reconcile the full original software scope and obtain separate hardware pilot authorization covering operators, signed device inventory and the supervised protocol/model matrix. Follow runbook sections 1–7; bind the resulting private artifacts, independently approved scope and signed final manifest to the accepted release source."
+  },
+  "simulator_connection_candidate": {
+    "pr": 828,
+    "requirement_ids": [
+      "5.3.8",
+      "5.4.4"
+    ],
+    "branch": "agent1/ocpp-reconnect-isolation",
+    "source_sha": "b6c6de60c46503c73e4fd247d248d984ad647628",
+    "base_sha": "ea140bb7d58d5e31cabfdca8b0b3ec8365f3ab29",
+    "tree": "b22b67a3e24ecefb589b031dd6767cc68ad072ec",
+    "implementation": "Bind simulator reads, outstanding RPCs and replies to their originating socket.",
+    "exact_source_local_evidence": {
+      "node_tests": 35,
+      "result": "pass",
+      "scope": "Candidate helper files and test inputs verified against Git blobs. Loopback simulator and source-history fixtures."
+    },
+    "hosted_evidence": [
+      {
+        "id": 50577078450,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null,
+        "run_attempt": 1
+      },
+      {
+        "id": 50577078441,
+        "name": "Native client validation",
+        "status": "in_progress",
+        "conclusion": null,
+        "run_attempt": 1
+      }
+    ],
+    "pending_integration": true,
+    "next_action": "Verify mandatory hosted CI and applicable reviews on this head before protected integration.",
+    "historical_source_evidence": [
+      {
+        "source_sha": "ebf41fb9365af940168771bec65d97ccee2d5cf1",
+        "hosted_evidence": [
+          {
+            "id": 50549026436,
+            "name": "Native client validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          },
+          {
+            "id": 50549026437,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          }
+        ]
+      }
+    ]
   }
 }

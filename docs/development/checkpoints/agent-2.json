@@ -3,7 +3,7 @@
   "requirement_ids": [
     "6.4.7"
   ],
-  "canonical_sha": "9cbacf5c37ac9bebe998625a5cd8c11296119b0b",
+  "canonical_sha": "ea140bb7d58d5e31cabfdca8b0b3ec8365f3ab29",
   "branch": "agent2/ocpi-polling-snapshot-20261214",
   "pr": 862,
   "last_pushed_source_sha": "068a90963a00f546a2c8473e7775a897277ceb4d",
@@ -282,17 +282,17 @@
     "base_sha": "9cbacf5c37ac9bebe998625a5cd8c11296119b0b",
     "hosted_evidence": [
       {
-        "id": 50091240735,
-        "name": "Platform validation",
-        "status": "in_progress",
-        "conclusion": null,
+        "id": 50091240651,
+        "name": "Native client validation",
+        "status": "completed",
+        "conclusion": "success",
         "run_attempt": 1
       },
       {
-        "id": 50091240651,
-        "name": "Native client validation",
-        "status": "in_progress",
-        "conclusion": null,
+        "id": 50091240735,
+        "name": "Platform validation",
+        "status": "completed",
+        "conclusion": "success",
         "run_attempt": 1
       }
     ],
@@ -485,9 +485,9 @@
         }
       }
     ],
-    "pending_integration": true,
+    "pending_integration": false,
     "test_status": "Local SQLite and PostgreSQL feature suites passed. Recorded source hosted evidence: Platform validation 50091240735 in_progress (attempt 1), Native client validation 50091240651 in_progress (attempt 1).",
-    "next_action": "Verify all required hosted evidence and applicable reviews on the current protected base before integration.",
+    "next_action": "Reconcile the remaining original acceptance criteria before awarding full requirement credit.",
     "hosted_run_attempt_history": [
       {
         "source_sha": "992d65c19d2bca27f0dd241821c2c067577fce52",
@@ -520,6 +520,67 @@
       "composer_audit_locked": "pass",
       "focused_pint": "pass",
       "scope": "Simulated OCPI credential lifecycle and vendor KYC and trade-license coverage. Browser gate remains hosted."
-    }
+    },
+    "merge_sha": "525d4a6cd540e3f86a29564199bc76a97cc018db",
+    "merge_tree_matches_candidate": true
+  },
+  "ocpi_reconciliation_candidate": {
+    "pr": 803,
+    "requirement_ids": [
+      "6.3.8",
+      "6.4.7"
+    ],
+    "branch": "agent2/ocpi-envelope-followup-20261204",
+    "source_sha": "4c9fcbc083f4d8f9f5d831ccd0ba06d44b5b58a5",
+    "base_sha": "ea140bb7d58d5e31cabfdca8b0b3ec8365f3ab29",
+    "tree": "a37b7e05cfaa8d5733a7e1ebdca3a88c5ae9573a",
+    "implementation": "Reconcile the current catalog validation with OCPI roaming source and CDR rules.",
+    "exact_source_local_evidence": {
+      "sqlite": {
+        "tests": 100,
+        "assertions": 841,
+        "result": "pass"
+      },
+      "scope": "Reconstructed backend verified against candidate source manifest and Composer lock."
+    },
+    "hosted_evidence": [
+      {
+        "id": 50577168005,
+        "name": "Native client validation",
+        "status": "in_progress",
+        "conclusion": null,
+        "run_attempt": 1
+      },
+      {
+        "id": 50577168016,
+        "name": "Platform validation",
+        "status": "in_progress",
+        "conclusion": null,
+        "run_attempt": 1
+      }
+    ],
+    "pending_integration": true,
+    "next_action": "Verify mandatory hosted CI and applicable reviews on this head before protected integration.",
+    "historical_source_evidence": [
+      {
+        "source_sha": "e04a737a98ea0c1302d335cb2ce2e1adebfc33ad",
+        "hosted_evidence": [
+          {
+            "id": 50222739864,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          },
+          {
+            "id": 50222739863,
+            "name": "Native client validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          }
+        ]
+      }
+    ]
   }
 }

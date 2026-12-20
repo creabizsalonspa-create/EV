@@ -1,5 +1,5 @@
 {
-  "canonical_sha": "9cbacf5c37ac9bebe998625a5cd8c11296119b0b",
+  "canonical_sha": "ea140bb7d58d5e31cabfdca8b0b3ec8365f3ab29",
   "inventory": "docs/evidence/requirements/inventory.json",
   "coverage": {
     "original_requirements": 312,
@@ -56,12 +56,32 @@
       "status": "Sandbox receiver integrated. Native and offline QA passed. Platform recovery acceptance rejected mixed workflow attempts. A full rerun is required."
     },
     "canonical_validation": {
-      "sha": "9cbacf5c37ac9bebe998625a5cd8c11296119b0b",
-      "pr": 807,
-      "platform_run": 50077807284,
-      "native_run": 50077807062,
-      "offline_run": 50077807068,
-      "status": "Agent 10 fast offline QA 50077807068 success (attempt 1), Platform validation 50077807284 in_progress (attempt 1), Native client validation 50077807062 success (attempt 1)"
+      "sha": "ea140bb7d58d5e31cabfdca8b0b3ec8365f3ab29",
+      "pr": 868,
+      "status": "Platform validation 50556196622 success, Native client validation 50556196623 success, Agent 10 fast offline QA 50556196637 success",
+      "runs": [
+        {
+          "id": 50556196622,
+          "name": "Platform validation",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1
+        },
+        {
+          "id": 50556196623,
+          "name": "Native client validation",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1
+        },
+        {
+          "id": 50556196637,
+          "name": "Agent 10 fast offline QA",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1
+        }
+      ]
     },
     "language_settings_candidate": {
       "pr": 848,
@@ -265,16 +285,16 @@
       "scope": "Promotions",
       "primary_agent": 3,
       "supporting_agent": null,
-      "status": "READY",
+      "status": "TESTING",
       "implementation_reference": null,
       "historical_lead": "#391, #383",
       "remaining_functionality": null,
-      "active_branch": null,
-      "active_pr": null,
-      "latest_source_sha": null,
-      "applicable_tests": null,
+      "active_branch": "agent3/loyalty-canonical-source-20261129",
+      "active_pr": 780,
+      "latest_source_sha": "1b4afaaf603825551b31bab236d0c93e5b06c832",
+      "applicable_tests": "Finance commercial validation 50577151585 in_progress, Platform validation 50577151594 in_progress",
       "external_dependency": null,
-      "next_action": "Compare the original PRD acceptance criteria with canonical source and existing candidates before implementing the first missing behavior."
+      "next_action": "Verify mandatory hosted CI and applicable reviews on this head before protected integration."
     },
     {
       "id": "2.9.7",
@@ -429,12 +449,12 @@
       "implementation_reference": "PR #838 synthetic charger fixture merged at 96f486198bd0e4266b552dfca99664b0305358f9.",
       "historical_lead": "#326 merged; #273; #234",
       "remaining_functionality": "Reconcile remaining original fleet monitoring scope.",
-      "active_branch": null,
-      "active_pr": null,
-      "latest_source_sha": "6af66a59f17d6ddf071a9ed588e670c37f720981",
-      "applicable_tests": "All candidate jobs and both post-merge workflows passed, including the connected synthetic charger checks. Agent 10 fast offline QA 49834537208 success, Platform validation 49834537283 success.",
+      "active_branch": "agent1/fleet-scope-20261218",
+      "active_pr": 874,
+      "latest_source_sha": "7e3939fffea57d471e92b9ff4af7258bfcb2146b",
+      "applicable_tests": "Platform validation 50577266416 queued",
       "external_dependency": null,
-      "next_action": "Reconcile remaining original fleet monitoring scope."
+      "next_action": "Verify mandatory hosted CI and applicable reviews on this head before protected integration."
     },
     {
       "id": "3.3.5",
@@ -570,7 +590,7 @@
       "primary_agent": 3,
       "supporting_agent": null,
       "status": "MERGED_PENDING_EVIDENCE",
-      "implementation_reference": "PR #856 merged at 87284096693e5ae04e5a6adab87916da9f5d86e5",
+      "implementation_reference": "PR #856 merged at 87284096693e5ae04e5a6adab87916da9f5d86e5 PR #868 integrated at ea140bb7d58d5e31cabfdca8b0b3ec8365f3ab29.",
       "historical_lead": "Not linked yet",
       "remaining_functionality": null,
       "active_branch": null,
@@ -578,7 +598,7 @@
       "latest_source_sha": "0fa4284168c6e125900b0e3f4cbcc6e863481c3c",
       "applicable_tests": "Candidate Platform 49078030883, post-merge Platform 49087700978 and offline QA 49087700970 passed.",
       "external_dependency": null,
-      "next_action": "Verify post-merge Platform. Physical uptime acceptance needs approved hardware evidence."
+      "next_action": "Reconcile the remaining original acceptance criteria before awarding full requirement credit."
     },
     {
       "id": "3.6.4",
@@ -586,7 +606,7 @@
       "primary_agent": 3,
       "supporting_agent": null,
       "status": "MERGED_PENDING_EVIDENCE",
-      "implementation_reference": "PR #856 merged at 87284096693e5ae04e5a6adab87916da9f5d86e5",
+      "implementation_reference": "PR #856 merged at 87284096693e5ae04e5a6adab87916da9f5d86e5 PR #868 integrated at ea140bb7d58d5e31cabfdca8b0b3ec8365f3ab29.",
       "historical_lead": "Not linked yet",
       "remaining_functionality": null,
       "active_branch": null,
@@ -594,7 +614,7 @@
       "latest_source_sha": "0fa4284168c6e125900b0e3f4cbcc6e863481c3c",
       "applicable_tests": "Candidate Platform 49078030883, post-merge Platform 49087700978 and offline QA 49087700970 passed.",
       "external_dependency": null,
-      "next_action": "Verify post-merge Platform and the remaining original energy and demand acceptance."
+      "next_action": "Reconcile the remaining original acceptance criteria before awarding full requirement credit."
     },
     {
       "id": "3.7.4",
@@ -633,16 +653,16 @@
       "scope": "Loyalty participation economics",
       "primary_agent": 3,
       "supporting_agent": null,
-      "status": "READY",
+      "status": "TESTING",
       "implementation_reference": null,
       "historical_lead": "Not linked yet",
       "remaining_functionality": null,
-      "active_branch": null,
-      "active_pr": null,
-      "latest_source_sha": null,
-      "applicable_tests": null,
+      "active_branch": "agent3/loyalty-canonical-source-20261129",
+      "active_pr": 780,
+      "latest_source_sha": "1b4afaaf603825551b31bab236d0c93e5b06c832",
+      "applicable_tests": "Finance commercial validation 50577151585 in_progress, Platform validation 50577151594 in_progress",
       "external_dependency": null,
-      "next_action": "Compare the original PRD acceptance criteria with canonical source and existing candidates before implementing the first missing behavior."
+      "next_action": "Verify mandatory hosted CI and applicable reviews on this head before protected integration."
     },
     {
       "id": "3.7.7",
@@ -1165,12 +1185,12 @@
       "implementation_reference": "Bounded ingress admission and WebSocket rejection integrated in #830 at 537d810f.",
       "historical_lead": "#326; #348/#283/#347; #234 prepared successor",
       "remaining_functionality": "Exercise mixed protocol outage and recovery against the pinned CSMS and durable stores.",
-      "active_branch": null,
-      "active_pr": null,
-      "latest_source_sha": "537d810fa673207bd849d0b4dfa7a5b367a9025e",
-      "applicable_tests": "Candidate Platform 48936808877 passed. Canonical Platform 48947013938 and offline QA 48947013943 passed.",
+      "active_branch": "agent1/ocpp-reconnect-isolation",
+      "active_pr": 828,
+      "latest_source_sha": "b6c6de60c46503c73e4fd247d248d984ad647628",
+      "applicable_tests": "Platform validation 50577078450 in_progress, Native client validation 50577078441 in_progress",
       "external_dependency": null,
-      "next_action": "Verify remaining mixed-protocol outage and durable store recovery against original acceptance."
+      "next_action": "Verify mandatory hosted CI and applicable reviews on this head before protected integration."
     },
     {
       "id": "5.4.4",
@@ -1181,12 +1201,12 @@
       "implementation_reference": "Bounded ingress admission and WebSocket rejection integrated in #830 at 537d810f.",
       "historical_lead": "#224/#348; #234 prepared successor",
       "remaining_functionality": "Exercise mixed protocol outage and recovery against the pinned CSMS and durable stores.",
-      "active_branch": null,
-      "active_pr": null,
-      "latest_source_sha": "537d810fa673207bd849d0b4dfa7a5b367a9025e",
-      "applicable_tests": "Candidate Platform 48936808877 passed. Canonical Platform 48947013938 and offline QA 48947013943 passed.",
+      "active_branch": "agent1/ocpp-reconnect-isolation",
+      "active_pr": 828,
+      "latest_source_sha": "b6c6de60c46503c73e4fd247d248d984ad647628",
+      "applicable_tests": "Platform validation 50577078450 in_progress, Native client validation 50577078441 in_progress",
       "external_dependency": null,
-      "next_action": "Verify remaining mixed-protocol outage and durable store recovery against original acceptance."
+      "next_action": "Verify mandatory hosted CI and applicable reviews on this head before protected integration."
     },
     {
       "id": "5.4.5",
@@ -1241,16 +1261,16 @@
       "scope": "Credential/token lifecycle",
       "primary_agent": 2,
       "supporting_agent": null,
-      "status": "TESTING",
-      "implementation_reference": "OCPI peer identity and endpoint list validation (PR #827).",
+      "status": "MERGED_PENDING_EVIDENCE",
+      "implementation_reference": "OCPI peer identity and endpoint list validation (PR #827). PR #827 integrated at 525d4a6cd540e3f86a29564199bc76a97cc018db.",
       "historical_lead": "#350 merged; #327, #319",
       "remaining_functionality": null,
-      "active_branch": "agent2/credential-peer-contract-20261204",
-      "active_pr": 827,
+      "active_branch": null,
+      "active_pr": null,
       "latest_source_sha": "c0f0cd04a220c36a74301c3525db0ef1d947d1ca",
       "applicable_tests": "Local SQLite and PostgreSQL suites passed. Platform validation 50091240735 in_progress (attempt 1), Native client validation 50091240651 in_progress (attempt 1).",
       "external_dependency": null,
-      "next_action": "Verify all required hosted evidence and applicable reviews on the current protected base before integration."
+      "next_action": "Reconcile the remaining original acceptance criteria before awarding full requirement credit."
     },
     {
       "id": "6.3.6",
@@ -1293,28 +1313,28 @@
       "implementation_reference": "PR #841 merged at 748c85f7dd6527f4c93b26e3e3929e33de47c54b",
       "historical_lead": "#343, #340, #314, #311",
       "remaining_functionality": "Reconcile the remaining conformance scope. Live partner acceptance requires separate authorization and evidence.",
-      "active_branch": null,
-      "active_pr": null,
-      "latest_source_sha": "6203d09b99726912155e60580ed203ce8b0d0261",
-      "applicable_tests": "Five exact-source English and Arabic tests, all six candidate Platform jobs and both post-merge workflows passed. Agent 10 fast offline QA 49398544882 success, Platform validation 49398544948 success.",
+      "active_branch": "agent2/ocpi-envelope-followup-20261204",
+      "active_pr": 803,
+      "latest_source_sha": "4c9fcbc083f4d8f9f5d831ccd0ba06d44b5b58a5",
+      "applicable_tests": "Native client validation 50577168005 in_progress, Platform validation 50577168016 in_progress",
       "external_dependency": null,
-      "next_action": "Reconcile the remaining conformance scope. Live partner acceptance requires separate authorization and evidence."
+      "next_action": "Verify mandatory hosted CI and applicable reviews on this head before protected integration."
     },
     {
       "id": "6.4.6",
       "scope": "Full credential rotation lifecycle",
       "primary_agent": 2,
       "supporting_agent": null,
-      "status": "TESTING",
-      "implementation_reference": "OCPI peer identity and endpoint list validation (PR #827).",
+      "status": "MERGED_PENDING_EVIDENCE",
+      "implementation_reference": "OCPI peer identity and endpoint list validation (PR #827). PR #827 integrated at 525d4a6cd540e3f86a29564199bc76a97cc018db.",
       "historical_lead": "#350 merged; #327/#284/#376",
       "remaining_functionality": null,
-      "active_branch": "agent2/credential-peer-contract-20261204",
-      "active_pr": 827,
+      "active_branch": null,
+      "active_pr": null,
       "latest_source_sha": "c0f0cd04a220c36a74301c3525db0ef1d947d1ca",
       "applicable_tests": "Local SQLite and PostgreSQL suites passed. Platform validation 50091240735 in_progress (attempt 1), Native client validation 50091240651 in_progress (attempt 1).",
       "external_dependency": null,
-      "next_action": "Verify all required hosted evidence and applicable reviews on the current protected base before integration."
+      "next_action": "Reconcile the remaining original acceptance criteria before awarding full requirement credit."
     },
     {
       "id": "6.4.7",
@@ -1325,28 +1345,28 @@
       "implementation_reference": "PR #862 merged at 00269f0b1853572b15ca59eb9f78feeb52bda835",
       "historical_lead": "Not linked yet",
       "remaining_functionality": "Reconcile remaining authorized adapter scope and separate live partner authorization and interoperability acceptance.",
-      "active_branch": null,
-      "active_pr": null,
-      "latest_source_sha": "068a90963a00f546a2c8473e7775a897277ceb4d",
-      "applicable_tests": "All six candidate Platform jobs passed. Agent 10 fast offline QA 49300180363 success, Platform validation 49300180405 success.",
+      "active_branch": "agent2/ocpi-envelope-followup-20261204",
+      "active_pr": 803,
+      "latest_source_sha": "4c9fcbc083f4d8f9f5d831ccd0ba06d44b5b58a5",
+      "applicable_tests": "Native client validation 50577168005 in_progress, Platform validation 50577168016 in_progress",
       "external_dependency": "Live interoperability acceptance requires separately authorized partner access, approved endpoints and operator evidence.",
-      "next_action": "Continue remaining simulated adapter scope and document separately authorized live partner acceptance."
+      "next_action": "Verify mandatory hosted CI and applicable reviews on this head before protected integration."
     },
     {
       "id": "6.4.8",
       "scope": "Contractual onboarding software",
       "primary_agent": 2,
       "supporting_agent": null,
-      "status": "TESTING",
-      "implementation_reference": "OCPI peer identity and endpoint list validation (PR #827).",
+      "status": "MERGED_PENDING_EVIDENCE",
+      "implementation_reference": "OCPI peer identity and endpoint list validation (PR #827). PR #827 integrated at 525d4a6cd540e3f86a29564199bc76a97cc018db.",
       "historical_lead": "#284",
       "remaining_functionality": null,
-      "active_branch": "agent2/credential-peer-contract-20261204",
-      "active_pr": 827,
+      "active_branch": null,
+      "active_pr": null,
       "latest_source_sha": "c0f0cd04a220c36a74301c3525db0ef1d947d1ca",
       "applicable_tests": "Local SQLite and PostgreSQL suites passed. Platform validation 50091240735 in_progress (attempt 1), Native client validation 50091240651 in_progress (attempt 1).",
       "external_dependency": null,
-      "next_action": "Verify all required hosted evidence and applicable reviews on the current protected base before integration."
+      "next_action": "Reconcile the remaining original acceptance criteria before awarding full requirement credit."
     },
     {
       "id": "7.1.6",
@@ -1385,16 +1405,16 @@
       "scope": "Promotions/loyalty economics",
       "primary_agent": 3,
       "supporting_agent": null,
-      "status": "READY",
+      "status": "TESTING",
       "implementation_reference": null,
       "historical_lead": "Not linked yet",
       "remaining_functionality": null,
-      "active_branch": null,
-      "active_pr": null,
-      "latest_source_sha": null,
-      "applicable_tests": null,
+      "active_branch": "agent3/loyalty-canonical-source-20261129",
+      "active_pr": 780,
+      "latest_source_sha": "1b4afaaf603825551b31bab236d0c93e5b06c832",
+      "applicable_tests": "Finance commercial validation 50577151585 in_progress, Platform validation 50577151594 in_progress",
       "external_dependency": null,
-      "next_action": "Compare the original PRD acceptance criteria with canonical source and existing candidates before implementing the first missing behavior."
+      "next_action": "Verify mandatory hosted CI and applicable reviews on this head before protected integration."
     },
     {
       "id": "7.1.9",
@@ -1645,12 +1665,12 @@
       "implementation_reference": "PR #581 merged at 4d8012a605cd44c93174b2eafbfcfabe27348fcd",
       "historical_lead": "#326 recovery artifacts; #404 42c05027 Platform all six passed",
       "remaining_functionality": "Reconcile remaining original restore scope and deployed key-custody acceptance.",
-      "active_branch": null,
-      "active_pr": null,
-      "latest_source_sha": "f3bc10de82ba0e13d0a2df859c83637099f107c6",
-      "applicable_tests": "All 30 focused archive and manifest tests, all six candidate Platform jobs and both post-merge workflows passed. Candidate and merge trees match. Post-merge Agent 10 fast offline QA 49350900327 success, Platform validation 49350900382 success.",
+      "active_branch": "agent5/restore-integrity-20261218",
+      "active_pr": 875,
+      "latest_source_sha": "1323e3f676ef99b7490d65ab2dedbd97be2108ad",
+      "applicable_tests": "Platform validation 50577160769 in_progress",
       "external_dependency": null,
-      "next_action": "Reconcile remaining original restore scope and deployed key-custody acceptance."
+      "next_action": "Verify mandatory hosted CI and applicable reviews on this head before protected integration."
     },
     {
       "id": "9.1.11",

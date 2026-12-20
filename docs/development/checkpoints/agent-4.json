@@ -3,7 +3,7 @@
   "requirement_ids": [
     "2.10.6"
   ],
-  "canonical_sha": "9cbacf5c37ac9bebe998625a5cd8c11296119b0b",
+  "canonical_sha": "ea140bb7d58d5e31cabfdca8b0b3ec8365f3ab29",
   "branch": "agent4/rider-access-label-language-20261214",
   "pr": 864,
   "last_pushed_source_sha": "6b0e06aa324d11a29df3a11428e35779146f18d3",
@@ -1055,5 +1055,75 @@
         "run_attempt": 1
       }
     ]
+  },
+  "connector_fleet_scope_candidate": {
+    "pr": 874,
+    "requirement_ids": [
+      "3.3.4"
+    ],
+    "branch": "agent1/fleet-scope-20261218",
+    "source_sha": "7e3939fffea57d471e92b9ff4af7258bfcb2146b",
+    "base_sha": "ea140bb7d58d5e31cabfdca8b0b3ec8365f3ab29",
+    "tree": "b8ab40cd39a6a05d8fd1ba91279e7706daa8a2d3",
+    "implementation": "Cancel in-flight connector reads and clear stale results when station filters change.",
+    "exact_source_local_evidence": {
+      "node": "pass",
+      "chromium": "pass",
+      "scope": "Unchanged JS and test blobs verified. Synthetic browser preserved focus and rejected late repaint."
+    },
+    "hosted_evidence": [
+      {
+        "id": 50577266416,
+        "name": "Platform validation",
+        "status": "queued",
+        "conclusion": null,
+        "run_attempt": 1
+      }
+    ],
+    "pending_integration": true,
+    "next_action": "Verify mandatory hosted CI and applicable reviews on this head before protected integration.",
+    "historical_source_evidence": [
+      {
+        "source_sha": "c5b9069ac7b8b0dcfe35c78c1c09e4016eb625bf",
+        "hosted_evidence": [
+          {
+            "id": 50222452942,
+            "name": "Platform validation",
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          }
+        ]
+      }
+    ]
+  },
+  "vendor_operations_report_integration": {
+    "pr": 868,
+    "requirement_ids": [
+      "3.6.3",
+      "3.6.4"
+    ],
+    "source_sha": "2d85aa990dd1e2cebb5174a6fd7c080372e02c8f",
+    "tree": "8b34bcff8c5899d9971aae58fb4060c503b5efaf",
+    "merge_sha": "ea140bb7d58d5e31cabfdca8b0b3ec8365f3ab29",
+    "merge_tree_matches_candidate": true,
+    "pending_integration": false,
+    "hosted_evidence": [
+      {
+        "id": 50549038732,
+        "name": "Native client validation",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1
+      },
+      {
+        "id": 50549038746,
+        "name": "Platform validation",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1
+      }
+    ],
+    "next_action": "Reconcile the remaining original acceptance criteria before awarding full requirement credit."
   }
 }
