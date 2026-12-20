@@ -158,7 +158,7 @@ class PartnerClient
         return $module === null || in_array($module, ['locations', 'tariffs'], true);
     }
 
-    private function get(OcpiProvider $provider, string $url, string $authority, ?string $module = null): array
+    private function get(OcpiProvider $provider, string $url, string $authority, ?string $module = null, bool $versionDetails = false): array
     {
         // An already dispatched read cannot be cancelled, but a revoked or superseded
         // operation cannot dispatch another page or commit a stale result.
@@ -180,9 +180,19 @@ class PartnerClient
             }
             $text = BoundedPartnerBody::read($stream, 2_000_000);
             $this->verifyTrace($response, $trace);
+            // Associative decoding loses the distinction between [] and {}
+            // and turns objects with consecutive numeric keys into lists.
+            $wireData = json_decode($text, false, flags: JSON_THROW_ON_ERROR)->data ?? null;
+            $listOnWire = is_array($versionDetails ? ($wireData->endpoints ?? null) : $wireData);
+            unset($wireData);
             $body = json_decode($text, true, flags: JSON_THROW_ON_ERROR);
             if (! is_array($body) || ($body['status_code'] ?? null) !== 1000 || ! array_key_exists('data', $body) || ! $this->validEnvelopeTimestamp($body['timestamp'] ?? null)) {
                 throw new OcpiException('Operator OCPI response was unsuccessful or malformed.');
+            }
+            if (! $listOnWire) {
+                throw new OcpiException($module === null
+                    ? 'Malformed operator discovery collection.'
+                    : 'Module response must contain a record list.');
             }
 
             $this->assertCurrent($provider);
@@ -285,7 +295,7 @@ REGEX;
         if (! $selected || ! is_string($selected['url'] ?? null)) {
             throw new OcpiException('Operator does not advertise OCPI 2.2.1.');
         }
-        $detailsReply = $this->get($provider, $selected['url'], $authority);
+        $detailsReply = $this->get($provider, $selected['url'], $authority, versionDetails: true);
         $details = $detailsReply['data'];
         if ($detailsReply['next'] !== null || ! is_array($details) || ($details['version'] ?? null) !== '2.2.1'
             || ! is_array($details['endpoints'] ?? null) || ! array_is_list($details['endpoints']) || count($details['endpoints']) > 30) {
