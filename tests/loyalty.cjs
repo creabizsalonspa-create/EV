@@ -5,6 +5,32 @@ const { randomBytes } = require("node:crypto");
 const fs = require("node:fs");
 const assert = require("node:assert/strict");
 const { exerciseCoupons, verifyForeignCouponPrivacy } = require("./helpers/loyalty-coupons.cjs");
+// Verify private history projection before exercising the connected browser.
+function verifyHistoryContract(verify) {
+  const expected = {id:42,user_id:9,reward_id:7,status:"pending"};
+  const data = {redemption:{...expected},reward:{id:7,name:"Synthetic",name_ar:"اختبار"},
+    events:[{id:1,redemption_id:42,actor_id:9,action:"requested",reason:"Synthetic request",created_at:"2026-11-29 00:00:00"}]};
+  assert.equal(verify(data,expected),data);
+  const complete = {...data,redemption:{...expected,status:"fulfilled"},
+    events:[...data.events,{...data.events[0],id:2,actor_id:10,action:"fulfilled"}]};
+  assert.equal(verify(complete,expected),complete);
+  for (const invalid of [
+    {...data,redemption:{...expected,user_id:10}},
+    {...data,redemption:{...expected,reward_id:8},reward:{...data.reward,id:8}},
+    {...data,events:[{...data.events[0],redemption_id:99}]},
+    {...data,events:[]},
+    {...data,events:[{...data.events[0],action:"fulfilled"}]},
+    {...complete,events:[data.events[0],{...complete.events[1],id:1}]},
+    {...complete,events:[data.events[0]]},
+    {...data,events:[...data.events,{...data.events[0],id:2,action:"pending"}]},
+    {...data,events:[{...data.events[0],reason:"x".repeat(256)}]},
+    {...data,events:[{...data.events[0],actor_id:0}]},
+  ]) assert.throws(()=>verify(invalid,expected),/Unreadable reward decision history/);
+}
+
+const historyContext = {window:{}};
+require("node:vm").runInNewContext(fs.readFileSync("services/business-api/public/loyalty.js","utf8"),historyContext);
+verifyHistoryContract(historyContext.verifyLoyaltyDecisionHistory);
 (async () => {
   const base = process.env.EV_TEST_URL || "http://127.0.0.1:8000";
   assert(["localhost", "127.0.0.1"].includes(new URL(base).hostname));
