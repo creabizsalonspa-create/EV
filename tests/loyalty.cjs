@@ -174,6 +174,23 @@ const { exerciseCoupons, verifyForeignCouponPrivacy } = require("./helpers/loyal
     await ap
       .getByRole("button", { name: "Reward requests", exact: true })
       .click();
+    const filters = ap.locator('[data-loyalty-form="Apply reward review filters"]');
+    await filters.locator("[name=status]").selectOption("pending");
+    await filters.locator("[name=reward_id]").fill(String(published.reward.id));
+    const filtered = admin.waitForResponse(r => {
+      const url = new URL(r.url());
+      return url.pathname.endsWith("/commercial/loyalty/redemptions") &&
+        url.searchParams.get("status") === "pending" &&
+        url.searchParams.get("reward_id") === String(published.reward.id);
+    });
+    await filters.getByRole("button", {name:"Apply reward review filters",exact:true}).click();
+    const scoped = await (await filtered).json();
+    assert.equal(scoped.scope.status, "pending");
+    assert.equal(scoped.scope.reward_id, published.reward.id);
+    assert.equal(scoped.total, 2);
+    await ap.getByRole("heading", {name:"Reward request #" + redemptions[0],exact:true}).waitFor();
+    // Keep the pending filter while deciding both rows, then clear it so
+    // subsequent unrelated coupon governance is not accidentally narrowed.
     for (const [index, action] of [
       [0, "fulfill"],
       [1, "reject"],
@@ -212,6 +229,10 @@ const { exerciseCoupons, verifyForeignCouponPrivacy } = require("./helpers/loyal
         action === "fulfill" ? "fulfilled" : "rejected",
       );
     }
+    await filters.locator("[name=status]").selectOption("");
+    await filters.locator("[name=reward_id]").fill("");
+    await filters.getByRole("button", {name:"Apply reward review filters",exact:true}).click();
+    await ap.getByRole("heading", {name:"Reward request #" + redemptions[0],exact:true}).waitFor();
     await cp
       .getByRole("button", { name: "Points & membership", exact: true })
       .click();

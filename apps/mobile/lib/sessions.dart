@@ -25,6 +25,7 @@ class SessionsView extends StatefulWidget {
 class _SessionsViewState extends State<SessionsView> with WidgetsBindingObserver {
   ApiPage<Map<String, dynamic>>? data;
   bool busy = false;
+  bool actionPending = false;
   Object? error;
   int generation = 0;
   bool foreground = true;
@@ -36,7 +37,7 @@ class _SessionsViewState extends State<SessionsView> with WidgetsBindingObserver
       if (mounted && identical(widget.api,api) && !ownSession()) {
         // Redact immediately, even if the owning route has not rebuilt.
         // Do not bind the successor session or dispatch a new history read.
-        setState(() { data = null; error = null; busy = false; });
+        setState(() { data = null; error = null; busy = false; actionPending = false; });
       }
     });
   }
@@ -63,7 +64,7 @@ class _SessionsViewState extends State<SessionsView> with WidgetsBindingObserver
 
   Future<void> load({int page = 1}) async {
     final api = widget.api, fence = ownSession;
-    if (!foreground || !fence()) return;
+    if (!foreground || !fence() || actionPending) return;
     final request = ++generation;
     bool current() => active(request, fence) && identical(widget.api, api);
     setState(() {
@@ -108,116 +109,153 @@ class _SessionsViewState extends State<SessionsView> with WidgetsBindingObserver
     }
   }
 
-  Future<void> reconcile(int id) async {
-    final epoch = generation, fence = ownSession;
-    if (!active(epoch,fence)) return;
-    if (!await confirmAction(
-          context,
-          'reconcileEvidence',
-          'reconcileConsent',
-        ) ||
-        !active(epoch,fence))
-      return;
+  Future<void> confirmedMutation({
+    required String title,
+    required String consent,
+    required String path,
+    String method = 'POST',
+    Map<String, dynamic>? body,
+    bool validateReconciliation = false,
+  }) async {
+    final epoch = generation, fence = ownSession, api = widget.api;
+    final page = data?.current ?? 1;
+    bool current() => active(epoch, fence) && identical(widget.api, api);
+    if (busy || actionPending || !current()) return;
     setState(() {
-      busy = true;
+      actionPending = true;
       error = null;
     });
+
+    final approved = await confirmAction(context, title, consent);
+    if (!current()) return;
+    if (!approved) {
+      setState(() => actionPending = false);
+      return;
+    }
+
+    setState(() {
+      busy = true;
+      data = null;
+    });
+    Object? failure;
     try {
-      await widget.api.request(
-        'charging-sessions/$id/reconcile',
-        method: 'POST',
-        body: {},
-      );
-      if (active(epoch,fence)) await load(page: data?.current ?? 1);
+      final receipt = await api.request(path, method: method, body: body);
+      if (validateReconciliation &&
+          (receipt is! Map ||
+              receipt['reconciled'] is! int ||
+              receipt['reconciled'] < 0 ||
+              receipt['source'] != 'authenticated_applied_inbox_only' ||
+              receipt['network_requests'] != 0 ||
+              receipt['command_acceptance_verified'] != false)) {
+        throw const ApiException(409, 'Unrecognized reconciliation receipt');
+      }
     } catch (e) {
-      if (active(epoch,fence)) failed(e);
-    } finally {
-      if (mounted && epoch == generation) setState(() => busy = false);
+      if (!current()) {
+        if (mounted &&
+            foreground &&
+            epoch == generation &&
+            identical(widget.api, api) &&
+            identical(ownSession, fence) &&
+            e is ApiException &&
+            e.endsCurrentSession) {
+          widget.onExpired();
+        }
+        return;
+      }
+      failure = e;
+    }
+
+    if (!current()) return;
+    if (failure is ApiException && [401, 419].contains(failure.status)) {
+      setState(() {
+        actionPending = false;
+        busy = false;
+      });
+      failed(failure);
+      return;
+    }
+
+    // A dispatched action retires the previous page. Release the action
+    // lock and synchronously start its replacement read before yielding.
+    actionPending = false;
+    await load(page: page);
+    if (active(epoch + 1, fence) &&
+        identical(widget.api, api) &&
+        failure != null &&
+        error == null) {
+      setState(() => error = failure);
     }
   }
+
+  Future<void> reconcile(int id) => confirmedMutation(
+    title:'reconcileEvidence',consent:'reconcileConsent',
+    path:'charging-sessions/$id/reconcile',body:{},validateReconciliation:true,
+  );
 
   Future<void> meter(Map<String, dynamic> row) async {
-    final epoch = generation, fence = ownSession;
-    if (!active(epoch,fence)) return;
-    final initial = (row['energy_wh'] as num).toInt();
-    final result = await apiForm(
-      context,
-      title: 'submitMeter',
-      fields: [
-        InputSpec(
-          'energy_wh',
-          'cumulativeWh',
-          initial: '$initial',
-          numeric: true,
-          maxLength: 7,
-          validate: (v, s) {
-            final n = int.tryParse(v);
-            return n == null || n < initial || n > 1000000
-                ? s.t('meterRange')
-                : null;
-          },
-        ),
-      ],
-      submit: (v) {
-        if (!active(epoch,fence)) throw const ApiException(409,'Session changed');
-        return widget.api.request(
-        'simulations/${row['id']}/meter',
-        method: 'PUT',
-        body: {'energy_wh': int.parse(v['energy_wh'])},
-      );
-      },
-      onExpired: () { if (active(epoch,fence)) widget.onExpired(); },
-    );
-    if (active(epoch,fence)) await load(page: data?.current ?? 1);
-    if (result == null) return;
-  }
-
-  Future<void> stop(int id, {bool linked = false}) async {
-    final epoch = generation, fence = ownSession;
-    if (!active(epoch,fence)) return;
-    if (!await confirmAction(
-          context,
-          linked ? 'stopCsms' : 'stopSimulation',
-          linked ? 'stopCsmsConsent' : 'stopConsent',
-        ) ||
-        !active(epoch,fence))
-      return;
-    setState(() => busy = true);
+    final epoch = generation, fence = ownSession, api = widget.api;
+    final page = data?.current ?? 1;
+    bool current() => active(epoch,fence) && identical(widget.api,api);
+    final initial = row['energy_wh'], id = row['id'];
+    if (busy || actionPending || !current() || initial is! int ||
+        initial < 0 || initial > 1000000 || id is! int || id < 1) return;
+    setState(() { actionPending = true; error = null; });
+    bool dispatched = false;
     try {
-      await widget.api.request(
-        linked ? 'charging-sessions/$id/csms-stop' : 'simulations/$id/stop',
-        method: 'POST',
+      await apiForm(
+        context,
+        title: 'submitMeter',
+        fields: [
+          InputSpec(
+            'energy_wh','cumulativeWh',initial:'$initial',numeric:true,maxLength:7,
+            validate:(v,s) {
+              final n=int.tryParse(v);
+              return n == null || n < initial || n > 1000000 ? s.t('meterRange') : null;
+            },
+          ),
+        ],
+        submit:(v) async {
+          final n=int.tryParse(v['energy_wh'] as String);
+          if (!current() || dispatched || n == null || n < initial || n > 1000000) {
+            throw const ApiException(409,'Refresh session before another write');
+          }
+          dispatched=true;
+          final reviewedPage=data;
+          setState(() { data=null; });
+          try {
+            return await api.request('simulations/$id/meter',method:'PUT',body:{'energy_wh':n});
+          } on ApiException catch(e) {
+            // An explicit conflict/validation rejection did not accept the
+            // operation. Keep the reviewed input available for manual retry;
+            // a transport failure or ambiguous server failure stays retired.
+            if (current() && [409,422].contains(e.status)) {
+              dispatched=false;
+              setState(() => data=reviewedPage);
+            }
+            rethrow;
+          }
+        },
+        onExpired:() { if (current()) widget.onExpired(); },
       );
-      if (active(epoch,fence)) await load(page: data?.current ?? 1);
-    } catch (e) {
-      if (active(epoch,fence)) failed(e);
     } finally {
-      if (mounted && epoch == generation) setState(() => busy = false);
+      if (current()) {
+        setState(() => actionPending=false);
+        if (dispatched) await load(page:page);
+      }
     }
   }
 
-  Future<void> cancelPending(Map<String, dynamic> row) async {
-    final epoch = generation, fence = ownSession;
-    if (!active(epoch,fence)) return;
-    if (!await confirmAction(
-          context,
-          'cancelUndispatched',
-          'cancelUndispatchedConsent',
-        ) ||
-        !active(epoch,fence))
-      return;
-    setState(() => busy = true);
-    try {
-      await widget.api.request(
-        'reservations/${row['reservation_id']}',
-        method: 'DELETE',
-      );
-      if (active(epoch,fence)) await load(page: data?.current ?? 1);
-    } catch (e) {
-      if (active(epoch,fence)) failed(e);
-    } finally {
-      if (mounted && epoch == generation) setState(() => busy = false);
-    }
+  Future<void> stop(int id, {bool linked = false}) => confirmedMutation(
+    title:linked?'stopCsms':'stopSimulation',
+    consent:linked?'stopCsmsConsent':'stopConsent',
+    path:linked?'charging-sessions/$id/csms-stop':'simulations/$id/stop',
+  );
+
+  Future<void> cancelPending(Map<String,dynamic> row) async {
+    final id=row['reservation_id'];
+    if (id is! int || id < 1) return;
+    await confirmedMutation(title:'cancelUndispatched',consent:'cancelUndispatchedConsent',
+      path:'reservations/$id',method:'DELETE');
   }
 
   @override
@@ -228,7 +266,7 @@ class _SessionsViewState extends State<SessionsView> with WidgetsBindingObserver
     final originalSession = ownSession;
     final originalEpoch = generation;
     final originalRole = widget.role;
-    bool stillCurrent() => mounted && foreground &&
+    bool stillCurrent() => mounted && foreground && !busy && !actionPending &&
         originalEpoch == generation &&
         identical(widget.api, originalApi) &&
         identical(ownSession, originalSession) &&
@@ -242,7 +280,7 @@ class _SessionsViewState extends State<SessionsView> with WidgetsBindingObserver
         children: [
           if (widget.role == 'vendor')
             TextButton(
-              onPressed: busy
+              onPressed: busy || actionPending
                   ? null
                   : () {
                       if (!stillCurrent()) return;
@@ -268,7 +306,7 @@ class _SessionsViewState extends State<SessionsView> with WidgetsBindingObserver
           },child:Text(s.t('refresh'))),
           if (['customer', 'vendor'].contains(widget.role))
             TextButton(
-              onPressed: busy
+              onPressed: busy || actionPending
                   ? null
                   : () {
                       if (!stillCurrent()) return;
@@ -289,11 +327,11 @@ class _SessionsViewState extends State<SessionsView> with WidgetsBindingObserver
               ),
             ),
 
-          if (busy) const LinearProgressIndicator(),
+          if (busy) LinearProgressIndicator(semanticsLabel:s.t('loading')),
           if (error != null) ...[
-            Text(s.t(errorKey(error!))),
+            Semantics(liveRegion:true,child:Text(s.t(errorKey(error!)))),
             TextButton(
-              onPressed: busy ? null : () {
+              onPressed: busy || actionPending ? null : () {
                 if (stillCurrent()) load(page: p?.current ?? 1);
               },
               child: Text(s.t('retry')),
@@ -386,7 +424,7 @@ class _SessionsViewState extends State<SessionsView> with WidgetsBindingObserver
                             ].contains(v),
                           ))
                         TextButton(
-                          onPressed: busy
+                          onPressed: busy || actionPending
                               ? null
                               : () {
                                 if (stillCurrent()) reconcile(row['id'] as int);
@@ -405,14 +443,14 @@ class _SessionsViewState extends State<SessionsView> with WidgetsBindingObserver
                     if (widget.role == 'customer' &&
                         row['can_cancel_before_dispatch'] == true)
                       OutlinedButton(
-                        onPressed: busy ? null : () {
+                        onPressed: busy || actionPending ? null : () {
                           if (stillCurrent()) cancelPending(row);
                         },
                         child: Text(s.t('cancelUndispatched')),
                       ),
                     if (row['status'] == 'stopped')
                       TextButton(
-                        onPressed: busy
+                        onPressed: busy || actionPending
                             ? null
                             : () {
                                 if (!stillCurrent()) return;
@@ -436,13 +474,13 @@ class _SessionsViewState extends State<SessionsView> with WidgetsBindingObserver
                           if (widget.role == 'vendor' &&
                               row['csms_linked'] != true)
                             FilledButton(
-                              onPressed: busy ? null : () {
+                              onPressed: busy || actionPending ? null : () {
                                 if (stillCurrent()) meter(row);
                               },
                               child: Text(s.t('submitMeter')),
                             ),
                           OutlinedButton(
-                            onPressed: busy
+                            onPressed: busy || actionPending
                                 ? null
                                 : () {
                                     if (stillCurrent()) stop(
@@ -476,7 +514,7 @@ class _SessionsViewState extends State<SessionsView> with WidgetsBindingObserver
               spacing: 8,
               children: [
                 TextButton(
-                  onPressed: busy || p.current <= 1
+                  onPressed: busy || actionPending || p.current <= 1
                       ? null
                       : () {
                           if (stillCurrent()) load(page: p.current - 1);
@@ -484,7 +522,7 @@ class _SessionsViewState extends State<SessionsView> with WidgetsBindingObserver
                   child: Text(s.t('previous')),
                 ),
                 TextButton(
-                  onPressed: busy || p.current >= p.last
+                  onPressed: busy || actionPending || p.current >= p.last
                       ? null
                       : () {
                           if (stillCurrent()) load(page: p.current + 1);
@@ -509,6 +547,7 @@ class _SessionsViewState extends State<SessionsView> with WidgetsBindingObserver
       data = null;
       error = null;
       busy = false;
+      actionPending = false;
       if (!identical(oldWidget.api,widget.api)) {
         unawaited(sessionSubscription?.cancel());
         ownSession = widget.api.sessionFence();
@@ -540,6 +579,7 @@ class _SessionsViewState extends State<SessionsView> with WidgetsBindingObserver
         data = null;
         error = null;
         busy = false;
+        actionPending = false;
       });
     } else if (mounted) {
       // A private charging history is never implicitly fetched on resume.

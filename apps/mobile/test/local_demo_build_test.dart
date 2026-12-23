@@ -13,6 +13,10 @@ void main() {
       expect(origin, 'http://127.0.0.1:8000');
       await tester.pumpWidget(const EvApp());
       await tester.pumpAndSettle();
+      // The widget-test HTTP client cannot reach the configured demo origin.
+      // Let the bounded language request expire before disposing the widget.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
       expect(find.byType(LocalDemoNotice), findsOneWidget);
       expect(
         find.textContaining('Use synthetic accounts only.'),

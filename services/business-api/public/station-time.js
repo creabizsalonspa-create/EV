@@ -9,9 +9,13 @@
     // datetime-local has no timezone. Resolve a station wall clock to one real UTC instant.
     // Reject gaps and repeated DST minutes rather than guessing the wrong slot.
     function validZone(value) {
-        if (typeof value !== "string" || !value.trim() || value.length > 100) return null;
+        // Modern Intl accepts fixed-offset strings such as "+04:00".
+        // They are not a named station region and cannot establish its DST policy.
+        if (typeof value !== "string" || value.length > 100 ||
+            !/^(?:UTC|[A-Za-z][A-Za-z0-9_+-]*(?:\/[A-Za-z0-9_+-]+)+)$/.test(value) ||
+            value !== value.trim()) return null;
         try {
-            return new Intl.DateTimeFormat("en-GB", { timeZone: value.trim() })
+            return new Intl.DateTimeFormat("en-GB", { timeZone: value })
                 .resolvedOptions().timeZone || null;
         } catch { return null; }
     }
@@ -62,9 +66,8 @@
         if (new Date(candidates[0]).getUTCMinutes() % 30 !== 0) throw stationTimeError("Choose a 30-minute UTC slot using UTC time.", "اختر وقت UTC بفاصل 30 دقيقة.");
         return new Date(candidates[0]).toISOString().replace(".000Z", "Z");
     }
-    function displayStationTime(value, timezone, language = "en") {
-        const zone = validZone(timezone);
-        if (!zone || typeof value !== "string") return null;
+    function parseSourceTime(value) {
+        if (typeof value !== "string") return null;
         // Laravel may serialize its UTC timestamp with a space and no suffix.
         // An explicit offset must never be interpreted in the device timezone.
         const utc = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d{1,6})?$/.test(value)
@@ -95,7 +98,12 @@
                 (offsetHours === 14 && offsetMinutes !== 0)) return null;
         }
         const instant = new Date(utc);
-        if (Number.isNaN(instant.getTime())) return null;
+        return Number.isNaN(instant.getTime()) ? null : instant;
+    }
+    function displayStationTime(value, timezone, language = "en") {
+        const zone = validZone(timezone);
+        const instant = zone && parseSourceTime(value);
+        if (!instant) return null;
         const label = new Intl.DateTimeFormat(language === "ar" ? "ar" : "en-GB", {
             timeZone: zone, dateStyle: "medium", timeStyle: "short", hourCycle: "h23",
         }).format(instant) + " (" + zone + ")";
@@ -111,6 +119,9 @@
                 ? offsetLabel.replace("GMT", "UTC") : null;
         return utcOffset ? label + " · \u2068" + utcOffset + "\u2069" : null;
     }
+    function serverEventDateTime(value) {
+        return parseSourceTime(value)?.toISOString() ?? null;
+    }
     function serverEventTime(value, language = "en") {
         const display = typeof value === "string" && value === value.trim()
             ? displayStationTime(value, "UTC", language) : null;
@@ -124,5 +135,5 @@
         node.textContent = document.documentElement.lang === "ar" ? node.dataset.ar : node.dataset.en;
         return node;
     }
-    window.EvStationTime = Object.freeze({ validZone, toUtc, displayStationTime, serverEventTime, bindServerEventTime });
+    window.EvStationTime = Object.freeze({ validZone, toUtc, displayStationTime, serverEventTime, serverEventDateTime, bindServerEventTime });
 })();

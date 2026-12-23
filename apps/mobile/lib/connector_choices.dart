@@ -2,6 +2,8 @@ import 'dart:async';
 import 'connector_freshness.dart';
 import 'package:flutter/material.dart';
 import 'api.dart';
+import 'reservation_policy.dart';
+import 'reservation_times.dart';
 import 'strings.dart';
 import 'topology_strings.dart';
 
@@ -55,7 +57,7 @@ class _ConnectorChoicesViewState extends State<ConnectorChoicesView> with Widget
     return () { if (current(epoch) && !busy) action(); };
   }
   ApiPage<Map<String,dynamic>> verified(ApiPage<Map<String,dynamic>> result,int page) {
-    if (result.current != page || result.last < 1 || result.total < 0 ||
+    if (result.current != page || page < 1 || result.last < page || result.total < 0 ||
         result.items.length > 25 || result.items.length > result.total) {
       throw const FormatException('Invalid connector page');
     }
@@ -71,7 +73,17 @@ class _ConnectorChoicesViewState extends State<ConnectorChoicesView> with Widget
         throw const FormatException('Invalid connector evidence');
       }
     }
-    return ApiPage(items:List.unmodifiable(result.items.map((row)=>Map<String,dynamic>.unmodifiable(row))),
+    // The source freshness payload is a nested map. Freeze it separately
+    // so a reused transport response cannot change the displayed evidence.
+    final frozen = result.items.map((row) {
+      final freshness = row['status_freshness'];
+      return Map<String,dynamic>.unmodifiable({
+        ...row,
+        'status_freshness': freshness is Map
+          ? Map<dynamic,dynamic>.unmodifiable(freshness) : null,
+      });
+    });
+    return ApiPage(items:List.unmodifiable(frozen),
       current:result.current,last:result.last,total:result.total);
   }
   @override
@@ -143,6 +155,15 @@ class _ConnectorChoicesViewState extends State<ConnectorChoicesView> with Widget
     }
   }
 
+  Object? connectorTerms(Map<String, dynamic> row) =>
+      row['reservation_terms'] ?? widget.station.reservationTerms;
+
+  bool validConnectorTerms(Map<String, dynamic> row) {
+    final policy = connectorTerms(row);
+    return policy == null ||
+        (policy is Map<String, dynamic> && supportedReservationTerms(policy));
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = EvStrings.of(context), p = data;
@@ -159,11 +180,11 @@ class _ConnectorChoicesViewState extends State<ConnectorChoicesView> with Widget
             style: Theme.of(context).textTheme.headlineSmall,
           ),
           Text(topologyText(context, 'disclaimer')),
-          if (busy) const LinearProgressIndicator(),
+          if (busy) LinearProgressIndicator(semanticsLabel: s.t('loading')),
           if (p == null && error == null && !busy)
             OutlinedButton(onPressed:guard(() { load(); }),child:Text(s.t('refresh'))),
           if (error != null) ...[
-            Text(s.t(errorKey(error!))),
+            Semantics(liveRegion: true, child: Text(s.t(errorKey(error!)))),
             TextButton(
               onPressed: busy ? null : guard(() { load(page: target); }),
               child: Text(s.t('retry')),
@@ -184,13 +205,29 @@ class _ConnectorChoicesViewState extends State<ConnectorChoicesView> with Widget
                     Text(
                       '${row['connector_type']} · ${row['max_power_kw']} kW',
                     ),
-                    Text(connectorFreshnessText(row['status_freshness'], age.elapsed, s.arabic)),
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(connectorFreshnessText(
+                        row['status_freshness'],
+                        age.elapsed,
+                        s.arabic,
+                        formatObservedAt: (value) => serverEventTime(context, value),
+                      )),
+                    ),
+                    if (row['reservable'] == true)
+                      if (connectorTerms(row) case final Map<String, dynamic> terms)
+                        ReservationPolicyPanel(terms: terms),
                     if (row['reservable'] == true && widget.station.source == 'SIMULATED')
+                      if (!validConnectorTerms(row))
+                        Text(s.t('reservationPolicyUnavailable'))
+                      else
                       FilledButton(
                         onPressed: busy
                             ? null
                             : () async {
-                                if (!current(epoch) || busy || !(data?.items.contains(row) ?? false)) return;
+                                if (!current(epoch) || busy ||
+                                    !(data?.items.contains(row) ?? false) ||
+                                    !validConnectorTerms(row)) return;
                                 final selected=Station.forConnector(widget.station,row);
                                 setState(() => busy = true);
                                 try {
