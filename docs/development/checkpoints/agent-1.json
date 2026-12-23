@@ -14,10 +14,10 @@
   "fleet_scope_candidate": {
     "pr": 874,
     "requirement_id": "3.3.4",
-    "canonical_sha": "87b39140549d3fa8be672c24aa7d80db139d2e30",
-    "prior_head": "98dbd930144ae26394a6da45dbedbe7d3746fa84",
+    "canonical_sha": "963b5b5ef13a779eb3bc7c76153ebdaba795f03d",
+    "prior_head": "582fafb789ed225b34d3ba45fe684385c36b17a9",
     "completed_implementation": "Keep the fleet filter mounted during direct and recorded inventory reads, retire stale controls, and cancel pending reads on scope edits.",
-    "test_status": "Focused Node regression passed. Hosted Platform 51420815925 passed all six jobs on the prior head. The integration delta only affects Flutter language preferences and the Agent 4 checkpoint. Fresh Platform validation is required for the refreshed head.",
+    "test_status": "Focused mock DOM regression passed; Platform 51442707240 passed on the prior source. The intervening restore merge has no overlapping files. Fresh hosted validation remains required.",
     "next_action": "Verify hosted Platform on the current PR head and confirm current canonical validation and review requirements before integration. Record post-merge verification and retain original requirement credit until full evidence is available."
   }
 }

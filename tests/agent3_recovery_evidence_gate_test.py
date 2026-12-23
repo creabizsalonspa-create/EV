@@ -49,6 +49,7 @@ def evidence():
         'restore_started_epoch': 1790000030,
         'drill_completed_epoch': 1790000040,
         'private_archive_tamper_rejected': True,
+        'concatenated_private_archive_rejected': True,
         'queue_worker_started': True,
         'durable_queue_job_restored_and_executed': True,
         'database_session_cache_restored': True,
@@ -85,6 +86,18 @@ def evidence():
     return business, csms
 
 class GateTest(unittest.TestCase):
+    def test_second_tar_rejection_requires_explicit_boolean_proof(self):
+        for value in (None, False, 1, 'true'):
+            with self.subTest(value=value):
+                business, csms = evidence()
+                key = 'concatenated_private_archive_rejected'
+                if value is None:
+                    del business[key]
+                else:
+                    business[key] = value
+                with self.assertRaises(gate.EvidenceError):
+                    gate.inspect_proofs(business, csms, SHA, '1234567', '1')
+
     def test_each_independent_archive_needs_a_distinct_digest(self):
         from itertools import combinations
         fields = [(0, 'dump_sha256'), (0, 'synthetic_private_archive_sha256'),
