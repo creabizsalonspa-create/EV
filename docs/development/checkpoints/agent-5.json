@@ -167,10 +167,10 @@
   },
   "restore_integrity_refresh": {
     "pr": 875,
-    "canonical_sha": "af397e85b527a955032d958691d3aad6aa410b49",
-    "previous_candidate_sha": "1323e3f676ef99b7490d65ab2dedbd97be2108ad",
-    "previous_candidate_ci": "Platform validation succeeded on the previous source.",
-    "refresh_verification": "Only three canonical files changed since the previous base, with no overlap with the candidate files. Hosted checks required on the refreshed source.",
-    "next_action": "Inspect hosted checks for the current PR head, verify the canonical branch lease and review requirements, and integrate only if all applicable gates pass. Preserve original requirement credit until full acceptance is established."
+    "canonical_sha": "87b39140549d3fa8be672c24aa7d80db139d2e30",
+    "previous_candidate_sha": "048890167b045d2cb9044c874b8b27a9212befc5",
+    "previous_candidate_ci": "Platform validation 51407655570 passed all six jobs on the previous candidate source.",
+    "refresh_verification": "The language integration changed only two Flutter files and the Agent 4 checkpoint. The restore change does not overlap. Fresh hosted checks required.",
+    "next_action": "Verify Platform on the current PR head and integrate through the canonical gates. Keep deployment authorization and live restore acceptance separate."
   }
 }
