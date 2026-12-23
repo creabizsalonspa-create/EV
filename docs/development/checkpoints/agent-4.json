@@ -149,5 +149,14 @@
     "next_action": "Run operational_analytics_test.dart, vendor-section-read and Laravel operational-report-proof on the new commit. Verify protected CI before integration. Physical station evidence outstanding.",
     "pr": 868,
     "previous_head": "67693c32c5a0a5a75d24d2ef251dcca7dbea1af6"
+  },
+  "native_language_preferences_candidate": {
+    "pr": 693,
+    "requirement_id": "2.10.5",
+    "canonical_sha": "af397e85b527a955032d958691d3aad6aa410b49",
+    "prior_head": "5e2782940f08db0c6790843c8c3edf3f595eaf5d",
+    "implementation": "Preserve pending and saved locale choices across startup, storage failures and controller disposal. Keep English active when Arabic is off and restore the saved Arabic preference when policy allows it.",
+    "test_status": "Five focused Flutter regressions carried forward and adapted to the current policy. Local Flutter execution is unavailable. Hosted Native and Platform verification are required.",
+    "next_action": "Check the Native and Platform workflows for PR #693's current head and fix any failures before protected integration. Full workflow translation acceptance remains open."
   }
 }
