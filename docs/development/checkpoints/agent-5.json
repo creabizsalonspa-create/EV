@@ -147,6 +147,16 @@
   },
   "current_recovery_work": {
     "requirement": "9.1.10",
+    "branch": "agent5/restore-integrity-20261218",
+    "base": "3e8e1d420c159031f529430a3ca5e3037020751e",
+    "parent": "68add2075b79741d2238c4c9feea4d88399cb8aa",
+    "pr": 875,
+    "implementation": "Validate full tar endings and require signed-manifest rejection of concatenated private archives in staging recovery evidence.",
+    "tests": "124 Python tests and shell syntax passed locally. Platform 50195901214 passed on parent only.",
+    "next_action": "Verify exact merged candidate Platform including recovery acceptance before protected integration. Production restore not tested."
+  },
+  "merged_recovery_745": {
+    "requirement": "9.1.10",
     "branch": "integration/agent5-infrastructure-resilience-20261129",
     "base": "525d4a6cd540e3f86a29564199bc76a97cc018db",
     "parent": "ff14cd41dc86f9281b722c622ba0f0b104980712",
@@ -154,5 +164,13 @@
     "implementation": "Reject reused archive fingerprints across both recovery proofs.",
     "tests": "23 gate tests pass locally. Five duplicated archive cases failed on parent.",
     "next_action": "Verify hosted Platform validation on the branch tip before protected integration. Production disaster recovery remains untested."
+  },
+  "restore_integrity_refresh": {
+    "pr": 875,
+    "canonical_sha": "87b39140549d3fa8be672c24aa7d80db139d2e30",
+    "previous_candidate_sha": "048890167b045d2cb9044c874b8b27a9212befc5",
+    "previous_candidate_ci": "Platform validation 51407655570 passed all six jobs on the previous candidate source.",
+    "refresh_verification": "The language integration changed only two Flutter files and the Agent 4 checkpoint. The restore change does not overlap. Fresh hosted checks required.",
+    "next_action": "Verify Platform on the current PR head and integrate through the canonical gates. Keep deployment authorization and live restore acceptance separate."
   }
 }
