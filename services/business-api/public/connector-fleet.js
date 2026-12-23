@@ -16,6 +16,15 @@ window.renderConnectorFleetAction = (root, { api, actor, openDiagnostics, filter
         ? filterState.draftStation : selectedStation;
     const paging = new Set();
     let generation = 0, request, disposed = false;
+    let form;
+    function removeResults(keepPaging = false) {
+        let item = form?.nextSibling;
+        while (item) {
+            const next = item.nextSibling;
+            if (!keepPaging || !paging.has(item)) item.remove();
+            item = next;
+        }
+    }
     let selectedRegistration = '', draftRegistration = '';
     const registrationLabels = () => ({
         not_prepared: t('Not prepared', 'غير مجهز'),
@@ -36,13 +45,14 @@ window.renderConnectorFleetAction = (root, { api, actor, openDiagnostics, filter
         panel.append(b);
         return b;
     };
-    function clear() { paging.clear(); generation++; request?.abort(); panel.replaceChildren(); }
+    function clear() { paging.clear(); generation++; request?.abort(); panel.replaceChildren(); form = undefined; }
     function reset() {
         clear();
         panel.append(node('h3', t('Recorded connector fleet', 'سجل موصلات الأسطول')),
             node('p', t('Snapshot of simulator reports only. No physical availability, connectivity or command authority is verified.', 'لقطة لتقارير المحاكي فقط. لم يُتحقق من التوفر أو الاتصال الفعلي ولا تمنح صلاحية الأوامر.')));
         if (actor() !== viewer || document.hidden) return;
-        const form = document.createElement('form');
+        form = document.createElement('form');
+        const currentForm = form;
         const field = node('label', t('Station ID (optional)', 'معرف المحطة (اختياري)'));
         const station = document.createElement('input'); station.name = 'fleet-station'; station.type = 'number'; station.min = '1'; station.step = '1'; station.value = draftStation; field.append(station);
         // Input is draft-only, not permission to send a request. Rebuilding
@@ -53,15 +63,10 @@ window.renderConnectorFleetAction = (root, { api, actor, openDiagnostics, filter
         const invalidateScope = () => {
             generation++;
             request?.abort();
-            let item = form.nextSibling;
-            while (item) {
-                const next = item.nextSibling;
-                if (!paging.has(item)) item.remove();
-                item = next;
-            }
+            removeResults(true);
         };
         station.oninput = () => {
-            if (!form.isConnected || actor() !== viewer || document.hidden) return;
+            if (!currentForm.isConnected || actor() !== viewer || document.hidden) return;
             invalidateScope();
             draftStation = station.value.trim();
             if (filterState) filterState.draftStation = draftStation;
@@ -69,7 +74,7 @@ window.renderConnectorFleetAction = (root, { api, actor, openDiagnostics, filter
         const submit = node('button', t('Read connector snapshot', 'قراءة لقطة الموصلات')); submit.type = 'submit';
         const direct = node('button', t('Read direct charger inventory', 'قراءة مخزون الشواحن المباشرة')); direct.type = 'button';
         direct.onclick = () => {
-            if (!form.isConnected || actor() !== viewer || document.hidden) return;
+            if (!currentForm.isConnected || actor() !== viewer || document.hidden) return;
             const id = station.value.trim();
             if (!station.reportValidity() || !validStation(id)) return;
             selectedStation = draftStation = id;
@@ -86,7 +91,7 @@ window.renderConnectorFleetAction = (root, { api, actor, openDiagnostics, filter
         }
         registration.value = draftRegistration;
         registration.onchange = () => {
-            if (!form.isConnected || actor() !== viewer || document.hidden) return;
+            if (!currentForm.isConnected || actor() !== viewer || document.hidden) return;
             invalidateScope();
             draftRegistration = registration.value;
         };
@@ -94,7 +99,7 @@ window.renderConnectorFleetAction = (root, { api, actor, openDiagnostics, filter
         form.append(field, submit, registrationField, direct); panel.append(form);
         form.onsubmit = e => {
             e.preventDefault();
-            if (!form.isConnected || actor() !== viewer || document.hidden) return;
+            if (!currentForm.isConnected || actor() !== viewer || document.hidden) return;
             const id = station.value.trim();
             if (!station.reportValidity() || !validStation(id)) return;
             selectedStation = id;
@@ -112,7 +117,8 @@ window.renderConnectorFleetAction = (root, { api, actor, openDiagnostics, filter
         request?.abort(); request = new AbortController();
         if (!current(n)) return;
         const query = new URLSearchParams({page: String(page), ...(selectedStation ? {station_id: selectedStation} : {}), ...(selectedRegistration ? {registration_state: selectedRegistration} : {})});
-        panel.replaceChildren(node('p', t('Reading direct inventory…', 'جارٍ قراءة المخزون المباشر…')));
+        removeResults();
+        panel.append(node('p', t('Reading direct inventory…', 'جارٍ قراءة المخزون المباشر…')));
         const unknown = t('Registered source unavailable or unverified; status unknown.', 'المصدر المسجل غير متاح أو غير متحقق؛ الحالة مجهولة.');
         const timestamp = value => typeof value === 'string' && value.length <= 50 &&
             /^\d{4}-\d\d-\d\dT/.test(value) && Number.isFinite(Date.parse(value));
@@ -133,7 +139,7 @@ window.renderConnectorFleetAction = (root, { api, actor, openDiagnostics, filter
                     (selectedRegistration && row.local_registration_state !== selectedRegistration) || (selectedStation && String(row.station_id) !== selectedStation)) throw Error('Invalid direct target');
                 ids.add(row.charger_id);
             }
-            reset();
+            removeResults();
             panel.append(node('h4', t('Direct charger fleet inventory', 'مخزون أسطول الشواحن المباشرة')),
                 node('p', t('Inventory only; registration, physical availability and command authority are not verified.', 'المخزون فقط؛ لم يتم التحقق من التسجيل أو التوفر الفعلي أو صلاحية الأوامر.')));
             const cells = new Map();
@@ -257,7 +263,7 @@ window.renderConnectorFleetAction = (root, { api, actor, openDiagnostics, filter
                 paging.add(control);
             }
         } catch {
-            if (current(n)) { reset(); panel.append(node('p', unknown)); }
+            if (current(n)) { removeResults(); panel.append(node('p', unknown)); }
         }
     }
     async function load(page) {
@@ -266,7 +272,8 @@ window.renderConnectorFleetAction = (root, { api, actor, openDiagnostics, filter
         request?.abort(); request = new AbortController();
         if (!current(n)) return;
         const query = new URLSearchParams({page: String(page), ...(selectedStation ? {station_id: selectedStation} : {})});
-        panel.replaceChildren(node('p', t('Reading recorded connectors…', 'جارٍ قراءة الموصلات المسجلة…')));
+        removeResults();
+        panel.append(node('p', t('Reading recorded connectors…', 'جارٍ قراءة الموصلات المسجلة…')));
         try {
             const data = await api('charging-operations/connectors?' + query, 'GET', undefined, request.signal);
             if (!current(n)) return;
@@ -286,7 +293,7 @@ window.renderConnectorFleetAction = (root, { api, actor, openDiagnostics, filter
                     !f || !['recent','stale','unknown'].includes(f.state) || f.evidence !== 'SIMULATED_SOURCE' || f.physical_availability_verified !== false ||
                     (f.state === 'recent' && !['Available','Occupied','Preparing','Charging','SuspendedEV','SuspendedEVSE','Finishing','Reserved','Unavailable','Faulted'].includes(f.reported_status))) throw Error('Invalid source');
             }
-            reset();
+            removeResults();
             panel.append(node('p', t('Snapshot time: ', 'وقت اللقطة: ') + data.as_of));
             const groups = new Map(), liveCells = new Map();
             for (const row of data.connectors.data) {
@@ -400,7 +407,7 @@ window.renderConnectorFleetAction = (root, { api, actor, openDiagnostics, filter
             }
         } catch (e) {
             if (!current(n)) return;
-            reset(); panel.append(node('p', t('Connector snapshot unavailable. Refresh explicitly.', 'لقطة الموصلات غير متاحة. حدّث صراحةً.')));
+            removeResults(); panel.append(node('p', t('Connector snapshot unavailable. Refresh explicitly.', 'لقطة الموصلات غير متاحة. حدّث صراحةً.')));
         }
     }
     const visibility = () => reset();

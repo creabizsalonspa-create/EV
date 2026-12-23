@@ -10,5 +10,14 @@
   "test_status": "Node syntax and four isolated lifetime checks passed. Local Chromium executable missing.",
   "pending_integration": true,
   "remaining_implementation": "Full diagnostics acceptance remains open.",
-  "next_action": "Verify hosted vendor-section-read including private download cancellation, then coordinate protected integration with Agent 5."
+  "next_action": "Verify hosted vendor-section-read including private download cancellation, then coordinate protected integration with Agent 5.",
+  "fleet_scope_candidate": {
+    "pr": 874,
+    "requirement_id": "3.3.4",
+    "canonical_sha": "af397e85b527a955032d958691d3aad6aa410b49",
+    "prior_head": "7e3939fffea57d471e92b9ff4af7258bfcb2146b",
+    "completed_implementation": "Keep the fleet filter mounted during direct and recorded inventory reads, retire stale controls, and cancel pending reads on scope edits.",
+    "test_status": "Node syntax check passed. The focused mock DOM regression reproduced the detached filter on the prior revision and passed after the correction. Hosted Platform and connected browser evidence pending.",
+    "next_action": "Verify Platform on the current PR head, review connected browser checks, and integrate through the canonical gates. Full fleet acceptance still requires additional evidence."
+  }
 }

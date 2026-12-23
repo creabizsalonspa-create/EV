@@ -27,6 +27,10 @@ require('node:test')('fleet edits retire stale reads and page controls', async (
         actor: () => viewer,
         api: async (url, method, body, signal) => {
             window.calls.push(url);
+            if (url.includes('station_id=9')) {
+                window.pendingPage = signal;
+                return new Promise(resolve => { window.releasePage = resolve; });
+            }
             if (url.includes('live-connectors')) {
                 window.pending = signal;
                 return new Promise(resolve => { window.release = resolve; });
@@ -72,4 +76,19 @@ require('node:test')('fleet edits retire stale reads and page controls', async (
     assert.equal(find('fleet-registration-state').value, 'registered');
     await read();
     assert.match(window.calls.at(-1), /station_id=7&registration_state=registered/);
+
+    edit('9');
+    const station = find('fleet-station');
+    await read();
+    assert.ok(window.pendingPage);
+    assert.equal(find('fleet-station'), station);
+    assert.equal(find('Next'), undefined);
+    edit('7');
+    assert.equal(window.pendingPage.aborted, true);
+    window.releasePage(null);
+    await new Promise(setImmediate);
+    assert.equal(find('article'), undefined);
+    await read();
+    assert.ok(find('article'));
+    assert.equal(find('fleet-station'), station);
 });
