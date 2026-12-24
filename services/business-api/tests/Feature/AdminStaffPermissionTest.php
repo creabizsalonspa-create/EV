@@ -508,6 +508,27 @@ class AdminStaffPermissionTest extends TestCase
         $this->assertDatabaseCount('audit_events', 0);
     }
 
+    public function test_malformed_stored_scopes_fail_closed_in_runtime_and_admin_review(): void
+    {
+        [$admin, $owner, $staff, $company, $membership] = $this->fixture();
+        $companyUrl = '/api/vendor-ops/companies/'.$company->id;
+        $adminUrl = '/api/admin/permission-grants';
+        $this->actingAs($staff)->getJson($companyUrl)->assertOk();
+        foreach ([['company.read', 'unknown'], ['company.read', 'company.read'], ['named' => 'company.read'], ['company.read', ['inventory.read']], 'company.read'] as $invalid) {
+            $membership->update(['permissions' => $invalid]);
+            $this->actingAs($staff)->getJson($companyUrl)->assertNotFound();
+            $this->actingAs($admin)->getJson($adminUrl)->assertOk()
+                ->assertJsonPath('data.0.permissions_integrity', false)
+                ->assertJsonPath('data.0.delegation_review', 'not_evaluable')
+                ->assertJsonCount(0, 'data.0.permissions');
+            $this->postJson($adminUrl.'/'.$membership->id.'/restrict', $this->payload() + ['permissions' => ['company.read']])->assertConflict();
+            $this->actingAs($owner)->getJson($companyUrl)->assertOk();
+        }
+        $this->assertDatabaseCount('admin_permission_revocations', 0);
+        $membership->update(['permissions' => ['company.read', 'inventory.read']]);
+        $this->actingAs($staff)->getJson($companyUrl)->assertOk();
+    }
+
     public function test_delegation_review_distinguishes_stored_scopes_from_current_account_evidence(): void
     {
         [$admin, , $staff, , $membership] = $this->fixture();
