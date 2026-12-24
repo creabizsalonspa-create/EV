@@ -1798,7 +1798,7 @@ window.createVendorWorkspace = ({
                 input = document.createElement("input");
             input.type = type;
             input.name = "operational_" + name;
-            input.value = value;
+            input.defaultValue = value;
             if (type === "date") input.required = true;
             else {
                 input.min = "1";
@@ -2039,10 +2039,14 @@ window.createVendorWorkspace = ({
                     content.append(
                         ui("h4", "Invoice references, not cash or settlements"),
                     );
+                const invoiceGroups = new Set();
                 for (const row of data.invoice_facts) {
                     if (
                         !data.financial_visible ||
-                        !Number.isSafeInteger(row.invoiced_minor) ||
+                        !row || typeof row.currency !== "string" ||
+                        !Number.isSafeInteger(row.invoices) || row.invoices < 1 ||
+                        !Number.isSafeInteger(row.invoiced_minor) || row.invoiced_minor < 0 ||
+                        row.vendor_allocated_minor < 0 ||
                         !Number.isSafeInteger(row.vendor_allocated_minor) ||
                         !Number.isInteger(row.minor_units) ||
                         row.minor_units < 0 ||
@@ -2051,6 +2055,9 @@ window.createVendorWorkspace = ({
                         row.evidence !== "SIMULATED"
                     )
                         throw Error("Invalid invoice fact.");
+                    const group = row.currency + ":" + row.minor_units;
+                    if (invoiceGroups.has(group)) throw Error("Duplicate invoice group.");
+                    invoiceGroups.add(group);
                     content.append(ui("p", "Invoiced amount"));
                     content.append(
                         raw(
@@ -2092,24 +2099,38 @@ window.createVendorWorkspace = ({
                 if (current() && version === own) submit.disabled = false;
             }
         }
+        // A report and both downloads belong to the submitted filters only.
+        const invalidate = () => {
+            version++;
+            request?.abort();
+            request = undefined;
+            content.replaceChildren();
+            submit.disabled = false;
+        };
+        // Draft edits keep completed results bound to their applied filters.
+        // A pending refresh has no completed snapshot to preserve.
+        const cancelPending = () => {
+            if (submit.disabled) invalidate();
+        };
+        form.addEventListener("input", cancelPending);
+        form.addEventListener("change", cancelPending);
+        form.addEventListener("reset", invalidate);
         const visibility = () => {
-            if (document.hidden) {
-                version++;
-                request?.abort();
-                content.replaceChildren();
-                submit.disabled = false;
-            }
+            if (document.hidden) invalidate();
         };
         document.addEventListener("visibilitychange", visibility);
+        window.addEventListener("pagehide", invalidate);
         const observer = new MutationObserver(() => {
             if (!current()) {
-                version++;
-                request?.abort();
-                document.removeEventListener("visibilitychange", visibility);
                 observer.disconnect();
+                document.removeEventListener("visibilitychange", visibility);
+                window.removeEventListener("pagehide", invalidate);
+                invalidate();
             }
         });
-        observer.observe(parent, { childList: true });
+        // A company switch can detach an ancestor without mutating parent.
+        for (let node = pane.parentNode; node; node = node.parentNode)
+            observer.observe(node, { childList: true });
         form.onsubmit = (event) => {
             event.preventDefault();
             load();
