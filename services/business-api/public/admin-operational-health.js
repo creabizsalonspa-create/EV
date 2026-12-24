@@ -18,6 +18,9 @@ window.EvAdminOperationalHealth = (() => {
         const keys=['ready','reserved','delayed','failed','oldest_ready_age_seconds'];
         if(!d.enabled&&(q.state!=='disabled'||!d.components.every(c=>c.state==='disabled')))return false;
         const validQueue=q.state==='available' ? keys.every(k=>q[k]===null||exact(q[k]))&&['ready','reserved','delayed'].every(k=>exact(q[k])) : keys.every(k=>q[k]===null);
+        const pref=d.alert_preferences;
+        if(pref!==undefined&&(!pref||typeof pref.enabled!=='boolean'||typeof pref.consent_current!=='boolean'||
+            (pref.consent_current&&!pref.enabled)||pref.scope!=='current_admin_local_inbox'||pref.external_delivery_confirmed!==false))return false;
         const i=d.incidents;
         if(i!==undefined) {
             if(!i || typeof i.store_readable!=='boolean' || typeof i.monitoring_enabled!=='boolean' || i.automatic_retry!==false || i.external_alert_delivery!==false || i.production_recovery_verified!==false || !Array.isArray(i.open) || !Array.isArray(i.recent_events) || i.open.length>6 || i.recent_events.length>20) return false;
@@ -47,6 +50,11 @@ window.EvAdminOperationalHealth = (() => {
             if (!Array.isArray(resolved) || i.open.length + resolved.length > 6 ||
                 !resolved.every(v => v && Object.hasOwn(incidentNames, v.condition_key) && v.state === 'resolved' && typeof v.opened_at === 'string' && typeof v.resolved_at === 'string') ||
                 new Set([...i.open, ...resolved].map(v => v.condition_key)).size !== i.open.length + resolved.length) return false;
+            if(!i.open.every(v=>v.condition_observation===undefined ||
+                (['observed_open','not_currently_observed'].includes(v.condition_observation)&&
+                    (v.condition_observation!=='observed_open'||(i.store_readable&&i.monitoring_enabled&&i.scanner?.state==='recent'&&v.transition_revision!==undefined&&
+                        Number.isFinite(Date.parse(v.opened_at))&&Number.isFinite(Date.parse(i.scanner.last_completed_at))&&
+                        Date.parse(v.opened_at)<=Date.parse(i.scanner.last_completed_at))))))return false;
             if(!i.recent_events.every(v=>exact(v.id)&&Object.hasOwn(incidentNames,v.condition_key)&&['opened','resolved'].includes(v.transition)&&typeof v.observed_at==='string'))return false;
             if(i.scanner!==undefined && (!i.scanner || !['recent','stale','unknown'].includes(i.scanner.state) || i.scanner.max_age_seconds!==150 ||
                 (i.scanner.state==='unknown')!==(i.scanner.last_completed_at===null) ||
@@ -59,10 +67,28 @@ window.EvAdminOperationalHealth = (() => {
         if(e!==undefined && e.overdue_queued!==undefined && (e.state==='available'?!exact(e.overdue_queued):e.overdue_queued!==null))return false;
         return validQueue;
     }
-    async function acknowledge(item, own, run) {
+    async function setAlertPreference(enabled, own, run) {
         if(!api||document.hidden||own!==revision||run!==sequence)return;
+        erase();const attempt=sequence,controller=new AbortController();request=controller;refresh.disabled=true;
+        status.replaceChildren(n('span','Saving incident alert preference…','جارٍ حفظ تفضيل تنبيهات الحوادث…'));
+        try{
+            const d=await api('admin/operational-health/alert-preference','PUT',{enabled},controller.signal);
+            if(own!==revision||attempt!==sequence||controller.signal.aborted||document.hidden)return;
+            if(d?.enabled!==enabled||d.consent_current!==enabled||d.scope!=='current_admin_local_inbox'||
+                d.external_delivery_confirmed!==false)throw Error('Unexpected preference receipt');
+            await load();
+        }catch(error){
+            if(own===revision&&attempt===sequence&&!controller.signal.aborted){
+                erase();status.replaceChildren(n('span','Alert preference not confirmed. Refresh before another action.','لم يتأكد تفضيل التنبيهات. حدّث قبل أي إجراء آخر.'));
+            }
+        }finally{if(own===revision&&attempt===sequence)refresh.disabled=false;}
+    }
+    async function acknowledge(item, own, run, control) {
+        if(!api||document.hidden||own!==revision||run!==sequence)return;
+        const restoreFocus=document.activeElement===control;
         erase();const attempt=sequence, controller=new AbortController();request=controller;refresh.disabled=true;
         status.replaceChildren(n('span','Recording operator review…','جارٍ تسجيل مراجعة المشغل…'));
+        if(restoreFocus)status.focus();
         try {
             const d=await api('admin/operational-health/acknowledge','POST',{
                 condition_key:item.condition_key,transition_revision:item.transition_revision
@@ -100,6 +126,17 @@ window.EvAdminOperationalHealth = (() => {
                 }
                 output.append(n('p','Handoff never confirms mailbox delivery. No automatic retries occur.','تسليم الرسالة إلى الناقل لا يؤكد وصولها للبريد. لا تحدث إعادات إرسال تلقائية.'));
             }
+            if(d.alert_preferences){
+                const pref=d.alert_preferences;
+                output.append(n('h4','My incident inbox alerts','تنبيهات الحوادث في صندوق الوارد الخاص بي'),
+                    n('p','Opt in to local notices for currently open, unreviewed incidents. These incident notices stay in the local inbox; no email, SMS or push delivery is attempted.',
+                        'اشترك في التنبيهات المحلية للحوادث المفتوحة التي لم تُراجع. تبقى تنبيهات الحوادث في صندوق الوارد المحلي؛ لا تتم محاولة إرسالها بالبريد أو الرسائل النصية أو الإشعارات الفورية.'));
+                output.append(pref.consent_current?n('p','Incident alerts enabled for this account','تنبيهات الحوادث مفعلة لهذا الحساب'):
+                    n('p','Incident alerts not enabled for current account authority','تنبيهات الحوادث غير مفعلة لصلاحية الحساب الحالية'));
+                const button=pref.consent_current?n('button','Disable incident alerts','إيقاف تنبيهات الحوادث'):
+                    n('button','Enable incident alerts','تفعيل تنبيهات الحوادث');
+                button.type='button';button.onclick=()=>setAlertPreference(!pref.consent_current,own,run);output.append(button);
+            }
             if(d.incidents) {
                 const i=d.incidents;output.append(n('h4','Operational incident timeline (read-only)','السجل الزمني للحوادث التشغيلية (للقراءة فقط)'));
                 output.append(n('p','Conditions are derived from local observations only. No external alert was delivered or command retried.','الحالات مستمدة من الملاحظات المحلية فقط. لم يُرسل تنبيه خارجي ولم تُعَد أي أوامر.'));
@@ -123,6 +160,11 @@ window.EvAdminOperationalHealth = (() => {
                     for(const item of i.open){
                         const a=document.createElement('article');
                         a.append(n('h5',...incidentNames[item.condition_key]),n('p','Open / مفتوح','مفتوح / Open'),plain('p',item.opened_at));
+                        if(item.condition_observation!==undefined){
+                            a.append(item.condition_observation==='observed_open'
+                                ?n('p','Condition observed open in the latest recent committed scan.','تم رصد الحالة مفتوحة في أحدث فحص مكتمل وحديث.')
+                                :n('p','Retained open record; no current positive condition evidence. This is not proof of recovery.','سجل مفتوح محفوظ؛ لا يوجد دليل رصد إيجابي حالي للحالة. هذا لا يثبت التعافي.'));
+                        }
                         if(item.review_escalation){
                             const escalationLabels={unknown:['Review urgency unknown','أولوية المراجعة غير معروفة'],pending:['Review due within target','المراجعة ضمن المهلة'],overdue:['Escalate: operator review overdue','تصعيد: مراجعة المشغل متأخرة'],acknowledged:['Review recorded; not resolved','تم تسجيل المراجعة؛ لم يتم الحل']};
                             a.append(n('p',...escalationLabels[item.review_escalation.state]));
@@ -131,7 +173,7 @@ window.EvAdminOperationalHealth = (() => {
                             if(item.acknowledged_at!==null)a.append(n('p','Operator review acknowledged; incident remains open.','تم تأكيد مراجعة المشغل؛ الحادث ما زال مفتوحاً.'),plain('time',item.acknowledged_at));
                             else {
                                 const review=n('button','Acknowledge operator review','تأكيد مراجعة المشغل');review.type='button';
-                                review.onclick=()=>acknowledge(item,own,run);a.append(review);
+                                review.onclick=()=>acknowledge(item,own,run,review);a.append(review);
                             }
                         }
                         output.append(a);
@@ -157,7 +199,7 @@ window.EvAdminOperationalHealth = (() => {
         root.append(n('p','Read-only snapshots of the configured default queue and scheduler. A recent process heartbeat does not prove successful jobs, all workers, charger connectivity or production readiness. No job contents are displayed and no retries are dispatched.',
             'لقطات للقراءة فقط لقائمة الانتظار الافتراضية والجدولة. لا تثبت نبضة حديثة نجاح المهام أو جميع العاملين أو اتصال الشواحن أو جاهزية الإنتاج. لا تُعرض محتويات المهام ولا تُرسل إعادة محاولات.'));
         refresh=n('button','Refresh process observations','تحديث ملاحظات العمليات');refresh.type='button';refresh.onclick=load;
-        status=document.createElement('p');status.setAttribute('role','status');status.setAttribute('aria-live','polite');output=document.createElement('div');root.append(refresh,status,output);
+        status=document.createElement('p');status.tabIndex=-1;status.setAttribute('role','status');status.setAttribute('aria-live','polite');output=document.createElement('div');root.append(refresh,status,output);
     }
     document.addEventListener('visibilitychange',()=>{if(document.hidden&&api){erase();status.replaceChildren(n('span','Private snapshot cleared. Refresh when ready.','تم مسح اللقطة الخاصة. حدّث عندما تكون مستعداً.'));}});
     window.addEventListener('pagehide',clear);

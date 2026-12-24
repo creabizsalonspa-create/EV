@@ -17,7 +17,8 @@ final class InvoiceReconciliationAudit
      */
     private static function exactMinor(mixed $value): int
     {
-        abort_unless(is_int($value) || is_string($value), 409,
+        abort_unless(is_int($value) || (is_string($value)
+            && preg_match('/\A(?:0|-?[1-9][0-9]{0,15})\z/', $value) === 1), 409,
             'Financial reconciliation source is not an exact integer.');
         $number = filter_var($value, FILTER_VALIDATE_INT);
         abort_unless($number !== false
@@ -26,6 +27,26 @@ final class InvoiceReconciliationAudit
             409, 'Financial reconciliation source exceeds exact integer bounds.');
 
         return $number;
+    }
+
+    /** Database UTC timestamps, normalized to microseconds for exact ordering. */
+    private static function sourceClock(mixed $value): ?string
+    {
+        if (! is_string($value) || ! preg_match('/\A([0-9]{4})-([0-9]{2})-([0-9]{2}) ([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.([0-9]{1,6}))?\z/', $value, $parts)
+            || ! checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1])
+            || (int) $parts[4] > 23 || (int) $parts[5] > 59 || (int) $parts[6] > 59) {
+            return null;
+        }
+
+        return substr($value, 0, 19).'.'.str_pad($parts[7] ?? '', 6, '0');
+    }
+
+    private static function ordered(mixed $earlier, mixed $later): bool
+    {
+        $first = self::sourceClock($earlier);
+        $last = self::sourceClock($later);
+
+        return $first !== null && $last !== null && $first <= $last;
     }
 
     public function inspect(Invoice $invoice): array
@@ -46,15 +67,22 @@ final class InvoiceReconciliationAudit
         }
         abort_unless($source['id'] > 0 && $source['user_id'] > 0 && $source['vendor_id'] > 0
             && $source['minor_units'] >= 0 && $source['minor_units'] <= 3
+            && $invoice->evidence === 'SIMULATED'
+            && self::sourceClock($raw['created_at'] ?? null) !== null
             && preg_match('/\A[A-Z]{3}\z/', $invoice->currency) === 1,
             409, 'Invalid immutable invoice audit identity or precision.');
 
         $journals = DB::table('finance_journals')->where('invoice_id', $source['id'])->orderBy('id')->limit(501)->get();
         abort_if($journals->count() > 500, 409, 'Invoice exceeds the bounded reconciliation audit limit.');
-        $entries = DB::table('finance_entries')->whereIn('journal_id', $journals->pluck('id'))->get()->groupBy('journal_id');
-        $payments = DB::table('finance_payments')->where('invoice_id', $invoice->id)->get();
-        $refunds = DB::table('finance_refunds')->where('invoice_id', $invoice->id)->get();
-        $credits = DB::table('finance_unpaid_credits')->where('invoice_id', $invoice->id)->get();
+        // Bound raw inputs, not just the journal header population. Imported
+        // duplicate receipt/entry rows must not exhaust memory or overflow sums.
+        $rawEntries = DB::table('finance_entries')->whereIn('journal_id', $journals->pluck('id'))->limit(4001)->get();
+        $payments = DB::table('finance_payments')->where('invoice_id', $invoice->id)->orderBy('id')->limit(501)->get();
+        $refunds = DB::table('finance_refunds')->where('invoice_id', $invoice->id)->orderBy('id')->limit(501)->get();
+        $credits = DB::table('finance_unpaid_credits')->where('invoice_id', $invoice->id)->orderBy('id')->limit(501)->get();
+        abort_if($rawEntries->count() > 4000 || $payments->count() + $refunds->count() + $credits->count() > 500,
+            409, 'Invoice exceeds the bounded reconciliation audit limit.');
+        $entries = $rawEntries->groupBy('journal_id');
         // Casts below must never erase fractional, coerced or unsafe amounts
         // before audit classification or provider-facing JSON/CSV serialization.
         foreach ($journals as $journal) {
@@ -109,14 +137,21 @@ final class InvoiceReconciliationAudit
             ];
         }
 
+        // Cache valid funding receipts so exports never parse UTC clocks
+        // for every payment/refund pair in the invoice.
+        $captures = [];
         foreach ($payments as $payment) {
             if ((int) $payment->amount_minor <= 0) {
                 $flag('collection_out_of_bounds');
             }
             $journal = $byId->get($payment->journal_id);
-            if (! $journal || $journal->kind !== 'payment' ||
+            if (isset($linked[(string) $payment->journal_id]) || $payment->evidence !== 'SIMULATED'
+                || ! $journal || $journal->kind !== 'payment'
+                || ! self::ordered($journal->created_at, $payment->created_at) ||
                 (int) $journal->amount_minor !== (int) $payment->amount_minor) {
                 $flag('payment_journal_mismatch');
+            } else {
+                $captures[] = [(int) $journal->id, self::sourceClock($payment->created_at), (int) $payment->amount_minor];
             }
             $linked[(string) $payment->journal_id] = true;
             if ($journal && $journal->kind === 'payment') {
@@ -130,7 +165,9 @@ final class InvoiceReconciliationAudit
         $refundedTax = $refundedCommission = $refundedVendor = 0;
         foreach ($refunds as $refund) {
             $journal = $byId->get($refund->journal_id);
-            if (! $journal || $journal->kind !== 'refund' ||
+            if (isset($linked[(string) $refund->journal_id]) || $refund->evidence !== 'SIMULATED'
+                || ! $journal || $journal->kind !== 'refund'
+                || ! self::ordered($journal->created_at, $refund->created_at) ||
                 (int) $journal->amount_minor !== (int) $refund->amount_minor) {
                 $flag('refund_journal_mismatch');
             }
@@ -165,7 +202,9 @@ final class InvoiceReconciliationAudit
         }
         foreach ($credits as $credit) {
             $journal = $byId->get($credit->journal_id);
-            if (! $journal || $journal->kind !== 'unpaid_credit' ||
+            if (isset($linked[(string) $credit->journal_id]) || $credit->evidence !== 'SIMULATED_NONCASH'
+                || ! $journal || $journal->kind !== 'unpaid_credit'
+                || ! self::ordered($journal->created_at, $credit->created_at) ||
                 (int) $journal->amount_minor !== (int) $credit->amount_minor ||
                 $credit->currency !== $invoice->currency ||
                 self::exactMinor($credit->minor_units) !== $source['minor_units']) {
@@ -197,7 +236,8 @@ final class InvoiceReconciliationAudit
             foreach ($lines as $line) {
                 $debit = (int) $line->debit_minor;
                 $credit = (int) $line->credit_minor;
-                if ($debit < 0 || $credit < 0 || ($debit > 0 && $credit > 0)) {
+                if ($debit < 0 || $credit < 0 || ($debit > 0 && $credit > 0)
+                    || ! self::ordered($journal->created_at, $line->created_at)) {
                     $flag('invalid_journal_entry');
                 }
                 $debits += $debit;
@@ -235,6 +275,15 @@ final class InvoiceReconciliationAudit
                 $debits !== $creditsSum || $debits !== (int) $journal->amount_minor) {
                 $flag('journal_unbalanced');
             }
+            if (! self::ordered($raw['created_at'], $journal->created_at)) {
+                $flag(match ($journal->kind) {
+                    'invoice' => 'invoice_journal_mismatch',
+                    'payment' => 'payment_journal_mismatch',
+                    'refund' => 'refund_journal_mismatch',
+                    'unpaid_credit' => 'unpaid_credit_journal_mismatch',
+                    default => 'unexpected_journal_kind',
+                });
+            }
             if ($journal->currency !== $invoice->currency) {
                 $flag('journal_currency_mismatch');
             }
@@ -242,6 +291,29 @@ final class InvoiceReconciliationAudit
                 $flag('unexpected_journal_kind');
             } elseif ($journal->kind !== 'invoice' && ! isset($linked[(string) $journal->id])) {
                 $flag('unlinked_financial_journal');
+            }
+        }
+
+        // A final balanced total can hide an earlier refund funded only by
+        // a later capture. Canonical invoice writes serialize by journal ID;
+        // require both that ordering and receipt chronology. Same-second
+        // valid captures/refunds remain distinguishable by journal identity.
+        $refundedSoFar = 0;
+        foreach ($refunds->sortBy('journal_id', SORT_NUMERIC) as $refund) {
+            $refundJournal = $byId->get($refund->journal_id);
+            $refundedSoFar = self::exactMinor($refundedSoFar + (int) $refund->amount_minor);
+            if (! $refundJournal || $refundJournal->kind !== 'refund') {
+                continue;
+            }
+            $capturedBeforeRefund = 0;
+            $refundAt = self::sourceClock($refundJournal->created_at);
+            foreach ($captures as [$captureId, $capturedAt, $amount]) {
+                if ($captureId < (int) $refundJournal->id && $refundAt !== null && $capturedAt <= $refundAt) {
+                    $capturedBeforeRefund = self::exactMinor($capturedBeforeRefund + $amount);
+                }
+            }
+            if ($refundedSoFar > $capturedBeforeRefund) {
+                $flag('refund_precedes_capture');
             }
         }
 

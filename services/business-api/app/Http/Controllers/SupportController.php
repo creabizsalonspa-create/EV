@@ -248,13 +248,18 @@ class SupportController extends Controller
 
     public function notifications(Request $r)
     {
+        return DB::transaction(fn () => $this->currentNotifications($r), 3);
+    }
+
+    private function currentNotifications(Request $r)
+    {
         $filters = $r->validate([
             'unread_only' => 'sometimes|boolean',
             'page' => 'sometimes|integer|min:1|max:100000',
             'category' => 'sometimes|in:support,vehicle,charging,fleet,other',
         ]);
 
-        $page = InboxNotification::visibleTo($this->notificationActor($r))
+        $page = InboxNotification::visibleTo($this->notificationActor($r, true))
             ->when($r->boolean('unread_only'), fn ($q) => $q->whereNull('read_at'))
             ->when(isset($filters['category']), function ($q) use ($filters) {
                 if ($filters['category'] === 'other') {
@@ -267,7 +272,8 @@ class SupportController extends Controller
                     $q->where('kind', 'like', $filters['category'].'.%');
                 }
             })
-            ->orderByDesc('id')->paginate(25);
+            ->orderByDesc('id')->paginate(25, ['*'], 'page', (int) ($filters['page'] ?? 1))
+            ->appends($filters);
 
         return response()->json($page)->header('Cache-Control', 'private, no-store');
     }

@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'reservation_times.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'api.dart';
 import 'strings.dart';
@@ -45,6 +47,8 @@ const recurringEn = {
   'subscriptions': 'Renewal collection',
   'events': 'Consent history',
   'empty': 'No records',
+  'loading': 'Loading payment authorizations',
+  'closed': 'Private payment view closed. Reopen it to continue.',
   'refresh': 'Refresh status',
   'next': 'Next',
   'previous': 'Previous',
@@ -115,6 +119,8 @@ const recurringAr = {
   'subscriptions': 'تحصيل التجديد',
   'events': 'سجل التفويض',
   'empty': 'لا توجد سجلات',
+  'loading': 'جارٍ تحميل تفويضات الدفع',
+  'closed': 'أُغلق عرض الدفع الخاص. افتحه مجدداً للمتابعة.',
   'refresh': 'تحديث الحالة',
   'next': 'التالي',
   'previous': 'السابق',
@@ -164,7 +170,8 @@ class RecurringPaymentsView extends StatefulWidget {
   State<RecurringPaymentsView> createState() => _RecurringState();
 }
 
-class _RecurringState extends State<RecurringPaymentsView> {
+class _RecurringState extends State<RecurringPaymentsView>
+    with WidgetsBindingObserver {
   String kind = 'methods';
   int page = 1, generation = 0;
   bool busy = false, consent = false, uncertain = false;
@@ -172,6 +179,38 @@ class _RecurringState extends State<RecurringPaymentsView> {
   Map<String, dynamic>? result;
   Uri? hosted;
   String? enrollmentKey;
+  late final EvApi originalApi;
+  late final bool Function() originalSession;
+  StreamSubscription<int>? session;
+  Route<dynamic>? consentRoute;
+  bool retired = false, foreground = true;
+  bool get visible => mounted && foreground && !retired &&
+      identical(originalApi, widget.api) && originalSession();
+  bool current(int view) => visible && view == generation;
+
+  void clearPrivate() {
+    generation++;
+    result = null;
+    hosted = null;
+    error = null;
+    consent = false;
+    busy = false;
+    page = 1;
+    final route = consentRoute;
+    consentRoute = null;
+    if (route != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (route.isActive) route.navigator?.removeRoute(route);
+      });
+    }
+  }
+
+  void retire() {
+    retired = true;
+    clearPrivate();
+    enrollmentKey = null;
+    uncertain = false;
+  }
   String t(String k) =>
       (Localizations.localeOf(context).languageCode == 'ar'
           ? recurringAr
@@ -180,12 +219,37 @@ class _RecurringState extends State<RecurringPaymentsView> {
   @override
   void initState() {
     super.initState();
-    load();
+    originalApi = widget.api;
+    originalSession = originalApi.sessionFence();
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    foreground = lifecycle == null || lifecycle == AppLifecycleState.resumed;
+    WidgetsBinding.instance.addObserver(this);
+    session = originalApi.sessionEvents.listen((_) {
+      if (mounted) setState(retire);
+    });
+    if (visible) load();
+  }
+
+  @override
+  void didUpdateWidget(covariant RecurringPaymentsView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.api, widget.api)) retire();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!mounted) return;
+    setState(() {
+      foreground = state == AppLifecycleState.resumed;
+      if (!foreground) clearPrivate();
+    });
   }
 
   @override
   void dispose() {
-    generation++;
+    retire();
+    session?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
@@ -196,7 +260,8 @@ class _RecurringState extends State<RecurringPaymentsView> {
     if (e is ApiException && [401, 419].contains(e.status)) widget.onExpired();
   }
 
-  Future<void> load() async {
+  Future<void> load({Uri? confirmedHosted, bool confirmed = false}) async {
+    if (!visible) return;
     final epoch = ++generation;
     setState(() {
       busy = true;
@@ -212,26 +277,30 @@ class _RecurringState extends State<RecurringPaymentsView> {
         'events': 'recurring-events',
       }[kind]!;
       final r = Map<String, dynamic>.from(
-        await widget.api.request(
+        await originalApi.request(
               'commercial/$endpoint',
               query: {'page': '$page'},
             )
             as Map,
       );
-      if (mounted && epoch == generation) setState(() => result = r);
+      if (current(epoch)) setState(() {
+        result = r;
+        hosted = confirmedHosted;
+        if (confirmed) uncertain = false;
+      });
     } catch (e) {
-      if (mounted && epoch == generation) setState(() => fail(e));
+      if (current(epoch)) setState(() => fail(e));
     } finally {
-      if (mounted && epoch == generation) setState(() => busy = false);
+      if (current(epoch)) setState(() => busy = false);
     }
   }
 
-  void actionUrl(dynamic value) {
-    if (value == null) return;
-    final u = Uri.tryParse(value as String);
+  Uri? actionUrl(dynamic value) {
+    if (value == null) return null;
+    final u = value is String ? Uri.tryParse(value) : null;
     if (u == null || !trustedPaymentUrl(u))
       throw const ApiException(502, 'Untrusted provider URL');
-    hosted = u;
+    return u;
   }
 
   Future<void> mutate(
@@ -240,51 +309,47 @@ class _RecurringState extends State<RecurringPaymentsView> {
     Map<String, dynamic>? body,
     bool enrollment = false,
   }) async {
+    if (!visible) return;
     final epoch = ++generation;
     setState(() {
       busy = true;
+      uncertain = true;
       error = null;
       hosted = null;
     });
     try {
       final r = Map<String, dynamic>.from(
-        await widget.api.request(path, method: method, body: body ?? {}) as Map,
+        await originalApi.request(path, method: method, body: body ?? {}) as Map,
       );
-      if (!mounted || epoch != generation) return;
-      Uri? next;
-      actionUrl(r['hosted_url']);
-      next = hosted;
+      if (!current(epoch)) return;
+      final next = actionUrl(r['hosted_url']);
       if (enrollment) {
         enrollmentKey = null;
         kind = 'enrollments';
         page = 1;
         consent = false;
       }
-      await load();
-      if (mounted)
-        setState(() {
-          hosted = next;
-          uncertain = false;
-        });
+      await load(confirmedHosted: next, confirmed: true);
     } catch (e) {
-      if (mounted && epoch == generation)
+      if (current(epoch))
         setState(() {
           fail(e);
           uncertain = true;
         });
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (current(epoch)) setState(() => busy = false);
     }
   }
 
   Future<void> enable(Map<String, dynamic> sub) async {
+    if (!visible || busy) return;
     final epoch = ++generation;
     setState(() => busy = true);
     try {
       final m = Map<String, dynamic>.from(
-        await widget.api.request('commercial/payment-methods') as Map,
+        await originalApi.request('commercial/payment-methods') as Map,
       );
-      if (!mounted || epoch != generation) return;
+      if (!current(epoch)) return;
       final methods = (m['methods']['data'] as List)
           .cast<Map>()
           .where((r) => r['status'] == 'active' && r['usable'] != false)
@@ -295,7 +360,10 @@ class _RecurringState extends State<RecurringPaymentsView> {
       bool accepted = false;
       final yes = await showDialog<bool>(
         context: context,
-        builder: (context) => StatefulBuilder(
+        builder: (context) {
+          consentRoute = ModalRoute.of(context);
+          if (!current(epoch)) return const SizedBox.shrink();
+          return StatefulBuilder(
           builder: (context, update) => AlertDialog(
             title: Text(t('enable')),
             content: Column(
@@ -327,14 +395,18 @@ class _RecurringState extends State<RecurringPaymentsView> {
                 child: Text(t('cancel')),
               ),
               FilledButton(
-                onPressed: accepted ? () => Navigator.pop(context, true) : null,
+                onPressed: accepted && current(epoch) ? () {
+                  if (current(epoch)) Navigator.pop(context, true);
+                } : null,
                 child: Text(t('confirm')),
               ),
             ],
           ),
-        ),
+        );
+        },
       );
-      if (!mounted || epoch != generation || yes != true) return;
+      consentRoute = null;
+      if (!current(epoch) || yes != true) return;
       await mutate(
         'commercial/subscriptions/${sub['id']}/collection-policy',
         method: 'PUT',
@@ -346,17 +418,22 @@ class _RecurringState extends State<RecurringPaymentsView> {
         },
       );
     } catch (e) {
-      if (mounted && epoch == generation) setState(() => fail(e));
+      if (current(epoch)) setState(() => fail(e));
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (current(epoch)) setState(() => busy = false);
     }
   }
 
-  Widget btn(String key, VoidCallback fn) =>
-      TextButton(onPressed: busy ? null : fn, child: Text(t(key)));
+  Widget btn(String key, VoidCallback fn) {
+    final view = generation;
+    return TextButton(onPressed: busy || !visible ? null : () {
+      if (current(view) && !busy) fn();
+    }, child: Text(t(key)));
+  }
   @override
   Widget build(BuildContext context) {
-    final data = result == null
+    final view = generation;
+    final data = !visible || result == null
         ? null
         : kind == 'methods'
         ? result!['methods'] as Map
@@ -369,6 +446,8 @@ class _RecurringState extends State<RecurringPaymentsView> {
           padding: const EdgeInsets.all(16),
           children: [
             Text(t('notice')),
+            if (!visible) Semantics(liveRegion: true, child: Text(t('closed'))),
+            if (visible) ...[
             DropdownButton<String>(
               value: kind,
               isExpanded: true,
@@ -378,31 +457,37 @@ class _RecurringState extends State<RecurringPaymentsView> {
               onChanged: busy
                   ? null
                   : (v) {
+                      if (!current(view) || busy) return;
+                      consent = false;
                       kind = v!;
                       page = 1;
                       load();
                     },
             ),
-            if (busy) const LinearProgressIndicator(),
+            if (busy) Semantics(liveRegion: true, child: LinearProgressIndicator(
+              semanticsLabel: t('loading'),
+            )),
             if (error != null)
               Text(
                 EvStrings.of(context).t(errorKey(error!)),
                 key: const Key('recurring-error'),
               ),
-            if (uncertain) Text(t('unknown')),
+            if (uncertain) Semantics(liveRegion: true, child: Text(t('unknown'))),
             if (hosted != null)
               btn('continue', () async {
+                final url = hosted;
+                if (!current(view) || url == null) return;
                 try {
                   final ok =
-                      await (widget.openProvider?.call(hosted!) ??
+                      await (widget.openProvider?.call(url) ??
                           launchUrl(
-                            hosted!,
+                            url,
                             mode: LaunchMode.externalApplication,
                           ));
-                  if (!ok && mounted)
+                  if (!ok && current(view))
                     setState(() => error = ApiException(503, t('unsupported')));
                 } catch (e) {
-                  if (mounted) setState(() => error = e);
+                  if (current(view)) setState(() => error = e);
                 }
               }),
             if (result != null && kind == 'methods') ...[
@@ -412,11 +497,12 @@ class _RecurringState extends State<RecurringPaymentsView> {
                   title: Text(t('consent')),
                   onChanged: busy
                       ? null
-                      : (v) => setState(() => consent = v == true),
+                      : (v) { if (current(view) && !busy) setState(() => consent = v == true); },
                 ),
                 FilledButton(
                   onPressed: !busy && consent
                       ? () {
+                          if (!current(view) || busy || !consent || result == null) return;
                           enrollmentKey ??=
                               'native-${DateTime.now().microsecondsSinceEpoch}';
                           mutate(
@@ -450,7 +536,7 @@ class _RecurringState extends State<RecurringPaymentsView> {
                         ),
                         Text('${row['exp_month']}/${row['exp_year']}'),
                         Text(t('${row['status']}')),
-                        Text('${t('expiry')}: ${row['consent_expires_at']}'),
+                        Text('${t('expiry')}: ${serverEventTime(context, row['consent_expires_at'])}'),
                         if (row['id'] == result!['default_method_id'])
                           Text(t('default')),
                         if (row['status'] == 'active')
@@ -484,7 +570,7 @@ class _RecurringState extends State<RecurringPaymentsView> {
                           ),
                       ] else if (kind == 'enrollments') ...[
                         Text('#${row['id']} · ${row['status']}'),
-                        Text('${row['expires_at']}'),
+                        Text(serverEventTime(context, row['expires_at'])),
                         btn(
                           'inspect',
                           () => mutate(
@@ -516,11 +602,10 @@ class _RecurringState extends State<RecurringPaymentsView> {
                         if (row['latest_collection'] != null) ...[
                           Text(t('${row['latest_collection']['state']}')),
                           Text(
-                            '${row['latest_collection']['failure_code'] ?? ''}',
+                            row['latest_collection']['failure_code'] == null ? '' : t('${row['latest_collection']['failure_code']}'),
                           ),
-                          Text(
-                            '${row['latest_collection']['next_attempt_at'] ?? ''}',
-                          ),
+                          if (row['latest_collection']['next_attempt_at'] != null)
+                            Text(serverEventTime(context, row['latest_collection']['next_attempt_at'])),
                         ],
                         if (row['collection_policy']?['enabled'] == true ||
                             row['collection_policy']?['enabled'] == 1)
@@ -552,7 +637,7 @@ class _RecurringState extends State<RecurringPaymentsView> {
                       ] else ...[
                         Text('${row['subject']}'),
                         Text(t('${row['kind']}')),
-                        Text('${row['created_at']}'),
+                        Text(serverEventTime(context, row['created_at'])),
                       ],
                     ],
                   ),
@@ -584,6 +669,7 @@ class _RecurringState extends State<RecurringPaymentsView> {
                 ),
               ),
             ),
+            ],
           ],
         ),
       ),
@@ -607,11 +693,26 @@ class SubscriptionPaymentHistory extends StatefulWidget {
       _SubscriptionHistoryState();
 }
 
-class _SubscriptionHistoryState extends State<SubscriptionPaymentHistory> {
+class _SubscriptionHistoryState extends State<SubscriptionPaymentHistory>
+    with WidgetsBindingObserver {
   Map<String, dynamic>? data;
   Object? error;
   bool busy = false;
   int generation = 0;
+  late final EvApi originalApi;
+  late final bool Function() originalSession;
+  StreamSubscription<int>? session;
+  bool retired = false, foreground = true;
+  bool get visible => mounted && foreground && !retired &&
+      identical(originalApi, widget.api) && originalSession();
+  bool current(int view) => visible && generation == view;
+
+  void clearPrivate() {
+    generation++;
+    data = null;
+    error = null;
+    busy = false;
+  }
   String t(String k) =>
       (Localizations.localeOf(context).languageCode == 'ar'
           ? recurringAr
@@ -620,31 +721,83 @@ class _SubscriptionHistoryState extends State<SubscriptionPaymentHistory> {
   @override
   void initState() {
     super.initState();
-    load();
+    originalApi = widget.api;
+    originalSession = originalApi.sessionFence();
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    foreground = lifecycle == null || lifecycle == AppLifecycleState.resumed;
+    WidgetsBinding.instance.addObserver(this);
+    session = originalApi.sessionEvents.listen((_) {
+      if (mounted) setState(() {
+        retired = true;
+        clearPrivate();
+      });
+    });
+    if (visible) load();
+  }
+
+  @override
+  void didUpdateWidget(covariant SubscriptionPaymentHistory oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.api, widget.api) ||
+        oldWidget.subscription != widget.subscription) {
+      retired = true;
+      clearPrivate();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!mounted) return;
+    setState(() {
+      foreground = state == AppLifecycleState.resumed;
+      if (!foreground) clearPrivate();
+    });
   }
 
   @override
   void dispose() {
+    retired = true;
     generation++;
+    session?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
   Future<void> load() async {
+    if (!visible) return;
     final epoch = ++generation;
+    final subscription = widget.subscription;
     setState(() {
       busy = true;
       data = null;
       error = null;
     });
     try {
+      final me = await originalApi.request('me');
+      if (!current(epoch)) return;
+      if (me is! Map || me['id'] is! int || me['id'] < 1 ||
+          !['customer', 'vendor'].contains(me['role'])) {
+        throw const ApiException(403, 'Role required.');
+      }
       final r = Map<String, dynamic>.from(
-        await widget.api.request(
-              'commercial/subscriptions/${widget.subscription}',
+        await originalApi.request(
+              'commercial/subscriptions/$subscription',
             )
             as Map,
       );
+      if (!current(epoch)) return;
+      final source = r['subscription'];
+      if (source is! Map || source['id'] != subscription ||
+          source['user_id'] != me['id'] || r['ledger_balanced'] != true ||
+          r['real_payment_processed'] != false || r['invoices'] is! List ||
+          r['receipts'] is! List || r['credits'] is! List) {
+        throw const ApiException(502, 'Unsupported subscription history');
+      }
+      final invoices = <int>{};
       for (final i in r['invoices'] as List) {
-        if (i['total_minor'] is! int ||
+        if (i is! Map || i['id'] is! int || i['id'] < 1 ||
+            !invoices.add(i['id'] as int) || i['subscription_id'] != subscription ||
+            i['paid'] is! bool || i['total_minor'] is! int ||
             i['minor_units'] is! int ||
             i['minor_units'] < 0 ||
             i['minor_units'] > 3 ||
@@ -652,30 +805,38 @@ class _SubscriptionHistoryState extends State<SubscriptionPaymentHistory> {
           throw const ApiException(502, 'Unsupported monetary precision');
       }
       for (final row in [...r['receipts'] as List, ...r['credits'] as List]) {
-        if (row['amount_minor'] is! int || row['amount_minor'] < 0)
+        if (row is! Map || row['id'] is! int || row['id'] < 1 ||
+            !invoices.contains(row['invoice_id']) ||
+            row['amount_minor'] is! int || row['amount_minor'] < 0)
           throw const ApiException(502, 'Unsupported monetary precision');
       }
-      if (mounted && epoch == generation) setState(() => data = r);
+      if (current(epoch)) setState(() => data = r);
     } catch (e) {
-      if (mounted && epoch == generation) {
+      if (current(epoch)) {
         setState(() => error = e);
         if (e is ApiException && [401, 419].contains(e.status))
           widget.onExpired();
       }
     } finally {
-      if (mounted && epoch == generation) setState(() => busy = false);
+      if (current(epoch)) setState(() => busy = false);
     }
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) {
+    final view = generation;
+    return Scaffold(
     appBar: AppBar(title: Text(t('history'))),
     body: SafeArea(
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           Text(t('notice')),
-          if (busy) const LinearProgressIndicator(),
+          if (!visible) Semantics(liveRegion: true, child: Text(t('closed'))),
+          if (visible) ...[
+          if (busy) Semantics(liveRegion: true, child: LinearProgressIndicator(
+            semanticsLabel: t('loading'),
+          )),
           if (error != null) Text(EvStrings.of(context).t(errorKey(error!))),
           if (data != null)
             for (final i in data!['invoices'] as List)
@@ -690,7 +851,7 @@ class _SubscriptionHistoryState extends State<SubscriptionPaymentHistory> {
                         '${i['currency']} ${minorDecimal(i['total_minor'] as int, i['minor_units'] as int)}',
                       ),
                       Text(t(i['paid'] == true ? 'paid' : 'unpaid')),
-                      Text('${i['period_start']} — ${i['period_end']}'),
+                      Text('${serverEventTime(context, i['period_start'])} — ${serverEventTime(context, i['period_end'])}'),
                       for (final receipt in (data!['receipts'] as List).where(
                         (r) => r['invoice_id'] == i['id'],
                       ))
@@ -707,9 +868,12 @@ class _SubscriptionHistoryState extends State<SubscriptionPaymentHistory> {
                   ),
                 ),
               ),
-          TextButton(onPressed: busy ? null : load, child: Text(t('refresh'))),
+          TextButton(onPressed: busy ? null : () { if (current(view)) load(); },
+            child: Text(t('refresh'))),
+          ],
         ],
       ),
     ),
   );
+  }
 }

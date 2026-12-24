@@ -69,6 +69,7 @@ final class OperationalIncidents
             // Bind an explicit offset. The query grammar drops it when binding
             // a DateTime, so a non-UTC PostgreSQL session shifts the observation.
             $now = now('UTC')->toISOString();
+            $observedOpen = [];
 
             foreach (self::KEYS as $key) {
                 $present = $conditions[$key];
@@ -83,6 +84,10 @@ final class OperationalIncidents
                 }
                 $next = $present ? 'open' : 'resolved';
                 if ($state && $state->state === $next) {
+                    if ($present) {
+                        $observedOpen[$key] = (int) $state->transitions;
+                    }
+
                     continue;
                 }
                 if ($state) {
@@ -103,16 +108,56 @@ final class OperationalIncidents
                     'condition_key' => $key, 'transition' => $present ? 'opened' : 'resolved',
                     'observed_at' => $now,
                 ]);
+                if ($present) {
+                    $observedOpen[$key] = $state ? (int) $state->transitions + 1 : 1;
+                }
                 $result[$present ? 'opened' : 'resolved']++;
             }
 
             // Only a fully completed, committed scan refreshes scanner liveness.
             // A separately supervised watchdog never writes this timestamp.
             DB::table('operational_incident_scan_locks')->where('id', 1)
-                ->update(['last_completed_at' => $now]);
+                ->update([
+                    'last_completed_at' => $now,
+                    'observed_open_conditions' => json_encode($observedOpen, JSON_THROW_ON_ERROR),
+                ]);
 
             return $result;
         }, 3);
+    }
+
+    /**
+     * Exact open occurrences positively observed in the last committed scan.
+     * A fresh scanner heartbeat alone cannot establish condition freshness.
+     * Missing, malformed or legacy evidence never authorizes routing.
+     */
+    public function observedOpenConditions(?object $scan): array
+    {
+        $raw = $scan->observed_open_conditions ?? null;
+        if (! is_string($raw) || strlen($raw) > 1024) {
+            return [];
+        }
+        try {
+            $conditions = json_decode($raw, true, 4, JSON_THROW_ON_ERROR);
+        } catch (Throwable) {
+            return [];
+        }
+        if (! is_array($conditions) || count($conditions) > count(self::KEYS)) {
+            return [];
+        }
+        foreach ($conditions as $key => $revision) {
+            if (! in_array($key, self::KEYS, true) || ! is_int($revision)
+                || $revision < 1 || $revision > 2147483647) {
+                return [];
+            }
+        }
+        // The scanner publishes canonical compact JSON. Reject alternate
+        // representations, including duplicate keys lost by JSON decoding.
+        if (json_encode($conditions, JSON_THROW_ON_ERROR) !== $raw) {
+            return [];
+        }
+
+        return $conditions;
     }
 
     /**
@@ -165,20 +210,13 @@ final class OperationalIncidents
         try {
             // Database timestamps may include a timezone or fractional seconds.
             // Reject relative expressions and malformed or future chronology.
-            $parse = static function ($value): ?CarbonImmutable {
-                if (! is_string($value) || ! preg_match('/\A[0-9]{4}-[0-9]{2}-[0-9]{2}[ T][0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?(?:Z|[+-][0-9]{2}(?::?[0-9]{2})?)?\z/', $value)) {
-                    return null;
-                }
-
-                return CarbonImmutable::parse($value, 'UTC');
-            };
-            $opened = $parse($state->opened_at);
+            $opened = ObservationClock::parse($state->opened_at);
             if (! $opened || $opened->gt($now)) {
                 return $unknown;
             }
             $age = $now->getTimestamp() - $opened->getTimestamp();
             if ($state->acknowledged_at !== null) {
-                $reviewed = $parse($state->acknowledged_at);
+                $reviewed = ObservationClock::parse($state->acknowledged_at);
                 if (! $reviewed || $reviewed->lt($opened) || $reviewed->gt($now)) {
                     return $unknown;
                 }
@@ -199,6 +237,13 @@ final class OperationalIncidents
             // A missing incident table must abort only this nested savepoint,
             // not poison the enclosing PostgreSQL Admin transaction.
             return DB::transaction(function () {
+                // Bind the displayed occurrence evidence to the same committed
+                // scanner cycle. The scanner takes this lock before changing states.
+                $scan = DB::table('operational_incident_scan_locks')->where('id', 1)->lockForUpdate()->first();
+                $observedAt = CarbonImmutable::now('UTC');
+                $scanner = $this->scannerSnapshot($scan, $observedAt);
+                $observed = config('operational_health.enabled') && $scanner['state'] === 'recent'
+                    ? $this->observedOpenConditions($scan) : [];
                 // Partition one result so a concurrent scan cannot make a
                 // condition appear in both projections in the same response.
                 $states = DB::table('operational_incident_states as incident')
@@ -217,8 +262,12 @@ final class OperationalIncidents
                     });
 
                 $target = $this->reviewTarget();
-                $observedAt = CarbonImmutable::now('UTC');
-                $open = $states->where('state', 'open')->values()->map(function ($state) use ($target, $observedAt) {
+                $completed = ObservationClock::parse($scanner['last_completed_at']);
+                $open = $states->where('state', 'open')->values()->map(function ($state) use ($target, $observedAt, $observed, $completed) {
+                    $opened = ObservationClock::parse($state->opened_at);
+                    $state->condition_observation = ($observed[$state->condition_key] ?? null) === $state->transition_revision
+                        && $opened && $completed && $opened->lte($completed)
+                        ? 'observed_open' : 'not_currently_observed';
                     $state->review_escalation = $this->reviewProjection($state, $observedAt, $target);
 
                     return $state;
@@ -234,7 +283,7 @@ final class OperationalIncidents
                     'automatic_retry' => false,
                     'external_alert_delivery' => false,
                     'production_recovery_verified' => false,
-                    'scanner' => $this->scannerSnapshot(),
+                    'scanner' => $scanner,
                     'review_policy' => ['target_minutes' => $target, 'scope' => 'local_operator_review_only',
                         'observed_at' => $observedAt->toISOString(), 'external_actions' => false],
                     'open' => $open->all(),
@@ -260,16 +309,14 @@ final class OperationalIncidents
     }
 
     /** Liveness of committed scan cycles, never proof that every metric was known. */
-    private function scannerSnapshot(): array
+    private function scannerSnapshot(?object $row, CarbonImmutable $now): array
     {
-        $row = DB::table('operational_incident_scan_locks')->where('id', 1)->first(['last_completed_at']);
         if (! $row || $row->last_completed_at === null) {
             return $this->unknownScanner();
         }
         try {
-            $observed = CarbonImmutable::parse($row->last_completed_at, 'UTC');
-            $now = CarbonImmutable::now('UTC');
-            if ($observed->lte($now)) {
+            $observed = ObservationClock::parse($row->last_completed_at);
+            if ($observed && $observed->lte($now)) {
                 return ['state' => $observed->gt($now->subSeconds(self::SCANNER_MAX_AGE_SECONDS)) ? 'recent' : 'stale',
                     'last_completed_at' => $observed->toISOString(),
                     'max_age_seconds' => self::SCANNER_MAX_AGE_SECONDS];

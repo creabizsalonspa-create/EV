@@ -292,18 +292,21 @@ const assert = require("node:assert/strict");
       .locator("[data-company-detail]")
       .getByText("Company status: Internally approved", { exact: true })
       .waitFor();
-    await form(applicant.page, "Invite company staff")
-      .locator("[name=email]")
-      .fill(staff.email);
-    for (const permission of [
-      "company.read",
-      "inventory.read",
-      "inventory.write",
-    ])
-      await form(applicant.page, "Invite company staff")
-        .locator('[name=permissions][value="' + permission + '"]')
-        .check();
-    await submit(applicant.page, "Invite company staff", path + "/staff", 202);
+    await action(
+      applicant.page,
+      path + "/staff",
+      "POST",
+      async () => {
+        // A rate-limited detail refresh can replace the form before the retry.
+        const invitation = form(applicant.page, "Invite company staff");
+        await invitation.locator("[name=email]").fill(staff.email);
+        for (const permission of ["company.read", "inventory.read", "inventory.write"]) {
+          await invitation.locator('[name=permissions][value="' + permission + '"]').check();
+        }
+        await invitation.locator("button[type=submit]").click();
+      },
+      202,
+    );
     stage("staff invited");
     await refresh(staff.page);
     staff.page.once("dialog", (d) => d.accept());

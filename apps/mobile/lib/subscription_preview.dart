@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'reservation_times.dart';
 import 'api.dart';
 import 'strings.dart';
 import 'vendor_finance.dart' show nativeFinancialAmount;
@@ -46,6 +48,7 @@ class SubscriptionChangePreview {
         ).hasMatch(effective) ||
         instant == null ||
         !instant.isUtc ||
+        instant.year < 1 ||
         instant.toIso8601String().substring(0, 19) !=
             effective.substring(0, 19) ||
         value['evidence'] != 'SIMULATED_NEXT_CYCLE_PREVIEW' ||
@@ -124,6 +127,18 @@ class _SubscriptionPreviewState extends State<SubscriptionPreviewPanel>
   bool busy = false, foreground = true;
   int generation = 0;
   late bool Function() session;
+  StreamSubscription<int>? sessionEvents;
+
+  void watchSession() {
+    final api = widget.api;
+    final fence = session;
+    sessionEvents = api.sessionEvents.listen((_) {
+      if (mounted && identical(api, widget.api) &&
+          identical(fence, session) && !fence()) {
+        setState(clear);
+      }
+    });
+  }
   String t(String en, String ar) => EvStrings.of(context).arabic ? ar : en;
   void clear() {
     generation++;
@@ -139,6 +154,7 @@ class _SubscriptionPreviewState extends State<SubscriptionPreviewPanel>
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     foreground = lifecycle == null || lifecycle == AppLifecycleState.resumed;
     WidgetsBinding.instance.addObserver(this);
+    watchSession();
   }
 
   @override
@@ -148,7 +164,9 @@ class _SubscriptionPreviewState extends State<SubscriptionPreviewPanel>
         oldWidget.subscriptionId != widget.subscriptionId ||
         oldWidget.planId != widget.planId) {
       clear();
+      sessionEvents?.cancel();
       session = widget.api.sessionFence();
+      watchSession();
     } else if (!session()) {
       clear(); // Do not silently rebind an old subscription to a new account.
     }
@@ -166,6 +184,7 @@ class _SubscriptionPreviewState extends State<SubscriptionPreviewPanel>
   @override
   void dispose() {
     generation++;
+    sessionEvents?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -268,7 +287,12 @@ class _SubscriptionPreviewState extends State<SubscriptionPreviewPanel>
               icon: const Icon(Icons.preview),
               label: Text(t('Read server preview', 'قراءة معاينة الخادم')),
             ),
-            if (busy) const LinearProgressIndicator(),
+            if (busy) Semantics(
+              liveRegion: true,
+              child: LinearProgressIndicator(
+                semanticsLabel: t('Reading server preview', 'جارٍ قراءة معاينة الخادم'),
+              ),
+            ),
             if (error != null)
               Semantics(
                 liveRegion: true,
@@ -276,7 +300,7 @@ class _SubscriptionPreviewState extends State<SubscriptionPreviewPanel>
               ),
             if (data != null) ...[
               Text(
-                '${t('Effective next cycle (UTC)', 'سريان الدورة التالية (UTC)')}: ${data['effective_at_utc']}',
+                '${t('Effective next cycle (UTC)', 'سريان الدورة التالية (UTC)')}: ${serverEventTime(context, data['effective_at_utc'])}',
               ),
               amount(
                 'amount_due_now_minor',

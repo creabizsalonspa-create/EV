@@ -156,10 +156,14 @@ class OcpiReservationTest extends TestCase
         $this->freshAvailable($f);
         $commands = DB::table('ocpi_roaming_commands');
         $receipt = $commands->where('order_id', $order->id)->where('action', 'CANCEL_RESERVATION')->first();
-        foreach ([
+        $invalidReceipts = [
             ['callback_hash' => str_repeat('z', 64)],
             ['callback_at' => now()->addMinute()],
-        ] as $invalid) {
+        ];
+        if (DB::connection()->getDriverName() === 'sqlite') {
+            $invalidReceipts[] = ['callback_at' => 'invalid timestamp'];
+        }
+        foreach ($invalidReceipts as $invalid) {
             DB::table('ocpi_roaming_commands')->where('id', $receipt->id)->update($invalid);
             $this->postJson($url.'/reconcile')->assertOk()->assertJsonPath('reservation_closed', false);
             $this->assertNotNull(DB::table('ocpi_roaming_orders')->find($order->id)->active_target_key);
