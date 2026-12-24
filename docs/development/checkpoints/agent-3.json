@@ -403,12 +403,24 @@
     "test_status": "Prior candidate passed Finance 50222583141, Native 50222583159, and Platform 50222583169. Fresh verification is required on this source.",
     "next_action": "Verify updated Finance, Native and Platform checks, then integrate through the canonical gates. Preserve original evidence until full acceptance criteria are verified."
   },
+  "refund_capture_reconciliation_refresh": {
+    "pr": 811,
+    "canonical_sha": "8f334e8f06e07eb7e457adc5f7d91a8d910cde7b",
+    "prior_candidate_sha": "e86f07b7e60aee01831f09dda2094c2231f07df6",
+    "implementation": "Carry forward refund reconciliation against preceding captured funds. The candidate files do not overlap the integration delta.",
+    "test_status": "The prior head passed Finance 51536045147 and Platform 51536045162. The fleet snapshot merge has no overlapping code or test files. Fresh validation is required.",
+    "next_action": "Confirm canonical Platform. Record live financial acceptance only when independently authorized and evidenced.",
+    "merge_sha": "af85964f6c86844d921b440efbb239163b6d1844",
+    "verified_source_sha": "b33ae0948c6d1f02f7bd566587de547886000146",
+    "source_evidence": "Finance 51566246942 and all six Platform jobs 51566246974 passed. The merge tree matched the tested source.",
+    "post_merge_evidence": "Offline QA 51584708870 and Finance 51584708935 passed. Platform 51584708904 was still running when this checkpoint was written."
+  },
   "payout_recipient_verification_refresh": {
     "pr": 813,
-    "canonical_sha": "8f334e8f06e07eb7e457adc5f7d91a8d910cde7b",
-    "prior_candidate_sha": "b7b3c8190eab68087bf1c98a5ab9edaa48470020",
+    "canonical_sha": "af85964f6c86844d921b440efbb239163b6d1844",
+    "prior_candidate_sha": "3a3ffcf6c707341f97a4122bd13c98937cf00a3a",
     "implementation": "Carry forward the payout recipient verification checks that account for concurrent vendor and consent changes. Neither candidate file overlaps the integration delta.",
-    "test_status": "Prior head passed Finance 50222363474 and Platform 50222363483. Fresh hosted validation is required.",
-    "next_action": "Confirm current Finance and Platform results and serial integration. Live payouts and external recipient activation remain gated."
+    "test_status": "Finance 51575470283 and all six Platform jobs 51575470284 passed on the preceding candidate. The canonical refund reconciliation changed distinct service and test files. Fresh hosted checks are required.",
+    "next_action": "Verify Finance and Platform on the refreshed PR head before serialized integration. Live payouts and external recipient activation remain gated."
   }
 }
