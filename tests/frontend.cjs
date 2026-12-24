@@ -3,6 +3,8 @@ const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
 require("./theme-preference.cjs");
 require("./vehicle-model-catalog.cjs");
+require("./admin-regional-rollout.cjs");
+require("./admin-accounts.cjs");
 require("./vehicle-manual-soc.cjs");
 require("./vehicle-driver-preferences.cjs");
 require("./station-information.cjs");
@@ -20,6 +22,14 @@ require("./vendor-invitation-verification.test.cjs");
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     const base = process.env.EV_TEST_URL || "http://127.0.0.1:8000";
+    const enabledLanguagePolicy = {
+      default_language: "en",
+      enabled_languages: ["en", "ar"],
+      revision: 1,
+    };
+    await page.route("**/api/regions?include=languages", (route) =>
+      route.fulfill({ json: enabledLanguagePolicy }),
+    );
     let fail = false;
     await page.route("**/api/stations*", async (route) => {
       const url = new URL(route.request().url());
@@ -153,7 +163,8 @@ require("./vendor-invitation-verification.test.cjs");
     const admin = await context.newPage();
     admin.on("pageerror", (error) => errors.push(error.message));
     await admin.route("**/api/**", async (route) => {
-      const path = new URL(route.request().url()).pathname;
+      const url = new URL(route.request().url());
+      const path = url.pathname;
       let body = { data: [], current_page: 1, last_page: 1, total: 0 };
       if (path === "/api/me")
         body = {
@@ -162,7 +173,10 @@ require("./vendor-invitation-verification.test.cjs");
           role: fixtureRole,
           email_verified_at: null,
         };
-      if (path === "/api/regions") body = [];
+      if (path === "/api/regions")
+        body = url.searchParams.get("include") === "languages"
+          ? enabledLanguagePolicy
+          : [];
       if (path === "/api/simulations")
         body = {
           data: [
@@ -190,7 +204,11 @@ require("./vendor-invitation-verification.test.cjs");
         invoiceReads++;
         body = {
           invoice: {
-            number: "SIM-BROWSER",
+            number: "SIM-01ARZ3NDEKTSV4RRFFQ69G5FAV",
+            charging_session_id: 7,
+            user_id: 1,
+            vendor_id: 2,
+            evidence: "SIMULATED",
             subtotal_minor: 313,
             tax_minor: 16,
             total_minor: 329,
@@ -310,7 +328,7 @@ require("./vendor-invitation-verification.test.cjs");
       .click();
     await admin
       .locator("#simulation-list")
-      .getByText("SIM-BROWSER", { exact: true })
+      .getByText("SIM-01ARZ3NDEKTSV4RRFFQ69G5FAV", { exact: true })
       .waitFor();
     assert.match(
       await admin.locator("#simulation-list").textContent(),

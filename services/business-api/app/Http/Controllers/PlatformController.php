@@ -16,6 +16,7 @@ use App\Services\Charging\ReservationLifecycle;
 use App\Services\Charging\ReservationPolicy;
 use App\Services\Charging\SessionBridge;
 use App\Services\Charging\StationGate;
+use App\Services\Configuration\PlatformLanguages;
 use App\Services\Discovery\CatalogGeo;
 use App\Services\Discovery\CatalogPriceFilter;
 use App\Services\Discovery\CatalogTextFilters;
@@ -40,10 +41,16 @@ class PlatformController extends Controller
 
     public function register(Request $r)
     {
-        $v = $r->validate(['name' => 'required|string|max:100', 'email' => 'required|email|max:254|unique:users', 'password' => 'required|string|min:12|max:128', 'locale' => 'sometimes|in:en,ar']);
-        $u = User::create(['name' => $v['name'], 'email' => $v['email'], 'password' => Hash::make($v['password'])]);
-        $u->locale = $v['locale'] ?? 'en';
-        $u->save();
+        $v = $r->validate(['name' => 'required|string|max:100', 'email' => 'required|email|max:254|unique:users', 'password' => 'required|string|min:12|max:128', 'locale' => 'sometimes|required|in:en,ar']);
+        $u = DB::transaction(function () use ($v) {
+            $locale = $v['locale'] ?? 'en';
+            PlatformLanguages::requireEnabled($locale);
+            $user = User::create(['name' => $v['name'], 'email' => $v['email'], 'password' => Hash::make($v['password'])]);
+            $user->locale = $locale;
+            $user->save();
+
+            return $user;
+        }, 3);
         Auth::guard('web')->login($u);
         $r->session()->regenerate();
         $r->session()->put('account_auth_epoch', (int) $u->auth_epoch);
@@ -197,10 +204,14 @@ class PlatformController extends Controller
         $bound = DB::table('csms_bindings')->whereIn('station_id', $page->getCollection()->pluck('station_id'))->pluck('station_id')->flip();
 
         $names = $r->user()->role === 'customer' ? Vehicle::where('user_id', $r->user()->id)->whereIn('id', $page->getCollection()->pluck('vehicle_id')->filter())->pluck('name', 'id') : collect();
+        $expiredAt = DB::table('reservation_lifecycle_events')->where('event_type', 'expired_unused')
+            ->whereIn('reservation_id', $page->getCollection()->where('status', 'expired_unused')->pluck('id'))
+            ->pluck('created_at', 'reservation_id');
+
         // Station timezone is published location metadata, not private rider data.
         $zones = Station::whereIn('id', $page->getCollection()->pluck('station_id'))->pluck('timezone', 'id');
 
-        return response()->json($page->through(function ($reservation) use ($bound, $names, $zones, $r) {
+        return response()->json($page->through(function ($reservation) use ($bound, $names, $zones, $expiredAt, $r) {
             $csms = $bound->has($reservation->station_id);
             if ($reservation->connector_mapping_id) {
                 $map = ConnectorMapping::findOrFail($reservation->connector_mapping_id);
@@ -215,6 +226,10 @@ class PlatformController extends Controller
                 $data['vehicle_label'] = $names->get($reservation->vehicle_id);
             }
 
+            // The scheduled event may occur after slot end; report the recorded
+            // event time, leaving legacy bookings without an event unresolved.
+            $expiryEvent = $expiredAt->get($reservation->id);
+            $expired = $expiryEvent === null ? null : CarbonImmutable::parse($expiryEvent, 'UTC');
             $timezone = $zones->get($reservation->station_id);
             $localTimes = null;
             if (is_string($timezone)) {
@@ -227,12 +242,18 @@ class PlatformController extends Controller
                     $localTimes = [
                         'starts_at' => CarbonImmutable::parse($reservation->starts_at, 'UTC')->setTimezone($zone)->toIso8601String(),
                         'checked_in_at' => $reservation->checked_in_at?->setTimezone($zone)->toIso8601String(),
+                        'expired_unused_at' => $expired?->setTimezone($zone)->toIso8601String(),
                     ];
                 }
             }
 
             return $data + ['station_timezone' => $timezone, 'station_times' => $localTimes,
-                'csms_bound' => $csms, 'can_check_in' => app(ReservationLifecycle::class)->eligible($reservation), 'physical_presence_verified' => false];
+                'expired_unused_at' => $expired?->toISOString(),
+                'csms_bound' => $csms,
+                'can_check_in' => $r->user()->role === 'customer'
+                    && $r->user()->id === $reservation->user_id
+                    && app(ReservationLifecycle::class)->eligible($reservation),
+                'physical_presence_verified' => false];
         }))->header('Cache-Control', 'private, no-store');
     }
 

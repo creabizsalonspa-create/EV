@@ -37,6 +37,7 @@ foreach ($metadata as $key => $connection) {
         'test_command_contract' => $connection['test_command_contract'] ?? null,
         'test_reservations' => ($connection['test_reservations'] ?? false) === true,
         'test_reservation_contract' => $connection['test_reservation_contract'] ?? null,
+        'test_token_receiver_contract' => $connection['test_token_receiver_contract'] ?? null,
         'test_billing_contract' => $connection['test_billing_contract'] ?? null,
         'party_country' => $connection['party_country'] ?? null,
         'party_id' => $connection['party_id'] ?? null,
@@ -48,4 +49,4 @@ foreach ($metadata as $key => $connection) {
     ];
 }
 
-return ['catalog_quality_sampling_enabled' => env('OCPI_CATALOG_QUALITY_SAMPLING_ENABLED', false), 'cpo_push_enabled' => env('OCPI_CPO_PUSH_ENABLED', false), 'scheduled_sync_enabled' => env('OCPI_SCHEDULED_SYNC_ENABLED', false), 'test_billing_enabled' => env('OCPI_TEST_BILLING_ENABLED', false), 'test_commands_enabled' => env('OCPI_TEST_COMMANDS_ENABLED', false), 'local_credentials' => json_decode(env('OCPI_LOCAL_CREDENTIALS_JSON', '{}'), true, flags: JSON_THROW_ON_ERROR), 'local_credential_profiles' => json_decode(env('OCPI_LOCAL_CREDENTIAL_PROFILES_JSON', '{}'), true, flags: JSON_THROW_ON_ERROR), 'connections' => $connections, 'max_pages' => 20, 'max_records' => 1000];
+return ['contract_review_authorization_required' => env('OCPI_CONTRACT_REVIEW_AUTHORIZATION_REQUIRED', false), 'catalog_quality_sampling_enabled' => env('OCPI_CATALOG_QUALITY_SAMPLING_ENABLED', false), 'cpo_push_enabled' => env('OCPI_CPO_PUSH_ENABLED', false), 'scheduled_sync_enabled' => env('OCPI_SCHEDULED_SYNC_ENABLED', false), 'test_billing_enabled' => env('OCPI_TEST_BILLING_ENABLED', false), 'test_commands_enabled' => env('OCPI_TEST_COMMANDS_ENABLED', false), 'local_credentials' => json_decode(env('OCPI_LOCAL_CREDENTIALS_JSON', '{}'), true, flags: JSON_THROW_ON_ERROR), 'local_credential_profiles' => json_decode(env('OCPI_LOCAL_CREDENTIAL_PROFILES_JSON', '{}'), true, flags: JSON_THROW_ON_ERROR), 'connections' => $connections, 'max_pages' => 20, 'max_records' => 1000];

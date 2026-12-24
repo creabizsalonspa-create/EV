@@ -1,0 +1,82 @@
+{
+  "agent": 2,
+  "requirement_ids": [
+    "6.4.7"
+  ],
+  "canonical_sha": "7108e23b652cfa0c5fbb5187419045ba0cf4b102",
+  "branch": "agent2/ocpi-polling-snapshot-20261214",
+  "pr": 862,
+  "last_pushed_source_sha": "f8c268c67ce5f9b26c373b4df155ae97c2c5ce88",
+  "completed_implementation": "Validate OCPI polling snapshots for the requested history page, unique module plans and supported intervals before showing consent controls.",
+  "remaining_implementation": "Verify remaining authorized adapter scope.",
+  "test_status": "English and Arabic Chromium passed invalid snapshot rejection, recovery and existing consent and visibility fences. Platform 49187101070 in progress.",
+  "pending_ci": [
+    49187101070
+  ],
+  "pending_integration": true,
+  "blockers": [
+    "Remaining original adapter acceptance pending."
+  ],
+  "next_action": "Verify hosted polling and scope coverage. Live adapter interoperability still requires authorized partner evidence.",
+  "resume_status": "Tested draft candidate saved for hosted validation and review.",
+  "hosted_evidence": [
+    {
+      "id": 49187101070,
+      "name": "Platform validation",
+      "status": "in_progress",
+      "conclusion": null
+    }
+  ],
+  "previous_candidate_checkpoint": {
+    "commit": "6a734112d0725d31b9d0d2e48a03c832be0d94f3",
+    "path": "docs/development/checkpoints/agent-2.json"
+  },
+  "quality_history_integration": {
+    "requirement_id": "6.4.7",
+    "pr": 854,
+    "source_sha": "6fad60713fa5ba0d1a6db60fae1213d640c2d87c",
+    "merge_sha": "d72b1159b2d7fd047108e1444477429c94d08c29",
+    "source_platform_run": 49098411836,
+    "post_merge_platform_run": 49110215357,
+    "post_merge_offline_run": 49110215351,
+    "test_status": "Candidate Platform, post-merge Platform and offline QA passed."
+  },
+  "previous_integrated_candidate": {
+    "pr": 843,
+    "branch": "agent2/polling-workspace-recovery",
+    "last_pushed_source_sha": "aad808d9b207da566a54f61458b7237a6eeb3521",
+    "test_status": "Candidate Platform 48926584518 and Native 48926584519 passed. Post-merge Platform 48936634106, Native 48936634137 and offline QA 48936634115 passed.",
+    "hosted_evidence": [
+      {
+        "id": 48926584518,
+        "name": "Platform validation",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 48926584519,
+        "name": "Native client validation",
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ]
+  },
+  "ocpi_reconciliation_refresh": {
+    "pr": 803,
+    "canonical_sha": "963b5b5ef13a779eb3bc7c76153ebdaba795f03d",
+    "prior_candidate_sha": "4c9fcbc083f4d8f9f5d831ccd0ba06d44b5b58a5",
+    "implementation": "Carry forward OCPI source-window normalization and session/CDR reconciliation integrity. The canonical changes since the verified candidate base do not overlap the eight candidate files.",
+    "test_status": "Prior candidate Native 50577168005 and Platform 50577168016 passed. Fresh hosted verification is required for the refreshed commit.",
+    "next_action": "Verify Platform and applicable Native checks on the current PR head before serialized integration. Keep real partner activation and interoperability evidence separate."
+  },
+  "polling_interval_consent_candidate": {
+    "pr": 872,
+    "requirement_id": "6.4.7",
+    "canonical_sha": "900b10fb381c809b977577c8017e1988b1aed3e4",
+    "prior_candidate_sha": "b206799059afc69a8efa8e089b5844d1602eea49",
+    "implementation": "Bind reviewed OCPI polling consent to its exact interval and require renewed consent when the value changes.",
+    "verification": "The two source paths in the canonical tree match the original base blobs. The prior exact candidate passed Platform 50222564347. The focused local Node fixture passed in English and Arabic and previously reproduced the defect on the base.",
+    "next_action": "Verify mandatory Platform at the exact refreshed candidate, then serialize canonical integration. Keep broader authorized adapter and live interoperability acceptance open.",
+    "prepared_source_sha": "4e8c74f012b3623da195645029c051ecaa988fd8"
+  }
+}

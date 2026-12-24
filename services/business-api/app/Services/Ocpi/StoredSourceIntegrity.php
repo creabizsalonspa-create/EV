@@ -4,7 +4,6 @@ namespace App\Services\Ocpi;
 
 use App\Models\OcpiProvider;
 use App\Models\OcpiRecord;
-use Carbon\CarbonImmutable;
 use InvalidArgumentException;
 use Throwable;
 
@@ -105,7 +104,22 @@ final class StoredSourceIntegrity
         }
 
         try {
-            $expected = $this->normalizer->normalize($module, $raw);
+            $stored = $row->normalized;
+        } catch (Throwable) {
+            $stored = null;
+        }
+
+        try {
+            // Historical locations were normalized before connector ratings were projected.
+            $includeElectricalRatings = $module !== 'locations'
+                || ! is_array($stored)
+                || array_key_exists('connector_ratings_projection', $stored);
+            $includeEvseCapabilities = $module !== 'locations'
+                || ! is_array($stored)
+                || array_key_exists('evse_capabilities_projection', $stored);
+            $expected = $this->normalizer->normalize(
+                $module, $raw, $includeElectricalRatings, $includeEvseCapabilities
+            );
         } catch (Throwable) {
             $findings[] = 'current_subset_validation_failed';
 
@@ -117,7 +131,9 @@ final class StoredSourceIntegrity
             $findings[] = 'identity_mismatch';
         }
         try {
-            if (! $row->source_updated_at || ! $row->source_updated_at->equalTo(CarbonImmutable::parse($expected['last_updated'], 'UTC'))) {
+            // The model's general-purpose date cast may normalize corrupt
+            // SQLite or historical values into an apparently equal instant.
+            if (! StoredSourceTimestamp::matches($row->getAttributes()['source_updated_at'] ?? null, $expected['last_updated'])) {
                 $findings[] = 'source_timestamp_mismatch';
             }
         } catch (Throwable) {
@@ -125,7 +141,6 @@ final class StoredSourceIntegrity
         }
 
         try {
-            $stored = $row->normalized;
             if (! is_array($stored) || ! hash_equals($this->normalizer->hash($expected), $this->normalizer->hash($stored))) {
                 $findings[] = 'projection_mismatch';
             }

@@ -39,7 +39,11 @@ class CsmsRecoveryPolicyTest(unittest.TestCase):
         self.assertNotIn("--publish", code)
         self.assertNotRegex(code, r"docker\s+(?:system|image|volume)\s+prune")
         self.assertNotIn("docker volume rm", code)
-        self.assertNotIn("--mount type=bind", code)
+        mounts = [line.strip() for line in code.splitlines() if '--mount ' in line]
+        self.assertEqual(mounts, [
+            '--mount "type=bind,source=$scratch,target=/backup" ' + chr(92),
+            '--mount "type=bind,source=$root/scripts/backup-secretstream.php,target=/tool.php,readonly" ' + chr(92),
+        ])
         self.assertNotIn("docker compose down", code)
         self.assertNotIn("docker volume prune", code)
 
@@ -86,6 +90,21 @@ class CsmsRecoveryPolicyTest(unittest.TestCase):
             "rabbitmq_broker_restored': False",
         ):
             self.assertIn(guard, code)
+
+    def test_restore_consumes_the_authenticated_decrypted_backup(self):
+        code = self.source
+        self.assertIn("docker run --rm --network none --read-only --cap-drop ALL", code)
+        self.assertIn("--security-opt no-new-privileges", code)
+        runtime = (ROOT / "infra/staging/Dockerfile").read_text(encoding="utf-8")
+        pinned_php = re.search(r"^FROM (php:[^ ]+@sha256:[0-9a-f]{64}) AS application$", runtime, re.MULTILINE)
+        self.assertIsNotNone(pinned_php)
+        self.assertIn(pinned_php.group(1), code)
+        self.assertIn('backup_crypt encrypt csms-postgis.dump csms.encrypted backup-encryption.key', code)
+        self.assertIn('backup_crypt decrypt csms.encrypted csms.decrypted backup-encryption.key', code)
+        self.assertIn('backup_crypt decrypt csms.encrypted wrong-key-output backup-hmac.key', code)
+        restore = code.index('pg_restore -U ev_csms_recovery')
+        self.assertLess(code.index('rm -- "$archive"'), code.index('archive="$scratch/csms.decrypted"'))
+        self.assertLess(code.index('archive="$scratch/csms.decrypted"'), restore)
 
     def test_database_identity_and_empty_restore_schema_proven(self):
         code = self.source

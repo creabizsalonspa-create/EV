@@ -17,7 +17,8 @@ class CorporateBilling
 
     public static function exactMinor(mixed $value): int
     {
-        abort_unless(is_int($value) || is_string($value), 409,
+        abort_unless(is_int($value) || (is_string($value)
+            && preg_match('/\A(?:0|[1-9][0-9]{0,15})\z/', $value) === 1), 409,
             'Corporate source amount must be an exact minor-unit integer.');
         $amount = filter_var($value, FILTER_VALIDATE_INT);
         abort_unless($amount !== false && $amount >= 0 && $amount <= self::MAX_EXACT_MINOR,
@@ -47,7 +48,11 @@ class CorporateBilling
         $subtotal = self::exactMinor($invoice->getRawOriginal('subtotal_minor'));
         $tax = self::exactMinor($invoice->getRawOriginal('tax_minor'));
         $total = self::exactMinor($invoice->getRawOriginal('total_minor'));
-        abort_unless(self::addMinor($subtotal, $tax) === $total, 409,
+        $vendor = self::exactMinor($invoice->getRawOriginal('vendor_minor'));
+        $commission = self::exactMinor($invoice->getRawOriginal('commission_minor'));
+        abort_unless($invoice->getRawOriginal('evidence') === 'SIMULATED'
+            && self::addMinor($subtotal, $tax) === $total
+            && self::addMinor($vendor, $commission) === $subtotal, 409,
             'Corporate invoice components do not reconcile.');
 
         return ['subtotal_minor' => $subtotal, 'tax_minor' => $tax, 'total_minor' => $total];
@@ -88,6 +93,15 @@ class CorporateBilling
         abort_unless($admin || $owner || (! $manage && DB::table('fleet_members')->where('fleet_id', $id)->where('user_id', $actor)->where('status', 'active')->exists()), 404);
 
         return $fleet;
+    }
+
+    /** Internal ID-based callers must still use persisted, active authority. */
+    private function lockActor(int $actor): User
+    {
+        $current = User::whereKey($actor)->lockForUpdate()->firstOrFail();
+        abort_unless($current->account_status === 'active', 403, 'Corporate account is not active.');
+
+        return $current;
     }
 
     /** Authorization and payer identity must come from the row after acquiring its lock. */
@@ -131,10 +145,8 @@ class CorporateBilling
 
     public function publish(int $fleetId, int $actor, array $v): object
     {
-        abort_unless(User::findOrFail($actor)->role === 'admin', 403);
-
         return DB::transaction(function () use ($fleetId, $actor, $v) {
-            User::whereKey($actor)->lockForUpdate()->firstOrFail();
+            abort_unless($this->lockActor($actor)->role === 'admin', 403);
             Fleet::whereKey($fleetId)->lockForUpdate()->firstOrFail();
             $key = $this->key($actor, $v['idempotency_key']);
             unset($v['idempotency_key']);
@@ -157,6 +169,7 @@ class CorporateBilling
     public function accept(int $id, int $actor): object
     {
         return DB::transaction(function () use ($id, $actor) {
+            $this->lockActor($actor);
             $a = $this->agreement($id);
             $f = Fleet::whereKey($a->fleet_id)->lockForUpdate()->firstOrFail();
             abort_unless((int) $f->owner_id === $actor, 404);
@@ -183,7 +196,7 @@ class CorporateBilling
     public function claim(int $agreementId, int $actor, array $v): object
     {
         return DB::transaction(function () use ($agreementId, $actor, $v) {
-            User::whereKey($actor)->lockForUpdate()->firstOrFail();
+            $this->lockActor($actor);
             $a = $this->agreement($agreementId);
             $this->fleet((int) $a->fleet_id, $actor);
             $fleet = Fleet::whereKey($a->fleet_id)->lockForUpdate()->firstOrFail();
@@ -210,13 +223,36 @@ class CorporateBilling
         }, 3);
     }
 
+    /** Direct approval and issuance must enforce the same source scope as cycle review. */
+    private function claimComponents(object $claim, Invoice $invoice, object $agreement, Fleet $fleet, ?object $decision = null): array
+    {
+        $components = self::invoiceComponents($invoice);
+        $center = DB::table('cost_centers')->where('id', $claim->cost_center_id)->first();
+        $issuedAt = $invoice->getRawOriginal('created_at');
+        abort_unless($center && self::exactMinor($center->fleet_id) === self::exactMinor($fleet->id)
+            && self::exactMinor($claim->agreement_id) === self::exactMinor($agreement->id)
+            && self::exactMinor($claim->invoice_id) === self::exactMinor($invoice->id)
+            && self::exactMinor($claim->driver_id) === self::exactMinor($invoice->user_id)
+            && self::exactMinor($claim->amount_minor) === $components['total_minor']
+            && $invoice->country === $fleet->country
+            && $claim->currency === $invoice->currency && $claim->currency === $agreement->currency
+            && self::exactMinor($claim->minor_units) === self::exactMinor($invoice->getRawOriginal('minor_units'))
+            && self::exactMinor($claim->minor_units) === self::exactMinor($agreement->minor_units)
+            && is_string($issuedAt) && is_string($claim->created_at) && $issuedAt <= $claim->created_at
+            && ($decision === null || ($decision->decision === 'approved'
+                && is_string($decision->created_at) && $claim->created_at <= $decision->created_at)),
+            409, 'Approved claim differs from its canonical invoice.');
+
+        return $components;
+    }
+
     public function decide(int $claimId, int $actor, string $decision, string $reason): object
     {
         return DB::transaction(function () use ($claimId, $actor, $decision, $reason) {
-            User::whereKey($actor)->lockForUpdate()->firstOrFail();
+            $this->lockActor($actor);
             $claim = DB::table('corporate_claims')->find($claimId) ?? abort(404);
             $a = $this->agreement($claim->agreement_id);
-            $this->lockManager((int) $a->fleet_id, $actor);
+            $fleet = $this->lockManager((int) $a->fleet_id, $actor);
             if ($old = DB::table('corporate_claim_decisions')->where('claim_id', $claimId)->first()) {
                 abort_unless($old->decision === $decision && $old->reason === $reason, 409, 'Claim decision is immutable.');
 
@@ -224,7 +260,9 @@ class CorporateBilling
             }
             if ($decision === 'approved') {
                 $this->active($a);
-                $this->cleanInvoice(Invoice::whereKey($claim->invoice_id)->lockForUpdate()->firstOrFail());
+                $invoice = Invoice::whereKey($claim->invoice_id)->lockForUpdate()->firstOrFail();
+                $this->claimComponents($claim, $invoice, $a, $fleet);
+                $this->cleanInvoice($invoice);
             }
             $id = DB::table('corporate_claim_decisions')->insertGetId(['claim_id' => $claimId, 'actor_id' => $actor, 'decision' => $decision, 'reason' => $reason, 'created_at' => now()]);
 
@@ -232,10 +270,39 @@ class CorporateBilling
         }, 3);
     }
 
+    /** Caller retains the fleet lock. Mixed historical precision cannot be
+     * added or silently ignored when enforcing a single-currency credit cap.
+     */
+    public function outstandingMinor(object $agreement): int
+    {
+        $precision = self::exactMinor($agreement->minor_units);
+        abort_unless($precision <= 3, 409, 'Invalid corporate agreement precision.');
+        $open = 0;
+        $rows = DB::table('corporate_statements')->where('fleet_id', $agreement->fleet_id)
+            ->where('currency', $agreement->currency)
+            ->orderBy('id')->cursor();
+        foreach ($rows as $row) {
+            // A receipt header alone cannot restore available corporate credit.
+            // Historical paid statements may have a different precision, but
+            // only a fully allocated receipt proves they are no longer open.
+            $receipt = DB::table('corporate_receipts')->where('statement_id', $row->id)->first();
+            if ($receipt) {
+                $this->verifiedReceipt($row, $receipt);
+
+                continue;
+            }
+            abort_unless(self::exactMinor($row->minor_units) === $precision,
+                409, 'Outstanding corporate statements have incompatible currency precision.');
+            $open = self::addMinor($open, self::exactMinor($row->total_minor));
+        }
+
+        return $open;
+    }
+
     public function issue(int $agreementId, int $actor, array $v): object
     {
         return DB::transaction(function () use ($agreementId, $actor, $v) {
-            User::whereKey($actor)->lockForUpdate()->firstOrFail();
+            $this->lockActor($actor);
             $a = $this->agreement($agreementId);
             $fleet = $this->lockManager((int) $a->fleet_id, $actor);
             $ids = array_map('intval', $v['claim_ids']);
@@ -254,26 +321,19 @@ class CorporateBilling
             foreach ($ids as $id) {
                 $claim = DB::table('corporate_claims')->where('id', $id)->where('agreement_id', $agreementId)->first();
                 abort_unless($claim, 404);
-                abort_unless(DB::table('corporate_claim_decisions')->where('claim_id', $id)->where('decision', 'approved')->exists(), 409, 'Every consolidated claim requires approval.');
+                $decision = DB::table('corporate_claim_decisions')->where('claim_id', $id)->where('decision', 'approved')->first();
+                abort_unless($decision, 409, 'Every consolidated claim requires approval.');
                 abort_if(DB::table('corporate_statement_lines')->where('claim_id', $id)->exists(), 409, 'Claim already consolidated.');
                 $invoice = Invoice::whereKey($claim->invoice_id)->lockForUpdate()->firstOrFail();
                 $this->cleanInvoice($invoice);
                 abort_unless(Carbon::parse($invoice->created_at)->format('Y-m') === $v['period'], 409, 'Invoice is outside statement month.');
-                $components = self::invoiceComponents($invoice);
-                abort_unless(self::exactMinor($claim->amount_minor) === $components['total_minor']
-                    && $claim->currency === $invoice->currency && $claim->currency === $a->currency
-                    && (int) $claim->minor_units === (int) $invoice->minor_units
-                    && (int) $claim->minor_units === (int) $a->minor_units
-                    && (int) $claim->driver_id === (int) $invoice->user_id,
-                    409, 'Approved claim differs from its canonical invoice.');
+                $components = $this->claimComponents($claim, $invoice, $a, $fleet, $decision);
                 $subtotal = self::addMinor($subtotal, $components['subtotal_minor']);
                 $tax = self::addMinor($tax, $components['tax_minor']);
                 $total = self::addMinor($total, $components['total_minor']);
                 $items[] = [$claim, $invoice];
             }
-            $open = self::sumMinor(DB::table('corporate_statements')->where('fleet_id', $a->fleet_id)
-                ->where('currency', $a->currency)->whereNotIn('id', DB::table('corporate_receipts')->select('statement_id'))
-                ->get(['total_minor']), 'total_minor');
+            $open = $this->outstandingMinor($a);
             $limit = self::exactMinor($a->credit_limit_minor);
             abort_unless($total > 0 && $open <= $limit && $total <= $limit - $open,
                 409, 'Corporate credit limit exceeded.');
@@ -287,11 +347,53 @@ class CorporateBilling
         }, 3);
     }
 
+    /** Corporate collection is complete only when every source invoice has its linked canonical payment. */
+    public function verifiedReceipt(object $statement, object $receipt): void
+    {
+        abort_unless((int) $receipt->actor_id === (int) $statement->payer_id
+            && self::exactMinor($receipt->amount_minor) === self::exactMinor($statement->total_minor)
+            && in_array($receipt->evidence, ['SIMULATED', 'STRIPE_TEST_CONTRACT'], true),
+            409, 'Corporate receipt terms require reconciliation.');
+        $expected = [];
+        foreach (DB::table('corporate_statement_lines')->where('statement_id', $statement->id)->get() as $line) {
+            abort_if(isset($expected[$line->invoice_id]), 409, 'Duplicate corporate invoice source.');
+            $expected[$line->invoice_id] = self::exactMinor($line->total_minor);
+        }
+        abort_unless($expected !== [], 409, 'Corporate receipt has no invoice sources.');
+        $seen = [];
+        $total = 0;
+        $payments = DB::table('corporate_receipt_payments as l')
+            ->leftJoin('finance_payments as p', 'p.id', '=', 'l.payment_id')
+            ->leftJoin('finance_journals as j', 'j.id', '=', 'p.journal_id')
+            ->where('l.receipt_id', $receipt->id)->get([
+                'l.invoice_id', 'l.payment_id', 'p.invoice_id as payment_invoice_id',
+                'p.actor_id', 'p.amount_minor', 'p.evidence', 'j.invoice_id as journal_invoice_id',
+                'j.amount_minor as journal_amount', 'j.kind', 'j.currency',
+            ]);
+        foreach ($payments as $p) {
+            abort_unless(isset($expected[$p->invoice_id]) && ! isset($seen[$p->payment_id])
+                && (int) $p->payment_invoice_id === (int) $p->invoice_id
+                && (int) $p->journal_invoice_id === (int) $p->invoice_id
+                && (int) $p->actor_id === (int) $receipt->actor_id
+                && $p->evidence === 'SIMULATED' && $p->kind === 'payment' && $p->currency === $statement->currency
+                && self::exactMinor($p->amount_minor) === $expected[$p->invoice_id]
+                && self::exactMinor($p->journal_amount) === $expected[$p->invoice_id],
+                409, 'Corporate receipt payment lineage requires reconciliation.');
+            $total = self::addMinor($total, $expected[$p->invoice_id]);
+            $seen[$p->payment_id] = true;
+            unset($expected[$p->invoice_id]);
+        }
+        abort_unless($expected === [] && $total === self::exactMinor($receipt->amount_minor),
+            409, 'Corporate receipt allocations are incomplete.');
+    }
+
     /** Internal derived state; callers must authorize the containing financial resource first. */
     public function statementStatus(object $statement): string
     {
-        if (DB::table('corporate_receipts')->where('statement_id', $statement->id)->exists()) {
-            return DB::table('corporate_receipts')->where('statement_id', $statement->id)->value('evidence') === 'STRIPE_TEST_CONTRACT' ? 'test_provider_collected' : 'simulated_paid';
+        if ($receipt = DB::table('corporate_receipts')->where('statement_id', $statement->id)->first()) {
+            $this->verifiedReceipt($statement, $receipt);
+
+            return $receipt->evidence === 'STRIPE_TEST_CONTRACT' ? 'test_provider_collected' : 'simulated_paid';
         }
         $invoiceIds = DB::table('corporate_statement_lines')->where('statement_id', $statement->id)->select('invoice_id');
         if (DB::table('finance_payments')->whereIn('invoice_id', $invoiceIds)->exists() || DB::table('gateway_checkouts')->whereIn('invoice_id', $invoiceIds)->exists()) {
@@ -323,7 +425,7 @@ class CorporateBilling
         abort_unless(! app()->environment('production') && config('payments.provider') === 'mock', 503, 'Corporate payment simulation requires non-production mock provider.');
 
         return DB::transaction(function () use ($id, $actor, $key) {
-            User::whereKey($actor)->lockForUpdate()->firstOrFail();
+            $this->lockActor($actor);
             $s = DB::table('corporate_statements')->find($id) ?? abort(404);
             $fleet = Fleet::whereKey($s->fleet_id)->lockForUpdate()->firstOrFail();
             // Only the snapshotted corporate payer can authorize even simulated collection.
@@ -331,6 +433,8 @@ class CorporateBilling
             $request = $this->key($actor, $key);
             $hash = $this->hash([$id]);
             if ($old = $this->replay('corporate_receipts', $request, $hash)) {
+                $this->verifiedReceipt($s, $old);
+
                 return $old;
             }
             abort_if(DB::table('corporate_receipts')->where('statement_id', $id)->exists(), 409, 'Statement already paid.');

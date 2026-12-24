@@ -1,0 +1,23 @@
+{
+  "agent": 1,
+  "requirement_ids": [
+    "5.2.9"
+  ],
+  "canonical_sha": "525d4a6cd540e3f86a29564199bc76a97cc018db",
+  "branch": "agent1/diagnostic-read-lifetime-20261218",
+  "previous_checkpoint": "525d4a6cd540e3f86a29564199bc76a97cc018db",
+  "completed_implementation": "Cancel diagnostic history and file reads on hide, pane replacement and logout. Bound reads by receipt size.",
+  "test_status": "Node syntax and four isolated lifetime checks passed. Local Chromium executable missing.",
+  "pending_integration": true,
+  "remaining_implementation": "Full diagnostics acceptance remains open.",
+  "next_action": "Verify hosted vendor-section-read including private download cancellation, then coordinate protected integration with Agent 5.",
+  "fleet_scope_candidate": {
+    "pr": 874,
+    "requirement_id": "3.3.4",
+    "canonical_sha": "758139fffcf725079102119a6cd036f296ab816e",
+    "prior_head": "f98f4f92530ec258670a4236ecb827d7d87e7ece",
+    "completed_implementation": "Keep fleet filters mounted during reads and reject recorded connector results that do not belong to the selected station.",
+    "test_status": "Platform 51526558972 passed all six jobs on the prior head. The enterprise reporting merge has no overlapping files. Fresh hosted validation is required on the refreshed head.",
+    "next_action": "Prioritize integration once the refreshed Fleet Platform and current canonical gates pass. Verify the merged tree and preserve original requirement evidence until full acceptance."
+  }
+}

@@ -28,7 +28,7 @@ final class PartnerCatalogHealth
         }
         $now = $checked->format('Y-m-d H:i:s.u');
         $cutoff = $checked->subSeconds($policy)->format('Y-m-d H:i:s.u');
-        $records = OcpiRecord::where('ocpi_provider_id', $provider->id)->where('module', 'locations')->where('normalized->publish', true);
+        $records = OcpiRecord::where('ocpi_provider_id', $provider->id)->where('module', 'locations')->explicitlyPublished();
         $total = (clone $records)->count();
         $timestamped = (clone $records)->whereNotNull('source_updated_at')->whereNotNull('received_at');
         if ($records->getConnection()->getDriverName() === 'sqlite') {

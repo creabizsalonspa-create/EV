@@ -9,6 +9,9 @@ import 'test_support.dart';
 Map<String, dynamic> receipt() => {
   'id': 7,
   'invoice_id': 19,
+  'amount_minor': 1250,
+  'minor_units': 2,
+  'currency': 'AED',
   'evidence': 'STRIPE_TEST_CONTRACT',
   'real_money_moved': false,
   'settlement_hold': true,
@@ -16,6 +19,7 @@ Map<String, dynamic> receipt() => {
   'requires_financial_resolution': true,
   'status': 'lost',
   'evidence_due_at': '2026-11-12 10:00:00',
+  'provider_observed_at': '2026-11-12T18:00:00+04:00',
 };
 
 class DisputeApi extends FixtureApi {
@@ -72,21 +76,58 @@ class DisputeApi extends FixtureApi {
                 {
                   'status': operationStatus,
                   'submit': 0,
+       'created_at': '2026-02-30T08:00:00Z',
                   'retry_until': '2026-11-15 10:00:00',
                 },
               ]
             : [],
       };
-    return listResponse ?? {
-      'data': [receipt()],
-      'current_page': 1,
-      'last_page': 1,
-      'total': 1,
+    return {
+      'scope': {'attention': query['attention'] == '1', 'currency': null,
+        'invoice_id': null, 'status': null},
+      'evidence': 'STRIPE_TEST_CONTRACT', 'real_money_moved': false,
+      ...?listResponse,
+      if (listResponse == null) ...{
+        'data': [receipt()], 'current_page': 1, 'last_page': 1, 'total': 1,
+      },
     };
   }
 }
 
 void main() {
+  test('invalid monetary receipt cannot enter rendering', () {
+    for (final bad in [
+      {'amount_minor': -1}, {'amount_minor': 0}, {'amount_minor': 1250.0},
+      {'amount_minor': 9007199254740992}, {'minor_units': 4},
+      {'minor_units': -1}, {'currency': 'aed'}, {'currency': null},
+    ]) {
+      expect(() => providerDispute({...receipt(), ...bad}), throwsFormatException);
+    }
+  });
+
+  testWidgets('attention filter rejects a mismatched response scope and recovers', (tester) async {
+    final api = DisputeApi();
+    addTearDown(api.close);
+    addTearDown(api.changes.close);
+    await tester.pumpWidget(MaterialApp(home: ProviderDisputesView(api: api, onExpired: () {})));
+    await tester.pumpAndSettle();
+    expect(find.text('12.50 AED'), findsOneWidget);
+    api.listResponse = {
+      'data': [receipt()], 'current_page': 1, 'last_page': 1, 'total': 1,
+      'scope': {'attention': false, 'invoice_id': null, 'currency': null, 'status': null},
+    };
+    await tester.tap(find.text('Needs attention'));
+    await tester.pumpAndSettle();
+    expect(find.text('Invoice #19'), findsNothing);
+    expect(find.text('Could not load provider receipts. Refresh to retry.'), findsOneWidget);
+    api.listResponse = null;
+    await tester.tap(find.text('Refresh list'));
+    await tester.pumpAndSettle();
+    expect(find.text('Invoice #19'), findsOneWidget);
+    expect(api.queries.last['attention'], '1');
+    expect(api.methods.every((method) => method == 'GET'), isTrue);
+  });
+
   for (final ar in [false, true]) {
     testWidgets('provider receipt labels and source clocks are localized ($ar)', (tester) async {
       final api = DisputeApi()
@@ -103,7 +144,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(ar ? 'حالة المزود: تم خسارة النزاع' : 'Provider status: Lost'), findsOneWidget);
       expect(find.textContaining(ar ? 'تم إنشاء النزاع' : 'Dispute created'), findsOneWidget);
-      expect(find.textContaining(ar ? 'وقت الحدث غير متاح' : 'Event time unavailable'), findsOneWidget);
+      final unavailable = ar ? 'وقت الحدث غير متاح' : 'Event time unavailable';
+      final operationLabel =
+          ar ? 'وقت تسجيل العملية (UTC)' : 'Operation recorded (UTC)';
+      expect(find.textContaining(unavailable), findsNWidgets(2));
+      expect(find.text('$operationLabel: $unavailable'), findsOneWidget);
       expect(find.textContaining('2026-02-30'), findsNothing);
       expect(find.textContaining('charge.dispute.created'), findsNothing);
       expect(find.textContaining('needs_response'), findsNothing);
@@ -262,6 +307,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Inspect receipt'));
       await tester.pumpAndSettle();
+      expect(find.textContaining('Provider observation (UTC):'), findsOneWidget);
+      expect(find.textContaining('2026-11-12T18:00:00+04:00'), findsNothing);
+      expect(find.textContaining('Operation recorded (UTC): Event time unavailable'), findsOneWidget);
+      expect(find.textContaining('Retry window ends (UTC):'), findsOneWidget);
       expect(find.text('Reconcile provider status'), findsNothing);
       expect(api.methods.every((method) => method == 'GET'), isTrue);
     },

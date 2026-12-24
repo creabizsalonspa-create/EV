@@ -19,12 +19,13 @@ The client enforces HTTPS, public DNS-shaped configured origins, same-origin adv
 ## Implemented behavior
 
 1. Retrieve the approved versions resource, select exactly OCPI 2.2.1 and fetch that version's details.
-2. Retain only advertised `SENDER` endpoints for `locations`, `tariffs`, `sessions` and `cdrs`. A readable locations endpoint is mandatory. The presence of a commands endpoint does not enable commands.
+2. Validate advertised endpoints against the approved operator origin. The private provider capability matrix distinguishes peer Sender and Receiver endpoints, request readiness and sandbox delivery policy for `locations`, `tariffs`, `sessions` and `cdrs`. Negotiation never enables commands by itself.
 3. Pull module records with bounded same-origin `Link: ... rel="next"` pagination; reject loops, unsuccessful OCPI envelopes, malformed data, oversized records or excessive pages. The client performs no automatic network retries.
 4. Validate a documented normalization subset of each module. Locations include identity, publication, address, coordinates and EVSE/connector summaries. Tariffs include currency and price components. Sessions include identity, state, energy, location/connector and optional costs. CDRs include identity, dates, location/connector, energy/time and costs. Original records are encrypted at rest using the Laravel application key and hidden in API serialization. Normalized monetary values are retained as decimal text without computing billing from binary floats.
 5. Serialize ingestion per provider. Exact canonical payload replays are duplicates; older mutable updates are stale and ignored. Different payloads at the same source timestamp conflict. Subsecond timestamps are preserved. Failed batches roll back completely. Completed sessions cannot regress to an active state. Accepted CDR changes conflict and require reconciliation; application model update/delete hooks also reject changes to CDR records.
 6. Public location output includes only published locations from authorized providers. It always labels data `PARTNER_REPORTED_UNVERIFIED`, reports authoritative availability as `unknown`, and keeps `remote_control=false`/`reservable=false`. It does not merge these records into controlled physical inventory.
 7. Private imported sessions, tariffs and CDR projections always retain `billing_eligible=false`. A final reconciliation/approval boundary must explicitly validate those records before the finance subsystem can consume them.
+8. Web and Flutter discovery display permitted partner-reported EVSE capability declarations and connector format, current type, maximum voltage, current and watts when supplied. Capability declarations remain metadata: `RESERVABLE` and `REMOTE_START_STOP_CAPABLE` do not grant an action. Missing or invalid fields stay absent and no power is inferred. Existing stored records remain verifiable with their original projection until a newer approved source record arrives.
 
 ## HTTP routes
 
@@ -95,3 +96,17 @@ This implementation complements eMSP imports and Receiver pushes for locations, 
 An authenticated peer rotation verifies the newly offered token with read-only OCPI versions and credentials Receiver discovery on the approved HTTPS origin. Failed proof leaves the current credential generation and operation history intact. Each read rechecks the active vendor owner, provider authority and credential link. Activation verifies the same state again with the owner, provider and credential link locked. Incoming bootstrap enrollment applies the same checks and verifies the bootstrap expiry. A suspended vendor's existing peer credential can still be revoked without contacting the peer.
 
 The actual local Laravel browser and native credential tests use an explicitly selected, test-only PHP router. It installs a closed synthetic outbound HTTP fake only in local SQLite with a matching generated connection alias and approved fixture metadata. Unknown tokens or unexpected paths are rejected, never sent to the network. Both clients exercise a failed proof preserving the prior generation, a successful two-read synthetic proof replacing the generation, old-token rejection, and secure revocation. This complements the isolated PHP HTTP-fake tests and does not bypass any application authority check or certify a real partner.
+
+## CDR session claim indexing
+
+New CDRs record their session claim index in the same transaction as the immutable source. For existing records, run `php artisan ocpi:index-cdr-claims <provider-id> --limit=50` from the authorized application host. Pass the returned `next_after_id` as `--after` until it is null. An integrity failure is counted as requiring review and leaves the source bytes available for investigation.
+
+Reconciliation uses indexed exact-session comparisons across the full provider, country and party history after that scope is indexed. Unlinked and duplicate claims still require review. Unindexed histories retain the preceding bounded comparison. Indexing changes only internal index fields and does not create invoices, adjust balances or call partners.
+
+The indexed comparison also cross-checks typed normalized session identity independently of claim metadata and revalidates up to two matching immutable sources. A damaged key or projection cannot independently hide a duplicate claim. This is targeted reconciliation, not an exhaustive archive-integrity audit; coordinated corruption of both lookup representations requires the separate bounded source inspection/backfill.
+
+## Sandbox CPO token reception
+
+A managed sandbox connection from an approved eMSP to the local CPO can opt in with a server-provisioned `test_token_receiver_contract` identifier. The identifier is part of its credential configuration fingerprint. The sandbox advertises the Tokens Receiver endpoint through OCPI version details. It accepts only synthetic `TEST-` identities. GET returns an existing token, PUT creates or replaces it, and PATCH applies fields to an existing token. `type` defaults to `RFID`. A newer source timestamp is required for changes. An exact timestamp and body replay leaves the stored record untouched.
+
+The cache is bounded and encrypted. Access depends on the current provider, owner, contract scope, and peer credential generation. The cache is independent of station admission, remote commands, and billing.

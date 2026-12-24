@@ -47,6 +47,81 @@ Widget app(PricingApi api,{bool arabic=false}) => MaterialApp(
   home:Builder(builder:(context)=>Scaffold(body:TextButton(onPressed:()=>reviewPrechargePricing(context,api,7),child:const Text('Review')))),
 );
 void main() {
+  test('reviewed price lifetime is bounded by both clocks and latches rollback', () {
+    final start = DateTime.utc(2026,11,29,4);
+    for(final failure in ['wall rollback','elapsed rollback','elapsed expiry','wall expiry']){
+      var wall=start;
+      var tick=const Duration(seconds:1);
+      final budget=PrechargeLifetime(start.add(const Duration(seconds:30)),()=>wall,()=>tick);
+      expect(budget.fresh(),isTrue);
+      switch(failure){
+        case 'wall rollback': wall=start.subtract(const Duration(microseconds:1)); break;
+        case 'elapsed rollback': tick=Duration.zero; break;
+        case 'elapsed expiry': tick=const Duration(seconds:31); break;
+        case 'wall expiry': wall=start.add(const Duration(seconds:30)); break;
+      }
+      expect(budget.fresh(),isFalse,reason:failure);
+      wall=start;tick=const Duration(seconds:1);
+      expect(budget.fresh(),isFalse,reason:'No restoration without a new quote');
+    }
+    var tick=Duration.zero;
+    final budget=PrechargeLifetime(start.add(const Duration(seconds:30)),()=>start,()=>tick);
+    tick=const Duration(microseconds:29999999);
+    expect(budget.fresh(),isTrue);
+    tick=const Duration(seconds:30);
+    expect(budget.fresh(),isFalse);
+  });
+
+  for(final ar in [false,true]){
+    testWidgets('native quote cannot outlive its monotonic budget ($ar)',(tester) async {
+      final api=PricingApi()..pendingConsent=Completer<dynamic>();
+      addTearDown(api.close);
+      addTearDown(api.sessionChanges.close);
+      final expiry=DateTime.parse(price['expires_at'] as String);
+      final now=expiry.subtract(const Duration(seconds:30));
+      var elapsed=Duration.zero;
+      bool? result;
+      await tester.pumpWidget(MaterialApp(
+        locale:Locale(ar?'ar':'en'),
+        supportedLocales:const[Locale('en'),Locale('ar')],
+        localizationsDelegates:const[
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        home:Builder(builder:(context)=>Scaffold(body:TextButton(
+          onPressed:()async {
+            result=await showDialog<bool>(context:context,builder:(_)=>
+              PrechargePricingDialog(api:api,reservation:7,clock:()=>now,
+                monotonicClock:()=>elapsed));
+          },
+          child:const Text('Review')))),
+      ));
+      await tester.tap(find.text('Review'));await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField),'1500');
+      final get=find.text(ar?'عرض التقدير':'Get estimate');
+      final accept=find.text(ar?'قبول السعر':'Accept price');
+      await tester.tap(get);await tester.pumpAndSettle();
+      elapsed=const Duration(seconds:30);
+      await tester.tap(accept);await tester.pumpAndSettle();
+      expect(api.writes,isEmpty);
+      expect(find.textContaining('KWD 0.396'),findsNothing);
+      // A new explicit quote establishes its own budget.
+      await tester.tap(get);await tester.pumpAndSettle();
+      elapsed=const Duration(seconds:59);
+      await tester.tap(accept);await tester.pump();
+      expect(api.writes,hasLength(1));
+      elapsed=const Duration(seconds:60);
+      api.pendingConsent!.complete({'id':7,
+        'accepted_at':now.toIso8601String(),'valid_until':price['expires_at']});
+      await tester.pumpAndSettle();
+      expect(result,isNull);
+      expect(find.byType(PrechargePricingDialog),findsOneWidget);
+      expect(find.textContaining('KWD 0.396'),findsNothing);
+      expect(api.writes,hasLength(1));
+      expect(tester.takeException(),isNull);
+    });
+  }
   for(final ar in [false,true]){
     testWidgets('consent received at quote expiry cannot authorize start ($ar)',(tester)async{
       final api=PricingApi()..pendingConsent=Completer<dynamic>();
@@ -250,6 +325,37 @@ void main() {
     expect(api.writes,hasLength(1));
     expect(find.byType(PrechargePricingDialog),findsNothing);
     expect(tester.takeException(),isNull);
+  });
+
+  test('native price and receipt require exact bounded wire values', () {
+    for (final update in <Map<String,dynamic>>[
+      {'currency':['KWD']}, {'currency':'KWD\n'},
+      {'expires_at':(price['expires_at'] as String)+'\n'},
+      {'total_minor':'396\n'}, {'rate_minor_per_kwh':'251\n'},
+    ]) {
+      expect(validPrechargeEstimate({...price,...update}),false);
+    }
+    final receipt = {'id':7,'accepted_at':quoteExpiry(0),'valid_until':price['expires_at']};
+    expect(confirmedPrechargeReceipt(receipt,price),true);
+    expect(confirmedPrechargeReceipt({...receipt,'id':9007199254740992},price),false);
+    for (final field in ['accepted_at','valid_until']) {
+      expect(confirmedPrechargeReceipt({...receipt,field:(receipt[field] as String)+'\n'},price),false);
+    }
+  });
+  testWidgets('retained estimate callback cannot replace newer reviewed price',(tester) async {
+    final api=PricingApi();
+    addTearDown(api.close);
+    addTearDown(api.sessionChanges.close);
+    await tester.pumpWidget(app(api));
+    await tester.tap(find.text('Review'));await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField),'1500');
+    final stale=tester.widget<TextButton>(find.widgetWithText(TextButton,'Get estimate')).onPressed!;
+    await tester.tap(find.text('Get estimate'));await tester.pumpAndSettle();
+    final reads=api.calls.length;
+    stale();await tester.pumpAndSettle();
+    expect(api.calls.length,reads);
+    expect(find.textContaining('KWD 0.396'),findsOneWidget);
+    expect(api.writes,isEmpty);
   });
 
   test('exact estimate rounding and supported price/fee scope agree with Laravel', () {
