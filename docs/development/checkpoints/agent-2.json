@@ -72,10 +72,11 @@
   "polling_interval_consent_candidate": {
     "pr": 872,
     "requirement_id": "6.4.7",
-    "canonical_sha": "dd9b4422a4ff88063427c813a12b28676d330181",
+    "canonical_sha": "900b10fb381c809b977577c8017e1988b1aed3e4",
     "prior_candidate_sha": "b206799059afc69a8efa8e089b5844d1602eea49",
     "implementation": "Bind reviewed OCPI polling consent to its exact interval and require renewed consent when the value changes.",
     "verification": "The two source paths in the canonical tree match the original base blobs. The prior exact candidate passed Platform 50222564347. The focused local Node fixture passed in English and Arabic and previously reproduced the defect on the base.",
-    "next_action": "Refresh this prepared source against the canonical SHA after the language integration and start required hosted Platform on #872. Broader authorized adapter and live interoperability acceptance remain open."
+    "next_action": "Verify mandatory Platform at the exact refreshed candidate, then serialize canonical integration. Keep broader authorized adapter and live interoperability acceptance open.",
+    "prepared_source_sha": "4e8c74f012b3623da195645029c051ecaa988fd8"
   }
 }
