@@ -32,7 +32,7 @@ window.EvOcpiSyncPlans = {
                 return t(`Created ${c.created} · updated ${c.updated} · unchanged ${c.duplicate} · stale skipped ${c.stale}`, `جديد ${c.created} · محدث ${c.updated} · دون تغيير ${c.duplicate} · قديم متجاوز ${c.stale}`);
             } catch { return t('Counts unavailable','الأعداد غير متاحة'); }
         };
-        function button(parent, label, action) {
+        function button(parent, label, action, canSubmit = () => true) {
             const b = node('button', label); b.type = 'button'; parent.append(b);
             const rendered = sequence;
             b.onclick = async () => {
@@ -41,7 +41,7 @@ window.EvOcpiSyncPlans = {
                 try { await action(); } catch { fail(rendered); }
                 finally {
                     busy = false;
-                    if (b.isConnected) b.disabled = false;
+                    if (b.isConnected) b.disabled = !canSubmit();
                     offerRefresh();
                 }
             }; return b;
@@ -100,11 +100,21 @@ window.EvOcpiSyncPlans = {
                     for (const minutes of data.intervals) { const option = node('option', `${minutes} ${t('minutes', 'دقيقة')}`); option.value = minutes; interval.append(option); }
                     interval.value = String(plan.interval_minutes); card.append(interval);
                     const consent = node('input'); consent.type = 'checkbox'; const label = node('label'); label.append(consent, document.createTextNode(t('I approve this module and polling interval.', 'أوافق على هذه الوحدة وفاصل القراءة.'))); card.append(label);
+                    let reviewedMinutes = null;
+                    const approved = () => consent.checked && reviewedMinutes !== null && reviewedMinutes === Number(interval.value);
+                    const resetConsent = () => { reviewedMinutes = null; consent.checked = false; save.disabled = true; };
                     const save = button(card, t('Enable reviewed polling', 'تفعيل القراءة المراجعة'), async () => {
-                        if (!consent.checked || !valid(n)) return;
-                        await api(`${base}/${plan.module}`, 'PUT', {enabled:true,confirmed:true,interval_minutes:Number(interval.value),expected_revision:plan.revision}); if (valid(n)) await load(page);
-                    }); save.disabled = true; consent.onchange = () => save.disabled = !consent.checked || busy;
-                    interval.onchange = () => { consent.checked = false; save.disabled = true; };
+                        if (!approved() || !valid(n)) return resetConsent();
+                        await api(`${base}/${plan.module}`, 'PUT', {enabled:true,confirmed:true,interval_minutes:reviewedMinutes,expected_revision:plan.revision}); if (valid(n)) await load(page);
+                    }, approved);
+                    save.disabled = true;
+                    consent.onchange = () => {
+                        const minutes = Number(interval.value);
+                        if (!consent.checked || busy || !data.intervals.includes(minutes)) return resetConsent();
+                        reviewedMinutes = minutes;
+                        save.disabled = false;
+                    };
+                    interval.onchange = resetConsent;
                 }
             }
             root.append(node('h4', t('Private polling history', 'سجل القراءة الخاص')));
