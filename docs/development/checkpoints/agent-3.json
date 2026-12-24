@@ -429,11 +429,13 @@
       "3.5.9",
       "7.3.8"
     ],
-    "canonical_sha": "160df4bbc652b80c6a526aaebb74ba94587640a6",
+    "canonical_sha": "f6b20dc77c72d21dfb5df14db7e7293c84ab3b31",
     "prior_candidate_sha": "1436586a2144199770a922c6b45020cf6b39aa51",
     "prepared_branch": "agent3/prepared-814-20261224",
     "implementation": "Validate settlement adjustment creation, approval, and posting chronology before calculating available funds.",
     "verification": "Both candidate paths can be replayed exactly. Historical Finance 50195842588 and Platform 50195842760 passed on the prior source. Current canonical service and original base are byte-identical. The test path is new.",
-    "next_action": "Refresh the existing PR on the latest canonical base once the vendor reporting candidate is resolved. Verify fresh Finance and Platform. Keep broader settlement acceptance open."
+    "next_action": "Verify hosted Finance and all Platform jobs on the exact refreshed PR head before integration. Keep broader original settlement acceptance open.",
+    "prepared_source_sha": "ccb959e0f20572e2fb4e88188f1a83a87d5a0455",
+    "local_checks": "PHP 8.4 lint passed on both exact candidate files. An isolated harness passed 18 cases against the exact chronology methods with a fake UTC clock and query."
   }
 }
