@@ -267,11 +267,12 @@ window.renderConnectorFleetAction = (root, { api, actor, openDiagnostics, filter
         }
     }
     async function load(page) {
+        const requestedStation = selectedStation;
         const n = ++generation;
         paging.clear();
         request?.abort(); request = new AbortController();
         if (!current(n)) return;
-        const query = new URLSearchParams({page: String(page), ...(selectedStation ? {station_id: selectedStation} : {})});
+        const query = new URLSearchParams({page: String(page), ...(requestedStation ? {station_id: requestedStation} : {})});
         removeResults();
         panel.append(node('p', t('Reading recorded connectors…', 'جارٍ قراءة الموصلات المسجلة…')));
         try {
@@ -288,7 +289,9 @@ window.renderConnectorFleetAction = (root, { api, actor, openDiagnostics, filter
                 mappingIds.add(row.mapping_id);
                 const f = row.status_freshness;
                 if (row.operations_target != null && !['company_id','charger_id'].every(k => Number.isSafeInteger(row.operations_target[k]) && row.operations_target[k] > 0)) throw Error('Invalid navigation target');
-                if (!Number.isSafeInteger(row.mapping_id) || !Number.isSafeInteger(row.station_id) || typeof row.station_name !== 'string' ||
+                if (!Number.isSafeInteger(row.mapping_id) || !Number.isSafeInteger(row.station_id) ||
+                    row.station_id < 1 || (requestedStation && String(row.station_id) !== requestedStation) ||
+                    typeof row.station_name !== 'string' ||
                     ![null,'1.6','2.0.1'].includes(row.protocol) || typeof row.inventory_eligible_at_read !== 'boolean' ||
                     !f || !['recent','stale','unknown'].includes(f.state) || f.evidence !== 'SIMULATED_SOURCE' || f.physical_availability_verified !== false ||
                     (f.state === 'recent' && !['Available','Occupied','Preparing','Charging','SuspendedEV','SuspendedEVSE','Finishing','Reserved','Unavailable','Faulted'].includes(f.reported_status))) throw Error('Invalid source');

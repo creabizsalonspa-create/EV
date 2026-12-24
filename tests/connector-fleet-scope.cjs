@@ -3,7 +3,7 @@ const vm = require('node:vm');
 const fs = require('node:fs');
 
 class Element {
-    constructor(tag) { this.tag = tag; this.children = []; }
+    constructor(tag) { this.tag = tag; this.children = []; this.dataset = {}; }
     get isConnected() { return this.tag === 'body' || !!this.parent?.isConnected; }
     get nextSibling() { return this.parent.children[this.parent.children.indexOf(this) + 1]; }
     append(...items) { for (const item of items) { this.children.push(item); item.parent = this; } }
@@ -27,6 +27,21 @@ require('node:test')('fleet edits retire stale reads and page controls', async (
         actor: () => viewer,
         api: async (url, method, body, signal) => {
             window.calls.push(url);
+            if (url.startsWith('charging-operations/connectors?')) {
+                return {
+                    scope: 'recorded_connector_fleet', evidence: 'SIMULATED_SOURCE',
+                    physical_availability_verified: false, remote_control: false,
+                    billing_authority: false, as_of: '2026-12-24T00:00:00Z',
+                    connectors: { current_page: 1, last_page: 1, data: [{
+                        mapping_id: 1, station_id: 7, station_name: 'Seven',
+                        protocol: '1.6', inventory_eligible_at_read: true,
+                        status_freshness: {
+                            state: 'unknown', evidence: 'SIMULATED_SOURCE',
+                            physical_availability_verified: false,
+                        },
+                    }] },
+                };
+            }
             if (url.includes('station_id=9')) {
                 window.pendingPage = signal;
                 return new Promise(resolve => { window.releasePage = resolve; });
@@ -91,4 +106,16 @@ require('node:test')('fleet edits retire stale reads and page controls', async (
     await read();
     assert.ok(find('article'));
     assert.equal(find('fleet-station'), station);
+
+    const readSnapshot = async () => {
+        find('form').onsubmit({ preventDefault() {} });
+        await new Promise(setImmediate);
+    };
+    edit('8');
+    await readSnapshot();
+    assert.equal(find('article'), undefined);
+    assert.ok(find('Connector snapshot unavailable. Refresh explicitly.'));
+    edit('7');
+    await readSnapshot();
+    assert.ok(find('article'));
 });

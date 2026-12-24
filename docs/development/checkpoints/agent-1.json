@@ -14,10 +14,10 @@
   "fleet_scope_candidate": {
     "pr": 874,
     "requirement_id": "3.3.4",
-    "canonical_sha": "963b5b5ef13a779eb3bc7c76153ebdaba795f03d",
-    "prior_head": "582fafb789ed225b34d3ba45fe684385c36b17a9",
-    "completed_implementation": "Keep the fleet filter mounted during direct and recorded inventory reads, retire stale controls, and cancel pending reads on scope edits.",
-    "test_status": "Focused mock DOM regression passed; Platform 51442707240 passed on the prior source. The intervening restore merge has no overlapping files. Fresh hosted validation remains required.",
+    "canonical_sha": "5f48b1995fc82e2a4d1e780f1a8a7a1331094131",
+    "prior_head": "5e2c707ddfeb91d18158e2324aa21f314ce584c3",
+    "completed_implementation": "Keep fleet filters mounted during reads and reject recorded connector results that do not belong to the selected station.",
+    "test_status": "Node syntax passed. The new scope regression reproduced the wrong-station display on the previous source and passed after the correction, including recovery with a matching response. The prior source passed hosted Platform; fresh hosted verification is required.",
     "next_action": "Verify hosted Platform on the current PR head and confirm current canonical validation and review requirements before integration. Record post-merge verification and retain original requirement credit until full evidence is available."
   }
 }
