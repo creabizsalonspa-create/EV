@@ -62,4 +62,17 @@ function requireReadIdentity(data, version, profile, expectedId) {
   return result;
 }
 
-module.exports = {stationIdentity, statusSequence, requireReadIdentity};
+// Each load fixture is newly enrolled with one connector. Reject extra
+// events or changed station identity even if a valid suffix survives.
+function outageHistory(rows, version, station, interrupted) {
+  if (!validId(station) || !Array.isArray(rows) || rows.length !== 3 ||
+      rows.some(row => row?.stationId !== station)) return null;
+  const expected = [
+    ['Available', 'NoError'],
+    interrupted ? ['Faulted', 'PowerSwitchFailure'] : ['Unavailable', 'NoError'],
+    ['Available', 'NoError'],
+  ];
+  return statusSequence([...rows].reverse(), 'ocpp' + version, expected);
+}
+
+module.exports = {outageHistory, stationIdentity, statusSequence, requireReadIdentity};

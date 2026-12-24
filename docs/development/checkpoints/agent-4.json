@@ -136,5 +136,27 @@
         "conclusion": "success"
       }
     ]
+  },
+  "vendor_report_scope": {
+    "requirement_ids": [
+      "3.6.3",
+      "3.6.4"
+    ],
+    "branch": "agent4/vendor-report-scope-20261218",
+    "canonical_sha": "22c45bd2e53121d1b4445f13448516aec2a8770e",
+    "implementation": "Preserve applied reports and both exports on draft edits. Cancel in-flight refreshes on edits. Clear results on reset, pagehide or workspace removal. Web and Flutter reject duplicate invoice groups and nonpositive or fractional invoice counts. Web rejects negative totals, negative allocations and non-string currency.",
+    "test_status": "Node 24 isolated web panel accepted 2 valid and blocked 7 invalid fixtures. Parent allowed all 9. Browser helper syntax passed. No local Flutter SDK or Chromium binary.",
+    "next_action": "Run operational_analytics_test.dart, vendor-section-read and Laravel operational-report-proof on the new commit. Verify protected CI before integration. Physical station evidence outstanding.",
+    "pr": 868,
+    "previous_head": "67693c32c5a0a5a75d24d2ef251dcca7dbea1af6"
+  },
+  "native_language_preferences_candidate": {
+    "pr": 693,
+    "requirement_id": "2.10.5",
+    "canonical_sha": "af397e85b527a955032d958691d3aad6aa410b49",
+    "prior_head": "5e2782940f08db0c6790843c8c3edf3f595eaf5d",
+    "implementation": "Preserve pending and saved locale choices across startup, storage failures and controller disposal. Keep English active when Arabic is off and restore the saved Arabic preference when policy allows it.",
+    "test_status": "Five focused Flutter regressions carried forward and adapted to the current policy. Local Flutter execution is unavailable. Hosted Native and Platform verification are required.",
+    "next_action": "Check the Native and Platform workflows for PR #693's current head and fix any failures before protected integration. Full workflow translation acceptance remains open."
   }
 }

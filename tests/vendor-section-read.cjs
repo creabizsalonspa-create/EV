@@ -238,6 +238,7 @@ const assert = require("node:assert/strict");
       const receipt = {
         id: 12, protocol: "2.0.1", evidence: "AUTHENTICATED_SOURCE",
         physical_device_verified: false, can_download: true,
+        file_size: 3, file_sha256: "a".repeat(64),
       };
       window.diagnosticRows = [
         receipt,
@@ -258,6 +259,27 @@ const assert = require("node:assert/strict");
       name: "Download private diagnostic file", exact: true,
     }).count(), 1);
     console.log("PASS: diagnostic history validates all receipts before displaying the page.");
+
+    const download = diagnostics.getByRole("button", {
+      name: "Download private diagnostic file", exact: true,
+    });
+    await diagnostics.evaluate(() => {
+      window.transfers = [];
+      window.fetch = (_, { signal }) => new Promise((resolve, reject) => {
+        transfers.push(signal);
+        signal.addEventListener("abort", () => reject(signal.reason));
+      });
+    });
+    await download.click();
+    await diagnostics.evaluate(() => dispatchEvent(new Event("pagehide")));
+    assert.equal(await diagnostics.evaluate(() => transfers[0].aborted), true);
+    await refresh.click();
+    await download.click();
+    assert.equal(await diagnostics.evaluate(() => transfers[1].aborted), false);
+    await refresh.click();
+    await source.waitFor();
+    assert.equal(await diagnostics.evaluate(() => transfers[1].aborted), true);
+    console.log("PASS: page departure and receipt replacement abort private transfers independently.");
 
     const firmwarePage = await fixture(false, false, false, true);
     await firmwarePage.getByRole("button", { name: "Open chargers", exact: true }).click();

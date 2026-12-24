@@ -5,7 +5,7 @@ window.EvAdminImpersonationReviews = (() => {
     const root = document.getElementById("admin-impersonation-reviews");
     let generation = 0, active = null, api = null, actor = null;
     let list = null, status = null, form = null, view = 0;
-    const states = ["pending", "expired", "approved_for_review", "denied"];
+    const states = ["pending", "expired", "approved_for_review", "denied", "withdrawn"];
     const purposes = ["support_diagnosis", "account_issue_review"];
     const safeId = value => Number.isSafeInteger(value) && value > 0;
     const tr = (en, ar) => document.documentElement?.lang === "ar" ? ar : en;
@@ -74,6 +74,8 @@ window.EvAdminImpersonationReviews = (() => {
                 if (row.state === "pending" && actor !== row.requester_id) {
                     article.append(button("Approve for review only", "موافقة للمراجعة فقط", () => revision === view && decide(epoch, row.id, "approve")),
                         button("Deny review", "رفض المراجعة", () => revision === view && decide(epoch, row.id, "deny")));
+                } else if (row.state === "pending" && actor === row.requester_id) {
+                    article.append(button("Withdraw my review request", "سحب طلب المراجعة", () => revision === view && decide(epoch, row.id, "withdraw")));
                 }
                 list.append(article);
             }
@@ -117,7 +119,7 @@ window.EvAdminImpersonationReviews = (() => {
     }
     function decide(epoch, id, decision) {
         return mutate(epoch, "admin/impersonation-reviews/" + id + "/decision", {decision},
-            decision === "approve" ? "approved_for_review" : "denied", id);
+            decision === "approve" ? "approved_for_review" : decision === "withdraw" ? "withdrawn" : "denied", id);
     }
     function setActor(user, request) {
         generation++;
