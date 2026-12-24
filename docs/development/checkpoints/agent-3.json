@@ -405,10 +405,10 @@
   },
   "refund_capture_reconciliation_refresh": {
     "pr": 811,
-    "canonical_sha": "758139fffcf725079102119a6cd036f296ab816e",
-    "prior_candidate_sha": "e9a0880fb5c81b6ac8807e2d11ec41b6c7a05645",
+    "canonical_sha": "8f334e8f06e07eb7e457adc5f7d91a8d910cde7b",
+    "prior_candidate_sha": "e86f07b7e60aee01831f09dda2094c2231f07df6",
     "implementation": "Carry forward refund reconciliation against preceding captured funds. The candidate files do not overlap the integration delta.",
-    "test_status": "The prior candidate passed Finance 50222707640 and Platform 50222707649. Fresh hosted validation is required.",
+    "test_status": "The prior head passed Finance 51536045147 and Platform 51536045162. The fleet snapshot merge has no overlapping code or test files. Fresh validation is required.",
     "next_action": "Verify Finance and Platform for the current source before integration. Keep live financial activation and original acceptance gated."
   }
 }
