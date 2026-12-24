@@ -194,7 +194,11 @@
     ],
     "implementation": "Apply the authorized Super Admin settings GET through the existing confirmed language policy pathway. When another session disables Arabic, the refresh switches to English immediately and ignores stale public activation. Preserve saved preferences.",
     "local_evidence": "Focused Node VM regression reproduced Arabic remaining active on the canonical code and passed on this candidate. Foreground refresh cases and both changed-file Node syntax checks passed.",
-    "next_action": "Verify hosted Platform on this exact candidate and use serialized integration. Production language activation remains separately gated.",
-    "prior_candidate_sha": "cb8830935da46c879765dfab84ef5d489cdf9947"
+    "next_action": "Verify all mandatory Platform jobs at the refreshed candidate head. Production activation and acceptance remain separately gated.",
+    "prior_candidate_sha": "cb8830935da46c879765dfab84ef5d489cdf9947",
+    "failed_candidate_sha": "e49c7746c7a76d7073402b02c58d7e4dc1e60abd",
+    "hosted_language_evidence": "Platform 51607182639 passed Laravel, localization and centralized browser language checks, including authoritative Super Admin refresh. The mandatory Platform run failed later in the independent synthetic vendor signed-firmware browser scenario while waiting for the typed baseline display.",
+    "fixture_change": "After synthetic BootNotification, wait for the matching online CSMS firmware projection before making a single compatibility read. Keep the original UI and firmware safety assertions. Record the HTTP response when it fails.",
+    "fixture_test_status": "Node syntax and mocked readiness checks for missing, stale, offline, duplicate and matching projections passed. Full connected validation requires GitHub Actions."
   }
 }
