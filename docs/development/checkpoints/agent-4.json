@@ -162,11 +162,12 @@
   "recurring_equivalents_candidate": {
     "pr": 873,
     "requirement_id": "3.6.2",
-    "canonical_sha": "900b10fb381c809b977577c8017e1988b1aed3e4",
+    "canonical_sha": "160df4bbc652b80c6a526aaebb74ba94587640a6",
     "prior_candidate_sha": "5713924d896c9a5c16dbd7fddcd886f7f492f661",
     "prepared_branch": "agent4/prepared-873-20261224",
     "implementation": "Validate recurring financial equivalents and evidence groups before showing report figures or export links.",
     "verification": "Exact prior candidate passed hosted Finance 50222573458 and Platform 50222573451. Both focused Node tests passed. A mounted regression independently reproduced two invalid download links on canonical and passed on the candidate, including restoring both links after a valid reload.",
-    "next_action": "Move the existing PR to the then-current canonical base after the OCPI check. Verify fresh Finance and Platform. Keep broader realized revenue, settlement, and operator acceptance open."
+    "next_action": "Verify Finance and Platform on the exact PR head before serialized integration. Keep original 3.6.2 open.",
+    "prepared_source_sha": "5c7bf5a84460b79a5aca7aaa45a51dc8b6a25449"
   }
 }
