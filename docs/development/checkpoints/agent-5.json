@@ -183,5 +183,17 @@
     "failed_finance_run": 51474365700,
     "verification": "Verified the upstream tag and unchanged production dependency constraints. Lockfile change is confined to CommonMark. Hosted Composer audit, Finance and Platform validation are required.",
     "next_action": "Integrate only after the current candidate passes required checks and the canonical base is verified."
+  },
+  "admin_language_settings_refresh": {
+    "canonical_sha": "af85964f6c86844d921b440efbb239163b6d1844",
+    "branch": "agent5/admin-language-refresh-20261224",
+    "related_prs": [
+      818,
+      848,
+      693
+    ],
+    "implementation": "Apply the authorized Super Admin settings GET through the existing confirmed language policy pathway. When another session disables Arabic, the refresh switches to English immediately and ignores stale public activation. Preserve saved preferences.",
+    "local_evidence": "Focused Node VM regression reproduced Arabic remaining active on the canonical code and passed on this candidate. Foreground refresh cases and both changed-file Node syntax checks passed.",
+    "next_action": "Open the candidate for hosted Platform validation after the current finance integration, verifying the canonical base and merging only the exact validated source. Production activation remains separately gated."
   }
 }
