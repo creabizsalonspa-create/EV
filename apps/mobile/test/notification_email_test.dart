@@ -12,7 +12,9 @@ class NoticeApi extends FixtureApi {
       configured = true,
       malformedHistory = false,
       malformedReceipt = false,
-      emptyHistory = false;
+      emptyHistory = false,
+      wrongReceipt = false,
+      contradictoryPolicy = false;
   int lastPage = 1;
   int writes = 0, reads = 0, authEpoch = 0;
   Map<String, dynamic>? lastBody;
@@ -34,6 +36,7 @@ class NoticeApi extends FixtureApi {
       lastBody = body;
       enabled = body!['enabled'] == true;
       if (loseReply) throw const ApiException(503, 'PRIVATE SMTP FAILURE');
+      if (wrongReceipt) return {'enabled': enabled, 'revision': '0'};
     }
     if (path.endsWith('/history'))
       return {
@@ -45,6 +48,7 @@ class NoticeApi extends FixtureApi {
               : malformedReceipt
                   ? <Map<String, dynamic>>[
                       {
+                        'id': 1,
                         'state': 'outcome_unknown',
                         'created_at': '2026-11-14',
                         'evidence': List<String>.filled(2001, 'X').join(),
@@ -54,6 +58,7 @@ class NoticeApi extends FixtureApi {
                       ? <Map<String, dynamic>>[]
                       : [
                   {
+                    'id': 1,
                     'state': 'outcome_unknown',
                     'created_at': '2026-11-14',
                     'evidence': 'SIMULATED_EMAIL_HANDOFF',
@@ -67,8 +72,13 @@ class NoticeApi extends FixtureApi {
       'enabled': enabled,
       'revision': '9007199254740993',
       'configured': configured,
-      'consent_current': enabled,
+      'consent_current': enabled && configured,
       'verified_email_required': false,
+      'new_notifications_only': true,
+      'generic_content_only': !contradictoryPolicy,
+      'delivery_confirmed': false,
+      'digest_interval_minutes': 15,
+      'maximum_age_hours': 24,
     };
   }
 }
@@ -84,6 +94,65 @@ Widget screen(NoticeApi api, {bool ar = false}) => MaterialApp(
   home: NotificationEmailView(api: api, onExpired: () {}),
 );
 void main() {
+  testWidgets('a stale enable callback cannot use a replacement account consent',
+      (tester) async {
+    final api = NoticeApi();
+    addTearDown(api.close);
+    await tester.pumpWidget(screen(api));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(CheckboxListTile));
+    await tester.pump();
+    final oldEnable = tester.widget<FilledButton>(find.byType(FilledButton)).onPressed!;
+    api.authEpoch++;
+    await tester.pumpWidget(screen(api));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Refresh'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(CheckboxListTile));
+    await tester.pump();
+    oldEnable();
+    await tester.pumpAndSettle();
+    expect(api.writes, 0);
+    await tester.ensureVisible(find.byType(FilledButton));
+    await tester.tap(find.byType(FilledButton));
+    await tester.pumpAndSettle();
+    expect(api.writes, 1);
+  });
+
+  testWidgets('unconfirmed opt in requires explicit reread without resending',
+      (tester) async {
+    final api = NoticeApi()..wrongReceipt = true;
+    addTearDown(api.close);
+    await tester.pumpWidget(screen(api));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(CheckboxListTile));
+    await tester.pump();
+    await tester.ensureVisible(find.byType(FilledButton));
+    await tester.tap(find.byType(FilledButton));
+    await tester.pumpAndSettle();
+    expect(api.writes, 1);
+    expect(api.reads, 2);
+    expect(find.textContaining('Outcome unavailable.'), findsOneWidget);
+    expect(find.byType(FilledButton), findsNothing);
+    await tester.tap(find.text('Refresh'));
+    await tester.pumpAndSettle();
+    expect(api.reads, 4);
+    expect(api.writes, 1);
+    expect(find.text('Enabled with current consent'), findsOneWidget);
+  });
+
+  testWidgets('a broader than disclosed delivery policy cannot solicit consent',
+      (tester) async {
+    final api = NoticeApi()..contradictoryPolicy = true;
+    addTearDown(api.close);
+    await tester.pumpWidget(screen(api));
+    await tester.pumpAndSettle();
+    expect(find.byType(CheckboxListTile), findsNothing);
+    expect(find.byType(FilledButton), findsNothing);
+    expect(find.textContaining('Outcome unavailable.'), findsOneWidget);
+    expect(api.writes, 0);
+  });
+
 
   for (final ar in [false, true]) {
     testWidgets('oversized private notice evidence rejects the whole history ($ar)',

@@ -91,6 +91,26 @@ class _NotificationEmailState extends State<NotificationEmailView>
     if (e is ApiException && [401, 419].contains(e.status)) widget.onExpired();
   }
 
+  // Keep consent aligned with the actual generic-only API contract.
+  bool validPreference(Map<String, dynamic> p) {
+    final revision = p['revision'];
+    return revision is String &&
+        RegExp(r'^(0|[1-9][0-9]{0,18})$').hasMatch(revision) &&
+        BigInt.parse(revision) <= BigInt.parse('9223372036854775807') &&
+        p['enabled'] is bool &&
+        p['consent_current'] is bool &&
+        p['configured'] is bool &&
+        p['verified_email_required'] is bool &&
+        p['new_notifications_only'] == true &&
+        p['generic_content_only'] == true &&
+        p['delivery_confirmed'] == false &&
+        p['digest_interval_minutes'] == 15 &&
+        p['maximum_age_hours'] == 24 &&
+        (p['consent_current'] != true ||
+            (p['enabled'] == true && p['configured'] == true &&
+                p['verified_email_required'] == false));
+  }
+
   Future<void> load({int number = 1}) async {
     if (!foreground || !authorized() || busy) return;
     if (number < 1 || number > 100000) {
@@ -124,12 +144,8 @@ class _NotificationEmailState extends State<NotificationEmailView>
       final p = Map<String, dynamic>.from(results[0]);
       final h = Map<String, dynamic>.from(results[1]);
       final receipts = h['receipts'];
-      if (p['revision'] is! String ||
-          !RegExp(r'^(0|[1-9][0-9]{0,18})$').hasMatch(p['revision']) ||
-          p['enabled'] is! bool ||
-          p['consent_current'] is! bool ||
-          p['configured'] is! bool ||
-          p['verified_email_required'] is! bool ||
+      final receiptIds = <int>{};
+      if (!validPreference(p) ||
           h['delivery_confirmed'] != false ||
           h['automatic_retry'] != false ||
           receipts is! Map ||
@@ -143,6 +159,8 @@ class _NotificationEmailState extends State<NotificationEmailView>
           (receipts['data'] as List).any(
             (row) =>
                 row is! Map ||
+                row['id'] is! int || row['id'] <= 0 ||
+                !receiptIds.add(row['id'] as int) ||
                 row['state'] is! String ||
                 (row['state'] as String).length > 64 ||
                 row['created_at'] is! String ||
@@ -169,7 +187,10 @@ class _NotificationEmailState extends State<NotificationEmailView>
         !authorized() ||
         busy ||
         preference == null ||
-        (enabled && !consent))
+        (enabled && (!consent || preference!['configured'] != true ||
+            preference!['verified_email_required'] != false ||
+            preference!['consent_current'] == true)) ||
+        (!enabled && preference!['enabled'] != true))
       return;
     final revision = preference!['revision'];
     final n = ++generation;
@@ -180,7 +201,7 @@ class _NotificationEmailState extends State<NotificationEmailView>
     });
     var success = false;
     try {
-      await widget.api.request(
+      final response = await widget.api.request(
         'notifications/email',
         method: 'PUT',
         body: {
@@ -190,6 +211,15 @@ class _NotificationEmailState extends State<NotificationEmailView>
         },
       );
       if (!current(n)) return;
+      if (response is! Map) throw const FormatException();
+      final accepted = Map<String, dynamic>.from(response);
+      if (!validPreference(accepted) ||
+          accepted['enabled'] != enabled ||
+          accepted['consent_current'] != enabled ||
+          BigInt.parse(accepted['revision'] as String) <
+              BigInt.parse(revision as String)) {
+        throw const FormatException('Email consent receipt not confirmed');
+      }
       success = true;
     } catch (e) {
       fail(e, n);
@@ -219,6 +249,12 @@ class _NotificationEmailState extends State<NotificationEmailView>
   @override
   Widget build(BuildContext context) {
     final p = preference;
+    final renderedGeneration = generation;
+    final renderedApi = widget.api;
+    final renderedSession = renderedApi.sessionFence();
+    bool canAct() => !busy && identical(widget.api, renderedApi) &&
+        renderedSession() && current(renderedGeneration);
+    final renderedPage = page;
     return Scaffold(
       appBar: AppBar(
         title: Text(t('Email activity notices', 'إشعارات النشاط بالبريد')),
@@ -246,7 +282,9 @@ class _NotificationEmailState extends State<NotificationEmailView>
                 if (error != null)
                   Semantics(liveRegion: true, child: Text(error!)),
                 OutlinedButton(
-                  onPressed: busy ? null : () => load(number: page),
+                  onPressed: busy ? null : () {
+                    if (canAct()) load(number: renderedPage);
+                  },
                   child: Text(t('Refresh', 'تحديث')),
                 ),
                 if (p != null) ...[
@@ -277,7 +315,9 @@ class _NotificationEmailState extends State<NotificationEmailView>
                     ),
                   if (p['enabled'] == true)
                     OutlinedButton(
-                      onPressed: busy ? null : () => save(false),
+                      onPressed: busy ? null : () {
+                        if (canAct()) save(false);
+                      },
                       child: Text(
                         t('Disable email notices', 'تعطيل إشعارات البريد'),
                       ),
@@ -289,7 +329,9 @@ class _NotificationEmailState extends State<NotificationEmailView>
                       value: consent,
                       onChanged: busy
                           ? null
-                          : (value) => setState(() => consent = value == true),
+                          : (value) {
+                              if (canAct()) setState(() => consent = value == true);
+                            },
                       title: Text(
                         t(
                           'I consent to generic email activity notices.',
@@ -298,7 +340,9 @@ class _NotificationEmailState extends State<NotificationEmailView>
                       ),
                     ),
                     FilledButton(
-                      onPressed: busy || !consent ? null : () => save(true),
+                      onPressed: busy || !consent ? null : () {
+                        if (canAct()) save(true);
+                      },
                       child: Text(t('Enable with consent', 'تفعيل بالموافقة')),
                     ),
                   ],
@@ -327,14 +371,18 @@ class _NotificationEmailState extends State<NotificationEmailView>
                   ),
                 if (page > 1)
                   TextButton(
-                    onPressed: busy ? null : () => load(number: page - 1),
+                    onPressed: busy ? null : () {
+                      if (canAct()) load(number: renderedPage - 1);
+                    },
                     child: Text(t('Previous', 'السابق')),
                   ),
                 if (history != null &&
                     (history!['current_page'] as int) <
                         (history!['last_page'] as int))
                   TextButton(
-                    onPressed: busy ? null : () => load(number: page + 1),
+                    onPressed: busy ? null : () {
+                      if (canAct()) load(number: renderedPage + 1);
+                    },
                     child: Text(t('Next', 'التالي')),
                   ),
               ],
