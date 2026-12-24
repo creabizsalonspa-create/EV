@@ -17,7 +17,7 @@
   const title = row => [row.make, row.model, row.variant, row.model_year].filter(v=>v !== null && v !== "").join(" ") + " · " + row.connector_type;
   // Laravel only exposes administrator-curated model claims. A stale or
   // misrouted response must not override the actual vehicle connector.
-  const validModel = m => Number.isInteger(m?.id) && m.id > 0 &&
+  const validModel = m => Number.isSafeInteger(m?.id) && m.id > 0 &&
     m.provenance === "ADMIN_CURATED_UNVERIFIED" &&
     ["CCS2","Type2","CHAdeMO"].includes(m.connector_type) &&
     typeof m.published === "boolean" &&
@@ -30,6 +30,18 @@
       Number.isInteger(link.model_id) && validModel(link.model) &&
       link.model.id === link.model_id &&
       link.model.connector_type === vehicle.connector_type);
+  const validPage = (page, requested) => Array.isArray(page?.data) &&
+    page.current_page === requested && Number.isSafeInteger(page.last_page) &&
+    page.last_page >= requested && Number.isSafeInteger(page.total) &&
+    page.total >= page.data.length && page.data.length <= 25 &&
+    new Set(page.data.map(m => m?.id)).size === page.data.length &&
+    page.data.every(validModel);
+  const fields = ["make","model","variant","model_year","connector_type","source_url","published"];
+  const validWrite = (receipt, body, id = null) => validModel(receipt) &&
+    Number.isSafeInteger(receipt.revision) &&
+    receipt.revision === (id === null ? 1 : body.revision + 1) &&
+    (id === null || receipt.id === id) &&
+    fields.every(key => Object.hasOwn(receipt,key) && receipt[key] === body[key]);
   const controls = [
     ["make","Make / brand","العلامة التجارية","text",80],
     ["model","Model","الطراز","text",100],
@@ -154,7 +166,7 @@
         query.set("connector_type", selectedVehicle.connector_type);
         const list = await api("vehicle-models?" + query.toString());
         if (!valid(ticket)) return;
-        if (!Array.isArray(list?.data) || !list.data.every(m =>
+        if (!validPage(list,page) || !list.data.every(m =>
           validModel(m) && m.published === true &&
           m.connector_type === selectedVehicle.connector_type))
           throw Error("Unexpected curated model catalog; refresh before editing.");
@@ -243,9 +255,11 @@
           renderCustomerModels(list);
           message(customerRoot,isAr() ? "تم ربط الطراز." : "Model linked.");
         } catch (e) {
-          if (activePanel()) message(customerRoot,e.status === 409
-            ? (isAr() ? "تغير الربط؛ حدّث قبل الحفظ." : "Link changed; refresh before saving.")
-            : text(e.message) || String(e));
+          if (activePanel()) {
+            generation++;renderVersion++;selectedLink=null;
+            panel.remove();
+            message(customerRoot,isAr()?"لم يتأكد ارتباط الطراز؛ أعد اختيار المركبة.":"Unexpected vehicle model response or unconfirmed link; select the vehicle again.");
+          }
         } finally {if (activePanel()) save.disabled=false;}
       });
       save.disabled = !models.length;
@@ -266,7 +280,11 @@
           renderCustomerModels(list);
           message(customerRoot,isAr() ? "تمت إزالة ارتباط الطراز." : "Model link removed.");
         } catch (e) {
-          if (activePanel()) message(customerRoot,text(e.message) || String(e));
+          if (activePanel()) {
+            generation++;renderVersion++;selectedLink=null;
+            panel.remove();
+            message(customerRoot,isAr()?"لم يتأكد ارتباط الطراز؛ أعد اختيار المركبة.":"Unexpected vehicle model response or unconfirmed link; select the vehicle again.");
+          }
         } finally {
           if (activePanel()) remove.disabled = false;
         }
@@ -302,13 +320,25 @@
         if (adminQuery) params.set("q",adminQuery);
         const result = await api("vehicle-models?" + params);
         if (!valid(ticket)) return;
+        if (!validPage(result,page) || !result.data.every(m => Number.isSafeInteger(m.revision) && m.revision >= 1))
+          throw Error("Unexpected curated model catalog; refresh before editing.");
         renderAdmin(result);
         message(adminRoot,"");
+        return true;
       } catch (err) {
         if (valid(ticket)) message(adminRoot,text(err.message) || String(err));
       }
     }
 
+    function retireAdminWrite() {
+      generation++;renderVersion++;adminEdit=null;
+      adminRoot.replaceChildren();
+      message(adminRoot,isAr()?"لم يتأكد تحديث الكتالوج؛ حدّث قبل التعديل.":"Catalog write not confirmed; refresh before editing.");
+      adminRoot.append(button("Refresh catalog","تحديث الكتالوج",()=>{
+        if (valid(ticket)) return adminList(adminPage);
+      }));
+      const ticket=generation;
+    }
     function renderAdmin(result) {
       const screenTicket = generation, screenVersion = ++renderVersion;
       const activeScreen = () => valid(screenTicket) && renderVersion === screenVersion;
@@ -385,16 +415,18 @@
         submit.disabled=true;
         const ticket=generation, account=current, loginEpoch=session;
         try {
-          await api(adminEdit ? "vehicle-models/"+adminEdit.id : "vehicle-models",
-            adminEdit ? "PUT" : "POST",body);
+          const id=adminEdit?.id ?? null;
+          const receipt=await api(id===null ? "vehicle-models" : "vehicle-models/"+id,
+            id===null ? "POST" : "PUT",body);
           if (!activeScreen()) return;
-          adminEdit=null;await adminList(adminPage);
-          if (current===account && session===loginEpoch && epoch()===loginEpoch)
+          if (!validWrite(receipt,body,id)) throw Error("Unconfirmed catalog write; refresh before editing.");
+          adminEdit=null;
+          const refreshTicket=generation+1;
+          const refreshed=await adminList(adminPage);
+          if (refreshed && valid(refreshTicket) && current===account && session===loginEpoch)
             message(adminRoot,isAr()?"تم حفظ السجل." : "Catalog entry saved.");
         } catch (e) {
-          if (activeScreen())message(adminRoot,e.status === 409
-            ? (isAr()?"تعارض نسخة السجل؛ حدث الصفحة." : "Catalog record changed; refresh before saving.")
-            : text(e.message)||String(e));
+          if (activeScreen()) retireAdminWrite();
         } finally {if (activeScreen()) submit.disabled=false;}
       };
       adminRoot.append(form);
@@ -413,14 +445,18 @@
             if (!activeScreen() || toggle.disabled) return;
             toggle.disabled = true;
             try {
-              await api("vehicle-models/"+row.id,"PUT",{
+              const body={
                 make:row.make,model:row.model,variant:row.variant,model_year:row.model_year,
                 connector_type:row.connector_type,source_url:row.source_url,
                 published:!row.published,revision:row.revision,
-              });
-              if (activeScreen()) await adminList(adminPage);
+              };
+              const receipt=await api("vehicle-models/"+row.id,"PUT",body);
+              if (!activeScreen()) return;
+              if (!validWrite(receipt,body,row.id)) throw Error("Unconfirmed catalog write; refresh before editing.");
+              adminEdit=null;
+              await adminList(adminPage);
             } catch (err) {
-              if (activeScreen()) message(adminRoot,text(err.message)||String(err));
+              if (activeScreen()) retireAdminWrite();
             } finally {
               if (activeScreen()) toggle.disabled = false;
             }
