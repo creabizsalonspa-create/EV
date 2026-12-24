@@ -422,5 +422,20 @@
     "implementation": "Carry forward the payout recipient verification checks that account for concurrent vendor and consent changes. Neither candidate file overlaps the integration delta.",
     "test_status": "Finance 51575470283 and all six Platform jobs 51575470284 passed on the preceding candidate. The canonical refund reconciliation changed distinct service and test files. Fresh hosted checks are required.",
     "next_action": "Verify Finance and Platform on the refreshed PR head before serialized integration. Live payouts and external recipient activation remain gated."
+  },
+  "settlement_adjustment_chronology_candidate": {
+    "pr": 814,
+    "requirement_ids": [
+      "3.5.9",
+      "7.3.8"
+    ],
+    "canonical_sha": "f6b20dc77c72d21dfb5df14db7e7293c84ab3b31",
+    "prior_candidate_sha": "1436586a2144199770a922c6b45020cf6b39aa51",
+    "prepared_branch": "agent3/prepared-814-20261224",
+    "implementation": "Validate settlement adjustment creation, approval, and posting chronology before calculating available funds.",
+    "verification": "Both candidate paths can be replayed exactly. Historical Finance 50195842588 and Platform 50195842760 passed on the prior source. Current canonical service and original base are byte-identical. The test path is new.",
+    "next_action": "Verify hosted Finance and all Platform jobs on the exact refreshed PR head before integration. Keep broader original settlement acceptance open.",
+    "prepared_source_sha": "ccb959e0f20572e2fb4e88188f1a83a87d5a0455",
+    "local_checks": "PHP 8.4 lint passed on both exact candidate files. An isolated harness passed 18 cases against the exact chronology methods with a fake UTC clock and query."
   }
 }
