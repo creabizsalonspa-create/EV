@@ -64,7 +64,7 @@ final class FleetReportController extends Controller
                 $query->where('owner_id', (int) $v['owner_id']);
             }
 
-            $page = $query->orderBy('id')->paginate(25);
+            $page = $query->orderBy('id')->paginate(25, ['*'], 'page', (int) ($v['page'] ?? 1));
             $view = $page;
             if ($includeOwnerInventory) {
                 $fleetIds = $page->getCollection()->pluck('id');
@@ -131,7 +131,7 @@ final class FleetReportController extends Controller
                 $filters = $request->validate([
                     'from' => 'required|date_format:Y-m-d',
                     'through' => 'required|date_format:Y-m-d',
-                    'cost_center_id' => 'nullable|integer|min:1',
+                    'cost_center_id' => 'nullable|integer|between:1,9007199254740991',
                     'format' => 'nullable|in:json,csv',
                 ]);
 
@@ -150,7 +150,7 @@ final class FleetReportController extends Controller
         }
         $file = fopen('php://temp', 'w+');
         $write = static function (array $cells) use ($file): void {
-            fputcsv($file, array_map(static fn ($v) => preg_match('/^[\s\x{FEFF}]*[=+@-]/u', (string) $v) ? "'".$v : (string) $v, $cells), ',', '"', '');
+            fputcsv($file, array_map(static fn ($v) => preg_match('/^[\p{Z}\p{Cc}\p{Cf}]*[=+@-]/u', (string) $v) ? "'".$v : (string) $v, $cells), ',', '"', '');
         };
         $write(['Fleet report', $data['fleet']['name'], $data['as_of']]);
         $write(['Approved claims submitted from', $data['period']['from'], 'through', $data['period']['through'], $data['period']['timezone']]);

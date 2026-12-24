@@ -60,5 +60,13 @@
         "conclusion": "success"
       }
     ]
+  },
+  "ocpi_reconciliation_refresh": {
+    "pr": 803,
+    "canonical_sha": "963b5b5ef13a779eb3bc7c76153ebdaba795f03d",
+    "prior_candidate_sha": "4c9fcbc083f4d8f9f5d831ccd0ba06d44b5b58a5",
+    "implementation": "Carry forward OCPI source-window normalization and session/CDR reconciliation integrity. The canonical changes since the verified candidate base do not overlap the eight candidate files.",
+    "test_status": "Prior candidate Native 50577168005 and Platform 50577168016 passed. Fresh hosted verification is required for the refreshed commit.",
+    "next_action": "Verify Platform and applicable Native checks on the current PR head before serialized integration. Keep real partner activation and interoperability evidence separate."
   }
 }

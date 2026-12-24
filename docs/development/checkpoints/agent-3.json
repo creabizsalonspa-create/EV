@@ -381,5 +381,34 @@
       "status": "completed",
       "conclusion": "success"
     }
-  ]
+  ],
+  "reward_source_refresh": {
+    "pr": 780,
+    "canonical_sha": "4ef1305c8680fc42ae37f6208d00cbedd1f0d078",
+    "prior_candidate_sha": "b02310e981f394ed3495cd2d83217664b90a7012",
+    "requirement_ids": [
+      "3.7.6",
+      "7.1.8",
+      "2.9.6"
+    ],
+    "implementation": "Carry forward ledger-backed qualification for loyalty and partner rewards. None of the five candidate source and test files overlaps the integration delta.",
+    "test_status": "Prior full candidate Finance was blocked by Composer audit. PR #879 resolved the CommonMark finding and passed its own Platform and Finance gates. New validation is required for this combined source.",
+    "next_action": "Confirm current-source Finance and Platform, including the Composer audit, before integration. Original acceptance remains separate."
+  },
+  "enterprise_reporting_refresh": {
+    "pr": 369,
+    "canonical_sha": "ec682a24acc17dc4c765b0ec452fd78a55717423",
+    "prior_candidate_sha": "c16fd8fc32f5ad1e501447c5f857c1b3945bb93d",
+    "implementation": "Carry forward private enterprise fleet reporting and corporate cycle review across web, mobile and backend. The 13 candidate files do not overlap the integration delta.",
+    "test_status": "Prior candidate passed Finance 50222583141, Native 50222583159, and Platform 50222583169. Fresh verification is required on this source.",
+    "next_action": "Verify updated Finance, Native and Platform checks, then integrate through the canonical gates. Preserve original evidence until full acceptance criteria are verified."
+  },
+  "payout_recipient_verification_refresh": {
+    "pr": 813,
+    "canonical_sha": "8f334e8f06e07eb7e457adc5f7d91a8d910cde7b",
+    "prior_candidate_sha": "b7b3c8190eab68087bf1c98a5ab9edaa48470020",
+    "implementation": "Carry forward the payout recipient verification checks that account for concurrent vendor and consent changes. Neither candidate file overlaps the integration delta.",
+    "test_status": "Prior head passed Finance 50222363474 and Platform 50222363483. Fresh hosted validation is required.",
+    "next_action": "Confirm current Finance and Platform results and serial integration. Live payouts and external recipient activation remain gated."
+  }
 }
