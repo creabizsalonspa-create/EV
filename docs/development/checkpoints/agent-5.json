@@ -172,5 +172,16 @@
     "previous_candidate_ci": "Platform validation 51407655570 passed all six jobs on the previous candidate source.",
     "refresh_verification": "The language integration changed only two Flutter files and the Agent 4 checkpoint. The restore change does not overlap. Fresh hosted checks required.",
     "next_action": "Verify Platform on the current PR head and integrate through the canonical gates. Keep deployment authorization and live restore acceptance separate."
+  },
+  "commonmark_security_candidate": {
+    "canonical_sha": "5f48b1995fc82e2a4d1e780f1a8a7a1331094131",
+    "blocked_pr": 780,
+    "advisory": "GHSA-3jp3-hwvj-8g9p",
+    "previous_version": "2.10.9",
+    "candidate_version": "2.11.1",
+    "upstream_commit": "8e4f42619bc20a38add5d6b901420d5fea19b98d",
+    "failed_finance_run": 51474365700,
+    "verification": "Verified the upstream tag and unchanged production dependency constraints. Lockfile change is confined to CommonMark. Hosted Composer audit, Finance and Platform validation are required.",
+    "next_action": "Integrate only after the current candidate passes required checks and the canonical base is verified."
   }
 }
