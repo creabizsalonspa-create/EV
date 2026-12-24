@@ -381,5 +381,18 @@
       "status": "completed",
       "conclusion": "success"
     }
-  ]
+  ],
+  "reward_source_refresh": {
+    "pr": 780,
+    "canonical_sha": "5f48b1995fc82e2a4d1e780f1a8a7a1331094131",
+    "prior_candidate_sha": "1b4afaaf603825551b31bab236d0c93e5b06c832",
+    "requirement_ids": [
+      "3.7.6",
+      "7.1.8",
+      "2.9.6"
+    ],
+    "implementation": "Carry forward ledger-backed qualification for loyalty and partner rewards. None of the five candidate source and test files overlaps the integration delta.",
+    "test_status": "Previous source passed Finance commercial validation 50577151585 and Platform validation 50577151594. Fresh verification is required.",
+    "next_action": "Verify required Finance and Platform checks on the current head before integration. Keep the separate original requirement and production acceptance evidence gates."
+  }
 }
