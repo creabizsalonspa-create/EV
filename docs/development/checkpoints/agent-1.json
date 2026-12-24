@@ -14,10 +14,10 @@
   "fleet_scope_candidate": {
     "pr": 874,
     "requirement_id": "3.3.4",
-    "canonical_sha": "ec682a24acc17dc4c765b0ec452fd78a55717423",
-    "prior_head": "8c161d7fe130f9a349e3a0bde6383534deadec8e",
+    "canonical_sha": "758139fffcf725079102119a6cd036f296ab816e",
+    "prior_head": "f98f4f92530ec258670a4236ecb827d7d87e7ece",
     "completed_implementation": "Keep fleet filters mounted during reads and reject recorded connector results that do not belong to the selected station.",
-    "test_status": "Platform 51509459798 passed all six jobs on the prior head. The loyalty merge has no overlapping files. Fresh hosted validation is required on the refreshed head.",
-    "next_action": "Verify hosted Platform on the current PR head and confirm current canonical validation and review requirements before integration. Record post-merge verification and retain original requirement credit until full evidence is available."
+    "test_status": "Platform 51526558972 passed all six jobs on the prior head. The enterprise reporting merge has no overlapping files. Fresh hosted validation is required on the refreshed head.",
+    "next_action": "Prioritize integration once the refreshed Fleet Platform and current canonical gates pass. Verify the merged tree and preserve original requirement evidence until full acceptance."
   }
 }

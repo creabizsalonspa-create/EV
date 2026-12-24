@@ -2,12 +2,15 @@
 
 namespace Tests\Feature;
 
+use App\Models\Finance\Invoice;
+use App\Models\Fleet;
 use App\Models\User;
 use App\Services\Commercial\CorporateBilling;
 use App\Services\Finance\FinanceService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 class CorporateCycleReviewTest extends TestCase
@@ -67,13 +70,45 @@ class CorporateCycleReviewTest extends TestCase
         $this->actingAs(User::factory()->create())->getJson($this->url($f))->assertNotFound();
         $this->actingAs($f['admin'])->getJson($this->url($f))->assertOk()->assertJsonPath('state', 'ready_for_review');
         app(FinanceService::class)->pay($f['invoices'][0], $f['driver']->id, 100, 'cycle-review-partial');
+        DB::enableQueryLog();
         $this->actingAs($f['owner'])->getJson($this->url($f))->assertOk()
             ->assertJsonPath('state', 'source_hold')
             ->assertJsonPath('blocked_count', 1)
             ->assertJsonPath('claims.0.held', true)
             ->assertJsonPath('claims.1.held', false);
+        $queries = array_column(DB::getQueryLog(), 'query');
+        DB::disableQueryLog();
+        DB::flushQueryLog();
+        $holdQueries = array_values(array_filter($queries, fn ($query) => str_contains($query, 'finance_payments')
+            || str_contains($query, 'finance_refund_requests') || str_contains($query, 'corporate_hosted_lines')));
+        $this->assertCount(1, $holdQueries, 'Claim holds must be read in one statement.');
+        $this->assertStringContainsString('source_held', $holdQueries[0]);
         $this->assertDatabaseCount('corporate_statements', 0);
         $this->assertDatabaseCount('finance_payments', 1);
+    }
+
+    public function test_corporate_invoice_source_rejects_invalid_allocations_and_evidence(): void
+    {
+        $f = $this->fixture();
+        $raw = $f['invoices'][0]->getRawOriginal();
+        $this->assertSame(1050, CorporateBilling::invoiceComponents((new Invoice)->newFromBuilder($raw))['total_minor']);
+        $before = DB::table('finance_journals')->count();
+        foreach ([
+            ['vendor_minor' => $raw['vendor_minor'] + 1],
+            ['commission_minor' => -1],
+            ['vendor_minor' => 900.0],
+            ['evidence' => 'UNVERIFIED_IMPORT'],
+        ] as $changes) {
+            try {
+                CorporateBilling::invoiceComponents((new Invoice)->newFromBuilder(array_replace($raw, $changes)));
+                $this->fail('Inconsistent original corporate invoice was accepted.');
+            } catch (HttpException $error) {
+                $this->assertSame(409, $error->getStatusCode());
+            }
+        }
+        $this->assertDatabaseCount('corporate_statements', 0);
+        $this->assertDatabaseCount('finance_payments', 0);
+        $this->assertSame($before, DB::table('finance_journals')->count());
     }
 
     public function test_reviewed_batch_requires_exact_current_owner_consent_and_replays_without_collection(): void
@@ -117,6 +152,72 @@ class CorporateCycleReviewTest extends TestCase
         $this->assertDatabaseCount('corporate_statements', 1);
         $this->assertDatabaseCount('corporate_statement_lines', 2);
         $this->assertDatabaseCount('corporate_receipts', 0);
+        $this->assertDatabaseCount('finance_payments', 0);
+        $this->assertSame($before, DB::table('finance_journals')->count());
+    }
+
+    public function test_reviewed_batch_replay_refuses_swapped_claim_invoice_lineage_even_with_exact_totals(): void
+    {
+        config(['payments.provider' => 'mock']);
+        $f = $this->fixture();
+        $this->travelTo(Carbon::parse('2026-02-15 12:00:00'));
+        $ids = array_map(fn ($c) => $c->id, $f['claims']);
+        sort($ids);
+        $key = 'cycle-review-v1:'.hash('sha256', json_encode([$f['a']->id, '2026-01', $ids, 2100], JSON_THROW_ON_ERROR));
+        $statement = DB::table('corporate_statements')->insertGetId([
+            'agreement_id' => $f['a']->id, 'fleet_id' => $f['fleet']->id,
+            'issued_by' => $f['owner']->id, 'payer_id' => $f['owner']->id,
+            'number' => 'TEST-SWAPPED-CLAIM-LINES', 'period' => '2026-01',
+            'currency' => 'AED', 'minor_units' => 2, 'subtotal_minor' => 2000,
+            'tax_minor' => 100, 'total_minor' => 2100, 'due_at' => now()->addDays(30),
+            'agreement_snapshot' => json_encode($f['a'], JSON_THROW_ON_ERROR),
+            'request_key' => hash('sha256', $f['owner']->id.':'.$key),
+            'fingerprint' => hash('sha256', json_encode([$f['a']->id, '2026-01', $ids], JSON_THROW_ON_ERROR)),
+            'created_at' => now(),
+        ]);
+        foreach ($f['claims'] as $index => $claim) {
+            $invoice = $f['invoices'][1 - $index];
+            DB::table('corporate_statement_lines')->insert([
+                'statement_id' => $statement, 'claim_id' => $claim->id,
+                'invoice_id' => $invoice->id, 'invoice_number' => $invoice->number,
+                'driver_id' => $claim->driver_id, 'cost_center_id' => $claim->cost_center_id,
+                'cost_center_code' => $claim->cost_center_code, 'cost_center_name' => $claim->cost_center_name,
+                'subtotal_minor' => $invoice->subtotal_minor, 'tax_minor' => $invoice->tax_minor,
+                'total_minor' => $invoice->total_minor, 'created_at' => now(),
+            ]);
+        }
+        $before = DB::table('finance_journals')->count();
+        $this->actingAs($f['owner'])->postJson($this->url($f).'/issue', [
+            'period' => '2026-01', 'claim_ids' => $ids, 'total_minor' => 2100, 'consent' => true,
+        ])->assertConflict();
+        $this->assertDatabaseCount('corporate_statements', 1);
+        $this->assertDatabaseCount('corporate_statement_lines', 2);
+        $this->assertDatabaseCount('finance_payments', 0);
+        $this->assertSame($before, DB::table('finance_journals')->count());
+    }
+
+    public function test_direct_issuance_rejects_approved_claim_with_foreign_cost_center(): void
+    {
+        $f = $this->fixture();
+        // Cost center directory is mutable; the immutable claim still
+        // contains its original center ID and descriptive snapshot.
+        $foreign = Fleet::create(['owner_id' => User::factory()->create()->id,
+            'name' => 'Foreign cost center scope', 'country' => 'AE']);
+        DB::table('cost_centers')->where('id', $f['center'])->update(['fleet_id' => $foreign->id]);
+        $this->travelTo(Carbon::parse('2026-02-15 12:00:00'));
+        $before = DB::table('finance_journals')->count();
+        $this->actingAs($f['owner'])->getJson($this->url($f))->assertConflict();
+        try {
+            app(CorporateBilling::class)->issue($f['a']->id, $f['owner']->id, [
+                'period' => '2026-01', 'claim_ids' => array_map(fn ($c) => $c->id, $f['claims']),
+                'idempotency_key' => 'direct-foreign-center',
+            ]);
+            $this->fail('Foreign cost center source was consolidated.');
+        } catch (HttpException $error) {
+            $this->assertSame(409, $error->getStatusCode());
+        }
+        $this->assertDatabaseCount('corporate_statements', 0);
+        $this->assertDatabaseCount('corporate_statement_lines', 0);
         $this->assertDatabaseCount('finance_payments', 0);
         $this->assertSame($before, DB::table('finance_journals')->count());
     }
