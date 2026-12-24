@@ -137,6 +137,9 @@ final class InvoiceReconciliationAudit
             ];
         }
 
+        // Cache valid funding receipts so exports never parse UTC clocks
+        // for every payment/refund pair in the invoice.
+        $captures = [];
         foreach ($payments as $payment) {
             if ((int) $payment->amount_minor <= 0) {
                 $flag('collection_out_of_bounds');
@@ -147,6 +150,8 @@ final class InvoiceReconciliationAudit
                 || ! self::ordered($journal->created_at, $payment->created_at) ||
                 (int) $journal->amount_minor !== (int) $payment->amount_minor) {
                 $flag('payment_journal_mismatch');
+            } else {
+                $captures[] = [(int) $journal->id, self::sourceClock($payment->created_at), (int) $payment->amount_minor];
             }
             $linked[(string) $payment->journal_id] = true;
             if ($journal && $journal->kind === 'payment') {
@@ -286,6 +291,29 @@ final class InvoiceReconciliationAudit
                 $flag('unexpected_journal_kind');
             } elseif ($journal->kind !== 'invoice' && ! isset($linked[(string) $journal->id])) {
                 $flag('unlinked_financial_journal');
+            }
+        }
+
+        // A final balanced total can hide an earlier refund funded only by
+        // a later capture. Canonical invoice writes serialize by journal ID;
+        // require both that ordering and receipt chronology. Same-second
+        // valid captures/refunds remain distinguishable by journal identity.
+        $refundedSoFar = 0;
+        foreach ($refunds->sortBy('journal_id', SORT_NUMERIC) as $refund) {
+            $refundJournal = $byId->get($refund->journal_id);
+            $refundedSoFar = self::exactMinor($refundedSoFar + (int) $refund->amount_minor);
+            if (! $refundJournal || $refundJournal->kind !== 'refund') {
+                continue;
+            }
+            $capturedBeforeRefund = 0;
+            $refundAt = self::sourceClock($refundJournal->created_at);
+            foreach ($captures as [$captureId, $capturedAt, $amount]) {
+                if ($captureId < (int) $refundJournal->id && $refundAt !== null && $capturedAt <= $refundAt) {
+                    $capturedBeforeRefund = self::exactMinor($capturedBeforeRefund + $amount);
+                }
+            }
+            if ($refundedSoFar > $capturedBeforeRefund) {
+                $flag('refund_precedes_capture');
             }
         }
 

@@ -402,5 +402,13 @@
     "implementation": "Carry forward private enterprise fleet reporting and corporate cycle review across web, mobile and backend. The 13 candidate files do not overlap the integration delta.",
     "test_status": "Prior candidate passed Finance 50222583141, Native 50222583159, and Platform 50222583169. Fresh verification is required on this source.",
     "next_action": "Verify updated Finance, Native and Platform checks, then integrate through the canonical gates. Preserve original evidence until full acceptance criteria are verified."
+  },
+  "refund_capture_reconciliation_refresh": {
+    "pr": 811,
+    "canonical_sha": "8f334e8f06e07eb7e457adc5f7d91a8d910cde7b",
+    "prior_candidate_sha": "e86f07b7e60aee01831f09dda2094c2231f07df6",
+    "implementation": "Carry forward refund reconciliation against preceding captured funds. The candidate files do not overlap the integration delta.",
+    "test_status": "The prior head passed Finance 51536045147 and Platform 51536045162. The fleet snapshot merge has no overlapping code or test files. Fresh validation is required.",
+    "next_action": "Verify Finance and Platform for the current source before integration. Keep live financial activation and original acceptance gated."
   }
 }
