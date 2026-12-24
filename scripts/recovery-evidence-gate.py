@@ -183,6 +183,7 @@ def inspect_proofs(business, csms, sha, run_id, attempt):
             business.get('distinct_cluster_system_ids_verified') is True and
             business.get('restore_target_previously_empty') is True and
             business.get('private_archive_tamper_rejected') is True and
+            business.get('concatenated_private_archive_rejected') is True and
             business.get('queue_worker_started') is True and
             business.get('durable_queue_job_restored_and_executed') is True and
             business.get('database_session_cache_restored') is True and

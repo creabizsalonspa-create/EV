@@ -233,7 +233,11 @@ class Agent3RecoveryPolicyTest(unittest.TestCase):
         code = self.source
         self.assertIn('auth_key="$scratch/backup-hmac.key"', code)
         self.assertIn('stream.write(os.urandom(32))', code)
-        self.assertEqual(code.count('backup-artifact-guard.py" record'), 1)
+        self.assertEqual(code.count('backup-artifact-guard.py" record'), 2)
+        self.assertEqual(code.count('backup-artifact-guard.py" record --pg-dump "$archive" --private-tar "$scratch/private-probe.tar.gz"'), 1)
+        self.assertEqual(code.count('if python3 "$root/scripts/backup-artifact-guard.py" record'), 1)
+        self.assertIn('[[ ! -e "$scratch/double.json" ]]', code)
+        self.assertLess(code.index('Unexpected data after private tar members'), code.index('pg_restore -'))
         self.assertGreaterEqual(code.count('--auth-key-file "$auth_key"'), 7)
         self.assertLess(code.index('auth_key="$scratch/backup-hmac.key"'),
                         code.index('pg_restore -U ev_recovery_review'))
