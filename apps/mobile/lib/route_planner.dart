@@ -126,7 +126,7 @@ class _RoutePlannerViewState extends State<RoutePlannerView> with WidgetsBinding
   DiscoveryCapabilities? capabilities;
   RouteEstimate? estimate;
   bool consent = false, loading = false, tiles = false, foreground = true;
-  bool checkingCapabilities = false;
+  bool checkingCapabilities = false, navigationPending = false;
   int capabilityGeneration = 0;
   StreamSubscription<int>? sessionSubscription;
   String requiredConnector = '';
@@ -167,6 +167,7 @@ class _RoutePlannerViewState extends State<RoutePlannerView> with WidgetsBinding
     generation++;
     capabilityGeneration++;
     checkingCapabilities = false;
+    navigationPending = false;
     originLat.clear();
     originLng.clear();
     destinationLat.clear();
@@ -263,6 +264,7 @@ class _RoutePlannerViewState extends State<RoutePlannerView> with WidgetsBinding
       estimate = null;
       error = null;
       loading = false;
+      navigationPending = false;
     });
   }
 
@@ -316,9 +318,11 @@ class _RoutePlannerViewState extends State<RoutePlannerView> with WidgetsBinding
 
   Future<void> navigate() async {
     final currentPoints = points();
-    if (currentPoints == null || incompatibleStops) return;
+    if (currentPoints == null || incompatibleStops || navigationPending) return;
     final intentGeneration = generation;
     final intentClient = widget.client;
+    setState(() => navigationPending = true);
+    try {
     final accepted = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
@@ -350,7 +354,6 @@ class _RoutePlannerViewState extends State<RoutePlannerView> with WidgetsBinding
       currentPoints.last,
       currentPoints.sublist(1, currentPoints.length - 1),
     );
-    try {
       final opened =
           await (widget.navigate?.call(uri) ??
               launchUrl(uri, mode: LaunchMode.externalApplication));
@@ -368,6 +371,11 @@ class _RoutePlannerViewState extends State<RoutePlannerView> with WidgetsBinding
             ),
           ),
         );
+    } finally {
+      if (mounted && sessionCurrent && generation == intentGeneration &&
+          identical(widget.client, intentClient)) {
+        setState(() => navigationPending = false);
+      }
     }
   }
 
@@ -401,7 +409,10 @@ class _RoutePlannerViewState extends State<RoutePlannerView> with WidgetsBinding
     TextEditingController lat,
     TextEditingController lng,
     String prefix,
-  ) => Card(
+  ) {
+    final addressClient = widget.client;
+    final addressEpoch = capabilityGeneration;
+    return Card(
     child: Padding(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -415,9 +426,12 @@ class _RoutePlannerViewState extends State<RoutePlannerView> with WidgetsBinding
               title: Text(t('Find an address', 'البحث عن عنوان')),
               children: [
                 AddressSearch(
-                  client: widget.client!,
+                  client: addressClient!,
                   onSelected: (place) {
-                    if (!mounted || !sessionCurrent) return;
+                    if (!mounted || !sessionCurrent ||
+                        !identical(widget.client, addressClient) ||
+                        capabilityGeneration != addressEpoch ||
+                        capabilities?.geocoding != true) return;
                     lat.text = '${place.point.latitude}';
                     lng.text = '${place.point.longitude}';
                     invalidate();
@@ -429,6 +443,7 @@ class _RoutePlannerViewState extends State<RoutePlannerView> with WidgetsBinding
       ),
     ),
   );
+  }
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
@@ -722,7 +737,9 @@ class _RoutePlannerViewState extends State<RoutePlannerView> with WidgetsBinding
             if (capabilities == null && widget.client != null)
               OutlinedButton.icon(
                 key: const Key('route-capability-check'),
-                onPressed: checkingCapabilities ? null : loadCapabilities,
+                onPressed: checkingCapabilities ? null : () {
+                  if (currentIntent()) loadCapabilities();
+                },
                 icon: checkingCapabilities
                     ? const SizedBox(width: 18, height: 18,
                         child: CircularProgressIndicator(strokeWidth: 2))
@@ -871,7 +888,7 @@ class _RoutePlannerViewState extends State<RoutePlannerView> with WidgetsBinding
             energyReviewPanel(),
             OutlinedButton.icon(
               key: const Key('route-navigation'),
-              onPressed: incompatibleStops ? null : () { if (currentIntent()) navigate(); },
+              onPressed: incompatibleStops || navigationPending ? null : () { if (currentIntent()) navigate(); },
               icon: const Icon(Icons.navigation_outlined),
               label: Text(
                 t(
