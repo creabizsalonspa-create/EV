@@ -176,11 +176,12 @@
       "2.10.6",
       "9.4.5"
     ],
-    "canonical_sha": "f6b20dc77c72d21dfb5df14db7e7293c84ab3b31",
+    "canonical_sha": "d8ebf89e60b8b852f6f1208e56f159156dae4503",
     "prior_candidate_sha": "c7988af054514d17d5c43ec8c09cfa2b708c5e7e",
     "prepared_branch": "agent4/prepared-746-20261225",
     "implementation": "Keep explicit theme choices available with no matchMedia and use the current localStorage choice for cross-tab updates. Ignore sessionStorage and stale payloads.",
     "verification": "Focused regression reproduced the wrong theme on canonical and passed on the exact candidate source. Both changed scripts and the frontend test entry passed Node checks. Existing frontend test registrations are preserved. Prior Platform 46222626440 passed.",
-    "next_action": "Refresh the PR against current canonical after settlement integration. Run fresh mandatory Platform and preserve open original acceptance."
+    "next_action": "Verify mandatory Platform on the exact refreshed PR before serialized integration. Keep broader original accessibility and international workflow acceptance open.",
+    "prepared_source_sha": "d4b1cd4032464fa5cc2adb8644cee955b53cb190"
   }
 }
