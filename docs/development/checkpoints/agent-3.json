@@ -381,5 +381,18 @@
       "status": "completed",
       "conclusion": "success"
     }
-  ]
+  ],
+  "reward_source_refresh": {
+    "pr": 780,
+    "canonical_sha": "4ef1305c8680fc42ae37f6208d00cbedd1f0d078",
+    "prior_candidate_sha": "b02310e981f394ed3495cd2d83217664b90a7012",
+    "requirement_ids": [
+      "3.7.6",
+      "7.1.8",
+      "2.9.6"
+    ],
+    "implementation": "Carry forward ledger-backed qualification for loyalty and partner rewards. None of the five candidate source and test files overlaps the integration delta.",
+    "test_status": "Prior full candidate Finance was blocked by Composer audit. PR #879 resolved the CommonMark finding and passed its own Platform and Finance gates. New validation is required for this combined source.",
+    "next_action": "Confirm current-source Finance and Platform, including the Composer audit, before integration. Original acceptance remains separate."
+  }
 }

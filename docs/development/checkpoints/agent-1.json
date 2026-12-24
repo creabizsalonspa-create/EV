@@ -14,10 +14,10 @@
   "fleet_scope_candidate": {
     "pr": 874,
     "requirement_id": "3.3.4",
-    "canonical_sha": "4ef1305c8680fc42ae37f6208d00cbedd1f0d078",
-    "prior_head": "f4a3e951cfed1d6e2448bac675570aafc4f929e8",
+    "canonical_sha": "ec682a24acc17dc4c765b0ec452fd78a55717423",
+    "prior_head": "8c161d7fe130f9a349e3a0bde6383534deadec8e",
     "completed_implementation": "Keep fleet filters mounted during reads and reject recorded connector results that do not belong to the selected station.",
-    "test_status": "The wrong-station and pending-read regression passed locally. The previous head passed all six jobs in Platform 51492259754. The CommonMark merge only changes the lockfile, licensing evidence and Agent 5 checkpoint. Fresh hosted validation is required.",
+    "test_status": "Platform 51509459798 passed all six jobs on the prior head. The loyalty merge has no overlapping files. Fresh hosted validation is required on the refreshed head.",
     "next_action": "Verify hosted Platform on the current PR head and confirm current canonical validation and review requirements before integration. Record post-merge verification and retain original requirement credit until full evidence is available."
   }
 }
