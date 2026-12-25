@@ -48,6 +48,22 @@ class PartnerBillingReconciliation
             'received_at' => $cdr->received_at, 'source' => (new CdrReconciler)->inspect($provider, $cdr), 'billing' => $this->lineage($provider, $cdr)];
     }
 
+    private function sameChargingIdentity(OcpiRecord $original, OcpiRecord $candidate, bool $includeSession = true): bool
+    {
+        $fields = ['currency', 'location_id', 'evse_uid', 'connector_id'];
+        if ($includeSession) {
+            $fields[] = 'session_id';
+        }
+        foreach ($fields as $field) {
+            $identity = $original->normalized[$field] ?? null;
+            if (! is_string($identity) || $identity === '' || $identity !== ($candidate->normalized[$field] ?? null)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private function lineage(OcpiProvider $provider, OcpiRecord $cdr): array
     {
         $integrity = app(StoredSourceIntegrity::class);
@@ -64,7 +80,10 @@ class PartnerBillingReconciliation
             }
         }
         if ($credit && (! $integrity->consistent($original)
-            || ($original->normalized['currency'] ?? null) !== ($cdr->normalized['currency'] ?? null))) {
+            || ! $this->sameChargingIdentity($original, $cdr))) {
+            // A same-party credit reference is not sufficient to link another
+            // charging session's financial history. Partial credit amounts
+            // may differ; the original physical source identity must not.
             return ['status' => 'source_requires_review'];
         }
         $receipt = DB::table('ocpi_test_invoice_receipts')->where('source_cdr_record_id', $original->id)->first();
@@ -81,6 +100,8 @@ class PartnerBillingReconciliation
         try {
             $verified = $session && $session->module === 'sessions' && $integrity->consistent($session) && $session->ocpi_provider_id === $provider->id && $original->ocpi_provider_id === $provider->id
                 && $session->country_code === $original->country_code && $session->party_id === $original->party_id
+                && ($original->normalized['session_id'] ?? null) === $session->external_id
+                && $this->sameChargingIdentity($original, $session, false)
                 && hash_equals($receipt->source_cdr_hash, $original->content_hash) && hash_equals($receipt->source_session_hash, $session->content_hash)
                 && hash_equals($receipt->source_cdr_hash, $normalizer->hash($original->payload)) && hash_equals($receipt->source_session_hash, $normalizer->hash($session->payload))
                 && hash_equals($cdr->content_hash, $normalizer->hash($cdr->payload));
