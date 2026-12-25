@@ -433,3 +433,138 @@ test('previously verified manual recovery still detects later retargeted old ima
   assert.equal(recovery.main(cli(file),deps),2);
   assert.equal(deps.state.up,0);
 }));
+
+test('replaced journal during isolation preflight cannot authorize Docker',()=>temp(dir=>{
+  const file=setup(dir),deps=mock(dir);
+  deps.preflight=()=>{
+    const replacement=path.join(dir,'replacement.jsonl');
+    fs.writeFileSync(replacement,fs.readFileSync(file),{mode:0o600});
+    fs.renameSync(replacement,file);
+    return {ok:true,errors:[]};
+  };
+  assert.equal(recovery.main(cli(file),deps),2);
+  assert.equal(deps.state.up,0);
+  assert.equal(deps.state.seen.length,0);
+}));
+test('journal edited during rollback cannot certify or append to unreviewed content',()=>temp(dir=>{
+  const file=setup(dir),deps=mock(dir),run=deps.run;
+  deps.run=(cmd,args,opts)=>{
+    const result=run(cmd,args,opts);
+    if(args.includes('up'))fs.appendFileSync(file,'{"event":"EXTERNAL_EDIT"}\n');
+    return result;
+  };
+  assert.equal(recovery.main(cli(file),deps),3);
+  assert.equal(deps.state.up,1);
+  assert.equal(fs.readFileSync(file,'utf8').includes('MANUAL_ROLLBACK_VERIFIED'),false);
+  assert.equal(fs.readFileSync(file,'utf8').includes('OPERATOR_RECONCILIATION_REQUIRED'),false);
+}));
+test('hard-linked or incomplete private journal cannot authorize recovery',()=>temp(dir=>{
+  const file=setup(dir),deps=mock(dir),alias=path.join(dir,'alias.jsonl');
+  fs.linkSync(file,alias);
+  assert.equal(recovery.main(cli(file),deps),2);
+  fs.unlinkSync(alias);
+  const bytes=fs.readFileSync(file);
+  fs.writeFileSync(file,bytes.subarray(0,bytes.length-1));
+  assert.equal(recovery.main(cli(file),deps),2);
+  assert.equal(deps.state.seen.length,0);
+}));
+
+test('matching Compose tag cannot authorize overwriting an unrelated immutable image',()=>temp(dir=>{
+  const file=setup(dir),deps=mock(dir),run=deps.run;
+  deps.run=(cmd,args,opts)=>{
+    const result=run(cmd,args,opts);
+    if(args[0]==='container'){
+      const rows=JSON.parse(result);rows[1].Image='sha256:'+'d'.repeat(64);
+      return JSON.stringify(rows);
+    }
+    return result;
+  };
+  assert.equal(recovery.main(cli(file),deps),2);
+  assert.equal(deps.state.up,0);
+  assert.ok(!fs.readFileSync(file,'utf8').includes('MANUAL_ROLLBACK_STARTED'));
+}));
+
+test('recovery refuses a container swapped between inspection and mutation',()=>temp(dir=>{
+  const file=setup(dir),deps=mock(dir),run=deps.run;
+  let inspected=false;
+  deps.run=(cmd,args,opts)=>{
+    const result=run(cmd,args,opts);
+    if(args[0]==='container')inspected=true;
+    if(inspected && args[0]==='compose' && args.includes('ps')){
+      const rows=JSON.parse(result);rows.find(row=>row.Service==='worker').ID='8'.repeat(64);
+      return JSON.stringify(rows);
+    }
+    return result;
+  };
+  assert.equal(recovery.main(cli(file),deps),2);
+  assert.equal(deps.state.up,0);
+  assert.ok(!fs.readFileSync(file,'utf8').includes('MANUAL_ROLLBACK_STARTED'));
+}));
+
+test('duplicate identity or malformed publisher evidence blocks recovery before mutation',()=>temp(dir=>{
+  for(const bad of ['duplicate','port']){
+    const folder=path.join(dir,bad);fs.mkdirSync(folder,{mode:0o700});
+    const file=setup(folder),deps=mock(folder),run=deps.run;
+    deps.run=(cmd,args,opts)=>{
+      const result=run(cmd,args,opts);
+      if(args[0]==='compose' && args.includes('ps')){
+        const rows=JSON.parse(result);
+        if(bad==='duplicate')rows[1].ID=rows[0].ID;
+        else rows[1].Publishers=[{PublishedPort:'unknown'}];
+        return JSON.stringify(rows);
+      }
+      return result;
+    };
+    assert.equal(recovery.main(cli(file),deps),2);
+    assert.equal(deps.state.up,0);
+  }
+}));
+
+test('interrupted mixed old and candidate images remain recoverable when identities match',()=>temp(dir=>{
+  const file=setup(dir),deps=mock(dir),run=deps.run;
+  deps.run=(cmd,args,opts)=>{
+    const result=run(cmd,args,opts);
+    if(deps.state.up===0 && args[0]==='compose' && args.includes('ps')){
+      const rows=JSON.parse(result);rows[1].Image=oldRef;rows[1].State='exited';
+      return JSON.stringify(rows);
+    }
+    if(deps.state.up===0 && args[0]==='container'){
+      const rows=JSON.parse(result);rows[1].Image=OLD;rows[1].State={Running:false,Status:'exited'};
+      return JSON.stringify(rows);
+    }
+    return result;
+  };
+  assert.equal(recovery.main(cli(file),deps),0);
+  assert.equal(deps.state.up,1);
+  assert.ok(fs.readFileSync(file,'utf8').includes('MANUAL_ROLLBACK_VERIFIED'));
+}));
+
+test('manual recovery lost lock during image review cannot begin Compose rollback',()=>temp(dir=>{
+  const file=setup(dir),deps=mock(dir),run=deps.run;let swapped=false;
+  deps.run=(cmd,args,opts)=>{
+    const result=run(cmd,args,opts);
+    if(args[0]==='container'&&!swapped){
+      swapped=true;
+      fs.renameSync(deps.lockPath,path.join(dir,'retained-lock'));
+      fs.writeFileSync(deps.lockPath,'OTHER_OPERATOR\n',{mode:0o600});
+    }
+    return result;
+  };
+  assert.equal(recovery.main(cli(file),deps),3);
+  assert.equal(deps.state.up,0);
+  assert.ok(!fs.readFileSync(file,'utf8').includes('MANUAL_ROLLBACK_STARTED'));
+  assert.equal(fs.readFileSync(deps.lockPath,'utf8'),'OTHER_OPERATOR\n');
+}));
+
+test('manual recovery lost lock during HTTPS check never publishes terminal success',()=>temp(dir=>{
+  const file=setup(dir),deps=mock(dir);
+  deps.checkHttp=()=>{
+    fs.renameSync(deps.lockPath,path.join(dir,'retained-lock'));
+    fs.writeFileSync(deps.lockPath,'OTHER_OPERATOR\n',{mode:0o600});
+    return true;
+  };
+  assert.equal(recovery.main(cli(file),deps),3);
+  assert.equal(deps.state.up,1);
+  assert.deepEqual(fs.readFileSync(file,'utf8').trim().split('\n').map(JSON.parse).map(x=>x.event),['PREPARED','RELEASE_STARTED','MANUAL_ROLLBACK_STARTED']);
+  assert.equal(fs.readFileSync(deps.lockPath,'utf8'),'OTHER_OPERATOR\n');
+}));

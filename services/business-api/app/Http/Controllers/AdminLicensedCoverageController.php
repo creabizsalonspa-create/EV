@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\Configuration\PlatformLanguages;
 use App\Services\Discovery\LicensedCoverageHistory;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -29,7 +30,9 @@ final class AdminLicensedCoverageController extends Controller
                 'created_at' => now(),
             ]);
 
-            return [$report, $actor->locale === 'ar' ? 'ar' : 'en'];
+            $locale = in_array($actor->locale, PlatformLanguages::enabled(), true) ? $actor->locale : 'en';
+
+            return [$report, $locale];
         }, 3);
 
         return response()->view('admin-licensed-coverage', ['report' => $report, 'locale' => $locale])

@@ -402,6 +402,8 @@ class _HistoryState extends State<_RepairHistory> {
           for (final row in data['data'] as List? ?? []) ...[
             Text('#${row['version']} · ${row['created_at']}'),
             Text(row['note'] as String),
+            if (row['state'] == 'closed')
+              _ClosureEvidence(value: row['closure_evidence'], ar: ar),
           ],
           if (data['current_page'] != null)
             Row(
@@ -422,6 +424,58 @@ class _HistoryState extends State<_RepairHistory> {
             ),
         ],
       ),
+    );
+  }
+}
+
+/// Read-only historical testimony; never an indication of current availability.
+class _ClosureEvidence extends StatelessWidget {
+  final dynamic value;
+  final bool ar;
+  const _ClosureEvidence({required this.value, required this.ar});
+
+  bool validRow(dynamic row) =>
+      row is Map &&
+      row['source_event_id'] is int &&
+      row['source_event_id'] > 0 &&
+      row['source_event_id'] <= 2147483647 &&
+      row['occurred_at'] is String &&
+      DateTime.tryParse(row['occurred_at'] as String) != null;
+
+  @override
+  Widget build(BuildContext context) {
+    final receipt = value;
+    final valid = receipt is Map &&
+        receipt['status'] == 'source_recovery_recorded' &&
+        receipt['physical_repair_verified'] == false &&
+        receipt['reviewed_at'] is String &&
+        DateTime.tryParse(receipt['reviewed_at'] as String) != null &&
+        ['fault', 'recovery', 'latest'].every((key) => validRow(receipt[key]));
+    if (!valid) {
+      return Text(ar
+          ? 'دليل إغلاق المراجعة يتطلب التحقق'
+          : 'Closure evidence requires review');
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(ar
+            ? 'تم تسجيل تعافي المصدر تاريخياً'
+            : 'Historical source recovery recorded'),
+        Text('${receipt['reviewed_at']}'),
+        for (final entry in [
+          ('fault', ar ? 'العطل' : 'Fault'),
+          ('recovery', ar ? 'التعافي' : 'Recovery'),
+          ('latest', ar ? 'آخر رصد' : 'Latest observation'),
+        ])
+          Text(
+            '${entry.$2} #${receipt[entry.$1]['source_event_id']} · ${receipt[entry.$1]['occurred_at']}',
+          ),
+        Text(ar
+            ? 'الإصلاح الفعلي غير متحقق'
+            : 'Physical repair not verified'),
+      ],
     );
   }
 }

@@ -89,6 +89,20 @@ final class AdminLicensedCoverageTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_saved_arabic_preference_requires_super_admin_enablement(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin', 'locale' => 'ar']);
+        $this->actingAs($admin)->get('/admin/licensed-coverage')->assertOk()
+            ->assertSee('lang="en" dir="ltr"', false);
+        $this->assertSame('ar', $admin->fresh()->locale);
+
+        $this->putJson('/api/admin/settings/languages', ['arabic_enabled' => true, 'expected_revision' => 1])
+            ->assertOk()->assertJsonPath('enabled_languages', ['en', 'ar']);
+        $this->get('/admin/licensed-coverage')->assertOk()->assertSee('lang="ar" dir="rtl"', false);
+        $this->assertSame('ar', $admin->fresh()->locale);
+        Http::assertNothingSent();
+    }
+
     public function test_approved_empty_sample_and_unverified_hours_are_distinct_and_private_in_both_languages(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
@@ -101,6 +115,8 @@ final class AdminLicensedCoverageTest extends TestCase
         $this->assertSame('captured', $history->capture()['state']);
         $scope = hash('sha256', json_encode([self::AREAS, hash('sha256', 'private-coverage-fixture-key')], JSON_THROW_ON_ERROR));
         Cache::put('ocm-coverage-history:v1:'.$scope.':2026112805', ['private' => 'CORRUPT-PRIVATE'], 3600);
+        $this->actingAs($admin)->putJson('/api/admin/settings/languages', ['arabic_enabled' => true, 'expected_revision' => 1])
+            ->assertOk()->assertJsonPath('enabled_languages', ['en', 'ar']);
         foreach (['en', 'ar'] as $locale) {
             $admin->forceFill(['locale' => $locale])->save();
             $this->actingAs($admin)->get($url)->assertOk()

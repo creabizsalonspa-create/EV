@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Finance\Invoice;
 use App\Security\CurrentFinanceReader;
+use App\Services\Commercial\Analytics\AnalyticsPresentation;
+use App\Services\Configuration\PlatformLanguages;
 use App\Services\Finance\InvoiceReconciliationAudit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -19,13 +21,13 @@ final class FinanceReconciliationAuditController extends Controller
             ? "'".$value : $value;
     }
 
-    private function page(Request $request, InvoiceReconciliationAudit $audit): array
+    private function page(Request $request, InvoiceReconciliationAudit $audit, string $format = 'json', array $options = []): ?array
     {
         $user = app(CurrentFinanceReader::class)->requireCurrent($request);
         abort_unless(in_array($user->role, ['vendor', 'admin'], true), 403);
         $values = $request->validate([
             'currency' => ['sometimes', 'regex:/\A[A-Z]{3}\z/'],
-            'vendor_id' => ['sometimes', 'regex:/\A[1-9][0-9]{0,17}\z/'],
+            'vendor_id' => ['sometimes', 'bail', 'regex:/\A[1-9][0-9]{0,15}\z/', 'integer', 'max:9007199254740991'],
             'from' => ['sometimes', 'date_format:Y-m-d'],
             'to' => ['sometimes', 'date_format:Y-m-d', Rule::when($request->filled('from'), 'after_or_equal:from')],
             'per_page' => ['sometimes', 'integer', 'between:1,25'],
@@ -38,6 +40,8 @@ final class FinanceReconciliationAuditController extends Controller
             abort_if($vendor !== null && $vendor !== $user->id, 404);
             $vendor = $user->id;
         }
+        abort_unless($vendor === null || ($vendor > 0 && $vendor <= 9_007_199_254_740_991),
+            409, 'Financial reconciliation vendor identity exceeds exact integer bounds.');
         if ($vendor !== null) {
             $query->where('vendor_id', $vendor);
         }
@@ -57,7 +61,7 @@ final class FinanceReconciliationAuditController extends Controller
             (int) ($values['per_page'] ?? 20), ['*'], 'page', (int) ($values['page'] ?? 1)
         );
 
-        return [
+        $payload = [
             'data' => $page->getCollection()->map(fn (Invoice $invoice) => $audit->inspect($invoice))->values()->all(),
             'current_page' => $page->currentPage(),
             'last_page' => $page->lastPage(),
@@ -72,6 +76,28 @@ final class FinanceReconciliationAuditController extends Controller
             'evidence' => 'SIMULATED_INTERNAL_RECONCILIATION',
             'external_psp_or_bank_verified' => false,
         ];
+        // Content identity only; never a credential or a claim of bank settlement.
+        $payload['snapshot_id'] = hash('sha256', json_encode($payload, JSON_THROW_ON_ERROR));
+
+        if (! $this->snapshotMatches($payload, $options)) {
+            return null;
+        }
+        // Access audit is separate from the immutable financial ledger.
+        // Bind disclosure to current authority, exact validated scope and
+        // the prepared projection's content digest, not a bank receipt.
+        DB::table('audit_events')->insert([
+            'actor_id' => $user->id,
+            'action' => 'finance.private_reconciliation.'.$format.'_prepared',
+            'subject' => implode(':', [
+                'vendor', $vendor ?? 'all', 'currency', $values['currency'] ?? 'all',
+                'from', $values['from'] ?? 'all', 'to', $values['to'] ?? 'all',
+                'page', $page->currentPage(), 'limit', $page->perPage(),
+                'snapshot', $payload['snapshot_id'],
+            ]),
+            'created_at' => now(),
+        ]);
+
+        return $payload;
     }
 
     public function index(Request $request, InvoiceReconciliationAudit $audit)
@@ -84,13 +110,15 @@ final class FinanceReconciliationAuditController extends Controller
     {
         // Same tenant-scoped, validated page as JSON; never an unbounded export.
         try {
-            $payload = DB::transaction(fn () => $this->page($request, $audit), 3);
+            $options = $request->validate([
+                'expected_snapshot_id' => ['sometimes', 'required', 'regex:/\A[a-f0-9]{64}\z/'],
+            ]);
+            $payload = DB::transaction(fn () => $this->page($request, $audit, 'csv', $options), 3);
+            if ($payload === null) {
+                return $this->staleExport();
+            }
         } catch (ValidationException $error) {
-            // A plain CSV GET still follows an API validation contract.
-            return response()->json([
-                'message' => 'Invalid private financial export filters.',
-                'errors' => $error->errors(),
-            ], 422)->header('Cache-Control', 'private, no-store');
+            return $this->invalidExport($error);
         }
 
         return response()->streamDownload(static function () use ($payload): void {
@@ -117,5 +145,50 @@ final class FinanceReconciliationAuditController extends Controller
             'Cache-Control' => 'private, no-store',
             'X-Content-Type-Options' => 'nosniff',
         ]);
+    }
+
+    public function pdf(Request $request, InvoiceReconciliationAudit $audit, AnalyticsPresentation $presentation)
+    {
+        try {
+            $options = $request->validate([
+                'locale' => ['sometimes', PlatformLanguages::selectionRule()],
+                'expected_snapshot_id' => ['sometimes', 'required', 'regex:/\A[a-f0-9]{64}\z/'],
+            ]);
+            $locale = $options['locale'] ?? 'en';
+            $payload = DB::transaction(fn () => $this->page($request, $audit, 'pdf', $options), 3);
+            if ($payload === null) {
+                return $this->staleExport();
+            }
+        } catch (ValidationException $error) {
+            return $this->invalidExport($error);
+        }
+
+        return response($presentation->reconciliationPdf($payload, $locale), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="simulated-finance-reconciliation-page.pdf"',
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    private function snapshotMatches(array $payload, array $options): bool
+    {
+        return ! isset($options['expected_snapshot_id'])
+            || hash_equals($payload['snapshot_id'], $options['expected_snapshot_id']);
+    }
+
+    private function staleExport()
+    {
+        return response()->json(['message' => 'Audit changed. Refresh before exporting.'], 409)
+            ->header('Cache-Control', 'private, no-store')
+            ->header('X-Content-Type-Options', 'nosniff');
+    }
+
+    private function invalidExport(ValidationException $error)
+    {
+        return response()->json([
+            'message' => 'Invalid private financial export filters.',
+            'errors' => $error->errors(),
+        ], 422)->header('Cache-Control', 'private, no-store');
     }
 }

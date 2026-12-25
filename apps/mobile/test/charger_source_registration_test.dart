@@ -101,6 +101,8 @@ void main() {
         'device_commands_sent': 1,
         'can_prepare': true,
         'can_register': true,
+        'can_recover_readback': true,
+        'retained_mutation_receipt_pending': true,
         'upstream_registration_verified': false,
         'evidence': 'PHYSICAL',
         'verified_at': '2026-11-21 10:15:30',
@@ -139,6 +141,31 @@ void main() {
       );
       expect(api.calls.length, 2);
       expect(find.text('Source record created and read back'), findsNothing);
+    },
+  );
+  testWidgets(
+    'retained acknowledgement is read-only pending evidence, never verified registration',
+    (t) async {
+      final api = RegistrationApi()
+        ..value = {
+          ...snapshot(state: 'requires_inspection'),
+          'retained_mutation_receipt_pending': true,
+          'can_recover_readback': false,
+        };
+      await t.pumpWidget(view(api));
+      await t.pumpAndSettle();
+      expect(find.textContaining('acknowledgement is retained'), findsOneWidget);
+      expect(find.text('Source record created and read back'), findsNothing);
+      expect(api.calls.length, 1);
+      api.value = {
+        ...snapshot(state: 'requires_inspection'),
+        'retained_mutation_receipt_pending': false,
+        'can_recover_readback': false,
+      };
+      await t.tap(find.byKey(const Key('source-registration-refresh')));
+      await t.pumpAndSettle();
+      expect(find.textContaining('acknowledgement is retained'), findsNothing);
+      expect(api.calls.length, 2);
     },
   );
   testWidgets(

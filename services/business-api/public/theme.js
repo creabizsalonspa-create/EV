@@ -1,7 +1,12 @@
 (() => {
     const key = "creabiz.theme";
     const valid = (value) => ["light", "dark", "system"].includes(value);
-    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    let media;
+    try {
+        media = window.matchMedia?.("(prefers-color-scheme: dark)");
+    } catch {
+        // Explicit appearance remains available without media queries.
+    }
     let preference = "system";
     try {
         const saved = localStorage.getItem(key);
@@ -12,7 +17,7 @@
     function apply() {
         document.documentElement.dataset.theme =
             preference === "system"
-                ? media.matches
+                ? media?.matches
                     ? "dark"
                     : "light"
                 : preference;
@@ -20,11 +25,21 @@
         if (control) control.value = preference;
     }
     apply();
-    media.addEventListener("change", apply);
+    if (typeof media?.addEventListener === "function")
+        media.addEventListener("change", apply);
+    else if (typeof media?.addListener === "function")
+        media.addListener(apply);
     window.addEventListener("storage", (event) => {
-        if (event.key === key || event.key === null) {
-            preference = valid(event.newValue) ? event.newValue : "system";
+        if (event.key !== key && event.key !== null) return;
+        try {
+            // Ignore sessionStorage and stale queued events. Read the current
+            // persisted value, not a previous event payload.
+            if (event.storageArea !== localStorage) return;
+            const saved = localStorage.getItem(key);
+            preference = valid(saved) ? saved : "system";
             apply();
+        } catch {
+            // Storage denial must not reset the current page choice.
         }
     });
     document.addEventListener("DOMContentLoaded", () => {
