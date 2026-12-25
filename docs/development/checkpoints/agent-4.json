@@ -220,5 +220,19 @@
     "test_status": "Prior exact Platform 46207903083 passed. Current canonical and original base match on both candidate paths. The focused Node DOM harness reproduced raw canonical timestamps and passed both language, UTC offset, malformed calendar, GET-only receipt, stale control, and visibility cases on exact candidate blobs. The Playwright suite parsed, but the local Chromium executable is absent. Fresh hosted Platform remains required.",
     "next_action": "Verify hosted Platform on the exact PR head and integrate when checks and review permit. Preserve original 2.10.7 until the remaining surfaces meet acceptance.",
     "prepared_source_sha": "d43916ff41564a57e3427d03d889a3913a2b6985"
+  },
+  "browser_maintenance_history_candidate": {
+    "pr": 802,
+    "related_pr": 789,
+    "requirement_ids": [
+      "2.10.7"
+    ],
+    "canonical_sha": "df392e86d0317bf003c898f951c6cfe16b4e1494",
+    "prior_source_sha": "c85f9545c59606e13cf970a3241a80feb20aeda9",
+    "prepared_branch": "agent4/prepared-802-maintenance-20261225",
+    "implementation": "Carry forward the browser maintenance slice with localized UTC clocks, live loading and empty states, connector and evidence validation, and stale cancellation handling.",
+    "test_status": "Prior exact Platform 47264982079 passed. The current maintenance function and test preimages match the stack base. A focused Node VM test passed English and Arabic clocks, empty history, wrong connector recovery, and stale controls. The three changed JavaScript files parsed. Current hosted connected browser and Platform validation are required.",
+    "next_action": "Verify hosted Platform and connected maintenance checks on the focused PR. Preserve the stack and original acceptance status.",
+    "prepared_source_sha": "5ebc637ccd9c09f64e30b6cad14800aafd49915c"
   }
 }

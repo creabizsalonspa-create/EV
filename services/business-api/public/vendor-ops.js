@@ -20,6 +20,9 @@ window.createVendorWorkspace = ({
         n.textContent = value;
         return n;
     };
+    function eventClock(value) {
+        return window.EvStationTime.bindServerEventTime(document.createElement("p"), value);
+    }
     const documentKind = (kind) =>
         ({
             trade_license: "Trade license",
@@ -3765,7 +3768,7 @@ window.createVendorWorkspace = ({
         epoch,
         page = 1,
     ) {
-        if (!valid(epoch)) return;
+        if (!valid(epoch) || !parent.isConnected) return;
         parent.querySelector("[data-maintenance-windows]")?.remove();
         const pane = document.createElement("section");
         pane.dataset.maintenanceWindows = "";
@@ -3777,13 +3780,6 @@ window.createVendorWorkspace = ({
         const path =
             base +
             `companies/${company.id}/chargers/${charger.id}/connectors/${connector.id}/maintenance-windows`;
-        const result = await api(
-            path + `?page=${page}`,
-            "GET",
-            undefined,
-            controller?.signal,
-        );
-        if (!valid(epoch) || !pane.isConnected) return;
         const refresh = () =>
             maintenanceWindows(
                 company,
@@ -3793,6 +3789,34 @@ window.createVendorWorkspace = ({
                 epoch,
                 page,
             );
+        const status = ui("p", "Loading maintenance windows");
+        status.setAttribute("role", "status");
+        pane.append(status);
+        let result;
+        try {
+            result = await api(
+                path + `?page=${page}`, "GET", undefined, controller?.signal,
+            );
+            if (!Array.isArray(result?.data) || result.current_page !== page ||
+                !Number.isSafeInteger(result.last_page) || result.last_page < 1 ||
+                (page > result.last_page && result.data.length !== 0) ||
+                result.data.some(row => !row || row.connector_id !== connector.id ||
+                    !Number.isSafeInteger(row.id) || row.id < 1 ||
+                    row.evidence !== "SIMULATED_ADMISSION_POLICY" || row.commands_sent !== false) ||
+                new Set(result.data.map(row => row.id)).size !== result.data.length) {
+                throw Error("Invalid maintenance response.");
+            }
+        } catch {
+            if (!valid(epoch) || !pane.isConnected) return;
+            status.replaceChildren(ui("span", "Maintenance windows unavailable"));
+            button(pane, "Refresh", refresh);
+            return;
+        }
+        if (!valid(epoch) || !pane.isConnected) return;
+        if (result.data.length === 0)
+            status.replaceChildren(ui("span", "No scheduled maintenance"));
+        else
+            status.remove();
         button(pane, "Refresh", refresh);
         if (company.capabilities.inventory_write)
             form(
@@ -3812,24 +3836,29 @@ window.createVendorWorkspace = ({
                     { name: "reason", label: "Maintenance reason", max: 1000 },
                 ],
                 async (values) => {
+                    if (!valid(epoch) || !pane.isConnected) return;
                     await api(path, "POST", values, controller?.signal);
                     if (valid(epoch) && pane.isConnected) await refresh();
                 },
             );
-        for (const window of result.data) {
+        for (const maintenance of result.data) {
             const row = document.createElement("article");
-            row.dataset.maintenanceWindow = window.id;
+            row.dataset.maintenanceWindow = maintenance.id;
             row.append(
-                raw("p", `${window.starts_at} → ${window.ends_at} UTC`),
-                raw("p", window.reason),
+                ui("p", "Maintenance window starts"),
+                eventClock(maintenance.starts_at),
+                ui("p", "Maintenance window ends"),
+                eventClock(maintenance.ends_at),
+                raw("p", maintenance.reason),
             );
-            if (window.cancelled_at)
+            if (maintenance.cancelled_at)
                 row.append(ui("p", "Maintenance cancelled"));
             else if (
                 company.capabilities.inventory_write &&
                 company.capabilities.inventory_operational
             )
                 button(row, "Cancel maintenance", async () => {
+                    if (!valid(epoch) || !pane.isConnected) return;
                     if (
                         !confirm(
                             EvLocale.text(
@@ -3838,8 +3867,9 @@ window.createVendorWorkspace = ({
                         )
                     )
                         return;
+                    if (!valid(epoch) || !pane.isConnected) return;
                     await api(
-                        path + `/${window.id}`,
+                        path + `/${maintenance.id}`,
                         "DELETE",
                         undefined,
                         controller?.signal,
