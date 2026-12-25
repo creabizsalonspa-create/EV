@@ -227,11 +227,12 @@
     "requirement_ids": [
       "2.10.7"
     ],
-    "canonical_sha": "6277cd456670c469530e2076cd9f215da3896849",
+    "canonical_sha": "df392e86d0317bf003c898f951c6cfe16b4e1494",
     "prior_source_sha": "c85f9545c59606e13cf970a3241a80feb20aeda9",
     "prepared_branch": "agent4/prepared-802-maintenance-20261225",
     "implementation": "Carry forward the browser maintenance slice with localized UTC clocks, live loading and empty states, connector and evidence validation, and stale cancellation handling.",
     "test_status": "Prior exact Platform 47264982079 passed. The current maintenance function and test preimages match the stack base. A focused Node VM test passed English and Arabic clocks, empty history, wrong connector recovery, and stale controls. The three changed JavaScript files parsed. Current hosted connected browser and Platform validation are required.",
-    "next_action": "Preserve the stacked #789 and #802 heads. Validate the isolated browser maintenance candidate when the active gate clears. Keep the broader regional time and physical maintenance acceptance open."
+    "next_action": "Verify hosted Platform and connected maintenance checks on the focused PR. Preserve the stack and original acceptance status.",
+    "prepared_source_sha": "5ebc637ccd9c09f64e30b6cad14800aafd49915c"
   }
 }
