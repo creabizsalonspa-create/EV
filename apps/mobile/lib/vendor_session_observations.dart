@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'api.dart';
+import 'reservation_times.dart';
 
 const vendorSessionStates = [
   'pending_start',
@@ -526,13 +527,16 @@ class _VendorSessionObservationsState
                   ),
               ],
             ),
-            if (busy) const LinearProgressIndicator(),
+            if (busy) LinearProgressIndicator(
+              semanticsLabel: t('Reading recorded page', 'جارٍ قراءة الصفحة المسجلة'),
+            ),
             if (error != null)
-              Text(
-                t(
+              Semantics(
+                liveRegion: true,
+                child: Text(t(
                   'Recorded meter history unavailable. Retry this read explicitly.',
                   'سجل العدادات غير متاح. أعد هذه القراءة صراحة.',
-                ),
+                )),
               ),
             if (p != null) ...[
               Text(
@@ -545,7 +549,7 @@ class _VendorSessionObservationsState
               ),
               if (p.protocol != null) Text('OCPP ${p.protocol}'),
               Text(t('Observed at UTC', 'تمت الملاحظة بالتوقيت العالمي')),
-              Text(p.asOf, textDirection: TextDirection.ltr),
+              Text(serverEventTime(context, p.asOf)),
               if (p.items.isEmpty)
                 Text(
                   t(
@@ -706,13 +710,16 @@ class _VendorSessionObservationsState
                   ),
               ],
             ),
-            if (busy) const LinearProgressIndicator(),
+            if (busy) LinearProgressIndicator(
+              semanticsLabel: t('Reading recorded page', 'جارٍ قراءة الصفحة المسجلة'),
+            ),
             if (error != null)
-              Text(
-                t(
+              Semantics(
+                liveRegion: true,
+                child: Text(t(
                   'Session observations unavailable. Read again explicitly; no command was sent.',
                   'ملاحظات الجلسات غير متاحة. أعد القراءة صراحة؛ لم يُرسل أمر.',
-                ),
+                )),
               ),
             if (p != null) ...[
               Text(
@@ -722,7 +729,7 @@ class _VendorSessionObservationsState
                 ),
               ),
               Text(t('Observed at UTC', 'تمت الملاحظة بالتوقيت العالمي')),
-              Text(p.asOf, textDirection: TextDirection.ltr),
+              Text(serverEventTime(context, p.asOf)),
               if (p.items.isEmpty)
                 Text(
                   t(
@@ -766,7 +773,7 @@ class _VendorSessionObservationsState
                             'تحديث السجل بالتوقيت العالمي',
                           ),
                         ),
-                        Text(row.updated, textDirection: TextDirection.ltr),
+                        Text(serverEventTime(context, row.updated)),
                         if (row.stopped != null) ...[
                           Text(
                             t(
@@ -774,7 +781,7 @@ class _VendorSessionObservationsState
                               'التوقف المسجل بالتوقيت العالمي',
                             ),
                           ),
-                          Text(row.stopped!, textDirection: TextDirection.ltr),
+                          Text(serverEventTime(context, row.stopped)),
                         ],
                       ],
                     ),

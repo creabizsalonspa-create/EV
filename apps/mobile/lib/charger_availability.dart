@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import 'api.dart';
-import 'reservation_times.dart';
 import 'strings.dart';
 
 String availabilityCommandTitle(BuildContext context) =>
@@ -280,7 +279,7 @@ class _ChargerAvailabilityState extends State<ChargerAvailabilityView>
                       row['physical_availability_verified'] == false)
                     ListTile(
                       title: Text('#${row['id']} · ${status(row['status'])}'),
-                      subtitle: Text(serverEventTime(context, row['created_at'])),
+                      subtitle: Text('${row['created_at']}'),
                       trailing: row['can_observe'] == true && row['id'] is int
                           ? TextButton(
                               onPressed: busy

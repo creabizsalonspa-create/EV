@@ -2,11 +2,14 @@
 
 namespace Tests\Feature;
 
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class DiscoveryLookupTest extends TestCase
 {
+    use RefreshDatabase;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -42,6 +45,7 @@ class DiscoveryLookupTest extends TestCase
 
     public function test_address_contract_is_bounded_encoded_and_server_only_with_truthful_namespace(): void
     {
+        $this->enableArabicFixture();
         Http::fake(fn () => Http::response($this->address()));
         $response = $this->postJson('/api/discovery/addresses', ['consent' => true, 'query' => 'شارع & دبي', 'language' => 'ar', 'country' => 'AE']);
         $response->assertOk()->assertJsonPath('evidence', 'GEOCODING_RESULT')->assertJsonPath('places.0.latitude', 25.2)->assertJsonPath('places.0.longitude', 55.3)->assertJsonPath('places.0.label', '<img src=x> شارع الاختبار');

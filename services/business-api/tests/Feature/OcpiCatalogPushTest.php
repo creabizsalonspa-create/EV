@@ -6,6 +6,7 @@ use App\Models\OcpiProvider;
 use App\Models\OcpiRecord;
 use App\Models\User;
 use App\Services\Ocpi\CredentialExchange;
+use App\Services\Ocpi\OcpiException;
 use App\Services\Ocpi\RecordSynchronizer;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
@@ -71,6 +72,45 @@ class OcpiCatalogPushTest extends TestCase
         $this->app['auth']->forgetGuards();
         $this->withToken(User::factory()->create(['role' => 'admin'])->createToken('forbidden-native-admin')->plainTextToken)->getJson('/api/v1/ocpi/providers/'.$provider->id.'/records/locations')->assertForbidden();
         $this->assertDatabaseCount('ocpi_record_receipts', 1);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('charger_commands', 0);
+        Http::assertNothingSent();
+    }
+
+    public function test_only_explicit_json_boolean_can_publish_or_withdraw_a_location(): void
+    {
+        [$provider, , $headers, $path] = $this->context();
+        $location = $this->location();
+        foreach ([1, 0, '1', '0', 'true', 'false', null] as $invalid) {
+            $this->putJson($path, array_replace($location, ['publish' => $invalid]), $headers)
+                ->assertConflict()->assertJsonPath('data', null);
+        }
+        $this->assertDatabaseCount('ocpi_records', 0);
+        $this->assertDatabaseCount('ocpi_record_receipts', 0);
+        $this->putJson($path, array_replace($location, ['publish' => false]), $headers)->assertCreated();
+        $before = DB::table('ocpi_records')->first();
+        $this->getJson('/api/roaming/locations?q=Pushed')->assertOk()->assertJsonCount(0, 'data');
+        $time = now()->subMinute()->toISOString();
+        foreach ([1, '1', 0, '0'] as $invalid) {
+            $this->patchJson($path, ['publish' => $invalid, 'last_updated' => $time], $headers)->assertConflict();
+            $this->assertEquals($before, DB::table('ocpi_records')->first());
+        }
+        $this->assertDatabaseCount('ocpi_record_receipts', 1);
+        // The same shared ingress rejects a mixed pull batch before any write.
+        $valid = array_replace($location, ['id' => 'pull-valid']);
+        $invalid = array_replace($location, ['id' => 'pull-invalid', 'publish' => 1]);
+        try {
+            app(RecordSynchronizer::class)->ingest($provider->fresh(), 'locations', [$valid, $invalid]);
+            $this->fail('A malformed publication flag entered the canonical pull batch.');
+        } catch (OcpiException $error) {
+            $this->assertStringContainsString('publish', $error->getMessage());
+        }
+        $this->assertDatabaseCount('ocpi_records', 1);
+        $this->assertEquals($before, DB::table('ocpi_records')->first());
+        $this->patchJson($path, ['publish' => true, 'last_updated' => $time], $headers)->assertOk();
+        $this->getJson('/api/roaming/locations?q=Pushed')->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.availability', 'unknown')->assertJsonPath('data.0.remote_control', false);
+        $this->assertDatabaseCount('ocpi_record_receipts', 2);
         $this->assertDatabaseCount('finance_invoices', 0);
         $this->assertDatabaseCount('charger_commands', 0);
         Http::assertNothingSent();
