@@ -460,5 +460,25 @@
     "next_action": "Verify hosted Finance and Platform on the exact refreshed PR before integration. Preserve test-only provider scope and original acceptance evidence.",
     "prepared_branch": "agent3/prepared-820-20261225",
     "prepared_source_sha": "f06200827f8cd95817e77e860e048b447c52eee9"
+  },
+  "stripe_test_dispute_scope_candidate": {
+    "pr": 821,
+    "related_requirement_ids": [
+      "2.8.8",
+      "3.5.8",
+      "7.3.9"
+    ],
+    "canonical_sha": "6277cd456670c469530e2076cd9f215da3896849",
+    "prior_candidate_sha": "2201cab39b3e6556d1fd40a224eff35bba2c89f3",
+    "prior_candidate_base": "8e74ca110f95cb29e786c4b841995bd7e8928f47",
+    "prepared_branch": "agent3/prepared-821-20261225",
+    "implementation": "Restrict Stripe TEST dispute transport to exact dispute and charge resource paths, enforce read and evidence-write request shapes, and validate the provider response identity.",
+    "files": {
+      "services/business-api/app/Services/Commercial/Disputes/StripeTestDisputes.php": "18d3361c69d9b938738c8f653719dedf5b4b5692",
+      "services/business-api/tests/Feature/StripeDisputeTransportScopeTest.php": "d48322c148bd532832e2f6ce8a5a0e64396b91d9"
+    },
+    "verification": "The canonical adapter blob matches the original PR base exactly and the added test is absent at both refs. Canonical call sites conform to the candidate contract. Prior exact Finance 50222360083 and all six Platform jobs 50222360074 passed.",
+    "next_action": "Verify hosted Finance and Platform on the exact candidate and integrate through protections. Preserve the original acceptance status and test-only provider scope.",
+    "prepared_source_sha": "816b59b49fae3083d80e0c0b3d04ff47ea85875b"
   }
 }
