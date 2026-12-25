@@ -20,6 +20,14 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
   assert.match(await page.locator('[data-catalog-health]').textContent(),ar?/ساعات مستقبلية 2/:/future clocks 2/);
   const save=page.getByRole('button',{name:ar?'تفعيل القراءة المراجعة':'Enable reviewed polling',exact:true});assert.equal(await save.isDisabled(),true);assert.equal(await page.locator('img').count(),0);
   await page.getByRole('checkbox').check();await page.getByRole('combobox').selectOption('15');assert.equal(await save.isDisabled(),true);
+  // Browser form restoration can change a selection without dispatching change.
+  await page.getByRole('checkbox').check();
+  await page.getByRole('combobox').evaluate(select=>select.value='60');
+  await save.click();
+  assert.equal(await page.evaluate(()=>window.writes.length),0);
+  assert.equal(await save.isDisabled(),true);
+  assert.equal(await page.getByRole('checkbox').isChecked(),false);
+  await page.getByRole('combobox').selectOption('15');
   await page.getByRole('checkbox').check();await save.click();
   const refresh=page.getByRole('button',{name:ar?'تحديث':'Refresh',exact:true});await refresh.waitFor();
   assert.deepEqual(await page.evaluate(()=>window.writes),[{path:'ocpi/providers/7/sync-plans/locations',body:{enabled:true,confirmed:true,interval_minutes:15,expected_revision:'9007199254740993'}}]);
