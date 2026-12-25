@@ -103,10 +103,7 @@ class AdminStaffPermissionController extends Controller
                 $permissions = $staff->permissions;
                 // A malformed legacy row remains reviewable and revocable,
                 // but never displays arbitrary values as permission scopes.
-                $integrity = is_array($permissions) && array_is_list($permissions)
-                    && count($permissions) <= count(VendorAccess::PERMISSIONS)
-                    && collect($permissions)->every(fn ($scope) => in_array($scope, VendorAccess::PERMISSIONS, true))
-                    && count(array_unique($permissions)) === count($permissions);
+                $integrity = VendorAccess::validStoredPermissions($permissions);
                 $permissions = $integrity ? $permissions : [];
 
                 return [
@@ -295,9 +292,7 @@ class AdminStaffPermissionController extends Controller
 
             $previous = $locked->permissions;
             $requested = $input['permissions'];
-            abort_unless(is_array($previous) && array_is_list($previous)
-                && collect($previous)->every(fn ($scope) => in_array($scope, VendorAccess::PERMISSIONS, true))
-                && count(array_unique($previous)) === count($previous), 409, 'Stored permission scopes require review.');
+            abort_unless(VendorAccess::validStoredPermissions($previous), 409, 'Stored permission scopes require review.');
             abort_unless(count($requested) < count($previous) && array_diff($requested, $previous) === [],
                 422, 'Choose a strict subset of the current grant.');
 
@@ -338,19 +333,20 @@ class AdminStaffPermissionController extends Controller
             );
             // Confidential histories must reject malformed/unbounded paging
             // before returning decrypted reasons or recording a view audit.
-            $request->validate(['page' => 'sometimes|integer|min:1|max:100000']);
+            $input = $request->validate(['page' => 'sometimes|integer|min:1|max:100000']);
             $history = DB::table('admin_permission_revocations')
                 ->where('membership_id', $membership->id)
                 ->orderByDesc('id')
-                ->paginate(25)
-                ->through(fn ($entry) => [
-                    'id' => $entry->id,
-                    'actor_user_id' => $entry->actor_user_id,
-                    'replaced_version' => $entry->replaced_version,
-                    'action' => $entry->action,
-                    'reason' => Crypt::decryptString($entry->reason_encrypted),
-                    'created_at' => $entry->created_at,
-                ]);
+                ->paginate(25, ['*'], 'page', (int) ($input['page'] ?? 1));
+            abort_if($history->currentPage() > $history->lastPage(), 422, 'Review history page is outside the available range.');
+            $history->through(fn ($entry) => [
+                'id' => $entry->id,
+                'actor_user_id' => $entry->actor_user_id,
+                'replaced_version' => $entry->replaced_version,
+                'action' => $entry->action,
+                'reason' => Crypt::decryptString($entry->reason_encrypted),
+                'created_at' => $entry->created_at,
+            ]);
 
             DB::table('audit_events')->insert([
                 'actor_id' => $actor->id,

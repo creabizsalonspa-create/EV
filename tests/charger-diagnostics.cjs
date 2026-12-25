@@ -224,6 +224,31 @@ const { SimulatedCharger, poll } = require("./helpers/csms-local.cjs");
         assert.equal(repairList.data[0].state, "closed");
         assert.equal(repairList.capacity_changed, false);
         assert.equal(repairList.commands_sent, false);
+        const history = await client.request(
+          repairPath + "/" + repairList.data[0].id + "/history",
+        );
+        const closure = history.data.find((event) => event.state === "closed");
+        assert.equal(closure.closure_evidence.status, "source_recovery_recorded");
+        assert.equal(closure.closure_evidence.physical_repair_verified, false);
+        assert.deepEqual(
+          Object.keys(closure.closure_evidence).sort(),
+          ["fault", "latest", "physical_repair_verified", "recovery", "reviewed_at", "status"],
+        );
+        for (const key of ["fault", "recovery", "latest"]) {
+          const observed = closure.closure_evidence[key];
+          assert.deepEqual(Object.keys(observed).sort(), ["occurred_at", "source_event_id"]);
+          assert(Number.isInteger(observed.source_event_id));
+          assert(Number.isFinite(Date.parse(observed.occurred_at)));
+        }
+        await repairs
+          .getByText("Historical source recovery recorded", { exact: true })
+          .waitFor();
+        await repairs
+          .getByText("Physical repair not verified", { exact: true })
+          .waitFor();
+        await repairs
+          .getByText("Recovery #" + closure.closure_evidence.recovery.source_event_id, { exact: false })
+          .waitFor();
         assert.equal(
           charger.commands.some((command) =>
             [

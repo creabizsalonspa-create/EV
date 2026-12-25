@@ -1,9 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:creabiz_ev/api.dart';
 import 'package:creabiz_ev/maintenance_windows.dart';
+import 'package:creabiz_ev/reservation_times.dart';
 import 'test_support.dart';
 
 class MaintenanceApi extends FixtureApi {
@@ -47,6 +49,39 @@ class MaintenanceApi extends FixtureApi {
 }
 
 void main() {
+  for (final language in ['en', 'ar']) {
+    testWidgets('maintenance history localizes valid and invalid clocks ($language)',
+        (tester) async {
+      final api = MaintenanceApi()..original = {
+        'starts_at': '2027-01-15T13:00:00+04:00',
+        'ends_at': '2027-02-30T10:00:00Z',
+        'reason': 'Connector inspection',
+      };
+      addTearDown(api.close);
+      addTearDown(api.changes.close);
+      await tester.pumpWidget(MaterialApp(
+        locale: Locale(language),
+        supportedLocales: const [Locale('en'), Locale('ar')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: MaintenanceWindowsView(
+          api: api, companyId: 1, chargerId: 2, connectorId: 3,
+          canManage: false, operational: true, onExpired: () {},
+        ),
+      ));
+      await tester.pumpAndSettle();
+      final context = tester.element(find.byType(MaintenanceWindowsView));
+      final expectedStart = serverEventTime(context, '2027-01-15T09:00:00Z');
+      expect(expectedStart, contains('UTC'));
+      expect(find.text(expectedStart), findsOneWidget);
+      expect(find.text(language == 'ar'
+          ? 'وقت الحدث غير متاح'
+          : 'Event time unavailable'), findsOneWidget);
+      expect(find.textContaining('2027-01-15T13:00:00+04:00'), findsNothing);
+      expect(find.textContaining('2027-02-30T10:00:00Z'), findsNothing);
+      expect(api.creates + api.deletes, 0);
+    });
+  }
+
   testWidgets('same API session rotation clears maintenance data and controls', (tester) async {
     final api = MaintenanceApi()..original = {
       'starts_at': '2027-01-15T09:00:00Z',

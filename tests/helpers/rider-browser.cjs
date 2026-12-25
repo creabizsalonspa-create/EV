@@ -70,9 +70,7 @@ module.exports = async ({ customer, owner, f, run }) => {
     await station
       .getByRole("button", { name: "Request station approval", exact: true })
       .click();
-    const approval = card.locator("article")
-      .filter({ has: page.getByText("Pending review", { exact: true }) });
-    await approval.getByText(f.name, { exact: true }).waitFor();
+    await card.getByText(f.name + " · requested", { exact: true }).waitFor();
     const vendor = await open(owner),
       ops = vendor.locator("#vendor-operations");
     await ops
@@ -115,7 +113,7 @@ module.exports = async ({ customer, owner, f, run }) => {
         exact: true,
       })
       .click();
-    await request.getByText("Active at test source", { exact: true }).waitFor();
+    await request.getByText("active", { exact: true }).waitFor();
     assert.equal(publicationRequests, 1);
     assert.equal(await request.getByRole("button", {name: "Retire inactive test-source registration", exact: true}).count(), 0);
     const browserTokenId = await card.getAttribute("data-rider-token");
@@ -135,7 +133,7 @@ module.exports = async ({ customer, owner, f, run }) => {
     assert.equal(receipt.source_retirement_observed, true);
     assert.equal(receipt.active_sessions_stopped, false);
     assert.equal(receipt.hardware_verified, false);
-    await request.getByText("Retired at test source", {exact: true}).waitFor();
+    await request.getByText("retired", {exact: true}).waitFor();
     assert.equal(retirementRequests, 1);
     await page.locator("#language").click();
     await root

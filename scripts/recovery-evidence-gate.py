@@ -88,6 +88,8 @@ def read_proof(path):
         require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1
                 and 0 < info.st_size <= 65536,
                 'Recovery evidence must be a bounded single-link regular file')
+        require(info.st_uid == os.geteuid() and not info.st_mode & (stat.S_IWGRP | stat.S_IWOTH),
+                'Recovery evidence must belong to the current user and prohibit writes by others')
         payload = proof.read(info.st_size + 1)
         require(len(payload) == info.st_size,
                 'Recovery evidence changed size while reading')
@@ -130,8 +132,11 @@ def timing_metrics(record, label):
 def inspect_proofs(business, csms, sha, run_id, attempt):
     require(re.fullmatch(r'[a-f0-9]{40}', sha) is not None,
             'Expected Git source SHA invalid')
-    require(re.fullmatch(r'[0-9]+', str(run_id)) is not None and
-            re.fullmatch(r'[0-9]+', str(attempt)) is not None,
+    # GitHub workflow run and attempt identifiers are canonical positive
+    # decimal values. Reject fabricated zero/leading-zero or unbounded IDs
+    # even if both input records repeat the same invalid provenance.
+    require(re.fullmatch(r'[1-9][0-9]{0,19}', str(run_id)) is not None and
+            re.fullmatch(r'[1-9][0-9]{0,9}', str(attempt)) is not None,
             'Expected workflow provenance invalid')
     provenance = {
         'source_sha': sha, 'workflow_run_id': str(run_id),
@@ -178,6 +183,7 @@ def inspect_proofs(business, csms, sha, run_id, attempt):
             business.get('distinct_cluster_system_ids_verified') is True and
             business.get('restore_target_previously_empty') is True and
             business.get('private_archive_tamper_rejected') is True and
+            business.get('concatenated_private_archive_rejected') is True and
             business.get('queue_worker_started') is True and
             business.get('durable_queue_job_restored_and_executed') is True and
             business.get('database_session_cache_restored') is True and
@@ -190,6 +196,11 @@ def inspect_proofs(business, csms, sha, run_id, attempt):
             csms['encrypted_archive_sha256'] != csms['database_archive_sha256'] and
             valid_hash(csms.get('synthetic_geospatial_data_md5'), 32),
             'PostGIS archive/data fingerprint invalid')
+    # Independent SQL, private files, PostGIS and encrypted PostGIS
+    # archives cannot all be evidenced by reusing one artifact.
+    archives = {business['dump_sha256'], business['synthetic_private_archive_sha256'],
+                csms['database_archive_sha256'], csms['encrypted_archive_sha256']}
+    require(len(archives) == 4, 'Recovery archive digests must be distinct')
     require(csms.get('classification') ==
             'disposable synthetic PostGIS recovery, not CitrineOS acceptance',
             'PostGIS acceptance classification invalid')
@@ -240,14 +251,37 @@ def main(argv=None):
     parser.add_argument('--attempt', required=True)
     parser.add_argument('--output', required=True, type=Path)
     args = parser.parse_args(argv)
-    args.output.unlink(missing_ok=True)
     try:
+        # A misconfigured output must never destroy an input proof before
+        # validation. Compare resolved paths and existing inode identities.
+        for source in (args.business, args.csms):
+            require(args.output.resolve() != source.resolve(),
+                    'Recovery output must be distinct from input proofs')
+            try:
+                require(not args.output.samefile(source),
+                        'Recovery output must be distinct from input proofs')
+            except FileNotFoundError:
+                pass
+        # A stale result may be replaced only if it is an ordinary file
+        # owned by this runner. Never remove a socket, FIFO or shared link.
+        try:
+            previous = args.output.lstat()
+        except FileNotFoundError:
+            pass
+        else:
+            require(stat.S_ISREG(previous.st_mode) and previous.st_nlink == 1
+                    and previous.st_uid == os.geteuid(),
+                    'Unsafe recovery output destination')
+            args.output.unlink()
         result = inspect_proofs(read_proof(args.business), read_proof(args.csms),
                                 args.sha, args.run_id, args.attempt)
-    except (OSError, EvidenceError) as exc:
+        # Publication is part of the gate, not a best-effort follow-up.
+        # The atomic writer removes stale evidence and temporary candidates
+        # on failure; do not emit a PASS if publication fails.
+        publish(args.output, result)
+    except (OSError, ValueError, RuntimeError, EvidenceError) as exc:
         print(f'FAIL: {exc}', file=sys.stderr)
         return 1
-    publish(args.output, result)
     print('PASS: same-run dual synthetic recovery evidence; NOT production acceptance')
     return 0
 

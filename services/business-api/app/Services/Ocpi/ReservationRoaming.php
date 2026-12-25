@@ -378,6 +378,27 @@ final class ReservationRoaming
         }
     }
 
+    /** A partial or impossible source cancellation receipt cannot release capacity. */
+    private function validSourceCancellation(object $row): bool
+    {
+        if ($row->reservation_cancelled_at === null && $row->reservation_cancel_hash === null) {
+            return true;
+        }
+        if ($row->reservation_cancelled_at === null || ! is_string($row->reservation_cancel_hash)
+            || preg_match('/^[a-f0-9]{64}$/D', $row->reservation_cancel_hash) !== 1) {
+            return false;
+        }
+
+        $attempt = DB::table('ocpi_roaming_commands')->where('order_id', $row->id)
+            ->where('actor_id', $row->user_id)->where('action', 'RESERVE_NOW')
+            ->whereNotNull('attempted_at')->first();
+        if (! $attempt) {
+            return false;
+        }
+
+        return StoredSourceTimestamp::within($row->reservation_cancelled_at, $attempt->attempted_at, now());
+    }
+
     public function review(object $order): object
     {
         if (($order->intent_kind ?? 'start') !== 'reservation') {
@@ -389,7 +410,7 @@ final class ReservationRoaming
             $row = DB::table('ocpi_roaming_orders')->where('id', $order->id)->lockForUpdate()->firstOrFail();
             $service = app(SandboxRoaming::class);
             [, , $local] = $service->current($row);
-            if ($row->active_target_key === null || $row->token_revoked_at === null) {
+            if ($row->active_target_key === null || $row->token_revoked_at === null || ! $this->validSourceCancellation($row)) {
                 return $row;
             }
             $cancel = DB::table('ocpi_roaming_commands')->where('order_id', $row->id)
@@ -400,7 +421,8 @@ final class ReservationRoaming
             // into an independently proven cancellation.
             if ($cancel && ($cancel->transport_result !== 'ACCEPTED' && $cancel->transport_result !== null
                 || ! in_array($cancel->state, ['dispatching', 'transport_accepted', 'outcome_unknown'], true)
-                || CarbonImmutable::parse($cancel->callback_at, 'UTC')->lt(CarbonImmutable::parse($cancel->attempted_at, 'UTC'))
+                || ! is_string($cancel->callback_hash) || preg_match('/^[a-f0-9]{64}$/D', $cancel->callback_hash) !== 1
+                || ! StoredSourceTimestamp::within($cancel->callback_at, $cancel->attempted_at, now())
                 || ! $this->receiptPayload($row, $cancel, 'CANCEL_RESERVATION', $this->payload($row, 'CANCEL_RESERVATION', $cancel->callback_key, $local, $service)))) {
                 $cancel = null;
             }

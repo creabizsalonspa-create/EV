@@ -73,8 +73,8 @@ const operationalLabels = {
   'excluded_sessions': ['Sessions requiring review', 'جلسات تحتاج مراجعة'],
 };
 const operationalNotice = [
-  'Simulator source observations. Missing telemetry is unknown, not uptime or physical availability. Energy covers sessions ending in the period; busy time covers observed intervals across current EVSE inventory. Power is a session interval average, not simultaneous site demand. Invoice references are not cash or settlement.',
-  'ملاحظات محاكي المصدر. غياب القياسات مجهول وليس وقت تشغيل أو توفر فعلياً. الطاقة للجلسات المنتهية في الفترة ووقت الانشغال للفترة المرصودة ضمن مخزون EVSE الحالي. القدرة متوسط فترة جلسة وليست طلب الموقع المتزامن. الفواتير ليست مقبوضات أو تسويات.',
+  'Simulator source observations. Missing telemetry is unknown, not uptime or physical availability. Energy covers sessions ending in the period; busy time covers observed intervals across current EVSE inventory. Site demand aggregates accepted meter interval averages across distinct EVSEs. Invoice references are not cash or settlement.',
+  'ملاحظات محاكي المصدر. غياب القياسات مجهول وليس وقت تشغيل أو توفر فعلياً. الطاقة للجلسات المنتهية في الفترة ووقت الانشغال للفترة المرصودة ضمن مخزون EVSE الحالي. يُحسب طلب الموقع بجمع متوسطات فترات العدادات المقبولة عبر وحدات EVSE مختلفة. الفواتير ليست مقبوضات أو تسويات.',
 ];
 
 class OperationalAnalyticsView extends StatefulWidget {
@@ -275,6 +275,7 @@ class _OperationalState extends State<OperationalAnalyticsView>
         throw const FormatException('Inconsistent source coverage');
       }
     }
+    final invoiceGroups = <String>{};
     for (final row in result['invoice_facts']) {
       if (result['financial_visible'] != true ||
           row is! Map ||
@@ -282,10 +283,15 @@ class _OperationalState extends State<OperationalAnalyticsView>
           !RegExp(r'^[A-Z]{3}$').hasMatch(row['currency']) ||
           !exact(row['minor_units']) ||
           row['minor_units'] > 3 ||
+          !exact(row['invoices']) ||
+          row['invoices'] == 0 ||
           !exact(row['invoiced_minor']) ||
           !exact(row['vendor_allocated_minor']) ||
           row['evidence'] != 'SIMULATED')
         throw const FormatException('Invalid invoice fact');
+      if (!invoiceGroups.add("${row['currency']}:${row['minor_units']}")) {
+        throw const FormatException('Duplicate invoice group');
+      }
     }
     if (result['feedback_groups'] != null) {
       if (result['feedback_groups'] is! List ||

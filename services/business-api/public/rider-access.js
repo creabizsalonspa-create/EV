@@ -1,14 +1,4 @@
 /* Private rider identifiers remain in memory only; never browser storage. */
-window.riderStateLabel = (family, value) => {
-    const key = `Rider ${family} ${typeof value === "string" ? value : "unknown"}`;
-    return Object.hasOwn(window.EV_MESSAGES, key) ? key : `Rider ${family} unknown`;
-};
-window.riderExpiry = (ui, key, value) => {
-    const line = document.createElement("p");
-    line.append(ui("span", key), document.createTextNode(" · "),
-        window.EvStationTime.bindServerEventTime(document.createElement("span"), value));
-    return line;
-};
 window.createRiderAccessWorkspace = ({ root, api, ui, notice, expired }) => {
     let generation = 0,
         account = null,
@@ -35,14 +25,11 @@ window.createRiderAccessWorkspace = ({ root, api, ui, notice, expired }) => {
     function button(parent, key, action) {
         const b = ui("button", key);
         b.type = "button";
-        const epoch = generation;
         b.onclick = async () => {
-            if (!live(epoch) || !b.isConnected || b.disabled) return;
             b.disabled = true;
             try {
                 await action();
             } catch (e) {
-                if (!live(epoch) || !b.isConnected) return;
                 if (e.status === 401 || e.status === 419) expired();
                 else notice(e);
             } finally {
@@ -59,7 +46,7 @@ window.createRiderAccessWorkspace = ({ root, api, ui, notice, expired }) => {
         let key = crypto.randomUUID(),
             frozen = null;
         for (const spec of specs) {
-            const label = ui("label", spec.label),
+            const label = document.createElement("label"),
                 input = document.createElement(
                     spec.choices ? "select" : "input",
                 );
@@ -77,14 +64,14 @@ window.createRiderAccessWorkspace = ({ root, api, ui, notice, expired }) => {
             }
             input.required = !spec.optional;
             if (spec.value !== undefined) input.value = spec.value;
-            label.append(input);
+            label.append(ui("span", spec.label), input);
             f.append(label);
         }
         const send = ui("button", "Save");
         f.append(send);
         f.onsubmit = async (e) => {
             e.preventDefault();
-            if (!live(epoch) || !f.isConnected || send.disabled) return;
+            if (!live(epoch) || send.disabled) return;
             frozen ??= {
                 ...Object.fromEntries(new FormData(f)),
                 idempotency_key: key,
@@ -175,8 +162,8 @@ window.createRiderAccessWorkspace = ({ root, api, ui, notice, expired }) => {
                     value.readOnly = true;
                     value.autocomplete = "off";
                     value.value = result.value_once;
-                    const label = ui("label", "One-time rider identifier");
-                    label.append(value);
+                    const label = document.createElement("label");
+                    label.append(ui("span", "One-time rider identifier"), value);
                     secrets.append(label, ui("p", "Rider identifier privacy"));
                     button(secrets, "Show identifier", () => {
                         value.type = "text";
@@ -204,9 +191,11 @@ window.createRiderAccessWorkspace = ({ root, api, ui, notice, expired }) => {
             for (const grant of result.data) {
                 const row = document.createElement("article");
                 row.append(
-                    raw("p", grant.station_name ?? grant.station_id),
-                    ui("p", window.riderStateLabel("approval", grant.state)),
-                    ...(grant.expires_at == null ? [] : [window.riderExpiry(ui, "Rider approval expiry", grant.expires_at)]),
+                    raw(
+                        "p",
+                        `${grant.station_name ?? grant.station_id} · ${grant.state}`,
+                    ),
+                    raw("p", grant.expires_at ?? "—"),
                 );
                 if (!grant.revoked_at)
                     button(row, "Withdraw station approval", async () => {
@@ -229,8 +218,8 @@ window.createRiderAccessWorkspace = ({ root, api, ui, notice, expired }) => {
                 return;
             const search = document.createElement("input");
             search.maxLength = 100;
-            const label = ui("label", "Station search");
-            label.append(search);
+            const label = document.createElement("label");
+            label.append(ui("span", "Station search"), search);
             pane.append(label);
             const choices = document.createElement("div");
             pane.append(choices);
@@ -282,7 +271,7 @@ window.createRiderAccessWorkspace = ({ root, api, ui, notice, expired }) => {
                 row.append(
                     raw("h3", token.label),
                     raw("p", `${token.token_type} · ••••${token.suffix}`),
-                    window.riderExpiry(ui, "Rider token expiry", token.expires_at),
+                    raw("p", token.expires_at),
                     ui(
                         "p",
                         token.revoked_at
@@ -291,7 +280,7 @@ window.createRiderAccessWorkspace = ({ root, api, ui, notice, expired }) => {
                               ? "Rider token expired"
                               : "Operator approval required",
                     ),
-                    ui("p", window.riderStateLabel("source", token.provisioning_state)),
+                    raw("p", token.provisioning_state),
                     ...(token.provisioning_state === "requires_inspection" ? [ui("p", "Rider publication requires inspection")] : []),
                 );
                 if (!token.revoked_at) {
