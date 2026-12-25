@@ -15,6 +15,7 @@ use App\Models\VendorOps\VendorSite;
 use App\Services\Charging\FirmwareCompatibility;
 use App\Services\Charging\RemoteSessionAuthorization;
 use App\Services\Charging\SignedFirmwareCatalog;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory;
@@ -737,6 +738,52 @@ class SignedFirmwareTest extends TestCase
         $this->assertNotNull(DB::table('charger_firmware_operations')->find($id)->pre_dispatch_blocked_at);
         Http::assertSentCount(9);
         Http::assertNotSent(fn ($r) => str_contains($r->url(), '/ocpp/') || str_contains($r->url(), 'other.example.test'));
+    }
+
+    public static function firmwareDownloadDispatchDeadlines(): array
+    {
+        return [
+            'OCPP 1.6 just before expiry' => ['1.6', -1, 'transport_submitted'],
+            'OCPP 1.6 at expiry' => ['1.6', 0, 'not_dispatched'],
+            'OCPP 2.0.1 just before expiry' => ['2.0.1', -1, 'transport_submitted'],
+            'OCPP 2.0.1 at expiry' => ['2.0.1', 0, 'not_dispatched'],
+        ];
+    }
+
+    #[DataProvider('firmwareDownloadDispatchDeadlines')]
+    public function test_firmware_dispatch_requires_an_unexpired_download(string $protocol, int $expiryOffset, string $expectedStatus): void
+    {
+        $this->freezeSecond();
+        $f = $this->fixture($protocol);
+        $this->source($f, duringToken: function () use ($f, $expiryOffset): void {
+            $operation = DB::table('charger_firmware_operations')
+                ->where('binding_id', $f['binding'])
+                ->where('idempotency_key', 'download-deadline')
+                ->sole();
+            $this->travelTo(CarbonImmutable::parse($operation->download_expires_at, 'UTC')->addSeconds($expiryOffset));
+        });
+        $release = $this->actingAs($f['admin'])->postJson($f['releases'], [
+            'catalog_key' => 'synthetic-v1', 'note' => 'Approved pinned synthetic bytes',
+        ])->assertCreated()->json('id');
+        $body = ['release_id' => $release, 'reason' => 'Inspect private download deadline before dispatch', 'idempotency_key' => 'download-deadline'];
+
+        $id = $this->actingAs($f['owner'])->postJson($f['path'], $body)->assertCreated()
+            ->assertJsonPath('status', $expectedStatus)->json('id');
+        $this->postJson($f['path'], $body)->assertOk()->assertJsonPath('id', $id)
+            ->assertJsonPath('status', $expectedStatus);
+        $operation = DB::table('charger_firmware_operations')->find($id);
+        $this->assertNull($operation->reviewed_at);
+        $transport = Http::recorded(fn ($request) => str_contains($request->url(), '/ocpp/'));
+        $this->assertCount(1, Http::recorded(fn ($request) => str_ends_with($request->url(), '/dev/token')));
+
+        if ($expiryOffset === 0) {
+            $this->assertNotNull($operation->pre_dispatch_blocked_at);
+            $this->assertCount(0, $transport);
+            $this->get('/api/internal/firmware/'.Crypt::decryptString($operation->download_token_ciphertext))->assertNotFound();
+        } else {
+            $this->assertNull($operation->pre_dispatch_blocked_at);
+            $this->assertCount(1, $transport);
+        }
     }
 
     public static function firmwareDispatchAuthorityChanges(): array
