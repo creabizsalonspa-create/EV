@@ -93,11 +93,12 @@
   "licensed_coverage_admin_candidate": {
     "pr": 441,
     "related_requirement": "6.2.4",
-    "canonical_sha": "488d0a62a70d0e2ccebc5d21be607cb91cf071c4",
+    "canonical_sha": "d9916e2d68d9356465bc2aa8eae5eed60ee65330",
     "prior_candidate_sha": "d084a40e2ae72a8a2a60d0546d5dd9450a3ddea7",
     "prepared_branch": "agent2/prepared-441-20261225",
     "implementation": "Restore the private cache-only Admin coverage history view on current routes and navigation. Render English when Arabic is disabled, preserve the saved preference, and restore it after authorized enablement.",
     "verification": "Historical exact candidate passed Platform 46217749016 and Finance 46217749054. Route and navigation anchors reconciled with canonical. New feature regression drafted against existing Super Admin API and awaits hosted Laravel.",
-    "next_action": "Refresh the existing PR against then-current canonical, verify PHP lint/Laravel and required hosted checks. Preserve existing 6.2.4 evidence and live provider approval limits."
+    "next_action": "Verify mandatory Platform and applicable Finance checks on the exact refreshed PR before serial integration. Preserve 6.2.4 inventory evidence and all external provider gates.",
+    "prepared_source_sha": "d85644d24d77bd6e9f44b117200a7a3a041d1abf"
   }
 }
