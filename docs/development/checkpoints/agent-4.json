@@ -198,11 +198,12 @@
   "invoice_event_clock_candidate": {
     "pr": 639,
     "requirement_id": "2.10.7",
-    "canonical_sha": "1dc465128277d90415084988cbc78194f6acb2e1",
+    "canonical_sha": "65a0956a55647beb9dd90c349fc11676f1b4a4bf",
     "prior_source_sha": "1c6a2126b75930b20d69f0b5eb24f2940f20976d",
     "prepared_branch": "agent4/prepared-639-20261225",
     "implementation": "Apply the shared strict event clock to invoice issue, collection and refund timestamps on the web and Flutter. Keep the current web keyboard focus handling and private invoice read flow.",
     "test_status": "Prior exact Platform 46835283258 and Native 46835283092 passed. The current replay passed a focused Node harness for localized invoices, offset normalization, malformed source values, GET-only access and clearing. Before replay the harness failed because the list rendered raw timestamps. The current connected browser test passed syntax validation. Fresh Platform and Native gates are required.",
-    "next_action": "Promote this candidate when the active queue allows, verify current Platform and Native jobs and integrate through protections. Keep original regional time presentation open until the remaining surfaces meet acceptance."
+    "next_action": "Verify hosted Platform and Native validation on the current PR head and apply any Finance gate reported by GitHub. Integrate through protections when checks and review permit. Preserve original requirement 2.10.7 until the remaining time surfaces meet acceptance.",
+    "prepared_source_sha": "3f47682fc19575c8de421a7a675c9f99b9a54e3e"
   }
 }
