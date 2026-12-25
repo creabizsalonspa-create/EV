@@ -79,6 +79,8 @@ class OcpiAuthorizationBoundaryTest extends TestCase
         $this->assertNull($p->fresh()->version);
     }
 
+    #[TestWith(['versions_object', 1])]
+    #[TestWith(['endpoints_object', 2])]
     #[TestWith(['versions_continuation', 1])]
     #[TestWith(['versions_oversized', 1])]
     #[TestWith(['details_continuation', 2])]
@@ -91,7 +93,11 @@ class OcpiAuthorizationBoundaryTest extends TestCase
         $details = $this->details();
         $versionHeaders = [];
         $detailHeaders = [];
-        if ($kind === 'versions_continuation') {
+        if ($kind === 'versions_object') {
+            $versions['data'] = (object) $versions['data'];
+        } elseif ($kind === 'endpoints_object') {
+            $details['data']['endpoints'] = (object) $details['data']['endpoints'];
+        } elseif ($kind === 'versions_continuation') {
             $versionHeaders['Link'] = '<?page=2>; type="application/json"; rel="next"';
         } elseif ($kind === 'versions_oversized') {
             for ($i = 0; $i < 20; $i++) {
@@ -161,6 +167,27 @@ class OcpiAuthorizationBoundaryTest extends TestCase
         }
         Http::assertSentCount(1);
         $this->assertDatabaseCount('ocpi_records', 0);
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function test_object_page_cannot_terminate_a_catalog_pull(bool $withRecord): void
+    {
+        $p = $this->provider();
+        $p->update(['version' => '2.2.1', 'endpoints' => ['locations' => 'https://partner.example/locations']]);
+        $last = $this->envelope([]);
+        $last['data'] = (object) ($withRecord ? [['id' => 'second']] : []);
+        Http::fakeSequence()
+            ->push($this->envelope([['id' => 'first']]), 200, ['Link' => '<https://partner.example/locations?offset=1>; rel="next"'])
+            ->push($last);
+
+        try {
+            app(PartnerClient::class)->pull($p, 'locations');
+            $this->fail('An object was accepted as a terminal catalog page.');
+        } catch (OcpiException $error) {
+            $this->assertStringContainsString('record list', $error->getMessage());
+        }
+        Http::assertSentCount(2);
     }
 
     public function test_final_catalog_page_is_discarded_if_connection_changes_during_response(): void
