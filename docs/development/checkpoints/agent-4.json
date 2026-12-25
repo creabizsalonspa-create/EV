@@ -221,17 +221,36 @@
     "next_action": "Verify hosted Platform on the exact PR head and integrate when checks and review permit. Preserve original 2.10.7 until the remaining surfaces meet acceptance.",
     "prepared_source_sha": "d43916ff41564a57e3427d03d889a3913a2b6985"
   },
+  "browser_maintenance_history_candidate": {
+    "pr": 802,
+    "related_pr": 789,
+    "requirement_ids": [
+      "2.10.7"
+    ],
+    "canonical_sha": "df392e86d0317bf003c898f951c6cfe16b4e1494",
+    "prior_source_sha": "c85f9545c59606e13cf970a3241a80feb20aeda9",
+    "prepared_branch": "agent4/prepared-802-maintenance-20261225",
+    "implementation": "Carry forward the browser maintenance slice with localized UTC clocks, live loading and empty states, connector and evidence validation, and stale cancellation handling.",
+    "test_status": "Prior exact Platform 47264982079 passed. The current maintenance function and test preimages match the stack base. A focused Node VM test passed English and Arabic clocks, empty history, wrong connector recovery, and stale controls. The three changed JavaScript files parsed. Current hosted connected browser and Platform validation are required.",
+    "next_action": "Verify post-merge Platform; keep physical maintenance acceptance open.",
+    "prepared_source_sha": "5ebc637ccd9c09f64e30b6cad14800aafd49915c",
+    "merge_sha": "eb42a96e35a8cc64dda1119b5a7780cb28ccd25c",
+    "verified_source_sha": "aa5be36d1b5e4b03b1f130665bf21394d3ee2a08",
+    "focused_pr": 881,
+    "hosted_evidence": "All six jobs in Platform 51836584137 passed, including the operational browser suite. Merge tree matched the candidate."
+  },
   "rider_expiry_clock_candidate": {
     "related_prs": [
       789,
       802
     ],
     "requirement_id": "2.10.7",
-    "canonical_sha": "df392e86d0317bf003c898f951c6cfe16b4e1494",
+    "canonical_sha": "eb42a96e35a8cc64dda1119b5a7780cb28ccd25c",
     "prepared_native_sha": "6a1e78f9b1640fcdc058c9a8067d8af18d4e8fb8",
     "prepared_branch": "agent4/prepared-rider-expiry-cross-client-20261226",
     "implementation": "Apply localized UTC token and station approval expiry on web and Flutter. Retain existing customer locale refresh, form focus, and server-issued Flutter publish and retire capabilities.",
     "test_status": "Browser formatter checks passed for offset normalization and invalid calendar values in English and Arabic. Changed JavaScript source and browser regression parsed. Prior exact Native and Platform validations on the ancestor candidates passed. Current revision still needs hosted browser, Flutter and Platform validation.",
-    "next_action": "Open a focused PR when the active Platform gate clears. Preserve #789 and #802 and keep original regional time acceptance open."
+    "next_action": "Verify hosted Platform and Native on the focused pull request and integrate through protections. The broader regional time requirement remains open.",
+    "prepared_source_sha": "c78a68cbbd8f194d40358bed635815239319cae9"
   }
 }
