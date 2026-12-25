@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Finance\Invoice;
 use App\Models\Fleet;
 use App\Models\User;
 use App\Security\CurrentFinanceReader;
@@ -17,7 +18,8 @@ final class CorporateCycleReviewController extends Controller
 
     private function amount(mixed $value): int
     {
-        abort_unless(is_int($value) || is_string($value), 409, 'Invalid corporate cycle source.');
+        abort_unless(is_int($value) || (is_string($value)
+            && preg_match('/\A(?:0|[1-9][0-9]{0,15})\z/', $value) === 1), 409, 'Invalid corporate cycle source.');
         $amount = filter_var($value, FILTER_VALIDATE_INT);
         abort_unless($amount !== false && $amount >= 0 && $amount <= self::MAX_EXACT, 409, 'Invalid corporate cycle amount.');
 
@@ -53,6 +55,9 @@ final class CorporateCycleReviewController extends Controller
         $now = now();
         $end = $now->copy()->startOfMonth();
         $start = $end->copy()->subMonthNoOverflow();
+        $precision = $this->amount($a->minor_units);
+        abort_unless($precision <= 3 && is_string($a->currency)
+            && preg_match('/\A[A-Z]{3}\z/', $a->currency) === 1, 409, 'Invalid corporate cycle denomination.');
         $day = $this->amount($a->billing_day);
         abort_unless($day >= 1 && $day <= 28, 409, 'Invalid corporate billing day.');
         $reviewAt = $end->copy()->addDays($day - 1);
@@ -65,13 +70,30 @@ final class CorporateCycleReviewController extends Controller
         $rows = DB::table('corporate_claims as c')
             ->join('corporate_claim_decisions as d', 'd.claim_id', '=', 'c.id')
             ->join('finance_invoices as i', 'i.id', '=', 'c.invoice_id')
+            ->leftJoin('cost_centers as center', 'center.id', '=', 'c.cost_center_id')
             ->where('c.agreement_id', $a->id)->where('d.decision', 'approved')
             ->where('i.created_at', '>=', $start)->where('i.created_at', '<', $end)
             ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('corporate_statement_lines as l')->whereColumn('l.claim_id', 'c.id'))
-            ->orderBy('c.id')->limit(101)
-            ->get(['c.id', 'c.invoice_id', 'c.driver_id', 'c.currency', 'c.minor_units', 'c.amount_minor',
+            ->select(['c.id', 'c.invoice_id', 'c.driver_id', 'c.currency', 'c.minor_units', 'c.amount_minor',
                 'i.user_id', 'i.currency as invoice_currency', 'i.minor_units as invoice_precision',
-                'i.subtotal_minor', 'i.tax_minor', 'i.total_minor']);
+                'i.subtotal_minor', 'i.tax_minor', 'i.total_minor', 'i.vendor_minor', 'i.commission_minor',
+                'i.evidence as invoice_evidence', 'i.country', 'i.created_at as invoice_created_at',
+                'center.fleet_id as center_fleet_id', 'c.created_at as claim_created_at', 'd.created_at as decision_created_at'])
+            ->selectRaw(<<<'SQL'
+                (
+                    EXISTS (SELECT 1 FROM finance_payments AS p WHERE p.invoice_id = i.id)
+                    OR EXISTS (SELECT 1 FROM finance_unpaid_credits AS c WHERE c.invoice_id = i.id)
+                    OR EXISTS (SELECT 1 FROM gateway_checkouts AS g WHERE g.invoice_id = i.id)
+                    OR EXISTS (SELECT 1 FROM finance_refund_requests AS r WHERE r.invoice_id = i.id AND r.status = 'pending')
+                    OR EXISTS (SELECT 1 FROM gateway_cases AS d WHERE d.invoice_id = i.id AND d.status = 'open')
+                    OR EXISTS (
+                        SELECT 1 FROM corporate_hosted_lines AS l
+                        JOIN corporate_hosted_checkouts AS h ON h.id = l.checkout_id
+                        WHERE l.invoice_id = i.id AND h.status NOT IN ('cancelled', 'expired')
+                    )
+                ) AS source_held
+                SQL)
+            ->orderBy('c.id')->limit(101)->get();
 
         $tooMany = $rows->count() > 100;
         $items = [];
@@ -84,18 +106,18 @@ final class CorporateCycleReviewController extends Controller
                 abort_unless($amount === $canonical
                     && $this->add($this->amount($row->subtotal_minor), $this->amount($row->tax_minor)) === $canonical
                     && $row->currency === $a->currency && $row->invoice_currency === $a->currency
-                    && (int) $row->minor_units === (int) $a->minor_units
-                    && (int) $row->invoice_precision === (int) $a->minor_units
-                    && (int) $row->driver_id === (int) $row->user_id, 409, 'Corporate claim does not match original invoice.');
-
-                $id = (int) $row->invoice_id;
-                $held = DB::table('finance_payments')->where('invoice_id', $id)->exists()
-                    || DB::table('finance_unpaid_credits')->where('invoice_id', $id)->exists()
-                    || DB::table('gateway_checkouts')->where('invoice_id', $id)->exists()
-                    || DB::table('finance_refund_requests')->where('invoice_id', $id)->where('status', 'pending')->exists()
-                    || DB::table('gateway_cases')->where('invoice_id', $id)->where('status', 'open')->exists()
-                    || DB::table('corporate_hosted_lines as l')->join('corporate_hosted_checkouts as h', 'h.id', '=', 'l.checkout_id')
-                        ->where('l.invoice_id', $id)->whereNotIn('h.status', ['cancelled', 'expired'])->exists();
+                    && $this->amount($row->minor_units) === $precision
+                    && $this->amount($row->invoice_precision) === $precision
+                    && $this->add($this->amount($row->vendor_minor), $this->amount($row->commission_minor)) === $this->amount($row->subtotal_minor)
+                    && $row->invoice_evidence === 'SIMULATED'
+                    && $row->country === $fleet->country
+                    && $this->amount($row->center_fleet_id) === $this->amount($fleet->id)
+                    && $this->amount($row->driver_id) === $this->amount($row->user_id)
+                    && is_string($row->invoice_created_at) && is_string($row->claim_created_at)
+                    && is_string($row->decision_created_at)
+                    && $row->invoice_created_at <= $row->claim_created_at
+                    && $row->claim_created_at <= $row->decision_created_at, 409, 'Corporate claim does not match original invoice.');
+                $held = (bool) $row->source_held;
                 $total = $this->add($total, $amount);
                 $blocked += $held ? 1 : 0;
                 $items[] = [
@@ -178,8 +200,9 @@ final class CorporateCycleReviewController extends Controller
                     'period' => $v['period'], 'claim_ids' => $ids, 'idempotency_key' => $key,
                 ]);
             }
-            $issuedIds = DB::table('corporate_statement_lines')->where('statement_id', $statement->id)
-                ->orderBy('claim_id')->pluck('claim_id')->map(fn ($id) => $this->amount($id))->all();
+            $lines = DB::table('corporate_statement_lines')->where('statement_id', $statement->id)
+                ->orderBy('claim_id')->limit(101)->get();
+            $issuedIds = $lines->pluck('claim_id')->map(fn ($id) => $this->amount($id))->all();
             abort_unless((int) $statement->agreement_id === $agreement
                 && (int) $statement->fleet_id === (int) $fleet->id
                 && (int) $statement->issued_by === $actor->id
@@ -188,6 +211,28 @@ final class CorporateCycleReviewController extends Controller
                 && (int) $statement->minor_units === (int) $a->minor_units
                 && $this->amount($statement->total_minor) === $total && $issuedIds === $ids,
                 409, 'Reviewed statement source does not reconcile.');
+            $invoices = Invoice::whereIn('id', $lines->pluck('invoice_id'))->get()->keyBy('id')->all();
+            CorporateBilling::validateStatementLines($statement, $lines, $invoices);
+            $claims = DB::table('corporate_claims')->whereIn('id', $issuedIds)->get()->keyBy('id');
+            $approved = DB::table('corporate_claim_decisions')->whereIn('claim_id', $issuedIds)
+                ->where('decision', 'approved')->pluck('claim_id')->map(fn ($id) => $this->amount($id))->all();
+            sort($approved);
+            abort_unless($approved === $ids, 409, 'Reviewed statement approval lineage does not reconcile.');
+            foreach ($lines as $line) {
+                $claim = $claims->get($line->claim_id);
+                $invoice = $invoices[$line->invoice_id];
+                abort_unless($claim && $this->amount($claim->agreement_id) === $agreement
+                    && $this->amount($claim->invoice_id) === $this->amount($line->invoice_id)
+                    && $this->amount($claim->driver_id) === $this->amount($line->driver_id)
+                    && $this->amount($claim->cost_center_id) === $this->amount($line->cost_center_id)
+                    && $claim->cost_center_code === $line->cost_center_code && $claim->cost_center_name === $line->cost_center_name
+                    && $claim->currency === $statement->currency
+                    && $this->amount($claim->minor_units) === $this->amount($statement->minor_units)
+                    && $this->amount($claim->amount_minor) === $this->amount($line->total_minor)
+                    && $invoice->number === $line->invoice_number
+                    && Carbon::parse($invoice->created_at)->format('Y-m') === $statement->period,
+                    409, 'Reviewed statement claim lineage does not reconcile.');
+            }
 
             return response()->json([
                 'statement_id' => $this->amount($statement->id),

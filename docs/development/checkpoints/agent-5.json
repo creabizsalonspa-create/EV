@@ -147,6 +147,16 @@
   },
   "current_recovery_work": {
     "requirement": "9.1.10",
+    "branch": "agent5/restore-integrity-20261218",
+    "base": "3e8e1d420c159031f529430a3ca5e3037020751e",
+    "parent": "68add2075b79741d2238c4c9feea4d88399cb8aa",
+    "pr": 875,
+    "implementation": "Validate full tar endings and require signed-manifest rejection of concatenated private archives in staging recovery evidence.",
+    "tests": "124 Python tests and shell syntax passed locally. Platform 50195901214 passed on parent only.",
+    "next_action": "Verify exact merged candidate Platform including recovery acceptance before protected integration. Production restore not tested."
+  },
+  "merged_recovery_745": {
+    "requirement": "9.1.10",
     "branch": "integration/agent5-infrastructure-resilience-20261129",
     "base": "525d4a6cd540e3f86a29564199bc76a97cc018db",
     "parent": "ff14cd41dc86f9281b722c622ba0f0b104980712",
@@ -154,5 +164,55 @@
     "implementation": "Reject reused archive fingerprints across both recovery proofs.",
     "tests": "23 gate tests pass locally. Five duplicated archive cases failed on parent.",
     "next_action": "Verify hosted Platform validation on the branch tip before protected integration. Production disaster recovery remains untested."
+  },
+  "restore_integrity_refresh": {
+    "pr": 875,
+    "canonical_sha": "87b39140549d3fa8be672c24aa7d80db139d2e30",
+    "previous_candidate_sha": "048890167b045d2cb9044c874b8b27a9212befc5",
+    "previous_candidate_ci": "Platform validation 51407655570 passed all six jobs on the previous candidate source.",
+    "refresh_verification": "The language integration changed only two Flutter files and the Agent 4 checkpoint. The restore change does not overlap. Fresh hosted checks required.",
+    "next_action": "Verify Platform on the current PR head and integrate through the canonical gates. Keep deployment authorization and live restore acceptance separate."
+  },
+  "commonmark_security_candidate": {
+    "canonical_sha": "5f48b1995fc82e2a4d1e780f1a8a7a1331094131",
+    "blocked_pr": 780,
+    "advisory": "GHSA-3jp3-hwvj-8g9p",
+    "previous_version": "2.10.9",
+    "candidate_version": "2.11.1",
+    "upstream_commit": "8e4f42619bc20a38add5d6b901420d5fea19b98d",
+    "failed_finance_run": 51474365700,
+    "verification": "Verified the upstream tag and unchanged production dependency constraints. Lockfile change is confined to CommonMark. Hosted Composer audit, Finance and Platform validation are required.",
+    "next_action": "Integrate only after the current candidate passes required checks and the canonical base is verified."
+  },
+  "admin_language_settings_refresh": {
+    "canonical_sha": "dd9b4422a4ff88063427c813a12b28676d330181",
+    "branch": "agent5/admin-language-refresh-20261224",
+    "related_prs": [
+      818,
+      848,
+      693
+    ],
+    "implementation": "Apply the authorized Super Admin settings GET through the existing confirmed language policy pathway. When another session disables Arabic, the refresh switches to English immediately and ignores stale public activation. Preserve saved preferences.",
+    "local_evidence": "Focused Node VM regression reproduced Arabic remaining active on the canonical code and passed on this candidate. Foreground refresh cases and both changed-file Node syntax checks passed.",
+    "next_action": "Verify all mandatory Platform jobs at the refreshed candidate head. Production activation and acceptance remain separately gated.",
+    "prior_candidate_sha": "cb8830935da46c879765dfab84ef5d489cdf9947",
+    "failed_candidate_sha": "e49c7746c7a76d7073402b02c58d7e4dc1e60abd",
+    "hosted_language_evidence": "Platform 51607182639 passed Laravel, localization and centralized browser language checks, including authoritative Super Admin refresh. The mandatory Platform run failed later in the independent synthetic vendor signed-firmware browser scenario while waiting for the typed baseline display.",
+    "fixture_change": "After synthetic BootNotification, wait for the matching online CSMS firmware projection before making a single compatibility read. Keep the original UI and firmware safety assertions. Record the HTTP response when it fails.",
+    "fixture_test_status": "Node syntax and mocked readiness checks for missing, stale, offline, duplicate and matching projections passed. Full connected validation requires GitHub Actions."
+  },
+  "retired_admin_audit_control_candidate": {
+    "pr": 797,
+    "related_requirements": [
+      "4.1.5",
+      "4.5.1"
+    ],
+    "canonical_sha": "488d0a62a70d0e2ccebc5d21be607cb91cf071c4",
+    "prior_candidate_sha": "4e9d61861a6ba7f14a7fa65c1ded9115eb41b96e",
+    "prepared_branch": "agent5/prepared-797-20261225",
+    "implementation": "Retire audit and MFA controls when the administrator view is replaced so callbacks from retired views cannot read or clear current evidence.",
+    "verification": "Current canonical and original PR base match both source blobs exactly. The focused regression reproduced two stale reads before the fix and all 12 Node tests passed on the exact candidate. Prior Platform 47237854232 passed. Fresh hosted verification is required.",
+    "next_action": "Verify mandatory Platform on the exact refreshed head before serial integration. Preserve open permission-administration acceptance and original audit evidence.",
+    "prepared_source_sha": "60f833431f392ed7e26625236983c3e28df5f2e8"
   }
 }

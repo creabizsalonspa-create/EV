@@ -136,5 +136,52 @@
         "conclusion": "success"
       }
     ]
+  },
+  "vendor_report_scope": {
+    "requirement_ids": [
+      "3.6.3",
+      "3.6.4"
+    ],
+    "branch": "agent4/vendor-report-scope-20261218",
+    "canonical_sha": "22c45bd2e53121d1b4445f13448516aec2a8770e",
+    "implementation": "Preserve applied reports and both exports on draft edits. Cancel in-flight refreshes on edits. Clear results on reset, pagehide or workspace removal. Web and Flutter reject duplicate invoice groups and nonpositive or fractional invoice counts. Web rejects negative totals, negative allocations and non-string currency.",
+    "test_status": "Node 24 isolated web panel accepted 2 valid and blocked 7 invalid fixtures. Parent allowed all 9. Browser helper syntax passed. No local Flutter SDK or Chromium binary.",
+    "next_action": "Run operational_analytics_test.dart, vendor-section-read and Laravel operational-report-proof on the new commit. Verify protected CI before integration. Physical station evidence outstanding.",
+    "pr": 868,
+    "previous_head": "67693c32c5a0a5a75d24d2ef251dcca7dbea1af6"
+  },
+  "native_language_preferences_candidate": {
+    "pr": 693,
+    "requirement_id": "2.10.5",
+    "canonical_sha": "af397e85b527a955032d958691d3aad6aa410b49",
+    "prior_head": "5e2782940f08db0c6790843c8c3edf3f595eaf5d",
+    "implementation": "Preserve pending and saved locale choices across startup, storage failures and controller disposal. Keep English active when Arabic is off and restore the saved Arabic preference when policy allows it.",
+    "test_status": "Five focused Flutter regressions carried forward and adapted to the current policy. Local Flutter execution is unavailable. Hosted Native and Platform verification are required.",
+    "next_action": "Check the Native and Platform workflows for PR #693's current head and fix any failures before protected integration. Full workflow translation acceptance remains open."
+  },
+  "recurring_equivalents_candidate": {
+    "pr": 873,
+    "requirement_id": "3.6.2",
+    "canonical_sha": "160df4bbc652b80c6a526aaebb74ba94587640a6",
+    "prior_candidate_sha": "5713924d896c9a5c16dbd7fddcd886f7f492f661",
+    "prepared_branch": "agent4/prepared-873-20261224",
+    "implementation": "Validate recurring financial equivalents and evidence groups before showing report figures or export links.",
+    "verification": "Exact prior candidate passed hosted Finance 50222573458 and Platform 50222573451. Both focused Node tests passed. A mounted regression independently reproduced two invalid download links on canonical and passed on the candidate, including restoring both links after a valid reload.",
+    "next_action": "Verify Finance and Platform on the exact PR head before serialized integration. Keep original 3.6.2 open.",
+    "prepared_source_sha": "5c7bf5a84460b79a5aca7aaa45a51dc8b6a25449"
+  },
+  "browser_theme_authority_candidate": {
+    "pr": 746,
+    "requirement_ids": [
+      "2.10.6",
+      "9.4.5"
+    ],
+    "canonical_sha": "d8ebf89e60b8b852f6f1208e56f159156dae4503",
+    "prior_candidate_sha": "c7988af054514d17d5c43ec8c09cfa2b708c5e7e",
+    "prepared_branch": "agent4/prepared-746-20261225",
+    "implementation": "Keep explicit theme choices available with no matchMedia and use the current localStorage choice for cross-tab updates. Ignore sessionStorage and stale payloads.",
+    "verification": "Focused regression reproduced the wrong theme on canonical and passed on the exact candidate source. Both changed scripts and the frontend test entry passed Node checks. Existing frontend test registrations are preserved. Prior Platform 46222626440 passed.",
+    "next_action": "Verify mandatory Platform on the exact refreshed PR before serialized integration. Keep broader original accessibility and international workflow acceptance open.",
+    "prepared_source_sha": "d4b1cd4032464fa5cc2adb8644cee955b53cb190"
   }
 }

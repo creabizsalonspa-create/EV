@@ -381,5 +381,103 @@
       "status": "completed",
       "conclusion": "success"
     }
-  ]
+  ],
+  "reward_source_refresh": {
+    "pr": 780,
+    "canonical_sha": "4ef1305c8680fc42ae37f6208d00cbedd1f0d078",
+    "prior_candidate_sha": "b02310e981f394ed3495cd2d83217664b90a7012",
+    "requirement_ids": [
+      "3.7.6",
+      "7.1.8",
+      "2.9.6"
+    ],
+    "implementation": "Carry forward ledger-backed qualification for loyalty and partner rewards. None of the five candidate source and test files overlaps the integration delta.",
+    "test_status": "Prior full candidate Finance was blocked by Composer audit. PR #879 resolved the CommonMark finding and passed its own Platform and Finance gates. New validation is required for this combined source.",
+    "next_action": "Confirm current-source Finance and Platform, including the Composer audit, before integration. Original acceptance remains separate."
+  },
+  "enterprise_reporting_refresh": {
+    "pr": 369,
+    "canonical_sha": "ec682a24acc17dc4c765b0ec452fd78a55717423",
+    "prior_candidate_sha": "c16fd8fc32f5ad1e501447c5f857c1b3945bb93d",
+    "implementation": "Carry forward private enterprise fleet reporting and corporate cycle review across web, mobile and backend. The 13 candidate files do not overlap the integration delta.",
+    "test_status": "Prior candidate passed Finance 50222583141, Native 50222583159, and Platform 50222583169. Fresh verification is required on this source.",
+    "next_action": "Verify updated Finance, Native and Platform checks, then integrate through the canonical gates. Preserve original evidence until full acceptance criteria are verified."
+  },
+  "refund_capture_reconciliation_refresh": {
+    "pr": 811,
+    "canonical_sha": "8f334e8f06e07eb7e457adc5f7d91a8d910cde7b",
+    "prior_candidate_sha": "e86f07b7e60aee01831f09dda2094c2231f07df6",
+    "implementation": "Carry forward refund reconciliation against preceding captured funds. The candidate files do not overlap the integration delta.",
+    "test_status": "The prior head passed Finance 51536045147 and Platform 51536045162. The fleet snapshot merge has no overlapping code or test files. Fresh validation is required.",
+    "next_action": "Confirm canonical Platform. Record live financial acceptance only when independently authorized and evidenced.",
+    "merge_sha": "af85964f6c86844d921b440efbb239163b6d1844",
+    "verified_source_sha": "b33ae0948c6d1f02f7bd566587de547886000146",
+    "source_evidence": "Finance 51566246942 and all six Platform jobs 51566246974 passed. The merge tree matched the tested source.",
+    "post_merge_evidence": "Offline QA 51584708870 and Finance 51584708935 passed. Platform 51584708904 was still running when this checkpoint was written."
+  },
+  "payout_recipient_verification_refresh": {
+    "pr": 813,
+    "canonical_sha": "af85964f6c86844d921b440efbb239163b6d1844",
+    "prior_candidate_sha": "3a3ffcf6c707341f97a4122bd13c98937cf00a3a",
+    "implementation": "Carry forward the payout recipient verification checks that account for concurrent vendor and consent changes. Neither candidate file overlaps the integration delta.",
+    "test_status": "Finance 51575470283 and all six Platform jobs 51575470284 passed on the preceding candidate. The canonical refund reconciliation changed distinct service and test files. Fresh hosted checks are required.",
+    "next_action": "Verify Finance and Platform on the refreshed PR head before serialized integration. Live payouts and external recipient activation remain gated."
+  },
+  "settlement_adjustment_chronology_candidate": {
+    "pr": 814,
+    "requirement_ids": [
+      "3.5.9",
+      "7.3.8"
+    ],
+    "canonical_sha": "f6b20dc77c72d21dfb5df14db7e7293c84ab3b31",
+    "prior_candidate_sha": "1436586a2144199770a922c6b45020cf6b39aa51",
+    "prepared_branch": "agent3/prepared-814-20261224",
+    "implementation": "Validate settlement adjustment creation, approval, and posting chronology before calculating available funds.",
+    "verification": "Both candidate paths can be replayed exactly. Historical Finance 50195842588 and Platform 50195842760 passed on the prior source. Current canonical service and original base are byte-identical. The test path is new.",
+    "next_action": "Verify hosted Finance and all Platform jobs on the exact refreshed PR head before integration. Keep broader original settlement acceptance open.",
+    "prepared_source_sha": "ccb959e0f20572e2fb4e88188f1a83a87d5a0455",
+    "local_checks": "PHP 8.4 lint passed on both exact candidate files. An isolated harness passed 18 cases against the exact chronology methods with a fake UTC clock and query."
+  },
+  "payment_mandate_source_validity_candidate": {
+    "agent": 3,
+    "pr": 820,
+    "canonical_sha": "dd00020d9ae6b7167cfc0c59ce45ef6fbd3c47f3",
+    "prior_candidate_sha": "7ba4df5ea90033a6ab5dbd344d10e6a91f9f9526",
+    "prior_candidate_base": "8e74ca110f95cb29e786c4b841995bd7e8928f47",
+    "related_requirement_ids": [
+      "4.3.6",
+      "7.1.4"
+    ],
+    "implementation": "Validate consent version, effective UTC interval, detached or revoked state, and exact UTC card-month expiry before using a recurring mandate. Reject bad enrollment consent before leasing and fence consent again before publishing the recovered mandate.",
+    "base_files_match": {
+      "services/business-api/app/Services/Commercial/PaymentMandates.php": "10da2f903aeb518627eba78e1bd245cab2893ae4"
+    },
+    "files": {
+      "services/business-api/app/Services/Commercial/PaymentMandates.php": "1f0f8211469742311d4b520eb0306300a684bfd5",
+      "services/business-api/tests/Feature/PaymentMandateSourceValidityTest.php": "fff301e712740a55dc8b00efaa2d2f6e84c8a9b5"
+    },
+    "verification": "Exact candidate blobs lint clean on PHP 8.4.28. Seventeen isolated assertions ran against the exact candidate service and cached Carbon with a fake clock and local config, including offset timestamps and a non-UTC PHP default timezone immediately before, at, and after UTC card expiry. Prior exact Platform 50222686700 and Finance 50222686678 passed. The test file is absent in both current canonical and prior base. Full hosted validation on the refreshed candidate remains required.",
+    "next_action": "Verify hosted Finance and Platform on the exact refreshed PR before integration. Preserve test-only provider scope and original acceptance evidence.",
+    "prepared_branch": "agent3/prepared-820-20261225",
+    "prepared_source_sha": "f06200827f8cd95817e77e860e048b447c52eee9"
+  },
+  "stripe_test_dispute_scope_candidate": {
+    "pr": 821,
+    "related_requirement_ids": [
+      "2.8.8",
+      "3.5.8",
+      "7.3.9"
+    ],
+    "canonical_sha": "f25225d702ebea4de0f5daa93757eca4f4dd7b20",
+    "prior_candidate_sha": "2201cab39b3e6556d1fd40a224eff35bba2c89f3",
+    "prior_candidate_base": "8e74ca110f95cb29e786c4b841995bd7e8928f47",
+    "prepared_branch": "agent3/prepared-821-20261225",
+    "implementation": "Restrict Stripe TEST dispute transport to exact dispute and charge resource paths, enforce read and evidence-write request shapes, and validate the provider response identity.",
+    "files": {
+      "services/business-api/app/Services/Commercial/Disputes/StripeTestDisputes.php": "18d3361c69d9b938738c8f653719dedf5b4b5692",
+      "services/business-api/tests/Feature/StripeDisputeTransportScopeTest.php": "d48322c148bd532832e2f6ce8a5a0e64396b91d9"
+    },
+    "verification": "The canonical adapter blob matches the original PR base exactly and the added test is absent at both refs. Canonical call sites conform to the candidate contract. Prior exact Finance 50222360083 and all six Platform jobs 50222360074 passed.",
+    "next_action": "Replay onto the then-current integration head when the active candidate has cleared the serialized queue. Run hosted Finance and Platform on the exact PR head and observe protected review. Preserve original acceptance status and test-only provider scope."
+  }
 }
