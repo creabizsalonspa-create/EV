@@ -136,8 +136,10 @@ async function verifyRiderAccessHistory() {
     await page
       .getByRole("button", { name: await page.evaluate(() => EvLocale.text("Access lifecycle")), exact: true })
       .click();
-    await page.getByText("وافق المشغل على الوصول", { exact: true }).waitFor();
-    await page.getByText(/\(UTC\)/).waitFor();
+    const arabicApproval = token.locator("article").filter({
+      has: page.getByText("وافق المشغل على الوصول", { exact: true }),
+    });
+    await arabicApproval.getByText(/\(UTC\)/).waitFor();
     assert.equal(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
