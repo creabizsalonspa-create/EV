@@ -187,11 +187,12 @@
   "vendor_session_history_locale_candidate": {
     "pr": 538,
     "related_requirement": "2.10.7",
-    "canonical_sha": "488d0a62a70d0e2ccebc5d21be607cb91cf071c4",
+    "canonical_sha": "f25225d702ebea4de0f5daa93757eca4f4dd7b20",
     "prior_candidate_sha": "d3d589cfd78474f12a4f98b42e9bfd4768b384c8",
     "prepared_branch": "agent4/prepared-538-20261225",
     "implementation": "Localize vendor session observation clocks across web and Flutter, preserve precise meter evidence, and make history page controls accessible.",
     "verification": "All five current canonical blobs match the original PR base exactly. Prior exact candidate passed Platform 46216118409 and Native 46216118437. Web covers English and Arabic timestamps and semantic datetime, and Flutter covers three clocks, RTL and accessible pagination. Fresh hosted checks remain required.",
-    "next_action": "Refresh the existing PR after the Admin audit candidate and verify hosted Platform and Native. Keep broader regional time acceptance under 2.10.7 open."
+    "next_action": "Verify exact Platform and Native before serial integration. Keep broader regional time acceptance open.",
+    "prepared_source_sha": "e2c1d72b005bf852a93f9101f41b86212e1b711a"
   }
 }
