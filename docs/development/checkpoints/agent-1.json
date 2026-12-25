@@ -42,5 +42,19 @@
     "next_action": "Verify hosted connected Laravel and Platform on the exact candidate. Keep original requirement 5.2.10 and physical acceptance open.",
     "prepared_branch": "agent1/prepared-656-20261225",
     "prepared_source_sha": "ade34fa2b35a128930947e3f916b58d79bf7a8c6"
+  },
+  "diagnostics_freshness_candidate": {
+    "pr": 596,
+    "requirement_ids": [
+      "5.2.9",
+      "5.3.8"
+    ],
+    "canonical_sha": "1dc465128277d90415084988cbc78194f6acb2e1",
+    "prior_source_sha": "c9cbb421e8f093d82bef8a8131bc50505ecca597",
+    "prepared_source_sha": "ff585a6792107b05a94c73d8d2357e99e9177aa0",
+    "branch": "agent1/strict-diagnostic-source-freshness-20261128",
+    "implementation": "Validate diagnostics freshness with the shared source timestamp parser. Reject malformed and future timestamps before reporting freshness. Preserve read-only behavior.",
+    "test_status": "Prior exact Platform 46161454419 passed. Both changed code and test paths match the prepared blobs and the pre-change paths match the original PR base. Fresh Platform validation is required.",
+    "next_action": "Verify all mandatory Platform jobs at the actual PR head. Confirm protected integration and preserve the original open requirements and physical acceptance evidence."
   }
 }

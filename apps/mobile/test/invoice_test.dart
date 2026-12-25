@@ -127,7 +127,11 @@ void main() {
       }
       expect(Directionality.of(tester.element(utc)),
         ar ? TextDirection.rtl : TextDirection.ltr);
-      final hidden = find.textContaining(ar ? '329 وحدة صغرى AED · —' : '329 minor units AED · —');
+      final hidden = find.textContaining(
+        ar
+            ? '329 وحدة صغرى AED · وقت الحدث غير متاح'
+            : '329 minor units AED · Event time unavailable',
+      );
       await tester.scrollUntilVisible(hidden, 100,
         scrollable: find.byType(Scrollable).first);
       expect(hidden, findsOneWidget);

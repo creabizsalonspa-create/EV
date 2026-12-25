@@ -468,7 +468,7 @@
       "3.5.8",
       "7.3.9"
     ],
-    "canonical_sha": "f25225d702ebea4de0f5daa93757eca4f4dd7b20",
+    "canonical_sha": "6277cd456670c469530e2076cd9f215da3896849",
     "prior_candidate_sha": "2201cab39b3e6556d1fd40a224eff35bba2c89f3",
     "prior_candidate_base": "8e74ca110f95cb29e786c4b841995bd7e8928f47",
     "prepared_branch": "agent3/prepared-821-20261225",
@@ -478,6 +478,7 @@
       "services/business-api/tests/Feature/StripeDisputeTransportScopeTest.php": "d48322c148bd532832e2f6ce8a5a0e64396b91d9"
     },
     "verification": "The canonical adapter blob matches the original PR base exactly and the added test is absent at both refs. Canonical call sites conform to the candidate contract. Prior exact Finance 50222360083 and all six Platform jobs 50222360074 passed.",
-    "next_action": "Replay onto the then-current integration head when the active candidate has cleared the serialized queue. Run hosted Finance and Platform on the exact PR head and observe protected review. Preserve original acceptance status and test-only provider scope."
+    "next_action": "Verify hosted Finance and Platform on the exact candidate and integrate through protections. Preserve the original acceptance status and test-only provider scope.",
+    "prepared_source_sha": "816b59b49fae3083d80e0c0b3d04ff47ea85875b"
   }
 }
