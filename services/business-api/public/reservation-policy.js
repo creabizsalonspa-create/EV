@@ -7,12 +7,16 @@ window.EvReservationPolicy = (() => {
             terms.unresolved_session_requires_reconciliation === true && terms.automatic_stop === false && terms.evidence === 'SIMULATED_BUSINESS_POLICY' &&
             (!Object.prototype.hasOwnProperty.call(terms,'price_acceptance_required') || terms.price_acceptance_required === true);
     }
-    function attach(root, terms, status) {
+    function attach(root, terms, status, hasReportedArrival = false) {
         if (!valid(terms)) return;
         if (status === 'expired_unused') {
             const outcome = document.createElement('p');
-            outcome.dataset.en = 'The slot expired without a linked charging session. The no-show fee is zero, and the record does not verify physical attendance.';
-            outcome.dataset.ar = 'انتهت مدة الحجز دون جلسة شحن مرتبطة. رسوم عدم الحضور صفر ولا يثبت السجل الحضور الفعلي.';
+            outcome.dataset.en = hasReportedArrival
+                ? 'The slot expired without a linked charging session after a self-reported arrival. No fee was charged. Physical attendance remains unverified.'
+                : 'The slot expired without a linked charging session. The no-show fee is zero, and the record does not verify physical attendance.';
+            outcome.dataset.ar = hasReportedArrival
+                ? 'انتهت مدة الحجز دون جلسة شحن مرتبطة بعد الإبلاغ الذاتي عن الوصول. لم تُفرض رسوم. الحضور الفعلي غير مؤكد.'
+                : 'انتهت مدة الحجز دون جلسة شحن مرتبطة. رسوم عدم الحضور صفر ولا يثبت السجل الحضور الفعلي.';
             outcome.textContent = document.documentElement.lang === 'ar' ? outcome.dataset.ar : outcome.dataset.en;
             root.append(outcome);
         }

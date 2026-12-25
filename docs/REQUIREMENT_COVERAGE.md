@@ -8,9 +8,9 @@ A conservative, explicit software-coverage checklist, not production readiness, 
 
 | Stage | Weighted coverage |
 |---|---:|
-| coded | 63.48% |
-| tested | 63.48% |
-| merged | 63.48% |
+| coded | 64.75% |
+| tested | 64.75% |
+| merged | 64.75% |
 | production_accepted | 0.00% |
 
 Production acceptance: 0.00% under explicit per-atom approval evidence. No hardware, live merchant, live partner, signing/store or operational acceptance is inferred from code/tests. Coded coverage is not a release-completion claim.
@@ -19,9 +19,9 @@ Production acceptance: 0.00% under explicit per-atom approval evidence. No hardw
 |---|---|---:|---:|---:|---:|---:|
 | 2.1 | Identity, verification, 2FA, privacy | 9 | 8/9 | 8/9 | 8/9 | 0/9 |
 | 2.2 | EV garage and driver preferences | 7 | 6/7 | 6/7 | 6/7 | 0/7 |
-| 2.3 | Search, maps, routes, favorites, reviews | 9 | 7/9 | 7/9 | 7/9 | 0/9 |
+| 2.3 | Search, maps, routes, favorites, reviews | 9 | 9/9 | 9/9 | 9/9 | 0/9 |
 | 2.4 | Location/connector details and pricing terms | 8 | 8/8 | 8/8 | 8/8 | 0/8 |
-| 2.5 | Owned and network discovery | 6 | 4/6 | 4/6 | 4/6 | 0/6 |
+| 2.5 | Owned and network discovery | 6 | 5/6 | 5/6 | 5/6 | 0/6 |
 | 2.6 | Reservations and occupancy policy | 7 | 6/7 | 6/7 | 6/7 | 0/7 |
 | 2.7 | Remote charging and monitoring | 9 | 6/9 | 6/9 | 6/9 | 0/9 |
 | 2.8 | Checkout, wallet, invoices, disputes | 10 | 6/10 | 6/10 | 6/10 | 0/10 |
@@ -36,7 +36,7 @@ Production acceptance: 0.00% under explicit per-atom approval evidence. No hardw
 | 3.7 | Vendor plans/marketing/ads | 7 | 3/7 | 3/7 | 3/7 | 0/7 |
 | 3.8 | Vendor support/notifications/maintenance | 6 | 3/6 | 3/6 | 3/6 | 0/6 |
 | 4.1 | Admin accounts/KYC/moderation/roles | 7 | 3/7 | 3/7 | 3/7 | 0/7 |
-| 4.2 | Admin map/integration operations | 7 | 4/7 | 4/7 | 4/7 | 0/7 |
+| 4.2 | Admin map/integration operations | 7 | 5/7 | 5/7 | 5/7 | 0/7 |
 | 4.3 | Admin finance/plans/commissions/tax | 9 | 6/9 | 6/9 | 6/9 | 0/9 |
 | 4.4 | Admin enterprise/campaigns/partners | 6 | 3/6 | 3/6 | 3/6 | 0/6 |
 | 4.5 | Admin observability/compliance | 7 | 3/7 | 3/7 | 3/7 | 0/7 |
@@ -92,8 +92,8 @@ C=coded, T=tested, M=merged, P=production accepted. A missing letter is incomple
 - `2.3.2` [CTM] Server pagination web/native (evidence: main638).
 - `2.3.3` [CTM] Coordinate radius and nearest distance web/native (evidence: pr15).
 - `2.3.4` [CTM] Interactive station maps (evidence: pr397-discovery-closure).
-- `2.3.5` [—] Address/operator/access/price filters (evidence: none).
-- `2.3.6` [—] Supported live availability filters (evidence: none).
+- `2.3.5` [CTM] Address/operator/access/price filters (evidence: pr337).
+- `2.3.6` [CTM] Supported live availability filters (evidence: pr438).
 - `2.3.7` [CTM] Routes and navigation (evidence: pr19).
 - `2.3.8` [CTM] Favorites (evidence: pr397-discovery-closure).
 - `2.3.9` [CTM] Reviews/ratings and moderation (evidence: pr46).
@@ -114,7 +114,7 @@ C=coded, T=tested, M=merged, P=production accepted. A missing letter is incomple
 - `2.5.1` [CTM] Managed/discovery station catalog (evidence: main638).
 - `2.5.2` [CTM] Read-only normalized partner discovery web/native (evidence: main638).
 - `2.5.3` [CTM] Fail-closed remote capability labels (evidence: main638).
-- `2.5.4` [—] Unified provider search (evidence: none).
+- `2.5.4` [CTM] Unified provider search (evidence: pr659-unified-provider-search).
 - `2.5.5` [CTM] Licensed discovery-provider adapter (evidence: pr193).
 - `2.5.6` [—] Authorized actionable roaming (evidence: none).
 
@@ -272,7 +272,7 @@ C=coded, T=tested, M=merged, P=production accepted. A missing letter is incomple
 - `4.2.2` [CTM] Scoped OCPI registration/negotiation/sync (evidence: main638).
 - `4.2.3` [CTM] Server-only provider credential association (evidence: main638).
 - `4.2.4` [CTM] Charger admission controls (evidence: main638).
-- `4.2.5` [—] Global operations map (evidence: none).
+- `4.2.5` [CTM] Global operations map (evidence: pr576).
 - `4.2.6` [—] Complete production provisioning/health UI (evidence: none).
 - `4.2.7` [—] Full incident response operations (evidence: none).
 

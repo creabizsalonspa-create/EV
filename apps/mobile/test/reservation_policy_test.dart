@@ -10,18 +10,26 @@ void main(){
  for (final language in ['en', 'ar']) {
   testWidgets('unused expiry explains the recorded outcome in $language', (tester) async {
     final expected = language == 'ar' ? 'رسوم عدم الحضور صفر' : 'The no-show fee is zero';
-    Future<void> show(String status, Map<String, dynamic> snapshot) {
+    Future<void> show(String status, Map<String, dynamic> snapshot, {bool hasReportedArrival = false}) {
       return tester.pumpWidget(MaterialApp(
         locale: Locale(language),
         supportedLocales: const [Locale('en'), Locale('ar')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
-        home: Scaffold(body: ReservationPolicyPanel(terms: snapshot, status: status)),
+        home: Scaffold(body: ReservationPolicyPanel(
+          terms: snapshot,
+          status: status,
+          hasReportedArrival: hasReportedArrival,
+        )),
       ));
     }
     await show('confirmed', terms);
     expect(find.textContaining(expected), findsNothing);
     await show('expired_unused', terms);
     expect(find.textContaining(expected), findsOneWidget);
+    await show('expired_unused', terms, hasReportedArrival: true);
+    expect(find.textContaining(expected), findsNothing);
+    final reported = language == 'ar' ? 'بعد الإبلاغ الذاتي عن الوصول' : 'after a self-reported arrival';
+    expect(find.textContaining(reported), findsOneWidget);
     await show('expired_unstarted', terms);
     expect(find.textContaining(expected), findsNothing);
     await show('expired_unused', {...terms, 'no_show_fee_minor': 500});

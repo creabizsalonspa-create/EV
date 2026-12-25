@@ -32,6 +32,11 @@ class NotificationCenterController extends Controller
      */
     public function summary(Request $request): JsonResponse
     {
+        return DB::transaction(fn () => $this->currentSummary($request), 3);
+    }
+
+    private function currentSummary(Request $request): JsonResponse
+    {
         // All fields derive from the same tenant-scoped SQL snapshot. Unknown
         // kinds are grouped in "other", not silently lost.
         $fields = [
@@ -40,7 +45,7 @@ class NotificationCenterController extends Controller
             'charging' => 'charging.%',
             'fleet' => 'fleet.%',
         ];
-        $query = InboxNotification::visibleTo($this->currentActor($request))
+        $query = InboxNotification::visibleTo($this->currentActor($request, true))
             ->selectRaw('COALESCE(SUM(CASE WHEN read_at IS NULL THEN 1 ELSE 0 END), 0) AS unread_count, COALESCE(MAX(id), 0) AS latest_id');
 
         foreach ($fields as $category => $prefix) {
@@ -56,11 +61,15 @@ class NotificationCenterController extends Controller
         }
         $classified = array_sum($totals);
         $unread = (int) $snapshot->unread_count;
-        $totals['other'] = max(0, $unread - $classified);
+        $latest = (int) $snapshot->latest_id;
+        abort_unless($unread >= 0 && $latest >= 0 && $latest <= 9_007_199_254_740_991
+            && $unread <= $latest && $classified <= $unread
+            && min($totals) >= 0, 409, 'Notification summary source is inconsistent.');
+        $totals['other'] = $unread - $classified;
 
         return response()->json([
             'unread_count' => $unread,
-            'latest_id' => (int) $snapshot->latest_id,
+            'latest_id' => $latest,
             'unread_by_category' => $totals,
             'in_app_only' => true,
         ])->header('Cache-Control', 'private, no-store');
@@ -69,11 +78,13 @@ class NotificationCenterController extends Controller
     /** Persistent inbox defaults; never hides operational events or enables delivery. */
     public function preferences(Request $request): JsonResponse
     {
-        $record = DB::table('notification_preferences')
-            ->where('user_id', $this->currentActor($request)->id)->first();
+        return DB::transaction(function () use ($request): JsonResponse {
+            $owner = $this->currentActor($request, true)->id;
+            $record = DB::table('notification_preferences')->where('user_id', $owner)->first();
 
-        return response()->json($this->preferencePayload($record))
-            ->header('Cache-Control', 'private, no-store');
+            return response()->json($this->preferencePayload($record))
+                ->header('Cache-Control', 'private, no-store');
+        }, 3);
     }
 
     /** Desired-state replace; safe to retry when a prior response was lost. */

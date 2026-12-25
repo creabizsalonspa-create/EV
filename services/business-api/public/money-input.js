@@ -1,8 +1,9 @@
 /* Decimal input uses integer arithmetic; never round a user's price silently. */
 window.EvMoney = {
     parse(value, digits, maximum = 1000000) {
-        if (!Number.isInteger(digits) || digits < 0 || digits > 3) return null;
-        const text = String(value)
+        if (typeof value !== 'string' || !Number.isInteger(digits) || digits < 0 || digits > 3 ||
+            !Number.isSafeInteger(maximum) || maximum < 0) return null;
+        const text = value
             .trim()
             .replace(/[٠-٩۰-۹]/g, (char) =>
                 String(
