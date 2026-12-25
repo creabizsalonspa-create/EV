@@ -2,13 +2,16 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\OcpiProtocolCredentialsController;
 use App\Models\OcpiProvider;
 use App\Models\User;
+use App\Services\Ocpi\CredentialExchange;
 use App\Services\Ocpi\IncomingEnrollment;
 use App\Services\Ocpi\OcpiException;
 use App\Services\Ocpi\PartnerClient;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Factory;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -42,6 +45,104 @@ class OcpiCredentialsTest extends TestCase
     private function peer(string $token): array
     {
         return ['token' => $token, 'url' => 'https://partner.example/ocpi/versions', 'roles' => [['role' => 'CPO', 'country_code' => 'NL', 'party_id' => 'ABC', 'business_details' => ['name' => 'Synthetic peer']]]];
+    }
+
+    #[TestWith([null])]
+    #[TestWith([''])]
+    #[TestWith(['   '])]
+    #[TestWith([123])]
+    #[TestWith(["bad\nidentity"])]
+    public function test_peer_business_identity_is_required_for_credential_acceptance(mixed $name): void
+    {
+        [$provider] = $this->fixture();
+        $peer = $this->peer('REMOTE-SYNTHETIC');
+        $peer['roles'][0]['business_details']['name'] = $name;
+        Http::fake();
+
+        try {
+            app(CredentialExchange::class)->validatePeer($provider, $peer);
+            $this->fail('Malformed peer business identity was accepted.');
+        } catch (HttpException $error) {
+            $this->assertSame(409, $error->getStatusCode());
+            $this->assertSame('Peer business identity is invalid.', $error->getMessage());
+        }
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('ocpi_credential_links', 0);
+        $this->assertDatabaseCount('ocpi_credential_operations', 0);
+    }
+
+    #[TestWith(['versions', 1])]
+    #[TestWith(['endpoints', 2])]
+    #[TestWith(['roles', 3])]
+    public function test_numeric_key_objects_cannot_replace_peer_lists(string $field, int $requests): void
+    {
+        [, $admin, , $url] = $this->fixture();
+        Http::fake(function ($request) use ($field) {
+            if (str_ends_with($request->url(), '/ocpi/versions')) {
+                $versions = [['version' => '2.2.1', 'url' => 'https://partner.example/ocpi/2.2.1']];
+
+                return Http::response($this->envelope($field === 'versions' ? (object) $versions : $versions));
+            }
+            if ($request->method() === 'GET') {
+                $endpoints = [['identifier' => 'credentials', 'role' => 'RECEIVER', 'url' => 'https://partner.example/ocpi/2.2.1/credentials']];
+
+                return Http::response($this->envelope(['version' => '2.2.1', 'endpoints' => $field === 'endpoints' ? (object) $endpoints : $endpoints]));
+            }
+            $peer = $this->peer('REMOTE-C-SYNTHETIC');
+            $peer['roles'] = (object) $peer['roles'];
+
+            return Http::response($this->envelope($peer));
+        });
+
+        $response = $this->actingAs($admin)->postJson($url, $this->intent());
+        Http::assertSentCount($requests);
+        if ($field === 'roles') {
+            $response->assertOk()->assertJsonPath('state', 'outcome_unknown');
+            $this->assertDatabaseHas('ocpi_credential_links', ['remote_token_ciphertext' => null, 'local_token_digest' => null]);
+        } else {
+            $response->assertConflict();
+            $this->assertDatabaseCount('ocpi_credential_links', 0);
+            $this->assertDatabaseCount('ocpi_credential_operations', 0);
+        }
+    }
+
+    public function test_object_shaped_endpoint_collection_cannot_authorize_credential_dispatch(): void
+    {
+        [, $admin, , $url] = $this->fixture();
+        Http::fake(function ($request) {
+            $this->assertSame('GET', $request->method());
+            if (str_ends_with($request->url(), '/ocpi/versions')) {
+                return Http::response($this->envelope([['version' => '2.2.1', 'url' => 'https://partner.example/ocpi/2.2.1']]));
+            }
+
+            return Http::response($this->envelope(['version' => '2.2.1', 'endpoints' => [
+                'malformed' => ['identifier' => 'credentials', 'role' => 'RECEIVER', 'url' => 'https://partner.example/ocpi/2.2.1/credentials'],
+            ]]));
+        });
+
+        $this->actingAs($admin)->postJson($url, $this->intent())->assertConflict();
+        Http::assertSentCount(2);
+        $this->assertDatabaseCount('ocpi_credential_links', 0);
+        $this->assertDatabaseCount('ocpi_credential_operations', 0);
+    }
+
+    #[TestWith(['ocpi.local_credentials.url', []])]
+    #[TestWith(['ocpi.local_credentials.roles.0.country_code', []])]
+    #[TestWith(['ocpi.local_credentials.roles.0.party_id', 123])]
+    #[TestWith(['ocpi.local_credentials.roles.0.business_details.name', '   '])]
+    #[TestWith(['ocpi.local_credentials.roles.0.business_details.name', "bad\nidentity"])]
+    #[TestWith(['ocpi.connections.managed.party_country', []])]
+    #[TestWith(['ocpi.connections.managed.party_id', 123])]
+    public function test_malformed_approved_identity_fails_before_any_credential_request(string $key, mixed $value): void
+    {
+        [, $admin, , $url] = $this->fixture();
+        config([$key => $value]);
+        Http::fake();
+
+        $this->actingAs($admin)->postJson($url, $this->intent())->assertConflict();
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('ocpi_credential_links', 0);
+        $this->assertDatabaseCount('ocpi_credential_operations', 0);
     }
 
     private function source(string $token = 'REMOTE-C-SYNTHETIC', bool $lost = false, ?callable $duringDiscovery = null, bool $wrongPeer = false): void
@@ -340,6 +441,58 @@ class OcpiCredentialsTest extends TestCase
             ->assertOk()->assertJsonPath('data.token', $token);
         Http::assertSentCount(3);
         $this->assertDatabaseCount('ocpi_credential_operations', 1);
+        $this->assertCount(1, $this->writes);
+    }
+
+    #[TestWith(['missing'])]
+    #[TestWith(['invalid'])]
+    #[TestWith(['mismatched'])]
+    public function test_corrupt_active_token_denies_module_authority_but_authenticated_revocation_remains_available(string $corruption): void
+    {
+        [$provider, $admin, , $url] = $this->fixture();
+        $this->source();
+        $this->actingAs($admin)->postJson($url, $this->intent())->assertOk()->assertJsonPath('state', 'acknowledged');
+        $token = $this->writes[0]['body']['token'];
+        $link = DB::table('ocpi_credential_links')->where('provider_id', $provider->id);
+        $before = $link->first();
+        $controller = app(OcpiProtocolCredentialsController::class);
+        $exchange = app(CredentialExchange::class);
+        $request = Request::create('/api/roaming-protocol/2.2.1/locations', 'GET', server: [
+            'HTTP_AUTHORIZATION' => 'Token '.base64_encode($token),
+        ]);
+        foreach (['catalog', 'roaming'] as $resource) {
+            $this->assertSame($provider->id, $controller->authenticate($request, $exchange, $resource)[0]->id);
+        }
+        $link->update(['local_token_ciphertext' => match ($corruption) {
+            'missing' => null,
+            'invalid' => 'invalid-ciphertext',
+            'mismatched' => Crypt::encryptString('DIFFERENT-PRIVATE-SYNTHETIC'),
+        }]);
+        foreach (['catalog', 'roaming'] as $resource) {
+            try {
+                $controller->authenticate($request, $exchange, $resource);
+                $this->fail('Corrupt token material granted module authority.');
+            } catch (HttpException $error) {
+                $this->assertSame(401, $error->getStatusCode());
+            }
+        }
+        $credentialUrl = '/api/roaming-protocol/2.2.1/credentials';
+        $this->deleteJson($credentialUrl, [], $this->protocol('FOREIGN-TOKEN'))->assertUnauthorized();
+        $this->assertSame('active', DB::table('ocpi_credential_links')->where('provider_id', $provider->id)->first()->state);
+        $this->deleteJson($credentialUrl, [], $this->protocol($token))
+            ->assertOk()->assertJsonPath('data', null)->assertDontSee('DIFFERENT-PRIVATE-SYNTHETIC');
+        $after = DB::table('ocpi_credential_links')->where('provider_id', $provider->id)->first();
+        $this->assertNotNull($after);
+        $this->assertSame('revoked', $after->state);
+        $this->assertSame((int) $before->generation + 1, (int) $after->generation);
+        $this->assertNull($after->local_token_ciphertext);
+        $this->assertNull($after->local_token_digest);
+        $this->assertNull($after->remote_token_ciphertext);
+        $this->assertFalse($provider->fresh()->authorized);
+        $this->getJson('/api/roaming-protocol/versions', $this->protocol($token))->assertUnauthorized();
+        $this->assertDatabaseHas('ocpi_credential_operations', ['provider_id' => $provider->id, 'action' => 'peer_revoke', 'state' => 'acknowledged']);
+        $this->assertDatabaseCount('ocpi_credential_operations', 2);
+        Http::assertSentCount(3);
         $this->assertCount(1, $this->writes);
     }
 

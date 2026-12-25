@@ -133,8 +133,15 @@ class RoamingReconciler
             // terminal timing must never release the held target.
             $sourceTimeValid = $start !== null && $start->betweenIncluded($consentedAt->subSeconds(2), $expiresAt)
                 && $start->lte($sessionReceived->addSeconds(2));
-            if ($n['status'] === 'COMPLETED' && ! $sourceTimeValid) {
-                return $this->review($row);
+            if ($n['status'] === 'COMPLETED') {
+                $end = self::storedInstant($n['end_date_time'] ?? null);
+                // A terminal report cannot prove that capacity is free if
+                // its purported completion has not occurred by receipt time.
+                // Consent expiry limits the start, not the charging duration.
+                if (! $sourceTimeValid || $end === null || $end->lt($start)
+                    || $end->gt($sessionReceived->addSeconds(2))) {
+                    return $this->review($row);
+                }
             }
             $review = $n['currency'] !== $target['tariff']['currency'] || ! $sourceTimeValid;
             try {
@@ -182,12 +189,18 @@ class RoamingReconciler
                 $claims = collect();
                 $review = true;
             }
-            if ($claims->count() > 1) {
+            // Once a final CDR has been observed, neither a missing claim nor
+            // a different otherwise valid claim may silently replace its lineage.
+            $hasCdrLineage = $row->source_cdr_record_id !== null || $row->source_cdr_hash !== null;
+            if ($claims->count() > 1 || ($hasCdrLineage && $claims->count() !== 1)) {
                 $values['reconciliation_state'] = 'requires_review';
             } elseif ($claims->count() === 1) {
                 $cdr = $claims->first();
                 $cdrReceived = self::storedInstant($cdr->getRawOriginal('received_at'));
-                if (! $integrity->consistent($cdr) || $cdrReceived === null
+                if (($hasCdrLineage && ($row->source_cdr_record_id !== $cdr->id
+                    || ! is_string($row->source_cdr_hash) || ! is_string($cdr->content_hash)
+                    || ! hash_equals($row->source_cdr_hash, $cdr->content_hash)))
+                    || ! $integrity->consistent($cdr) || $cdrReceived === null
                     || $cdrReceived->lt($attemptedAt) || $cdrReceived->gt(CarbonImmutable::now('UTC'))) {
                     $review = true;
                 } else {

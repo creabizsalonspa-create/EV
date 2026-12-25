@@ -27,6 +27,31 @@ function verifyPartnerRewardPage(result, page, kind) {
     return result;
 }
 
+function verifyLoyaltyRedemptionPage(result, page, filters, role, owner) {
+    const positive = value => Number.isSafeInteger(value) && value > 0;
+    const fail = () => { throw Error("Unreadable scoped reward requests"); };
+    if (!result || !Array.isArray(result.data) || result.current_page !== page ||
+        result.per_page !== 25 || !Number.isSafeInteger(result.total) || result.total < 0 ||
+        result.last_page !== Math.max(1, Math.ceil(result.total / 25)) ||
+        result.data.length !== Math.min(25, Math.max(0, result.total - (page - 1) * 25)) ||
+        !result.scope || result.scope.status !== (filters.status || null) ||
+        result.scope.user_id !== (filters.user_id ? Number(filters.user_id) : null) ||
+        result.scope.reward_id !== (filters.reward_id ? Number(filters.reward_id) : null)) fail();
+    let previous = Infinity;
+    for (const row of result.data) {
+        if (!row || !positive(row.id) || row.id >= previous || !positive(row.user_id) ||
+            !positive(row.reward_id) || !Number.isSafeInteger(row.points_cost) || row.points_cost < 0 ||
+            !["pending", "fulfilled", "rejected"].includes(row.status) ||
+            (role !== "admin" && row.user_id !== owner) ||
+            (filters.status && row.status !== filters.status) ||
+            (filters.user_id && row.user_id !== Number(filters.user_id)) ||
+            (filters.reward_id && row.reward_id !== Number(filters.reward_id)) ||
+            typeof row.created_at !== "string") fail();
+        previous = row.id;
+    }
+    return result;
+}
+
 window.mountLoyalty = ({ container, api, ui, actor }) => {
     const owner = actor()?.id,
         role = actor()?.role,
@@ -35,6 +60,7 @@ window.mountLoyalty = ({ container, api, ui, actor }) => {
         generation = 0,
         section = "account",
         page = 1;
+    let redemptionFilters = {};
     const alive = () => container.isConnected &&
         actor()?.id === owner && actor()?.role === role;
     const observer = new MutationObserver(() => {
@@ -166,41 +192,11 @@ window.mountLoyalty = ({ container, api, ui, actor }) => {
         parent.append(p);
     }
     function time(parent, en, ar, value) {
-        if (!value) return;
-        const p = node("p"),
-            date = new Date(
-                typeof value === "string" &&
-                    /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(
-                        value,
-                    )
-                    ? value.replace(" ", "T") + "Z"
-                    : value,
-            ),
-            n = node("time");
-        if (Number.isNaN(date.getTime())) n.textContent = value;
-        else {
-            n.dateTime = date.toISOString();
-            n.dataset.loyaltyDate = "true";
-            n.textContent = date.toLocaleString(
-                document.documentElement.lang === "ar" ? "ar" : "en",
-            );
-        }
-        p.append(t("span", en, ar), node("span", " · "), n);
-        parent.append(p);
+        const line = node("p");
+        const clock = window.EvStationTime.bindServerEventTime(node("span"), value);
+        line.append(t("span", en, ar), node("span", " · "), clock);
+        parent.append(line);
     }
-    window.addEventListener(
-        "ev:locale",
-        () => {
-            if (alive())
-                for (const n of container.querySelectorAll(
-                    "time[data-loyalty-date]",
-                ))
-                    n.textContent = new Date(n.dateTime).toLocaleString(
-                        document.documentElement.lang === "ar" ? "ar" : "en",
-                    );
-        },
-        { signal: controller.signal },
-    );
     function card(parent, en, ar, id) {
         const n = node("article");
         n.className = "finance-row";
@@ -850,6 +846,47 @@ window.mountLoyalty = ({ container, api, ui, actor }) => {
         parent.append(history);
     }
     function redemptions(parent, rows) {
+        const reviewEpoch = generation;
+        if (role === "admin") {
+            form(parent, "Apply reward review filters", "تطبيق مرشحات مراجعة المكافآت", f => {
+                const label = node("label"), select = node("select");
+                select.name = "status";
+                for (const [value, en, ar] of [
+                    ["", "All statuses", "جميع الحالات"],
+                    ["pending", "Pending fulfillment", "بانتظار التسليم"],
+                    ["fulfilled", "Fulfilled", "تم التسليم"],
+                    ["rejected", "Rejected", "مرفوض"],
+                ]) {
+                    const option = t("option", en, ar); option.value = value; select.append(option);
+                }
+                select.value = redemptionFilters.status || "";
+                label.append(t("span", "Reward request status", "حالة طلب المكافأة"), select);
+                f.append(label);
+                for (const [key, en, ar] of [
+                    ["user_id", "Member ID filter", "مرشح معرف العضو"],
+                    ["reward_id", "Reward ID filter", "مرشح معرف المكافأة"],
+                ]) {
+                    const input = field(f, key, en, ar, redemptionFilters[key] || "", "text", false);
+                    input.inputMode = "numeric"; input.pattern = "[1-9][0-9]{0,15}"; input.maxLength = 16;
+                }
+            }, async data => {
+                if (!alive() || generation !== reviewEpoch || document.hidden) return;
+                const next = {};
+                if (data.status) {
+                    if (!["pending", "fulfilled", "rejected"].includes(data.status)) throw Error("Invalid reward status");
+                    next.status = data.status;
+                }
+                for (const key of ["user_id", "reward_id"]) {
+                    const value = data[key];
+                    if (!value) continue;
+                    if (!/^[1-9][0-9]{0,15}$/.test(value) || !Number.isSafeInteger(Number(value)))
+                        throw Error("Invalid reward review identity");
+                    next[key] = value;
+                }
+                redemptionFilters = next;
+                await load("redemptions", 1);
+            });
+        }
         if (!rows.data.length)
             parent.append(
                 t(
@@ -929,6 +966,8 @@ window.mountLoyalty = ({ container, api, ui, actor }) => {
                         reason.maxLength = 255;
                     },
                     async (data) => {
+                        if (!alive() || generation !== reviewEpoch || !n.isConnected || document.hidden ||
+                            !["fulfill", "reject"].includes(data.action)) return;
                         await request(
                             "redemptions/" + row.id + "/" + data.action,
                             "POST",
@@ -952,8 +991,10 @@ window.mountLoyalty = ({ container, api, ui, actor }) => {
             t("span", "Loading loyalty records…", "جار تحميل سجلات الولاء…"),
         );
         try {
+            const filters = kind === "redemptions" && role === "admin" ? {...redemptionFilters} : {};
+            const params = new URLSearchParams({page: String(requestedPage), ...filters});
             const result = await request(
-                kind === "account" ? "account" : kind + "?page=" + requestedPage,
+                kind === "account" ? "account" : kind + "?" + params.toString(),
             );
             if (!alive() || epoch !== generation) return;
             if (!["account", "ledger", "policies", "rewards", "redemptions"].includes(kind) ||
@@ -969,6 +1010,8 @@ window.mountLoyalty = ({ container, api, ui, actor }) => {
                         "pending_reconciliation_points", "qualified_lifetime_points"]
                         .every(key => Number.isSafeInteger(result[key])))
                     throw Error("Unreadable account points");
+            } else if (kind === "redemptions") {
+                verifyLoyaltyRedemptionPage(result, requestedPage, filters, role, owner);
             } else if (!Array.isArray(result.data) ||
                 !Number.isSafeInteger(result.current_page) ||
                 !Number.isSafeInteger(result.last_page) ||

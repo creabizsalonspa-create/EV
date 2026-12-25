@@ -24,7 +24,13 @@ function harness(){
  };
  const window={EV_MESSAGES:{},addEventListener(){}},document={createElement:tag=>new Element(tag),documentElement:{lang:"en"}};
  const MutationObserver=class{observe(){} disconnect(){}};
- vm.runInNewContext(fs.readFileSync("services/business-api/public/loyalty.js","utf8"),{window,document,MutationObserver,AbortController,Intl,crypto:{randomUUID:()=>"fixed-id"}});
+ const context = vm.createContext({
+  window, document, MutationObserver, AbortController, Intl, URLSearchParams,
+  crypto: { randomUUID: () => "fixed-id" },
+ });
+ for (const script of ["station-time.js", "loyalty.js"]) {
+  vm.runInContext(fs.readFileSync("services/business-api/public/" + script, "utf8"), context);
+ }
  window.mountLoyalty({container:root,api,ui:(tag,en)=>{const x=new Element(tag);x.textContent=en;return x;},actor:()=>current});
  const buttons=()=>root.querySelectorAll("button"),find=label=>buttons().find(x=>x.textContent===label);
  return{root,buttons,find,calls,setNext:fn=>{next=fn;},setActor:value=>{current=value;}};
@@ -74,7 +80,7 @@ test("unverified cash-like account response cannot display invented promotional 
 test("reward decision history clears old events before failed private refresh",async()=>{
  const h=harness();await h.find("Open loyalty & rewards").onclick();
  h.setNext((path)=>path.endsWith("/redemptions?page=1")
-  ?Promise.resolve({data:[{id:31,reward_id:2,points_cost:10,status:"pending"}],current_page:1,last_page:1,total:1})
+  ?Promise.resolve({data:[{id:31,user_id:7,reward_id:2,points_cost:10,status:"pending",created_at:"2026-11-16T00:00:00Z"}],current_page:1,last_page:1,per_page:25,total:1,scope:{status:null,user_id:null,reward_id:null}})
   :Promise.resolve({redemption:{id:31,user_id:7,reward_id:2},reward:{id:2,name:"Private reward",name_ar:"مكافأة"},events:[{action:"requested",reason:"First review",created_at:"2026-11-16T00:00:00Z"}]}));
  await h.find("Reward requests").onclick();
  await h.find("Inspect reward decision history").onclick();
@@ -92,7 +98,7 @@ test("reward decision history clears old events before failed private refresh",a
 test("successful reward decision history is read-only and source-scoped",async()=>{
  const h=harness();await h.find("Open loyalty & rewards").onclick();
  h.setNext(path=>path.endsWith("/redemptions?page=1")
-  ?Promise.resolve({data:[{id:31,reward_id:2,points_cost:10,status:"pending"}],current_page:1,last_page:1,total:1})
+  ?Promise.resolve({data:[{id:31,user_id:7,reward_id:2,points_cost:10,status:"pending",created_at:"2026-11-16T00:00:00Z"}],current_page:1,last_page:1,per_page:25,total:1,scope:{status:null,user_id:null,reward_id:null}})
   :Promise.resolve({redemption:{id:31,user_id:7,reward_id:2},reward:{id:2,name:"Private reward",name_ar:"مكافأة"},events:[{action:"requested",reason:"Authorized review",created_at:"2026-11-16T00:00:00Z"}]}));
  await h.find("Reward requests").onclick();
  await h.find("Inspect reward decision history").onclick();
@@ -104,7 +110,7 @@ test("successful reward decision history is read-only and source-scoped",async()
 test("wrong-customer reward decision response fails closed without leaking events",async()=>{
  const h=harness();await h.find("Open loyalty & rewards").onclick();
  h.setNext(path=>path.endsWith("/redemptions?page=1")
-  ?Promise.resolve({data:[{id:31,reward_id:2,points_cost:10,status:"pending"}],current_page:1,last_page:1,total:1})
+  ?Promise.resolve({data:[{id:31,user_id:7,reward_id:2,points_cost:10,status:"pending",created_at:"2026-11-16T00:00:00Z"}],current_page:1,last_page:1,per_page:25,total:1,scope:{status:null,user_id:null,reward_id:null}})
   :Promise.resolve({redemption:{id:31,user_id:999,reward_id:2},
    reward:{id:2,name:"Private reward",name_ar:"مكافأة"},
    events:[{action:"requested",reason:"Foreign account event",created_at:"2026-11-16T00:00:00Z"}]}));
@@ -112,4 +118,23 @@ test("wrong-customer reward decision response fails closed without leaking event
  await h.find("Inspect reward decision history").onclick();
  assert.match(h.root.textContent,/Reward decisions unavailable/);
  assert.doesNotMatch(h.root.textContent,/Foreign account event/);
+});
+
+
+test("loyalty timestamps bind verified UTC values and localized fallbacks", async () => {
+ const h = harness();
+ await h.find("Open loyalty & rewards").onclick();
+ const data = [
+  { id: 1, kind: "earn", points: 10, created_at: "2026-10-28T01:30:00+04:00" },
+  { id: 2, kind: "earn", points: 20, created_at: "2026-02-30T00:00:00Z" },
+ ];
+ h.setNext(() => Promise.resolve({ data, current_page: 1, last_page: 1, total: data.length }));
+ await h.find("Points history").onclick();
+ const spans = h.root.querySelectorAll("span");
+ const sourceClock = spans.find((span) => span.dataset.en?.endsWith("(UTC)"));
+ assert.match(sourceClock?.textContent ?? "", /27 Oct 2026.*21:30.*\(UTC\)/);
+ assert.match(sourceClock.dataset.ar, /\(UTC\)$/);
+ const fallback = spans.find((span) => span.dataset.en === "Event time unavailable");
+ assert.equal(fallback?.dataset.ar, "وقت الحدث غير متاح");
+ assert.doesNotMatch(h.root.textContent, /2026-02-30|T01:30:00/);
 });

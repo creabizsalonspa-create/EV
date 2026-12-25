@@ -186,18 +186,60 @@
       "test_result": "passed",
       "merge_sha": "3b164f9a9a36a9c519719cba59a042e64b2cae05",
       "evidence": "docs/evidence/integrated-checkpoints-20261128/pr408-coverage-quality.json"
+    },
+    "pr443-station-policy": {
+      "source_sha": "e0fae85967db73922269cf5db579a898c254df25",
+      "test_result": "passed",
+      "merge_sha": "a3eb37c1595bd37d05a7607fdb8a2961921a8633",
+      "evidence": "docs/evidence/integrated-checkpoints-20261128/pr443-station-policy.json"
+    },
+    "pr432-precharge-consent": {
+      "source_sha": "8ad31f1ce65617ca45ee64b746f45530457e28a6",
+      "test_result": "passed",
+      "merge_sha": "9285aa1646b91c6d47b72d047285510edf1ab530",
+      "evidence": "docs/evidence/integrated-checkpoints-20261128/pr432-precharge-consent.json"
+    },
+    "pr559-reservation-freshness": {
+      "source_sha": "1df43d8e750f7fa8adfa1ea6e363adaaf812c547",
+      "merge_sha": "0d488e3a22ef14db88cbf46e329290afdb716c82",
+      "test_result": "passed",
+      "evidence": "docs/evidence/integrated-checkpoints-20261128/pr559-reservation-freshness.json"
+    },
+    "pr337": {
+      "source_sha": "37ff9816b6dcd59c0693f3a2d1ed1b8b20e4f422",
+      "merge_sha": "a25e7cf1668a30cc0d98c24bf9449d5de5664525",
+      "test_result": "passed",
+      "evidence": "docs/evidence/integration-coverage/pr337-requirement-checkpoint.json"
+    },
+    "pr438": {
+      "source_sha": "f7931fa7695f94a94c8672bc7af2e36e49e4f013",
+      "merge_sha": "1c35aed7ea2c4117a52796673f28f3be0724ba14",
+      "test_result": "passed",
+      "evidence": "docs/evidence/integration-coverage/pr438-requirement-checkpoint.json"
+    },
+    "pr659-unified-provider-search": {
+      "source_sha": "498cd72df5567ed0f927fdf3d3f9c0455daf5a9b",
+      "test_result": "passed",
+      "merge_sha": "b25a57745bda488db3470b7016a521456180cf05",
+      "evidence": "docs/evidence/integrated-checkpoints-20261202/pr659-unified-provider-search.json"
+    },
+    "pr576": {
+      "source_sha": "2422e7ca2aa419a999b1333720ef277aa6729447",
+      "merge_sha": "28113474f2832742f1c0161b3d643d73d6afb494",
+      "test_result": "passed",
+      "evidence": "docs/evidence/integration-coverage/pr576-requirement-checkpoint.json"
     }
   },
   "weighted_percent": {
-    "coded": "62.59",
-    "tested": "62.59",
-    "merged": "62.59",
+    "coded": "64.75",
+    "tested": "64.75",
+    "merged": "64.75",
     "production_accepted": "0.00"
   },
   "exact_weighted_fractions": {
-    "coded": "1578817/2522520",
-    "tested": "1578817/2522520",
-    "merged": "1578817/2522520",
+    "coded": "199993/308880",
+    "tested": "199993/308880",
+    "merged": "199993/308880",
     "production_accepted": "0"
   },
   "categories": [
@@ -440,9 +482,9 @@
       "requirement": "Search, maps, routes, favorites, reviews",
       "atoms": 9,
       "counts": {
-        "coded": 7,
-        "tested": 7,
-        "merged": 7,
+        "coded": 9,
+        "tested": 9,
+        "merged": 9,
         "production_accepted": 0
       },
       "details": [
@@ -501,26 +543,26 @@
         {
           "id": "2.3.5",
           "software_atom": "Address/operator/access/price filters",
-          "coded": false,
-          "checkpoint": null,
-          "note": "Unfinished software or unverified required scope",
+          "coded": true,
+          "checkpoint": "pr337",
+          "note": "Authenticated discovery supports address, operator, access and price filters across web and Flutter with regional normalization.",
           "stages": {
-            "coded": false,
-            "tested": false,
-            "merged": false,
+            "coded": true,
+            "tested": true,
+            "merged": true,
             "production_accepted": false
           }
         },
         {
           "id": "2.3.6",
           "software_atom": "Supported live availability filters",
-          "coded": false,
-          "checkpoint": null,
-          "note": "Unfinished software or unverified required scope",
+          "coded": true,
+          "checkpoint": "pr438",
+          "note": "Web and Flutter discovery can filter fresh canonical connector reports. The report filter excludes unverified partner availability and preserves unknown physical availability. OCPP 1.6 Available requires an explicit NoError.",
           "stages": {
-            "coded": false,
-            "tested": false,
-            "merged": false,
+            "coded": true,
+            "tested": true,
+            "merged": true,
             "production_accepted": false
           }
         },
@@ -570,9 +612,9 @@
       "requirement": "Location/connector details and pricing terms",
       "atoms": 8,
       "counts": {
-        "coded": 6,
-        "tested": 6,
-        "merged": 6,
+        "coded": 8,
+        "tested": 8,
+        "merged": 8,
         "production_accepted": 0
       },
       "details": [
@@ -657,26 +699,26 @@
         {
           "id": "2.4.7",
           "software_atom": "Customer pre-charge estimate/fee acceptance",
-          "coded": false,
-          "checkpoint": null,
-          "note": "Unfinished software or unverified required scope",
+          "coded": true,
+          "checkpoint": "pr432-precharge-consent",
+          "note": "Customer quote and fee acceptance validated across its required software surfaces.",
           "stages": {
-            "coded": false,
-            "tested": false,
-            "merged": false,
+            "coded": true,
+            "tested": true,
+            "merged": true,
             "production_accepted": false
           }
         },
         {
           "id": "2.4.8",
           "software_atom": "Reservation terms and per-connector freshness",
-          "coded": false,
-          "checkpoint": null,
-          "note": "Unfinished software or unverified required scope",
+          "coded": true,
+          "checkpoint": "pr559-reservation-freshness",
+          "note": "Versioned reservation terms and per-connector source freshness verified across Laravel, web and Flutter.",
           "stages": {
-            "coded": false,
-            "tested": false,
-            "merged": false,
+            "coded": true,
+            "tested": true,
+            "merged": true,
             "production_accepted": false
           }
         }
@@ -687,9 +729,9 @@
       "requirement": "Owned and network discovery",
       "atoms": 6,
       "counts": {
-        "coded": 4,
-        "tested": 4,
-        "merged": 4,
+        "coded": 5,
+        "tested": 5,
+        "merged": 5,
         "production_accepted": 0
       },
       "details": [
@@ -735,13 +777,13 @@
         {
           "id": "2.5.4",
           "software_atom": "Unified provider search",
-          "coded": false,
-          "checkpoint": null,
-          "note": "Unfinished software or unverified required scope",
+          "coded": true,
+          "checkpoint": "pr659-unified-provider-search",
+          "note": "One authenticated nearby search covers the platform catalog, authorized published OCPI locations, and explicitly consented Open Charge Map reports in web and Flutter. All nine hosted PR checks passed and the integrated source tree matches the tested tree.",
           "stages": {
-            "coded": false,
-            "tested": false,
-            "merged": false,
+            "coded": true,
+            "tested": true,
+            "merged": true,
             "production_accepted": false
           }
         },
@@ -1701,9 +1743,9 @@
       "requirement": "Vendor calendar/blocks/tariffs",
       "atoms": 8,
       "counts": {
-        "coded": 5,
-        "tested": 5,
-        "merged": 5,
+        "coded": 6,
+        "tested": 6,
+        "merged": 6,
         "production_accepted": 0
       },
       "details": [
@@ -1775,13 +1817,13 @@
         {
           "id": "3.4.6",
           "software_atom": "Availability blocks and operational notices",
-          "coded": false,
-          "checkpoint": null,
-          "note": "Unfinished software or unverified required scope",
+          "coded": true,
+          "checkpoint": "pr443-station-policy",
+          "note": "Verified operator block lifecycle and bilingual standalone notices, including owner publication and clear, precise expiry, nonblocking booking and web/Flutter presentation.",
           "stages": {
-            "coded": false,
-            "tested": false,
-            "merged": false,
+            "coded": true,
+            "tested": true,
+            "merged": true,
             "production_accepted": false
           }
         },
@@ -2338,9 +2380,9 @@
       "requirement": "Admin map/integration operations",
       "atoms": 7,
       "counts": {
-        "coded": 4,
-        "tested": 4,
-        "merged": 4,
+        "coded": 5,
+        "tested": 5,
+        "merged": 5,
         "production_accepted": 0
       },
       "details": [
@@ -2399,13 +2441,13 @@
         {
           "id": "4.2.5",
           "software_atom": "Global operations map",
-          "coded": false,
-          "checkpoint": null,
-          "note": "Unfinished software or unverified required scope",
+          "coded": true,
+          "checkpoint": "pr576",
+          "note": "Admin map covers platform inventory and authorized published partner locations with geographic and source filters, attribution and isolated private access.",
           "stages": {
-            "coded": false,
-            "tested": false,
-            "merged": false,
+            "coded": true,
+            "tested": true,
+            "merged": true,
             "production_accepted": false
           }
         },

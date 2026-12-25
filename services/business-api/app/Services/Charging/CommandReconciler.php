@@ -5,6 +5,8 @@ namespace App\Services\Charging;
 use App\Models\ChargerCommand;
 use App\Models\Charging\SessionLink;
 use App\Models\ChargingSession;
+use App\Models\Reservation;
+use App\Models\Station;
 use Illuminate\Support\Facades\DB;
 
 /** Observe already authenticated, applied source evidence. Never send commands. */
@@ -17,20 +19,28 @@ class CommandReconciler
             return 0;
         }
         $count = 0;
-        foreach (array_filter([$link->start_command_id, $link->stop_command_id]) as $id) {
-            $count += (int) $this->forCommand($id);
+        foreach (['start' => $link->start_command_id, 'stop' => $link->stop_command_id] as $action => $id) {
+            if ($id !== null) {
+                $count += (int) $this->forCommand($id, $sessionId, $action);
+            }
         }
 
         return $count;
     }
 
-    public function forCommand(int $id): bool
+    public function forCommand(int $id, ?int $expectedSessionId = null, ?string $expectedAction = null): bool
     {
         // Only the command is locked. Do not invert cancellation's command -> link
         // order or hold source/session locks while waiting for an outbox claim.
-        return DB::transaction(function () use ($id) {
+        return DB::transaction(function () use ($id, $expectedSessionId, $expectedAction) {
             $command = ChargerCommand::whereKey($id)->lockForUpdate()->firstOrFail();
-            if ($command->status === 'cancelled' || ! isset($command->payload['session_id'])) {
+            if ($command->status === 'cancelled'
+                || ($expectedAction !== null && $command->action !== $expectedAction)) {
+                return false;
+            }
+            $payload = $command->payload;
+            if (! isset($payload['session_id'])
+                || ($expectedSessionId !== null && $payload['session_id'] !== $expectedSessionId)) {
                 return false;
             }
             $link = SessionLink::where('charging_session_id', $command->payload['session_id'])->first();
@@ -42,6 +52,14 @@ class CommandReconciler
                 return false;
             }
             $session = ChargingSession::findOrFail($link->charging_session_id);
+            $reservation = Reservation::find($session->reservation_id);
+            $station = Station::find($binding->station_id);
+            if (! $reservation || ! $station || $station->source !== 'simulator'
+                || $session->roaming_order_id !== null || $reservation->station_id !== $station->id
+                || $reservation->connector_mapping_id !== $link->connector_mapping_id
+                || $reservation->charging_evse_id !== $session->charging_evse_id) {
+                return false;
+            }
             $end = $command->action === 'stop';
             if ($end && ! OcppTransactionId::matchesStop(
                 $link->protocol, $command->payload['transaction_id'] ?? null, $link->transaction_id
