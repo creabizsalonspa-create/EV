@@ -207,11 +207,12 @@
       "4.1.5",
       "4.5.1"
     ],
-    "canonical_sha": "dd00020d9ae6b7167cfc0c59ce45ef6fbd3c47f3",
+    "canonical_sha": "488d0a62a70d0e2ccebc5d21be607cb91cf071c4",
     "prior_candidate_sha": "4e9d61861a6ba7f14a7fa65c1ded9115eb41b96e",
     "prepared_branch": "agent5/prepared-797-20261225",
     "implementation": "Retire audit and MFA controls when the administrator view is replaced so callbacks from retired views cannot read or clear current evidence.",
     "verification": "Current canonical and original PR base match both source blobs exactly. The focused regression reproduced two stale reads before the fix and all 12 Node tests passed on the exact candidate. Prior Platform 47237854232 passed. Fresh hosted verification is required.",
-    "next_action": "Refresh the existing PR after mandate validation and verify mandatory Platform on its exact refreshed head. Preserve original requirement evidence."
+    "next_action": "Verify mandatory Platform on the exact refreshed head before serial integration. Preserve open permission-administration acceptance and original audit evidence.",
+    "prepared_source_sha": "60f833431f392ed7e26625236983c3e28df5f2e8"
   }
 }
