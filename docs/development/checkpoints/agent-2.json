@@ -82,11 +82,12 @@
   "reservation_closure_chronology_candidate": {
     "pr": 489,
     "requirement_id": "6.3.7",
-    "canonical_sha": "d8ebf89e60b8b852f6f1208e56f159156dae4503",
+    "canonical_sha": "a4c94b41e0581c6496db3653ef4afdb371962ddc",
     "prior_candidate_sha": "b14cd207558f2cc8eb5c22d71af9f5e8456531b8",
     "prepared_branch": "agent2/prepared-489-20261225",
     "implementation": "Validate stored cancellation callback and source timestamps against the recorded attempt and current time using the strict UTC parser. Preserve reservation capacity when evidence is malformed or future-dated.",
     "verification": "Exact canonical base blobs verified. Both historical Platform 46161718450 and Native 46161718429 passed. PHP lint and 11 isolated chronology cases passed on the local replay; full connected validation remains pending.",
-    "next_action": "Publish refreshed code on the existing PR after theme integration and verify the required hosted checks. Preserve original acceptance evidence and live partner gates."
+    "next_action": "Verify exact hosted Platform and applicable checks before integrating serially. Preserve original inventory evidence and live partner approval gates.",
+    "prepared_source_sha": "91a5acfa0bccda827ad1aaca1aa5f20162a9b023"
   }
 }
