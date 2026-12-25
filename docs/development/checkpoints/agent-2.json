@@ -89,5 +89,22 @@
     "verification": "Exact canonical base blobs verified. Both historical Platform 46161718450 and Native 46161718429 passed. PHP lint and 11 isolated chronology cases passed on the local replay; full connected validation remains pending.",
     "next_action": "Verify exact hosted Platform and applicable checks before integrating serially. Preserve original inventory evidence and live partner approval gates.",
     "prepared_source_sha": "91a5acfa0bccda827ad1aaca1aa5f20162a9b023"
+  },
+  "licensed_coverage_admin_candidate": {
+    "pr": 441,
+    "related_requirement": "6.2.4",
+    "canonical_sha": "d9916e2d68d9356465bc2aa8eae5eed60ee65330",
+    "prior_candidate_sha": "d084a40e2ae72a8a2a60d0546d5dd9450a3ddea7",
+    "prepared_branch": "agent2/prepared-441-20261225",
+    "implementation": "Restore the private cache-only Admin coverage history view on current routes and navigation. Render English when Arabic is disabled, preserve the saved preference, and restore it after authorized enablement.",
+    "verification": "Historical exact candidate passed Platform 46217749016 and Finance 46217749054. Route and navigation anchors reconciled with canonical. New feature regression drafted against existing Super Admin API and awaits hosted Laravel.",
+    "next_action": "Verify fresh Platform, including Pint and new localized coverage Laravel regression, and applicable Finance before integration.",
+    "prepared_source_sha": "d85644d24d77bd6e9f44b117200a7a3a041d1abf",
+    "prior_failure": {
+      "sha": "c90dd817ece24aa9bf3ac7359eb6f90e3cf90b49",
+      "platform_run": 51749778807,
+      "finance_run": 51749778820,
+      "detail": "Finance passed. Platform stopped at Pint ordered_imports in routes/web.php. Placed the licensed coverage controller import after the language settings controller import."
+    }
   }
 }
