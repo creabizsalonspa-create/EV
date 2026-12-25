@@ -4,6 +4,10 @@ namespace Tests\Feature;
 
 use App\Http\Controllers\OcpiProvisioningController;
 use App\Models\OcpiProvider;
+use App\Services\Ocpi\PartnerClient;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use App\Models\User;
 use App\Services\Ocpi\PartnerClient;
 use Illuminate\Foundation\Testing\RefreshDatabase;
