@@ -23,9 +23,13 @@ class RemoteSessionAuthorization
     private function sourceAuthority(): array
     {
         $this->enabled();
+        $secret = (string) config('csms.rider_client_secret');
+        $credential = RiderServiceCredential::fingerprint((string) config('csms.rider_client_id'), $secret);
+        abort_unless($credential !== null, 503, 'Remote authorization service credential is unavailable.');
+        RiderServiceCredential::requireActive($secret);
 
         return [app(CsmsGraphqlTransport::class)->requireApproved(), (string) config('csms.graphql_secret'),
-            (string) config('csms.rider_source_api_url'), (string) config('csms.rider_client_secret')];
+            (string) config('csms.rider_source_api_url'), $secret, $credential];
     }
 
     private function requireAuthority(array $expected): void
@@ -33,8 +37,9 @@ class RemoteSessionAuthorization
         abort_unless($this->sourceAuthority() === $expected, 503, 'Remote source authority changed during inspection.');
     }
 
-    public function graph(string $query, array $variables, ?array $authority = null): array
+    public function graph(string $query, array $variables, ?array $authority = null, bool $connectorInventory = false, bool $firmwareEvidence = false): array
     {
+        abort_unless(! $connectorInventory || str_starts_with($query, 'query('), 503, 'Connector inventory is read-only.');
         $url = app(CsmsGraphqlTransport::class)->requireApproved();
         $key = (string) config('csms.graphql_secret');
         abort_unless(strlen($key) >= 32, 503);
@@ -43,14 +48,42 @@ class RemoteSessionAuthorization
         }
         try {
             $r = Http::timeout(10)->withoutRedirecting()->withHeaders(['x-hasura-admin-secret' => $key])->post($url, compact('query', 'variables'));
-            $data = $r->json('data');
+            $body = $r->body();
         } catch (Throwable) {
             abort(503, 'Authenticated source is unavailable.');
         }
         if ($authority !== null) {
             $this->requireAuthority($authority);
         }
-        abort_unless($r->successful() && ! $r->json('errors') && is_array($data), 503, 'Authenticated source outcome requires inspection.');
+        abort_unless(app(CsmsGraphqlTransport::class)->requireApproved() === $url
+            && hash_equals($key, (string) config('csms.graphql_secret')), 503, 'Remote source authority changed during inspection.');
+        if ($connectorInventory) {
+            $projection = LiveConnectorProjection::decode($body);
+            abort_unless($r->successful() && $projection !== null, 503, 'Authenticated connector inventory requires inspection.');
+
+            return $projection;
+        }
+        $raw = SourceJson::decode($body, 65536, 32);
+        abort_unless($r->successful() && $raw instanceof \stdClass && ! property_exists($raw, 'errors')
+            && ($raw->data ?? null) instanceof \stdClass, 503, 'Authenticated source outcome requires inspection.');
+        abort_unless(! $firmwareEvidence || FirmwareReviewEvidence::valid($raw->data), 409,
+            'Malformed firmware source evidence requires reconciliation.');
+        $data = json_decode($body, true, 32, JSON_THROW_ON_ERROR)['data'];
+        if (property_exists($raw->data, 'Authorizations')) {
+            $rows = $raw->data->Authorizations;
+            abort_unless(is_array($rows), 409, 'Malformed remote source identity collection.');
+            foreach ($rows as $row) {
+                abort_unless($row instanceof \stdClass, 409, 'Malformed remote source identity.');
+                $marker = $row->additionalInfo ?? null;
+                abort_unless(is_array($marker) && count($marker) === 1 && $marker[0] instanceof \stdClass,
+                    409, 'Malformed remote source ownership marker.');
+            }
+        }
+        foreach (['insert_Authorizations_one', 'update_Authorizations'] as $field) {
+            if (property_exists($raw->data, $field)) {
+                abort_unless($raw->data->{$field} instanceof \stdClass, 409, 'Malformed remote mutation receipt.');
+            }
+        }
 
         return $data;
     }
@@ -69,7 +102,7 @@ class RemoteSessionAuthorization
         abort_unless(is_array($rows) && array_is_list($rows) && count($rows) <= 1, 409, 'Malformed or ambiguous remote source identity.');
         if ($rows !== []) {
             abort_unless(is_array($rows[0]) && is_int($rows[0]['id'] ?? null)
-                && $rows[0]['id'] > 0 && is_string($rows[0]['idToken'] ?? null)
+                && $rows[0]['id'] > 0 && $rows[0]['id'] <= 2147483647 && is_string($rows[0]['idToken'] ?? null)
                 && is_string($rows[0]['idTokenType'] ?? null),
                 409, 'Malformed remote source identity.');
         }
@@ -98,13 +131,14 @@ class RemoteSessionAuthorization
         $nonce = (string) Str::uuid();
         try {
             $r = Http::timeout(8)->withoutRedirecting()->get(rtrim($authority[2], '/').'/creabiz/rider-auth/capabilities', ['nonce' => $nonce]);
-            $proof = $r->json('proof');
+            $capability = SourceJson::decode($r->body(), 32768, 16);
+            $proof = $capability instanceof \stdClass ? ($capability->proof ?? null) : null;
         } catch (Throwable) {
             abort(503, 'Source online authorizer is unavailable.');
         }
         $this->requireAuthority($authority);
         $secret = $authority[3];
-        abort_unless(strlen($secret) >= 32 && $r->successful() && $r->json('remote_session_authorization') === true && $r->json('ready') === true && $r->json('tenant_id') === 1 && $r->json('offline_fallback') === false && $r->json('cache_seconds') === 0 && is_string($proof) && hash_equals(hash_hmac('sha256', "creabiz-rider-v1\n".$nonce, $secret), $proof), 503, 'Source online authorizer is not verified.');
+        abort_unless(strlen($secret) >= 32 && $r->successful() && $capability instanceof \stdClass && ! property_exists($capability, 'errors') && ($capability->remote_session_authorization ?? null) === true && ($capability->ready ?? null) === true && ($capability->tenant_id ?? null) === 1 && ($capability->offline_fallback ?? null) === false && ($capability->cache_seconds ?? null) === 0 && is_string($proof) && hash_equals(hash_hmac('sha256', "creabiz-rider-v1\n".$nonce, $secret), $proof), 503, 'Source online authorizer is not verified.');
         $reservation = DB::transaction(function () use ($link, $command) {
             $session = ChargingSession::findOrFail($link->charging_session_id);
             $reservation = Reservation::findOrFail($session->reservation_id);
@@ -124,7 +158,7 @@ class RemoteSessionAuthorization
         if (! $row) {
             $object = ['tenantId' => 1, 'idToken' => $tag, 'idTokenType' => 'Central', 'status' => 'Blocked', 'additionalInfo' => [['additionalIdToken' => $link->remote_registration_nonce, 'type' => 'CREABIZ_REMOTE']], 'realTimeAuth' => 'Never', 'realTimeAuthUrl' => self::CALLBACK, 'realTimeAuthTimeout' => 0, 'cacheExpiryDateTime' => $expiry->toISOString(), 'concurrentTransaction' => false, 'isPrepaid' => false, 'createdAt' => now()->toISOString(), 'updatedAt' => now()->toISOString()];
             $created = $this->graph('mutation($object:Authorizations_insert_input!){insert_Authorizations_one(object:$object){id}}', compact('object'), $authority)['insert_Authorizations_one']['id'] ?? null;
-            abort_unless(is_int($created) && $created > 0, 409, 'Malformed remote source creation identity.');
+            abort_unless(is_int($created) && $created > 0 && $created <= 2147483647, 409, 'Malformed remote source creation identity.');
             $row = $this->source($link, $tag, $authority);
             abort_unless($row !== null && $row['id'] === $created, 409, 'Remote source creation identity changed.');
         }

@@ -73,6 +73,8 @@ class AdminSecondFactorController extends Controller
         $request->session()->put('admin_second_factor_pending', [
             'user_id' => $account->id,
             'encrypted_secret' => Crypt::encryptString($secret),
+            'auth_epoch' => (int) $account->auth_epoch,
+            'credential_proof' => hash_hmac('sha256', (string) $account->password, (string) config('app.key')),
             'expires_at' => now()->timestamp + 600,
         ]);
 
@@ -93,7 +95,11 @@ class AdminSecondFactorController extends Controller
         abort_unless(is_array($pending)
             && ($pending['user_id'] ?? null) === $account->id
             && is_string($pending['encrypted_secret'] ?? null)
-            && (int) ($pending['expires_at'] ?? 0) >= now()->timestamp, 409, 'Enrollment expired. Restart authenticator setup.');
+            && ($pending['auth_epoch'] ?? null) === (int) $account->auth_epoch
+            && is_string($pending['credential_proof'] ?? null)
+            && hash_equals(hash_hmac('sha256', (string) $account->password, (string) config('app.key')), $pending['credential_proof'])
+            && is_int($pending['expires_at'] ?? null)
+            && $pending['expires_at'] > now()->timestamp, 409, 'Enrollment expired. Restart authenticator setup.');
 
         $secret = Crypt::decryptString($pending['encrypted_secret']);
         $step = AdminTotp::matchingStep($secret, $code, now()->timestamp);
@@ -108,8 +114,13 @@ class AdminSecondFactorController extends Controller
             fn () => bin2hex(random_bytes(10)),
             range(1, 8)
         );
-        $encrypted = DB::transaction(function () use ($account, $secret, $step, $recoveryCodes) {
-            AdminTransactionAuthority::requireCurrent($account);
+        $encrypted = DB::transaction(function () use ($account, $secret, $code, $pending, $recoveryCodes) {
+            $current = AdminTransactionAuthority::requireCurrent($account);
+            abort_unless($pending['expires_at'] > now()->timestamp, 409, 'Enrollment expired. Restart authenticator setup.');
+            $step = AdminTotp::matchingStep($secret, $code, now()->timestamp);
+            abort_if($step === null, 409, 'Authenticator code expired. Restart authenticator setup.');
+            abort_unless((int) $current->auth_epoch === $pending['auth_epoch']
+                && hash_equals(hash_hmac('sha256', (string) $current->password, (string) config('app.key')), $pending['credential_proof']), 409, 'Enrollment credentials changed. Restart authenticator setup.');
             abort_if(DB::table('admin_second_factors')->where('user_id', $account->id)->exists(), 409, 'Authenticator is already enrolled.');
             $encrypted = Crypt::encryptString($secret);
             DB::table('admin_second_factors')->insert([
@@ -259,6 +270,8 @@ class AdminSecondFactorController extends Controller
 
             $factor = DB::table('admin_second_factors')
                 ->where('user_id', $account->id)->lockForUpdate()->first();
+            abort_unless(AdminSecondFactorGate::verified($request), 403,
+                'Verify your authenticator before replacing recovery codes.');
             $proof = $request->session()->get('admin_second_factor_enrollment_proof');
             // If an authenticator was replaced in another session since the
             // MFA grant, an old challenge must not modify its new code set.
@@ -324,8 +337,11 @@ class AdminSecondFactorController extends Controller
             throw ValidationException::withMessages(['password' => 'Unable to verify account credentials.']);
         }
 
-        DB::transaction(function () use ($account, $request) {
-            AdminTransactionAuthority::requireCurrent($account);
+        DB::transaction(function () use ($account, $request, $input) {
+            $current = AdminTransactionAuthority::requireCurrent($account);
+            abort_unless(AdminSecondFactorGate::recoveryResetAvailable($request), 403,
+                'A recently used recovery code is required to replace an authenticator.');
+            abort_unless(Hash::check($input['password'], $current->password), 409, 'Account credentials changed.');
             // Recheck the exact factor version under lock. A concurrent
             // replacement must never be deleted with an older recovery proof.
             $factor = DB::table('admin_second_factors')

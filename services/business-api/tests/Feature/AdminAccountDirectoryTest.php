@@ -188,6 +188,51 @@ class AdminAccountDirectoryTest extends TestCase
             ->assertUnprocessable();
     }
 
+    public function test_account_search_is_literal_case_insensitive_and_history_pages_are_bounded(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $target = User::factory()->create(['name' => 'Review_X%!', 'email' => 'literal-target@example.test']);
+        User::factory()->create(['name' => 'ReviewAXYZ', 'email' => 'other-target@example.test']);
+        $this->actingAs($admin);
+        foreach (['_', '%', '!', 'review_x%!'] as $search) {
+            $this->getJson('/api/admin/accounts?q='.rawurlencode($search))
+                ->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.id', $target->id);
+        }
+        $history = '/api/admin/accounts/'.$target->id.'/moderations';
+        $before = DB::table('audit_events')->count();
+        foreach (['0', '-1', '100001', '1.5'] as $page) {
+            $this->getJson($history.'?page='.$page)->assertUnprocessable();
+        }
+        $this->assertSame($before, DB::table('audit_events')->count());
+        $this->getJson($history.'?page=1')->assertOk()->assertJsonPath('total', 0)
+            ->assertJsonPath('target_user_id', $target->id);
+    }
+
+    public function test_account_moderation_rejects_stale_generation_even_after_status_returns(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $target = User::factory()->create(['role' => 'vendor', 'auth_epoch' => 0]);
+        $this->actingAs($admin);
+        $url = '/api/admin/accounts/'.$target->id.'/moderate';
+        $directory = '/api/admin/accounts?q='.rawurlencode($target->email);
+        $this->getJson($directory)->assertOk()->assertJsonPath('data.0.moderation_revision', '0')
+            ->assertJsonMissingPath('data.0.auth_epoch');
+        $decision = ['expected_status' => 'active', 'account_status' => 'suspended',
+            'expected_revision' => '0', 'reason' => 'Synthetic generation-bound moderation'];
+        $this->patchJson($url, $decision)->assertOk()->assertJsonPath('moderation_revision', '1');
+        $this->patchJson($url, array_replace($decision, [
+            'expected_status' => 'suspended', 'account_status' => 'active', 'expected_revision' => '1',
+        ]))->assertOk()->assertJsonPath('moderation_revision', '2');
+        $before = DB::table('audit_events')->count();
+        $this->patchJson($url, $decision)->assertConflict();
+        $this->patchJson($url, array_replace($decision, ['expected_revision' => '02']))->assertUnprocessable();
+        $this->getJson('/api/admin/accounts/'.$target->id.'/moderations?page=2')->assertUnprocessable();
+        $this->assertSame($before, DB::table('audit_events')->count());
+        $this->assertDatabaseCount('admin_account_moderations', 2);
+        $this->assertDatabaseHas('users', ['id' => $target->id, 'account_status' => 'active', 'auth_epoch' => 2]);
+        $this->getJson($directory)->assertOk()->assertJsonPath('data.0.moderation_revision', '2');
+    }
+
     public function test_business_name_search_is_case_insensitive_and_escapes_like_wildcards(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);

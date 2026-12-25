@@ -77,7 +77,39 @@ Widget panel(PreviewApi api, String lang, {VoidCallback? expired}) =>
         ),
       ),
     );
+class SessionPreviewApi extends FixtureApi {
+  int reads = 0;
+  @override
+  Future<dynamic> request(String path, {
+    String method = 'GET', Map<String, dynamic>? body,
+    Map<String, String> query = const {},
+  }) async {
+    expect(method, 'GET');
+    reads++;
+    return quote();
+  }
+}
+
 void main() {
+  testWidgets('idle preview clears immediately on real session revocation', (tester) async {
+    final api = SessionPreviewApi();
+    addTearDown(api.close);
+    await tester.pumpWidget(MaterialApp(home: Scaffold(
+      body: SubscriptionPreviewPanel(api: api, subscriptionId: 1, planId: 20, onExpired: () {}),
+    )));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('subscription-preview-read')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('31.49 AED'), findsOneWidget);
+    expect(find.textContaining('2026-12-19T03:00:00+00:00'), findsNothing);
+    expect(find.textContaining('UTC'), findsOneWidget);
+    await api.forgetSession();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('31.49 AED'), findsNothing);
+    expect(find.byKey(const Key('subscription-preview-read')), findsNothing);
+    expect(api.reads, 1);
+  });
+
   test(
     'server monetary values are immutable and unknown private fields are discarded',
     () {
@@ -114,6 +146,7 @@ void main() {
     {'next_cycle_invoice_issued': true},
     {'evidence': 'LIVE_CHARGE'},
     {'effective_at_utc': '2026-02-31T03:00:00Z'},
+    {'effective_at_utc': '0000-12-19T03:00:00Z'},
     {'effective_at_utc': '2026-12-19T03:00:00'},
     {'effective_at_utc': '2026-12-19T03:00:00+04:00'},
     {'cycles_comparable': false},

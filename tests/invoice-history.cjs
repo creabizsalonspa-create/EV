@@ -57,18 +57,33 @@ const assert = require("node:assert/strict");
     const customer = await login("customer"),
       root = customer.locator("#invoice-history");
     await root.getByText("Page 1 of 2 · 26 records", { exact: true }).waitFor();
-    await root.getByRole("button", { name: "Next", exact: true }).click();
+    await root.getByRole("button", { name: "Next", exact: true }).press("Enter");
     await root.getByText("Page 2 of 2 · 26 records", { exact: true }).waitFor();
+    assert.equal(await root.getByRole("status").evaluate(el => el === document.activeElement), true);
     await root.locator("[name=q]").fill(invoice.number);
+    const invoicePrefix = root.locator("[name=q]");
+    await invoicePrefix.focus();
+    await customer.evaluate(() => EvLocale.set("ar"));
+    assert.equal(await customer.evaluate(() => EvLocale.language), "ar");
+    assert.equal(await invoicePrefix.inputValue(), invoice.number);
+    assert.equal(await invoicePrefix.evaluate(input => document.activeElement === input), true);
+    assert.equal(await root.locator("[data-invoice-filters] input").count(), 4);
+    const status = root.getByRole("status");
+    assert.equal(await status.textContent(), await customer.evaluate(() => EvLocale.text(
+      "Page {page} of {last} · {total} records", { page: 2, last: 2, total: 26 },
+    )));
+    await customer.evaluate(() => EvLocale.set("en"));
     await root.getByRole("button", { name: "Search", exact: true }).click();
     await root.getByText("Page 1 of 1 · 1 records", { exact: true }).waitFor();
+    assert.equal(await status.evaluate(el => el === document.activeElement), true);
     await root
       .getByRole("button", { name: "View invoice", exact: true })
-      .click();
+      .press("Enter");
     const detail = root.locator("[data-invoice-detail]");
     await detail
       .getByRole("heading", { name: invoice.number, exact: true })
       .waitFor();
+    assert.equal(await detail.locator("h3").first().evaluate(el => el === document.activeElement), true);
     await detail
       .getByText("Literal <img src=x onerror=alert(1)>", { exact: true })
       .waitFor();
