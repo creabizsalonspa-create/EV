@@ -183,5 +183,16 @@
     "verification": "Focused regression reproduced the wrong theme on canonical and passed on the exact candidate source. Both changed scripts and the frontend test entry passed Node checks. Existing frontend test registrations are preserved. Prior Platform 46222626440 passed.",
     "next_action": "Verify mandatory Platform on the exact refreshed PR before serialized integration. Keep broader original accessibility and international workflow acceptance open.",
     "prepared_source_sha": "d4b1cd4032464fa5cc2adb8644cee955b53cb190"
+  },
+  "vendor_session_history_locale_candidate": {
+    "pr": 538,
+    "related_requirement": "2.10.7",
+    "canonical_sha": "f25225d702ebea4de0f5daa93757eca4f4dd7b20",
+    "prior_candidate_sha": "d3d589cfd78474f12a4f98b42e9bfd4768b384c8",
+    "prepared_branch": "agent4/prepared-538-20261225",
+    "implementation": "Localize vendor session observation clocks across web and Flutter, preserve precise meter evidence, and make history page controls accessible.",
+    "verification": "All five current canonical blobs match the original PR base exactly. Prior exact candidate passed Platform 46216118409 and Native 46216118437. Web covers English and Arabic timestamps and semantic datetime, and Flutter covers three clocks, RTL and accessible pagination. Fresh hosted checks remain required.",
+    "next_action": "Verify exact Platform and Native before serial integration. Keep broader regional time acceptance open.",
+    "prepared_source_sha": "e2c1d72b005bf852a93f9101f41b86212e1b711a"
   }
 }
