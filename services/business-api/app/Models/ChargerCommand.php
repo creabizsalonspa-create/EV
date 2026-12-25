@@ -59,7 +59,10 @@ class ChargerCommand extends Model
             if (array_key_exists($field, $visible)) {
                 // Malformed JSON is unavailable, never raw error/secret text.
                 $value = is_string($visible[$field]) ? json_decode($visible[$field], true) : null;
-                $out[$field] = is_array($value) ? self::redactSecrets($value) : $value;
+                // Scalar or root-envelope storage is not a supported public
+                // command shape; it may itself contain an opaque credential.
+                $out[$field] = is_array($value) && ! array_key_exists('__creabiz_command_secret', $value)
+                    ? self::redactSecrets($value) : null;
             }
         }
 

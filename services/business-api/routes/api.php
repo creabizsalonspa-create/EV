@@ -11,10 +11,12 @@ use App\Http\Controllers\ChargingReviewController;
 use App\Http\Controllers\ConnectorTopologyController;
 use App\Http\Controllers\CsmsSessionController;
 use App\Http\Controllers\EnterpriseController as E;
+use App\Http\Controllers\FederatedNearbyDiscoveryController;
 use App\Http\Controllers\FleetReportController;
 use App\Http\Controllers\MobileAuthController as M;
 use App\Http\Controllers\NotificationCenterController;
 use App\Http\Controllers\OcpiCpoCatalogController;
+use App\Http\Controllers\OcpiCpoTokenController;
 use App\Http\Controllers\OcpiProtocolCredentialsController;
 use App\Http\Controllers\OcpiProtocolRecordsController;
 use App\Http\Controllers\OcpiRoamingProtocolController;
@@ -23,6 +25,8 @@ use App\Http\Controllers\PhoneVerificationController;
 use App\Http\Controllers\PlatformController as P;
 use App\Http\Controllers\PrechargePricingController;
 use App\Http\Controllers\PrivacyAccessExportController;
+use App\Http\Controllers\PrivacyContactMinimizationController;
+use App\Http\Controllers\PrivacyErasureSecurityController;
 use App\Http\Controllers\RecurringPaymentController;
 use App\Http\Controllers\RemoteSessionAuthorizationController;
 use App\Http\Controllers\ReservationLifecycleController;
@@ -58,13 +62,16 @@ Route::prefix('v1')->group(function () {
     });
     Route::get('/stations', [P::class, 'stations'])->middleware('throttle:catalog');
     Route::get('/discovery/search', [UnifiedDiscoveryController::class, 'index'])->middleware(['auth:sanctum', RejectAdminPersonalAccessToken::class, 'throttle:catalog']);
+    Route::post('/discovery/federated-nearby', [FederatedNearbyDiscoveryController::class, 'search'])->middleware(['auth:sanctum', RejectAdminPersonalAccessToken::class, 'throttle:catalog', 'throttle:discovery-lookups']);
     Route::get('/regions', [E::class, 'regions'])->middleware('throttle:catalog');
     Route::middleware(['auth:sanctum', RejectAdminPersonalAccessToken::class, 'throttle:platform-api'])->group(function () {
         Route::post('/privacy-requests/{privacyCase}/access-copy', [PrivacyAccessExportController::class, 'read'])->where('privacyCase', '[0-9]{1,18}')->middleware('throttle:authentication');
         Route::post('/privacy-requests/{privacyCase}/access-copy/revoke', [PrivacyAccessExportController::class, 'revoke'])->where('privacyCase', '[0-9]{1,18}');
+        Route::post('/privacy-requests/{privacyCase}/secure-account', [PrivacyErasureSecurityController::class, 'secure'])->where('privacyCase', '[0-9]{1,18}')->middleware('throttle:authentication');
         Route::get('/privacy-requests', [AccountPrivacyController::class, 'mine']);
         Route::post('/privacy-requests', [AccountPrivacyController::class, 'submit']);
         Route::post('/privacy-requests/{privacyCase}/withdraw', [AccountPrivacyController::class, 'withdraw'])->where('privacyCase', '[0-9]{1,18}');
+        Route::post('/privacy-requests/{privacyCase}/minimize-contact', [PrivacyContactMinimizationController::class, 'remove'])->where('privacyCase', '[0-9]{1,18}')->middleware('throttle:authentication');
         Route::group([], __DIR__.'/finance.php');
         Route::prefix('vendor-ops')->group(__DIR__.'/vendor_ops.php');
         Route::get('/me', fn (Request $r) => response()->json($r->user()));
@@ -171,6 +178,8 @@ Route::prefix('roaming-protocol')->middleware('throttle:60,1')->group(function (
     Route::match(['GET', 'PUT', 'DELETE'], '2.2.1/tariffs/{country}/{party}/{external}', [OcpiProtocolRecordsController::class, 'tariff']);
     Route::post('2.2.1/cdrs', [OcpiProtocolRecordsController::class, 'cdr']);
     Route::get('2.2.1/cdrs/{external}', [OcpiProtocolRecordsController::class, 'cdr']);
+    Route::match(['GET', 'PUT', 'PATCH'], '2.2.1/cpo/tokens/{country}/{party}/{uid}', OcpiCpoTokenController::class)
+        ->where(['country' => '[A-Z]{2}', 'party' => '[A-Z0-9]{3}', 'uid' => '(?i:TEST-[a-z0-9_-]{1,31})']);
     Route::get('2.2.1/cpo/{module}', [OcpiCpoCatalogController::class, 'protocol'])->whereIn('module', ['locations', 'tariffs', 'sessions', 'cdrs']);
     Route::get('2.2.1/cpo/{module}/{external}/{evse?}/{connector?}', [OcpiCpoCatalogController::class, 'protocol'])
         ->where('module', 'locations')->where('external', 'S[1-9][0-9]{0,17}')->where('evse', 'E[1-9][0-9]{0,17}')->where('connector', 'C[1-9][0-9]{0,17}');

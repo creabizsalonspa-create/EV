@@ -6,6 +6,7 @@ import 'strings.dart';
 import 'financial_documents.dart';
 import 'financial_operation_store.dart';
 import 'vendor_earnings_csv.dart';
+import 'vendor_settlement_csv.dart';
 import 'vendor_revenue_cohorts.dart';
 import 'invoice_reconciliation.dart';
 
@@ -17,6 +18,16 @@ const vendorFinanceEn = {
   'accounts': 'Payout accounts',
   'payouts': 'Payout history',
   'settlements': 'Settlements',
+  'settlementCurrency': 'Settlement currency',
+  'settlementState': 'Settlement status',
+  'settlementAllStates': 'Any status',
+  'settlementFrom': 'From UTC (YYYY-MM-DD)',
+  'settlementTo': 'Through UTC (YYYY-MM-DD)',
+  'settlementFilter': 'Filter settlements',
+  'settlementExport': 'Preview settlement page CSV',
+  'settlementInvalidFilters': 'Enter a three-letter currency and valid dates in order.',
+  'provider_paid': 'Test-provider payout',
+  'rejected': 'Rejected',
   'empty': 'No records.',
   'refresh': 'Refresh',
   'next': 'Next',
@@ -85,6 +96,16 @@ const vendorFinanceAr = {
   'accounts': 'حسابات التحويل',
   'payouts': 'سجل التحويلات',
   'settlements': 'التسويات',
+  'settlementCurrency': 'عملة التسوية',
+  'settlementState': 'حالة التسوية',
+  'settlementAllStates': 'جميع الحالات',
+  'settlementFrom': 'من تاريخ UTC (YYYY-MM-DD)',
+  'settlementTo': 'إلى تاريخ UTC (YYYY-MM-DD)',
+  'settlementFilter': 'تصفية التسويات',
+  'settlementExport': 'معاينة صفحة التسويات CSV',
+  'settlementInvalidFilters': 'أدخل رمز عملة من ثلاثة أحرف وتواريخ صحيحة بالترتيب.',
+  'provider_paid': 'صرف عبر مزود الاختبار',
+  'rejected': 'مرفوض',
   'empty': 'لا توجد سجلات.',
   'refresh': 'تحديث',
   'next': 'التالي',
@@ -201,7 +222,18 @@ class VendorFinanceView extends StatefulWidget {
 
 class _VendorFinanceState extends State<VendorFinanceView>
     with WidgetsBindingObserver {
+  static const settlementStates = [
+    'pending', 'approved', 'rejected', 'simulated_paid', 'provider_paid',
+  ];
+
   String section = 'earnings';
+  final settlementCurrency = TextEditingController();
+  final settlementFrom = TextEditingController();
+  final settlementTo = TextEditingController();
+  var settlementState = '';
+  Map<String, String> settlementFilters = const {};
+  String? settlementCsv;
+  bool invalidSettlementFilter = false, settlementFiltersEdited = false;
   int generation = 0, target = 1;
   bool busy = false, foreground = true, hidden = false;
   late bool Function() authorized;
@@ -226,6 +258,14 @@ class _VendorFinanceState extends State<VendorFinanceView>
     error = null;
     busy = false;
     target = 1;
+    settlementCurrency.clear();
+    settlementFrom.clear();
+    settlementTo.clear();
+    settlementState = '';
+    settlementFilters = const {};
+    settlementCsv = null;
+    invalidSettlementFilter = false;
+    settlementFiltersEdited = false;
     hidden = true;
   }
 
@@ -276,6 +316,9 @@ class _VendorFinanceState extends State<VendorFinanceView>
   void dispose() {
     sessionEvents?.cancel();
     generation++;
+    settlementCurrency.dispose();
+    settlementFrom.dispose();
+    settlementTo.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -290,6 +333,7 @@ class _VendorFinanceState extends State<VendorFinanceView>
       error = null;
       page = null;
       groups = null;
+      settlementCsv = null;
     });
     try {
       final me = await widget.api.request('me');
@@ -305,7 +349,12 @@ class _VendorFinanceState extends State<VendorFinanceView>
           : 'commercial/settlements';
       final result = await widget.api.request(
         path,
-        query: section == 'earnings' ? const {} : {'page': '$number'},
+        query: section == 'earnings'
+            ? const {}
+            : {
+                'page': '$number',
+                if (section == 'settlements') ...settlementFilters,
+              },
       );
       if (!active(epoch, current)) return;
       if (section == 'earnings') {
@@ -331,6 +380,10 @@ class _VendorFinanceState extends State<VendorFinanceView>
         groups = rows;
       } else {
         final parsed = ApiPage.fromJson(result, (r) => r);
+        if (section == 'settlements' &&
+            (parsed.current != number || parsed.items.length > 25)) {
+          throw const FormatException('Invalid settlement history page.');
+        }
         for (final row in parsed.items) {
           if (row['id'] is! int || row['vendor_id'] != me['id'])
             throw const FormatException('Unsupported owner evidence.');
@@ -345,6 +398,23 @@ class _VendorFinanceState extends State<VendorFinanceView>
             nativeFinancialAmount(context, row, 'amount_minor');
             if (section == 'payouts' && row['real_money_moved'] != false)
               throw const FormatException('Unsupported payout evidence.');
+            if (section == 'settlements') {
+              final created = row['created_at'];
+              final date = created is String && created.length >= 10
+                  ? created.substring(0, 10)
+                  : null;
+              final from = settlementFilters['from'];
+              final to = settlementFilters['to'];
+              if (!settlementStates.contains(row['state']) ||
+                  (settlementFilters['state'] != null &&
+                      row['state'] != settlementFilters['state']) ||
+                  (settlementFilters['currency'] != null &&
+                      row['currency'] != settlementFilters['currency']) ||
+                  (from != null && (date == null || date.compareTo(from) < 0)) ||
+                  (to != null && (date == null || date.compareTo(to) > 0))) {
+                throw const FormatException('Settlement history scope changed.');
+              }
+            }
           }
         }
         page = parsed;
@@ -359,6 +429,82 @@ class _VendorFinanceState extends State<VendorFinanceView>
       }
     } finally {
       if (active(epoch, current)) setState(() => busy = false);
+    }
+  }
+
+  void editSettlementFilters() {
+    settlementFiltersEdited = true;
+    settlementCsv = null;
+  }
+
+  void filterSettlements() {
+    if (!foreground || !authorized() || busy) return;
+    final currency = settlementCurrency.text.trim().toUpperCase();
+    final from = settlementFrom.text.trim();
+    final to = settlementTo.text.trim();
+
+    bool date(String value) {
+      if (value.isEmpty) return true;
+      if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(value)) return false;
+      final parsed = DateTime.tryParse('${value}T00:00:00Z');
+      return parsed != null && parsed.toIso8601String().startsWith('${value}T');
+    }
+
+    if ((currency.isNotEmpty && !RegExp(r'^[A-Z]{3}$').hasMatch(currency)) ||
+        !date(from) || !date(to) ||
+        (from.isNotEmpty && to.isNotEmpty && from.compareTo(to) > 0)) {
+      setState(() {
+        invalidSettlementFilter = true;
+        page = null;
+        settlementCsv = null;
+      });
+      return;
+    }
+    setState(() {
+      invalidSettlementFilter = false;
+      settlementFiltersEdited = false;
+      settlementFilters = {
+        if (currency.isNotEmpty) 'currency': currency,
+        if (settlementState.isNotEmpty) 'state': settlementState,
+        if (from.isNotEmpty) 'from': from,
+        if (to.isNotEmpty) 'to': to,
+      };
+    });
+    load();
+  }
+
+  Future<void> viewSettlementCsv() async {
+    final source = page;
+    final current = widget.api.sessionFence();
+    final request = generation;
+    if (busy || source == null || section != 'settlements' ||
+        settlementFiltersEdited || !active(request, current)) return;
+    setState(() {
+      busy = true;
+      error = null;
+      settlementCsv = null;
+    });
+    try {
+      final document = await widget.api.downloadVendorSettlementPage({
+        ...settlementFilters,
+        'page': '${source.current}',
+      });
+      if (active(request, current)) {
+        final text = VendorSettlementCsv.verifiedText(document, source.items);
+        setState(() => settlementCsv = text);
+      }
+    } catch (e) {
+      if (active(request, current)) {
+        setState(() => error = e);
+        if (e is ApiException && e.endsCurrentSession) widget.onExpired();
+      }
+    } finally {
+      if (mounted && foreground && request == generation) {
+        setState(() {
+          if (!current()) clearPrivate();
+          busy = false;
+        });
+      }
     }
   }
 
@@ -452,6 +598,59 @@ class _VendorFinanceState extends State<VendorFinanceView>
                     load();
                   },
           ),
+          if (section == 'settlements') ...[
+            TextField(
+              controller: settlementCurrency,
+              enabled: !busy,
+              onChanged: (_) => setState(editSettlementFilters),
+              textCapitalization: TextCapitalization.characters,
+              decoration: InputDecoration(labelText: t('settlementCurrency')),
+            ),
+            DropdownButtonFormField<String>(
+              initialValue: settlementState,
+              decoration: InputDecoration(labelText: t('settlementState')),
+              items: [
+                DropdownMenuItem(value: '', child: Text(t('settlementAllStates'))),
+                for (final state in settlementStates)
+                  DropdownMenuItem(value: state, child: Text(t(state))),
+              ],
+              onChanged: busy ? null : (value) {
+                if (authorized() && foreground && current()) {
+                  setState(() {
+                    settlementState = value ?? '';
+                    editSettlementFilters();
+                  });
+                }
+              },
+            ),
+            for (final field in [
+              (settlementFrom, 'settlementFrom'),
+              (settlementTo, 'settlementTo'),
+            ])
+              TextField(
+                controller: field.$1,
+                enabled: !busy,
+                onChanged: (_) => setState(editSettlementFilters),
+                keyboardType: TextInputType.datetime,
+                decoration: InputDecoration(labelText: t(field.$2)),
+              ),
+            OutlinedButton(
+              onPressed: busy ? null : () {
+                if (identical(widget.api, sourceApi) && current()) filterSettlements();
+              },
+              child: Text(t('settlementFilter')),
+            ),
+            if (invalidSettlementFilter) Text(t('settlementInvalidFilters')),
+            if (page != null && !settlementFiltersEdited)
+              OutlinedButton(
+                onPressed: busy ? null : () {
+                  if (identical(widget.api, sourceApi) && current()) viewSettlementCsv();
+                },
+                child: Text(t('settlementExport')),
+              ),
+            if (settlementCsv != null)
+              SelectableText(settlementCsv!, key: const Key('settlement-csv-preview')),
+          ],
           OutlinedButton(
             onPressed: busy ? null : () => load(number: target),
             child: Text(t('refresh')),
@@ -1342,8 +1541,15 @@ class VendorEarningsSnapshot {
     required String currency,
     required int page,
   }) {
-    bool integer(dynamic n) => n is int && n.abs() <= 9007199254740991;
+    bool integer(dynamic n) =>
+        n is int && n >= -9007199254740991 && n <= 9007199254740991;
     bool precision(dynamic n) => n is int && n >= 0 && n <= 3;
+    const signed = {
+      'net_collected_minor',
+      'pending_reserved_minor',
+      'completed_settlement_minor',
+      'available_minor',
+    };
     Never invalid() =>
         throw const FormatException('Unsupported earnings evidence.');
     if (raw is! Map ||
@@ -1363,7 +1569,7 @@ class VendorEarningsSnapshot {
         raw['data'] is! List ||
         !integer(raw['current_page']) ||
         raw['current_page'] != page ||
-        page < 1 ||
+        page < 1 || page > 10000 ||
         !integer(raw['per_page']) ||
         raw['per_page'] < 1 ||
         raw['per_page'] > 25 ||
@@ -1372,7 +1578,7 @@ class VendorEarningsSnapshot {
         !integer(raw['last_page']))
       invalid();
     final total = raw['total'] as int, size = raw['per_page'] as int;
-    final last = total == 0 ? 1 : (total + size - 1) ~/ size;
+    final last = total == 0 ? 1 : (total - 1) ~/ size + 1;
     final remaining = total - (page - 1) * size;
     final expected = remaining < 0
         ? 0
@@ -1391,12 +1597,14 @@ class VendorEarningsSnapshot {
           !ids.add(row['invoice_id'] as int) ||
           row['currency'] != currency ||
           !precision(row['minor_units']) ||
+          row['minor_units'] != raw['minor_units'] ||
           row['invoice_number'] is! String ||
           (row['invoice_number'] as String).isEmpty ||
           (row['invoice_number'] as String).length > 150 ||
           row['evidence'] is! String ||
           !RegExp(r'^[A-Z][A-Z0-9_]{0,63}$').hasMatch(row['evidence']) ||
-          amounts.keys.any((field) => !integer(row[field])))
+          amounts.keys.any((field) => !integer(row[field]) ||
+              (!signed.contains(field) && row[field] < 0)))
         invalid();
       rows.add(
         Map<String, dynamic>.unmodifiable(Map<String, dynamic>.from(row)),
@@ -1432,12 +1640,13 @@ class _VendorEarningsState extends State<VendorEarningsView>
   VendorEarningsSnapshot? report;
   String? csvPreview;
   bool Function()? session;
+  int? boundVendor;
   StreamSubscription<int>? sessionEvents;
 
   void observe(EvApi api) {
     sessionEvents?.cancel();
     sessionEvents = api.sessionEvents.listen((_) {
-      if (!mounted) return;
+      if (!mounted || !identical(api, widget.api)) return;
       setState(() {
         generation++;
         report = null;
@@ -1446,6 +1655,7 @@ class _VendorEarningsState extends State<VendorEarningsView>
         busy = false;
         hidden = true;
         session = null;
+        boundVendor = null;
       });
     });
   }
@@ -1471,8 +1681,13 @@ class _VendorEarningsState extends State<VendorEarningsView>
   void didUpdateWidget(covariant VendorEarningsView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.api != widget.api || oldWidget.currency != widget.currency) {
-      if (oldWidget.api != widget.api) observe(widget.api);
+      if (oldWidget.api != widget.api) {
+        observe(widget.api);
+        session = null;
+        boundVendor = null;
+      }
       generation++;
+      busy = false;
       report = null;
       csvPreview = null;
       error = null;
@@ -1513,8 +1728,10 @@ class _VendorEarningsState extends State<VendorEarningsView>
   }
 
   Future<void> load({int page = 1}) async {
-    if (!foreground) return;
-    final epoch = ++generation, current = widget.api.sessionFence();
+    if (!foreground || (busy && (session?.call() ?? false))) return;
+    if (!(session?.call() ?? false)) boundVendor = null;
+    final source = widget.api, currency = widget.currency;
+    final epoch = ++generation, current = source.sessionFence();
     session = current;
     setState(() {
       busy = true;
@@ -1523,25 +1740,30 @@ class _VendorEarningsState extends State<VendorEarningsView>
       csvPreview = null;
       hidden = false;
     });
-    bool active() => mounted && foreground && generation == epoch && current();
+    bool active() => mounted && foreground && generation == epoch && current() &&
+        identical(source, widget.api) && widget.currency == currency;
     try {
-      if (!RegExp(r'^[A-Z]{3}$').hasMatch(widget.currency))
+      if (!RegExp(r'^[A-Z]{3}$').hasMatch(currency))
         throw const FormatException('Invalid currency.');
-      final me = await widget.api.request('me');
+      final me = await source.request('me');
       if (!active()) return;
       if (me['role'] != 'vendor')
         throw const ApiException(403, 'Vendor role required.');
-      if (me['id'] is! int || me['id'] <= 0)
+      if (me['id'] is! int || me['id'] <= 0 || me['id'] > 9007199254740991)
         throw const FormatException('Invalid account.');
-      final raw = await widget.api.request(
-        'commercial/vendors/${me['id']}/earnings',
-        query: {'currency': widget.currency, 'page': '$page', 'per_page': '20'},
+      final vendorId = me['id'] as int;
+      if (boundVendor != null && boundVendor != vendorId)
+        throw const ApiException(409, 'Vendor identity changed. Reopen this workspace.');
+      boundVendor = vendorId;
+      final raw = await source.request(
+        'commercial/vendors/$vendorId/earnings',
+        query: {'currency': currency, 'page': '$page', 'per_page': '20'},
       );
       if (!active()) return;
       final data = VendorEarningsSnapshot.parse(
         raw,
-        vendorId: me['id'],
-        currency: widget.currency,
+        vendorId: vendorId,
+        currency: currency,
         page: page,
       );
       setState(() => report = data);
@@ -1570,34 +1792,50 @@ class _VendorEarningsState extends State<VendorEarningsView>
 
   /// Copyable in-memory export of the currently visible private invoice
   /// page. Every CSV cell must match the source JSON snapshot.
-  Future<void> viewCsv() async {
-    final data = report;
+  Future<void> viewCsv(VendorEarningsSnapshot data) async {
     final current = session;
-    if (!foreground || busy || data == null || current == null || !current()) {
+    if (!foreground || busy || !identical(report, data) || current == null || !current()) {
       return;
     }
-    final epoch = generation;
+    final epoch = generation, source = widget.api, currency = widget.currency;
     setState(() {
       busy = true;
       error = null;
       csvPreview = null;
     });
     bool active() => mounted && foreground && generation == epoch &&
-        current();
+        current() && identical(source, widget.api) && widget.currency == currency &&
+        identical(report, data);
+    Future<bool> verifyOwner(int vendorId) async {
+      final me = await source.request('me');
+      if (!active()) return false;
+      if (me is! Map || me['role'] != 'vendor' || me['id'] is! int ||
+          me['id'] != vendorId || boundVendor != vendorId) {
+        setState(() {
+          report = null;
+          csvPreview = null;
+          hidden = true;
+          error = const ApiException(409, 'Vendor identity changed. Reopen this workspace.');
+        });
+        return false;
+      }
+      return true;
+    }
     try {
       final vendorId = data.source['vendor_id'] as int;
       final page = data.source['current_page'] as int;
-      final document = await widget.api.downloadVendorEarningsPage(
+      if (!await verifyOwner(vendorId)) return;
+      final document = await source.downloadVendorEarningsPage(
         vendorId,
-        currency: widget.currency,
+        currency: currency,
         page: page,
         perPage: data.source['per_page'] as int,
       );
-      if (!active()) return;
+      if (!active() || !await verifyOwner(vendorId)) return;
       final copy = VendorEarningsCsv.verifiedText(
         document,
         vendorId: vendorId,
-        currency: widget.currency,
+        currency: currency,
         page: page,
         source: data.source,
         rows: data.rows,
@@ -1668,7 +1906,7 @@ class _VendorEarningsState extends State<VendorEarningsView>
           if (data != null) ...[
             OutlinedButton(
               key: const Key('vendor-earnings-export'),
-              onPressed: busy ? null : viewCsv,
+              onPressed: busy ? null : () => viewCsv(data),
               child: Text(t(
                 'View copyable CSV for this invoice page',
                 'عرض CSV قابل للنسخ لصفحة الفواتير هذه',
@@ -1767,7 +2005,10 @@ class _VendorEarningsState extends State<VendorEarningsView>
                   key: const Key('vendor-earnings-previous'),
                   onPressed: busy || data.source['current_page'] <= 1
                       ? null
-                      : () => load(page: data.source['current_page'] - 1),
+                      : () {
+                          if (identical(report, data) && (session?.call() ?? false))
+                            load(page: data.source['current_page'] - 1);
+                        },
                   child: Text(t('Previous', 'السابق')),
                 ),
                 OutlinedButton(
@@ -1777,7 +2018,10 @@ class _VendorEarningsState extends State<VendorEarningsView>
                           data.source['current_page'] >=
                               data.source['last_page']
                       ? null
-                      : () => load(page: data.source['current_page'] + 1),
+                      : () {
+                          if (identical(report, data) && (session?.call() ?? false))
+                            load(page: data.source['current_page'] + 1);
+                        },
                   child: Text(t('Next', 'التالي')),
                 ),
               ],

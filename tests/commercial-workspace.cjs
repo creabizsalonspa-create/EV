@@ -150,6 +150,23 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       !(await reviewPanel.innerText()).includes("Browser refund " + run),
       "Private customer refund notes must never leak into Admin review groups",
     );
+    {
+      const approvalExport = reviewPanel.getByRole("link", { name: "Download current approval page CSV" });
+      const approvalHref = new URL(await approvalExport.getAttribute("href"), base);
+      assert.equal(approvalHref.searchParams.get("expected_snapshot_id"), pending.snapshot_id);
+      assert.equal(approvalHref.searchParams.get("kind"), "refund");
+      assert.equal(approvalHref.searchParams.get("page"), "1");
+      const approvalCsv = await admin.request.get(approvalHref.href);
+      assert.equal(approvalCsv.status(), 200);
+      assert.match(approvalCsv.headers()["content-type"], /^text\/csv/);
+      const detachedApproval = await approvalExport.elementHandle();
+      await rootAdmin.getByLabel("Finance approval kind").selectOption("all");
+      assert.equal(await approvalExport.count(), 0);
+      assert.equal(await detachedApproval.evaluate(link => link.dispatchEvent(new MouseEvent("click", {
+        bubbles: true, cancelable: true,
+      }))), false, "Detached review exports must be cancelled");
+      await detachedApproval.dispose();
+    }
     const plan = root.locator(".finance-row").filter({
       has: customer.getByRole("heading", {
         name: "Commercial " + run,
@@ -275,6 +292,13 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       getByRole("heading", { name: "Invoice-cohort totals (simulated)" }).waitFor();
     const invoiceDays = await vr.locator("[data-vendor-revenue-results] [data-revenue-date]").count();
     assert(invoiceDays > 0 && invoiceDays <= 93);
+    const meters = await vr.locator("[data-vendor-revenue-results] meter").evaluateAll(
+      elements => elements.map(meter => ({ value: meter.value, max: meter.max })),
+    );
+    const peakCollection = Math.max(1, ...cohorts.data.map(row => row.net_collected_minor));
+    assert.deepEqual(meters, cohorts.data.map(row => ({
+      value: row.net_collected_minor, max: peakCollection,
+    })));
     const exportLink = vr.locator("[data-vendor-revenue-results]")
       .getByRole("link", { name: "Download private CSV", exact: true });
     assert.match(await exportLink.getAttribute("href"), /\/api\/commercial\/vendors\/\d+\/revenue-cohorts\/export\?/);
@@ -676,6 +700,33 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       });
     }
 
+    const settlementHistory = rootAdmin.locator("[data-settlement-history]");
+    await settlementHistory.locator("[name=currency]").fill("AED");
+    await settlementHistory.locator("[name=state]").selectOption("simulated_paid");
+    await settlementHistory.getByRole("button", { name: "Filter settlements", exact: true }).click();
+    const settlementExport = settlementHistory.getByRole("link", { name: "Download settlement page CSV", exact: true });
+    await settlementHistory.locator('a[href="/api/commercial/settlements/export?currency=AED&state=simulated_paid"]').waitFor();
+    await settlementHistory.getByRole("heading", { name: settlement.number, exact: true }).waitFor();
+    const pendingSettlementCsv = admin.waitForEvent("download");
+    await settlementExport.click();
+    const settlementCsv = await pendingSettlementCsv;
+    assert.equal(settlementCsv.suggestedFilename(), "vendor-settlements-page.csv");
+    const exportedSettlementRows = fs.readFileSync(await settlementCsv.path(), "utf8");
+    assert(exportedSettlementRows.includes(settlement.number));
+    assert(!exportedSettlementRows.includes("request_key"));
+
+    // A previously rendered export must not initiate a download after a
+    // new filter replaces the report, even if a stale event reaches its link.
+    const staleSettlementExport = await settlementExport.elementHandle();
+    await settlementHistory.locator("[name=state]").selectOption("pending");
+    await settlementHistory.getByRole("button", { name: "Filter settlements", exact: true }).click();
+    await settlementHistory.locator('a[href="/api/commercial/settlements/export?currency=AED&state=pending"]').waitFor();
+    assert.equal(await staleSettlementExport.evaluate(link => ({
+      detached: !link.isConnected,
+      blocked: !link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })),
+    })).then(result => result.detached && result.blocked), true);
+    await staleSettlementExport.dispose();
+
     await customer.locator("#logout").click();
     await customer.waitForFunction(
       () => document.querySelector("#commercial-finance").hidden,
@@ -683,7 +734,7 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     assert.equal(await root.textContent(), "");
     assert.deepEqual(errors, []);
     console.log(
-      "PASS actual Laravel financial workspace: checkout authorization/capture, refund request/review, vendor invoice-cohort analytics, nonbinding next-cycle preview/zero due, subscription gateway capture/entitlement, immutable subscription credit/refund and entitlement revocation, recovery queue privacy, dispute resolution, settlement approval/test payout, CSV download, both themes three widths RTL and logout privacy. MOCK payments only.",
+      "PASS actual Laravel financial workspace: checkout authorization/capture, refund request/review, vendor invoice-cohort analytics, nonbinding next-cycle preview/zero due, subscription gateway capture/entitlement, immutable subscription credit/refund and entitlement revocation, recovery queue privacy, dispute resolution, settlement approval/test payout, filtered settlement history and private CSV download, both themes three widths RTL and logout privacy. MOCK payments only.",
     );
   } finally {
     await browser.close();

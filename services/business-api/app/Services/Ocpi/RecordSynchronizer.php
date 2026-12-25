@@ -43,6 +43,9 @@ class RecordSynchronizer
                     ->where('account_status', 'active')->exists()) {
                 throw new OcpiException('Inactive operator owner cannot publish catalog source records.');
             }
+            if (in_array($module, ['locations', 'tariffs'], true)) {
+                ContractAuthorizationGate::negotiationAuthority($locked);
+            }
             // A bilateral managed connection approves one peer identity.
             // Apply the same party boundary to pulls and pushes, regardless
             // of which application entry point supplies the normalized batch.
@@ -75,9 +78,16 @@ class RecordSynchronizer
                     }
                 }
                 if ($existing) {
-                    if (($connection['managed_credentials'] ?? false) === true
+                    $managed = ($connection['managed_credentials'] ?? false) === true;
+                    // Historical session and CDR records are financial source
+                    // evidence even for an unmanaged approved connection.
+                    // A matching inbound digest alone cannot certify a corrupt
+                    // stored projection, clock or encrypted payload.
+                    if (($managed || in_array($module, ['sessions', 'cdrs'], true))
                         && ! app(StoredSourceIntegrity::class)->consistent($existing)) {
-                        throw new OcpiException('Stored managed operator record requires integrity review before synchronization.');
+                        throw new OcpiException($managed
+                            ? 'Stored managed operator record requires integrity review before synchronization.'
+                            : 'Stored session or CDR requires integrity review before synchronization.');
                     }
                     if (hash_equals($existing->content_hash, $hash)) {
                         $counts['duplicate']++;
@@ -105,7 +115,12 @@ class RecordSynchronizer
                     $existing->update(['payload' => $raw, 'normalized' => $n, 'content_hash' => $hash, 'source_updated_at' => $updated, 'received_at' => now()]);
                     $counts['updated']++;
                 } else {
-                    $existing = OcpiRecord::create($identity + ['payload' => $raw, 'normalized' => $n, 'content_hash' => $hash, 'source_updated_at' => $updated, 'received_at' => now()]);
+                    $source = ['payload' => $raw, 'normalized' => $n, 'content_hash' => $hash,
+                        'source_updated_at' => $updated, 'received_at' => now()];
+                    if ($module === 'cdrs') {
+                        $source += CdrSessionClaims::metadata($n['session_id'], $hash);
+                    }
+                    $existing = OcpiRecord::create($identity + $source);
                     $counts['created']++;
                 }
                 if ($module === 'sessions') {

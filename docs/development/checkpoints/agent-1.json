@@ -1,0 +1,45 @@
+{
+  "agent": 1,
+  "requirement_ids": [
+    "5.2.9"
+  ],
+  "canonical_sha": "525d4a6cd540e3f86a29564199bc76a97cc018db",
+  "branch": "agent1/diagnostic-read-lifetime-20261218",
+  "previous_checkpoint": "525d4a6cd540e3f86a29564199bc76a97cc018db",
+  "completed_implementation": "Cancel diagnostic history and file reads on hide, pane replacement and logout. Bound reads by receipt size.",
+  "test_status": "Node syntax and four isolated lifetime checks passed. Local Chromium executable missing.",
+  "pending_integration": true,
+  "remaining_implementation": "Full diagnostics acceptance remains open.",
+  "next_action": "Verify hosted vendor-section-read including private download cancellation, then coordinate protected integration with Agent 5.",
+  "fleet_scope_candidate": {
+    "pr": 874,
+    "requirement_id": "3.3.4",
+    "canonical_sha": "758139fffcf725079102119a6cd036f296ab816e",
+    "prior_head": "f98f4f92530ec258670a4236ecb827d7d87e7ece",
+    "completed_implementation": "Keep fleet filters mounted during reads and reject recorded connector results that do not belong to the selected station.",
+    "test_status": "Platform 51526558972 passed all six jobs on the prior head. The enterprise reporting merge has no overlapping files. Fresh hosted validation is required on the refreshed head.",
+    "next_action": "Prioritize integration once the refreshed Fleet Platform and current canonical gates pass. Verify the merged tree and preserve original requirement evidence until full acceptance."
+  },
+  "firmware_download_dispatch_deadline": {
+    "agent": 1,
+    "pr": 656,
+    "requirement_ids": [
+      "5.2.10"
+    ],
+    "canonical_sha": "a4c94b41e0581c6496db3653ef4afdb371962ddc",
+    "prior_candidate_sha": "2f5b0c2751327a55bab520ddcbc2e1049ba7c0da",
+    "prior_candidate_ci": {
+      "id": 46213397030,
+      "workflow": "Platform validation",
+      "conclusion": "success"
+    },
+    "implementation": "Replay the unexpired private firmware download requirement at the final dispatch boundary, after credential evaluation and before setting wireAttempted or sending the command. Preserve no-dispatch cleanup and idempotent replay.",
+    "prepared_files": [
+      "services/business-api/app/Http/Controllers/ChargerFirmwareController.php",
+      "services/business-api/tests/Feature/SignedFirmwareTest.php"
+    ],
+    "verification": "Both upstream blobs match the current canonical branch. PHP 8.4 lint passed on the prepared controller and test. Six focused checks executed the exact guard with Carbon for before, at, and after expiry with UTC and offset timestamps. The prepared Laravel fixture reads the stored download deadline when arranging its synthetic OCPP 1.6 and 2.0.1 dispatch and idempotent replay cases. Current hosted Laravel and Platform checks remain pending.",
+    "next_action": "Refresh existing PR after reservation integration and verify connected Laravel and Platform. Keep original requirement 5.2.10 open.",
+    "prepared_branch": "agent1/prepared-656-20261225"
+  }
+}

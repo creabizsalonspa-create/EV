@@ -157,7 +157,7 @@ window.EvAdminOperationsMap = (() => {
             fields.country.value = '';
             fields.country.maxLength = partner ? 3 : 2;
             for (const [key, en, ar] of partner
-                ? [['q','Station or provider name','اسم المحطة أو المزود'], ['country','Country code (3 letters)','رمز الدولة (3 حروف)']]
+                ? [['q','Station, address, city or provider','المحطة أو العنوان أو المدينة أو المزود'], ['country','Country code (3 letters)','رمز الدولة (3 حروف)']]
                 : [['q','Station name','اسم المحطة'], ['country','Country code','رمز الدولة']]) {
                 const label = fieldLabels[key];
                 label.dataset.en = en; label.dataset.ar = ar; label.textContent = text(en, ar);

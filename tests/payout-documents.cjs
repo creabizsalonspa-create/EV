@@ -25,6 +25,35 @@ const assert = require("node:assert/strict");
   const artifacts = "artifacts/finance-v3/screenshots";
   fs.mkdirSync(artifacts, { recursive: true });
   try {
+    // Isolated browser contract; the connected Laravel flow below is unchanged.
+    const scopePage = await browser.newPage();
+    await scopePage.route("https://documents.example.test/**", route =>
+      route.fulfill({contentType: "text/html", body: '<main id="scope"></main>'}));
+    await scopePage.goto("https://documents.example.test/");
+    await scopePage.addScriptTag({path: "services/business-api/public/financial-documents.js"});
+    await scopePage.evaluate(async () => {
+      window.EV_MESSAGES = {};
+      let actor = {id: 1, role: "customer"};
+      const root = document.querySelector("#scope");
+      const ui = (tag, key) => { const n = document.createElement(tag); n.textContent = key; return n; };
+      window.calls = [];
+      const record = {id: 4, source_id: 7, source_kind: "charging_invoice", locale: "en",
+        number: "CB-TDOC-AE-P-2026-000000001", pdf_sha256: "a".repeat(64), csv_sha256: "b".repeat(64),
+        legal_status: "TEST_DOCUMENT_NOT_LEGALLY_APPROVED", external_provider_verified: false};
+      window.mountFinancialDocuments({container: root, ui, actor: () => actor, sourceKind: "charging_invoice",
+        sourceId: 7, api: async (path, method = "GET") => {
+          window.calls.push({path, method});
+          return {data: [record], current_page: 1, last_page: 1};
+        }});
+      await [...root.querySelectorAll("button")].find(b => b.textContent === "Open financial documents").onclick();
+      if (window.calls[0].path !== "financial/documents?page=1&source_kind=charging_invoice&source_id=7")
+        throw Error("Missing document source filter");
+      const old = root.querySelector("form").onsubmit;
+      actor = {id: 1, role: "customer"};
+      old({preventDefault(){}});
+      if (window.calls.length !== 1) throw Error("Replaced actor submitted document");
+    });
+    await scopePage.close();
     async function login(role) {
       const context = await browser.newContext(),
         p = await context.newPage();
@@ -103,6 +132,16 @@ const assert = require("node:assert/strict");
       })
       .click();
     await vc.locator('[data-payout-state="pending_verification"]').waitFor();
+    const consentClock = vc.locator("time[data-payout-date]").first();
+    const consentInstant = await consentClock.getAttribute("datetime");
+    assert.match(consentInstant, /Z$/);
+    assert.match(await consentClock.textContent(), /UTC/);
+    await vendor.evaluate(() => EvLocale.set("ar"));
+    assert.equal(await vendor.evaluate(() => EvLocale.language), "ar");
+    assert.equal(await consentClock.textContent(), await vendor.evaluate(
+      stamp => EvStationTime.serverEventTime(stamp, "ar"), consentInstant,
+    ));
+    await vendor.evaluate(() => EvLocale.set("en"));
     await mp
       .getByRole("button", { name: "Refresh payouts", exact: true })
       .click();
