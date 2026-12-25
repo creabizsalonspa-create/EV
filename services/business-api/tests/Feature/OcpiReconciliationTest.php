@@ -7,6 +7,7 @@ use App\Models\OcpiProvider;
 use App\Models\OcpiRecord;
 use App\Models\User;
 use App\Services\Ocpi\CdrReconciler;
+use App\Services\Ocpi\CdrSessionClaims;
 use App\Services\Ocpi\OcpiException;
 use App\Services\Ocpi\RecordSynchronizer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -108,6 +109,61 @@ class OcpiReconciliationTest extends TestCase
         $this->assertContains('partner_not_authorized_and_negotiated', app(CdrReconciler::class)->inspect($provider, $cdr)['issues']);
     }
 
+    #[TestWith(['authorization_reference', 'authorization_reference_mismatch'])]
+    #[TestWith(['auth_method', 'auth_method_mismatch'])]
+    #[TestWith(['cdr_token', 'cdr_token_identity_mismatch'])]
+    public function test_contradictory_private_authorization_evidence_requires_review(string $field, string $issue): void
+    {
+        $sessionFields = [
+            'authorization_reference' => 'PRIVATE-REFERENCE-A',
+            'auth_method' => 'AUTH_REQUEST',
+            'cdr_token' => ['uid' => 'PRIVATE-DRIVER-IDENTITY', 'type' => 'RFID'],
+        ];
+        $cdrFields = $sessionFields;
+        $cdrFields[$field] = match ($field) {
+            'authorization_reference' => 'PRIVATE-REFERENCE-B',
+            'auth_method' => 'WHITELIST',
+            'cdr_token' => ['uid' => 'PRIVATE-OTHER-DRIVER', 'type' => 'RFID'],
+        };
+        [$provider, $cdr] = $this->source($sessionFields, $cdrFields);
+        $report = app(CdrReconciler::class)->inspect($provider, $cdr);
+        $this->assertSame('requires_review', $report['status']);
+        $this->assertContains($issue, $report['issues']);
+        $this->assertStringNotContainsString('PRIVATE-', json_encode($report, JSON_THROW_ON_ERROR));
+        $this->assertFalse($report['billing_eligible']);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('finance_journals', 0);
+    }
+
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function test_present_token_without_uid_cannot_be_treated_as_absent_legacy_evidence(bool $onSession): void
+    {
+        $malformed = ['cdr_token' => ['type' => 'RFID', 'contract_id' => 'PRIVATE-CONTRACT']];
+        [$provider, $cdr] = $this->source($onSession ? $malformed : [], $onSession ? [] : $malformed);
+        $report = app(CdrReconciler::class)->inspect($provider, $cdr);
+        $this->assertSame('requires_review', $report['status']);
+        $this->assertContains('cdr_token_identity_mismatch', $report['issues']);
+        $this->assertStringNotContainsString('PRIVATE-', json_encode($report, JSON_THROW_ON_ERROR));
+        $this->assertFalse($report['billing_eligible']);
+        $this->assertDatabaseCount('finance_journals', 0);
+    }
+
+    public function test_credit_cannot_match_original_with_a_different_private_token(): void
+    {
+        [$provider, $original, $raw] = $this->source();
+        app(RecordSynchronizer::class)->ingest($provider, 'cdrs', [array_replace($raw, [
+            'id' => 'credit-other-token', 'credit' => true, 'credit_reference_id' => $original->external_id,
+            'cdr_token' => ['uid' => 'PRIVATE-DIFFERENT-DRIVER'],
+        ])]);
+        $credit = OcpiRecord::where('external_id', 'credit-other-token')->firstOrFail();
+        $report = app(CdrReconciler::class)->inspect($provider, $credit);
+        $this->assertSame('identity_mismatch', $report['credit_review']['reference_state']);
+        $this->assertFalse($report['credit_review']['financial_authority']);
+        $this->assertStringNotContainsString('PRIVATE-', json_encode($report, JSON_THROW_ON_ERROR));
+        $this->assertDatabaseCount('finance_refunds', 0);
+    }
+
     public function test_cross_provider_or_party_session_never_matches_and_missing_reference_never_uses_heuristics(): void
     {
         [$provider, $cdr] = $this->source([], ['party_id' => 'ALT']);
@@ -138,6 +194,138 @@ class OcpiReconciliationTest extends TestCase
         $this->assertDatabaseCount('finance_invoices', 0);
         $this->assertDatabaseCount('finance_journals', 0);
         $this->assertSame($raw, $first->fresh()->payload);
+    }
+
+    public function test_large_verified_cdr_history_is_compared_without_the_legacy_page_limit(): void
+    {
+        [$provider, $cdr, $raw] = $this->source();
+        $sync = app(RecordSynchronizer::class);
+        $reconciler = app(CdrReconciler::class);
+        $sync->ingest($provider, 'cdrs', [array_replace($raw, ['id' => 'other-party', 'party_id' => 'ALT', 'session_id' => 'session-1'])]);
+        $largeArchive = [];
+        for ($i = 0; $i < 1001; $i++) {
+            $largeArchive[] = array_replace($raw, ['id' => 'archive-'.$i, 'session_id' => 'archive-session-'.$i]);
+        }
+        foreach (array_chunk($largeArchive, 200) as $page) {
+            $sync->ingest($provider, 'cdrs', $page);
+        }
+        $this->assertSame('source_consistent', $reconciler->inspect($provider, $cdr)['status']);
+
+        $legacy = OcpiRecord::where('external_id', 'archive-0')->firstOrFail();
+        DB::table('ocpi_records')->where('id', $legacy->id)->update([
+            'cdr_session_claim_key' => null, 'cdr_session_claim_source_hash' => null,
+        ]);
+        $this->assertContains('history_exceeds_comparison_limit', $reconciler->inspect($provider, $cdr)['issues']);
+        $backfill = app(CdrSessionClaims::class)->backfill($provider->id, $legacy->id - 1, 1);
+        $this->assertSame(['indexed' => 1, 'unchanged' => 0, 'requires_review' => 0, 'next_after_id' => $legacy->id], $backfill);
+        $this->assertSame($legacy->getRawOriginal('payload'), $legacy->fresh()->getRawOriginal('payload'));
+        $this->assertSame($legacy->updated_at->toISOString(), $legacy->fresh()->updated_at->toISOString());
+        $this->assertSame('source_consistent', $reconciler->inspect($provider, $cdr)['status']);
+
+        $sync->ingest($provider, 'cdrs', [
+            array_replace($raw, ['id' => 'unlinked', 'session_id' => null]),
+            array_replace($raw, ['id' => 'duplicate-claim']),
+        ]);
+        $report = $reconciler->inspect($provider, $cdr);
+        $this->assertSame('requires_review', $report['status']);
+        $this->assertSame(['history_contains_unlinked_cdrs', 'multiple_cdrs_for_session'], $report['issues']);
+        $this->assertFalse($report['billing_eligible']);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('finance_journals', 0);
+    }
+
+    public function test_failed_historical_claim_backfill_requires_review_even_below_comparison_limit(): void
+    {
+        [$provider, $cdr, $raw] = $this->source();
+        app(RecordSynchronizer::class)->ingest($provider, 'cdrs', [
+            array_replace($raw, ['id' => 'legacy-other', 'session_id' => 'different-session']),
+        ]);
+        $legacy = OcpiRecord::where('ocpi_provider_id', $provider->id)
+            ->where('external_id', 'legacy-other')->firstOrFail();
+        $ciphertext = $legacy->getRawOriginal('payload');
+        $reconciler = app(CdrReconciler::class);
+        $this->assertSame('source_consistent', $reconciler->inspect($provider, $cdr)['status']);
+
+        DB::table('ocpi_records')->where('id', $legacy->id)->update(['payload' => 'unreadable-history-fixture']);
+        $this->artisan('ocpi:index-cdr-claims', ['provider' => $provider->id, '--after' => $legacy->id - 1])
+            ->expectsOutput('{"indexed":0,"unchanged":0,"requires_review":1,"next_after_id":null}')->assertExitCode(1);
+        $report = $reconciler->inspect($provider, $cdr);
+        $this->assertSame('requires_review', $report['status']);
+        $this->assertContains('history_contains_unverified_cdr_claims', $report['issues']);
+        $this->assertFalse($report['billing_eligible']);
+        $this->assertNull($legacy->fresh()->cdr_session_claim_key);
+        $this->assertSame('unreadable-history-fixture', $legacy->fresh()->getRawOriginal('payload'));
+
+        DB::table('ocpi_records')->where('id', $legacy->id)->update(['payload' => $ciphertext]);
+        $this->assertSame('source_consistent', $reconciler->inspect($provider, $cdr)['status']);
+        $this->assertSame(1, app(CdrSessionClaims::class)->backfill($provider->id, $legacy->id - 1, 1)['indexed']);
+        $this->assertSame('source_consistent', $reconciler->inspect($provider, $cdr)['status']);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('finance_journals', 0);
+    }
+
+    public function test_indexed_duplicate_claim_cannot_be_hidden_by_a_wrong_index_key_or_projection(): void
+    {
+        [$provider, $cdr, $raw] = $this->source();
+        $sync = app(RecordSynchronizer::class);
+        $reviewer = app(CdrReconciler::class);
+        $sync->ingest($provider, 'cdrs', [array_replace($raw, ['id' => 'duplicate-indexed'])]);
+        $duplicate = OcpiRecord::where('ocpi_provider_id', $provider->id)
+            ->where('external_id', 'duplicate-indexed')->firstOrFail();
+        $originalKey = $duplicate->cdr_session_claim_key;
+        $projection = $duplicate->getRawOriginal('normalized');
+        $source = $duplicate->getRawOriginal('payload');
+
+        DB::table('ocpi_records')->where('id', $duplicate->id)->update([
+            'cdr_session_claim_key' => CdrSessionClaims::metadata('unrelated-session', $duplicate->content_hash)['cdr_session_claim_key'],
+        ]);
+        $report = $reviewer->inspect($provider, $cdr);
+        $this->assertContains('multiple_cdrs_for_session', $report['issues']);
+        $this->assertContains('history_contains_unverified_cdr_claims', $report['issues']);
+        $this->assertFalse($report['billing_eligible']);
+
+        DB::table('ocpi_records')->where('id', $duplicate->id)->update([
+            'cdr_session_claim_key' => $originalKey,
+            'normalized' => json_encode(array_replace($duplicate->normalized, ['session_id' => 'unrelated-session']), JSON_THROW_ON_ERROR),
+        ]);
+        $report = $reviewer->inspect($provider, $cdr);
+        $this->assertContains('multiple_cdrs_for_session', $report['issues']);
+        $this->assertContains('history_contains_unverified_cdr_claims', $report['issues']);
+        $this->assertFalse($report['local_invoice_created']);
+
+        DB::table('ocpi_records')->where('id', $duplicate->id)->update(['normalized' => $projection]);
+        $this->assertSame(['multiple_cdrs_for_session'], $reviewer->inspect($provider, $cdr)['issues']);
+        $this->assertSame($source, $duplicate->fresh()->getRawOriginal('payload'));
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('finance_journals', 0);
+    }
+
+    public function test_zero_string_is_a_distinct_session_claim_key(): void
+    {
+        $hash = str_repeat('a', 64);
+        $this->assertNotSame(CdrSessionClaims::metadata(null, $hash), CdrSessionClaims::metadata('0', $hash));
+        $this->assertSame(CdrSessionClaims::metadata('', $hash), CdrSessionClaims::metadata(null, $hash));
+        $this->assertSame(CdrSessionClaims::metadata('0', $hash), CdrSessionClaims::metadata('0', $hash));
+    }
+
+    public function test_cdr_indexing_command_clears_unverified_index_metadata_without_repairing_source(): void
+    {
+        [$provider, $cdr] = $this->source();
+        $ciphertext = $cdr->getRawOriginal('payload');
+        $this->assertArrayNotHasKey('cdr_session_claim_key', $cdr->toArray());
+        $this->assertArrayNotHasKey('cdr_session_claim_source_hash', $cdr->toArray());
+        $this->artisan('ocpi:index-cdr-claims', ['provider' => $provider->id, '--limit' => 101])->assertExitCode(2);
+        $this->artisan('ocpi:index-cdr-claims', ['provider' => $provider->id, '--limit' => 1])
+            ->expectsOutput('{"indexed":0,"unchanged":1,"requires_review":0,"next_after_id":null}')->assertSuccessful();
+
+        DB::table('ocpi_records')->where('id', $cdr->id)->update(['payload' => 'unreadable-test-claim']);
+        $this->artisan('ocpi:index-cdr-claims', ['provider' => $provider->id])
+            ->expectsOutput('{"indexed":0,"unchanged":0,"requires_review":1,"next_after_id":null}')->assertExitCode(1);
+        $this->assertNull($cdr->fresh()->cdr_session_claim_key);
+        $this->assertSame('unreadable-test-claim', $cdr->fresh()->getRawOriginal('payload'));
+        DB::table('ocpi_records')->where('id', $cdr->id)->update(['payload' => $ciphertext]);
+        $this->artisan('ocpi:index-cdr-claims', ['provider' => $provider->id])
+            ->expectsOutput('{"indexed":1,"unchanged":0,"requires_review":0,"next_after_id":null}')->assertSuccessful();
     }
 
     public function test_reused_reconciler_cannot_trust_stale_provider_authority_or_ownership_snapshot(): void
@@ -189,6 +377,7 @@ class OcpiReconciliationTest extends TestCase
         // when new OCPI ingress rejects them. Never parse relative/local
         // dates or silently normalize impossible days during reconciliation.
         foreach ([
+            '0000-01-01T00:00:00Z',
             'not-a-date',
             'tomorrow',
             '2026-02-30T00:00:00Z',
@@ -207,6 +396,34 @@ class OcpiReconciliationTest extends TestCase
         $this->assertContains('end_date_time_mismatch', $reconciler->inspect($provider, $cdr)['issues']);
         $this->assertSame($original, $cdr->fresh()->normalized,
             'Comparing malformed in-memory evidence must not rewrite immutable source records');
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('finance_journals', 0);
+    }
+
+    #[TestWith(['sessions', 'last_updated'])]
+    #[TestWith(['sessions', 'start_date_time'])]
+    #[TestWith(['sessions', 'end_date_time'])]
+    #[TestWith(['cdrs', 'last_updated'])]
+    #[TestWith(['cdrs', 'start_date_time'])]
+    #[TestWith(['cdrs', 'end_date_time'])]
+    public function test_year_zero_source_record_rejects_entire_batch(string $module, string $field): void
+    {
+        [$provider, $cdr, $raw] = $this->source();
+        $session = OcpiRecord::where('ocpi_provider_id', $provider->id)->where('module', 'sessions')->firstOrFail();
+        $source = $module === 'sessions' ? $session->payload : $raw;
+        $good = array_replace($source, ['id' => 'new-valid-source']);
+        $bad = array_replace($source, ['id' => 'invalid-source', $field => '0000-01-01T00:00:00Z']);
+        $before = DB::table('ocpi_records')->orderBy('id')->get()->toArray();
+        $syncedAt = $provider->fresh()->last_synced_at;
+        try {
+            app(RecordSynchronizer::class)->ingest($provider, $module, [$good, $bad]);
+            $this->fail('A year-zero record was accepted in the source batch.');
+        } catch (OcpiException $error) {
+            $this->assertStringContainsString($field, $error->getMessage());
+        }
+        $this->assertEquals($before, DB::table('ocpi_records')->orderBy('id')->get()->toArray());
+        $this->assertEquals($syncedAt, $provider->fresh()->last_synced_at);
+        $this->assertSame('source_consistent', app(CdrReconciler::class)->inspect($provider, $cdr)['status']);
         $this->assertDatabaseCount('finance_invoices', 0);
         $this->assertDatabaseCount('finance_journals', 0);
     }
@@ -238,6 +455,38 @@ class OcpiReconciliationTest extends TestCase
         $this->assertFalse($report['billing_eligible']);
         DB::table('ocpi_records')->where('id', $cdr->id)->update(['payload' => $cdr->getRawOriginal('payload')]);
         $this->assertSame('source_consistent', $reviewer->inspect($provider, $cdr)['status']);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('finance_journals', 0);
+    }
+
+    #[TestWith(['sessions', false])]
+    #[TestWith(['sessions', true])]
+    #[TestWith(['cdrs', false])]
+    #[TestWith(['cdrs', true])]
+    public function test_corrupt_unmanaged_financial_source_replay_rolls_back_the_whole_batch(string $module, bool $changed): void
+    {
+        [$provider, $cdr, $raw] = $this->source();
+        $record = $module === 'cdrs' ? $cdr : OcpiRecord::where('ocpi_provider_id', $provider->id)
+            ->where('module', 'sessions')->firstOrFail();
+        $raw = $record->payload;
+        DB::table('ocpi_records')->where('id', $record->id)->update([
+            'normalized' => json_encode(array_replace($record->normalized, ['energy_kwh' => '999']), JSON_THROW_ON_ERROR),
+        ]);
+        $before = DB::table('ocpi_records')->orderBy('id')->get()->toArray();
+        $metersBefore = DB::table('ocpi_session_meter_history')->orderBy('id')->get()->toArray();
+        $syncedAt = $provider->fresh()->last_synced_at;
+        $replay = $changed ? array_replace($raw, ['last_updated' => now()->toISOString()]) : $raw;
+        try {
+            app(RecordSynchronizer::class)->ingest($provider, $module, [
+                array_replace($raw, ['id' => 'new-before-conflict']), $replay,
+            ]);
+            $this->fail('Corrupt historical source was silently accepted.');
+        } catch (OcpiException $error) {
+            $this->assertSame('Stored session or CDR requires integrity review before synchronization.', $error->getMessage());
+        }
+        $this->assertEquals($before, DB::table('ocpi_records')->orderBy('id')->get()->toArray());
+        $this->assertEquals($metersBefore, DB::table('ocpi_session_meter_history')->orderBy('id')->get()->toArray());
+        $this->assertEquals($syncedAt, $provider->fresh()->last_synced_at);
         $this->assertDatabaseCount('finance_invoices', 0);
         $this->assertDatabaseCount('finance_journals', 0);
     }

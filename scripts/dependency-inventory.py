@@ -3,27 +3,34 @@
 import argparse
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import re
+import stat
 import subprocess
 import sys
 
 LOCKS = {'composer.lock', 'package-lock.json', 'pubspec.lock'}
 MANIFESTS = {'composer.json': 'composer.lock', 'package.json': 'package-lock.json', 'pubspec.yaml': 'pubspec.lock'}
 RELEASE_INPUTS = {
+    'composer.json': 'composer_manifest',
+    'package.json': 'npm_manifest',
+    'pubspec.yaml': 'flutter_manifest',
     'Dockerfile': 'container_build',
     'compose.yaml': 'container_deployment',
     'compose.yml': 'container_deployment',
     'docker-compose.yaml': 'container_deployment',
     'docker-compose.yml': 'container_deployment',
     'gradle-wrapper.properties': 'android_toolchain',
+    'gradle.properties': 'android_build_properties',
     'settings.gradle': 'android_dependency_settings',
     'settings.gradle.kts': 'android_dependency_settings',
     'build.gradle': 'android_build',
     'build.gradle.kts': 'android_build',
     'Podfile': 'ios_dependencies',
     'Podfile.lock': 'ios_dependency_lock',
+    'project.pbxproj': 'xcode_project',
     'THIRD_PARTY_NOTICES.md': 'third_party_notices',
 }
 EXACT_RELEASE_INPUTS = {
@@ -40,15 +47,16 @@ EXACT_RELEASE_INPUTS = {
     'apps/mobile/third_party/pdfium_flutter/darwin/pdfium_flutter.podspec': 'native_binary_artifact_pins',
     'apps/mobile/third_party/pdfium_flutter/darwin/pdfium_flutter/Package.swift': 'native_binary_artifact_pins',
 }
-SOURCE_INPUTS = LOCKS | MANIFESTS.keys() | RELEASE_INPUTS.keys()
 
 
 def release_input_kind(relative):
+    if relative.suffix == '.xcconfig':
+        return 'xcode_build_configuration'
     return EXACT_RELEASE_INPUTS.get(relative.as_posix(), RELEASE_INPUTS.get(relative.name))
 
 
 def is_source_input(relative):
-    return relative.name in SOURCE_INPUTS or relative.as_posix() in EXACT_RELEASE_INPUTS
+    return relative.name in LOCKS or release_input_kind(relative) is not None
 EXCLUDED = {'.git', 'node_modules', 'vendor', '.dart_tool', 'build', 'artifacts'}
 NAME = re.compile(r'^[A-Za-z0-9_@][A-Za-z0-9_.@/-]{0,159}$')
 VERSION = re.compile(r'^(?:v?[0-9x]+(?:\.[0-9x]+){1,3}(?:[-+][A-Za-z0-9._-]+)?|dev-[A-Za-z0-9._/-]{1,120})$')
@@ -72,6 +80,40 @@ def reject_json_constant(_value):
     # Python's json.loads accepts NaN/Infinity by default, although they
     # are not JSON. Even unreported lockfile metadata must fail closed.
     raise InventoryError('Nonstandard numeric constant in a lockfile.')
+
+
+def finite_lock_float(value):
+    result = float(value)
+    if not math.isfinite(result):
+        raise InventoryError('Non-finite numeric value in a lockfile.')
+    return result
+
+
+def strict_lock_json(text):
+    # Bound nesting independently of Python's recursion limit. Brackets inside
+    # strings (including escaped quotes and backslashes) do not count.
+    depth = 0
+    in_string = False
+    escaped = False
+    for ch in text:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif ch == '\\':
+                escaped = True
+            elif ch == '"':
+                in_string = False
+        elif ch == '"':
+            in_string = True
+        elif ch in '[{':
+            depth += 1
+            if depth > 64:
+                raise InventoryError('Lockfile JSON nesting exceeds the inventory bound.')
+        elif ch in ']}':
+            depth -= 1
+    return json.loads(text, object_pairs_hook=pairs,
+                      parse_constant=reject_json_constant,
+                      parse_float=finite_lock_float)
 
 
 def declared_licenses(raw):
@@ -98,7 +140,7 @@ def component(ecosystem, lock, instance, name, version, licenses=None, dev=False
 
 
 def json_components(text, lock, composer):
-    data = json.loads(text, object_pairs_hook=pairs, parse_constant=reject_json_constant)
+    data = strict_lock_json(text)
     if not isinstance(data, dict):
         raise InventoryError('A JSON lockfile must contain an object.')
     result = []
@@ -254,7 +296,30 @@ def inventory(root):
         path = root / relative
         if any((root / Path(*relative.parts[:i])).is_symlink() for i in range(1, len(relative.parts) + 1)) or not path.resolve().is_relative_to(root) or not path.is_file() or path.stat().st_size > 20 * 1024 * 1024:
             raise InventoryError('Unsafe or oversized inventory source.')
-        raw = path.read_bytes()
+        # Read a bounded, stable regular-file descriptor rather than trusting
+        # a size check on a pathname that can be replaced before opening.
+        # This is evidence against ordinary concurrent changes, not a
+        # sandbox for an adversary with write access to the checkout.
+        maximum = 20 * 1024 * 1024
+        def identity(info):
+            return (info.st_dev, info.st_ino, info.st_mode, info.st_nlink,
+                    info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+        before = path.lstat()
+        if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1:
+            raise InventoryError('Unsafe inventory source identity.')
+        descriptor = os.open(path, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0)
+                             | getattr(os, 'O_NONBLOCK', 0))
+        with os.fdopen(descriptor, 'rb') as source:
+            opened = os.fstat(source.fileno())
+            if identity(opened) != identity(before) or opened.st_size > maximum:
+                raise InventoryError('Inventory source changed before reading.')
+            raw = source.read(opened.st_size + 1)
+            if (len(raw) != opened.st_size
+                    or identity(os.fstat(source.fileno())) != identity(opened)
+                    or identity(path.lstat()) != identity(opened)
+                    or any((root / Path(*relative.parts[:i])).is_symlink()
+                           for i in range(1, len(relative.parts) + 1))):
+                raise InventoryError('Inventory source changed during reading.')
         total_bytes += len(raw)
         if total_bytes > 64 * 1024 * 1024:
             raise InventoryError('Source bytes exceed the inventory bound.')
@@ -284,6 +349,14 @@ def inventory(root):
         _, evidence = read_source(relative)
         release_inputs.append({**evidence, 'kind': release_input_kind(relative)})
 
+    if commit:
+        try:
+            if (git('rev-parse', 'HEAD').decode().strip() != commit
+                    or bool(git('status', '--porcelain', '--untracked-files=no')) != dirty):
+                raise InventoryError('Source checkout changed during inventory.')
+        except (OSError, subprocess.SubprocessError):
+            raise InventoryError('Source checkout could not be rechecked.') from None
+
     components.sort(key=lambda c: (c['lockfile'], c['instance'], c['name'], c['version']))
     return {'schema': 'ev.dependency-inventory.v1', 'source_commit': commit, 'tracked_checkout_dirty': dirty,
             'file_selection': 'git_index' if commit else 'filesystem_real_directories',
@@ -306,7 +379,7 @@ def main():
     args = parser.parse_args()
     try:
         report = inventory(args.root)
-    except (InventoryError, OSError, ValueError, TypeError, UnicodeError):
+    except (InventoryError, OSError, ValueError, TypeError, UnicodeError, RecursionError):
         print(json.dumps({'error': 'Dependency inventory rejected unsupported, malformed or unsafe lockfile data.'}), file=sys.stderr)
         return 2
     if args.require_source_match and (report['tracked_checkout_dirty'] is not False

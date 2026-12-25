@@ -8,13 +8,19 @@ use App\Services\Commercial\CorporateBilling;
 use App\Services\Commercial\Documents\DocumentRenderer;
 use App\Services\Commercial\Documents\FinancialDocuments;
 use App\Services\Commercial\Documents\FinancialProfiles;
+use App\Services\Commercial\Documents\FinancialSources;
 use App\Services\Commercial\SettlementService;
 use App\Services\Finance\FinanceService;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
+use Illuminate\Encryption\Encrypter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\Support\FinancialDocumentFixtures;
 use Tests\TestCase;
 
@@ -47,6 +53,32 @@ class FinancialDocumentsTest extends TestCase
         return $this->postJson('/document-test/financial/documents', ['source_kind' => $kind, 'source_id' => $source, 'locale' => $locale]);
     }
 
+    public function test_document_number_and_counter_share_the_year_when_issuance_crosses_midnight(): void
+    {
+        $this->travelTo(now()->setDate(2026, 12, 31)->setTime(23, 59, 59));
+        $f = $this->documentFixture();
+        $crossedYear = false;
+        DB::listen(function (QueryExecuted $query) use (&$crossedYear) {
+            if (! $crossedYear && str_contains($query->sql, 'financial_document_sequences')) {
+                $crossedYear = true;
+                $this->travelTo(now()->addSecond());
+            }
+        });
+        $this->actingAs($f['customer']);
+
+        $document = $this->generate($f['invoice']->id)->assertCreated()->json();
+
+        $this->assertTrue($crossedYear, 'The clock must advance after choosing the sequence.');
+        $this->assertSame('2027', now()->format('Y'));
+        $this->assertStringEndsWith('-2026-000000001', $document['number']);
+        $this->assertSame('2026-12-31T23:59:59+00:00', $document['snapshot']['captured_at']);
+        $this->assertDatabaseHas('financial_document_sequences', [
+            'sequence_key' => $f['profile']->scope_key.':2026', 'next_number' => 2,
+        ]);
+        $this->generate($f['invoice']->id)->assertCreated()->assertJsonPath('number', $document['number']);
+        $this->assertDatabaseCount('financial_document_sequences', 1);
+    }
+
     public function test_real_pdf_csv_private_encryption_exact_amounts_and_natural_replay(): void
     {
         $f = $this->documentFixture();
@@ -74,6 +106,249 @@ class FinancialDocumentsTest extends TestCase
         $this->assertDatabaseHas('financial_document_sequences', ['next_number' => 2]);
     }
 
+    public function test_private_document_disclosure_is_audited_only_after_authorized_preparation(): void
+    {
+        $f = $this->documentFixture();
+        $this->actingAs($f['customer']);
+        $document = $this->generate($f['invoice']->id)->assertCreated()->json();
+        $base = '/document-test/financial/documents';
+        $detail = $base.'/'.$document['id'];
+        $sequence = DB::table('financial_document_sequences')->value('next_number');
+        $journals = DB::table('finance_journals')->count();
+
+        foreach (['page=0', 'page=100001', 'source_id=0001', 'source_id=9007199254740992'] as $invalid) {
+            $this->getJson($base.'?'.$invalid)->assertUnprocessable();
+        }
+        foreach (['0'.$f['invoice']->id, '0', '9007199254740992'] as $invalidId) {
+            $this->postJson($base, [
+                'source_kind' => 'charging_invoice', 'source_id' => $invalidId, 'locale' => 'en',
+            ])->assertUnprocessable();
+        }
+        $this->generate($f['invoice']->id, 'charging_invoice', 'ar')->assertUnprocessable();
+        $this->getJson($base.'?source_kind=charging_invoice&source_id='.$f['invoice']->id.'&page=2')
+            ->assertOk()->assertJsonPath('current_page', 2)->assertJsonCount(0, 'data');
+        $this->actingAs(User::factory()->create())->getJson($detail)->assertNotFound();
+        $this->get($detail.'/download/pdf')->assertNotFound();
+
+        $this->actingAs($f['customer']);
+        foreach (['0'.$document['id'], '0', '9007199254740992'] as $invalidId) {
+            $this->getJson($base.'/'.$invalidId)->assertNotFound();
+            $this->get($base.'/'.$invalidId.'/download/pdf')->assertNotFound();
+        }
+        $this->getJson($detail)->assertOk()
+            ->assertJsonPath('legal_status', 'TEST_DOCUMENT_NOT_LEGALLY_APPROVED');
+        foreach (['pdf', 'csv'] as $format) {
+            $bytes = $this->get($detail.'/download/'.$format)->assertOk()->getContent();
+            $this->assertSame($document[$format.'_sha256'], hash('sha256', $bytes));
+        }
+        foreach (['viewed', 'pdf_prepared', 'csv_prepared'] as $action) {
+            $this->assertDatabaseHas('audit_events', [
+                'actor_id' => $f['customer']->id,
+                'action' => 'finance.private_test_document_'.$action,
+                'subject' => (string) $document['id'],
+            ]);
+        }
+        DB::table('users')->where('id', $f['customer']->id)->increment('auth_epoch');
+        $this->getJson($detail)->assertConflict();
+        $this->get($detail.'/download/pdf')->assertConflict();
+        $this->get($detail.'/download/csv')->assertConflict();
+        $events = DB::table('audit_events')->whereIn('action', [
+            'finance.private_test_document_viewed',
+            'finance.private_test_document_pdf_prepared',
+            'finance.private_test_document_csv_prepared',
+        ])->get();
+        $this->assertCount(3, $events);
+        $this->assertStringNotContainsString($document['number'], $events->toJson());
+        $this->assertSame($sequence, DB::table('financial_document_sequences')->value('next_number'));
+        $this->assertSame($journals, DB::table('finance_journals')->count());
+        $this->assertDatabaseCount('financial_documents', 1);
+        Http::assertNothingSent();
+    }
+
+    public function test_all_seven_immutable_test_document_sources_require_exact_integer_minor_units(): void
+    {
+        $method = new \ReflectionMethod(
+            FinancialSources::class,
+            'exactMoney'
+        );
+        $this->assertSame(0, $method->invoke(null, '0'));
+        $this->assertSame(9_007_199_254_740_991,
+            $method->invoke(null, '9007199254740991'));
+        $this->assertSame(-9_007_199_254_740_991,
+            $method->invoke(null, '-9007199254740991', true));
+
+        foreach ([
+            ['9007199254740992', false],
+            ['-1', false],
+            ['-9007199254740992', true],
+            ['999999999999999999999', true],
+            ['0.01', false],
+            ['1e10', false],
+            [100.0, false],
+            [-100.0, true],
+            [true, false],
+            ['not-invoice-money', false],
+        ] as [$value, $signed]) {
+            try {
+                $method->invoke(null, $value, $signed);
+                $this->fail('Document unexpectedly accepted inexact money: '.$value);
+            } catch (HttpException $exception) {
+                $this->assertSame(409, $exception->getStatusCode());
+            }
+        }
+        $this->assertDatabaseCount('financial_documents', 0);
+        $this->assertDatabaseCount('financial_document_sequences', 0);
+    }
+
+    public function test_document_consolidation_refuses_float_origin_and_oversized_source_line_sums(): void
+    {
+        $sum = new \ReflectionMethod(FinancialSources::class, 'sumExact');
+        $this->assertSame(100, $sum->invoke(null, [
+            ['amount_minor' => '70'],
+            ['amount_minor' => 30],
+        ], 'amount_minor'));
+        $this->assertSame(100, $sum->invoke(null, [
+            ['amount_minor' => 150],
+            ['amount_minor' => -50],
+        ], 'amount_minor', true));
+
+        foreach ([
+            [['amount_minor' => 4_503_599_627_370_496],
+                ['amount_minor' => 4_503_599_627_370_496]],
+            [['amount_minor' => '9007199254740991'],
+                ['amount_minor' => 1]],
+            [['amount_minor' => 100.0]],
+            [['amount_minor' => true]],
+        ] as $unsafeLines) {
+            try {
+                $sum->invoke(null, $unsafeLines, 'amount_minor');
+                $this->fail('Unsafe corporate invoice line sum was accepted.');
+            } catch (HttpException $exception) {
+                $this->assertSame(409, $exception->getStatusCode());
+            }
+        }
+
+        try {
+            $sum->invoke(null, [
+                ['amount_minor' => -9_007_199_254_740_991],
+                ['amount_minor' => -1],
+            ], 'amount_minor', true);
+            $this->fail('Unsafe signed settlement debt sum was accepted.');
+        } catch (HttpException $exception) {
+            $this->assertSame(409, $exception->getStatusCode());
+        }
+
+        $this->assertDatabaseCount('financial_documents', 0);
+        $this->assertDatabaseCount('financial_document_sequences', 0);
+        $this->assertDatabaseCount('finance_journals', 0);
+    }
+
+    public function test_revoked_customer_source_cannot_read_download_or_generate_private_invoice_documents(): void
+    {
+        $f = $this->documentFixture();
+        $customer = $f['customer'];
+        $this->actingAs($customer);
+        $document = $this->generate($f['invoice']->id)
+            ->assertCreated()->json();
+        $docId = $document['id'];
+        $detail = '/document-test/financial/documents/'.$docId;
+        $before = DB::table('financial_documents')->count();
+        $sequence = DB::table('financial_document_sequences')->value('next_number');
+        $journals = DB::table('finance_journals')->count();
+        $persisted = DB::table('users')->where('id', $customer->id)
+            ->first(['role', 'account_status', 'auth_epoch', 'password']);
+        $restore = (array) $persisted;
+        $original = $this->get($detail.'/download/pdf')
+            ->assertOk()->getContent();
+
+        foreach ([
+            ['role' => 'vendor'],
+            ['account_status' => 'suspended'],
+            ['auth_epoch' => (int) $persisted->auth_epoch + 1],
+            ['password' => Hash::make('rotated-private-document-customer')],
+        ] as $revocation) {
+            DB::table('users')->where('id', $customer->id)->update($revocation);
+            // Deliberately keep the original Laravel authenticated model.
+            // A cached role/password cannot authorize encrypted documents.
+            $this->getJson('/document-test/financial/documents')->assertConflict();
+            $this->getJson($detail)->assertConflict();
+            $this->get($detail.'/download/pdf')->assertConflict();
+            $this->get($detail.'/download/csv')->assertConflict();
+            $this->generate($f['invoice']->id)->assertConflict();
+            try {
+                app(FinancialDocuments::class)->generate(
+                    $customer, 'charging_invoice', $f['invoice']->id, 'en'
+                );
+                $this->fail('Revoked service-level document generation was accepted.');
+            } catch (HttpException $exception) {
+                $this->assertSame(409, $exception->getStatusCode());
+            }
+            try {
+                app(FinancialDocuments::class)->access($customer, $docId);
+                $this->fail('Revoked service-level document read was accepted.');
+            } catch (HttpException $exception) {
+                $this->assertSame(409, $exception->getStatusCode());
+            }
+            DB::table('users')->where('id', $customer->id)->update($restore);
+        }
+
+        $this->assertSame($before, DB::table('financial_documents')->count());
+        $this->assertSame($sequence,
+            DB::table('financial_document_sequences')->value('next_number'));
+        $this->assertSame($journals, DB::table('finance_journals')->count());
+        $this->assertSame(
+            hash('sha256', $original),
+            hash('sha256', $this->get($detail.'/download/pdf')->assertOk()->getContent())
+        );
+        Http::assertNothingSent();
+    }
+
+    public function test_revoked_issuer_admin_never_probes_profile_validation_or_publishes_after_role_change(): void
+    {
+        $f = $this->documentFixture();
+        $admin = $f['admin'];
+        $this->actingAs($admin);
+        $this->getJson('/document-test/financial/profiles')->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private');
+        $bad = ['vendor_id' => -1, 'country' => 'wrong'];
+        $profileCount = DB::table('financial_profile_versions')->count();
+        $documentCount = DB::table('financial_documents')->count();
+        $persisted = DB::table('users')->where('id', $admin->id)
+            ->first(['role', 'account_status', 'auth_epoch', 'password']);
+        $restore = (array) $persisted;
+
+        $this->postJson('/document-test/financial/profiles', $bad)->assertUnprocessable();
+        foreach ([
+            ['role' => 'vendor'],
+            ['account_status' => 'suspended'],
+            ['auth_epoch' => (int) $persisted->auth_epoch + 1],
+            ['password' => Hash::make('rotated-private-issuer-admin')],
+        ] as $revocation) {
+            DB::table('users')->where('id', $admin->id)->update($revocation);
+            $this->getJson('/document-test/financial/profiles')->assertConflict();
+            $this->postJson('/document-test/financial/profiles', $bad)
+                ->assertConflict();
+            $this->postJson('/document-test/financial/documents', [
+                'source_kind' => 'invalid-source',
+            ])->assertConflict();
+            try {
+                app(FinancialProfiles::class)->publish(
+                    $admin, $this->profileValues($f['vendor']->id)
+                );
+                $this->fail('Revoked service-level issuer publish was accepted.');
+            } catch (HttpException $exception) {
+                $this->assertSame(409, $exception->getStatusCode());
+            }
+            DB::table('users')->where('id', $admin->id)->update($restore);
+        }
+        $this->assertSame($profileCount,
+            DB::table('financial_profile_versions')->count());
+        $this->assertSame($documentCount,
+            DB::table('financial_documents')->count());
+        $this->assertDatabaseCount('financial_document_sequences', 0);
+        Http::assertNothingSent();
+    }
+
     public function test_all_four_immutable_source_types_generate_without_creating_financial_postings(): void
     {
         $f = $this->documentFixture();
@@ -92,6 +367,34 @@ class FinancialDocumentsTest extends TestCase
         $this->assertDatabaseCount('financial_documents', 4);
         $this->assertSame($before, DB::table('finance_journals')->count());
         $this->assertSame($subscriptionBefore, DB::table('commercial_subscription_ledger')->count());
+    }
+
+    public function test_subscription_credit_documents_require_reconciled_source_identity(): void
+    {
+        $f = $this->documentFixture();
+        [, $validCredit] = $this->subscriptionDocumentFixture($f);
+        $row = (array) DB::table('subscription_credits')->find($validCredit);
+        $request = (array) DB::table('subscription_credit_requests')->find($row['request_id']);
+        unset($row['id'], $request['id']);
+        $before = DB::table('commercial_subscription_ledger')->count();
+
+        $this->actingAs($f['customer']);
+        foreach (['currency' => 'USD', 'reason' => 'Unreconciled synthetic reason'] as $field => $value) {
+            $request['request_key'] = hash('sha256', 'document-reconciliation-'.$field);
+            $import = DB::table('subscription_credits')->insertGetId(array_replace($row, [
+                'request_id' => DB::table('subscription_credit_requests')->insertGetId($request),
+                'number' => 'TEST-CN-RECONCILIATION-'.$field,
+                'provider_reference' => 'synthetic-document-reconciliation-'.$field,
+                $field => $value,
+            ]));
+            $this->generate($import, 'subscription_credit')->assertConflict();
+        }
+        $this->assertDatabaseCount('financial_documents', 0);
+        $this->assertDatabaseCount('financial_document_sequences', 0);
+        $this->generate($validCredit, 'subscription_credit')->assertCreated()
+            ->assertJsonPath('snapshot.source.currency', 'AED');
+        $this->assertSame($before, DB::table('commercial_subscription_ledger')->count());
+        Http::assertNothingSent();
     }
 
     public function test_wrong_tenants_cannot_generate_list_read_or_download_and_issuer_controls_are_admin_only(): void
@@ -161,11 +464,25 @@ class FinancialDocumentsTest extends TestCase
         $values = str_getcsv($rows[1], ',', '"', '');
         $this->assertStringStartsWith("'", $values[6]);
         $this->assertStringContainsString('HYPERLINK', $values[6]);
+        $literal = new \ReflectionMethod(DocumentRenderer::class, 'csvCell');
+        foreach ([
+            "\u{00A0}=SUM(1,1)",
+            "\u{200B}@hidden",
+            "\u{202E}+bidi",
+            "\u{FEFF}-bom",
+            "\u{2009}=thin-space",
+        ] as $formula) {
+            $this->assertSame("'".$formula, $literal->invoke(app(DocumentRenderer::class), $formula));
+        }
+        $this->assertSame('Public disclosure', $literal->invoke(
+            app(DocumentRenderer::class), 'Public disclosure'
+        ));
         Http::assertNothingSent();
     }
 
     public function test_english_arabic_documents_are_distinct_unicode_pdf_assets_with_immutable_snapshots(): void
     {
+        $this->enableArabicFixture();
         $f = $this->documentFixture();
         $this->actingAs($f['customer']);
         $en = $this->generate($f['invoice']->id, 'charging_invoice', 'en')->assertCreated()->json();
@@ -208,16 +525,44 @@ class FinancialDocumentsTest extends TestCase
         $doc = $this->generate($f['invoice']->id)->assertCreated()->json();
         $row = DB::table('financial_documents')->find($doc['id']);
         $service = app(FinancialDocuments::class);
+        $base = '/document-test/financial/documents/'.$doc['id'];
+        // Model a malformed historical import without modifying an immutable row.
+        $import = (array) $row;
+        unset($import['id']);
+        $corruptId = DB::table('financial_documents')->insertGetId(array_replace($import, [
+            'number' => $row->number.'-IMPORT-FIXTURE',
+            'template_version' => 'corrupt-import-fixture',
+            'encrypted_snapshot' => 'corrupted-encrypted-snapshot',
+            'pdf_path' => 'corrupt-import-fixture.pdf.enc',
+            'csv_path' => 'corrupt-import-fixture.csv.enc',
+        ]));
+        $this->getJson('/document-test/financial/documents/'.$corruptId)->assertStatus(503);
+        // Simulate an unavailable decryption key without bypassing the
+        // database's immutable snapshot guard in either SQL engine.
+        $originalEncrypter = Crypt::getFacadeRoot();
+        Crypt::swap(new Encrypter(random_bytes(32), 'AES-256-CBC'));
+        try {
+            $this->getJson($base)->assertStatus(503);
+        } finally {
+            Crypt::swap($originalEncrypter);
+        }
+        $this->assertSame($row->encrypted_snapshot, DB::table('financial_documents')->where('id', $doc['id'])->value('encrypted_snapshot'));
         $service->disk()->put($row->pdf_path, 'corrupted-encrypted-file');
-        $this->getJson('/document-test/financial/documents/'.$doc['id'].'/download/pdf')->assertStatus(503);
+        $this->getJson($base.'/download/pdf')->assertStatus(503);
         $service->disk()->delete($row->csv_path);
-        $this->getJson('/document-test/financial/documents/'.$doc['id'].'/download/csv')->assertStatus(503);
+        $this->getJson($base.'/download/csv')->assertStatus(503);
+        $this->assertSame(0, DB::table('audit_events')->whereIn('action', [
+            'finance.private_test_document_viewed',
+            'finance.private_test_document_pdf_prepared',
+            'finance.private_test_document_csv_prepared',
+        ])->count());
         $this->generate($f['invoice']->id)->assertCreated()->assertJsonPath('id', $doc['id'])->assertJsonPath('pdf_sha256', $doc['pdf_sha256']);
-        $this->assertDatabaseCount('financial_documents', 1);
+        $this->assertDatabaseCount('financial_documents', 2);
     }
 
     public function test_vendor_settlement_statements_snapshot_signed_lines_and_state_without_claiming_bank_payment(): void
     {
+        $this->enableArabicFixture();
         $f = $this->documentFixture();
         $finance = app(FinanceService::class);
         $finance->pay($f['invoice'], $f['customer']->id, $f['invoice']->total_minor, 'statement-payment');
@@ -249,6 +594,7 @@ class FinancialDocumentsTest extends TestCase
 
     public function test_corporate_document_permissions_follow_current_company_owner_and_keep_issued_source_snapshots(): void
     {
+        $this->enableArabicFixture();
         $f = $this->documentFixture();
         [$owner, $fleet, $corporate, $statement] = $this->corporateDocumentFixture($f);
         $this->actingAs($f['customer']);

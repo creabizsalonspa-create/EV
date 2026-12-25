@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'account_recovery.dart';
 import 'licensed_discovery.dart';
 import 'unified_discovery.dart';
 import 'session_cost.dart';
 import 'precharge_pricing.dart';
 import 'vendor_campaigns.dart';
+import 'admin_campaign_review.dart';
 import 'provider_disputes.dart';
 import 'privacy_requests.dart';
 import 'phone_verification.dart';
@@ -137,7 +139,7 @@ class _EvAppState extends State<EvApp> with WidgetsBindingObserver {
 
       themeMode: preferences.theme,
       locale: preferences.locale,
-      supportedLocales: const [Locale('en'), Locale('ar')],
+      supportedLocales: preferences.supportedLocales,
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
@@ -225,7 +227,9 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
   int tab = 0;
   int recordPage = 1, recordLast = 1, recordTotal = 0;
   int _recordRequestGeneration = 0;
+  int _publishedRecordGeneration = -1;
   int _performGeneration = 0;
+  int _reservationLifecycleGeneration = 0;
   int _nativeNavigationGeneration = 0;
   final email = TextEditingController(),
       password = TextEditingController(),
@@ -264,7 +268,9 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
     NativeNavigationBridge.start();
     if (widget.initialApi != null) {
       api = widget.initialApi;
-      restoreSaved();
+      unawaited(restoreSaved().then((_) {
+        if (mounted) _refreshLanguages();
+      }));
       return;
     }
     const origin = String.fromEnvironment('EV_API_BASE_URL');
@@ -275,10 +281,23 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
         uri,
         vault: uri.scheme == 'https' ? DeviceSessionVault() : null,
       );
-      restoreSaved();
+      unawaited(restoreSaved().then((_) {
+        if (mounted) _refreshLanguages();
+      }));
     } on ArgumentError {
       error = 'serviceUnavailable';
     }
+  }
+
+  void _refreshLanguages() {
+    final client = api;
+    if (client == null) return;
+    unawaited(
+      widget.preferences.refreshLanguages(() => client.request(
+        'regions',
+        query: const {'include': 'languages'},
+      ).timeout(const Duration(seconds: 5))),
+    );
   }
 
   void _onNavigationAvailable() {
@@ -459,6 +478,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
         account?.role != owner.role) return;
     setState(() {
       records = parsed.items;
+      _publishedRecordGeneration = generation;
       recordPage = parsed.current;
       recordLast = parsed.last;
       recordTotal = parsed.total;
@@ -844,6 +864,37 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
 
   Widget recordCard(Map<String, dynamic> row) {
     final id = row['id'];
+    final renderedApi = api, renderedOwner = account;
+    final renderedSession = renderedApi?.sessionFence();
+    final renderedPage = _publishedRecordGeneration;
+    final renderedOperation = _performGeneration;
+    final renderedLifecycle = _reservationLifecycleGeneration;
+    bool reservationScope() {
+      final lifecycle = WidgetsBinding.instance.lifecycleState;
+      return mounted && tab == 1 &&
+        (lifecycle == null || lifecycle == AppLifecycleState.resumed) &&
+        renderedLifecycle == _reservationLifecycleGeneration &&
+        renderedPage == _recordRequestGeneration &&
+        renderedOperation == _performGeneration &&
+        renderedApi != null && identical(api,renderedApi) &&
+        renderedOwner?.role == 'customer' &&
+        account?.id == renderedOwner?.id && account?.role == renderedOwner?.role &&
+        id is int && id > 0 && records.any((item)=>identical(item,row));
+    }
+    bool reservationCurrent() => reservationScope() && renderedSession?.call() == true;
+    VoidCallback reservationAction(Future<void> Function(EvApi) action) => () {
+      if (!busy && reservationCurrent()) {
+        perform(() async {
+          if (reservationCurrent()) await action(renderedApi!);
+        });
+      }
+    };
+    final arrivalTime = tab == 1
+        ? knownReservationTime(context, row, 'checked_in_at')
+        : null;
+    final unusedExpiryTime = tab == 1 && row['status'] == 'expired_unused'
+        ? knownReservationTime(context, row, 'expired_unused_at')
+        : null;
     final title = tab == 1
         ? s.t('reservation', {'id': id, 'status': s.t(row['status'])})
         : tab == 2
@@ -870,20 +921,27 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
                 '${row['vehicle_label'] ?? (s.arabic ? 'موصل المركبة' : 'Vehicle connector')} · ${row['vehicle_connector_type']}',
               ),
             if (tab == 1 && row['reservation_terms_snapshot'] is Map)
-              ReservationPolicyPanel(terms: Map<String,dynamic>.from(row['reservation_terms_snapshot'] as Map)),
-            if (tab == 1 && row['checked_in_at'] != null)
-              Text(
-                '${arrivalText(context, 'reported')} · ${reservationTime(context, row, 'checked_in_at')}',
+              ReservationPolicyPanel(
+                terms: Map<String, dynamic>.from(row['reservation_terms_snapshot'] as Map),
+                status: row['status'],
+                hasReportedArrival: arrivalTime != null,
               ),
+            if (arrivalTime != null)
+              Text('${arrivalText(context, 'reported')} · $arrivalTime'),
+            if (unusedExpiryTime != null)
+              Text('${s.arabic ? 'سُجّل انتهاء الحجز' : 'Expiry recorded'} · $unusedExpiryTime'),
             if (tab == 1 &&
                 account?.role == 'customer' &&
                 row['can_check_in'] == true)
               ReservationArrivalButton(
+                key: ValueKey('arrival-$id-$renderedPage-$renderedLifecycle'),
                 api: api!,
                 reservationId: id as int,
+                customerId: account!.id,
                 disabled: busy,
-                onChanged: () => perform(() => load(page: recordPage)),
-                onExpired: expiredSession,
+                currentReservation: reservationScope,
+                onChanged: () async { if (reservationCurrent()) await perform(() => load(page: recordPage)); },
+                onExpired: () { if (reservationScope()) expiredSession(); },
               ),
             if (tab == 2)
               Text(
@@ -957,61 +1015,30 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
                 spacing: 8,
                 children: [
                   TextButton(
-                    onPressed: busy
-                        ? null
-                        : () => perform(() async {
-                            final requestApi = api!;
-                            final owner = account!;
-                            final generation = _performGeneration;
-                            final session = requestApi.sessionFence();
-                            await requestApi.request(
-                              'reservations/$id',
-                              method: 'DELETE',
-                            );
-                            if (!mounted ||
-                                generation != _performGeneration ||
-                                !identical(api, requestApi) ||
-                                !session() ||
-                                account?.id != owner.id ||
-                                account?.role != owner.role) return;
-                            await load(page: recordPage);
-                          }),
+                    onPressed: busy || !reservationCurrent() ? null : reservationAction((requestApi) async {
+                      await requestApi.request('reservations/$id',method:'DELETE');
+                      if (reservationCurrent()) await load(page:recordPage);
+                    }),
                     child: Text(s.t('cancelBooking')),
                   ),
                   TextButton(
-                    onPressed:busy ? null : () => perform(() async { await reviewPrechargePricing(context,api!,id); }),
+                    onPressed:busy || !reservationCurrent() ? null : reservationAction((requestApi) async { await reviewPrechargePricing(context,requestApi,id as int); }),
                     child:Text(s.arabic ? 'مراجعة سعر الشحن' : 'Review charging price'),
                   ),
                   FilledButton(
-                    onPressed: busy
-                        ? null
-                        : () => perform(() async {
-                            final requestApi = api!;
-                            final owner = account!;
-                            final generation = _performGeneration;
-                            final session = requestApi.sessionFence();
-                            bool current() =>
-                                mounted &&
-                                generation == _performGeneration &&
-                                identical(api, requestApi) &&
-                                session() &&
-                                account?.id == owner.id &&
-                                account?.role == owner.role;
-                            final requiredPrice = row['reservation_terms_snapshot'] is Map && row['reservation_terms_snapshot']['price_acceptance_required'] == true;
-                            final accepted = !requiredPrice || await reviewPrechargePricing(context, requestApi, id);
-                            if (!current()) return;
-                            if (!accepted) { await load(page:recordPage); return; }
-                            await requestApi.request(
-                              'reservations/$id/${row['csms_bound'] == true ? 'csms-start' : 'simulate-start'}',
-                              method: 'POST',
-                            );
-                            // A late accepted command cannot navigate or read
-                            // under another account. It never retries an
-                            // uncertain command or creates a second dispatch.
-                            if (!current()) return;
-                            setState(() => tab = 2);
-                            await load();
-                          }),
+                    onPressed: busy || !reservationCurrent() ? null : reservationAction((requestApi) async {
+                      final requiredPrice = row['reservation_terms_snapshot'] is Map && row['reservation_terms_snapshot']['price_acceptance_required'] == true;
+                      final accepted = !requiredPrice || await reviewPrechargePricing(context,requestApi,id as int);
+                      if (!reservationCurrent()) return;
+                      if (!accepted) { await load(page:recordPage); return; }
+                      await requestApi.request(
+                        'reservations/$id/${row['csms_bound'] == true ? 'csms-start' : 'simulate-start'}',
+                        method:'POST',
+                      );
+                      if (!reservationCurrent()) return;
+                      setState(() => tab = 2);
+                      await load();
+                    }),
                     child: Text(
                       s.t(
                         row['csms_bound'] == true
@@ -1069,6 +1096,9 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
                 : () => perform(() => load(page: recordPage)),
             child: Text(s.t('retry')),
           ),
+        if (tab == 1 && !busy && _publishedRecordGeneration != _recordRequestGeneration && records.isNotEmpty)
+          TextButton(onPressed: () => perform(() => load(page: recordPage)),
+            child: Text(s.t('refresh'))),
         ...records.map(recordCard),
         if (!busy && error == null && records.isEmpty)
           Padding(padding: const EdgeInsets.all(24), child: Text(s.t('empty'))),
@@ -1244,22 +1274,20 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
                 const SizedBox(height: 16),
                 DropdownButtonFormField<Locale>(
                   key: ValueKey(
-                    'language-choice-${p.locale.languageCode}-${p.saving}',
+                    'language-choice-${p.locale.languageCode}-${p.supportedLocales.length}-${p.saving}',
                   ),
                   initialValue: p.locale,
                   isExpanded: true,
                   decoration: InputDecoration(labelText: t.t('language')),
                   items: [
-                    DropdownMenuItem(
-                      value: const Locale('en'),
-                      child: Text(t.t('english')),
-                    ),
-                    DropdownMenuItem(
-                      value: const Locale('ar'),
-                      child: Text(t.t('arabic')),
-                    ),
+                    for (final locale in p.supportedLocales)
+                      DropdownMenuItem(
+                        value: locale,
+                        child: Text(t.t(locale.languageCode == 'ar' ? 'arabic' : 'english')),
+                      ),
                   ],
-                  onChanged: p.saving ? null : (v) => p.update(locale: v!),
+                  onChanged: p.saving || p.supportedLocales.length == 1
+                      ? null : (v) => p.update(locale: v!),
                 ),
                 if (p.storageError)
                   Padding(
@@ -1555,6 +1583,10 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
                           RiderAccessView(api: api!, onExpired: expiredSession),
                     ),
                   );
+                } else if (value == 'adminCampaignReview') {
+                  if (account?.role != 'admin') return;
+                  Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) =>
+                    AdminCampaignReviewView(api: api!, onExpired: expiredSession)));
                 } else if (value == 'vendorCampaigns') {
                   Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) =>
                     VendorCampaignsView(api: api!, onExpired: expiredSession)));
@@ -1787,6 +1819,12 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
                     enabled: !busy,
                     child: Text(financeReviewText(context, 'Pending finance reviews', 'المراجعات المالية المعلقة')),
                   ),
+                if (account!.role == 'admin')
+                  PopupMenuItem(
+                    value: 'adminCampaignReview',
+                    enabled: !busy,
+                    child: Text(Localizations.localeOf(context).languageCode == 'ar' ? 'إدارة الحملات' : 'Campaign administration'),
+                  ),
                 if (account!.role == 'vendor')
                   PopupMenuItem(
                     value: 'vendorCampaigns',
@@ -2003,10 +2041,14 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) {
+      _reservationLifecycleGeneration++;
+      if (tab == 1) _recordRequestGeneration++;
       _bookingConsent = null; // Old confirmation never survives background/resume.
       secondFactorCode.clear();
       password.clear();
     } else {
+      _refreshLanguages();
+      if (mounted) setState(() {});
       _onNavigationAvailable();
     }
   }

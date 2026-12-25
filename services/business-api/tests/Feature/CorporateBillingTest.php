@@ -23,6 +23,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
+use ReflectionMethod;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
@@ -98,6 +99,46 @@ class CorporateBillingTest extends TestCase
         return $this->actingAs($this->owner)->postJson($this->url('agreements/'.$a['id'].'/statements'), ['period' => now()->format('Y-m'), 'claim_ids' => array_column($claims, 'id'), 'idempotency_key' => $key]);
     }
 
+    public function test_private_statement_access_audits_exact_scope_and_preserves_financial_records(): void
+    {
+        $agreement = $this->agreement();
+        $claim = $this->approved($agreement, $this->invoice());
+        $statement = $this->issue($agreement, [$claim])->assertCreated()->json('statement');
+        $id = $statement['id'];
+        $url = $this->url('statements/'.$id);
+        $before = DB::table('finance_journals')->count();
+
+        $this->actingAs($this->driver)->getJson($url)->assertNotFound();
+        $this->get($url.'/export')->assertNotFound();
+        $this->actingAs($this->owner);
+        foreach (['0'.$id, '0', '9007199254740992'] as $invalidId) {
+            $invalid = $this->url('statements/'.$invalidId);
+            $this->getJson($invalid)->assertNotFound();
+            $this->get($invalid.'/export')->assertNotFound();
+        }
+        $this->assertSame(0, DB::table('audit_events')
+            ->where('action', 'like', 'corporate.private_statement.%')->count());
+        $this->getJson($url)->assertOk();
+        $export = $this->get($url.'/export')->assertOk()->assertHeader('Cache-Control', 'no-store, private');
+        $this->assertSame(hash('sha256', $export->getContent()), $export->headers->get('X-Statement-SHA256'));
+        foreach (['viewed', 'export_prepared'] as $action) {
+            $this->assertDatabaseHas('audit_events', [
+                'actor_id' => $this->owner->id,
+                'action' => 'corporate.private_statement.'.$action,
+                'subject' => (string) $id,
+            ]);
+        }
+        DB::table('users')->where('id', $this->owner->id)->increment('auth_epoch');
+        $this->getJson($url)->assertConflict();
+        $this->get($url.'/export')->assertConflict();
+        $events = DB::table('audit_events')->where('action', 'like', 'corporate.private_statement.%')->get();
+        $this->assertCount(2, $events);
+        $this->assertStringNotContainsString($statement['number'], $events->toJson());
+        $this->assertSame($before, DB::table('finance_journals')->count());
+        $this->assertDatabaseCount('corporate_receipts', 0);
+        $this->assertDatabaseCount('finance_payments', 0);
+    }
+
     public function test_exact_source_guard_rejects_lossy_and_overflowed_corporate_amounts(): void
     {
         $max = 9_007_199_254_740_991;
@@ -123,6 +164,7 @@ class CorporateBillingTest extends TestCase
 
     public function test_malformed_approved_claim_is_not_consolidated_even_when_credit_limit_allows_it(): void
     {
+        $this->travelTo(Carbon::parse('2026-11-15T10:00:00Z'));
         $a = $this->agreement();
         $invoice = $this->invoice();
         $id = DB::table('corporate_claims')->insertGetId([
@@ -140,6 +182,9 @@ class CorporateBillingTest extends TestCase
         ]);
         $before = DB::table('finance_journals')->count();
         $this->issue($a, [['id' => $id]])->assertConflict();
+        $url = '/api/fleets/'.$this->fleet->id.'/report?from=2026-11-15&through=2026-11-15';
+        $this->getJson($url)->assertConflict();
+        $this->getJson($url.'&format=csv')->assertConflict();
         $this->assertDatabaseCount('corporate_statements', 0);
         $this->assertDatabaseCount('corporate_statement_lines', 0);
         $this->assertDatabaseCount('corporate_receipts', 0);
@@ -174,12 +219,79 @@ class CorporateBillingTest extends TestCase
         $this->actingAs($this->owner)->getJson($this->url('statements/'.$id))
             ->assertConflict();
         $this->get($this->url('statements/'.$id.'/export'))->assertConflict();
+        $this->assertSame(0, DB::table('audit_events')
+            ->where('action', 'like', 'corporate.private_statement.%')->count());
         $this->postJson($this->url('statements/'.$id.'/simulate-payment'), [
             'idempotency_key' => 'blocked-inconsistent-statement',
         ])->assertConflict();
         $this->assertDatabaseCount('corporate_receipts', 0);
         $this->assertDatabaseCount('finance_payments', 0);
         $this->assertSame($before, DB::table('finance_journals')->count());
+    }
+
+    public function test_unallocated_receipt_cannot_restore_corporate_credit_for_new_statement(): void
+    {
+        $a = $this->agreement(1050);
+        $first = $this->approved($a, $this->invoice());
+        $second = $this->approved($a, $this->invoice());
+        $s = $this->issue($a, [$first])->assertCreated()->json('statement');
+        $this->issue($a, [$second], 'next-statement')->assertConflict();
+        DB::table('corporate_receipts')->insert([
+            'statement_id' => $s['id'], 'actor_id' => $this->owner->id,
+            'number' => 'SIM-CORP-CREDIT-UNALLOCATED', 'amount_minor' => 1050,
+            'request_key' => hash('sha256', 'credit-unallocated'),
+            'fingerprint' => hash('sha256', 'credit-unallocated-source'),
+            'evidence' => 'SIMULATED', 'created_at' => now(),
+        ]);
+        $before = DB::table('finance_journals')->count();
+        $this->issue($a, [$second], 'next-statement')->assertConflict();
+        $this->assertDatabaseCount('corporate_statements', 1);
+        $this->assertDatabaseCount('corporate_statement_lines', 1);
+        $this->assertDatabaseCount('corporate_receipt_payments', 0);
+        $this->assertDatabaseCount('finance_payments', 0);
+        $this->assertDatabaseCount('finance_journals', $before);
+    }
+
+    public function test_verified_receipt_restores_corporate_credit_without_duplicate_collection(): void
+    {
+        $a = $this->agreement(1050);
+        $first = $this->approved($a, $this->invoice());
+        $second = $this->approved($a, $this->invoice());
+        $s = $this->issue($a, [$first])->assertCreated()->json('statement');
+        $this->issue($a, [$second], 'next-statement')->assertConflict();
+        $this->postJson($this->url('statements/'.$s['id'].'/simulate-payment'), [
+            'idempotency_key' => 'restore-credit',
+        ])->assertOk()->assertJsonPath('receipt.amount_minor', 1050);
+        $this->issue($a, [$second], 'next-statement')->assertCreated()->assertJsonPath('statement.total_minor', 1050);
+        $this->assertDatabaseCount('corporate_statements', 2);
+        $this->assertDatabaseCount('corporate_receipts', 1);
+        $this->assertDatabaseCount('corporate_receipt_payments', 1);
+        $this->assertDatabaseCount('finance_payments', 1);
+    }
+
+    public function test_unallocated_corporate_receipt_cannot_claim_a_collected_statement(): void
+    {
+        $a = $this->agreement();
+        $claim = $this->approved($a, $this->invoice());
+        $s = $this->issue($a, [$claim])->assertCreated()->json('statement');
+        DB::table('corporate_receipts')->insert([
+            'statement_id' => $s['id'], 'actor_id' => $this->owner->id,
+            'number' => 'SIM-CORP-UNALLOCATED', 'amount_minor' => $s['total_minor'],
+            'request_key' => hash('sha256', 'unallocated-corporate-receipt'),
+            'fingerprint' => hash('sha256', 'unallocated-corporate-source'),
+            'evidence' => 'SIMULATED', 'created_at' => now(),
+        ]);
+        $before = DB::table('finance_journals')->count();
+        $this->actingAs($this->owner)->getJson($this->url('statements/'.$s['id']))->assertConflict();
+        $this->get($this->url('statements/'.$s['id'].'/export'))->assertConflict();
+        $this->getJson($this->url('agreements/'.$a['id'].'/statements'))->assertConflict();
+        $this->postJson($this->url('statements/'.$s['id'].'/simulate-payment'), [
+            'idempotency_key' => 'blocked-unallocated-receipt',
+        ])->assertConflict();
+        $this->assertDatabaseCount('corporate_receipts', 1);
+        $this->assertDatabaseCount('corporate_receipt_payments', 0);
+        $this->assertDatabaseCount('finance_payments', 0);
+        $this->assertDatabaseCount('finance_journals', $before);
     }
 
     public function test_complete_claim_consolidation_cost_center_statement_and_atomic_canonical_simulated_receipts(): void
@@ -203,6 +315,10 @@ class CorporateBillingTest extends TestCase
         $this->assertSame(0, app(FinanceService::class)->summary($invoice)['amount_due_minor']);
         $this->assertTrue(app(FinanceService::class)->summary($invoice)['ledger_balanced']);
         $this->getJson($this->url('statements/'.$s['id']))->assertOk()->assertJsonPath('state', 'simulated_paid');
+        $this->getJson($this->url('agreements/'.$a['id'].'/statements'))->assertOk()
+            ->assertJsonPath('data.0.receipt.amount_minor', 2100)
+            ->assertJsonMissingPath('data.0.receipt.request_key')
+            ->assertJsonMissingPath('data.0.receipt.fingerprint');
     }
 
     public function test_corporate_business_receipts_hide_internal_idempotency_material_across_all_clients(): void
@@ -308,14 +424,14 @@ class CorporateBillingTest extends TestCase
 
     public function test_corporate_statement_export_refuses_rounded_source_money_and_hidden_formulas(): void
     {
-        $exact = new \ReflectionMethod(
+        $exact = new ReflectionMethod(
             CorporateBillingController::class,
             'exactMinor'
         );
         $this->assertSame(9_007_199_254_740_991,
             $exact->invoke(null, '9007199254740991'));
         $this->assertSame(0, $exact->invoke(null, '0'));
-        foreach ([100.0, true, false, 0.1, '-1', '1e2',
+        foreach ([100.0, true, false, 0.1, '-1', '1e2', '+1', '01', ' 1', '1 ', '-0',
             '9007199254740992', 'wrong-source'] as $unsafe) {
             try {
                 $exact->invoke(null, $unsafe);
@@ -325,7 +441,7 @@ class CorporateBillingTest extends TestCase
             }
         }
 
-        $literal = new \ReflectionMethod(
+        $literal = new ReflectionMethod(
             CorporateBillingController::class,
             'safeCsvCell'
         );
@@ -562,6 +678,57 @@ class CorporateBillingTest extends TestCase
         $this->actingAs($this->driver)->postJson($this->url('agreements/'.$a['id'].'/claims'), ['invoice_id' => $invoice->id, 'cost_center_id' => $center, 'idempotency_key' => 'foreign-center'])->assertNotFound();
     }
 
+    public function test_internal_corporate_service_cannot_mutate_or_replay_as_suspended_accounts(): void
+    {
+        $agreement = $this->agreement();
+        $claim = $this->approved($agreement, $this->invoice());
+        $statement = $this->issue($agreement, [$claim])->assertCreated()->json('statement');
+        $service = app(CorporateBilling::class);
+        $freshInvoice = $this->invoice();
+        $counts = [];
+        foreach (['corporate_agreements', 'corporate_agreement_acceptances', 'corporate_claims',
+            'corporate_claim_decisions', 'corporate_statements', 'corporate_receipts',
+            'finance_journals', 'finance_payments'] as $table) {
+            $counts[$table] = DB::table($table)->count();
+        }
+
+        $operations = [
+            [$this->admin, fn () => $service->publish($this->fleet->id, $this->admin->id, [
+                'currency' => 'AED', 'minor_units' => 2, 'credit_limit_minor' => 10000,
+                'payment_terms_days' => 30, 'billing_day' => 1, 'effective_from' => now()->addYears(2),
+                'expires_at' => now()->addYears(3), 'legal_name' => 'Future contract',
+                'terms' => 'Synthetic test contract', 'idempotency_key' => 'suspended-publish',
+            ])],
+            [$this->owner, fn () => $service->accept($agreement['id'], $this->owner->id)],
+            [$this->driver, fn () => $service->claim($agreement['id'], $this->driver->id, [
+                'invoice_id' => $freshInvoice->id, 'cost_center_id' => $this->center,
+                'idempotency_key' => 'suspended-claim',
+            ])],
+            [$this->owner, fn () => $service->decide($claim['id'], $this->owner->id, 'approved', 'Authorized business charging')],
+            [$this->owner, fn () => $service->issue($agreement['id'], $this->owner->id, [
+                'period' => now()->format('Y-m'), 'claim_ids' => [$claim['id']], 'idempotency_key' => 'statement',
+            ])],
+            [$this->owner, fn () => $service->simulatePayment($statement['id'], $this->owner->id, 'suspended-payment')],
+        ];
+        foreach ($operations as [$account, $operation]) {
+            DB::table('users')->where('id', $account->id)->update(['account_status' => 'suspended']);
+            try {
+                $operation();
+                $this->fail('Suspended account reached the corporate service.');
+            } catch (HttpException $error) {
+                $this->assertSame(403, $error->getStatusCode());
+            }
+            DB::table('users')->where('id', $account->id)->update(['account_status' => 'active']);
+        }
+        foreach ($counts as $table => $count) {
+            $this->assertDatabaseCount($table, $count);
+        }
+        $this->assertSame($agreement['id'], $service->accept($agreement['id'], $this->owner->id)->id);
+        $this->assertSame($statement['id'], $service->issue($agreement['id'], $this->owner->id, [
+            'period' => now()->format('Y-m'), 'claim_ids' => [$claim['id']], 'idempotency_key' => 'statement',
+        ])->id);
+    }
+
     public function test_only_administrator_can_publish_and_only_owner_can_accept(): void
     {
         $this->actingAs($this->owner)->postJson($this->url('fleets/'.$this->fleet->id.'/agreements'), ['currency' => 'AED', 'minor_units' => 2, 'credit_limit_minor' => 10000, 'payment_terms_days' => 30, 'billing_day' => 1, 'effective_from' => now()->toIso8601String(), 'expires_at' => now()->addYear()->toIso8601String(), 'legal_name' => 'Test', 'terms' => 'Test', 'idempotency_key' => 'a'])->assertForbidden();
@@ -675,6 +842,108 @@ class CorporateBillingTest extends TestCase
         $this->actingAs(User::factory()->create())->getJson($url)->assertNotFound();
         $this->assertDatabaseCount('finance_payments', $payments);
         $this->assertDatabaseCount('corporate_statements', 0);
+    }
+
+    public function test_fleet_report_excludes_approvals_after_its_utc_cutoff(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-15T10:00:00Z'));
+        $agreement = $this->agreement();
+        $this->approved($agreement, $this->invoice());
+        $this->travelTo(Carbon::parse('2026-11-15T10:15:00Z'));
+        $pending = $this->claim($agreement, $this->invoice());
+        $this->travelTo(Carbon::parse('2026-11-15T11:00:00Z'));
+        $this->actingAs($this->owner)->postJson($this->url('claims/'.$pending['id'].'/review'), [
+            'decision' => 'approved', 'reason' => 'Authorized business charging',
+        ])->assertOk();
+
+        $url = '/api/fleets/'.$this->fleet->id.'/report?from=2026-11-15&through=2026-11-15';
+        $this->travelTo(Carbon::parse('2026-11-15T10:30:00.123456Z'));
+        $this->actingAs($this->owner)->getJson($url)->assertOk()
+            ->assertJsonPath('approved_claims', 1)
+            ->assertJsonPath('groups.0.amount_minor', '1050')
+            ->assertJsonPath('as_of', '2026-11-15T10:30:00.123456Z');
+        $csv = $this->get($url.'&format=csv')->assertOk()->getContent();
+        $this->assertStringContainsString(',1050', $csv);
+        $this->assertStringNotContainsString(',2100', $csv);
+
+        $this->travelTo(Carbon::parse('2026-11-15T11:00:00Z'));
+        $this->getJson($url)->assertOk()
+            ->assertJsonPath('approved_claims', 2)
+            ->assertJsonPath('groups.0.amount_minor', '2100');
+        $this->assertDatabaseCount('corporate_claim_decisions', 2);
+        $this->assertDatabaseCount('finance_payments', 0);
+    }
+
+    public function test_fleet_report_rejects_imported_approval_after_agreement_expiry(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-15T10:00:00Z'));
+        $agreement = $this->agreement();
+        $this->approved($agreement, $this->invoice());
+        $pending = $this->claim($agreement, $this->invoice());
+        $url = '/api/fleets/'.$this->fleet->id.'/report?from=2026-11-15&through=2026-11-15';
+        $this->actingAs($this->owner)->getJson($url)->assertOk()->assertJsonPath('approved_claims', 1);
+
+        $this->travelTo(Carbon::parse($agreement['expires_at'])->addSecond());
+        $this->postJson($this->url('claims/'.$pending['id'].'/review'), [
+            'decision' => 'approved', 'reason' => 'Expired agreement',
+        ])->assertConflict();
+        DB::table('corporate_claim_decisions')->insert([
+            'claim_id' => $pending['id'], 'actor_id' => $this->owner->id,
+            'decision' => 'approved', 'reason' => 'Imported expired agreement approval',
+            'created_at' => now(),
+        ]);
+        $before = DB::table('finance_journals')->count();
+        $this->getJson($url)->assertConflict();
+        $this->getJson($url.'&format=csv')->assertConflict();
+        $this->assertSame($before, DB::table('finance_journals')->count());
+        $this->assertDatabaseCount('corporate_statements', 0);
+        $this->assertDatabaseCount('finance_payments', 0);
+    }
+
+    public function test_fleet_report_contract_clock_normalizes_legacy_iso_terms_without_permissive_parsing(): void
+    {
+        $clock = new ReflectionMethod(FleetReport::class, 'termClock');
+        $report = app(FleetReport::class);
+        foreach ([
+            '2026-11-15 10:00:00.100000',
+            '2026-11-15T10:00:00.1Z',
+            '2026-11-15T14:00:00.100+04:00',
+            '2026-11-15T05:00:00.1-05:00',
+        ] as $valid) {
+            $this->assertSame('2026-11-15 10:00:00.100000', $clock->invoke($report, $valid));
+        }
+        foreach ([
+            '2026-02-30T10:00:00Z', '2026-11-15T24:00:00Z',
+            '2026-11-15T10:00:00+14:01', '2026-11-15T10:00:00+04:60',
+            '2026-11-15T10:00:00.1234567Z', 'tomorrow',
+        ] as $invalid) {
+            try {
+                $clock->invoke($report, $invalid);
+                $this->fail('Invalid corporate agreement term clock was accepted.');
+            } catch (HttpException $error) {
+                $this->assertSame(409, $error->getStatusCode());
+            }
+        }
+    }
+
+    public function test_fleet_report_clock_rejects_invalid_dates_and_preserves_subsecond_order(): void
+    {
+        $clock = new ReflectionMethod(FleetReport::class, 'sourceClock');
+        $report = app(FleetReport::class);
+        $this->assertSame('2026-11-15 10:00:00.000000', $clock->invoke($report, '2026-11-15 10:00:00'));
+        $this->assertSame('2026-11-15 10:00:00.100000', $clock->invoke($report, '2026-11-15 10:00:00.1'));
+        $this->assertLessThan(
+            $clock->invoke($report, '2026-11-15 10:00:00.100001'),
+            $clock->invoke($report, '2026-11-15 10:00:00.1')
+        );
+        foreach ([null, '', 'tomorrow', '2026-02-30 10:00:00', '2026-11-15 24:00:00', '2026-11-15 10:60:00', '2026-11-15 10:00:00.0000001'] as $invalid) {
+            try {
+                $clock->invoke($report, $invalid);
+                $this->fail('Invalid fleet source timestamp was accepted.');
+            } catch (HttpException $exception) {
+                $this->assertSame(409, $exception->getStatusCode());
+            }
+        }
     }
 
     public function test_fleet_report_bounds_filters_and_neutralizes_csv_formulas(): void

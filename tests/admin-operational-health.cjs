@@ -112,7 +112,12 @@ test('operator review binds the exact occurrence and leaves the incident open in
         });
         click(f);await flush();
         const action=nodes(f.root,'button')[1];assert(action);
+        const status=f.root.children[2];
+        status.focus=()=>{f.document.activeElement=status;};
+        f.document.activeElement=action;
         await action.onclick();await flush();
+        assert.equal(f.document.activeElement,status);
+        assert.equal(status.tabIndex,-1);
         assert.equal(calls.length,3);
         assert(f.root.textContent.includes(ar?'الحادث ما زال مفتوحاً':'incident remains open'));
         assert.equal(nodes(f.root,'button').length,1);
@@ -135,6 +140,34 @@ test('operator review rejects forged receipts and late callbacks after account c
 });
 
 
+test('current Admin may opt into own incident inbox notices with stale control fencing',async()=>{
+    for(const ar of [false,true]){
+        const f=fixture(ar),d=report(),calls=[];
+        d.alert_preferences={enabled:false,consent_current:false,scope:'current_admin_local_inbox',external_delivery_confirmed:false};
+        f.setActor({role:'admin'},async(...args)=>{
+            calls.push(args);
+            if(args[1]==='PUT'){
+                assert.equal(args[0],'admin/operational-health/alert-preference');
+                assert.equal(Object.keys(args[2]).join(','),'enabled');
+                d.alert_preferences.enabled=args[2].enabled;
+                d.alert_preferences.consent_current=args[2].enabled;
+                return d.alert_preferences;
+            }
+            return d;
+        });
+        click(f);await flush();
+        assert(f.root.textContent.includes(ar?'تبقى تنبيهات الحوادث في صندوق الوارد المحلي':'These incident notices stay in the local inbox'));
+        const action=nodes(f.root,'button')[1];await action.onclick();await flush();
+        assert.equal(calls.length,3);
+        assert(f.root.textContent.includes(ar?'تنبيهات الحوادث مفعلة':'Incident alerts enabled'));
+        await action.onclick();assert.equal(calls.length,3);
+        await nodes(f.root,'button')[1].onclick();await flush();
+        assert.equal(calls.length,5);
+        assert.equal(d.alert_preferences.enabled,false);
+    }
+});
+
+
 test('local review escalation shows overdue and unknown without external delivery in both languages',async()=>{
     for(const ar of [false,true]){
         const f=fixture(ar),d=report(),item={condition_key:'scheduler_stale',state:'open',opened_at:'2026-11-14T00:00:00Z',transition_revision:1,acknowledged_at:null,review_escalation:{state:'overdue',age_seconds:300}};
@@ -148,4 +181,38 @@ test('local review escalation shows overdue and unknown without external deliver
         d.incidents.review_policy.external_actions=true;
         click(f);await flush();assert(f.root.textContent.includes(ar?'تعذر تحميل':'could not load'));
     }
+});
+
+test('retained incidents distinguish fresh positive evidence from unknown observation',async()=>{
+    for(const ar of [false,true]){
+        const f=fixture(ar),d=report();
+        const item={condition_key:'scheduler_stale',state:'open',opened_at:'2026-11-14T00:00:00Z',
+            transition_revision:1,acknowledged_at:null,condition_observation:'observed_open'};
+        d.incidents={store_readable:true,monitoring_enabled:true,automatic_retry:false,external_alert_delivery:false,
+            production_recovery_verified:false,scanner:{state:'recent',last_completed_at:'2026-11-14T00:00:00Z',max_age_seconds:150},open:[item],recent_events:[]};
+        f.setActor({role:'admin'},async()=>d);click(f);await flush();
+        assert(f.root.textContent.includes(ar?'تم رصد الحالة مفتوحة':'Condition observed open'));
+        d.incidents.scanner.state='stale';
+        click(f);await flush();assert(f.root.textContent.includes(ar?'تعذر تحميل':'could not load'));
+        item.condition_observation='not_currently_observed';
+        click(f);await flush();
+        assert(f.root.textContent.includes(ar?'هذا لا يثبت التعافي':'This is not proof of recovery'));
+        d.incidents.scanner.state='recent';
+        click(f);await flush();
+        assert(f.root.textContent.includes(ar?'لا يوجد دليل رصد إيجابي':'no current positive condition evidence'));
+    }
+});
+
+test('positive condition evidence cannot predate the open occurrence or rely on unreadable storage',async()=>{
+    const f=fixture(false),d=report();
+    const item={condition_key:'scheduler_stale',state:'open',opened_at:'2026-11-14T00:00:01Z',
+        transition_revision:1,acknowledged_at:null,condition_observation:'observed_open'};
+    d.incidents={store_readable:true,monitoring_enabled:true,automatic_retry:false,external_alert_delivery:false,
+        production_recovery_verified:false,scanner:{state:'recent',last_completed_at:'2026-11-14T00:00:00Z',max_age_seconds:150},open:[item],recent_events:[]};
+    f.setActor({role:'admin'},async()=>d);click(f);await flush();
+    assert(f.root.textContent.includes('could not load'));
+    item.opened_at='2026-11-14T00:00:00Z';d.incidents.store_readable=false;
+    click(f);await flush();assert(f.root.textContent.includes('could not load'));
+    d.incidents.store_readable=true;
+    click(f);await flush();assert(f.root.textContent.includes('Condition observed open'));
 });

@@ -22,7 +22,8 @@ class OperationalAnalytics
     {
         // Raw query results must not silently truncate damaged source meters
         // or sequences (SQLite permits REAL values in integer-affinity columns).
-        abort_unless(is_int($value) || is_string($value), 409, 'Invalid accepted meter source.');
+        abort_unless(is_int($value) || (is_string($value)
+            && preg_match('/\A(?:0|[1-9][0-9]{0,15})\z/', $value) === 1), 409, 'Invalid accepted meter source.');
         $number = filter_var($value, FILTER_VALIDATE_INT);
         abort_unless($number !== false && $number >= 0 && $number <= self::MAX, 409, 'Invalid accepted meter source.');
 
@@ -74,7 +75,7 @@ class OperationalAnalytics
             $rows[$site]['possible_evse_seconds'] += $z - $a;
         }
         $links = DB::table('csms_session_links as l')->join('charging_sessions as s', 's.id', '=', 'l.charging_session_id')->join('reservations as r', 'r.id', '=', 's.reservation_id')->whereIn('l.binding_id', $bindings->pluck('id'))->where('l.created_at', '<=', $asOf)->whereNull('l.closed_without_dispatch_at')
-            ->where(fn ($q) => $q->whereNull('l.ended_at')->orWhere('l.ended_at', '>=', $from))->select('l.*', 's.energy_wh', 's.status as session_status', 'r.station_id as reservation_station')->limit(10001)->get();
+            ->where(fn ($q) => $q->whereNull('l.ended_at')->orWhere('l.ended_at', '>=', $from))->select('l.*', 's.energy_wh', 's.status as session_status', 'r.station_id as reservation_station', 'r.connector_mapping_id as reservation_mapping', 'r.charging_evse_id as reservation_evse', 's.charging_evse_id as session_evse')->limit(10001)->get();
         abort_if($links->count() > 10000, 409, 'Narrow the report period/site.');
         $events = DB::table('csms_inbox_events')->whereIn('link_id', $links->pluck('id'))->where('outcome', 'applied')->where('created_at', '<=', $asOf)->where('occurred_at', '<=', $asOf)->where(fn ($q) => $q->whereIn('type', ['started', 'ended'])->orWhereBetween('occurred_at', [$from, $until]))->orderBy('sequence')->limit(20001)->get();
         abort_if($events->count() > 20000, 409, 'Narrow the report period/site.');
@@ -87,7 +88,10 @@ class OperationalAnalytics
             $site = $b->site_id;
             $map = $l->connector_mapping_id ? ($byMap[$l->connector_mapping_id] ?? null) : null;
             $evse = $map ? ($byEvse[$map->evse_id] ?? null) : null;
-            if (! $map || ! $evse || $evse->binding_id !== $b->id || $map->station_id !== $b->station_id || $l->reservation_station !== $b->station_id || $l->identifier !== $b->identifier || $l->protocol !== $b->protocol) {
+            // Admission pins the reservation mapping and EVSE into both
+            // the charging session and its source link. Matching only the
+            // station permits a contradictory same-station target to count.
+            if (! $map || ! $evse || $l->reservation_mapping !== $map->id || $l->reservation_evse !== $evse->id || $l->session_evse !== $evse->id || $evse->binding_id !== $b->id || $map->station_id !== $b->station_id || $l->reservation_station !== $b->station_id || $l->identifier !== $b->identifier || $l->protocol !== $b->protocol) {
                 $rows[$site]['excluded_sessions']++;
 
                 continue;
@@ -107,7 +111,13 @@ class OperationalAnalytics
                 $rows[$site]['source_started']++;
             }
             $end = $source->first(fn ($e) => $e->type === 'ended' && $e->sequence === $l->last_sequence);
-            $completed = $l->ended_at && $end && $this->seconds($end->occurred_at) === $this->seconds($l->ended_at) && $l->session_status === 'stopped' && $end->meter_wh === $l->last_meter_wh && $l->last_meter_wh >= $l->meter_start_wh && $l->energy_wh === $l->last_meter_wh - $l->meter_start_wh;
+            $completed = $l->ended_at && $end
+                && $this->seconds($end->occurred_at) === $this->seconds($l->ended_at)
+                && CarbonImmutable::parse($end->occurred_at)->gte(CarbonImmutable::parse($start->occurred_at))
+                && $l->session_status === 'stopped'
+                && $end->meter_wh === $l->last_meter_wh
+                && $l->last_meter_wh >= $l->meter_start_wh
+                && $l->energy_wh === $l->last_meter_wh - $l->meter_start_wh;
             if ($l->ended_at && ! $completed) {
                 $rows[$site]['excluded_sessions']++;
 
@@ -159,6 +169,10 @@ class OperationalAnalytics
         $observations = DB::table('charging_status_observations')->whereIn('binding_id', $bindings->pluck('id'))->where('occurred_at', '>=', $from->subSeconds(300))->where('occurred_at', '<=', $until)->where('created_at', '<=', $asOf)->orderBy('occurred_at')->orderBy('source_event_id')->limit(20001)->get();
         abort_if($observations->count() > 20000, 409, 'Narrow the report period/site.');
         $components = [];
+        $generations = [];
+        foreach ($byBinding as $binding) {
+            $generations[$binding->id] = FaultMonitor::generation($binding);
+        }
         $unavailableBySite = [];
         foreach ($maps as $m) {
             $evse = $byEvse[$m->evse_id];
@@ -168,26 +182,51 @@ class OperationalAnalytics
             }
             $key = $b->id.':'.$evse->source_evse_number.':'.$m->source_connector_number;
             abort_if(isset($components[$key]), 409, 'Ambiguous source connector mapping.');
-            $components[$key] = ['site' => $b->site_id, 'generation' => FaultMonitor::generation($b), 'events' => []];
+            $components[$key] = ['site' => $b->site_id, 'generation' => $generations[$b->id], 'protocol' => $b->protocol, 'events' => []];
             $rows[$b->site_id]['mapped_connectors']++;
             $rows[$b->site_id]['possible_connector_seconds'] += $z - $a;
         }
+        $lastSourceId = [];
+        $conflictingGenerations = [];
         foreach ($observations as $o) {
+            $generation = $generations[$o->binding_id] ?? null;
+            if ($generation === null || ! is_string($o->source_generation)
+                || ! hash_equals($generation, $o->source_generation)) {
+                continue;
+            }
+            // Source progression belongs to the binding, not merely the subset
+            // of its connector observations that are currently mapped.
+            if (! SourceStatusDurations::followsSourceEvent($o->source_event_id, $lastSourceId[$generation] ?? 0)) {
+                $conflictingGenerations[$generation] = true;
+
+                continue;
+            }
+            $lastSourceId[$generation] = (int) $o->source_event_id;
             $key = $o->binding_id.':'.$o->evse_number.':'.$o->connector_number;
-            if (isset($components[$key]) && hash_equals($components[$key]['generation'], $o->source_generation)) {
+            if (isset($components[$key])) {
                 $components[$key]['events'][] = $o;
             }
         }
         foreach ($components as $component) {
+            // Conflicting source chronology leaves the mapped exposure unknown.
+            if (isset($conflictingGenerations[$component['generation']])) {
+                continue;
+            }
             $timeline = [];
             foreach ($component['events'] as $e) {
-                $t = $this->seconds($e->occurred_at);
-                $state = $e->status.'|'.($e->error_code ?? '');
-                if (isset($timeline[$t]) && $timeline[$t]['identity'] !== $state) {
-                    $timeline[$t]['ambiguous'] = true;
-                } else {
-                    $timeline[$t] ??= ['identity' => $state, 'ambiguous' => false, 'fault' => $e->status === 'Faulted' || ! in_array($e->error_code, [null, 'NoError'], true), 'status' => $e->status];
-                }
+                $instant = CarbonImmutable::parse($e->occurred_at, 'UTC');
+                $t = $instant->getTimestamp();
+                $prior = $timeline[$t] ?? null;
+                $observation = SourceStatusDurations::mergeObservation(
+                    $prior, $component['protocol'], $e->status, $e->error_code
+                );
+                // Report only full seconds supported by source evidence. A
+                // fractional observation cannot prove the earlier portion of
+                // its first second, while an observation retained from before
+                // the report window can support the whole window boundary.
+                $observation['whole_second_start'] = $prior['whole_second_start']
+                    ?? ($t + ((int) $instant->format('u') > 0 ? 1 : 0));
+                $timeline[$t] = $observation;
             }
             $times = array_keys($timeline);
             $known = 0;
@@ -195,11 +234,11 @@ class OperationalAnalytics
             $unavailable = 0;
             foreach ($times as $i => $t) {
                 $e = $timeline[$t];
-                $seconds = max(0, min($z, $t + 300, $times[$i + 1] ?? $z) - max($a, $t));
-                if ($e['ambiguous'] || ! in_array($e['status'], ['Available', 'Occupied', 'Preparing', 'Charging', 'SuspendedEV', 'SuspendedEVSE', 'Finishing', 'Reserved', 'Unavailable', 'Faulted'], true)) {
+                $seconds = max(0, min($z, $t + 300, $times[$i + 1] ?? $z) - max($a, $e['whole_second_start']));
+                if ($e['ambiguous'] || $e['status'] === null) {
                     continue;
                 } $known += $seconds;
-                if ($e['fault']) {
+                if ($e['status'] === 'Faulted') {
                     $fault += $seconds;
                 } elseif ($e['status'] === 'Unavailable') {
                     $unavailable += $seconds;
