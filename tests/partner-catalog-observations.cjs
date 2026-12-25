@@ -6,6 +6,26 @@ const{chromium}=require('playwright'),assert=require('node:assert/strict');
  await page.locator('select').selectOption('tariffs');assert.equal(await page.locator('article').count(),0);await read.click();assert.equal(await page.locator('article').count(),1);assert.deepEqual(await page.evaluate(()=>reads),['ocpi/providers/7/catalog-observations?module=all','ocpi/providers/7/catalog-observations?module=tariffs']);
  await page.evaluate(()=>{const quality={scope:'stored_partner_catalog_quality_history',provider:{id:7,name:'<img src=x> source quality',authorized:true},period:'hour_utc',sample_limit:30,retention_hours:168,count:1,samples:[{observed_hour:'2026-11-23T10:00:00.000000Z',sampled_at:'2026-11-23T10:30:00.000000Z',state:'attention',max_age_seconds:3600,published_count:3,within_policy_count:1,stale_count:1,unknown_age_count:1,future_clock_count:0}],evidence:'STORED_PARTNER_CATALOG_TIMESTAMPS_ONLY',sample_completeness:'STORED_SYNC_AND_OPTIONAL_PERIODIC_SNAPSHOTS',source_covers_whole_network:false,live_availability_verified:false,physical_charging_verified:false,remote_control:false,billing_authority:false};window.qualityFixture=quality;EvPartnerCatalogObservations.open({host:document.querySelector('#host'),providerId:7,api:async path=>path.includes('catalog-quality-history')?quality:report('all'),current:()=>alive});});
  const qualityButton=page.getByRole('button',{name:ar?'قراءة سجل جودة المصدر':'Read source quality history',exact:true});await qualityButton.click();await page.locator('article').first().waitFor();assert((await page.locator('#host').textContent()).includes(ar?'ليس توفراً حياً':'not live availability'));assert((await page.locator('#host').textContent()).includes(ar?'التقارير المنشورة: 3':'Stored published: 3'));assert.equal(await page.locator('img').count(),0);
+ const sampled=ar?'وقت أخذ العينة (UTC): 2026-11-23T10:30:00.000000Z':'Sampled at (UTC): 2026-11-23T10:30:00.000000Z';
+ const threshold=ar?'أقصى عمر مسجّل للتقرير: 3600 ثانية':'Recorded maximum report age: 3600 seconds';
+ await page.getByText(sampled,{exact:true}).waitFor();
+ await page.getByText(threshold,{exact:true}).waitFor();
+ await page.getByText(ar?'بعض التقارير تحتاج إلى مراجعة العمر':'Some reports need an age review',{exact:true}).waitFor();
+ await page.evaluate(()=>{
+  window.unavailableQuality={...qualityFixture,samples:[{...qualityFixture.samples[0],state:'policy_unavailable',max_age_seconds:null,
+   published_count:null,within_policy_count:null,stale_count:null,unknown_age_count:null,future_clock_count:null}]};
+  EvPartnerCatalogObservations.open({host:document.querySelector('#host'),providerId:7,api:async()=>unavailableQuality,current:()=>alive});
+ });
+ await qualityButton.click();
+ await page.getByText(ar?'لم تكن سياسة العمر متاحة':'No age policy was available',{exact:true}).waitFor();
+ assert.equal(await page.getByText(threshold,{exact:true}).count(),0);
+ await page.evaluate(()=>{
+  EvPartnerCatalogObservations.open({host:document.querySelector('#host'),providerId:7,
+   api:async()=>({...unavailableQuality,samples:[{...unavailableQuality.samples[0],max_age_seconds:3600}]}),current:()=>alive});
+ });
+ await qualityButton.click();
+ await page.getByText(ar?'سجل جودة المصدر غير متاح. أعد القراءة يدوياً؛ لا تُعرض عينات جزئية.':'Quality history unavailable. Refresh explicitly; no partial samples are shown.',{exact:true}).waitFor();
+ assert.equal(await page.locator('article').count(),0);
  await page.evaluate(()=>{EvPartnerCatalogObservations.open({host:document.querySelector('#host'),providerId:7,api:async()=>({...qualityFixture,physical_charging_verified:true}),current:()=>alive});});await qualityButton.click();assert.equal(await page.locator('article').count(),0,'Forged quality authority must not render any partial trends');
  await page.evaluate(()=>{EvPartnerCatalogObservations.open({host:document.querySelector('#host'),providerId:7,api:async()=>({...qualityFixture,samples:[{...qualityFixture.samples[0],unknown_age_count:9}]}),current:()=>alive});});await qualityButton.click();assert.equal(await page.locator('article').count(),0,'Contradictory quality counts must fail closed');
  await page.evaluate(()=>{EvPartnerCatalogObservations.open({host:document.querySelector('#host'),providerId:7,api:async()=>({...qualityFixture,samples:[{...qualityFixture.samples[0],sampled_at:'2026-02-30T10:30:00.000000Z'}]}),current:()=>alive});});await qualityButton.click();assert.equal(await page.locator('article').count(),0,'Rolled-over invalid UTC calendar date must not become source quality evidence');
@@ -13,4 +33,4 @@ const{chromium}=require('playwright'),assert=require('node:assert/strict');
  await page.evaluate(()=>{EvPartnerCatalogObservations.open({host:document.querySelector('#host'),providerId:7,api:async()=>{const forged=report('all');forged.modules.locations.published_by_reported_market.US=1;return forged;},current:()=>true});});await read.click();assert.equal(await page.locator('article').count(),0,'Contradictory country totals must fail closed');
  await page.evaluate(()=>{const scale=value=>typeof value==='number'?value*6000:value&&typeof value==='object'?Object.fromEntries(Object.entries(value).map(([key,item])=>[key,scale(item)])):value;EvPartnerCatalogObservations.open({host:document.querySelector('#host'),providerId:7,api:async()=>({...report('all'),modules:scale(report('all').modules)}),current:()=>true});});await read.click();assert.equal(await page.locator('article').count(),0,'The report limit applies across both modules, not separately to each');
  await page.evaluate(()=>{EvPartnerCatalogObservations.open({host:document.querySelector('#host'),providerId:7,api:()=>new Promise(r=>window.resolve=r),current:()=>alive});});await read.click();await page.evaluate(()=>{alive=false;resolve(report('all'));});assert.equal(await page.locator('article').count(),0);await page.close();
- }console.log('PASS EN/AR private source market coverage, bounded counts, module filtering, safe text, forbidden authority and late-account fencing');}finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
+ }console.log('PASS EN/AR private source market coverage, bounded counts, quality sample provenance, module filtering, safe text, forbidden authority and late-account fencing');}finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

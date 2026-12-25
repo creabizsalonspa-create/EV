@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'api.dart';
-import 'reservation_times.dart';
 
 class StationAvailabilityBlocksView extends StatefulWidget {
   final EvApi api;
@@ -174,16 +173,10 @@ class _StationBlocksState extends State<StationAvailabilityBlocksView> with Widg
   Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:Text(t('Station availability blocks','فترات حجب المحطة'))),
     body:background||!owner()?const SizedBox.shrink():ListView(padding:const EdgeInsets.all(16),children:[
       Text(t('Station-wide operator policy. Blocks prevent new bookings and starts; active charging can finish. Times are UTC. No physical command is sent.','سياسة المشغل للمحطة كاملة. يمنع الحجب الحجوزات وبدء الشحن الجديدة ويمكن إكمال الشحن الجاري. الأوقات UTC ولا ترسل أوامر فعلية.')),
-      if (busy)
-        LinearProgressIndicator(semanticsLabel: t('Updating station blocks', 'جارٍ تحديث فترات الحجب')),
-      if (message != null)
-        Semantics(liveRegion: true, child: Text(message!)),
+      if(busy)const LinearProgressIndicator(),if(message!=null)Text(message!),
       OutlinedButton(onPressed:busy?null:()=>act(read),child:Text(t('Refresh station blocks','تحديث فترات الحجب'))),
       for(final row in rows)...[
-        Text(t('Start', 'البداية')),
-        Text(serverEventTime(context, row['starts_at'])),
-        Text(t('End', 'النهاية')),
-        Text(serverEventTime(context, row['ends_at'])),
+        Text('${row['starts_at']} → ${row['ends_at']} (UTC)',textDirection:TextDirection.ltr),
         Text('${Localizations.localeOf(context).languageCode=='ar'?row['reason_ar']:row['reason_en']}'),
         OutlinedButton(onPressed:busy?null:()=>cancel(row),child:Text(t('Cancel this block','إلغاء فترة الحجب'))),
       ],

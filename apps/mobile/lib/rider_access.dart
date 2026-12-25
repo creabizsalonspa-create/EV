@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'api.dart';
-import 'reservation_times.dart';
 import 'rider_history.dart';
 import 'strings.dart';
 
@@ -40,25 +39,6 @@ class _RiderAccessState extends State<RiderAccessView> with WidgetsBindingObserv
   }
 
   String t(String en,String ar)=>Localizations.localeOf(context).languageCode=='ar'?ar:en;
-
-  String approvalState(Object? value) => switch (value) {
-    'requested' => t('Pending review', 'بانتظار المراجعة'),
-    'approved' => t('Approved', 'تمت الموافقة'),
-    'rejected' => t('Rejected', 'مرفوض'),
-    'revoked' => t('Revoked', 'مبطل'),
-    _ => t('Approval status unavailable', 'حالة الموافقة غير متاحة'),
-  };
-
-  String provisioningState(Object? value) => switch (value) {
-    'unregistered' => t('Not registered with source', 'غير مسجل لدى المصدر'),
-    'inspecting' => t('Source inspection in progress', 'فحص المصدر جارٍ'),
-    'active' => t('Active at test source', 'نشط لدى مصدر الاختبار'),
-    'retiring' => t('Source retirement in progress', 'إنهاء التسجيل لدى المصدر جارٍ'),
-    'retired' => t('Retired at test source', 'أُنهي التسجيل لدى مصدر الاختبار'),
-    'requires_inspection' => t('Source inspection required', 'يلزم فحص المصدر'),
-    _ => t('Source status unavailable', 'حالة المصدر غير متاحة'),
-  };
-
   String get path=>switch(widget.records){RiderRecords.tokens=>'rider-access/tokens',RiderRecords.grants=>'rider-access/tokens/${widget.tokenId}/grants',RiderRecords.operatorRequests=>'vendor-ops/companies/${widget.companyId}/rider-grants',RiderRecords.stations=>'rider-access/stations'};
   @override
   void initState(){super.initState();sessionFence=widget.api.sessionFence();WidgetsBinding.instance.addObserver(this);load();}
@@ -180,12 +160,8 @@ class _RiderAccessState extends State<RiderAccessView> with WidgetsBindingObserv
     Text(t('Operator approval, source provisioning and a current booking are required. Test authorization is not physical card or hardware acceptance. Revocation does not forcibly stop active sessions.','تلزم موافقة المشغل وإعداد المصدر وحجز حالي. تفويض الاختبار ليس قبولاً للبطاقة أو الأجهزة الفعلية. لا يوقف الإبطال الجلسات النشطة قسراً.')),
     if(!sessionAlive)Text(t('Session expired. Sign in again.','انتهت الجلسة. سجّل الدخول من جديد.')),
     if(privatePaused)Text(t('Private records hidden. Refresh to reload.','تم إخفاء السجلات الخاصة. حدّث لإعادة التحميل.')),
-    if (busy && sessionAlive && !privatePaused)
-      LinearProgressIndicator(semanticsLabel: t('Loading charging access records', 'جارٍ تحميل سجلات وصول الشحن')),
-    if (error != null && sessionAlive && !privatePaused)
-      Semantics(liveRegion: true, child: Text(EvStrings.of(context).t(errorKey(error!)))),
-    if (!busy && error == null && sessionAlive && !privatePaused && data?.items.isEmpty == true)
-      Semantics(liveRegion: true, child: Text(t('No matching records.', 'لا توجد سجلات مطابقة.'))),
+    if(busy&&sessionAlive&&!privatePaused)const LinearProgressIndicator(),
+    if(error!=null&&sessionAlive&&!privatePaused)Text(EvStrings.of(context).t(errorKey(error!))),
     TextButton(onPressed:busy||!sessionAlive?null:()=>load(page:data?.current??1),child:Text(t('Refresh','تحديث'))),
     if(widget.records==RiderRecords.tokens)FilledButton(onPressed:busy||privatePaused||!sessionAlive?null:issue,child:Text(pendingCreate==null?t('Register charging access','تسجيل وصول الشحن'):t('Retry saved request','إعادة الطلب المحفوظ'))),
     if(oneTime!=null&&sessionAlive&&!privatePaused)...[Text(t('One-time identifier; not saved on this device. Hiding it is permanent.','معرّف يعرض مرة واحدة ولا يحفظ على هذا الجهاز. إخفاؤه نهائي.')),if(reveal)SelectableText(oneTime!)else const Text('••••••••••••••••'),TextButton(onPressed:()=>setState(()=>reveal=true),child:Text(t('Show identifier','عرض المعرّف'))),TextButton(onPressed:()=>setState((){oneTime=null;reveal=false;}),child:Text(t('Hide identifier','إخفاء المعرّف')))],
@@ -195,34 +171,20 @@ class _RiderAccessState extends State<RiderAccessView> with WidgetsBindingObserv
       Text('${row['label']??row['station_name']??row['name']??row['station_id']}'),
       if(widget.records==RiderRecords.tokens)...[
         TextButton(onPressed:busy?null:()=>Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>RiderHistoryView(api:widget.api,onExpired:widget.onExpired,tokenId:row['id'] as int))),child:Text(t('Charging access activity','سجل وصول الشحن'))),
-        Text('${row['token_type']} · ••••${row['suffix']}'),
-        Text(t('Token expiry', 'انتهاء الرمز')),
-        Text(serverEventTime(context, row['expires_at'])),
-        Text(provisioningState(row['provisioning_state'])),
+        Text('${row['token_type']} · ••••${row['suffix']}'),Text('${row['expires_at']}'),Text('${row['provisioning_state']}'),
         if(row['provisioning_state']=='requires_inspection')Text(t('Source publication requires inspection. Local authorization is unverified; refresh and review access before any explicit publication. This does not prove charging or stop an active session.','نشر المصدر يحتاج فحصاً. التفويض المحلي غير متحقق؛ حدّث وراجع الوصول قبل أي نشر صريح. لا يثبت ذلك الشحن ولا يوقف جلسة نشطة.')),
         if(row['revoked_at']!=null)Text(t('Revoked','مبطل'))else...[
           TextButton(onPressed:busy?null:()async{if(await confirm(t('Revoke this token and all station approvals?','إبطال الرمز وجميع موافقات محطاته؟'))&&mounted)await mutate('$path/${row['id']}','DELETE',null);},child:Text(t('Revoke token','إبطال الرمز'))),TextButton(onPressed:busy?null:()=>renew(row),child:Text(t('Change expiry','تغيير الانتهاء'))),
         ],TextButton(onPressed:busy?null:()=>Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>RiderAccessView(api:widget.api,onExpired:widget.onExpired,records:RiderRecords.grants,tokenId:row['id'] as int))),child:Text(t('Station approvals','موافقات المحطات'))),
       ]else if(widget.records==RiderRecords.grants)...[
-        Text(approvalState(row['state'])),
-        if (row['expires_at'] != null) ...[
-          Text(t('Approval expiry', 'انتهاء الموافقة')),
-          Text(serverEventTime(context, row['expires_at'])),
-        ],
-        if(row['revoked_at']==null)TextButton(onPressed:busy?null:()async{if(await confirm(t('Withdraw this station approval?','سحب موافقة هذه المحطة؟'))&&mounted)await mutate('$path/${row['id']}','DELETE',null);},child:Text(t('Withdraw approval','سحب الموافقة'))),
+        Text('${row['state']} · ${row['expires_at']??'—'}'),if(row['revoked_at']==null)TextButton(onPressed:busy?null:()async{if(await confirm(t('Withdraw this station approval?','سحب موافقة هذه المحطة؟'))&&mounted)await mutate('$path/${row['id']}','DELETE',null);},child:Text(t('Withdraw approval','سحب الموافقة'))),
       ]else if(widget.records==RiderRecords.operatorRequests)...[
         TextButton(onPressed:busy?null:()=>Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>RiderHistoryView(api:widget.api,onExpired:widget.onExpired,companyId:widget.companyId,grantId:row['id'] as int))),child:Text(t('Charging access activity','سجل وصول الشحن'))),
-        Text('${row['token_type']} · ••••${row['suffix']}'),
-        Text(approvalState(row['state'])),
-        Text(provisioningState(row['provisioning_state'])),
-        if (row['expires_at'] != null) ...[
-          Text(t('Approval expiry', 'انتهاء الموافقة')),
-          Text(serverEventTime(context, row['expires_at'])),
-        ],
+        Text('${row['token_type']} · ••••${row['suffix']} · ${row['state']}'),Text('${row['provisioning_state']}'),
         if(row['provisioning_state']=='requires_inspection')Text(t('Source publication requires inspection. Local authorization is unverified; refresh and review access before any explicit publication. This does not prove charging or stop an active session.','نشر المصدر يحتاج فحصاً. التفويض المحلي غير متحقق؛ حدّث وراجع الوصول قبل أي نشر صريح. لا يثبت ذلك الشحن ولا يوقف جلسة نشطة.')),
         if(row['revoked_at']==null&&row['token_revoked_at']==null)TextButton(onPressed:busy?null:()=>review(row),child:Text(t('Review access request','مراجعة طلب الوصول'))),
-        if(sourceEnabled&&row['state']=='approved'&&row['revoked_at']==null&&row['token_revoked_at']==null)TextButton(onPressed:busy?null:()async{if(await confirm(t('Inspect and publish this approved token to the test source? Current access will be rechecked. This does not start charging. An uncertain result requires inspection and is never retried automatically.','فحص ونشر الرمز المعتمد إلى مصدر الاختبار؟ ستتم إعادة التحقق من الوصول الحالي. لا يبدأ هذا الشحن. النتيجة غير المؤكدة تحتاج فحصاً ولا تعاد المحاولة تلقائياً.'))&&mounted)await mutate('vendor-ops/companies/${widget.companyId}/rider-tokens/${row['token_id']}/provision','POST',{});},child:Text(t('Provision test-source authorization','إعداد تفويض مصدر الاختبار'))),
-        if(sourceEnabled && (row['token_revoked_at']!=null || (DateTime.tryParse('${row['token_expires_at']}')?.isAfter(DateTime.now())==false))) ...[
+        if(sourceEnabled&&(row.containsKey('can_publish_source')?row['can_publish_source']==true:row['state']=='approved'&&row['revoked_at']==null&&row['token_revoked_at']==null))TextButton(onPressed:busy?null:()async{if(await confirm(t('Inspect and publish this approved token to the test source? Current access will be rechecked. This does not start charging. An uncertain result requires inspection and is never retried automatically.','فحص ونشر الرمز المعتمد إلى مصدر الاختبار؟ ستتم إعادة التحقق من الوصول الحالي. لا يبدأ هذا الشحن. النتيجة غير المؤكدة تحتاج فحصاً ولا تعاد المحاولة تلقائياً.'))&&mounted)await mutate('vendor-ops/companies/${widget.companyId}/rider-tokens/${row['token_id']}/provision','POST',{});},child:Text(t('Provision test-source authorization','إعداد تفويض مصدر الاختبار'))),
+        if(sourceEnabled && (row.containsKey('can_retire_source')?row['can_retire_source']==true:(row['token_revoked_at']!=null || (DateTime.tryParse('${row['token_expires_at']}')?.isAfter(DateTime.now())==false)))) ...[
           Text(t('Only globally revoked or expired tokens can retire a shared source registration. This records a snapshot and does not stop active sessions or process payment.','يمكن فقط إنهاء تسجيل المصدر المشترك للرموز المبطلة عالمياً أو المنتهية. يسجل ذلك لقطة ولا يوقف الجلسات النشطة ولا يعالج دفعاً.')),
           TextButton(onPressed:busy?null:()async{if(await confirm(t('Inspect and block this inactive token at the test source? An uncertain result requires inspection and is never retried automatically.','فحص وحظر الرمز غير النشط بمصدر الاختبار؟ النتيجة غير المؤكدة تحتاج فحصاً ولا تعاد المحاولة تلقائياً.'))&&mounted)await mutate('vendor-ops/companies/${widget.companyId}/rider-tokens/${row['token_id']}/retire-source','POST',{});},child:Text(t('Retire inactive test-source registration','إنهاء تسجيل الرمز غير النشط بمصدر الاختبار'))),
         ],

@@ -1194,6 +1194,72 @@ window.createVendorWorkspace = ({
                 releasePage,
             );
         button(pane, "Refresh", refresh);
+        if (result.adapter_enabled) {
+            button(pane, "Check live source firmware compatibility", async () => {
+                // Capture this authenticated viewer. An in-flight private
+                // source read must never populate a replacement login, even
+                // if the workspace has not yet been torn down.
+                const sourceViewer = actor();
+                if (!sourceViewer || !valid(epoch) || !pane.isConnected || document.hidden)
+                    return;
+                pane.querySelector("[data-firmware-compatibility]")?.remove();
+                const preview = document.createElement("section");
+                preview.dataset.firmwareCompatibility = "";
+                pane.append(preview);
+                const current = () => valid(epoch) && actor() === sourceViewer &&
+                    preview.isConnected && !document.hidden;
+                try {
+                    const matrix = await api(
+                        path.replace(/firmware-operations$/, "firmware-compatibility"),
+                        "GET",
+                        undefined,
+                        controller?.signal,
+                    );
+                    if (!current()) return;
+                    if (!matrix || matrix.source_snapshot_verified !== true ||
+                        matrix.charger_id !== charger.id ||
+                        matrix.manufacturer !== charger.manufacturer ||
+                        matrix.model !== charger.model ||
+                        matrix.protocol !== charger.ocpp_protocol ||
+                        matrix.physical_hardware_accepted !== false ||
+                        matrix.firmware_dispatch_authorized !== false ||
+                        !Array.isArray(matrix.releases)) {
+                        throw new Error("Source compatibility shape requires review");
+                    }
+                    preview.append(
+                        ui("h4", "Authenticated source snapshot"),
+                        ui("p", "Source firmware: {version}", {version: matrix.observed_source_firmware}),
+                        ui("p", "Last source heartbeat: {at}", {at: matrix.source_last_message_at}),
+                        ui("p", "Source evidence does not prove physical installation or authorize firmware dispatch."),
+                    );
+                    for (const release of matrix.releases) {
+                        if (!release || typeof release !== "object") continue;
+                        preview.append(ui(
+                            "p",
+                            "{version}: {status}",
+                            {
+                                version: String(release.version),
+                                status: {
+                                    translate: release.matches_observed_source === true &&
+                                        release.signed_compatibility_policy === true &&
+                                        release.signer_currently_trusted === true &&
+                                        release.revoked === false
+                                        ? "Signed source match"
+                                        : "Not verified for this source",
+                                },
+                            },
+                        ));
+                    }
+                } catch (_) {
+                    if (current()) {
+                        preview.replaceChildren(ui(
+                            "p",
+                            "Source compatibility unavailable; no release recommended.",
+                        ));
+                    }
+                }
+            });
+        }
         if (result.can_manage && result.adapter_enabled) {
             const releases = await api(
                 base +
@@ -1274,7 +1340,7 @@ window.createVendorWorkspace = ({
                 raw("h4", `#${operation.id} · ${operation.version}`),
                 operation.status === "not_dispatched" ? ui("p", "Blocked before firmware command submission; review or cancel") : raw("p", operation.status),
                 raw("p", operation.sha256),
-                eventClock(operation.created_at),
+                raw("p", operation.created_at),
             );
             if (
                 !operation.reviewed_at &&
@@ -1379,7 +1445,7 @@ window.createVendorWorkspace = ({
                 raw("h4", `#${operation.id}`),
                 ui("p", operation.requested_state),
                 ui("p", outcomes[operation.status] || "Outcome unknown"),
-                eventClock(operation.created_at),
+                raw("p", operation.created_at),
             );
             if (operation.can_observe)
                 button(row, "Check simulator response", async () => {
@@ -1429,7 +1495,7 @@ window.createVendorWorkspace = ({
             row.append(
                 raw("h4", `#${operation.id} · ${operation.reset_type}`),
                 raw("p", operation.status),
-                eventClock(operation.created_at),
+                raw("p", operation.created_at),
             );
             if (operation.reviewed_at)
                 row.append(ui("p", "Reset source reviewed"));
@@ -1620,7 +1686,7 @@ window.createVendorWorkspace = ({
                     ui("p", state(row.status)),
                 );
                 if (row.observed_at)
-                    card.append(eventClock(row.observed_at));
+                    card.append(raw("p", row.observed_at + " UTC"));
                 for (const setting of row.snapshot || [])
                     if (labels[setting.key]) {
                         card.append(
@@ -1735,7 +1801,7 @@ window.createVendorWorkspace = ({
                 input = document.createElement("input");
             input.type = type;
             input.name = "operational_" + name;
-            input.value = value;
+            input.defaultValue = value;
             if (type === "date") input.required = true;
             else {
                 input.min = "1";
@@ -1779,6 +1845,7 @@ window.createVendorWorkspace = ({
             excluded_sessions: "Sessions requiring review",
         };
         async function load() {
+            if (!current() || document.hidden) return;
             const own = ++version;
             request?.abort();
             request = new AbortController();
@@ -1796,7 +1863,7 @@ window.createVendorWorkspace = ({
                     undefined,
                     request.signal,
                 );
-                if (!current() || version !== own) return;
+                if (!current() || version !== own || document.hidden) return;
                 if (
                     data.company_id !== company.id ||
                     data.evidence !== "SIMULATED_SOURCE" ||
@@ -1846,7 +1913,7 @@ window.createVendorWorkspace = ({
                         "?" +
                         new URLSearchParams(query);
                     link.onclick = (event) => {
-                        if (!current()) {
+                        if (!current() || version !== own || !link.isConnected || document.hidden) {
                             event.preventDefault();
                             return;
                         }
@@ -1884,7 +1951,10 @@ window.createVendorWorkspace = ({
                         row.demand_observed_seconds > data.window_seconds ||
                         (row.maximum_observed_site_interval_average_w === null && row.demand_observed_seconds !== 0))
                         throw Error("Inconsistent source coverage.");
-                    if (row.reported_downtime_seconds !== row.reported_fault_seconds + row.reported_non_fault_unavailable_seconds ||
+                    const unavailableSeconds = Object.hasOwn(row, "reported_non_fault_unavailable_seconds")
+                        ? row.reported_non_fault_unavailable_seconds
+                        : 0;
+                    if (row.reported_downtime_seconds !== row.reported_fault_seconds + unavailableSeconds ||
                         row.other_known_status_seconds + row.reported_downtime_seconds !== row.status_known_seconds ||
                         row.status_known_seconds + row.status_unknown_seconds !== row.possible_connector_seconds)
                         throw Error("Inconsistent source coverage.");
@@ -1972,10 +2042,14 @@ window.createVendorWorkspace = ({
                     content.append(
                         ui("h4", "Invoice references, not cash or settlements"),
                     );
+                const invoiceGroups = new Set();
                 for (const row of data.invoice_facts) {
                     if (
                         !data.financial_visible ||
-                        !Number.isSafeInteger(row.invoiced_minor) ||
+                        !row || typeof row.currency !== "string" ||
+                        !Number.isSafeInteger(row.invoices) || row.invoices < 1 ||
+                        !Number.isSafeInteger(row.invoiced_minor) || row.invoiced_minor < 0 ||
+                        row.vendor_allocated_minor < 0 ||
                         !Number.isSafeInteger(row.vendor_allocated_minor) ||
                         !Number.isInteger(row.minor_units) ||
                         row.minor_units < 0 ||
@@ -1984,6 +2058,9 @@ window.createVendorWorkspace = ({
                         row.evidence !== "SIMULATED"
                     )
                         throw Error("Invalid invoice fact.");
+                    const group = row.currency + ":" + row.minor_units;
+                    if (invoiceGroups.has(group)) throw Error("Duplicate invoice group.");
+                    invoiceGroups.add(group);
                     content.append(ui("p", "Invoiced amount"));
                     content.append(
                         raw(
@@ -2025,24 +2102,38 @@ window.createVendorWorkspace = ({
                 if (current() && version === own) submit.disabled = false;
             }
         }
+        // A report and both downloads belong to the submitted filters only.
+        const invalidate = () => {
+            version++;
+            request?.abort();
+            request = undefined;
+            content.replaceChildren();
+            submit.disabled = false;
+        };
+        // Draft edits keep completed results bound to their applied filters.
+        // A pending refresh has no completed snapshot to preserve.
+        const cancelPending = () => {
+            if (submit.disabled) invalidate();
+        };
+        form.addEventListener("input", cancelPending);
+        form.addEventListener("change", cancelPending);
+        form.addEventListener("reset", invalidate);
         const visibility = () => {
-            if (document.hidden) {
-                version++;
-                request?.abort();
-                content.replaceChildren();
-                submit.disabled = false;
-            }
+            if (document.hidden) invalidate();
         };
         document.addEventListener("visibilitychange", visibility);
+        window.addEventListener("pagehide", invalidate);
         const observer = new MutationObserver(() => {
             if (!current()) {
-                version++;
-                request?.abort();
-                document.removeEventListener("visibilitychange", visibility);
                 observer.disconnect();
+                document.removeEventListener("visibilitychange", visibility);
+                window.removeEventListener("pagehide", invalidate);
+                invalidate();
             }
         });
-        observer.observe(parent, { childList: true });
+        // A company switch can detach an ancestor without mutating parent.
+        for (let node = pane.parentNode; node; node = node.parentNode)
+            observer.observe(node, { childList: true });
         form.onsubmit = (event) => {
             event.preventDefault();
             load();
@@ -2100,13 +2191,27 @@ window.createVendorWorkspace = ({
         );
         const history = document.createElement("section");
         pane.append(history);
-        const hidden = () => {
-            if (document.hidden) history.replaceChildren();
+        const reads = new AbortController();
+        let invalidated = false;
+        const historyCurrent = () => !invalidated && !document.hidden && current();
+        const invalidateHistory = () => {
+            invalidated = true;
+            reads.abort();
+            history.replaceChildren();
         };
-        document.addEventListener("visibilitychange", hidden);
+        const hidden = () => {
+            if (document.hidden) invalidateHistory();
+        };
+        controller.signal.addEventListener("abort", invalidateHistory, {
+            once: true,
+            signal: reads.signal,
+        });
+        const lifecycle = { signal: reads.signal };
+        document.addEventListener("visibilitychange", hidden, lifecycle);
+        window.addEventListener("pagehide", invalidateHistory, lifecycle);
         const observer = new MutationObserver(() => {
             if (!current()) {
-                document.removeEventListener("visibilitychange", hidden);
+                invalidateHistory();
                 observer.disconnect();
             }
         });
@@ -2144,7 +2249,7 @@ window.createVendorWorkspace = ({
         }
         async function download(row) {
             if (
-                !current() ||
+                !historyCurrent() ||
                 row.can_download !== true ||
                 !Number.isSafeInteger(row.file_size) ||
                 row.file_size < 1 ||
@@ -2157,10 +2262,10 @@ window.createVendorWorkspace = ({
                 {
                     credentials: "same-origin",
                     redirect: "error",
-                    signal: controller.signal,
+                    signal: reads.signal,
                 },
             );
-            if (!current()) return;
+            if (!historyCurrent()) return;
             if ([401, 419].includes(response.status)) {
                 expired();
                 throw Error("Private diagnostic session expired.");
@@ -2179,7 +2284,7 @@ window.createVendorWorkspace = ({
                     const item = await reader.read();
                     if (item.done) break;
                     size += item.value.length;
-                    if (size > 524288)
+                    if (size > row.file_size)
                         throw Error("Diagnostic file exceeds limit.");
                     parts.push(item.value);
                 }
@@ -2187,7 +2292,7 @@ window.createVendorWorkspace = ({
                 await reader.cancel();
                 reader.releaseLock();
             }
-            if (!current() || document.hidden) return;
+            if (!historyCurrent()) return;
             const bytes = new Uint8Array(size);
             let offset = 0;
             for (const part of parts) {
@@ -2199,7 +2304,7 @@ window.createVendorWorkspace = ({
             ]
                 .map((x) => x.toString(16).padStart(2, "0"))
                 .join("");
-            if (!current() || document.hidden) return;
+            if (!historyCurrent()) return;
             if (size !== row.file_size || hash !== row.file_sha256)
                 throw Error("Diagnostic integrity mismatch.");
             const url = URL.createObjectURL(
@@ -2218,6 +2323,7 @@ window.createVendorWorkspace = ({
             }, 1000);
         }
         try {
+            if (!historyCurrent()) return;
             const result = await api(
                 path +
                     "?" +
@@ -2229,19 +2335,33 @@ window.createVendorWorkspace = ({
                     }),
                 "GET",
                 undefined,
-                controller.signal,
+                reads.signal,
             );
-            if (!current() || document.hidden) return;
+            if (!historyCurrent()) return;
             if (
+                !result ||
                 typeof result.can_request !== "boolean" ||
                 typeof result.can_manage !== "boolean" ||
                 !["SIMULATED_SOURCE", "AUTHENTICATED_SOURCE"].includes(
                     result.evidence,
                 ) ||
                 result.maximum_file_bytes !== 524288 ||
-                result.charging_capacity_changed !== false
+                result.charging_capacity_changed !== false ||
+                !Array.isArray(result.data)
             )
                 throw Error("Unexpected diagnostic capability.");
+            // Reject an inconsistent page before mounting any receipt or
+            // action, even when its earlier rows are individually valid.
+            if (result.data.some((row) =>
+                !row ||
+                !Number.isSafeInteger(row.id) ||
+                row.id <= 0 ||
+                !["1.6", "2.0.1"].includes(row.protocol) ||
+                row.evidence !== result.evidence ||
+                row.physical_device_verified !== false ||
+                typeof row.can_download !== "boolean"
+            ))
+                throw Error("Unexpected diagnostic receipt.");
             history.append(
                 ui(
                     "p",
@@ -2317,6 +2437,28 @@ window.createVendorWorkspace = ({
                 not_dispatched: "Diagnostic not dispatched",
                 device_rejected: "Diagnostic device rejected",
             };
+            const failureLabels = {
+    "source_preflight": [
+        "Source identity or connection requires review",
+        "تتطلب هوية المصدر أو الاتصال مراجعة"
+    ],
+    "service_credentials": [
+        "Service credentials require review",
+        "تتطلب بيانات اعتماد الخدمة مراجعة"
+    ],
+    "source_recheck": [
+        "Source changed before dispatch; inspect registration and connection",
+        "تغير المصدر قبل الإرسال؛ افحص التسجيل والاتصال"
+    ],
+    "local_consent": [
+        "Current local authorization or request requires review",
+        "يتطلب التفويض المحلي أو الطلب الحالي مراجعة"
+    ],
+    "transport_unconfirmed": [
+        "Transport outcome unconfirmed; inspect the original request before any new request",
+        "نتيجة النقل غير مؤكدة؛ افحص الطلب الأصلي قبل أي طلب جديد"
+    ]
+};
             const statusLabels = {
                 Uploading: "Diagnostic device uploading",
                 Uploaded: "Diagnostic source uploaded",
@@ -2329,12 +2471,6 @@ window.createVendorWorkspace = ({
                     "Legacy diagnostic status is unattributed",
             };
             for (const row of result.data) {
-                if (
-                    row.evidence !== result.evidence ||
-                    row.physical_device_verified !== false ||
-                    typeof row.can_download !== "boolean"
-                )
-                    throw Error("Unexpected diagnostic receipt.");
                 const card = document.createElement("article");
                 card.append(
                     raw("h4", "#" + row.id + " · OCPP " + row.protocol),
@@ -2343,9 +2479,12 @@ window.createVendorWorkspace = ({
                         states[row.dispatch_state] ||
                             "Diagnostic source review required",
                     ),
-                    ui("p", "Diagnostic upload expiration"),
-                    eventClock(row.expires_at),
+                    raw("p", row.expires_at),
                 );
+                if (Object.hasOwn(failureLabels, row.dispatch_failure_stage)) {
+                    const label = failureLabels[row.dispatch_failure_stage];
+                    card.append(raw("p", label[document.documentElement.lang === "ar" ? 1 : 0]));
+                }
                 if (row.repair_order_id)
                     card.append(
                         ui("p", "Repair work order #{id}", {
@@ -2370,10 +2509,7 @@ window.createVendorWorkspace = ({
                 if (row.file_received_at)
                     card.append(
                         ui("p", "Diagnostic file received"),
-                        eventClock(row.file_received_at),
-                        raw("p", row.file_size + " B"),
-                        ui("p", "Diagnostic file retention expires"),
-                        eventClock(row.file_expires_at),
+                        raw("p", row.file_size + " B · " + row.file_expires_at),
                         raw("p", row.file_sha256),
                     );
                 if (row.can_download)
@@ -2434,7 +2570,7 @@ window.createVendorWorkspace = ({
                 ),
             );
         } catch (error) {
-            if (current()) notice(error);
+            if (historyCurrent()) notice(error);
         }
     }
 
@@ -2600,7 +2736,7 @@ window.createVendorWorkspace = ({
                 card.append(
                     raw("h4", `#${row.id} · ${row.alert_id}`),
                     ui("p", states[row.state] || "Repair state unavailable"),
-                    eventClock(row.updated_at),
+                    raw("p", row.updated_at),
                 );
                 card.append(
                     ui(
@@ -2617,7 +2753,7 @@ window.createVendorWorkspace = ({
                     );
                     if (!current()) return;
                     history.replaceChildren();
-                    for (const item of events.data)
+                    for (const item of events.data) {
                         history.append(
                             ui(
                                 "p",
@@ -2625,8 +2761,54 @@ window.createVendorWorkspace = ({
                                     "Repair state unavailable",
                             ),
                             raw("p", item.note),
-                            eventClock(item.created_at),
+                            raw("p", item.created_at),
                         );
+                        if (item.state !== "closed") continue;
+                        const receipt = item.closure_evidence;
+                        const labels = [
+                            ["fault", "Fault #{id} · {at}"],
+                            ["recovery", "Recovery #{id} · {at}"],
+                            ["latest", "Latest observation #{id} · {at}"],
+                        ];
+                        const absoluteTime = (value) =>
+                            typeof value === "string" &&
+                            Number.isFinite(Date.parse(value));
+                        const complete =
+                            receipt?.status === "source_recovery_recorded" &&
+                            receipt.physical_repair_verified === false &&
+                            absoluteTime(receipt.reviewed_at) &&
+                            labels.every(([key]) => {
+                                const row = receipt[key];
+                                return (
+                                    Number.isInteger(row?.source_event_id) &&
+                                    row.source_event_id > 0 &&
+                                    row.source_event_id <= 2147483647 &&
+                                    absoluteTime(row.occurred_at)
+                                );
+                            });
+                        if (!complete) {
+                            history.append(
+                                ui("p", "Closure evidence requires review"),
+                            );
+                            continue;
+                        }
+                        history.append(
+                            ui("p", "Historical source recovery recorded"),
+                            raw("p", receipt.reviewed_at),
+                        );
+                        for (const [key, label] of labels) {
+                            const row = receipt[key];
+                            history.append(
+                                ui("p", label, {
+                                    id: row.source_event_id,
+                                    at: row.occurred_at,
+                                }),
+                            );
+                        }
+                        history.append(
+                            ui("p", "Physical repair not verified"),
+                        );
+                    }
                     pager(history, events, loadHistory);
                 }
                 button(card, "Diagnostic files", () =>
@@ -2676,10 +2858,11 @@ window.createVendorWorkspace = ({
         parent.querySelector("[data-configuration-reads]")?.remove();
         const pane = document.createElement("section");
         pane.dataset.sourceDiagnostics = "";
+        const direct = charger.source === "direct_unverified";
         parent.append(pane);
         pane.append(
-            ui("h3", "Source diagnostics"),
-            ui("p", "Source diagnostics disclaimer"),
+            ui("h3", direct ? "Registered direct source inspection" : "Source diagnostics"),
+            ui("p", direct ? "Registered source observations only; local mapping, physical availability and control are not verified." : "Source diagnostics disclaimer"),
         );
         button(pane, "Refresh", () =>
             diagnostics(company, charger, parent, epoch),
@@ -2694,14 +2877,17 @@ window.createVendorWorkspace = ({
             const live = document.createElement("section");
             live.dataset.liveConnectorSnapshot = "";
             pane.append(live);
-            live.append(ui("p", "Checking authenticated local connector source…"));
-            const current = () => valid(epoch) && actor() === liveViewer &&
+            live.append(ui("p", direct ? "Checking registered direct source…" : "Checking authenticated local connector source…"));
+            let invalidated = false;
+            const current = () => !invalidated && valid(epoch) && actor() === liveViewer &&
                 !document.hidden && live.isConnected;
             // A former live observation is not a persisted permission or
             // current state when the browser leaves the foreground.
             document.addEventListener("visibilitychange", () => {
-                if (document.hidden && live.isConnected)
-                    live.replaceChildren();
+                if (document.hidden) {
+                    invalidated = true;
+                    if (live.isConnected) live.replaceChildren();
+                }
             }, { signal: controller?.signal });
             try {
                 const result = await api(
@@ -2717,27 +2903,40 @@ window.createVendorWorkspace = ({
                 if (!result || result.company_id !== company.id ||
                     result.charger_id !== charger.id ||
                     result.protocol !== charger.ocpp_protocol ||
-                    result.evidence !== "SIMULATED_CSMS_SOURCE" ||
+                    result.evidence !== (direct ? "REGISTERED_DIRECT_SOURCE" : "SIMULATED_CSMS_SOURCE") ||
                     result.physical_availability_verified !== false ||
                     result.remote_control_authorized !== false ||
                     result.commands_sent !== false ||
                     result.source_identity_rechecked !== true ||
                     typeof result.source_topology_matches_local !== "boolean" ||
+                    (direct && (result.source_topology_matches_local !== false ||
+                        result.local_mapping_verified !== false ||
+                        typeof result.source_topology_complete !== "boolean" ||
+                        typeof result.source_online !== "boolean")) ||
                     !Array.isArray(result.connectors) ||
-                    result.connectors.length < 1 || result.connectors.length > 100) {
+                    (!direct && result.connectors.length < 1) || result.connectors.length > 100 ||
+                    (direct && result.source_topology_complete && result.connectors.length === 0)) {
                     throw Error("Unexpected live connector source contract.");
                 }
+                const targets = new Set();
                 for (const row of result.connectors) {
-                    if (!row || !Number.isSafeInteger(row.mapping_id) ||
-                        row.mapping_id <= 0 ||
+                    if (!row || (direct ? row.mapping_id !== null
+                        : (!Number.isSafeInteger(row.mapping_id) || row.mapping_id <= 0)) ||
                         !Number.isSafeInteger(row.source_evse_number) ||
                         !Number.isSafeInteger(row.source_connector_number) ||
                         row.source_connector_number <= 0 ||
-                        typeof row.operator_maintenance_blocked !== "boolean" ||
+                        (direct ? row.operator_maintenance_blocked !== null
+                            : typeof row.operator_maintenance_blocked !== "boolean") ||
+                        (direct && (row.source_connector_number > 100 ||
+                            (result.protocol === "1.6" ? row.source_evse_number !== 0 :
+                                row.source_evse_number < 1 || row.source_evse_number > 1000))) ||
                         !["recent", "stale", "unknown"].includes(row.state) ||
                         (row.state === "recent"
                             ? (!statuses.includes(row.reported_status) ||
-                                result.source_topology_matches_local !== true ||
+                                (direct ? (result.source_topology_complete !== true ||
+                                    (result.protocol === "1.6" ? row.reported_status === "Occupied" :
+                                        !["Available", "Occupied", "Reserved", "Unavailable", "Faulted"].includes(row.reported_status)))
+                                    : result.source_topology_matches_local !== true) ||
                                 result.source_online !== true ||
                                 typeof row.source_event_at !== "string")
                             : row.reported_status !== null) ||
@@ -2750,17 +2949,45 @@ window.createVendorWorkspace = ({
                         row.remote_control_authorized !== false) {
                         throw Error("Unexpected source connector shape.");
                     }
+                    const target = row.source_evse_number + ":" + row.source_connector_number;
+                    if (direct && targets.has(target)) throw Error("Duplicate direct connector target.");
+                    targets.add(target);
+                }
+                const coverage = direct ? result.review_coverage : undefined;
+                if (coverage !== undefined && (!coverage ||
+                    coverage.evidence !== "DIRECT_CONNECTOR_REVIEW_COVERAGE_ONLY" ||
+                    !["requires_review", "all_identities_reviewed"].includes(coverage.state) ||
+                    ["charging_mapping_created", "physical_availability_verified", "remote_control_authorized"].some(k => coverage[k] !== false) ||
+                    !["inventory_count", "source_target_count", "current_review_count"].every(k =>
+                        Number.isSafeInteger(coverage[k]) && coverage[k] >= 0 && coverage[k] <= 101) ||
+                    coverage.source_target_count !== result.connectors.length ||
+                    coverage.current_review_count > Math.min(coverage.inventory_count, coverage.source_target_count) ||
+                    (coverage.state === "all_identities_reviewed" && (!result.source_online || !result.source_topology_complete ||
+                        coverage.inventory_count < 1 || coverage.inventory_count > 100 ||
+                        coverage.inventory_count !== coverage.source_target_count ||
+                        coverage.inventory_count !== coverage.current_review_count ||
+                        result.connectors.some(row => row.state !== "recent"))))) {
+                    throw Error("Unexpected connector review coverage.");
                 }
                 live.replaceChildren(
-                    ui("h4", "Local CSMS connector source snapshot"),
+                    ui("h4", direct ? "Registered direct source snapshot" : "Local CSMS connector source snapshot"),
                     ui("p", "No physical connector availability or command authorization is verified."),
-                    ui("p", result.source_topology_matches_local
-                        ? "Source connector targets match the local inventory"
-                        : "Source connector topology requires review"),
+                    ui("p", direct
+                        ? (result.source_topology_complete ? "Source topology reported; local mappings not verified"
+                            : "Source topology incomplete; live status unknown")
+                        : result.source_topology_matches_local
+                            ? "Source connector targets match the local inventory"
+                            : "Source connector topology requires review"),
                 );
+                if (direct) {
+                    live.append(ui("p", !coverage ? "Connector review coverage unknown" :
+                        coverage.state === "all_identities_reviewed" ? "All connector identities reviewed; charging not authorized" :
+                        "Connector identity review incomplete"));
+                    if (coverage) live.append(raw("p", `${coverage.current_review_count}/${coverage.inventory_count}`));
+                }
                 for (const row of result.connectors) {
                     const card = document.createElement("article");
-                    card.append(raw("h5", `#${row.mapping_id} · ${row.source_evse_number}/${row.source_connector_number}`));
+                    card.append(raw("h5", direct ? `${row.source_evse_number}/${row.source_connector_number}` : `#${row.mapping_id} · ${row.source_evse_number}/${row.source_connector_number}`));
                     card.append(ui("p", row.state === "recent"
                         ? "Recent source status: {status}"
                         : row.state === "stale"
@@ -2774,10 +3001,11 @@ window.createVendorWorkspace = ({
                 }
             } catch (_) {
                 if (current()) live.replaceChildren(
-                    ui("p", "Local connector source unavailable; no control is authorized."),
+                    ui("p", direct ? "Registered source unavailable; no control is authorized." : "Local connector source unavailable; no control is authorized."),
                 );
             }
         });
+        if (direct) return; // No simulator-specific reads or mutation actions.
         button(pane, "Repair work orders", () =>
             repairOrders(company, charger, pane, epoch),
         );
@@ -2883,7 +3111,7 @@ window.createVendorWorkspace = ({
                         : "Fault monitor not observed",
                 ),
             );
-            if (monitor?.checked_at) pane.append(eventClock(monitor.checked_at));
+            if (monitor?.checked_at) pane.append(raw("p", monitor.checked_at));
             pane.append(raw("p", result.protocol));
             pane.append(
                 ui(
@@ -2911,7 +3139,7 @@ window.createVendorWorkspace = ({
                     ),
                 );
                 pane.append(
-                    eventClock(result.last_message_at),
+                    raw("p", result.last_message_at || "—"),
                     raw("p", result.firmware_version || "—"),
                 );
             }
@@ -2922,7 +3150,7 @@ window.createVendorWorkspace = ({
                         "p",
                         `${event.evseId ?? "—"}/${event.connectorId ?? "—"} · ${event.connectorStatus} · ${event.errorCode ?? "—"}`,
                     ),
-                    eventClock(event.timestamp),
+                    raw("p", event.timestamp),
                 );
                 pane.append(card);
             }
@@ -2980,7 +3208,7 @@ window.createVendorWorkspace = ({
                     "p",
                     `${alert.evse_number}/${alert.connector_number} · ${alert.status} · ${alert.error_code ?? "—"}`,
                 ),
-                eventClock(alert.occurred_at),
+                raw("p", alert.occurred_at),
             );
             row.append(
                 ui(
@@ -3101,7 +3329,7 @@ window.createVendorWorkspace = ({
             ),
         );
         if (profile.expires_at)
-            pane.append(ui("p", "Charger credential expiry"), eventClock(profile.expires_at));
+            pane.append(raw("p", profile.expires_at + " UTC"));
         const stateKey = "admission.state." + result.credential_state;
         if (result.credential_state) pane.append(ui("p", stateKey));
         if (result.certificate_management_available === true)
@@ -3147,7 +3375,7 @@ window.createVendorWorkspace = ({
                             ? "System operation"
                             : "Operator action",
                     ),
-                    eventClock(event.created_at),
+                    raw("time", event.created_at),
                 );
                 history.append(item);
             }
@@ -3451,12 +3679,9 @@ window.createVendorWorkspace = ({
                 raw("h4", grant.label),
                 raw(
                     "p",
-                    `${grant.token_type} · ••••${grant.suffix}`,
+                    `${grant.token_type} · ••••${grant.suffix} · ${grant.state}`,
                 ),
-                ui("p", window.riderStateLabel("approval", grant.state)),
-                ui("p", window.riderStateLabel("source", grant.provisioning_state)),
-                ...(grant.expires_at == null ? [] : [window.riderExpiry(ui, "Rider approval expiry", grant.expires_at)]),
-                window.riderExpiry(ui, "Rider token expiry", grant.token_expires_at),
+                raw("p", grant.provisioning_state),
                 ...(grant.provisioning_state === "requires_inspection" ? [ui("p", "Rider publication requires inspection")] : []),
             );
             if (!grant.revoked_at && !grant.token_revoked_at)
@@ -3498,10 +3723,10 @@ window.createVendorWorkspace = ({
                     },
                 );
             if (
-                result.source_adapter_enabled &&
-                grant.state === "approved" &&
-                !grant.revoked_at &&
-                !grant.token_revoked_at
+                result.source_adapter_enabled === true &&
+                (Object.hasOwn(grant, "can_publish_source")
+                    ? grant.can_publish_source === true
+                    : grant.state === "approved" && !grant.revoked_at && !grant.token_revoked_at)
             )
                 button(row, "Provision rider source", async () => {
                     if (!confirm(EvLocale.text("Confirm rider source publication")) || !valid(epoch) || !pane.isConnected) return;
@@ -3514,7 +3739,9 @@ window.createVendorWorkspace = ({
                     );
                     if (valid(epoch) && pane.isConnected) await refresh();
                 });
-            if (result.source_adapter_enabled && (grant.token_revoked_at || (grant.token_expires_at && Number.isFinite(Date.parse(grant.token_expires_at)) && Date.parse(grant.token_expires_at) <= Date.now()))) {
+            if (result.source_adapter_enabled === true && (Object.hasOwn(grant, "can_retire_source")
+                ? grant.can_retire_source === true
+                : (grant.token_revoked_at || (grant.token_expires_at && Number.isFinite(Date.parse(grant.token_expires_at)) && Date.parse(grant.token_expires_at) <= Date.now())))) {
                 row.append(ui("p", "Rider retirement snapshot disclaimer"));
                 button(row, "Retire inactive rider source", async () => {
                     if (!confirm(EvLocale.text("Confirm inactive rider retirement")) || !valid(epoch) || !pane.isConnected) return;
@@ -3674,6 +3901,121 @@ window.createVendorWorkspace = ({
                 ),
             );
     }
+    async function directConnectorReview(company, charger, connector, parent, epoch) {
+        if (!valid(epoch) || document.hidden) return;
+        parent.querySelector("[data-direct-connector-review]")?.remove();
+        const pane = document.createElement("section");
+        pane.dataset.directConnectorReview = "";
+        parent.append(pane);
+        const viewer = actor();
+        let invalidated = false, busy = false;
+        const current = () => !invalidated && valid(epoch) && actor() === viewer &&
+            !document.hidden && pane.isConnected;
+        document.addEventListener("visibilitychange", () => {
+            if (document.hidden) {
+                invalidated = true;
+                if (pane.isConnected) pane.replaceChildren();
+            }
+        }, {signal: controller?.signal});
+        const path = base + `companies/${company.id}/chargers/${charger.id}/direct-connector-reviews`;
+        const result = document.createElement("div");
+        const heading = ui("h4", "Direct connector identity review");
+        pane.append(heading, ui("p", "Review records identity only. Charging, physical availability and control remain disabled."), result);
+        const validReceipt = row => row && Number.isSafeInteger(row.id) && row.id > 0 &&
+            row.connector_id === connector.id && Number.isSafeInteger(row.source_evse_number) &&
+            (charger.ocpp_protocol === "1.6" ? row.source_evse_number === 0 :
+                row.source_evse_number >= 1 && row.source_evse_number <= 1000) &&
+            Number.isSafeInteger(row.source_connector_number) && row.source_connector_number >= 1 &&
+            row.source_connector_number <= 100 && typeof row.current_registration_matches === "boolean" &&
+            ["current", "renewal_required", "inventory_changed", "operator_review_required"].includes(row.review_state) &&
+            row.current_registration_matches === (row.review_state === "current") &&
+            typeof row.source_observed_at === "string" && typeof row.reviewed_at === "string" &&
+            row.evidence === "DIRECT_CONNECTOR_REVIEW_ONLY" && row.charging_mapping_created === false &&
+            row.physical_availability_verified === false && row.remote_control_authorized === false;
+        async function read() {
+            if (!current() || busy) return;
+            busy = true;
+            result.replaceChildren(ui("p", "Reading connector review…"));
+            try {
+                const page = await api(path + "?connector_id=" + connector.id, "GET", undefined, controller?.signal);
+                if (!current()) return;
+                if (!page || page.current_page !== 1 || page.last_page !== 1 ||
+                    !Array.isArray(page.data) || page.data.length > 1 ||
+                    page.total !== page.data.length || page.data.some(row => !validReceipt(row)))
+                    throw Error("Invalid connector review receipt.");
+                render(page.data[0] ?? null);
+            } catch (_) {
+                if (current()) result.replaceChildren(ui("p", "Connector review unavailable. Read again explicitly."));
+            } finally { busy = false; }
+        }
+        function render(receipt) {
+            result.replaceChildren();
+            if (receipt) {
+                const labels = {
+                    current: "Stored connector review matches current registration",
+                    renewal_required: "Stored review requires registration reconciliation",
+                    inventory_changed: "Connector inventory changed; operator investigation required",
+                    operator_review_required: "Connector review requires operator investigation",
+                };
+                result.append(ui("p", labels[receipt.review_state]),
+                    raw("p", `#${receipt.id} · ${receipt.source_evse_number}/${receipt.source_connector_number}`),
+                    raw("p", receipt.reviewed_at));
+                if (receipt.review_state !== "renewal_required") return;
+            } else {
+                result.append(ui("p", "No connector review recorded"));
+            }
+            if (!company.capabilities?.owner || !company.capabilities?.inventory_operational ||
+                !["1.6", "2.0.1"].includes(charger.ocpp_protocol)) return;
+            const form = document.createElement("form");
+            const evse = document.createElement("input"), number = document.createElement("input");
+            evse.type = number.type = "number";
+            evse.required = number.required = true;
+            evse.step = number.step = "1";
+            evse.min = charger.ocpp_protocol === "1.6" ? "0" : "1";
+            evse.max = charger.ocpp_protocol === "1.6" ? "0" : "1000";
+            if (charger.ocpp_protocol === "1.6") { evse.value = "0"; evse.readOnly = true; }
+            number.min = "1"; number.max = "100";
+            if (receipt) {
+                evse.value = String(receipt.source_evse_number);
+                number.value = String(receipt.source_connector_number);
+                evse.readOnly = number.readOnly = true;
+            }
+            const eLabel = ui("label", "Source EVSE number"), nLabel = ui("label", "Source connector number");
+            eLabel.append(evse); nLabel.append(number);
+            const submit = ui("button", receipt ? "Re-review same connector identity" : "Record connector identity review"); submit.type = "submit";
+            form.append(eLabel, nLabel, ui("p", receipt
+                ? "A newer source event is required; the original review will be retained."
+                : "The server rechecks the exact recent source target before saving."), submit);
+            result.append(form);
+            form.onsubmit = async event => {
+                event.preventDefault();
+                if (!current() || busy || !form.isConnected) return;
+                const e = Number(evse.value), n = Number(number.value);
+                if (!evse.value || !number.value || !Number.isSafeInteger(e) ||
+                    (charger.ocpp_protocol === "1.6" ? e !== 0 : e < 1 || e > 1000) ||
+                    !Number.isSafeInteger(n) || n < 1 || n > 100 ||
+                    (receipt && (receipt.source_evse_number !== e || receipt.source_connector_number !== n))) return;
+                busy = true;
+                // Freeze the intent and remove the form before the write.
+                // An uncertain response requires an explicit GET, never a retry.
+                result.replaceChildren(ui("p", "Verifying source connector review…"));
+                try {
+                    const receipt = await api(path, "POST", {
+                        connector_id: connector.id, source_evse_number: e, source_connector_number: n,
+                    }, controller?.signal);
+                    if (!current()) return;
+                    if (!validReceipt(receipt) || receipt.source_evse_number !== e ||
+                        receipt.source_connector_number !== n || receipt.current_registration_matches !== true)
+                        throw Error("Unexpected review receipt.");
+                    render(receipt);
+                } catch (_) {
+                    if (current()) result.replaceChildren(ui("p", "Review outcome uncertain; read stored review before another submission."));
+                } finally { busy = false; }
+            };
+        }
+        button(pane, "Read stored connector review", read);
+    }
+
     async function connectors(company, charger, parent, operational, epoch) {
         parent.querySelector("[data-connectors]")?.remove();
         const pane = document.createElement("div");
@@ -3754,6 +4096,10 @@ window.createVendorWorkspace = ({
                 button(row, "Scheduled maintenance", () =>
                     maintenanceWindows(company, charger, c, row, epoch),
                 );
+                if (charger.source === "direct_unverified")
+                    button(row, "Direct connector identity review", () =>
+                        directConnectorReview(company, charger, c, row, epoch),
+                    );
                 if (company.capabilities.inventory_write)
                     form(
                         row,
@@ -3892,6 +4238,16 @@ window.createVendorWorkspace = ({
         if (!user) return;
         root.hidden = false;
         controller = new AbortController();
+        const clearFirmwareSource = () => {
+            root.querySelectorAll("[data-firmware-compatibility]").forEach(
+                (preview) => preview.remove(),
+            );
+        };
+        const lifecycle = { signal: controller.signal };
+        document.addEventListener("visibilitychange", () => {
+            if (document.hidden) clearFirmwareSource();
+        }, lifecycle);
+        window.addEventListener("pagehide", clearFirmwareSource, lifecycle);
         const epoch = generation;
         root.append(
             ui("h2", "Company workspace"),

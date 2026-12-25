@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:crypto/crypto.dart';
 import 'api.dart';
-import 'reservation_times.dart';
 import 'strings.dart';
 
 Map<String, dynamic> parseDiagnosticLogPage(dynamic value) {
@@ -304,6 +303,14 @@ class _LogState extends State<ChargerLogsView> with WidgetsBindingObserver {
     }
   }
 
+  String? failureLabel(dynamic value) => switch (value) {
+    'source_preflight' => tr('Source identity or connection requires review', 'تتطلب هوية المصدر أو الاتصال مراجعة'),
+    'service_credentials' => tr('Service credentials require review', 'تتطلب بيانات اعتماد الخدمة مراجعة'),
+    'source_recheck' => tr('Source changed before dispatch; inspect registration and connection', 'تغير المصدر قبل الإرسال؛ افحص التسجيل والاتصال'),
+    'local_consent' => tr('Current local authorization or request requires review', 'يتطلب التفويض المحلي أو الطلب الحالي مراجعة'),
+    'transport_unconfirmed' => tr('Transport outcome unconfirmed; inspect the original request before any new request', 'نتيجة النقل غير مؤكدة؛ افحص الطلب الأصلي قبل أي طلب جديد'),
+    _ => null,
+  };
   String stateLabel(dynamic value) => switch (value) {
     'requested' => tr('Request recorded', 'تم تسجيل الطلب'),
     'dispatching' => tr('Delivery outcome pending', 'بانتظار نتيجة الإرسال'),
@@ -391,8 +398,10 @@ class _LogState extends State<ChargerLogsView> with WidgetsBindingObserver {
                           : tr('Simulated source record', 'سجل مصدر محاكى'),
                     ),
                     Text(stateLabel(row['dispatch_state'])),
+                    if (failureLabel(row['dispatch_failure_stage']) != null)
+                      Text(failureLabel(row['dispatch_failure_stage'])!),
                     Text(
-                      '${tr('Upload expires', 'تنتهي صلاحية الرفع')}: ${serverEventTime(context, row['expires_at'])}',
+                      '${tr('Upload expires', 'تنتهي صلاحية الرفع')}: ${row['expires_at']}',
                     ),
                     if (row['expired'] == true)
                       Text(tr('Upload expired', 'انتهت صلاحية الرفع')),
@@ -421,14 +430,10 @@ class _LogState extends State<ChargerLogsView> with WidgetsBindingObserver {
                       Text(
                         '${tr('Correlated source status', 'حالة المصدر المنسوبة')}: ${row['device_status']}',
                       ),
-                    if (row['file_received_at'] != null) ...[
+                    if (row['file_received_at'] != null)
                       Text(
-                        '${tr('File received', 'تم استلام الملف')}: ${serverEventTime(context, row['file_received_at'])} · ${row['file_size']} B',
+                        '${tr('File received', 'تم استلام الملف')}: ${row['file_size']} B · ${row['file_expires_at']}',
                       ),
-                      Text(
-                        '${tr('File retention expires', 'تنتهي مدة الاحتفاظ بالملف')}: ${serverEventTime(context, row['file_expires_at'])}',
-                      ),
-                    ],
                     if (data?['can_manage'] == true)
                       TextButton(
                         onPressed: busy || row['cancelled_at'] != null

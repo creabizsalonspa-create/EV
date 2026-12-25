@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'api.dart';
-import 'reservation_times.dart';
 import 'strings.dart';
 
 String resetTitle(BuildContext c) =>
@@ -228,7 +227,7 @@ class _ResetState extends State<ChargerResetsView> with WidgetsBindingObserver {
                       children: [
                         Text('#${r['id']} · ${r['reset_type']}'),
                         Text('${r['status']}'),
-                        Text(serverEventTime(context, r['created_at'])),
+                        Text('${r['created_at']}'),
                         if (r['reviewed_at'] != null)
                           Text(
                             t(

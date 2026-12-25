@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'financial_operation_store.dart';
-import 'reservation_times.dart';
 
 String partnerRewardsTitle(BuildContext context) =>
     Localizations.localeOf(context).languageCode == 'ar'
@@ -448,7 +447,10 @@ class _PartnerRewardsState extends State<PartnerRewardsView>
             t(row['description'] as String, row['description_ar'] as String),
           ),
           Text(
-            '${t('Ends', 'ينتهي في')} · ${serverEventTime(context, row['ends_at'])}',
+            t(
+              'Ends ${row['ends_at']} UTC',
+              'ينتهي في ${row['ends_at']} بالتوقيت العالمي',
+            ),
           ),
           FilledButton(
             onPressed:
@@ -473,7 +475,7 @@ class _PartnerRewardsState extends State<PartnerRewardsView>
           'Offer #${row['review_id']} · Reward request #${row['redemption_id']}',
           'العرض رقم ${row['review_id']} · طلب المكافأة رقم ${row['redemption_id']}',
         ),
-        serverEventTime(context, row['created_at']),
+        '${row['created_at']} UTC',
         switch (row['status']) {
           'fulfilled' => t(
             'Manual fulfillment recorded',

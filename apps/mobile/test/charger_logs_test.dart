@@ -1,6 +1,5 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:crypto/crypto.dart';
@@ -11,8 +10,7 @@ import 'test_support.dart';
 class LogsApi extends FixtureApi {
   bool lose = false, unsafe = false, wrongBytes = false, deny = false;
   int attempts = 0;
-  String receivedAt = '2026-11-06T12:01:00Z';
-  String fileExpiresAt = '2026-11-07T12:01:00Z';
+  String? failureStage;
   Map<String, dynamic>? first;
   final bytes = Uint8List.fromList(
     'Private synthetic device diagnostic log'.codeUnits,
@@ -57,14 +55,15 @@ class LogsApi extends FixtureApi {
           'protocol': '1.6',
           'evidence': 'SIMULATED_SOURCE',
           'physical_device_verified': false,
-          'can_download': true,
-          'dispatch_state': 'transport_submitted',
+          'can_download': failureStage == null,
+          'dispatch_state': failureStage == null ? 'transport_submitted' : 'not_dispatched',
+          'dispatch_failure_stage': failureStage,
           'expired': false,
           'cancelled_at': null,
           'device_status': 'legacy_status_unattributed',
           'expires_at': '2026-11-06T12:15:00Z',
-          'file_received_at': receivedAt,
-          'file_expires_at': fileExpiresAt,
+          'file_received_at': '2026-11-06T12:01:00Z',
+          'file_expires_at': '2026-11-07T12:01:00Z',
           'accepted_at': '2026-11-06T12:00:01Z',
           'file_size': bytes.length,
           'file_sha256': sha256.convert(bytes).toString(),
@@ -104,56 +103,6 @@ Widget app(LogsApi api, VoidCallback expired) => MaterialApp(
   ),
 );
 void main() {
-  for (final language in ['en', 'ar']) {
-    testWidgets(
-      'received clock and retention expiry are distinct ($language)',
-      (tester) async {
-        final api = LogsApi()
-          ..receivedAt = '2026-11-06T16:01:00+04:00'
-          ..fileExpiresAt = '2026-02-30T00:00:00Z';
-        await tester.pumpWidget(
-          MaterialApp(
-            locale: Locale(language),
-            supportedLocales: const [Locale('en'), Locale('ar')],
-            localizationsDelegates: GlobalMaterialLocalizations.delegates,
-            home: ChargerLogsView(
-              api: api,
-              companyId: 2,
-              chargerId: 3,
-              onExpired: () {},
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-        final context = tester.element(find.byType(ChargerLogsView));
-        final localizations = MaterialLocalizations.of(context);
-        final date = localizations.formatCompactDate(DateTime.utc(2026, 11, 6));
-        final time = localizations.formatTimeOfDay(
-          const TimeOfDay(hour: 12, minute: 1),
-          alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
-        );
-        final arabic = language == 'ar';
-        final received = arabic ? 'تم استلام الملف' : 'File received';
-        final retention = arabic
-            ? 'تنتهي مدة الاحتفاظ بالملف'
-            : 'File retention expires';
-        final unavailable = arabic
-            ? 'وقت الحدث غير متاح'
-            : 'Event time unavailable';
-        final receipt = find.text(
-          '$received: $date · $time · \u2068UTC\u2069 · ${api.bytes.length} B',
-        );
-        final expiry = find.text('$retention: $unavailable');
-        await tester.scrollUntilVisible(expiry, 150);
-        expect(receipt, findsOneWidget);
-        expect(expiry, findsOneWidget);
-        expect(find.textContaining(api.receivedAt), findsNothing);
-        expect(find.textContaining(api.fileExpiresAt), findsNothing);
-        expect(api.attempts, 0);
-      },
-    );
-  }
-
   testWidgets(
     'lost diagnostic request keeps its original identity and refresh never redispatches',
     (tester) async {
@@ -215,6 +164,20 @@ void main() {
       expect(find.textContaining('PRIVATE'), findsNothing);
     },
   );
+  testWidgets('diagnostic failure stages are actionable and provider text is not rendered', (tester) async {
+    final api = LogsApi()..failureStage = 'source_preflight';
+    await tester.pumpWidget(app(api, () {}));
+    await tester.pumpAndSettle();
+    expect(find.text('Source identity or connection requires review'), findsOneWidget);
+    expect(find.text('Save private diagnostic file'), findsNothing);
+    api.failureStage = 'PRIVATE-UPSTREAM-ERROR';
+    await tester.tap(find.text('Refresh diagnostic history'));
+    await tester.pumpAndSettle();
+    expect(find.text('Source identity or connection requires review'), findsNothing);
+    expect(find.textContaining('PRIVATE-UPSTREAM-ERROR'), findsNothing);
+    expect(api.attempts, 0);
+  });
+
   testWidgets('unexpected charger capability fails closed', (tester) async {
     final api = LogsApi()..unsafe = true;
     await tester.pumpWidget(app(api, () {}));

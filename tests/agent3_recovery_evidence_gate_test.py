@@ -49,6 +49,7 @@ def evidence():
         'restore_started_epoch': 1790000030,
         'drill_completed_epoch': 1790000040,
         'private_archive_tamper_rejected': True,
+        'concatenated_private_archive_rejected': True,
         'queue_worker_started': True,
         'durable_queue_job_restored_and_executed': True,
         'database_session_cache_restored': True,
@@ -85,6 +86,29 @@ def evidence():
     return business, csms
 
 class GateTest(unittest.TestCase):
+    def test_second_tar_rejection_requires_explicit_boolean_proof(self):
+        for value in (None, False, 1, 'true'):
+            with self.subTest(value=value):
+                business, csms = evidence()
+                key = 'concatenated_private_archive_rejected'
+                if value is None:
+                    del business[key]
+                else:
+                    business[key] = value
+                with self.assertRaises(gate.EvidenceError):
+                    gate.inspect_proofs(business, csms, SHA, '1234567', '1')
+
+    def test_each_independent_archive_needs_a_distinct_digest(self):
+        from itertools import combinations
+        fields = [(0, 'dump_sha256'), (0, 'synthetic_private_archive_sha256'),
+                  (1, 'database_archive_sha256'), (1, 'encrypted_archive_sha256')]
+        for (i, source), (j, target) in combinations(fields, 2):
+            with self.subTest(source=source, target=target):
+                records = evidence()
+                records[j][target] = records[i][source]
+                with self.assertRaises(gate.EvidenceError):
+                    gate.inspect_proofs(*records, SHA, '1234567', '1')
+
     def test_missing_partial_or_malformed_canonical_domain_proof_rejected(self):
         import copy
         original, csms = evidence()
@@ -286,6 +310,21 @@ class GateTest(unittest.TestCase):
             with self.assertRaises(gate.EvidenceError):
                 gate.read_proof(proof)
 
+    def test_recovery_proof_rejects_non_owner_and_shared_write_permissions(self):
+        with tempfile.TemporaryDirectory() as d:
+            proof = Path(d) / 'proof.json'
+            proof.write_text('{"status":"PASS"}')
+            for mode in (0o664, 0o646):
+                with self.subTest(mode=mode):
+                    proof.chmod(mode)
+                    with self.assertRaisesRegex(gate.EvidenceError, 'prohibit writes by others'):
+                        gate.read_proof(proof)
+            proof.chmod(0o644)
+            with patch.object(gate.os, 'geteuid', return_value=proof.stat().st_uid + 1):
+                with self.assertRaisesRegex(gate.EvidenceError, 'current user'):
+                    gate.read_proof(proof)
+            self.assertEqual(gate.read_proof(proof)['status'], 'PASS')
+
     def test_recovery_proof_rejects_same_size_edits_and_path_replacement(self):
         import os
         for change in ('edit', 'replace', 'link', 'mode'):
@@ -335,6 +374,83 @@ class GateTest(unittest.TestCase):
                             '--attempt','1','--output',str(output)])
             self.assertEqual(code,1)
             self.assertFalse(output.exists())
+
+    def test_output_does_not_unlink_special_files_or_unrelated_links(self):
+        import os
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            b, c = root/'business', root/'csms'
+            for path, record in zip((b, c), evidence()):
+                path.write_text(json.dumps(record))
+            target = root/'unrelated'
+            target.write_text('preserve')
+            link, hardlink, pipe = root/'link', root/'hardlink', root/'pipe'
+            link.symlink_to(target)
+            os.link(target, hardlink)
+            os.mkfifo(pipe)
+            for output in (link, hardlink, pipe):
+                with self.subTest(output=output):
+                    before = output.lstat()
+                    self.assertEqual(1, gate.main([
+                        '--business', str(b), '--csms', str(c), '--sha', SHA,
+                        '--run-id', '1234567', '--attempt', '1', '--output', str(output)]))
+                    self.assertEqual(before, output.lstat())
+            self.assertEqual('preserve', target.read_text())
+
+    def test_output_alias_cannot_remove_input_proof(self):
+        import os
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            business, csms = evidence()
+            b, c = root / 'b.json', root / 'c.json'
+            b.write_text(json.dumps(business))
+            c.write_text(json.dumps(csms))
+            expected = b.read_bytes(), c.read_bytes()
+            link = root / 'linked.json'
+            link.symlink_to(b)
+            hardlink = root / 'hardlinked.json'
+            os.link(c, hardlink)
+            for output in (b, c, link, hardlink):
+                with self.subTest(output=output):
+                    code = gate.main(['--business', str(b), '--csms', str(c),
+                                      '--sha', SHA, '--run-id', '1234567',
+                                      '--attempt', '1', '--output', str(output)])
+                    self.assertEqual(code, 1)
+                    self.assertEqual((b.read_bytes(), c.read_bytes()), expected)
+                    self.assertTrue(output.exists())
+
+    def test_invalid_expected_provenance_is_rejected_even_when_both_proofs_match(self):
+        for run_id, attempt in (('0', '1'), ('0123', '1'), ('1', '0'),
+                                ('1', '01'), ('1' * 21, '1'), ('1', '1' * 11),
+                                ('１２３', '1'), ('1', '-1')):
+            with self.subTest(run_id=run_id, attempt=attempt):
+                b, c = evidence()
+                for record in (b, c):
+                    record.update(workflow_run_id=run_id, workflow_run_attempt=attempt)
+                with self.assertRaisesRegex(gate.EvidenceError, 'provenance invalid'):
+                    gate.inspect_proofs(b, c, SHA, run_id, attempt)
+
+    def test_atomic_publication_failure_cannot_leave_old_pass_or_pending_file(self):
+        import contextlib
+        import io
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            b, c = evidence()
+            business, csms, output = root/'b.json', root/'c.json', root/'result.json'
+            business.write_text(json.dumps(b))
+            csms.write_text(json.dumps(c))
+            args = ['--business', str(business), '--csms', str(csms), '--sha', SHA,
+                    '--run-id', '1234567', '--attempt', '1', '--output', str(output)]
+            self.assertEqual(gate.main(args), 0)
+            stdout, stderr = io.StringIO(), io.StringIO()
+            with patch.object(gate._writer.os, 'replace', side_effect=OSError('synthetic publication failure')):
+                with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                    self.assertEqual(gate.main(args), 1)
+            self.assertNotIn('PASS:', stdout.getvalue())
+            self.assertIn('FAIL:', stderr.getvalue())
+            self.assertFalse(output.exists())
+            self.assertFalse(list(root.glob('.*.pending')))
+            self.assertEqual(gate.main(args), 0)
 
     def test_pass_file_generation(self):
         with tempfile.TemporaryDirectory() as d:
