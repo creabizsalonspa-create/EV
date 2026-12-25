@@ -113,7 +113,8 @@ class PartnerClient
     private function validEnvelopeTimestamp(mixed $value): bool
     {
         if (! is_string($value)
-            || ! preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z?$/D', $value)) {
+            || ! preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z?$/D', $value)
+            || str_starts_with($value, '0000-')) {
             return false;
         }
         $format = '!Y-m-d\TH:i:s'
@@ -126,7 +127,7 @@ class PartnerClient
 
     /** In-memory fingerprint of the exact connection and managed generation
      * used for one read operation. Never serialize it to a response or log. */
-    private function readAuthority(OcpiProvider $provider): string
+    private function readAuthority(OcpiProvider $provider, bool $requireReview = false): string
     {
         $connection = $this->connection($provider);
         $link = ($connection['managed_credentials'] ?? false)
@@ -135,61 +136,67 @@ class PartnerClient
 
         $current = OcpiProvider::findOrFail($provider->id);
 
-        return hash('sha256', json_encode([$connection, $current->connection_key, $current->version, $current->endpoints, $link ? [
+        $reviewAuthority = $requireReview ? ContractAuthorizationGate::negotiationAuthority($current) : null;
+
+        return hash('sha256', json_encode([$connection, $current->connection_key, $current->version, $current->endpoints, $reviewAuthority, $link ? [
             $link->id, $link->owner_id, $link->generation, $link->state, $link->configuration_hash,
             $link->bootstrap_hash, $link->local_token_digest, $link->local_token_ciphertext, $link->remote_token_ciphertext,
         ] : null], JSON_THROW_ON_ERROR));
     }
 
-    private function assertReadAuthority(OcpiProvider $provider, string $expected): void
+    private function assertReadAuthority(OcpiProvider $provider, string $expected, bool $requireReview = false): void
     {
-        if (! hash_equals($expected, $this->readAuthority($provider))) {
+        if (! hash_equals($expected, $this->readAuthority($provider, $requireReview))) {
             throw new OcpiException('Operator connection authority changed; discard the incomplete read and negotiate again.');
         }
     }
 
-    private function get(OcpiProvider $provider, string $url, string $authority, ?string $module = null): array
+    /** Catalog admission is new network work; historical session/CDR
+     * retrieval retains its existing independently authorized cleanup scope. */
+    private function requiresReviewForRead(?string $module): bool
+    {
+        return $module === null || in_array($module, ['locations', 'tariffs'], true);
+    }
+
+    private function get(OcpiProvider $provider, string $url, string $authority, ?string $module = null, bool $versionDetails = false): array
     {
         // An already dispatched read cannot be cancelled, but a revoked or superseded
         // operation cannot dispatch another page or commit a stale result.
         $this->assertCurrent($provider);
-        $this->assertReadAuthority($provider, $authority);
+        $this->assertReadAuthority($provider, $authority, $this->requiresReviewForRead($module));
         $url = $this->guardedUrl($provider, $url);
         $c = $this->connection($provider);
         if ($module !== null && ! PartnerReadProfile::allows($c, $module)) {
             throw new OcpiException('Requested module is outside the approved network read scope.');
         }
-        $this->assertReadAuthority($provider, $authority);
+        $this->assertReadAuthority($provider, $authority, $this->requiresReviewForRead($module));
         try {
             $trace = ['X-Request-ID' => (string) Str::uuid(), 'X-Correlation-ID' => (string) Str::uuid()];
             $response = Http::connectTimeout(5)->timeout(20)->withoutRedirecting()->withOptions(['stream' => true])->withHeaders(['Accept' => 'application/json', 'Authorization' => 'Token '.$c['authorization_token']] + $trace)->get($url);
+            $stream = $response->toPsrResponse()->getBody();
             if (! $response->successful()) {
+                $stream->close();
                 throw new OcpiException('Operator HTTP request failed.');
             }
-            $stream = $response->toPsrResponse()->getBody();
-            $text = '';
-            try {
-                while (! $stream->eof() && strlen($text) <= 2_000_000) {
-                    $chunk = $stream->read(min(8192, 2_000_001 - strlen($text)));
-                    if (! $stream->eof() && strlen($chunk) === 0) {
-                        throw new OcpiException('Operator response stream stopped before completion.');
-                    }
-                    $text .= $chunk;
-                }
-            } finally {
-                $stream->close();
-            }
-            if (strlen($text) > 2_000_000) {
-                throw new OcpiException('Operator response exceeded the accepted size.');
-            }
+            $text = BoundedPartnerBody::read($stream, 2_000_000);
             $this->verifyTrace($response, $trace);
+            // Associative decoding loses the distinction between [] and {}
+            // and turns objects with consecutive numeric keys into lists.
+            $wireData = json_decode($text, false, flags: JSON_THROW_ON_ERROR)->data ?? null;
+            $listOnWire = is_array($versionDetails ? ($wireData->endpoints ?? null) : $wireData);
+            unset($wireData);
             $body = json_decode($text, true, flags: JSON_THROW_ON_ERROR);
             if (! is_array($body) || ($body['status_code'] ?? null) !== 1000 || ! array_key_exists('data', $body) || ! $this->validEnvelopeTimestamp($body['timestamp'] ?? null)) {
                 throw new OcpiException('Operator OCPI response was unsuccessful or malformed.');
             }
+            if (! $listOnWire) {
+                throw new OcpiException($module === null
+                    ? 'Malformed operator discovery collection.'
+                    : 'Module response must contain a record list.');
+            }
 
             $this->assertCurrent($provider);
-            $this->assertReadAuthority($provider, $authority);
+            $this->assertReadAuthority($provider, $authority, $this->requiresReviewForRead($module));
 
             return ['data' => $body['data'], 'next' => $this->next($response->header('Link'))];
         } catch (OcpiException $e) {
@@ -267,7 +274,7 @@ REGEX;
 
     public function negotiate(OcpiProvider $provider): array
     {
-        $authority = $this->readAuthority($provider);
+        $authority = $this->readAuthority($provider, true);
         $c = $this->connection($provider);
         // Versions and version details are single-response OCPI discovery
         // resources. A continuation cannot establish a complete capability set.
@@ -288,7 +295,7 @@ REGEX;
         if (! $selected || ! is_string($selected['url'] ?? null)) {
             throw new OcpiException('Operator does not advertise OCPI 2.2.1.');
         }
-        $detailsReply = $this->get($provider, $selected['url'], $authority);
+        $detailsReply = $this->get($provider, $selected['url'], $authority, versionDetails: true);
         $details = $detailsReply['data'];
         if ($detailsReply['next'] !== null || ! is_array($details) || ($details['version'] ?? null) !== '2.2.1'
             || ! is_array($details['endpoints'] ?? null) || ! array_is_list($details['endpoints']) || count($details['endpoints']) > 30) {
@@ -341,7 +348,7 @@ REGEX;
                 || $locked->connection_key !== $provider->connection_key || $locked->owner_id !== $provider->owner_id) {
                 throw new OcpiException('Operator authorization or owner activity changed; stale negotiation was discarded.');
             }
-            $this->assertReadAuthority($locked, $authority);
+            $this->assertReadAuthority($locked, $authority, true);
             if ($locked->authorization_revision >= PHP_INT_MAX) {
                 throw new OcpiException('Operator authorization revision is exhausted.');
             }
@@ -376,8 +383,12 @@ REGEX;
             if (! $instant || \DateTimeImmutable::getLastErrors() !== false) {
                 throw new OcpiException('Invalid OCPI source window timestamp.');
             }
+            $utc = $instant->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\\TH:i:s.u\\Z');
+            if (str_starts_with($value, '0000-') || ! $this->validEnvelopeTimestamp($utc)) {
+                throw new OcpiException('Invalid OCPI source window timestamp.');
+            }
             $instants[$field] = $instant;
-            $window[$field] = $instant->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\\TH:i:s.u\\Z');
+            $window[$field] = $utc;
         }
         if (isset($instants['date_from'], $instants['date_to']) && $instants['date_from'] >= $instants['date_to']) {
             throw new OcpiException('OCPI source window must have a later exclusive end.');
@@ -396,8 +407,7 @@ REGEX;
         $to = isset($window['date_to']) ? new \DateTimeImmutable($window['date_to']) : null;
         foreach ($records as $record) {
             $value = is_array($record) ? ($record['last_updated'] ?? null) : null;
-            if (! is_string($value)
-                || ! preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z?$/D', $value)) {
+            if (! $this->validEnvelopeTimestamp($value)) {
                 throw new OcpiException('Partner source record lacks a valid OCPI window timestamp.');
             }
             $format = '!Y-m-d\TH:i:s'
@@ -466,20 +476,35 @@ REGEX;
         if (! in_array($module, self::MODULES, true) || $provider->version !== '2.2.1' || ! is_string($provider->endpoints[$module] ?? null)) {
             throw new OcpiException('Requested module has not been negotiated.');
         }
-        $authority = $this->readAuthority($provider);
+        $authority = $this->readAuthority($provider, $this->requiresReviewForRead($module));
         if (! PartnerReadProfile::allows($this->connection($provider), $module)) {
             throw new OcpiException('Requested module is outside the approved network read scope.');
         }
-        $this->assertReadAuthority($provider, $authority);
+        $this->assertReadAuthority($provider, $authority, $this->requiresReviewForRead($module));
         $window = $this->pullWindow($requestedWindow);
         $url = $this->guardedUrl($provider, $provider->endpoints[$module]);
         $path = parse_url($url, PHP_URL_PATH) ?? '/';
         $existing = $this->sourceQuery($url);
+        $negotiatedBounds = [];
+        foreach (['date_from', 'date_to'] as $bound) {
+            if (! array_key_exists($bound, $existing)) {
+                continue;
+            }
+            if ($existing[$bound][0] !== $bound) {
+                throw new OcpiException('Negotiated endpoint contains an ambiguous source-window bound.');
+            }
+            $negotiatedBounds[$bound] = $existing[$bound][1];
+        }
         if ($window !== []) {
-            if (array_key_exists('date_from', $existing) || array_key_exists('date_to', $existing)) {
+            if ($negotiatedBounds !== []) {
                 throw new OcpiException('Negotiated endpoint already contains source-window bounds.');
             }
             $url .= (str_contains($url, '?') ? '&' : '?').http_build_query($window, '', '&', PHP_QUERY_RFC3986);
+        } elseif ($negotiatedBounds !== []) {
+            // A pre-scoped endpoint must enforce its own date contract too.
+            // Keep the negotiated query bytes unchanged for pagination, but
+            // compare every returned record against the normalized UTC bounds.
+            $window = $this->pullWindow($negotiatedBounds);
         }
         $scope = array_filter($this->sourceQuery($url), fn ($pair) => ! in_array($pair[0], ['offset', 'limit', 'page', 'cursor'], true));
         $records = [];
@@ -501,7 +526,8 @@ REGEX;
             }
             if (isset($seen[$url])) {
                 throw new OcpiException('Operator pagination loop detected.');
-            }$seen[$url] = true;
+            }
+            $seen[$url] = true;
             if ($consent !== null && ! $consent()) {
                 throw new OcpiException('Source polling consent changed.');
             }
@@ -519,7 +545,7 @@ REGEX;
             }
             if ($result['next'] === null) {
                 $this->assertCurrent($provider);
-                $this->assertReadAuthority($provider, $authority);
+                $this->assertReadAuthority($provider, $authority, $this->requiresReviewForRead($module));
 
                 return $records;
             }
@@ -540,7 +566,7 @@ REGEX;
         if ($consent !== null && ! $consent()) {
             throw new OcpiException('Source synchronization consent changed.');
         }
-        $authority = $this->readAuthority($provider);
+        $authority = $this->readAuthority($provider, $this->requiresReviewForRead($module));
         $records = $this->pull($provider, $module, [], $consent);
 
         return DB::transaction(function () use ($provider, $module, $synchronizer, $authority, $records, $consent) {
@@ -549,11 +575,11 @@ REGEX;
             }
             $current = OcpiProvider::whereKey($provider->id)->lockForUpdate()->firstOrFail();
             $this->assertCurrent($provider);
-            $this->assertReadAuthority($current, $authority);
+            $this->assertReadAuthority($current, $authority, $this->requiresReviewForRead($module));
             $counts = $synchronizer->ingest($current, $module, $records);
             // A changed in-process configuration must also roll back a batch
             // that has already started canonical ingestion.
-            $this->assertReadAuthority($current, $authority);
+            $this->assertReadAuthority($current, $authority, $this->requiresReviewForRead($module));
             if ($consent !== null && ! $consent()) {
                 throw new OcpiException('Source synchronization consent changed.');
             }
@@ -657,17 +683,11 @@ REGEX;
                 ->withHeaders(['Accept' => 'application/json', 'Authorization' => 'Token '.$token] + $trace + $headers)
                 ->send($method, $url, $body === null ? [] : ['json' => $body]);
             $stream = $r->toPsrResponse()->getBody();
-            $text = '';
-            try {
-                while (! $stream->eof() && strlen($text) <= $maxResponseBytes) {
-                    $text .= $stream->read(min(8192, $maxResponseBytes + 1 - strlen($text)));
-                }
-            } finally {
+            if (! $r->successful() && ! ($allowMissing && $r->notFound())) {
                 $stream->close();
-            }
-            if ((! $r->successful() && ! ($allowMissing && $r->notFound())) || strlen($text) > $maxResponseBytes) {
                 throw new OcpiException('Partner transport outcome requires reconciliation.');
             }
+            $text = BoundedPartnerBody::read($stream, $maxResponseBytes);
             if ($strictTrace && (! $r->toPsrResponse()->hasHeader('X-Request-ID') || ! $r->toPsrResponse()->hasHeader('X-Correlation-ID'))) {
                 throw new OcpiException('Catalog receiver did not confirm request tracing.');
             }

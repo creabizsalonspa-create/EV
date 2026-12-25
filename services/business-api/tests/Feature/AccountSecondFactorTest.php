@@ -143,6 +143,36 @@ class AccountSecondFactorTest extends TestCase
         $this->actingAs($user->fresh())->getJson('/api/account/second-factor')->assertJsonPath('recovery_remaining', 7);
     }
 
+    public function test_web_and_native_factor_denials_record_only_current_account_evidence(): void
+    {
+        $user = User::factory()->create();
+        [$secret, $codes] = $this->setupFactor($user);
+        $this->app['auth']->forgetGuards();
+        $before = DB::table('account_second_factors')->where('user_id', $user->id)->first();
+        $login = ['email' => $user->email, 'password' => 'password'];
+        $events = fn () => DB::table('audit_events')->where('action', 'account.second_factor.signin_denied')->get();
+        $this->postJson('/api/login', array_replace($login, ['password' => 'wrong-password']))
+            ->assertUnprocessable();
+        $this->assertCount(0, $events());
+        foreach (['/api/login', '/api/v1/login'] as $route) {
+            $this->postJson($route, $login + ['second_factor_code' => 'PRIVATE-INVALID-CODE'])
+                ->assertUnprocessable()->assertJsonValidationErrors('second_factor_code');
+        }
+        $this->assertCount(2, $events());
+        foreach ($events() as $event) {
+            $this->assertSame($user->id, (int) $event->actor_id);
+            $this->assertSame((string) $user->id, $event->subject);
+        }
+        foreach ([$user->email, $secret, $codes[0], 'PRIVATE-INVALID-CODE'] as $private) {
+            $this->assertStringNotContainsString($private, $events()->toJson());
+        }
+        $this->assertEquals($before, DB::table('account_second_factors')->where('user_id', $user->id)->first());
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+        $this->assertDatabaseCount('inbox_notifications', 1);
+        $this->postJson('/api/v1/login', $login + ['second_factor_code' => $codes[0]])->assertOk();
+        $this->assertCount(2, $events());
+    }
+
     public function test_enabling_revokes_other_tokens_and_browser_epochs_but_never_other_accounts(): void
     {
         $user = User::factory()->create();

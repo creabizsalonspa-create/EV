@@ -29,6 +29,22 @@ void main() {
     expect(sessionCostText({...cost,'meter_freshness_at_read':'STALE','source_meter_at':'2026-11-14T05:55:00.000000Z'},true),contains('قديم عند القراءة'));
   });
 
+  test('cost wire values require exact strings and safe invoice identity', () {
+    for(final update in <Map<String,dynamic>>[
+      {'currency':'KWD\n'}, {'currency':['KWD']},
+      {'energy_wh':'1500\n'}, {'rate_minor_per_kwh':'251\n'},
+      {'subtotal_minor':'377\n'}, {'tax_minor':'19\n'}, {'total_minor':'396\n'},
+      {'state':'invoiced','invoice_id':9007199254740992},
+    ]) {
+      final malformed={...cost,...update};
+      expect(validSessionCost(malformed),isFalse);
+      for(final arabic in [false,true]) {
+        expect(sessionCostText(malformed,arabic),isNot(contains('KWD 0.396')));
+      }
+    }
+    expect(validSessionCost({...cost,'state':'invoiced','invoice_id':9007199254740991}),isTrue);
+  });
+
   test('canonical cost timestamps fail closed across English and Arabic', () {
     final invalid = <Map<String, dynamic>>[
       {'as_of': '2026-02-29T06:00:00.000000Z'},
@@ -75,7 +91,7 @@ void main() {
   for(final arabic in [false,true]) {
     testWidgets('session screen shows the recorded cost including tax ($arabic)',(tester) async {
       final api=CostApi();addTearDown(api.close);await tester.pumpWidget(app(api,arabic:arabic));await tester.pumpAndSettle();
-      expect(find.textContaining('KWD 0.396'),findsOneWidget);expect(find.textContaining('KWD 0.019'),findsOneWidget);expect(find.textContaining('minor units'),findsNothing);expect(tester.takeException(),isNull);
+      expect(find.textContaining('KWD 0.396'),findsOneWidget);expect(find.textContaining('KWD 0.019'),findsOneWidget);expect(find.textContaining('UTC'),findsWidgets);expect(find.textContaining('2026-11-14T06:00:00.000000Z'),findsNothing);expect(find.textContaining('minor units'),findsNothing);expect(tester.takeException(),isNull);
     });
   }
   testWidgets('background drops delayed private session data until explicit foreground refresh',(tester) async {

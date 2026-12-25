@@ -7,10 +7,21 @@ window.mountFinancialDocuments = ({
     sourceKind = null,
     sourceId = null,
 }) => {
-    const owner = actor()?.id;
-    let busy = false,
-        generation = 0;
-    const alive = () => container.isConnected && actor()?.id === owner;
+    const originalActor = actor(), owner = originalActor?.id, role = originalActor?.role;
+    let busy = false, generation = 0, lifecycle = 0;
+    const owned = () => owner != null && container.isConnected &&
+        actor() === originalActor && actor()?.id === owner && actor()?.role === role;
+    const alive = () => owned() && !document.hidden;
+    const validId = id => Number.isSafeInteger(id) && id > 0;
+    const kinds = new Set(["charging_invoice", "charging_credit", "charging_unpaid_credit",
+        "subscription_invoice", "subscription_credit", "vendor_settlement", "corporate_statement"]);
+    const validRecord = d => d && validId(d.id) && validId(d.source_id) &&
+        kinds.has(d.source_kind) && ["en", "ar"].includes(d.locale) &&
+        /^CB-TDOC-[A-Z]{2}-(P|V[1-9][0-9]*)-[0-9]{4}-[0-9]{9}$/.test(d.number) &&
+        /^[a-f0-9]{64}$/.test(d.pdf_sha256) && /^[a-f0-9]{64}$/.test(d.csv_sha256) &&
+        d.legal_status === "TEST_DOCUMENT_NOT_LEGALLY_APPROVED" && d.external_provider_verified === false;
+    const inScope = d => (sourceKind == null || d.source_kind === sourceKind) &&
+        (sourceId == null || d.source_id === Number(sourceId));
     const t = (tag, en, ar) => {
         window.EV_MESSAGES[en] ||= { en, ar };
         return ui(tag, en);
@@ -35,6 +46,7 @@ window.mountFinancialDocuments = ({
     );
     async function run(fn) {
         if (busy || !alive()) return;
+        const attempt = lifecycle;
         busy = true;
         container.setAttribute("aria-busy", "true");
         for (const e of container.querySelectorAll("button")) e.disabled = true;
@@ -42,11 +54,14 @@ window.mountFinancialDocuments = ({
             await fn();
         } catch (e) {
             if (
-                alive() &&
+                alive() && attempt === lifecycle &&
                 !["SessionChangedError", "AbortError"].includes(e.name)
-            )
-                state.textContent = e.message;
+            ) {
+                content.replaceChildren();
+                state.replaceChildren(t("span", "Document request unconfirmed. Reopen the list to inspect the source.", "لم يتأكد طلب المستند. أعد فتح القائمة لفحص المصدر."));
+            }
         } finally {
+            if (attempt !== lifecycle) return;
             busy = false;
             if (alive()) {
                 container.removeAttribute("aria-busy");
@@ -58,7 +73,11 @@ window.mountFinancialDocuments = ({
     function button(parent, en, ar, fn) {
         const b = t("button", en, ar);
         b.type = "button";
-        b.onclick = () => run(fn);
+        const view = lifecycle;
+        b.onclick = () => {
+            if (view !== lifecycle || !b.isConnected || b.disabled || !alive()) return;
+            return run(fn);
+        };
         parent.append(b);
         return b;
     }
@@ -66,6 +85,7 @@ window.mountFinancialDocuments = ({
         const f = document.createElement("form");
         f.className = "finance-form";
         let key = crypto.randomUUID();
+        const view = lifecycle;
         for (const [
             name,
             label,
@@ -113,6 +133,7 @@ window.mountFinancialDocuments = ({
         };
         f.onsubmit = (e) => {
             e.preventDefault();
+            if (view !== lifecycle || !f.isConnected || !alive() || busy) return;
             run(() => submit(Object.fromEntries(new FormData(f)), key));
         };
         parent.append(f);
@@ -197,6 +218,9 @@ window.mountFinancialDocuments = ({
                 `تنزيل ${format.toUpperCase()}`,
             );
             a.href = `/api/financial/documents/${Number(d.id)}/download/${format}`;
+            a.onclick = e => {
+                if (!alive() || !a.isConnected || busy) e.preventDefault();
+            };
             a.download = "";
             a.referrerPolicy = "no-referrer";
             row.append(a, document.createTextNode(" "));
@@ -208,8 +232,16 @@ window.mountFinancialDocuments = ({
         state.replaceChildren(
             t("span", "Loading documents…", "جار تحميل المستندات…"),
         );
-        const data = await api(`financial/documents?page=${page}`);
+        const query = new URLSearchParams({page: String(page)});
+        if (sourceKind != null) query.set("source_kind", sourceKind);
+        if (sourceId != null) query.set("source_id", String(sourceId));
+        const data = await api(`financial/documents?${query}`);
         if (!alive() || seq !== generation) return;
+        if (!Array.isArray(data.data) || data.current_page !== page ||
+            !Number.isSafeInteger(data.last_page) || data.last_page < page ||
+            data.last_page > 100000 || data.data.some(d => !validRecord(d) || !inScope(d)) ||
+            new Set(data.data.map(d => d.id)).size !== data.data.length)
+            throw new Error("Unsupported document records");
         state.textContent = "";
         content.replaceChildren();
         form(
@@ -268,15 +300,23 @@ window.mountFinancialDocuments = ({
             "Generate private document",
             "إنشاء مستند خاص",
             async (v) => {
-                const d = await api("financial/documents", "POST", {
-                    ...v,
-                    source_id: Number(v.source_id),
-                });
-                if (!alive()) return;
+                const attempt = lifecycle;
+                const body = {...v, source_kind: sourceKind ?? v.source_kind,
+                    source_id: Number(sourceId ?? v.source_id)};
+                if (!validId(body.source_id) || !kinds.has(body.source_kind) ||
+                    !["en", "ar"].includes(body.locale) || !inScope(body))
+                    throw new Error("Invalid source");
+                const d = await api("financial/documents", "POST", body);
+                if (!alive() || attempt !== lifecycle) return;
+                if (!validRecord(d) || d.source_kind !== body.source_kind ||
+                    d.source_id !== body.source_id || d.locale !== body.locale)
+                    throw new Error("Foreign document response");
                 await load();
-                if (alive()) state.textContent = d.number;
+                if (alive() && attempt === lifecycle) state.textContent = d.number;
             },
         );
+        if (sourceKind != null) content.querySelector('[name="source_kind"]').disabled = true;
+        if (sourceId != null) content.querySelector('[name="source_id"]').readOnly = true;
         if (!data.data.length)
             content.append(
                 t(
@@ -376,6 +416,8 @@ window.mountFinancialDocuments = ({
             "Publish issuer version",
             "نشر إصدار الجهة",
             async (v, key) => {
+                const attempt = lifecycle;
+                if (role !== "admin") return;
                 await api("financial/profiles", "POST", {
                     ...v,
                     vendor_id: v.vendor_id ? Number(v.vendor_id) : null,
@@ -383,7 +425,7 @@ window.mountFinancialDocuments = ({
                     tax_registration: v.tax_registration || null,
                     idempotency_key: key,
                 });
-                if (alive()) await profiles();
+                if (alive() && attempt === lifecycle) await profiles();
             },
         );
         for (const d of data.data) {
@@ -391,7 +433,8 @@ window.mountFinancialDocuments = ({
             row.className = "finance-row";
             row.append(
                 node("h4", `${d.legal_name} · v${d.version}`),
-                node("p", `${d.country} · ${d.currency} · ${d.effective_from}`),
+                node("p", `${d.country} · ${d.currency}`),
+                window.EvStationTime.bindServerEventTime(node("p", ""), d.effective_from),
             );
             content.append(row);
         }
@@ -413,7 +456,28 @@ window.mountFinancialDocuments = ({
             load(),
         );
     }
-    button(container, "Open financial documents", "فتح المستندات المالية", () =>
-        load(),
-    );
+    const open = t("button", "Open financial documents", "فتح المستندات المالية");
+    open.type = "button";
+    open.onclick = () => {
+        if (alive() && open.isConnected && !open.disabled) return run(() => load());
+    };
+    container.append(open);
+    const hide = () => {
+        if (!owned()) {
+            document.removeEventListener("visibilitychange", hide);
+            return;
+        }
+        if (document.hidden) {
+            lifecycle++;
+            generation++;
+            busy = false;
+            content.replaceChildren();
+            state.replaceChildren(t("span", "Private documents hidden. Reopen to refresh.", "المستندات الخاصة مخفية. أعد فتحها للتحديث."));
+            container.removeAttribute("aria-busy");
+            open.disabled = true;
+        } else {
+            open.disabled = false;
+        }
+    };
+    document.addEventListener("visibilitychange", hide);
 };

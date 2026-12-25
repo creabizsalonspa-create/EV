@@ -156,9 +156,11 @@ test("repeated regional wall clocks disclose distinct source-instant UTC offsets
 
 test("mounted event labels switch through the actual locale engine without source replay", () => {
     const nodes = [{dataset:{}},{dataset:{}}];
-    const document = {documentElement:{lang:"en"},querySelectorAll:()=>nodes,getElementById:()=>null,addEventListener:()=>{}};
-    const window = {EV_MESSAGES:{},dispatchEvent:()=>{}};
-    const env = {document,window,Element:class{},localStorage:{getItem:()=>null,setItem:()=>{}},Event:class{}};
+    const document = {documentElement:{lang:"en"},querySelectorAll:()=>nodes,getElementById:()=>null,querySelector:()=>null,addEventListener:()=>{}};
+    let onActivation;
+    const window = {EV_MESSAGES:{},dispatchEvent:()=>{},addEventListener:(_,callback)=>{onActivation=callback;}};
+    const EvLanguages = {language:"en",updateSelector:()=>{},select(value){this.language=value;onActivation();}};
+    const env = {document,window,EvLanguages,Element:class{},localStorage:{getItem:()=>null,setItem:()=>{}},Event:class{}};
     vm.runInNewContext(fs.readFileSync("services/business-api/public/station-time.js","utf8"),env);
     vm.runInNewContext(fs.readFileSync("services/business-api/public/locale.js","utf8"),env);
     window.EvStationTime.bindServerEventTime(nodes[0],"2026-11-07T12:00:00+04:00");
@@ -171,4 +173,16 @@ test("mounted event labels switch through the actual locale engine without sourc
     window.EvLocale.set("en");
     assert.equal(nodes[0].textContent,nodes[0].dataset.en);
     assert.equal(nodes[1].textContent,"Event time unavailable");
+});
+
+test("station region must be named rather than a fixed offset or abbreviated local clock", () => {
+    const { validZone, toUtc, displayStationTime } = subject();
+    for (const invalid of ["+04:00", "-05:00", "GMT", "EST", " Asia/Dubai ", "Asia/Dubai\n"]) {
+        assert.equal(validZone(invalid), null, invalid);
+        assert.equal(displayStationTime("2026-11-16T06:00:00Z", invalid), null);
+        assert.throws(() => toUtc("2026-11-16T10:00", invalid), /timezone is unavailable/);
+    }
+    assert.equal(validZone("UTC"), "UTC");
+    assert.equal(validZone("Asia/Dubai"), "Asia/Dubai");
+    assert.equal(validZone("Etc/GMT+4"), "Etc/GMT+4");
 });

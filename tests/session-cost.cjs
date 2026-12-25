@@ -46,3 +46,27 @@ test('canonical cost timestamps reject impossible dates and contradictory meter 
  assert.equal(p.valid({...value,meter_freshness_at_read:'RECENT',source_meter_at:value.as_of}),true);
  assert.equal(p.valid({...value,meter_freshness_at_read:'UNKNOWN',source_meter_at:'2026-11-14T06:00:00.000001Z'}),true);
 });
+
+test('canonical cost wire values never accept trailing data or unsafe invoice identity',()=>{
+ for(const update of [{currency:'KWD\n'},{currency:['KWD']},{energy_wh:'1500\n'},{rate_minor_per_kwh:'251\n'},{subtotal_minor:'377\n'},{tax_minor:'19\n'},{total_minor:'396\n'},{state:'invoiced',invoice_id:Number.MAX_SAFE_INTEGER+1}]){
+  assert.equal(p.valid({...value,...update}),false);
+  for(const ar of [false,true])assert.doesNotMatch(p.text({...value,...update},ar),/KWD 0\.396/);
+ }
+ assert.equal(p.valid({...value,state:'invoiced',invoice_id:Number.MAX_SAFE_INTEGER}),true);
+});
+
+test('mounted cost panel presents localized UTC rather than raw source clocks',()=>{
+ for(const lang of ['en','ar']){
+  const window={},document={documentElement:{lang},createElement:()=>({dataset:{},textContent:''})},root={children:[],append(x){this.children.push(x);}};
+  for(const script of ['station-time','session-cost'])vm.runInNewContext(fs.readFileSync('services/business-api/public/'+script+'.js','utf8'),{window,document});
+  const metered={...value,meter_freshness_at_read:'RECENT',source_meter_at:value.as_of};
+  window.EvSessionCost.attach(root,metered);
+  assert.equal(root.children.length,1);
+  for(const localized of [root.children[0].dataset.en,root.children[0].dataset.ar]){
+   assert.match(localized,/KWD 0\.396/);
+   assert.equal((localized.match(/\(UTC\)/g)||[]).length,2);
+   assert.doesNotMatch(localized,/2026-11-14T06:00:00/);
+  }
+  assert.equal(root.children[0].textContent,root.children[0].dataset[lang]);
+ }
+});

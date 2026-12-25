@@ -12,6 +12,23 @@ class VendorAccess
 {
     public const PERMISSIONS = ['company.read', 'inventory.read', 'inventory.write', 'charging.read'];
 
+    /** A malformed legacy grant must never authorize any delegated scope. */
+    public static function validStoredPermissions(mixed $permissions): bool
+    {
+        if (! is_array($permissions) || ! array_is_list($permissions) || count($permissions) > count(self::PERMISSIONS)) {
+            return false;
+        }
+        $seen = [];
+        foreach ($permissions as $scope) {
+            if (! is_string($scope) || ! in_array($scope, self::PERMISSIONS, true) || isset($seen[$scope])) {
+                return false;
+            }
+            $seen[$scope] = true;
+        }
+
+        return true;
+    }
+
     /** UI hints only; mutation handlers still enforce current permissions. */
     public function capabilities(User $actor, VendorCompany $company): array
     {
@@ -27,6 +44,7 @@ class VendorAccess
                     ->where('user_id', $actor->id)->where('status', 'active')
                     ->whereNull('admin_revoked_at')->first()?->permissions ?? [])
                 : []);
+        $permissions = self::validStoredPermissions($permissions) ? $permissions : [];
 
         return ['owner' => $owner, 'reviewer' => $reviewer, 'company_read' => in_array('company.read', $permissions, true),
             'inventory_read' => in_array('inventory.read', $permissions, true), 'inventory_write' => in_array('inventory.write', $permissions, true),
@@ -41,7 +59,8 @@ class VendorAccess
         }
         abort_unless($actor->hasVerifiedEmail(), 404);
         $membership = VendorCompanyStaff::where('company_id', $company->id)->where('user_id', $actor->id)->where('status', 'active')->whereNull('admin_revoked_at')->lockForUpdate()->first();
-        abort_unless($membership && in_array($permission, $membership->permissions, true), 404);
+        abort_unless($membership && self::validStoredPermissions($membership->permissions)
+            && in_array($permission, $membership->permissions, true), 404);
     }
 
     public function owner(User $actor, VendorCompany $company): void
