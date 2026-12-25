@@ -195,15 +195,30 @@
     "next_action": "Verify exact Platform and Native before serial integration. Keep broader regional time acceptance open.",
     "prepared_source_sha": "e2c1d72b005bf852a93f9101f41b86212e1b711a"
   },
+  "invoice_event_clock_candidate": {
+    "pr": 639,
+    "requirement_id": "2.10.7",
+    "canonical_sha": "65a0956a55647beb9dd90c349fc11676f1b4a4bf",
+    "prior_source_sha": "1c6a2126b75930b20d69f0b5eb24f2940f20976d",
+    "prepared_branch": "agent4/prepared-639-20261225",
+    "implementation": "Apply the shared strict event clock to invoice issue, collection and refund timestamps on the web and Flutter. Keep the current web keyboard focus handling and private invoice read flow.",
+    "test_status": "Prior exact Platform 46835283258 and Native 46835283092 passed. The current replay passed a focused Node harness for localized invoices, offset normalization, malformed source values, GET-only access and clearing. Before replay the harness failed because the list rendered raw timestamps. The current connected browser test passed syntax validation. Fresh Platform and Native gates are required.",
+    "next_action": "Verify post-merge Platform and Native on the merge commit. Preserve original requirement 2.10.7 until the remaining time surfaces meet acceptance.",
+    "prepared_source_sha": "3f47682fc19575c8de421a7a675c9f99b9a54e3e",
+    "verified_source_sha": "516e1a5c7d7b129d72d541c42e70047ef5c5fa98",
+    "merge_sha": "0f71072a5387523885a25e3416af5fa15a0853f5",
+    "hosted_evidence": "All six Platform jobs in 51793287996 and both Native jobs in 51793287991 passed. The merge tree matches the verified source."
+  },
   "vendor_agreement_event_clock_candidate": {
     "pr": 524,
     "related_pr": 639,
     "requirement_id": "2.10.7",
-    "canonical_sha": "65a0956a55647beb9dd90c349fc11676f1b4a4bf",
+    "canonical_sha": "0f71072a5387523885a25e3416af5fa15a0853f5",
     "prior_source_sha": "ef0d4bfc99b6ff6596d1246629ca0a3a771dc683",
     "prepared_branch": "agent4/prepared-524-20261225",
     "implementation": "Carry forward localized UTC clocks for current vendor acceptance, history, and immutable receipts. Retire stale controls on receipt entry and require a fresh read after an uncertain write. Preserve existing publication and acceptance authorization.",
     "test_status": "Prior exact Platform 46207903083 passed. Current canonical and original base match on both candidate paths. The focused Node DOM harness reproduced raw canonical timestamps and passed both language, UTC offset, malformed calendar, GET-only receipt, stale control, and visibility cases on exact candidate blobs. The Playwright suite parsed, but the local Chromium executable is absent. Fresh hosted Platform remains required.",
-    "next_action": "Replay these two agreement paths onto the current integration source after #639. Verify mandatory Platform checks and review before integration. Keep original 2.10.7 open until every required surface meets acceptance."
+    "next_action": "Verify hosted Platform on the exact PR head and integrate when checks and review permit. Preserve original 2.10.7 until the remaining surfaces meet acceptance.",
+    "prepared_source_sha": "d43916ff41564a57e3427d03d889a3913a2b6985"
   }
 }
