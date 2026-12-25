@@ -441,7 +441,7 @@
   "payment_mandate_source_validity_candidate": {
     "agent": 3,
     "pr": 820,
-    "canonical_sha": "63b0cee197e18bec106c7c4f7bcb16cab2fd6ca9",
+    "canonical_sha": "dd00020d9ae6b7167cfc0c59ce45ef6fbd3c47f3",
     "prior_candidate_sha": "7ba4df5ea90033a6ab5dbd344d10e6a91f9f9526",
     "prior_candidate_base": "8e74ca110f95cb29e786c4b841995bd7e8928f47",
     "related_requirement_ids": [
@@ -457,7 +457,8 @@
       "services/business-api/tests/Feature/PaymentMandateSourceValidityTest.php": "fff301e712740a55dc8b00efaa2d2f6e84c8a9b5"
     },
     "verification": "Exact candidate blobs lint clean on PHP 8.4.28. Seventeen isolated assertions ran against the exact candidate service and cached Carbon with a fake clock and local config, including offset timestamps and a non-UTC PHP default timezone immediately before, at, and after UTC card expiry. Prior exact Platform 50222686700 and Finance 50222686678 passed. The test file is absent in both current canonical and prior base. Full hosted validation on the refreshed candidate remains required.",
-    "next_action": "Refresh the existing PR after firmware integration and verify hosted Finance and Platform on its exact head. Preserve original and production acceptance evidence.",
-    "prepared_branch": "agent3/prepared-820-20261225"
+    "next_action": "Verify hosted Finance and Platform on the exact refreshed PR before integration. Preserve test-only provider scope and original acceptance evidence.",
+    "prepared_branch": "agent3/prepared-820-20261225",
+    "prepared_source_sha": "f06200827f8cd95817e77e860e048b447c52eee9"
   }
 }
