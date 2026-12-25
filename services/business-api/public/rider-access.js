@@ -10,6 +10,16 @@ window.createRiderAccessWorkspace = ({ root, api, ui, notice, expired }) => {
         n.textContent = String(text ?? "");
         return n;
     };
+    function expiryLine(key, value) {
+        const line = document.createElement("p");
+        line.dataset.riderExpiry = "";
+        line.append(
+            ui("span", key),
+            document.createTextNode(" · "),
+            window.EvStationTime.bindServerEventTime(document.createElement("span"), value),
+        );
+        return line;
+    }
     const clear = () => {
         generation++;
         account = null;
@@ -195,7 +205,9 @@ window.createRiderAccessWorkspace = ({ root, api, ui, notice, expired }) => {
                         "p",
                         `${grant.station_name ?? grant.station_id} · ${grant.state}`,
                     ),
-                    raw("p", grant.expires_at ?? "—"),
+                    ...(grant.expires_at == null
+                        ? []
+                        : [expiryLine("Rider approval expiry", grant.expires_at)]),
                 );
                 if (!grant.revoked_at)
                     button(row, "Withdraw station approval", async () => {
@@ -271,7 +283,7 @@ window.createRiderAccessWorkspace = ({ root, api, ui, notice, expired }) => {
                 row.append(
                     raw("h3", token.label),
                     raw("p", `${token.token_type} · ••••${token.suffix}`),
-                    raw("p", token.expires_at),
+                    expiryLine("Rider token expiry", token.expires_at),
                     ui(
                         "p",
                         token.revoked_at
