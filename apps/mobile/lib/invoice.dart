@@ -399,7 +399,7 @@ class _InvoicePageState extends State<InvoicePage>
                   s.t('invoiceTransaction', {
                     'amount': row['amount_minor'],
                     'currency': invoice['currency'],
-                    'time': serverUtcTime(context, row['created_at']),
+                    'time': serverEventTime(context, row['created_at']),
                   }),
                 ),
                 if (kind == 'refunds') Text('${row['reason'] ?? ''}'),

@@ -10,6 +10,7 @@ class HistoryApi extends FixtureApi {
   final queries = <Map<String, String>>[];
   bool failSecond = true, expired = false, malformedList = false;
   final methods = <String>[];
+  String issuedAt = '2026-10-27T00:00:00Z';
   @override
   Future<dynamic> request(
     String path, {
@@ -24,7 +25,7 @@ class HistoryApi extends FixtureApi {
       'id': 7,
       'number': 'SIM-HISTORY-7',
       'evidence': 'SIMULATED',
-      'created_at': '2026-10-27T00:00:00Z',
+      'created_at': issuedAt,
       'total_minor': 329,
       'subtotal_minor': 313,
       'tax_minor': 16,
@@ -115,6 +116,31 @@ Widget app(HistoryApi api, VoidCallback expired) => MaterialApp(
   home: InvoiceHistoryView(api: api, onExpired: expired),
 );
 void main() {
+  testWidgets('invoice list normalizes offset clocks and never displays malformed wire values',
+      (tester) async {
+    final api = HistoryApi()..issuedAt = '2026-10-27T04:00:00+04:00';
+    addTearDown(api.close);
+    await tester.pumpWidget(app(api, () {}));
+    await tester.pumpAndSettle();
+    final clock = find.textContaining('\u2068UTC\u2069');
+    await tester.scrollUntilVisible(clock, 100,
+        scrollable: find.byType(Scrollable).first);
+    expect(clock, findsOneWidget);
+    expect(find.text(api.issuedAt), findsNothing);
+    expect(Directionality.of(tester.element(clock)), TextDirection.rtl);
+    api.issuedAt = '2026-02-30T00:00:00Z';
+    await tester.scrollUntilVisible(find.text('تصفية الفواتير'), -100,
+        scrollable: find.byType(Scrollable).first);
+    await tester.tap(find.text('تصفية الفواتير'));
+    await tester.pumpAndSettle();
+    final unavailable = find.text('وقت الحدث غير متاح');
+    await tester.scrollUntilVisible(unavailable, 100,
+        scrollable: find.byType(Scrollable).first);
+    expect(unavailable, findsOneWidget);
+    expect(find.text(api.issuedAt), findsNothing);
+    expect(api.methods.every((method) => method == 'GET'), isTrue);
+  });
+
   testWidgets('late old-account invoice list is discarded and new actor gets fresh data', (
     tester,
   ) async {
