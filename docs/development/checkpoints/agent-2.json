@@ -78,5 +78,16 @@
     "verification": "The two source paths in the canonical tree match the original base blobs. The prior exact candidate passed Platform 50222564347. The focused local Node fixture passed in English and Arabic and previously reproduced the defect on the base.",
     "next_action": "Verify mandatory Platform at the exact refreshed candidate, then serialize canonical integration. Keep broader authorized adapter and live interoperability acceptance open.",
     "prepared_source_sha": "4e8c74f012b3623da195645029c051ecaa988fd8"
+  },
+  "reservation_closure_chronology_candidate": {
+    "pr": 489,
+    "requirement_id": "6.3.7",
+    "canonical_sha": "a4c94b41e0581c6496db3653ef4afdb371962ddc",
+    "prior_candidate_sha": "b14cd207558f2cc8eb5c22d71af9f5e8456531b8",
+    "prepared_branch": "agent2/prepared-489-20261225",
+    "implementation": "Validate stored cancellation callback and source timestamps against the recorded attempt and current time using the strict UTC parser. Preserve reservation capacity when evidence is malformed or future-dated.",
+    "verification": "Exact canonical base blobs verified. Both historical Platform 46161718450 and Native 46161718429 passed. PHP lint and 11 isolated chronology cases passed on the local replay; full connected validation remains pending.",
+    "next_action": "Verify exact hosted Platform and applicable checks before integrating serially. Preserve original inventory evidence and live partner approval gates.",
+    "prepared_source_sha": "91a5acfa0bccda827ad1aaca1aa5f20162a9b023"
   }
 }
