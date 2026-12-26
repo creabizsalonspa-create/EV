@@ -369,6 +369,20 @@
     "prepared_source_sha": "1aa74ff23efe3d8ad63d47acad72c35b02ca6482",
     "pr": 887,
     "previous_source_sha": "7808add0a3cd265e0c4064c52be60abd63dc77b6",
-    "previous_platform_run": 51928635459
+    "previous_platform_run": 51928635459,
+    "source_sha": "8cea6c84f2428856fdc7497f5db37a558655320f",
+    "source_platform_run": 51935503494,
+    "hosted_status": "Connected financial browser step passed on corrected head. Paced Platform regressions remain in progress."
+  },
+  "native_payment_recovery_clock_candidate": {
+    "requirement_id": "2.10.7",
+    "branch": "agent4/prepared-native-payment-recovery-clocks-20261226",
+    "prior_candidate_pr": 789,
+    "prior_candidate_sha": "b3842b22224f4e462411bdc837f062cd761e01ba",
+    "base_candidate_pr": 887,
+    "base_candidate_sha": "8cea6c84f2428856fdc7497f5db37a558655320f",
+    "implementation": "Use the shared platform timestamp formatter on Flutter payment recovery and subscription notice rows. Carry forward English and Arabic widget assertions for normalized source time and read-only navigation.",
+    "test_status": "Reviewed exact source and fixture scope. Hosted Flutter and Platform validation pending. Flutter is unavailable locally.",
+    "next_action": "After PR #887 integrates, verify the exact diff against canonical and open the native follow-up for Platform and Native checks. Original regional presentation acceptance remains open."
   }
 }
