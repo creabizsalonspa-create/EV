@@ -417,7 +417,13 @@
     "source_sha": "d5df71eb77110d1abba25e9e0f8f6c2a71065d2e",
     "source_platform_run": 51961665318,
     "source_native_run": 51961665330,
-    "hosted_status": "Both Native jobs passed. Platform paced regressions are running."
+    "hosted_status": "All eight required jobs passed. Protected merge matches the tested source tree.",
+    "merge_sha": "07c5e30bcfef4c3df30a4f156207fa0143a6c153",
+    "post_merge_runs": [
+      51975901224,
+      51975901191,
+      51975901164
+    ]
   },
   "browser_charger_history_clock_candidate": {
     "requirement_id": "2.10.7",
@@ -428,6 +434,7 @@
     "base_candidate_sha": "d5df71eb77110d1abba25e9e0f8f6c2a71065d2e",
     "implementation": "Apply the shared UTC formatter on existing browser firmware, availability, reset, configuration, repair, diagnostic, fault and credential histories. Preserve current requests and guards.",
     "test_status": "Node syntax and focused source-binding and bilingual label checks passed. Connected hosted validation pending.",
-    "next_action": "After PR #889 integrates, verify the scoped diff against canonical and run required Platform checks. Keep the original requirement open pending full acceptance."
+    "next_action": "Verify hosted Platform checks on the exact vendor web candidate. Keep original regional presentation acceptance open.",
+    "canonical_sha": "07c5e30bcfef4c3df30a4f156207fa0143a6c153"
   }
 }
