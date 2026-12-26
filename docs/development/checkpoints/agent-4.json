@@ -295,7 +295,16 @@
     "implementation": "Carry forward shared UTC timestamp formatting for Flutter availability, reset, configuration and firmware operation history. Reconcile the firmware display with the latest private source inspection implementation.",
     "test_status": "The three untouched candidate source preimages match canonical. The firmware patch was verified to change only the formatter import and timestamp presentation, preserving current operation handling. Prior ancestor Platform 47233898373 and Native 47233898246 passed. Added focused bilingual availability widget coverage and invalid-date fallback. Flutter is unavailable locally, so the updated widget tests await hosted validation.",
     "next_action": "Verify hosted Platform and Native on the focused pull request and integrate through protections. Keep wider regional time and physical acceptance open.",
-    "prepared_source_sha": "bb4c922f735c676c3ab6ace3b62bbe56afb0e9fc"
+    "prepared_source_sha": "bb4c922f735c676c3ab6ace3b62bbe56afb0e9fc",
+    "merge_sha": "b04381b4d90ef0c36813147b2df8610d150a74da",
+    "source_platform_run": 51884131825,
+    "source_native_run": 51884131842,
+    "post_merge_runs": [
+      51897405061,
+      51897405072,
+      51897405086
+    ],
+    "integration_status": "All six Platform and both Native candidate jobs passed. The canonical merge tree matches the verified source. Post-merge checks started."
   },
   "native_diagnostic_repair_clock_candidate": {
     "requirement_id": "2.10.7",
@@ -306,6 +315,8 @@
     "base_candidate_sha": "cac9e7be6f742ec99bb5a7c7ebc4dacc5c5b6575",
     "implementation": "Render diagnostic observations, upload and retention clocks, and repair history as localized source UTC. Distinguish file receipt from retention and display unavailable text for malformed timestamps.",
     "test_status": "Source review and git diff whitespace check passed. Added English and Arabic diagnostic and log widget coverage and extended the repair history widget test. Flutter is unavailable locally. Hosted checks are pending after promotion.",
-    "next_action": "After the protected integration of PR #884, confirm only the diagnostic, log and repair changes and this checkpoint differ from canonical. Open the follow-up through the existing integration queue and require fresh Platform and Native checks. Preserve original requirement status pending complete regional acceptance."
+    "next_action": "Verify fresh Platform and Native checks on the exact pull request head, then integrate through the protected queue. Keep the original requirement open until complete regional presentation acceptance.",
+    "prepared_source_sha": "e591b0b894736a861f5745380bb3f5247c694324",
+    "canonical_sha": "b04381b4d90ef0c36813147b2df8610d150a74da"
   }
 }
