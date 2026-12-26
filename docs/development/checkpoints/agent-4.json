@@ -389,6 +389,21 @@
     "implementation": "Use the shared platform timestamp formatter on Flutter payment recovery and subscription notice rows. Carry forward English and Arabic widget assertions for normalized source time and read-only navigation.",
     "test_status": "Reviewed exact source and fixture scope. Hosted Flutter and Platform validation pending. Flutter is unavailable locally.",
     "next_action": "Verify hosted Platform and Native checks on the exact Flutter candidate. Keep original regional presentation acceptance open.",
-    "canonical_sha": "fbc4eb23dbcd0e54d46e2cfa7d5ddfd76002ec26"
+    "canonical_sha": "fbc4eb23dbcd0e54d46e2cfa7d5ddfd76002ec26",
+    "pr": 888,
+    "source_sha": "c467b3e549a0aa7122777b3c6ca6211054ae1e3e",
+    "source_platform_run": 51948157289,
+    "source_native_run": 51948157322
+  },
+  "native_vendor_reward_clock_candidate": {
+    "requirement_id": "2.10.7",
+    "branch": "agent4/prepared-native-vendor-reward-clocks-20261226",
+    "prior_candidate_pr": 789,
+    "prior_candidate_sha": "b3842b22224f4e462411bdc837f062cd761e01ba",
+    "base_candidate_pr": 888,
+    "base_candidate_sha": "c467b3e549a0aa7122777b3c6ca6211054ae1e3e",
+    "implementation": "Format Flutter partner offer expiry and reward history, vendor document dates and vendor status history through the shared localized UTC formatter.",
+    "test_status": "Reviewed the four matching display substitutions against the current source and prior candidate. Flutter is unavailable locally and hosted verification is pending.",
+    "next_action": "After PR #888 integrates, verify the exact scoped diff and run hosted Platform and Native checks. Full original regional presentation acceptance remains open."
   }
 }
