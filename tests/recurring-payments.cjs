@@ -164,10 +164,21 @@ const { chromium } = require("playwright"),
     assert.equal(await page.locator("time").count(), 1);
 
     await page.getByRole("button", { name: "Consent history", exact: true }).click();
-    const unavailable = page.locator("time").filter({ hasText: /^Event time unavailable$/ });
+    const consentEvent = page.locator("article").filter({
+      has: page.getByText("recorded", { exact: true }),
+    });
+    const unavailable = consentEvent.locator("time");
     await unavailable.waitFor();
-    assert.equal(await unavailable.getAttribute("datetime"), null);
-    assert.equal(await unavailable.getAttribute("data-ar"), "وقت الحدث غير متاح");
+    const clock = await unavailable.evaluate((node) => ({
+      datetime: node.getAttribute("datetime"),
+      english: node.dataset.en,
+      arabic: node.dataset.ar,
+      visible: node.textContent,
+    }));
+    assert.equal(clock.datetime, null);
+    assert.equal(clock.english, "Event time unavailable");
+    assert.equal(clock.arabic, "وقت الحدث غير متاح");
+    assert.ok([clock.english, clock.arabic].includes(clock.visible));
 
     const calls = await page.evaluate(() =>
       contractCalls.filter((c) => c.method === "POST"),

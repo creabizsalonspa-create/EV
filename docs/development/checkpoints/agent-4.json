@@ -362,10 +362,13 @@
     "prior_candidate_pr": 802,
     "prior_candidate_sha": "c85f9545c59606e13cf970a3241a80feb20aeda9",
     "implementation": "Use the existing locale-aware UTC event clock for saved authorization expiry, hosted enrollment expiry, next collection attempt and consent history. Valid clocks carry a machine-readable UTC instant, invalid clocks display unavailable text, and absent attempts stay hidden.",
-    "test_status": "Isolated English and Arabic DOM fixtures passed. Connected regression now covers consent and enrollment UTC normalization, a scheduled collection and missing next attempt, malformed consent history, and the existing one-POST enrollment contract. Node syntax passed; hosted execution pending because no local Chromium executable is available.",
+    "test_status": "Four Platform jobs passed. The business Platform browser test timed out on an English-only locator for the malformed consent-history clock. The updated assertion locates the consent-history event by its recorded status and verifies both translations, the visible fallback, and the absence of a datetime. Node syntax passed. Fresh hosted validation required.",
     "next_action": "Verify the protected Platform and Finance commercial checks for recurring payment timestamp presentation. Keep the original regional presentation requirement open.",
     "base_candidate_pr": 886,
     "base_candidate_sha": "0f1c0a9b5cbf826fe8e111d7fa6f179763949f75",
-    "prepared_source_sha": "1aa74ff23efe3d8ad63d47acad72c35b02ca6482"
+    "prepared_source_sha": "1aa74ff23efe3d8ad63d47acad72c35b02ca6482",
+    "pr": 887,
+    "previous_source_sha": "7808add0a3cd265e0c4064c52be60abd63dc77b6",
+    "previous_platform_run": 51928635459
   }
 }
