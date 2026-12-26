@@ -92,7 +92,7 @@ void main() {
             'closure_evidence': {
               'status': 'source_recovery_recorded',
               'physical_repair_verified': false,
-              'reviewed_at': '2026-12-04T05:00:00Z',
+              'reviewed_at': '2026-12-04T09:10:00+04:00',
               'fault': {
                 'source_event_id': 1,
                 'occurred_at': '2026-12-04T04:00:00Z',
@@ -123,9 +123,9 @@ void main() {
       final history = tester.element(find.text('Repair history'));
       final clock = MaterialLocalizations.of(history);
       final date = clock.formatCompactDate(DateTime.utc(2026, 12, 4));
-      String display(int hour) {
+      String display(int hour, [int minute = 0]) {
         final time = clock.formatTimeOfDay(
-          TimeOfDay(hour: hour, minute: 0),
+          TimeOfDay(hour: hour, minute: minute),
           alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(history),
         );
         return '$date · $time · \u2068UTC\u2069';
@@ -133,6 +133,7 @@ void main() {
 
       expect(find.text('#4 · ${display(5)}'), findsOneWidget);
       expect(find.text('Fault #1 · ${display(4)}'), findsOneWidget);
+      expect(find.text(display(5, 10)), findsOneWidget);
       expect(find.textContaining('2026-12-04T'), findsNothing);
       expect(find.textContaining('Recovery #2'), findsOneWidget);
       expect(find.textContaining('Latest observation #3'), findsOneWidget);

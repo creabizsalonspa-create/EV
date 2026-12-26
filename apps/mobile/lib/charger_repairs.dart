@@ -464,7 +464,7 @@ class _ClosureEvidence extends StatelessWidget {
         Text(ar
             ? 'تم تسجيل تعافي المصدر تاريخياً'
             : 'Historical source recovery recorded'),
-        Text('${receipt['reviewed_at']}'),
+        Text(serverEventTime(context, receipt['reviewed_at'])),
         for (final entry in [
           ('fault', ar ? 'العطل' : 'Fault'),
           ('recovery', ar ? 'التعافي' : 'Recovery'),
