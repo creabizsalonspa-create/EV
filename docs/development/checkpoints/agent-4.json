@@ -393,7 +393,8 @@
     "pr": 888,
     "source_sha": "c467b3e549a0aa7122777b3c6ca6211054ae1e3e",
     "source_platform_run": 51948157289,
-    "source_native_run": 51948157322
+    "source_native_run": 51948157322,
+    "hosted_status": "Both native jobs passed. The required Platform run remains in progress."
   },
   "native_vendor_reward_clock_candidate": {
     "requirement_id": "2.10.7",
@@ -403,7 +404,7 @@
     "base_candidate_pr": 888,
     "base_candidate_sha": "c467b3e549a0aa7122777b3c6ca6211054ae1e3e",
     "implementation": "Format Flutter partner offer expiry and reward history, vendor document dates and vendor status history through the shared localized UTC formatter.",
-    "test_status": "Reviewed the four matching display substitutions against the current source and prior candidate. Flutter is unavailable locally and hosted verification is pending.",
+    "test_status": "Added scoped timestamp assertions to existing Arabic reward and vendor document widget journeys. Reviewed exact scope. Flutter is unavailable locally and hosted validation remains pending.",
     "next_action": "After PR #888 integrates, verify the exact scoped diff and run hosted Platform and Native checks. Full original regional presentation acceptance remains open."
   }
 }
