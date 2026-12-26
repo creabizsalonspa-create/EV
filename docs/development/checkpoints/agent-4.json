@@ -412,6 +412,22 @@
     "implementation": "Format Flutter partner offer expiry and reward history, vendor document dates and vendor status history through the shared localized UTC formatter.",
     "test_status": "Added scoped timestamp assertions to existing Arabic reward and vendor document widget journeys. Reviewed exact scope. Flutter is unavailable locally and hosted validation remains pending.",
     "next_action": "Verify hosted Platform and Native checks on the exact Flutter candidate. Keep original regional presentation acceptance open.",
-    "canonical_sha": "6814e6b38b0b16060bd89335fa1db39bb68d0259"
+    "canonical_sha": "6814e6b38b0b16060bd89335fa1db39bb68d0259",
+    "pr": 889,
+    "source_sha": "d5df71eb77110d1abba25e9e0f8f6c2a71065d2e",
+    "source_platform_run": 51961665318,
+    "source_native_run": 51961665330,
+    "hosted_status": "Both Native jobs passed. Platform paced regressions are running."
+  },
+  "browser_charger_history_clock_candidate": {
+    "requirement_id": "2.10.7",
+    "branch": "agent4/prepared-browser-charger-history-clocks-20261226",
+    "prior_candidate_pr": 802,
+    "prior_candidate_sha": "c85f9545c59606e13cf970a3241a80feb20aeda9",
+    "base_candidate_pr": 889,
+    "base_candidate_sha": "d5df71eb77110d1abba25e9e0f8f6c2a71065d2e",
+    "implementation": "Apply the shared UTC formatter on existing browser firmware, availability, reset, configuration, repair, diagnostic, fault and credential histories. Preserve current requests and guards.",
+    "test_status": "Node syntax and focused source-binding and bilingual label checks passed. Connected hosted validation pending.",
+    "next_action": "After PR #889 integrates, verify the scoped diff against canonical and run required Platform checks. Keep the original requirement open pending full acceptance."
   }
 }

@@ -3088,6 +3088,7 @@ window.EV_MESSAGES = {
     "No scheduled maintenance": { en: "No scheduled maintenance.", ar: "لا توجد صيانة مجدولة." },
     "Maintenance window starts": { en: "Maintenance starts", ar: "بدء الصيانة" },
     "Maintenance window ends": { en: "Maintenance ends", ar: "انتهاء الصيانة" },
+    "Charger credential expiry": { en: "Charger credential expiry", ar: "انتهاء صلاحية بيانات اعتماد الشاحن" },
     "Maintenance starts (UTC ISO)": {
         en: "Starts UTC (YYYY-MM-DDTHH:mm:ssZ)",
         ar: "البداية UTC (YYYY-MM-DDTHH:mm:ssZ)",
