@@ -296,5 +296,15 @@
     "test_status": "The three untouched candidate source preimages match canonical. The firmware patch was verified to change only the formatter import and timestamp presentation, preserving current operation handling. Prior ancestor Platform 47233898373 and Native 47233898246 passed. Added focused bilingual availability widget coverage and invalid-date fallback. Flutter is unavailable locally, so the updated widget tests await hosted validation.",
     "next_action": "Verify hosted Platform and Native on the focused pull request and integrate through protections. Keep wider regional time and physical acceptance open.",
     "prepared_source_sha": "bb4c922f735c676c3ab6ace3b62bbe56afb0e9fc"
+  },
+  "recurring_payment_event_clock_candidate": {
+    "requirement_id": "2.10.7",
+    "branch": "agent4/prepared-recurring-payment-clocks-20261226",
+    "canonical_sha": "b04381b4d90ef0c36813147b2df8610d150a74da",
+    "prior_candidate_pr": 802,
+    "prior_candidate_sha": "c85f9545c59606e13cf970a3241a80feb20aeda9",
+    "implementation": "Use the existing locale-aware UTC event clock for saved authorization expiry, hosted enrollment expiry, next collection attempt and consent history. Valid clocks carry a machine-readable UTC instant, invalid clocks display unavailable text, and absent attempts stay hidden.",
+    "test_status": "Node syntax and an isolated DOM test of all four existing navigation paths in English and Arabic passed. Fixture test verified normalized UTC, malformed-time fallback, optional retries and GET-only navigation. Connected Playwright regression extended; local Chromium binary unavailable. Hosted Platform and affected finance browser validation are required.",
+    "next_action": "Once the pending diagnostic and station work integrates, reconcile the exact diff against current canonical and validate the recurring payment browser journey through protected integration. Full original regional presentation acceptance remains open."
   }
 }
