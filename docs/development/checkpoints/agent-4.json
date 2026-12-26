@@ -435,6 +435,30 @@
     "implementation": "Apply the shared UTC formatter on existing browser firmware, availability, reset, configuration, repair, diagnostic, fault and credential histories. Preserve current requests and guards.",
     "test_status": "Node syntax and focused source-binding and bilingual label checks passed. Connected hosted validation pending.",
     "next_action": "Verify hosted Platform checks on the exact vendor web candidate. Keep original regional presentation acceptance open.",
-    "canonical_sha": "07c5e30bcfef4c3df30a4f156207fa0143a6c153"
+    "canonical_sha": "07c5e30bcfef4c3df30a4f156207fa0143a6c153",
+    "pr": 890,
+    "source_sha": "3042758ced8a800bbe1c1c7c1019505eedb0dcc3",
+    "source_platform_run": 51975974779,
+    "merge_sha": "65a2e441bc1d2a78cae90c84d322ec045dd48a00",
+    "post_merge_runs": [
+      51990283134,
+      51990283099
+    ],
+    "hosted_status": "All six required jobs passed. Protected merge matches the tested source tree."
+  },
+  "browser_diagnostic_receipt_clock_candidate": {
+    "requirement_id": "2.10.7",
+    "branch": "agent4/prepared-browser-diagnostic-receipt-clocks-20261226",
+    "base_candidate_pr": 890,
+    "base_candidate_sha": "3042758ced8a800bbe1c1c7c1019505eedb0dcc3",
+    "implementation": "Localize diagnostic upload expiry, file receipt, file retention expiry, and stored repair and connector review timestamps through the shared UTC formatter. Retain the private download contract.",
+    "test_status": "The fixture correction passed vendor-section browser checks. Connected diagnostic-files timed out on a composed heading, translated label and sibling locator. The new assertion targets a specific diagnostic receipt and clock field, compares both localized values with the list response, and still checks visible text and the original private download. Node syntax passed. Fresh hosted validation required.",
+    "next_action": "Verify exact-head Platform validation including the connected diagnostic files regression. Full original regional presentation acceptance remains open.",
+    "canonical_sha": "65a2e441bc1d2a78cae90c84d322ec045dd48a00",
+    "pr": 891,
+    "previous_source_sha": "c31be9a8f681d85f390ea187a0d23744d0e48f15",
+    "previous_platform_run": 51990347877,
+    "prior_fixture_fix_sha": "6b25912e8c436f2df038dfdab3240a14533dd932",
+    "prior_fixture_fix_run": 51998163043
   }
 }

@@ -2470,8 +2470,14 @@ window.createVendorWorkspace = ({
                 legacy_status_unattributed:
                     "Legacy diagnostic status is unattributed",
             };
+            function diagnosticClock(field, value) {
+                const clock = eventClock(value);
+                clock.dataset.diagnosticClock = field;
+                return clock;
+            }
             for (const row of result.data) {
                 const card = document.createElement("article");
+                card.dataset.diagnosticReceipt = row.id;
                 card.append(
                     raw("h4", "#" + row.id + " · OCPP " + row.protocol),
                     ui(
@@ -2479,7 +2485,8 @@ window.createVendorWorkspace = ({
                         states[row.dispatch_state] ||
                             "Diagnostic source review required",
                     ),
-                    raw("p", row.expires_at),
+                    ui("p", "Diagnostic upload expires"),
+                    diagnosticClock("expires_at", row.expires_at),
                 );
                 if (Object.hasOwn(failureLabels, row.dispatch_failure_stage)) {
                     const label = failureLabels[row.dispatch_failure_stage];
@@ -2509,7 +2516,10 @@ window.createVendorWorkspace = ({
                 if (row.file_received_at)
                     card.append(
                         ui("p", "Diagnostic file received"),
-                        raw("p", row.file_size + " B · " + row.file_expires_at),
+                        diagnosticClock("file_received_at", row.file_received_at),
+                        ui("p", "Diagnostic file retention expires"),
+                        diagnosticClock("file_expires_at", row.file_expires_at),
+                        raw("p", row.file_size + " B"),
                         raw("p", row.file_sha256),
                     );
                 if (row.can_download)
@@ -2794,7 +2804,7 @@ window.createVendorWorkspace = ({
                         }
                         history.append(
                             ui("p", "Historical source recovery recorded"),
-                            raw("p", receipt.reviewed_at),
+                            eventClock(receipt.reviewed_at),
                         );
                         for (const [key, label] of labels) {
                             const row = receipt[key];
@@ -3959,7 +3969,7 @@ window.createVendorWorkspace = ({
                 };
                 result.append(ui("p", labels[receipt.review_state]),
                     raw("p", `#${receipt.id} · ${receipt.source_evse_number}/${receipt.source_connector_number}`),
-                    raw("p", receipt.reviewed_at));
+                    eventClock(receipt.reviewed_at));
                 if (receipt.review_state !== "renewal_required") return;
             } else {
                 result.append(ui("p", "No connector review recorded"));
