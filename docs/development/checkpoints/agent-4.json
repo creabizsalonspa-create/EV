@@ -250,25 +250,51 @@
     "prepared_branch": "agent4/prepared-rider-expiry-cross-client-20261226",
     "implementation": "Apply localized UTC token and station approval expiry on web and Flutter. Retain existing customer locale refresh, form focus, and server-issued Flutter publish and retire capabilities.",
     "test_status": "Scoped the Arabic activity assertion to the approval article, preserving the independent expiry assertions and authorization checks. Updated browser test parsed successfully. Hosted Platform and Native validation are required for the refreshed source.",
-    "next_action": "Verify the connected rider browser regression and all required Platform and Native jobs at the exact repaired head before integration.",
+    "next_action": "Verify post-merge Platform and Native. Keep wider regional time acceptance open.",
     "prepared_source_sha": "c78a68cbbd8f194d40358bed635815239319cae9",
     "failed_validation": {
       "source_sha": "b60dc9780358fcd7ac0a359278d17605147e71de",
       "platform_run": 51850726041,
       "native_run": 51850726021,
       "failure": "Arabic activity timestamp assertion matched both the token expiry and the approval activity clock. Both Native jobs passed."
-    }
+    },
+    "focused_pr": 882,
+    "merge_sha": "28890fbff352959d3d6b29e101feae43816b9b6d",
+    "verified_source_sha": "cca626357e1d85298292a1e6664cc7c3a05079e3",
+    "hosted_evidence": "All Platform jobs in 51858258708 and both Native jobs in 51858258727 passed. The merge tree matches the tested candidate."
+  },
+  "native_maintenance_history_candidate": {
+    "related_prs": [
+      789,
+      802,
+      881
+    ],
+    "requirement_ids": [
+      "2.10.7"
+    ],
+    "canonical_sha": "28890fbff352959d3d6b29e101feae43816b9b6d",
+    "prior_source_sha": "c85f9545c59606e13cf970a3241a80feb20aeda9",
+    "prepared_branch": "agent4/prepared-802-native-maintenance-20261226",
+    "implementation": "Carry forward the Flutter maintenance history with localized UTC timestamps, connector and evidence validation, stale session handling and accessible loading or empty states.",
+    "test_status": "Source and test preimages match the original integration base. API and timestamp helpers match the validated stacked source. Prior exact Native 47264982084 and Platform 47264982079 passed. Added a focused bilingual widget regression for a valid offset clock, malformed end date and no writes. Dart and Flutter are unavailable locally, so the new widget test awaits hosted validation.",
+    "next_action": "Verify post-merge Platform and Native. Keep wider regional time and physical maintenance acceptance open.",
+    "prepared_source_sha": "8ed27bf0ef484d407cc80694084d48b2928b1791",
+    "focused_pr": 883,
+    "merge_sha": "43fcb4a8ecd1e8ae1c2b097917a32917372b5bbe",
+    "verified_source_sha": "b29431f323283b4adeb2029d89544050a8be865c",
+    "hosted_evidence": "All Platform jobs in 51871540179 and both Native jobs in 51871540184 passed. The merge tree matches the tested candidate."
   },
   "native_charger_operation_clock_candidate": {
     "source_pr": 789,
     "related_requirement_ids": [
       "2.10.7"
     ],
-    "canonical_sha": "28890fbff352959d3d6b29e101feae43816b9b6d",
+    "canonical_sha": "43fcb4a8ecd1e8ae1c2b097917a32917372b5bbe",
     "prior_source_sha": "b3842b22224f4e462411bdc837f062cd761e01ba",
     "prepared_branch": "agent4/prepared-charger-operation-clocks-20261226",
     "implementation": "Carry forward shared UTC timestamp formatting for Flutter availability, reset, configuration and firmware operation history. Reconcile the firmware display with the latest private source inspection implementation.",
     "test_status": "The three untouched candidate source preimages match canonical. The firmware patch was verified to change only the formatter import and timestamp presentation, preserving current operation handling. Prior ancestor Platform 47233898373 and Native 47233898246 passed. Added focused bilingual availability widget coverage and invalid-date fallback. Flutter is unavailable locally, so the updated widget tests await hosted validation.",
-    "next_action": "Submit the focused candidate after #883 clears. Verify the exact Platform and Native checks and preserve wider regional time and physical acceptance status."
+    "next_action": "Verify hosted Platform and Native on the focused pull request and integrate through protections. Keep wider regional time and physical acceptance open.",
+    "prepared_source_sha": "bb4c922f735c676c3ab6ace3b62bbe56afb0e9fc"
   }
 }
