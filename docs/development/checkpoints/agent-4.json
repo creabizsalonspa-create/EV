@@ -457,6 +457,18 @@
     "canonical_sha": "65a2e441bc1d2a78cae90c84d322ec045dd48a00",
     "pr": 891,
     "previous_source_sha": "c31be9a8f681d85f390ea187a0d23744d0e48f15",
-    "previous_platform_run": 51990347877
+    "previous_platform_run": 51990347877,
+    "source_sha": "6b25912e8c436f2df038dfdab3240a14533dd932",
+    "source_platform_run": 51998163043,
+    "hosted_status": "Centralized language and vendor browser fixture steps passed. Remaining Platform regressions are running."
+  },
+  "browser_repair_evidence_clock_candidate": {
+    "requirement_id": "2.10.7",
+    "branch": "agent4/prepared-browser-repair-evidence-clocks-20261227",
+    "base_candidate_pr": 891,
+    "base_candidate_sha": "6b25912e8c436f2df038dfdab3240a14533dd932",
+    "implementation": "Localize fault, recovery and latest source observation timestamps in web repair closure history with the shared UTC formatter and translatable event labels. Keep original source evidence checks.",
+    "test_status": "Node syntax and targeted formatter binding and translation checks passed. Connected diagnostic regression now compares all three displayed UTC times with server evidence; hosted execution pending.",
+    "next_action": "After #891 integrates, verify the scoped diff and run exact-head Platform validation. Requirement acceptance remains open."
   }
 }
