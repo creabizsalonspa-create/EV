@@ -469,7 +469,7 @@
     "base_candidate_pr": 891,
     "base_candidate_sha": "a715dc18b8ddff0d2c9b3a1002c81a8de1aa4ab4",
     "implementation": "Localize fault, recovery and latest source observation timestamps in web repair closure history with the shared UTC formatter and translatable event labels. Keep original source evidence checks.",
-    "test_status": "Node syntax and targeted formatter binding and translation checks passed. Connected diagnostic regression now compares all three displayed UTC times with server evidence; hosted execution pending.",
+    "test_status": "Node syntax passed. The connected repair closure test verifies each observation by evidence role and source event ID, checks both locale values against the server evidence, and checks the currently rendered value. Hosted execution pending.",
     "next_action": "After #891 integrates, verify the scoped diff and run exact-head Platform validation. Requirement acceptance remains open."
   }
 }

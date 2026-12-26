@@ -252,13 +252,20 @@ const { SimulatedCharger, poll } = require("./helpers/csms-local.cjs");
           ["latest", "Latest observation"],
         ]) {
           const event = closure.closure_evidence[key];
-          const clock = repairs.getByText(label + " #" + event.source_event_id, { exact: true })
-            .locator("xpath=following-sibling::*[1]");
+          await repairs.getByText(label + " #" + event.source_event_id, { exact: true }).waitFor();
+          const clock = repairs.locator(`[data-repair-evidence-clock="${key}"][data-source-event-id="${event.source_event_id}"]`);
           const expected = await page.evaluate(
-            (source) => window.EvStationTime.serverEventTime(source, "en"), event.occurred_at,
+            (source) => ["en", "ar"].map((lang) =>
+              window.EvStationTime.serverEventTime(source, lang)
+            ), event.occurred_at,
           );
-          assert.notEqual(expected, "Event time unavailable");
-          assert.equal(await clock.textContent(), expected);
+          assert.notEqual(expected[0], "Event time unavailable");
+          const actual = await clock.evaluate((node) => ({
+            translations: [node.dataset.en, node.dataset.ar],
+            visible: node.textContent,
+          }));
+          assert.deepEqual(actual.translations, expected);
+          assert.ok(expected.includes(actual.visible));
         }
         assert.equal(
           charger.commands.some((command) =>
