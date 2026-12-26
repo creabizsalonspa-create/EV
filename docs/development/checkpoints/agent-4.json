@@ -344,7 +344,10 @@
     "next_action": "Confirm exact Platform and Native validation for the station availability PR before protected integration. Regional presentation remains open.",
     "canonical_sha": "b8b85729cf3413c73b8fa181af8f0fe163d0e470",
     "pr": 886,
-    "source_sha": "0f1c0a9b5cbf826fe8e111d7fa6f179763949f75"
+    "source_sha": "0f1c0a9b5cbf826fe8e111d7fa6f179763949f75",
+    "source_platform_run": 51916415395,
+    "source_native_run": 51916415405,
+    "hosted_status": "Both native jobs passed. Platform validation remains in progress."
   },
   "recurring_payment_event_clock_candidate": {
     "requirement_id": "2.10.7",
@@ -353,7 +356,7 @@
     "prior_candidate_pr": 802,
     "prior_candidate_sha": "c85f9545c59606e13cf970a3241a80feb20aeda9",
     "implementation": "Use the existing locale-aware UTC event clock for saved authorization expiry, hosted enrollment expiry, next collection attempt and consent history. Valid clocks carry a machine-readable UTC instant, invalid clocks display unavailable text, and absent attempts stay hidden.",
-    "test_status": "Node syntax and an isolated DOM test of all four existing navigation paths in English and Arabic passed. Fixture test verified normalized UTC, malformed-time fallback, optional retries and GET-only navigation. Connected Playwright regression extended; local Chromium binary unavailable. Hosted Platform and affected finance browser validation are required.",
+    "test_status": "Isolated English and Arabic DOM fixtures passed. Connected regression now covers consent and enrollment UTC normalization, a scheduled collection and missing next attempt, malformed consent history, and the existing one-POST enrollment contract. Node syntax passed; hosted execution pending because no local Chromium executable is available.",
     "next_action": "After PR #886 integrates, compare this branch to canonical and run mandatory Platform and Finance commercial validation on the exact recurring payment candidate.",
     "base_candidate_pr": 886,
     "base_candidate_sha": "0f1c0a9b5cbf826fe8e111d7fa6f179763949f75"
