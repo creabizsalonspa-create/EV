@@ -324,7 +324,14 @@
     "previous_platform_run": 51897476849,
     "source_sha": "f2a6dedf2b0872a002aafcbe85c7fbc8d79a6b2a",
     "source_platform_run": 51903799898,
-    "source_native_run": 51903799888
+    "source_native_run": 51903799888,
+    "merge_sha": "b8b85729cf3413c73b8fa181af8f0fe163d0e470",
+    "post_merge_runs": [
+      51916229288,
+      51916229352,
+      51916229272
+    ],
+    "integration_status": "All eight candidate jobs passed. Protected merge matches candidate tree. Post-merge checks started."
   },
   "station_availability_clock_candidate": {
     "requirement_id": "2.10.7",
@@ -334,6 +341,7 @@
     "base_candidate_sha": "f2a6dedf2b0872a002aafcbe85c7fbc8d79a6b2a",
     "implementation": "Localize public and operator web station block timestamps and Flutter operator block timestamps through the shared UTC formatter. Announce loading and error states. Keep existing booking, source receipt, publication and cancellation rules.",
     "test_status": "Browser module syntax and all 11 Node station-availability tests passed. Added bilingual Flutter widget coverage. Flutter execution awaits hosted validation.",
-    "next_action": "After PR #885 integrates, verify the exact diff against canonical and open hosted Platform and Native validation. Full original regional presentation acceptance remains open."
+    "next_action": "Confirm exact Platform and Native validation for the station availability PR before protected integration. Regional presentation remains open.",
+    "canonical_sha": "b8b85729cf3413c73b8fa181af8f0fe163d0e470"
   }
 }
