@@ -60,7 +60,7 @@ async function verifyRiderAccessHistory() {
                       label: "<img src=x onerror=alert(1)>",
                       token_type: "ISO14443",
                       suffix: "3456",
-                      expires_at: "2099-01-01",
+                      expires_at: "2099-01-01T12:00:00+04:00",
                       provisioning_state: "unregistered",
                       revoked_at: "2026-11-07",
                     },
@@ -88,11 +88,18 @@ async function verifyRiderAccessHistory() {
       await window.workspace.setActor({ id: 1, role: "customer" });
     });
     assert.equal(await page.locator("[data-rider-token] img").count(), 0);
+    const token = page.locator('[data-rider-token="4"]');
+    const expiry = token.locator("[data-rider-expiry]");
+    await expiry.getByText("Token expiry", { exact: true }).waitFor();
+    await expiry.getByText(/08:00 \(UTC\)/).waitFor();
+    assert.equal(await expiry.getByText("2099-01-01T12:00:00+04:00", { exact: true }).count(), 0);
     await page
       .getByRole("button", { name: "Charging access activity", exact: true })
       .click();
     await page.getByText("Operator approved access", { exact: true }).waitFor();
-    await page.getByText(/08:00 \(UTC\)/).waitFor();
+    await token.locator("article").filter({
+      has: page.getByText("Operator approved access", { exact: true }),
+    }).getByText(/08:00 \(UTC\)/).waitFor();
     assert.equal(await page.getByText("2026-11-07T12:00:00+04:00", {exact:true}).count(), 0);
     await page
       .getByRole("button", { name: "Card charging attempts", exact: true })
@@ -116,6 +123,9 @@ async function verifyRiderAccessHistory() {
     const callsBeforeLocale = await page.evaluate(() => window.calls.length);
     await page.evaluate(() => EvLocale.set("ar"));
     assert.equal(await page.evaluate(() => EvLocale.language), "ar");
+    await expiry.getByText("انتهاء الرمز", { exact: true }).waitFor();
+    const expiryClock = expiry.locator("[data-en][data-ar]").last();
+    assert.equal(await expiryClock.textContent(), await expiryClock.getAttribute("data-ar"));
     const retainedInput = await field("Token label");
     assert.equal(await retainedInput.inputValue(), "Saved rider draft");
     assert.equal(await retainedInput.evaluate(input => input === document.activeElement), true);
@@ -126,8 +136,10 @@ async function verifyRiderAccessHistory() {
     await page
       .getByRole("button", { name: await page.evaluate(() => EvLocale.text("Access lifecycle")), exact: true })
       .click();
-    await page.getByText("وافق المشغل على الوصول", { exact: true }).waitFor();
-    await page.getByText(/\(UTC\)/).waitFor();
+    const arabicApproval = token.locator("article").filter({
+      has: page.getByText("وافق المشغل على الوصول", { exact: true }),
+    });
+    await arabicApproval.getByText(/\(UTC\)/).waitFor();
     assert.equal(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,

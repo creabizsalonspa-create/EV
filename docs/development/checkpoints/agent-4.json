@@ -232,7 +232,31 @@
     "prepared_branch": "agent4/prepared-802-maintenance-20261225",
     "implementation": "Carry forward the browser maintenance slice with localized UTC clocks, live loading and empty states, connector and evidence validation, and stale cancellation handling.",
     "test_status": "Prior exact Platform 47264982079 passed. The current maintenance function and test preimages match the stack base. A focused Node VM test passed English and Arabic clocks, empty history, wrong connector recovery, and stale controls. The three changed JavaScript files parsed. Current hosted connected browser and Platform validation are required.",
-    "next_action": "Verify hosted Platform and connected maintenance checks on the focused PR. Preserve the stack and original acceptance status.",
-    "prepared_source_sha": "5ebc637ccd9c09f64e30b6cad14800aafd49915c"
+    "next_action": "Verify post-merge Platform; keep physical maintenance acceptance open.",
+    "prepared_source_sha": "5ebc637ccd9c09f64e30b6cad14800aafd49915c",
+    "merge_sha": "eb42a96e35a8cc64dda1119b5a7780cb28ccd25c",
+    "verified_source_sha": "aa5be36d1b5e4b03b1f130665bf21394d3ee2a08",
+    "focused_pr": 881,
+    "hosted_evidence": "All six jobs in Platform 51836584137 passed, including the operational browser suite. Merge tree matched the candidate."
+  },
+  "rider_expiry_clock_candidate": {
+    "related_prs": [
+      789,
+      802
+    ],
+    "requirement_id": "2.10.7",
+    "canonical_sha": "eb42a96e35a8cc64dda1119b5a7780cb28ccd25c",
+    "prepared_native_sha": "6a1e78f9b1640fcdc058c9a8067d8af18d4e8fb8",
+    "prepared_branch": "agent4/prepared-rider-expiry-cross-client-20261226",
+    "implementation": "Apply localized UTC token and station approval expiry on web and Flutter. Retain existing customer locale refresh, form focus, and server-issued Flutter publish and retire capabilities.",
+    "test_status": "Scoped the Arabic activity assertion to the approval article, preserving the independent expiry assertions and authorization checks. Updated browser test parsed successfully. Hosted Platform and Native validation are required for the refreshed source.",
+    "next_action": "Verify the connected rider browser regression and all required Platform and Native jobs at the exact repaired head before integration.",
+    "prepared_source_sha": "c78a68cbbd8f194d40358bed635815239319cae9",
+    "failed_validation": {
+      "source_sha": "b60dc9780358fcd7ac0a359278d17605147e71de",
+      "platform_run": 51850726041,
+      "native_run": 51850726021,
+      "failure": "Arabic activity timestamp assertion matched both the token expiry and the approval activity clock. Both Native jobs passed."
+    }
   }
 }
