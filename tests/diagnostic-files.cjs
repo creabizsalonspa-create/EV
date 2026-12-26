@@ -225,6 +225,24 @@ const { waitForDiagnosticServerReady } = require("./helpers/local-service-readin
           })
           .waitFor();
         assert.equal(await ops.locator("[data-source-diagnostics]").count(), 0);
+        const receiptCard = pane.locator("article").filter({
+          has: page.getByRole("heading", {
+            name: "#" + observed.id + " · OCPP " + observed.protocol, exact: true,
+          }),
+        });
+        for (const [label, source] of [
+          ["Diagnostic upload expires", observed.expires_at],
+          ["Diagnostic file received", observed.file_received_at],
+          ["Diagnostic file retention expires", observed.file_expires_at],
+        ]) {
+          const clock = receiptCard.getByText(label, { exact: true })
+            .locator("xpath=following-sibling::*[1]");
+          const expected = await page.evaluate(
+            (value) => window.EvStationTime.serverEventTime(value, "en"), source,
+          );
+          assert.notEqual(expected, "Event time unavailable");
+          assert.equal(await clock.textContent(), expected);
+        }
         const ready = page.waitForEvent("download");
         await pane
           .getByRole("button", {

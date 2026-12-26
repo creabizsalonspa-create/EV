@@ -2479,7 +2479,8 @@ window.createVendorWorkspace = ({
                         states[row.dispatch_state] ||
                             "Diagnostic source review required",
                     ),
-                    raw("p", row.expires_at),
+                    ui("p", "Diagnostic upload expires"),
+                    eventClock(row.expires_at),
                 );
                 if (Object.hasOwn(failureLabels, row.dispatch_failure_stage)) {
                     const label = failureLabels[row.dispatch_failure_stage];
@@ -2509,7 +2510,10 @@ window.createVendorWorkspace = ({
                 if (row.file_received_at)
                     card.append(
                         ui("p", "Diagnostic file received"),
-                        raw("p", row.file_size + " B · " + row.file_expires_at),
+                        eventClock(row.file_received_at),
+                        ui("p", "Diagnostic file retention expires"),
+                        eventClock(row.file_expires_at),
+                        raw("p", row.file_size + " B"),
                         raw("p", row.file_sha256),
                     );
                 if (row.can_download)
@@ -2794,7 +2798,7 @@ window.createVendorWorkspace = ({
                         }
                         history.append(
                             ui("p", "Historical source recovery recorded"),
-                            raw("p", receipt.reviewed_at),
+                            eventClock(receipt.reviewed_at),
                         );
                         for (const [key, label] of labels) {
                             const row = receipt[key];
@@ -3959,7 +3963,7 @@ window.createVendorWorkspace = ({
                 };
                 result.append(ui("p", labels[receipt.review_state]),
                     raw("p", `#${receipt.id} · ${receipt.source_evse_number}/${receipt.source_connector_number}`),
-                    raw("p", receipt.reviewed_at));
+                    eventClock(receipt.reviewed_at));
                 if (receipt.review_state !== "renewal_required") return;
             } else {
                 result.append(ui("p", "No connector review recorded"));

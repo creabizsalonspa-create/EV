@@ -435,6 +435,18 @@
     "implementation": "Apply the shared UTC formatter on existing browser firmware, availability, reset, configuration, repair, diagnostic, fault and credential histories. Preserve current requests and guards.",
     "test_status": "Node syntax and focused source-binding and bilingual label checks passed. Connected hosted validation pending.",
     "next_action": "Verify hosted Platform checks on the exact vendor web candidate. Keep original regional presentation acceptance open.",
-    "canonical_sha": "07c5e30bcfef4c3df30a4f156207fa0143a6c153"
+    "canonical_sha": "07c5e30bcfef4c3df30a4f156207fa0143a6c153",
+    "pr": 890,
+    "source_sha": "3042758ced8a800bbe1c1c7c1019505eedb0dcc3",
+    "source_platform_run": 51975974779
+  },
+  "browser_diagnostic_receipt_clock_candidate": {
+    "requirement_id": "2.10.7",
+    "branch": "agent4/prepared-browser-diagnostic-receipt-clocks-20261226",
+    "base_candidate_pr": 890,
+    "base_candidate_sha": "3042758ced8a800bbe1c1c7c1019505eedb0dcc3",
+    "implementation": "Localize diagnostic upload expiry, file receipt, file retention expiry, and stored repair and connector review timestamps through the shared UTC formatter. Retain the private download contract.",
+    "test_status": "Node syntax passed on browser source and locale resources. Extended the connected diagnostic-file regression to compare all three rendered clocks with the observed receipt. Hosted execution pending.",
+    "next_action": "After #890 integrates, check scoped diff and run exact-head Platform validation including diagnostic files. Full original acceptance remains open."
   }
 }

@@ -3307,6 +3307,14 @@ window.EV_MESSAGES = {
         en: "Diagnostic source review required",
         ar: "تلزم مراجعة مصدر التشخيص",
     },
+    "Diagnostic upload expires": {
+        en: "Diagnostic upload expires",
+        ar: "تنتهي صلاحية رفع ملف التشخيص",
+    },
+    "Diagnostic file retention expires": {
+        en: "Diagnostic file retention expires",
+        ar: "تنتهي مدة الاحتفاظ بملف التشخيص",
+    },
     "Diagnostic upload expired": {
         en: "Diagnostic upload expired",
         ar: "انتهت صلاحية رفع التشخيص",
