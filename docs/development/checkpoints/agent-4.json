@@ -347,18 +347,25 @@
     "source_sha": "0f1c0a9b5cbf826fe8e111d7fa6f179763949f75",
     "source_platform_run": 51916415395,
     "source_native_run": 51916415405,
-    "hosted_status": "Both native jobs passed. Platform validation remains in progress."
+    "hosted_status": "All eight candidate jobs passed. Protected merge matches the tested tree. Post-merge checks started.",
+    "merge_sha": "152a56993bf4a7678628ae1f53fb7b4c02eaac9a",
+    "post_merge_runs": [
+      51928575717,
+      51928575825,
+      51928575693
+    ]
   },
   "recurring_payment_event_clock_candidate": {
     "requirement_id": "2.10.7",
     "branch": "agent4/prepared-recurring-payment-clocks-20261226",
-    "canonical_sha": "b04381b4d90ef0c36813147b2df8610d150a74da",
+    "canonical_sha": "152a56993bf4a7678628ae1f53fb7b4c02eaac9a",
     "prior_candidate_pr": 802,
     "prior_candidate_sha": "c85f9545c59606e13cf970a3241a80feb20aeda9",
     "implementation": "Use the existing locale-aware UTC event clock for saved authorization expiry, hosted enrollment expiry, next collection attempt and consent history. Valid clocks carry a machine-readable UTC instant, invalid clocks display unavailable text, and absent attempts stay hidden.",
     "test_status": "Isolated English and Arabic DOM fixtures passed. Connected regression now covers consent and enrollment UTC normalization, a scheduled collection and missing next attempt, malformed consent history, and the existing one-POST enrollment contract. Node syntax passed; hosted execution pending because no local Chromium executable is available.",
-    "next_action": "After PR #886 integrates, compare this branch to canonical and run mandatory Platform and Finance commercial validation on the exact recurring payment candidate.",
+    "next_action": "Verify the protected Platform and Finance commercial checks for recurring payment timestamp presentation. Keep the original regional presentation requirement open.",
     "base_candidate_pr": 886,
-    "base_candidate_sha": "0f1c0a9b5cbf826fe8e111d7fa6f179763949f75"
+    "base_candidate_sha": "0f1c0a9b5cbf826fe8e111d7fa6f179763949f75",
+    "prepared_source_sha": "1aa74ff23efe3d8ad63d47acad72c35b02ca6482"
   }
 }
