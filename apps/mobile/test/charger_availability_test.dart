@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:creabiz_ev/api.dart';
 import 'package:creabiz_ev/charger_availability.dart';
+import 'package:creabiz_ev/reservation_times.dart';
 import 'test_support.dart';
 
 class AvailabilityApi extends FixtureApi {
@@ -9,6 +11,7 @@ class AvailabilityApi extends FixtureApi {
       'vendor-ops/companies/1/chargers/2/availability-operations';
   final requests = <Map<String, dynamic>>[];
   bool admitted = false, confirmed = false, fail = true, write = true;
+  String createdAt = '2026-11-21';
 
   @override
   Future<dynamic> request(
@@ -35,7 +38,7 @@ class AvailabilityApi extends FixtureApi {
           {
             'id': 1,
             'status': confirmed ? 'scheduled' : 'transport_submitted',
-            'created_at': '2026-11-21',
+            'created_at': createdAt,
             'evidence': 'SIMULATED_SOURCE',
             'can_observe': !confirmed,
             'physical_availability_verified': false,
@@ -53,6 +56,33 @@ class AvailabilityApi extends FixtureApi {
 }
 
 void main() {
+  for (final language in ['en', 'ar']) {
+    testWidgets('availability history localizes a recorded offset ($language)',
+        (tester) async {
+      final api = AvailabilityApi()
+        ..admitted = true
+        ..confirmed = true
+        ..write = false
+        ..createdAt = '2026-11-21T13:00:00+04:00';
+      addTearDown(api.close);
+      await tester.pumpWidget(MaterialApp(
+        locale: Locale(language),
+        supportedLocales: const [Locale('en'), Locale('ar')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: ChargerAvailabilityView(
+          api: api, companyId: 1, chargerId: 2, onExpired: () {},
+        ),
+      ));
+      await tester.pumpAndSettle();
+      final context = tester.element(find.byType(ChargerAvailabilityView));
+      final expected = serverEventTime(context, '2026-11-21T09:00:00Z');
+      expect(expected, contains('UTC'));
+      expect(find.text(expected), findsOneWidget);
+      expect(find.text(api.createdAt), findsNothing);
+      expect(api.requests, isEmpty);
+    });
+  }
+
   testWidgets(
     'lost simulator response requires explicit retry with the same target and identity',
     (tester) async {
@@ -121,6 +151,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Request simulated availability change'), findsNothing);
     expect(find.textContaining('Awaiting simulator response'), findsOneWidget);
+    expect(find.text('Event time unavailable'), findsOneWidget);
     expect(api.requests, isEmpty);
   });
 }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'api.dart';
+import 'reservation_times.dart';
 
 String configurationTitle(BuildContext c) =>
     Localizations.localeOf(c).languageCode == 'ar'
@@ -246,7 +247,7 @@ class _ConfigurationState extends State<ChargerConfigurationView> {
                     Text('OCPP ${row['protocol']}'),
                     Text(status(row['status'] as String?)),
                     if (row['observed_at'] != null)
-                      Text('${row['observed_at']} UTC'),
+                      Text(serverEventTime(context, row['observed_at'])),
                     for (final setting in row['snapshot'] as List? ?? [])
                       if (setting is Map && label('${setting['key']}') != null)
                         Text(
