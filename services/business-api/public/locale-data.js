@@ -2991,6 +2991,8 @@ window.EV_MESSAGES = {
         en: "Authorization recorded; awaiting a source transaction. Capacity stays reserved until reconciled.",
         ar: "تم تسجيل التفويض؛ بانتظار معاملة المصدر. تبقى السعة محجوزة حتى تسوية الحالة.",
     },
+    "Rider approval expiry": { en: "Approval expiry", ar: "انتهاء الموافقة" },
+    "Rider token expiry": { en: "Token expiry", ar: "انتهاء الرمز" },
     "Rider access tokens": {
         en: "Charging cards & tokens",
         ar: "بطاقات ورموز الشحن",
