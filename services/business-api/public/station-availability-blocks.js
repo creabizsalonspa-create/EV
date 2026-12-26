@@ -5,8 +5,10 @@ window.EvStationBlocks = (() => {
         for (const row of Array.isArray(rows) ? rows : []) {
             if (row?.scope !== 'STATION_WIDE_OPERATOR_POLICY' || row.physical_availability_verified !== false
                 || ![row.starts_at, row.ends_at, row.reason_en, row.reason_ar].every(value => typeof value === 'string')) continue;
-            root.append(text('p', 'Operator block (live charger status unknown, UTC): ' + row.starts_at + ' → ' + row.ends_at + ' — ' + row.reason_en,
-                'حجب من المشغل (حالة الشاحن المباشرة غير معروفة، UTC): ' + row.starts_at + ' ← ' + row.ends_at + ' — ' + row.reason_ar));
+            const clock = (value, language) => window.EvStationTime.serverEventTime(value, language);
+            root.append(text('p',
+                `Operator block (live charger status unknown): ${clock(row.starts_at, 'en')} → ${clock(row.ends_at, 'en')} — ${row.reason_en}`,
+                `حجب من المشغل (حالة الشاحن المباشرة غير معروفة): ${clock(row.starts_at, 'ar')} ← ${clock(row.ends_at, 'ar')} — ${row.reason_ar}`));
         }
     }
     function mount(root, {api, stationId, current, initialRows = null}) {
@@ -112,10 +114,16 @@ window.EvStationBlocks = (() => {
             rows = initialRows;
             render();
         } else {
+            const loading = text('p', 'Loading station blocks…', 'جارٍ تحميل فترات الحجب…');
+            loading.setAttribute('role', 'status');
+            root.replaceChildren(loading);
             read().catch(() => {
-                if (current()) root.replaceChildren(text('p',
+                if (!current()) return;
+                const unavailable = text('p',
                     'Station blocks are unavailable. Refresh the station before editing.',
-                    'فترات الحجب غير متاحة. حدّث المحطة قبل التعديل.'));
+                    'فترات الحجب غير متاحة. حدّث المحطة قبل التعديل.');
+                unavailable.setAttribute('role', 'status');
+                root.replaceChildren(unavailable);
             });
         }
     }
