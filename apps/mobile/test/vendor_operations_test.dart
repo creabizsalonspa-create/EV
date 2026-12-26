@@ -104,7 +104,7 @@ class VendorApi extends FixtureApi {
                   'kind': 'trade_license',
                   'mime_type': 'image/png',
                   'size_bytes': png.length,
-                  'created_at': '2026-10-28',
+                  'created_at': '2026-10-28T14:00:00+04:00',
                 },
               ],
       );
@@ -486,7 +486,17 @@ void main() {
       await t.pumpAndSettle();
       expect(api.uploads, 1);
       expect(api.writes.single['key'], matches(RegExp(r'^[a-f0-9-]{36}$')));
-      await t.tap(find.text('View private document'));
+      final preview = find.text('View private document');
+      final context = t.element(preview);
+      final clock = MaterialLocalizations.of(context);
+      final date = clock.formatCompactDate(DateTime.utc(2026, 10, 28));
+      final time = clock.formatTimeOfDay(
+        const TimeOfDay(hour: 10, minute: 0),
+        alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+      );
+      expect(find.text('$date · $time · \u2068UTC\u2069'), findsOneWidget);
+      expect(find.text('2026-10-28T14:00:00+04:00'), findsNothing);
+      await t.tap(preview);
       await t.pumpAndSettle();
       expect(find.byType(Image), findsOneWidget);
       t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
