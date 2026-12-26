@@ -87,7 +87,7 @@ void main() {
           {
             'state': 'closed',
             'version': 4,
-            'created_at': '2026-12-04T05:00:00Z',
+            'created_at': '2026-12-04T09:00:00+04:00',
             'note': 'Synthetic review closed',
             'closure_evidence': {
               'status': 'source_recovery_recorded',
@@ -120,7 +120,20 @@ void main() {
       await tester.tap(find.text('Repair history'));
       await tester.pumpAndSettle();
       expect(find.text('Historical source recovery recorded'), findsOneWidget);
-      expect(find.textContaining('Fault #1'), findsOneWidget);
+      final history = tester.element(find.text('Repair history'));
+      final clock = MaterialLocalizations.of(history);
+      final date = clock.formatCompactDate(DateTime.utc(2026, 12, 4));
+      String display(int hour) {
+        final time = clock.formatTimeOfDay(
+          TimeOfDay(hour: hour, minute: 0),
+          alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(history),
+        );
+        return '$date · $time · \u2068UTC\u2069';
+      }
+
+      expect(find.text('#4 · ${display(5)}'), findsOneWidget);
+      expect(find.text('Fault #1 · ${display(4)}'), findsOneWidget);
+      expect(find.textContaining('2026-12-04T'), findsNothing);
       expect(find.textContaining('Recovery #2'), findsOneWidget);
       expect(find.textContaining('Latest observation #3'), findsOneWidget);
       expect(find.text('Physical repair not verified'), findsOneWidget);

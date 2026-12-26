@@ -296,5 +296,16 @@
     "test_status": "The three untouched candidate source preimages match canonical. The firmware patch was verified to change only the formatter import and timestamp presentation, preserving current operation handling. Prior ancestor Platform 47233898373 and Native 47233898246 passed. Added focused bilingual availability widget coverage and invalid-date fallback. Flutter is unavailable locally, so the updated widget tests await hosted validation.",
     "next_action": "Verify hosted Platform and Native on the focused pull request and integrate through protections. Keep wider regional time and physical acceptance open.",
     "prepared_source_sha": "bb4c922f735c676c3ab6ace3b62bbe56afb0e9fc"
+  },
+  "native_diagnostic_repair_clock_candidate": {
+    "requirement_id": "2.10.7",
+    "branch": "agent4/prepared-diagnostic-repair-clocks-20261226",
+    "prior_candidate_pr": 789,
+    "prior_candidate_sha": "b3842b22224f4e462411bdc837f062cd761e01ba",
+    "base_candidate_pr": 884,
+    "base_candidate_sha": "cac9e7be6f742ec99bb5a7c7ebc4dacc5c5b6575",
+    "implementation": "Render diagnostic observations, upload and retention clocks, and repair history as localized source UTC. Distinguish file receipt from retention and display unavailable text for malformed timestamps.",
+    "test_status": "Source review and git diff whitespace check passed. Added English and Arabic diagnostic and log widget coverage and extended the repair history widget test. Flutter is unavailable locally. Hosted checks are pending after promotion.",
+    "next_action": "After the protected integration of PR #884, confirm only the diagnostic, log and repair changes and this checkpoint differ from canonical. Open the follow-up through the existing integration queue and require fresh Platform and Native checks. Preserve original requirement status pending complete regional acceptance."
   }
 }
