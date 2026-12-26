@@ -342,6 +342,33 @@
     "implementation": "Localize public and operator web station block timestamps and Flutter operator block timestamps through the shared UTC formatter. Announce loading and error states. Keep existing booking, source receipt, publication and cancellation rules.",
     "test_status": "Browser module syntax and all 11 Node station-availability tests passed. Added bilingual Flutter widget coverage. Flutter execution awaits hosted validation.",
     "next_action": "Confirm exact Platform and Native validation for the station availability PR before protected integration. Regional presentation remains open.",
-    "canonical_sha": "b8b85729cf3413c73b8fa181af8f0fe163d0e470"
+    "canonical_sha": "b8b85729cf3413c73b8fa181af8f0fe163d0e470",
+    "pr": 886,
+    "source_sha": "0f1c0a9b5cbf826fe8e111d7fa6f179763949f75",
+    "source_platform_run": 51916415395,
+    "source_native_run": 51916415405,
+    "hosted_status": "All eight candidate jobs passed. Protected merge matches the tested tree. Post-merge checks started.",
+    "merge_sha": "152a56993bf4a7678628ae1f53fb7b4c02eaac9a",
+    "post_merge_runs": [
+      51928575717,
+      51928575825,
+      51928575693
+    ]
+  },
+  "recurring_payment_event_clock_candidate": {
+    "requirement_id": "2.10.7",
+    "branch": "agent4/prepared-recurring-payment-clocks-20261226",
+    "canonical_sha": "152a56993bf4a7678628ae1f53fb7b4c02eaac9a",
+    "prior_candidate_pr": 802,
+    "prior_candidate_sha": "c85f9545c59606e13cf970a3241a80feb20aeda9",
+    "implementation": "Use the existing locale-aware UTC event clock for saved authorization expiry, hosted enrollment expiry, next collection attempt and consent history. Valid clocks carry a machine-readable UTC instant, invalid clocks display unavailable text, and absent attempts stay hidden.",
+    "test_status": "Four Platform jobs passed. The business Platform browser test timed out on an English-only locator for the malformed consent-history clock. The updated assertion locates the consent-history event by its recorded status and verifies both translations, the visible fallback, and the absence of a datetime. Node syntax passed. Fresh hosted validation required.",
+    "next_action": "Verify the protected Platform and Finance commercial checks for recurring payment timestamp presentation. Keep the original regional presentation requirement open.",
+    "base_candidate_pr": 886,
+    "base_candidate_sha": "0f1c0a9b5cbf826fe8e111d7fa6f179763949f75",
+    "prepared_source_sha": "1aa74ff23efe3d8ad63d47acad72c35b02ca6482",
+    "pr": 887,
+    "previous_source_sha": "7808add0a3cd265e0c4064c52be60abd63dc77b6",
+    "previous_platform_run": 51928635459
   }
 }
