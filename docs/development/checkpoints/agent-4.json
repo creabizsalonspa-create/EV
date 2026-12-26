@@ -461,7 +461,13 @@
     "prior_fixture_fix_sha": "6b25912e8c436f2df038dfdab3240a14533dd932",
     "prior_fixture_fix_run": 51998163043,
     "source_sha": "a715dc18b8ddff0d2c9b3a1002c81a8de1aa4ab4",
-    "source_platform_run": 52011292580
+    "source_platform_run": 52011292580,
+    "merge_sha": "edc477cb22a1f1e23b2f2251560fa530150bb97e",
+    "post_merge_runs": [
+      52025046659,
+      52025046642
+    ],
+    "hosted_status": "All six required jobs passed, including the connected diagnostic files assertions. Protected merge matches the tested tree."
   },
   "browser_repair_evidence_clock_candidate": {
     "requirement_id": "2.10.7",
@@ -470,6 +476,7 @@
     "base_candidate_sha": "a715dc18b8ddff0d2c9b3a1002c81a8de1aa4ab4",
     "implementation": "Localize fault, recovery and latest source observation timestamps in web repair closure history with the shared UTC formatter and translatable event labels. Keep original source evidence checks.",
     "test_status": "Node syntax passed. The connected repair closure test verifies each observation by evidence role and source event ID, checks both locale values against the server evidence, and checks the currently rendered value. Hosted execution pending.",
-    "next_action": "After #891 integrates, verify the scoped diff and run exact-head Platform validation. Requirement acceptance remains open."
+    "next_action": "Verify exact-head Platform validation including the connected charger diagnostics regression. Full original regional presentation acceptance remains open.",
+    "canonical_sha": "edc477cb22a1f1e23b2f2251560fa530150bb97e"
   }
 }
