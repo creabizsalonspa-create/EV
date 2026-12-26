@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'api.dart';
+import 'reservation_times.dart';
 import 'charger_logs.dart';
 import 'strings.dart';
 
@@ -400,7 +401,7 @@ class _HistoryState extends State<_RepairHistory> {
           if (busy) const LinearProgressIndicator(),
           if (error != null) Text(EvStrings.of(context).t(errorKey(error!))),
           for (final row in data['data'] as List? ?? []) ...[
-            Text('#${row['version']} · ${row['created_at']}'),
+            Text('#${row['version']} · ${serverEventTime(context, row['created_at'])}'),
             Text(row['note'] as String),
             if (row['state'] == 'closed')
               _ClosureEvidence(value: row['closure_evidence'], ar: ar),
@@ -463,14 +464,14 @@ class _ClosureEvidence extends StatelessWidget {
         Text(ar
             ? 'تم تسجيل تعافي المصدر تاريخياً'
             : 'Historical source recovery recorded'),
-        Text('${receipt['reviewed_at']}'),
+        Text(serverEventTime(context, receipt['reviewed_at'])),
         for (final entry in [
           ('fault', ar ? 'العطل' : 'Fault'),
           ('recovery', ar ? 'التعافي' : 'Recovery'),
           ('latest', ar ? 'آخر رصد' : 'Latest observation'),
         ])
           Text(
-            '${entry.$2} #${receipt[entry.$1]['source_event_id']} · ${receipt[entry.$1]['occurred_at']}',
+            '${entry.$2} #${receipt[entry.$1]['source_event_id']} · ${serverEventTime(context, receipt[entry.$1]['occurred_at'])}',
           ),
         Text(ar
             ? 'الإصلاح الفعلي غير متحقق'
