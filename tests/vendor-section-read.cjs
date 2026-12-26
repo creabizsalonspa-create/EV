@@ -17,6 +17,9 @@ const assert = require("node:assert/strict");
       );
       await page.goto("http://127.0.0.1:19582/");
       await page.addScriptTag({
+        path: "services/business-api/public/station-time.js",
+      });
+      await page.addScriptTag({
         path: "services/business-api/public/vendor-ops.js",
       });
       await page.evaluate(
@@ -238,6 +241,7 @@ const assert = require("node:assert/strict");
       const receipt = {
         id: 12, protocol: "2.0.1", evidence: "AUTHENTICATED_SOURCE",
         physical_device_verified: false, can_download: true,
+        expires_at: "2026-11-17T13:00:00+04:00",
         file_size: 3, file_sha256: "a".repeat(64),
       };
       window.diagnosticRows = [
@@ -258,6 +262,13 @@ const assert = require("node:assert/strict");
     assert.equal(await diagnostics.getByRole("button", {
       name: "Download private diagnostic file", exact: true,
     }).count(), 1);
+    const uploadClock = diagnostics.getByText("Diagnostic upload expires", { exact: true })
+      .locator("xpath=following-sibling::*[1]");
+    const expectedUpload = await diagnostics.evaluate(() =>
+      window.EvStationTime.serverEventTime("2026-11-17T09:00:00Z", "en"),
+    );
+    assert.notEqual(expectedUpload, "Event time unavailable");
+    assert.equal(await uploadClock.textContent(), expectedUpload);
     console.log("PASS: diagnostic history validates all receipts before displaying the page.");
 
     const download = diagnostics.getByRole("button", {
