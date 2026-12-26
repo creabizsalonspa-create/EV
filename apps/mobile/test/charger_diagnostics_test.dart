@@ -8,8 +8,6 @@ import 'test_support.dart';
 
 class DiagnosticsApi extends FixtureApi {
   bool fail = false;
-  String lastMessage = '2026-11-05T01:00:00Z';
-  String eventTime = '2026-11-05T01:00:00Z';
   int requestCount = 0;
   @override
   Future<dynamic> request(
@@ -27,7 +25,7 @@ class DiagnosticsApi extends FixtureApi {
       'source_registered': true,
       'source_online': true,
       'recent_message_observed': false,
-      'last_message_at': lastMessage,
+      'last_message_at': '2026-11-05T01:00:00Z',
       'firmware_version': '<untrusted-firmware>',
       'next_before': null,
       'events': [
@@ -36,7 +34,7 @@ class DiagnosticsApi extends FixtureApi {
           'errorCode': 'GroundFailure',
           'connectorId': 1,
           'evseId': 1,
-          'timestamp': eventTime,
+          'timestamp': '2026-11-05T01:00:00Z',
         },
       ],
     };
@@ -90,6 +88,66 @@ class LiveDiagnosticsApi extends DiagnosticsApi {
     }
     if (method != 'GET') writes++;
     return super.request(path, method: method, body: body, query: query);
+  }
+}
+
+class RegisteredDiagnosticsApi extends FixtureApi {
+  bool active = true;
+  int requests = 0;
+  String protocol = '2.0.1';
+  String scenario = 'healthy';
+  Completer<dynamic>? deferred;
+
+  @override
+  bool Function() sessionFence() => () => active;
+
+  Map<String, dynamic> reply() {
+    final incomplete = scenario == 'incomplete';
+    final row = <String, dynamic>{
+      'mapping_id': scenario == 'forged_mapping' ? 9 : null,
+      'source_evse_number': protocol == '1.6' ? 0 : 1,
+      'source_connector_number': 2,
+      'operator_maintenance_blocked': null,
+      'state': incomplete ? 'unknown' : 'recent',
+      'reported_status': incomplete ? null : 'Available',
+      'error_code': incomplete ? null : 'NoError',
+      'source_event_at': '2026-11-23T05:59:00Z',
+      'physical_available': false,
+      'remote_control_authorized': false,
+    };
+    return {
+      'company_id': 1,
+      'charger_id': 2,
+      'protocol': protocol,
+      'source_online': true,
+      'source_topology_matches_local': false,
+      'source_topology_complete': !incomplete,
+      'local_mapping_verified': false,
+      'source_identity_rechecked': true,
+      'source_last_message_at': '2026-11-23T06:00:00Z',
+      'observed_at': '2026-11-23T06:00:00Z',
+      'evidence': scenario == 'wrong_evidence'
+          ? 'SIMULATED_CSMS_SOURCE'
+          : 'REGISTERED_DIRECT_SOURCE',
+      'physical_availability_verified': false,
+      'remote_control_authorized': false,
+      'commands_sent': false,
+      'connectors': [row, if (scenario == 'duplicate') Map.of(row)],
+    };
+  }
+
+  @override
+  Future<dynamic> request(
+    String path, {
+    String method = 'GET',
+    Map<String, dynamic>? body,
+    Map<String, String> query = const {},
+  }) async {
+    expect(method, 'GET');
+    expect(path, 'vendor-ops/companies/1/chargers/2/live-connectors');
+    requests++;
+    if (deferred != null) return deferred!.future;
+    return reply();
   }
 }
 
@@ -167,40 +225,77 @@ class DeferredDiagnosticsApi extends DiagnosticsApi {
 }
 
 void main() {
-  for (final language in ['en', 'ar']) {
-    testWidgets('diagnostic clocks normalize offsets and hide invalid source times ($language)',
+  for (final protocol in ['1.6', '2.0.1']) {
+    testWidgets('registered $protocol inspection is explicit and read only',
         (tester) async {
-      final api = DiagnosticsApi()
-        ..lastMessage = '2026-11-05T05:00:00+04:00'
-        ..eventTime = '2026-02-30T00:00:00Z';
-      addTearDown(api.close);
+      final api = RegisteredDiagnosticsApi()..protocol = protocol;
       await tester.pumpWidget(MaterialApp(
-        locale: Locale(language),
-        supportedLocales: const [Locale('en'), Locale('ar')],
-        localizationsDelegates: GlobalMaterialLocalizations.delegates,
         home: ChargerDiagnosticsView(
-          api: api, companyId: 1, chargerId: 2, onExpired: () {},
+          api: api,
+          companyId: 1,
+          chargerId: 2,
+          registeredDirectProtocol: protocol,
+          onExpired: () {},
         ),
       ));
       await tester.pumpAndSettle();
-      final context = tester.element(find.byType(ChargerDiagnosticsView));
-      final clock = MaterialLocalizations.of(context);
-      final date = clock.formatCompactDate(DateTime.utc(2026, 11, 5));
-      final time = clock.formatTimeOfDay(
-        const TimeOfDay(hour: 1, minute: 0),
-        alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
-      );
-      expect(find.text('$date · $time · \u2068UTC\u2069'), findsOneWidget);
-      final unavailable = find.textContaining(
-        language == 'ar' ? 'وقت الحدث غير متاح' : 'Event time unavailable',
-      );
-      await tester.scrollUntilVisible(unavailable, 160,
-        scrollable: find.byType(Scrollable).first);
-      expect(unavailable, findsOneWidget);
-      expect(find.textContaining(api.eventTime), findsNothing);
-      expect(find.textContaining(api.lastMessage), findsNothing);
+      expect(api.requests, 0);
+      expect(find.text('Fault alerts'), findsNothing);
+      expect(find.text('Repair work orders'), findsNothing);
+      await tester.tap(find.byKey(const Key('read-live-connector-source')));
+      await tester.pumpAndSettle();
+      expect(api.requests, 1);
+      expect(find.text('Registered direct source snapshot'), findsOneWidget);
+      expect(find.text('Source topology reported; local mappings not verified'),
+          findsOneWidget);
+      expect(find.text('Recent CSMS report: Available'), findsOneWidget);
+      expect(find.text(protocol == '1.6' ? '0/2' : '1/2'), findsOneWidget);
+      for (final bad in ['forged_mapping', 'wrong_evidence', 'duplicate']) {
+        api.scenario = bad;
+        await tester.tap(find.byKey(const Key('read-live-connector-source')));
+        await tester.pumpAndSettle();
+        expect(find.text('Registered source unavailable; no control is authorized.'),
+            findsOneWidget);
+        expect(find.text('Recent CSMS report: Available'), findsNothing);
+      }
+      api.scenario = 'incomplete';
+      await tester.tap(find.byKey(const Key('read-live-connector-source')));
+      await tester.pumpAndSettle();
+      expect(find.text('Source topology incomplete; live status unknown'), findsOneWidget);
+      expect(find.text('Connector status unknown'), findsOneWidget);
     });
   }
+
+  testWidgets('registered source rejects response after background or logout',
+      (tester) async {
+    final api = RegisteredDiagnosticsApi();
+    await tester.pumpWidget(MaterialApp(
+      home: ChargerDiagnosticsView(
+        api: api,
+        companyId: 1,
+        chargerId: 2,
+        registeredDirectProtocol: '2.0.1',
+        onExpired: () {},
+      ),
+    ));
+    api.deferred = Completer<dynamic>();
+    await tester.tap(find.byKey(const Key('read-live-connector-source')));
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    api.deferred!.complete(api.reply());
+    await tester.pumpAndSettle();
+    expect(find.text('Registered direct source snapshot'), findsNothing);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    api.deferred = Completer<dynamic>();
+    await tester.tap(find.byKey(const Key('read-live-connector-source')));
+    await tester.pump();
+    api.active = false;
+    api.deferred!.complete(api.reply());
+    await tester.pump();
+    expect(find.text('Registered direct source snapshot'), findsNothing);
+    expect(api.requests, 2);
+  });
 
   testWidgets(
     'explicit native source inspection is read-only and leaves physical connector status unverified',

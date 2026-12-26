@@ -9,6 +9,7 @@ use App\Models\FleetVehicle;
 use App\Models\User;
 use App\Models\Vehicle;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
@@ -155,6 +156,55 @@ class AdminFleetDirectoryTest extends TestCase
         $this->get($url.$invalid)->assertConflict();
         $this->getJson('/api/admin/fleets?owner_id=0')->assertConflict();
         $this->assertSame($before, DB::table('finance_journals')->count());
+    }
+
+    public function test_fleet_report_rejects_foreign_center_scope_without_relabeling_historical_claims(): void
+    {
+        $this->travelTo(Carbon::parse('2026-01-15 12:00:00'));
+        $f = (require base_path('tests/Fixtures/corporate-billing.php'))(true, 10000);
+        $url = '/api/fleets/'.$f['fleet']->id.'/report?from=2026-01-01&through=2026-01-31';
+        $this->actingAs($f['owner'])->getJson($url)->assertOk()
+            ->assertJsonPath('approved_claims', 2)
+            ->assertJsonPath('groups.0.amount_minor', '2100')
+            ->assertJsonPath('groups.0.name', 'Concurrency test');
+        DB::table('cost_centers')->where('id', $f['center'])->update(['name' => 'Renamed current center']);
+        $this->getJson($url)->assertOk()->assertJsonPath('groups.0.name', 'Concurrency test');
+        $foreign = Fleet::create(['owner_id' => User::factory()->create()->id,
+            'name' => 'Foreign reporting fleet', 'country' => 'AE']);
+        DB::table('cost_centers')->where('id', $f['center'])->update(['fleet_id' => $foreign->id]);
+        $before = DB::table('finance_journals')->count();
+        $this->getJson($url)->assertConflict();
+        $this->get($url.'&format=csv')->assertConflict();
+        $this->assertDatabaseCount('corporate_claims', 2);
+        $this->assertDatabaseCount('corporate_statements', 0);
+        $this->assertDatabaseCount('finance_payments', 0);
+        $this->assertSame($before, DB::table('finance_journals')->count());
+    }
+
+    public function test_fleet_report_rejects_imported_claim_amount_that_differs_from_original_invoice(): void
+    {
+        $this->travelTo(Carbon::parse('2026-01-15 12:00:00'));
+        $f = (require base_path('tests/Fixtures/corporate-billing.php'))(true, 10000, 1, 1051);
+        $url = '/api/fleets/'.$f['fleet']->id.'/report?from=2026-01-01&through=2026-01-31';
+        $before = DB::table('finance_journals')->count();
+        $this->actingAs($f['owner'])->getJson($url)->assertConflict()->assertJsonMissingPath('groups');
+        $this->getJson($url.'&format=csv')->assertConflict();
+        $this->actingAs($f['admin'])->getJson($url)->assertConflict();
+        $this->actingAs($f['driver'])->getJson($url)->assertNotFound();
+        $this->assertDatabaseCount('corporate_claims', 2);
+        $this->assertDatabaseCount('corporate_statements', 0);
+        $this->assertDatabaseCount('finance_payments', 0);
+        $this->assertSame($before, DB::table('finance_journals')->count());
+    }
+
+    public function test_fleet_report_csv_neutralizes_unicode_format_character_before_formula(): void
+    {
+        $owner = User::factory()->create();
+        $fleet = Fleet::create(['owner_id' => $owner->id, 'name' => "\u{200B}=PRIVATE()", 'country' => 'AE']);
+        $this->actingAs($owner)->get('/api/fleets/'.$fleet->id.'/report?from=2026-11-01&through=2026-11-15&format=csv')
+            ->assertOk()->assertHeader('Cache-Control', 'no-store, private')
+            ->assertSee("'\u{200B}=PRIVATE()", false);
+        $this->assertDatabaseCount('corporate_statements', 0);
     }
 
     public function test_fleet_owner_directory_rejects_bad_filters_and_revoked_admin(): void
