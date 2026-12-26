@@ -452,11 +452,13 @@
     "base_candidate_pr": 890,
     "base_candidate_sha": "3042758ced8a800bbe1c1c7c1019505eedb0dcc3",
     "implementation": "Localize diagnostic upload expiry, file receipt, file retention expiry, and stored repair and connector review timestamps through the shared UTC formatter. Retain the private download contract.",
-    "test_status": "The candidate passed localization and centralized language activation. Vendor-section browser verification exposed that its standalone workspace fixture omitted station-time.js, so diagnostic render stopped before download controls. The fixture now loads the production formatter and asserts a normalized UTC upload expiry. Existing receipt validation and download lifecycle assertions remain. Node syntax passed. Fresh hosted validation required.",
+    "test_status": "The fixture correction passed vendor-section browser checks. Connected diagnostic-files timed out on a composed heading, translated label and sibling locator. The new assertion targets a specific diagnostic receipt and clock field, compares both localized values with the list response, and still checks visible text and the original private download. Node syntax passed. Fresh hosted validation required.",
     "next_action": "Verify exact-head Platform validation including the connected diagnostic files regression. Full original regional presentation acceptance remains open.",
     "canonical_sha": "65a2e441bc1d2a78cae90c84d322ec045dd48a00",
     "pr": 891,
     "previous_source_sha": "c31be9a8f681d85f390ea187a0d23744d0e48f15",
-    "previous_platform_run": 51990347877
+    "previous_platform_run": 51990347877,
+    "prior_fixture_fix_sha": "6b25912e8c436f2df038dfdab3240a14533dd932",
+    "prior_fixture_fix_run": 51998163043
   }
 }

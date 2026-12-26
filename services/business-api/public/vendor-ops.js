@@ -2470,8 +2470,14 @@ window.createVendorWorkspace = ({
                 legacy_status_unattributed:
                     "Legacy diagnostic status is unattributed",
             };
+            function diagnosticClock(field, value) {
+                const clock = eventClock(value);
+                clock.dataset.diagnosticClock = field;
+                return clock;
+            }
             for (const row of result.data) {
                 const card = document.createElement("article");
+                card.dataset.diagnosticReceipt = row.id;
                 card.append(
                     raw("h4", "#" + row.id + " · OCPP " + row.protocol),
                     ui(
@@ -2480,7 +2486,7 @@ window.createVendorWorkspace = ({
                             "Diagnostic source review required",
                     ),
                     ui("p", "Diagnostic upload expires"),
-                    eventClock(row.expires_at),
+                    diagnosticClock("expires_at", row.expires_at),
                 );
                 if (Object.hasOwn(failureLabels, row.dispatch_failure_stage)) {
                     const label = failureLabels[row.dispatch_failure_stage];
@@ -2510,9 +2516,9 @@ window.createVendorWorkspace = ({
                 if (row.file_received_at)
                     card.append(
                         ui("p", "Diagnostic file received"),
-                        eventClock(row.file_received_at),
+                        diagnosticClock("file_received_at", row.file_received_at),
                         ui("p", "Diagnostic file retention expires"),
-                        eventClock(row.file_expires_at),
+                        diagnosticClock("file_expires_at", row.file_expires_at),
                         raw("p", row.file_size + " B"),
                         raw("p", row.file_sha256),
                     );

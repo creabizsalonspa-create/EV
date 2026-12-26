@@ -225,23 +225,23 @@ const { waitForDiagnosticServerReady } = require("./helpers/local-service-readin
           })
           .waitFor();
         assert.equal(await ops.locator("[data-source-diagnostics]").count(), 0);
-        const receiptCard = pane.locator("article").filter({
-          has: page.getByRole("heading", {
-            name: "#" + observed.id + " · OCPP " + observed.protocol, exact: true,
-          }),
-        });
-        for (const [label, source] of [
-          ["Diagnostic upload expires", observed.expires_at],
-          ["Diagnostic file received", observed.file_received_at],
-          ["Diagnostic file retention expires", observed.file_expires_at],
-        ]) {
-          const clock = receiptCard.getByText(label, { exact: true })
-            .locator("xpath=following-sibling::*[1]");
+        const listedReceipt = list.data.find((row) => row.id === observed.id);
+        assert(listedReceipt, "The observed receipt is in the diagnostic history");
+        const receiptCard = pane.locator(`[data-diagnostic-receipt="${listedReceipt.id}"]`);
+        for (const field of ["expires_at", "file_received_at", "file_expires_at"]) {
+          const clock = receiptCard.locator(`[data-diagnostic-clock="${field}"]`);
           const expected = await page.evaluate(
-            (value) => window.EvStationTime.serverEventTime(value, "en"), source,
+            (value) => ["en", "ar"].map((lang) =>
+              window.EvStationTime.serverEventTime(value, lang)
+            ), listedReceipt[field],
           );
-          assert.notEqual(expected, "Event time unavailable");
-          assert.equal(await clock.textContent(), expected);
+          assert.notEqual(expected[0], "Event time unavailable");
+          const actual = await clock.evaluate((node) => ({
+            translations: [node.dataset.en, node.dataset.ar],
+            visible: node.textContent,
+          }));
+          assert.deepEqual(actual.translations, expected);
+          assert.ok(expected.includes(actual.visible));
         }
         const ready = page.waitForEvent("download");
         await pane
