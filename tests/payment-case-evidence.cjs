@@ -83,6 +83,7 @@ execFileSync(process.execPath, ["tests/case-evidence-client.cjs"], {
         headers: { "content-type": request.headers()["content-type"] },
         body: request.postDataBuffer(),
       }).formData();
+      assert.equal(submitted.get("kind"), "receipt");
       const key = submitted.get("idempotency_key");
       assert.equal(typeof key, "string");
       assert(key.length > 0);
@@ -98,6 +99,7 @@ execFileSync(process.execPath, ["tests/case-evidence-client.cjs"], {
       assert.equal(body.id, original);
       return route.fulfill({ response });
     });
+    await panel.locator("select").selectOption("receipt");
     await panel.locator("input[type=file]").setInputFiles({
       name: "private.pdf",
       mimeType: "application/pdf",
@@ -167,6 +169,9 @@ execFileSync(process.execPath, ["tests/case-evidence-client.cjs"], {
       return expected;
     }
     const englishTime = await assertEvidenceTime(customer, rows.data[0], "en");
+    assert.equal(rows.data[0].kind, "receipt");
+    await panel.locator("[data-case-evidence-category]")
+      .filter({ hasText: /^Receipt$/ }).waitFor();
     assert(!("storage_path" in rows.data[0]));
     const download = customer.waitForEvent("download");
     await panel
@@ -202,6 +207,8 @@ execFileSync(process.execPath, ["tests/case-evidence-client.cjs"], {
     await vendor.locator("#language").click();
     await vendor.waitForFunction(() => document.documentElement.dir === "rtl");
     assert.equal(await vp.locator("[data-case-evidence-time]").count(), 1);
+    await vp.locator("[data-case-evidence-category]")
+      .filter({ hasText: /^إيصال$/ }).waitFor();
     assert.notEqual(
       await assertEvidenceTime(vendor, rows.data[0], "ar"),
       englishTime,

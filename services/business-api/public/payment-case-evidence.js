@@ -82,6 +82,12 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
             }
         }
     }
+    const evidenceKinds = new Map([
+        ["service_record", ["Service record", "سجل الخدمة"]],
+        ["receipt", ["Receipt", "إيصال"]],
+        ["correspondence", ["Correspondence", "مراسلات"]],
+        ["other", ["Other evidence", "دليل آخر"]],
+    ]);
     const fields = ["kind", "mime_type", "size_bytes", "sha256"];
     const valid = (r, id) =>
         r &&
@@ -118,8 +124,16 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
             time.dataset.caseEvidenceTime = String(r.id);
             const datetime = clock.serverEventDateTime(r.created_at);
             if (datetime) time.dateTime = datetime;
+            const heading = literal("p", "");
+            const kind = evidenceKinds.get(r.kind) ?? [
+                "Evidence category unavailable",
+                "فئة الدليل غير متاحة",
+            ];
+            const category = t("span", ...kind);
+            category.dataset.caseEvidenceCategory = "";
+            heading.append(literal("span", `#${r.id} · `), category);
             card.append(
-                literal("p", `#${r.id} · ${r.kind}`),
+                heading,
                 time,
                 t(
                     "p",
@@ -212,12 +226,7 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
             file = document.createElement("input"),
             consent = document.createElement("input");
         select.name = "kind";
-        for (const [key, en, ar] of [
-            ["service_record", "Service record", "سجل الخدمة"],
-            ["receipt", "Receipt", "إيصال"],
-            ["correspondence", "Correspondence", "مراسلات"],
-            ["other", "Other evidence", "دليل آخر"],
-        ]) {
+        for (const [key, [en, ar]] of evidenceKinds) {
             const o = t("option", en, ar);
             o.value = key;
             select.append(o);
