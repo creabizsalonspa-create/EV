@@ -1151,16 +1151,21 @@ window.createRoamingWorkspace = ({
         const current = () => epoch === generation && version === details &&
             viewer?.id === actor()?.id && viewer?.role === actor()?.role && host.isConnected && !document.hidden && !retired;
         const path = 'ocpi/providers/' + provider.id + '/contract-review';
-        const t = (en, ar) => document.documentElement.lang === 'ar' ? ar : en;
-        host.replaceChildren(raw('h3', t('Internal partner contract review', 'مراجعة عقد الشريك الداخلية')),
-            raw('p', t('Loading internal review evidence…', 'جارٍ تحميل دليل المراجعة الداخلية…')));
+        const copy = (tag, label) => window.EvLocale.bind(raw(tag), label);
+        const detail = (label, value) => {
+            const row = raw('p');
+            row.append(copy('span', label), raw('span', ' ' + value));
+            return row;
+        };
+        host.replaceChildren(copy('h3', 'Internal partner contract review'),
+            copy('p', 'Loading internal review evidence…'));
         let result;
         try {
             result = await api(path, 'GET', undefined, privateRequest?.signal);
         } catch (error) {
             if (current()) {
-                host.replaceChildren(raw('p', t('Contract review unavailable. No approval is assumed.', 'مراجعة العقد غير متاحة. لا يُفترض وجود موافقة.')));
-                button(host, t('Refresh contract review', 'تحديث مراجعة العقد'), () => { if (current() && !busy) return contractReview(provider, host); });
+                host.replaceChildren(copy('p', 'Contract review unavailable. No approval is assumed.'));
+                button(host, 'Refresh contract review', () => { if (current() && !busy) return contractReview(provider, host); });
             }
             return;
         }
@@ -1179,35 +1184,37 @@ window.createRoamingWorkspace = ({
             typeof result.administrative_authorization_review_required === 'boolean' &&
             (!result.review_valid_for_current_owner || result.state === 'internally_reviewed');
         if (!safe) {
-            host.replaceChildren(raw('p', t('Inconsistent contract review evidence; refresh for review.', 'دليل مراجعة العقد غير متسق؛ حدّث للمراجعة.')));
-            button(host, t('Refresh contract review', 'تحديث مراجعة العقد'), () => { if (current() && !busy) return contractReview(provider, host); });
+            host.replaceChildren(copy('p', 'Inconsistent contract review evidence; refresh for review.'));
+            button(host, 'Refresh contract review', () => { if (current() && !busy) return contractReview(provider, host); });
             return;
         }
         const status = {
-            missing: t('Missing', 'مفقودة'),
-            internally_reviewed: t('Internally reviewed only', 'تمت مراجعته داخلياً فقط'),
-            revoked: t('Internal review revoked', 'أُلغيت المراجعة الداخلية')
+            missing: 'Missing',
+            internally_reviewed: 'Internally reviewed only',
+            revoked: 'Internal review revoked'
         };
-        host.replaceChildren(raw('h3', t('Internal partner contract review', 'مراجعة عقد الشريك الداخلية')),
-            raw('p', t('This is an internal document digest review, NOT a signed contract, partner acceptance or authorization for live charging or payment.', 'هذه مراجعة داخلية لبصمة المستند، وليست عقداً موقعاً أو قبولاً من الشريك أو تفويضاً للشحن المباشر أو الدفع.')),
-            raw('p', t('Review state: ', 'حالة المراجعة: ') + status[result.state]),
-            raw('p', t('Revision: ', 'الإصدار: ') + result.revision),
-            raw('p', result.review_valid_for_current_owner
-                ? t('Internal review is current for this vendor.', 'المراجعة الداخلية سارية لهذا المورّد.')
-                : t('No current internal review approval.', 'لا توجد موافقة مراجعة داخلية سارية.')));
-        host.append(raw('p', result.administrative_authorization_review_required
-            ? t('Internal review is required for new administrative authorization.', 'المراجعة الداخلية مطلوبة للتفويض الإداري الجديد.')
-            : t('Internal review policy is not enabled.', 'سياسة المراجعة الداخلية غير مفعلة.')));
+        const state = raw('p');
+        state.append(copy('span', 'Review state:'), raw('span', ' '), copy('span', status[result.state]));
+        host.replaceChildren(copy('h3', 'Internal partner contract review'),
+            copy('p', 'This is an internal document digest review, NOT a signed contract, partner acceptance or authorization for live charging or payment.'),
+            state,
+            detail('Revision:', result.revision),
+            copy('p', result.review_valid_for_current_owner
+                ? 'Internal review is current for this vendor.'
+                : 'No current internal review approval.'));
+        host.append(copy('p', result.administrative_authorization_review_required
+            ? 'Internal review is required for new administrative authorization.'
+            : 'Internal review policy is not enabled.'));
         if (result.valid_until && /^\d{4}-\d{2}-\d{2}$/.test(result.valid_until))
-            host.append(raw('p', t('Review valid until: ', 'المراجعة سارية حتى: ') + result.valid_until));
-        button(host, t('Refresh contract review', 'تحديث مراجعة العقد'), () => { if (current() && !busy) return contractReview(provider, host); });
-        button(host, t('Read contract review history', 'قراءة سجل مراجعة العقد'), async () => {
+            host.append(detail('Review valid until:', result.valid_until));
+        button(host, 'Refresh contract review', () => { if (current() && !busy) return contractReview(provider, host); });
+        button(host, 'Read contract review history', async () => {
             if (!current() || busy) return;
             let audit;
             try {
                 audit = await api(path + '/history', 'GET', undefined, privateRequest?.signal);
             } catch (error) {
-                if (current()) host.append(raw('p', t('Private contract review history unavailable.', 'سجل مراجعة العقد الخاص غير متاح.')));
+                if (current()) host.append(copy('p', 'Private contract review history unavailable.'));
                 return;
             }
             if (!current() || busy) return;
@@ -1225,15 +1232,15 @@ window.createRoamingWorkspace = ({
                     ['review', 'revoke'].includes(row.decision) &&
                     typeof row.recorded_at === 'string');
             if (!valid) {
-                host.append(raw('p', t('Contract audit data require reconciliation; no partial history shown.', 'تتطلب بيانات تدقيق العقد المطابقة؛ لن يُعرض سجل جزئي.')));
+                host.append(copy('p', 'Contract audit data require reconciliation; no partial history shown.'));
                 return;
             }
             host.querySelector('[data-contract-review-history]')?.remove();
             const section = document.createElement('section');
             section.dataset.contractReviewHistory = '';
-            section.append(raw('h4', t('Stored internal review decisions', 'قرارات المراجعة الداخلية المخزنة')));
+            section.append(copy('h4', 'Stored internal review decisions'));
             if (!audit.history.data.length)
-                section.append(raw('p', t('No reviews for this owner.', 'لا توجد مراجعات لهذا المالك.')));
+                section.append(copy('p', 'No reviews for this owner.'));
             for (const row of audit.history.data) {
                 const item = document.createElement('article');
                 item.append(raw('p', '#' + row.revision + ' · ' + row.decision + ' · ' + row.recorded_at));
@@ -1253,41 +1260,41 @@ window.createRoamingWorkspace = ({
             form.dataset.contractReviewAction = decision;
             const field = (label, element) => {
                 const wrapper = document.createElement('label');
-                wrapper.append(document.createTextNode(label), element);
+                wrapper.append(copy('span', label), element);
                 form.append(wrapper);
                 element.required = true;
                 return element;
             };
             let reference, digest, expiry;
             if (decision === 'review') {
-                reference = field(t('Internal case reference', 'مرجع القضية الداخلية'), document.createElement('input'));
+                reference = field('Internal case reference', document.createElement('input'));
                 reference.maxLength = 120;
                 reference.pattern = '[A-Za-z0-9][A-Za-z0-9_.-]{5,119}';
-                digest = field(t('Reviewed document SHA-256 digest', 'بصمة SHA-256 للمستند المراجع'), document.createElement('input'));
+                digest = field('Reviewed document SHA-256 digest', document.createElement('input'));
                 digest.pattern = '[a-f0-9]{64}';
                 digest.maxLength = 64;
-                expiry = field(t('Review validity date (UTC)', 'تاريخ صلاحية المراجعة (UTC)'), document.createElement('input'));
+                expiry = field('Review validity date (UTC)', document.createElement('input'));
                 expiry.type = 'date';
             }
-            const reason = field(t('Internal review reason', 'سبب المراجعة الداخلية'), document.createElement('textarea'));
+            const reason = field('Internal review reason', document.createElement('textarea'));
             reason.minLength = 15;
             reason.maxLength = 1000;
             const submit = document.createElement('button');
             submit.type = 'submit';
-            submit.textContent = decision === 'review'
-                ? t('Record internal review', 'تسجيل المراجعة الداخلية')
-                : t('Revoke internal review', 'إلغاء المراجعة الداخلية');
+            window.EvLocale.bind(submit, decision === 'review'
+                ? 'Record internal review'
+                : 'Revoke internal review');
             form.append(submit);
             host.append(form);
             let attempted = false;
             form.onsubmit = async event => {
                 event.preventDefault();
                 if (!current() || !form.isConnected || busy || attempted || !form.reportValidity() ||
-                    !confirm(t('Record a manual internal decision? This does not activate a roaming partner.', 'تسجيل قرار داخلي يدوي؟ هذا لا يفعّل شريك تجوال.'))) return;
+                    !confirm(window.EvLocale.text('Record a manual internal decision? This does not activate a roaming partner.'))) return;
                 // A strong fresh identity prevents accidental replay after an
                 // ambiguous transport response; never auto-retry a mutation.
                 if (!window.crypto?.getRandomValues) {
-                    host.replaceChildren(raw('p', t('Secure operation identity unavailable.', 'معرّف العملية الآمن غير متاح.')));
+                    host.replaceChildren(copy('p', 'Secure operation identity unavailable.'));
                     return;
                 }
                 const bytes = window.crypto.getRandomValues(new Uint8Array(16));
@@ -1312,8 +1319,8 @@ window.createRoamingWorkspace = ({
                 } catch (error) {
                     if (current()) {
                         busy = false;
-                        host.replaceChildren(raw('p', t('Contract review outcome uncertain. Refresh before any further decision.', 'نتيجة مراجعة العقد غير مؤكدة. حدّث قبل اتخاذ أي قرار آخر.')));
-                        button(host, t('Refresh contract review', 'تحديث مراجعة العقد'), () => { if (current() && !busy) return contractReview(provider, host); });
+                        host.replaceChildren(copy('p', 'Contract review outcome uncertain. Refresh before any further decision.'));
+                        button(host, 'Refresh contract review', () => { if (current() && !busy) return contractReview(provider, host); });
                         notice(error);
                     }
                 }
@@ -1322,7 +1329,7 @@ window.createRoamingWorkspace = ({
         reviewForm('review');
         if (result.state === 'internally_reviewed') {
             if (result.administrative_authorization_review_required && provider.authorized)
-                host.append(raw('p', t('Revoke provider authorization before withdrawing the review.', 'ألغِ تفويض مقدم الخدمة قبل سحب المراجعة.')));
+                host.append(copy('p', 'Revoke provider authorization before withdrawing the review.'));
             else reviewForm('revoke');
         }
     }
