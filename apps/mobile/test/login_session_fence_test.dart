@@ -20,6 +20,40 @@ class DeferredFirstLoginApi extends FixtureApi {
   }
 }
 
+class DeferredPolicyLoginApi extends FixtureApi {
+  DeferredPolicyLoginApi({required String role})
+    : super(role: role, arabicEnabled: true);
+
+  final release = Completer<void>();
+  bool signingIn = false;
+  int languageReads = 0;
+
+  @override
+  Future<Account> signIn(String email, String password, {String? name}) async {
+    signingIn = true;
+    try {
+      await release.future;
+      return await super.signIn(email, password, name: name);
+    } finally {
+      signingIn = false;
+    }
+  }
+
+  @override
+  Future<dynamic> request(
+    String path, {
+    String method = 'GET',
+    Map<String, dynamic>? body,
+    Map<String, String> query = const {},
+  }) async {
+    if (path == 'regions' && query['include'] == 'languages') {
+      languageReads++;
+      if (signingIn) throw const ApiException(409, 'Session changed.');
+    }
+    return super.request(path, method: method, body: body, query: query);
+  }
+}
+
 Future<void> enterCredentials(WidgetTester tester) async {
   await tester.enterText(
     find.byKey(const Key('auth-email')),
@@ -32,6 +66,48 @@ Future<void> enterCredentials(WidgetTester tester) async {
 }
 
 void main() {
+  for (final role in ['customer', 'vendor']) {
+    testWidgets(
+      '$role sign-in restores language policy interrupted by app resume',
+      (tester) async {
+        final api = DeferredPolicyLoginApi(role: role);
+        addTearDown(api.close);
+        final store = TestStore()..value = '{"theme":"system","locale":"ar"}';
+        final prefs = AppPreferences(store);
+        await prefs.load();
+        await tester.pumpWidget(EvApp(preferences: prefs, api: api));
+        await tester.pumpAndSettle();
+        final dynamic workspace = tester.state(find.byType(Workspace));
+        TextDirection direction() =>
+            Directionality.of(tester.element(find.byType(Workspace)));
+        expect(api.languageReads, 1);
+        expect(direction(), TextDirection.rtl);
+
+        await enterCredentials(tester);
+        final Future<void> login = workspace.login();
+        await tester.pump();
+        expect(api.signingIn, isTrue);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        await tester.pump();
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        await tester.pump();
+        expect(api.languageReads, 2);
+        expect(direction(), TextDirection.ltr);
+        expect(prefs.supportedLocales, [const Locale('en')]);
+
+        api.release.complete();
+        await login;
+        await tester.pumpAndSettle();
+        expect(workspace.account?.role, role);
+        expect(api.languageReads, 3);
+        expect(direction(), TextDirection.rtl);
+        expect(prefs.supportedLocales, [const Locale('en'), const Locale('ar')]);
+        expect(store.value, '{"theme":"system","locale":"ar"}');
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   testWidgets('revoked asynchronous sign-in cannot repopulate a signed-out app',
       (tester) async {
     final api = DeferredFirstLoginApi();
