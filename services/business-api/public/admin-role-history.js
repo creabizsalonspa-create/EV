@@ -42,6 +42,18 @@ window.EvAdminOperatorRoleHistory = (() => {
         return generation === epoch && request !== null &&
             controller === active && !active.signal.aborted;
     }
+    function removePageAction() {
+        const action = Array.from(rows.children).find(child => child.getAttribute("data-role-more") === "true");
+        const focused = action && action === document.activeElement;
+        action?.remove();
+        return focused;
+    }
+    function showPageAction(label, callback, restoreFocus) {
+        const action = button(label, callback);
+        action.setAttribute("data-role-more", "true");
+        rows.append(action);
+        if (restoreFocus) action.focus();
+    }
     function clear() {
         generation++;
         controller?.abort();
@@ -62,6 +74,7 @@ window.EvAdminOperatorRoleHistory = (() => {
         if (reset) {
             cursor = null;
             more = false;
+            if (removePageAction()) status.focus();
             rows.replaceChildren();
         }
         window.EvLocale.bind(status, "Loading privileged role changes…");
@@ -70,11 +83,7 @@ window.EvAdminOperatorRoleHistory = (() => {
                 "GET", undefined, active.signal);
             if (!current(epoch, active)) return;
 
-            for (const child of Array.from(rows.children)) {
-                if (child.getAttribute?.("data-role-more") === "true") {
-                    child.remove();
-                }
-            }
+            const restoreFocus = removePageAction();
             const events = Array.isArray(data.events) ? data.events : [];
             for (const event of events) {
                 const clock = window.EvStationTime.bindServerEventTime(node("time"), event.created_at);
@@ -98,20 +107,15 @@ window.EvAdminOperatorRoleHistory = (() => {
             cursor = Number.isSafeInteger(data.next_before_id)
                 ? data.next_before_id : null;
             more = data.has_more === true && cursor !== null;
-            if (more) {
-                const next = button("Load older role changes", () => load(false));
-                next.setAttribute("data-role-more", "true");
-                rows.append(next);
-            }
-            if (!rows.children.length) rows.append(text("p", "No role changes match these filters."));
+            if (!more && !rows.children.length) rows.append(text("p", "No role changes match these filters."));
             window.EvLocale.bind(status, "{count} role changes loaded; shell operator identity must be verified from privileged host logs.",
                 {count: events.length});
+            if (more) showPageAction("Load older role changes", () => load(false), restoreFocus);
+            else if (restoreFocus) status.focus();
         } catch {
             if (current(epoch, active)) {
                 window.EvLocale.bind(status, "Role change history unavailable.");
-                const retry = button("Retry", () => load(reset));
-                retry.setAttribute("data-role-more", "true");
-                rows.append(retry);
+                showPageAction("Retry", () => load(reset), removePageAction());
             }
         }
     }
@@ -139,6 +143,7 @@ window.EvAdminOperatorRoleHistory = (() => {
         form.onsubmit = event => { event.preventDefault(); load(true); };
         status = text("p", "CLI role history is read-only. Ticket references are not operator identities.");
         status.setAttribute("role", "status");
+        status.tabIndex = -1;
         rows = node("div");
         root.append(form, status, rows);
         load(true);

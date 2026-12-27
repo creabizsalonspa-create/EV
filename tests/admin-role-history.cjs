@@ -37,6 +37,7 @@ class Element {
         if (this.parent)
             this.parent.children = this.parent.children.filter(x => x !== this);
         this.parent = null;
+        this.onRemove?.();
     }
 }
 function fixture(language = 'en') {
@@ -45,7 +46,14 @@ function fixture(language = 'en') {
     const document = {
         documentElement: {lang: language},
         getElementById(id) { return id === 'admin-role-history' ? root : null; },
-        createElement(tag) { return new Element(tag); },
+        createElement(tag) {
+            const element = new Element(tag);
+            element.focus = () => { document.activeElement = element; };
+            element.onRemove = () => {
+                if (document.activeElement === element) document.activeElement = null;
+            };
+            return element;
+        },
         querySelector() { return null; },
         querySelectorAll() {
             return nodes(root, 'span').concat(nodes(root, 'time'), nodes(root, 'p'),
@@ -64,7 +72,7 @@ function fixture(language = 'en') {
         window.dispatchEvent(new Event('ev:language-activation'));
     }
     selectLanguage(language);
-    return {root, selectLanguage, ...window.EvAdminOperatorRoleHistory};
+    return {root, document, selectLanguage, ...window.EvAdminOperatorRoleHistory};
 }
 function nodes(root, tag) {
     const result = [];
@@ -156,6 +164,39 @@ test('operator identity is not invented and ticket remains text-only', async () 
     assert.match(ui.root.textContent, /<img src=x onerror=alert\(2\)>/);
     assert.equal(nodes(ui.root,'img').length,0);
     assert.equal(nodes(ui.root,'script').length,0);
+});
+
+test('older-page retries replace the cursor control and retain keyboard focus in both languages', async () => {
+    const ui = fixture(), requests = [];
+    ui.setActor({role:'admin'}, async (url, method) => {
+        requests.push({url, method});
+        if (requests.length === 1) return page([event], true, 17);
+        if (requests.length < 4) throw Error('Private response detail');
+        return page([{...event, id:13}]);
+    });
+    await tick();
+    const controls = () => nodes(ui.root,'button').filter(button => button.getAttribute('data-role-more') === 'true');
+    const [older] = controls();
+    older.focus();
+    await older.onclick();
+    const [englishRetry] = controls();
+    assert.equal(controls().length, 1);
+    assert.equal(englishRetry.textContent, 'Retry');
+    assert.equal(ui.document.activeElement, englishRetry);
+    ui.selectLanguage('ar');
+    assert.ok(/[ء-ي]/.test(englishRetry.textContent));
+    assert.equal(ui.document.activeElement, englishRetry);
+    await englishRetry.onclick();
+    const [arabicRetry] = controls();
+    assert.equal(controls().length, 1);
+    assert.equal(ui.document.activeElement, arabicRetry);
+    await arabicRetry.onclick();
+    assert.equal(controls().length, 0);
+    assert.equal(ui.document.activeElement.getAttribute('role'), 'status');
+    assert.equal(ui.document.activeElement.tabIndex, -1);
+    assert.equal(nodes(ui.root, 'article').length, 2);
+    assert.equal(requests.length, 4);
+    assert.ok(requests.slice(1).every(({url, method}) => method === 'GET' && url.includes('before_id=17')));
 });
 
 test('stale API reply cannot reinstate private history after identity changes', async () => {
