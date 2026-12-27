@@ -49,7 +49,8 @@
     "canonical_sha": "8e67449f9f3c242f5c777d0a6f2ccae9d572975b",
     "implementation": "Recheck the signed firmware download capability, current source generation and unrevoked approved release after verifying bytes and immediately before responding. Keep the response tied to the already verified byte snapshot.",
     "verification": "Exact canonical source blobs verified. PHP 8.4 parsed both updated PHP files. The actual controller passed all six focused synthetic signed-artifact checks with modeled database rows. The base failed all five mid-read authority changes: expiry, revocation, review, source remapping and approved artifact drift. Added connected Laravel cases for both OCPP protocols. Hosted Laravel and Platform validation pending.",
-    "next_action": "Run exact candidate connected SignedFirmwareTest and mandatory Platform checks before protected integration. Keep original 5.2.10 and physical charger acceptance open."
+    "next_action": "Run exact candidate connected SignedFirmwareTest and mandatory Platform checks before protected integration. Keep original 5.2.10 and physical charger acceptance open.",
+    "prepared_branch": "agent1/prepared-firmware-download-response-authority-20261227"
   },
   "diagnostics_freshness_candidate": {
     "pr": 596,
@@ -63,7 +64,6 @@
     "branch": "agent1/strict-diagnostic-source-freshness-20261128",
     "implementation": "Validate diagnostics freshness with the shared source timestamp parser. Reject malformed and future timestamps before reporting freshness. Preserve read-only behavior.",
     "test_status": "Prior exact Platform 46161454419 passed. Both changed code and test paths match the prepared blobs and the pre-change paths match the original PR base. Fresh Platform validation is required.",
-    "next_action": "Verify all mandatory Platform jobs at the actual PR head. Confirm protected integration and preserve the original open requirements and physical acceptance evidence.",
-    "prepared_branch": "agent1/prepared-firmware-download-response-authority-20261227"
+    "next_action": "Verify all mandatory Platform jobs at the actual PR head. Confirm protected integration and preserve the original open requirements and physical acceptance evidence."
   }
 }
