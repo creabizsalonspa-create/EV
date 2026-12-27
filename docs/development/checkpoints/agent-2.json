@@ -106,5 +106,24 @@
       "finance_run": 51749778820,
       "detail": "Finance passed. Platform stopped at Pint ordered_imports in routes/web.php. Placed the licensed coverage controller import after the language settings controller import."
     }
+  },
+  "reservation_deactivation_clock_candidate": {
+    "requirement_id": "6.3.7",
+    "historical_pr": 489,
+    "canonical_sha": "4dd19abcaf221533d59453b664de165139e959e6",
+    "prepared_branch": "agent2/prepared-reservation-deactivation-chronology-20261227",
+    "implementation": "Reservation closure requires stored local revocation, partner token-deactivation dispatch, and acknowledgment clocks to form one strict UTC chronology. Earlier dispatch, earlier acknowledgment, invalid storage and future evidence retain the existing capacity lock. Valid closure still requires fresh selected-connector availability after the confirmed deactivation.",
+    "test_status": "The isolated PHP 8.4 fixture executed the actual review method. Exact canonical reproduced six failures, including premature capacity release for a dispatch earlier than local revocation and error responses for malformed clocks. All 12 cases passed in Asia/Dubai and America/Los_Angeles after the change. PHP syntax and Git whitespace passed. Existing connected Laravel coverage was extended for missing or contradictory clocks and valid recovery. Hosted Platform and live partner acceptance remain pending.",
+    "next_action": "After the active functional candidates clear, reconcile the exact source to canonical and verify hosted Platform before protected integration. The original reservation requirement remains incomplete."
+  },
+  "reservation_expiry_proof_candidate": {
+    "requirement_id": "6.3.7",
+    "historical_pr": 489,
+    "canonical_sha": "1dfa4836fd07e7c3aff8d027c490cb986cbd5284",
+    "prior_prepared_source_sha": "60485ad453a0bf3587246289c87cf1699d4b0199",
+    "prepared_branch": "agent2/prepared-reservation-expiry-proof-20261227",
+    "implementation": "Carry forward ordered token deactivation. Release a roaming reservation by expiry only when its strict UTC deadline matches the intact, attempted RESERVE_NOW command for the same driver, request and reservation. Keep the capacity hold for missing, inconsistent or damaged evidence and require later selected-connector availability.",
+    "test_status": "An isolated PHP 8.4.28 fixture exercised the actual review method for 22 cases each in Asia/Dubai and America/Los_Angeles. The candidate passed all 44 observations. Twelve expiry cases per zone failed on the prior prepared source. Exact canonical additionally failed two deactivation cases per zone. PHP syntax and Git whitespace passed. A Laravel feature regression covers unchanged capacity on shortened local expiry, missing dispatch and damaged intent, then successful recovery. The connected feature suite and Pint were unavailable in this local run.",
+    "next_action": "Apply the local candidate diff to the verified canonical tree and run connected Platform validation before protected integration. Original software acceptance and authorized live partner acceptance remain open."
   }
 }
