@@ -109,5 +109,14 @@
     "implementation": "Keep operation rows visible and gate cancellation and review controls on explicitly compatible recorded states. Ineligible and contradictory rows are read-only.",
     "verification": "The exact previous renderer reproduced ineligible actions. Thirteen fixture rows passed in both Dubai and Los Angeles using the production renderer with two GETs and no writes. JavaScript syntax passed. The existing synthetic signed-firmware fixture covers eligible and ineligible action states, and vendor-section-read now supplies the existing explicit physical verification field. Hosted Platform and physical acceptance remain pending.",
     "next_action": "Queue after the active protected batch. Run exact hosted Platform, including both connected firmware fixtures."
+  },
+  "firmware_native_operation_action_candidate": {
+    "requirement_id": "5.2.10",
+    "canonical_sha": "1dfa4836fd07e7c3aff8d027c490cb986cbd5284",
+    "prepared_parent_sha": "5d25af78b41f1ee28435e3a998551c0dfc0bd8a8",
+    "branch": "agent1/prepared-firmware-native-eligibility-20261228",
+    "implementation": "Vendor Flutter firmware history keeps every row visible and offers cancellation or source review only for an eligible recorded operation. Cancellation requires explicit server permission and a compatible status. Review requires an eligible dispatch status, explicit cancellation denial and a recorded attempt. Manager, adapter, session and busy checks still apply.",
+    "verification": "Both Flutter preimages match the exact canonical and Vendor prepared parent blobs. A source-derived offline predicate check reproduced 10 false actions in the previous Flutter rule, matched the exact prepared Vendor browser rule across 16 state cases, and passed five invalid ID and three widget/POST wiring checks. Git whitespace checks passed. The added Flutter widget fixture checks displayed actions, both scoped POSTs and read-only history; the local environment lacks the Flutter SDK.",
+    "next_action": "Keep the current protected integration order. After the preceding Vendor candidate and active batch, reconcile with canonical, then run exact hosted Native and Platform verification. Keep original 5.2.10 and physical firmware acceptance open."
   }
 }

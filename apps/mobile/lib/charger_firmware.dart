@@ -8,6 +8,30 @@ String firmwareTitle(BuildContext c) =>
     ? 'البرامج الثابتة الموقعة'
     : 'Signed firmware';
 
+enum _FirmwareAction { cancel, review }
+
+_FirmwareAction? _firmwareAction(Map<String, dynamic> operation) {
+  final id = operation['id'];
+  if (id is! int || id <= 0 || operation['reviewed_at'] != null) return null;
+
+  final status = operation['status'];
+  final canCancel = operation['can_cancel'];
+  if (canCancel == true &&
+      (status == 'requested' || status == 'not_dispatched')) {
+    return _FirmwareAction.cancel;
+  }
+
+  final attemptedAt = operation['attempted_at'];
+  if (canCancel == false &&
+      const ['transport_submitted', 'outcome_unknown', 'dispatching']
+          .contains(status) &&
+      attemptedAt is String &&
+      attemptedAt.isNotEmpty) {
+    return _FirmwareAction.review;
+  }
+  return null;
+}
+
 class ChargerFirmwareView extends StatefulWidget {
   final EvApi api;
   final int companyId, chargerId;
@@ -81,6 +105,16 @@ class _FirmwareState extends State<ChargerFirmwareView>
   Map<String, dynamic>? pending;
   String t(String en, String ar) =>
       Localizations.localeOf(context).languageCode == 'ar' ? ar : en;
+  String operationActionLabel(_FirmwareAction action) => switch (action) {
+    _FirmwareAction.cancel => t(
+      'Cancel firmware before dispatch',
+      'إلغاء البرنامج الثابت قبل الإرسال',
+    ),
+    _FirmwareAction.review => t(
+      'Review firmware source evidence',
+      'مراجعة دليل مصدر البرنامج الثابت',
+    ),
+  };
   String get base => 'vendor-ops/companies/${widget.companyId}';
   String get path => '$base/chargers/${widget.chargerId}/firmware-operations';
   @override
@@ -268,7 +302,7 @@ class _FirmwareState extends State<ChargerFirmwareView>
     }
   }
 
-  Future<void> review(int id, {bool cancel = false}) async {
+  Future<void> performOperationAction(int id, _FirmwareAction action) async {
     if (!foreground || !authorized() || busy || checkingCompatibility || !manager || !enabled) return;
     final epoch = ++generation;
     final target = path;
@@ -280,21 +314,10 @@ class _FirmwareState extends State<ChargerFirmwareView>
       compatibilityError = null;
     });
     try {
-      final value = await note(
-        cancel
-            ? t(
-                'Cancel firmware before dispatch',
-                'إلغاء البرنامج الثابت قبل الإرسال',
-              )
-            : t(
-                'Review firmware source evidence',
-                'مراجعة دليل مصدر البرنامج الثابت',
-              ),
-        epoch,
-      );
+      final value = await note(operationActionLabel(action), epoch);
       if (!current(epoch) || value == null) return;
       await api.request(
-        '$target/$id/${cancel ? 'cancel' : 'review'}',
+        '$target/$id/${action.name}',
         method: 'POST',
         body: {'note': value},
       );
@@ -304,6 +327,34 @@ class _FirmwareState extends State<ChargerFirmwareView>
     } finally {
       if (current(epoch)) setState(() => busy = false);
     }
+  }
+
+  Widget operationCard(Map<String, dynamic> operation) {
+    final action = manager && enabled ? _firmwareAction(operation) : null;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('#${operation['id']} · ${operation['version']}'),
+            Text(state(operation['status'])),
+            Text('${operation['sha256']}', textDirection: TextDirection.ltr),
+            Text(serverEventTime(context, operation['created_at'])),
+            if (action != null)
+              TextButton(
+                onPressed: busy || checkingCompatibility
+                    ? null
+                    : () => performOperationAction(
+                        operation['id'] as int,
+                        action,
+                      ),
+                child: Text(operationActionLabel(action)),
+              ),
+          ],
+        ),
+      ),
+    );
   }
 
   String state(dynamic value) => switch (value) {
@@ -495,49 +546,7 @@ class _FirmwareState extends State<ChargerFirmwareView>
                   ),
               ],
               for (final op in operations?.items ?? <Map<String, dynamic>>[])
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('#${op['id']} · ${op['version']}'),
-                        Text(state(op['status'])),
-                        Text(
-                          '${op['sha256']}',
-                          textDirection: TextDirection.ltr,
-                        ),
-                        Text(serverEventTime(context, op['created_at'])),
-                        if (op['reviewed_at'] == null && manager && enabled)
-                          TextButton(
-                            onPressed: busy || checkingCompatibility
-                                ? null
-                                : () => review(
-                                    op['id'] as int,
-                                    cancel:
-                                        op['can_cancel'] == true ||
-                                        (op['status'] == 'requested' &&
-                                            op['attempted_at'] == null),
-                                  ),
-                            child: Text(
-                              t(
-                                (op['can_cancel'] == true ||
-                                        (op['status'] == 'requested' &&
-                                            op['attempted_at'] == null))
-                                    ? 'Cancel firmware before dispatch'
-                                    : 'Review firmware source evidence',
-                                (op['can_cancel'] == true ||
-                                        (op['status'] == 'requested' &&
-                                            op['attempted_at'] == null))
-                                    ? 'إلغاء البرنامج الثابت قبل الإرسال'
-                                    : 'مراجعة دليل مصدر البرنامج الثابت',
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
+                operationCard(op),
               if ((operations?.current ?? 1) > 1)
                 TextButton(
                   onPressed: busy
