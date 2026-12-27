@@ -126,6 +126,12 @@
       "source_parent_sha": "4230bddbe4f2e3f809ebb627f99377ebb29f909e",
       "implementation": "Serialize the application-owned contract decision timestamp through the existing strict UTC formatter. The ledger writes explicitly in UTC. Valid stored SQL clocks or explicitly UTC inputs become RFC3339 with microsecond precision, while invalid and ambiguous clocks become null. Web and Flutter retain the receipt in either enabled language, using the existing neutral event-time fallback. Authorization, evidence scope, cursors and transaction behavior are preserved.",
       "verification": "PHP 8.4 syntax, 30 strict formatting assertions and three existing comparison assertions passed. The exact prior web renderer failed a null clock fixture. The candidate restored valid and unavailable receipts through mounted English/Arabic policy switches with exactly two scoped GETs in Asia/Dubai and America/Los_Angeles. Existing Laravel, browser and Flutter fixtures now cover the timestamp contract. Hosted Platform and Native are pending."
+    },
+    "latest_local_compatibility": {
+      "prepared_source_sha": "00478286c430a077d3baf137186f795f64d3f005",
+      "canonical_sha": "1890c4ab2f12b326d4358d4a3cf3026e705c4e24",
+      "admin_candidate_sha": "1ca23165db6d5458ab3a6a509e3c837c6ef2dc6b",
+      "verification": "All nine remaining candidate preimages match both current canonical and the corrected Admin candidate. The additive locale reconciliation preserves all 1,271 exact resource values. All 33 focused PHP assertions and syntax checks passed. Actual renderer checks using the combined locale bundle passed in Dubai and Los Angeles for UTC and unavailable clocks, rejection of future, duplicate, ascending and malformed history, retry after transport failure, vendor evidence privacy, and exactly scoped reads without extra requests during locale switching. Full hosted Platform and Native checks are pending."
     }
   }
 }
