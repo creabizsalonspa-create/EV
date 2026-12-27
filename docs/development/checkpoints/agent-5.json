@@ -214,5 +214,20 @@
     "verification": "Current canonical and original PR base match both source blobs exactly. The focused regression reproduced two stale reads before the fix and all 12 Node tests passed on the exact candidate. Prior Platform 47237854232 passed. Fresh hosted verification is required.",
     "next_action": "Verify mandatory Platform on the exact refreshed head before serial integration. Preserve open permission-administration acceptance and original audit evidence.",
     "prepared_source_sha": "60f833431f392ed7e26625236983c3e28df5f2e8"
+  },
+  "language_policy_revision_candidate": {
+    "requirements": [
+      "2.10.5"
+    ],
+    "prior_prs": [
+      818,
+      848,
+      880
+    ],
+    "branch": "agent5/prepared-language-policy-revisions-20261227",
+    "canonical_sha": "8e67449f9f3c242f5c777d0a6f2ccae9d572975b",
+    "implementation": "Keep newer confirmed Arabic enablement when a valid older public settings response arrives. Contradictory policy at the same revision remains disabled until a fresh revision. An unavailable or malformed policy still falls back to English and retains the saved Arabic preference.",
+    "verification": "Exact baseline reproduced a stale public read reverting confirmed enablement. All focused VM checks in the existing language activation suite passed on the candidate: conflicting revisions, unavailable policy, saved preference restore, foreground races, and authoritative Super Admin refresh. JS syntax checks passed. Hosted browser validation pending.",
+    "next_action": "Refresh onto the canonical branch after prior protected integration and run hosted Platform and connected language acceptance. Preserve broader translation acceptance status."
   }
 }

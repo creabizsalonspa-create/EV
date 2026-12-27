@@ -85,7 +85,42 @@ async function verifyAdminRefresh() {
     assert.equal(window.EvLanguages.language, "en", "A stale public read cannot restore Arabic");
 }
 
+async function verifyRevisionConflicts() {
+    const window = new EventTarget();
+    const document = new EventTarget();
+    let response;
+    const preferred = "ar";
+    runInNewContext(readFileSync("services/business-api/public/language-activation.js", "utf8"), {
+        window, document, Event, AbortSignal,
+        localStorage: { getItem: () => preferred },
+        fetch: async () => response,
+    });
+    const languages = window.EvLanguages;
+    const policy = (revision, enabled_languages) => ({ default_language: "en", revision, enabled_languages });
+    async function refresh(publicPolicy, confirmedPolicy) {
+        response = publicPolicy ? { ok: true, json: async () => publicPolicy } : { ok: false };
+        await languages.refresh({ force: true, confirmedPolicy });
+    }
+    assert.equal(languages.language, "en");
+    await refresh(policy(2, ["en"]), policy(3, ["en", "ar"]));
+    assert.equal(languages.language, "ar", "Older public settings must not undo a confirmed enable");
+    await refresh(policy(3, ["en"]));
+    assert.equal(languages.language, "en", "Conflicting settings at the same revision fail closed");
+    await refresh(policy(3, ["en", "ar"]));
+    assert.equal(languages.language, "en", "The conflicting revision cannot restore Arabic");
+    await refresh(policy(4, ["en", "ar"]));
+    assert.equal(languages.language, "ar", "A fresh revision restores the saved preference");
+    await refresh(null);
+    assert.equal(languages.language, "en", "Unavailable policy falls back to English");
+    await refresh(policy(3, ["en", "ar"]));
+    assert.equal(languages.language, "en", "An older response cannot undo fallback");
+    await refresh(policy(4, ["en", "ar"]));
+    assert.equal(languages.language, "ar", "A valid current response restores availability");
+}
+
 (async () => {
+    await verifyRevisionConflicts();
+    console.log("PASS revision conflicts fail closed and stale policies preserve confirmed settings.");
     await verifyForegroundRefresh("visibilitychange");
     await verifyForegroundRefresh("pageshow");
     console.log("PASS foreground refresh supersedes a pending language request.");
