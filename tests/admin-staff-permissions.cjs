@@ -173,6 +173,59 @@ test('private revocation history is text-only and stale responses cannot survive
   assert.equal(nodes(ui.root,'img').length,0);
 });
 
+test('staff grant filters and recorded access follow the live language without changing private evidence', async () => {
+  const ui = fixture(), paths = [];
+  ui.setActor({role:'admin'}, async p => { paths.push(p); return page([grant], p); });
+  await tick();
+  const filters = nodes(ui.root, 'form')[0];
+  const [status, hold] = nodes(filters, 'select');
+  const [company, staff] = nodes(filters, 'input');
+  const search = nodes(filters, 'button')[0];
+  const active = nodes(status, 'option').find(option => option.value === 'active');
+  const card = nodes(ui.root, 'article')[0];
+  assert.doesNotMatch(filters.textContent + card.textContent, /[\u0600-\u06ff]/);
+  assert.equal(filters.attributes['aria-label'], 'Permission grants filters');
+  assert.equal(search.textContent, 'Search');
+  assert.equal(active.textContent, 'Active');
+  assert.match(card.textContent, /Permission status: Active/);
+  const [staffName, email, scopes] = [grant.user.name, grant.user.email, grant.permissions.join(', ')];
+  const literalEvidence = nodes(card).filter(n => [staffName, email + ' · ', scopes].includes(n.textContent));
+  assert.equal(literalEvidence.length, 3);
+  for (const element of literalEvidence) assert.deepEqual(element.dataset, {});
+
+  status.value = 'active';
+  hold.value = 'unheld';
+  company.value = '2';
+  staff.value = '3';
+  staff.focus();
+  ui.setLanguage('ar');
+  assert.equal(nodes(ui.root, 'form')[0], filters);
+  assert.equal(nodes(ui.root, 'article')[0], card);
+  assert.equal(ui.document.activeElement, staff);
+  assert.deepEqual([status.value, hold.value, company.value, staff.value], ['active', 'unheld', '2', '3']);
+  assert.equal(active.value, 'active');
+  assert.notEqual(active.textContent, 'Active');
+  for (const input of [filters, status, hold, company, staff]) {
+    assert.match(input.attributes['aria-label'], /[\u0600-\u06ff]/);
+  }
+  assert.match(search.textContent, /[\u0600-\u06ff]/);
+  assert.match(card.textContent, /حالة الصلاحية/);
+  assert.match(card.textContent, /مراجعة الصلاحيات المفوّضة/);
+  for (const value of [staffName, email, scopes]) assert.ok(card.textContent.includes(value));
+  assert.equal(paths.length, 1);
+
+  filters.oninput();
+  assert.doesNotMatch(ui.root.textContent, /Search to apply the filters/);
+  ui.setLanguage('en');
+  assert.match(ui.root.textContent, /Search to apply the filters/);
+  filters.onsubmit({preventDefault() {}});
+  await tick();
+  assert.equal(paths.length, 2);
+  assert.deepEqual(Object.fromEntries(new URLSearchParams(paths[1].split('?')[1])), {
+    page:'1', status:'active', hold:'unheld', company_id:'2', user_id:'3',
+  });
+});
+
 test('filter scoping and pagination preserve bounded review arguments', async () => {
   const ui=fixture(),paths=[];
   ui.setActor({role:'admin'},async p=>{paths.push(p); return page([grant], p);});
@@ -249,7 +302,7 @@ test('Admin security hold cannot be lifted with one click and does not silently 
   await form.onsubmit({preventDefault(){}});
   await tick();
   assert.equal(calls.filter(x=>x.p.endsWith('/release')).length,1);
-  assert.match(ui.root.textContent,/Permission status: revoked/);
+  assert.match(ui.root.textContent,/Permission status: Revoked/);
   assert.equal(nodes(ui.root,'button').filter(x=>x.textContent.includes('Release Admin hold')).length,0);
   assert.equal(nodes(ui.root,'button').filter(x=>x.textContent.includes('Place Admin hold')).length,1);
 });
