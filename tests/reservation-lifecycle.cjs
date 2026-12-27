@@ -26,27 +26,28 @@ const assert = require("node:assert/strict");
     args: ["--no-sandbox"],
   });
   try {
-    const page = await browser.newPage({
+    const errors = [];
+    async function signIn(account) {
+      const page = await browser.newPage({
         viewport: { width: 390, height: 844 },
-      }),
-      errors = [];
-    page.on("pageerror", (e) => errors.push(e.message));
-    await page.goto("http://127.0.0.1:8000");
-    await page
-      .locator("#account [name=email]")
-      .fill(`canonical-customer-${run}@example.test`);
-    await page.locator("#account [name=password]").fill(password);
-    const logged = page.waitForResponse(
-      (r) =>
-        new URL(r.url()).pathname === "/api/login" &&
-        r.request().method() === "POST",
-    );
-    await page.locator("button[value=login]").click();
-    assert.equal((await logged).status(), 200);
-    await page
-      .locator("#notice")
-      .getByText("Signed in.", { exact: true })
-      .waitFor();
+      });
+      page.on("pageerror", (e) => errors.push(e.message));
+      await page.goto("http://127.0.0.1:8000");
+      await page
+        .locator("#account [name=email]")
+        .fill(`canonical-${account}-${run}@example.test`);
+      await page.locator("#account [name=password]").fill(password);
+      const logged = page.waitForResponse(
+        (r) =>
+          new URL(r.url()).pathname === "/api/login" &&
+          r.request().method() === "POST",
+      );
+      await page.locator("button[value=login]").click();
+      assert.equal((await logged).status(), 200);
+      await page.locator("#notice").getByText("Signed in.", { exact: true }).waitFor();
+      return page;
+    }
+    const page = await signIn("customer");
     const status = page.locator('#reservation-status[role="status"]');
     await status.getByText(/^Page 1 of /).waitFor();
     const refresh = page.locator('[data-reservation-page-action="refresh"]');
@@ -58,9 +59,9 @@ const assert = require("node:assert/strict");
     assert.equal((await reservationRefresh).status(), 200);
     await status.getByText(/^Page 1 of /).waitFor();
     assert.equal(await refresh.evaluate(button => document.activeElement === button), true);
-    const reservation = (id) => page.locator("#reservation-list article")
+    const reservation = (target, id) => target.locator("#reservation-list article")
       .filter({ hasText: new RegExp(`^#${id} · `) });
-    const current = reservation(f.current);
+    const current = reservation(page, f.current);
     const button = current.getByRole("button", { name: "Check in", exact: true });
     await button.waitFor();
     page.once("dialog", async (dialog) => {
@@ -80,7 +81,7 @@ const assert = require("node:assert/strict");
     assert.equal(data.physical_presence_verified, false);
     await current.getByText(/^Self-reported arrival · /).waitFor();
     assert.equal(await button.count(), 0);
-    const unused = reservation(f.unused);
+    const unused = reservation(page, f.unused);
     assert.match(await unused.innerText(), /Reservation window ended/);
     await unused.getByText(
       "The slot expired without a linked charging session. The no-show fee is zero, and the record does not verify physical attendance.",
@@ -89,7 +90,7 @@ const assert = require("node:assert/strict");
     assert.equal(await unused.getByRole("button", { name: "Check in", exact: true }).count(), 0);
     assert.equal(await unused.getByRole("button", { name: "Start simulator", exact: true }).count(), 0);
     await unused.getByText(/^Expiry recorded · .+/).waitFor();
-    const legacy = reservation(f.unused_legacy);
+    const legacy = reservation(page, f.unused_legacy);
     await legacy.getByText("An unused expiry receipt is unavailable.", { exact: true }).waitFor();
     assert.equal(await legacy.getByText(/The slot expired without a linked charging session/).count(), 0);
     assert.equal(await legacy.getByText(/^Expiry recorded · /).count(), 0);
@@ -106,9 +107,25 @@ const assert = require("node:assert/strict");
       ),
       false,
     );
+    await page.close();
+
+    const vendor = await signIn("owner");
+    const vendorUnused = reservation(vendor, f.unused);
+    const vendorLegacy = reservation(vendor, f.unused_legacy);
+    await vendorUnused.getByText(/^Expiry recorded · .+/).waitFor();
+    await vendorLegacy.getByText("An unused expiry receipt is unavailable.", { exact: true }).waitFor();
+    assert.equal(await vendorLegacy.getByText(/^Expiry recorded · /).count(), 0);
+    const vendorCurrent = reservation(vendor, f.current);
+    await vendorCurrent.getByText(/^Self-reported arrival · /).waitFor();
+    for (const row of [vendorCurrent, vendorUnused, vendorLegacy]) {
+      assert.equal(await row.locator("button").count(), 0);
+    }
+    await vendor.locator("#language").click();
+    await vendorUnused.getByText(/^سُجّل انتهاء الحجز · .+/).waitFor();
+    await vendorLegacy.getByText("لا يتوفر سجل لانتهاء الحجز غير المستخدم.", { exact: true }).waitFor();
     assert.deepEqual(errors, []);
     console.log(
-      "PASS: real-Laravel unused expiry, explicit self-reported arrival, authoritative refresh, 390px customer booking lifecycle; no device or financial action",
+      "PASS: real-Laravel unused expiry, explicit self-reported arrival, authoritative refresh, 390px customer and vendor receipt history; no device or financial action",
     );
   } finally {
     await browser.close();

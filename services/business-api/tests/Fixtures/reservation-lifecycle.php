@@ -21,7 +21,7 @@ foreach (['current' => now()->subMinutes(5)->startOfSecond(), 'unused' => now()-
         'starts_at' => $start->format('Y-m-d H:i:s'),
         'idempotency_key' => $name.'-'.$run,
         'status' => $name === 'unused_legacy' ? 'expired_unused' : 'confirmed',
-        'reservation_terms_snapshot' => $policy->snapshot($station, CarbonImmutable::instance($start), true),
+        'reservation_terms_snapshot' => $name === 'unused_legacy' ? null : $policy->snapshot($station, CarbonImmutable::instance($start), true),
     ])->id;
 }
 echo json_encode([...$f, ...$ids], JSON_THROW_ON_ERROR);

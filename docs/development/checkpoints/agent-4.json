@@ -505,8 +505,8 @@
     "canonical_sha": "5a4aae557df63eeba24dcb9ad03dd05b74e91be1",
     "prior_pr": 795,
     "prior_merge_sha": "0e3c90a73590a535f08c26eeb480951028f4dec1",
-    "implementation": "Customer web and Flutter require the persisted expiry receipt before presenting the no-linked-session and zero-fee outcome. Legacy terminal rows remain visible with explicit missing-evidence copy in English and Arabic. The connected fixture adds a legacy row, browser locale assertions and vendor/customer receipt parity.",
-    "test_status": "32 focused reservation and station-time Node tests passed. Changed JS syntax and Git whitespace checks passed. Hosted Laravel/browser and Native verification are pending.",
+    "implementation": "Require persisted expiry evidence and supported policy terms for no-session/zero-fee outcomes. Explain missing legacy receipts in Customer and Vendor web and Flutter even when a historical row has no policy snapshot. Preserve terminal history and read-only vendor controls.",
+    "test_status": "32 focused Node tests passed. The new missing-receipt assertion failed on the preceding staged source. JavaScript syntax, PHP 8.4 fixture syntax and whitespace checks passed. Platform and Native include the extended connected customer/vendor suites and await hosted execution.",
     "external_dependency": "Original physical occupancy and applicable live partner reservation acceptance still require operator-authorized and partner-authorized source evidence.",
     "next_action": "Refresh onto canonical after the active integration and run Platform and Native before protected integration. Preserve original acceptance."
   }

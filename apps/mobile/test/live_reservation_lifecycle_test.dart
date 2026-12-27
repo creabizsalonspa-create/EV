@@ -56,6 +56,7 @@ void main() {
       final legacy = reservationRow(rows, f['unused_legacy']);
       expect(legacy['status'], 'expired_unused');
       expect(legacy['expired_unused_at'], isNull);
+      expect(legacy['reservation_terms_snapshot'], isNull);
       await expectLater(
         api.request(
           'reservations/${f['unused']}/check-in',
@@ -82,10 +83,9 @@ void main() {
       expect(vendorReceipt['expired_unused_at'], receipt['expired_unused_at']);
       expect(vendorReceipt['can_check_in'], false);
       expect(vendorReceipt['physical_presence_verified'], false);
-      expect(
-        reservationRow(vendorRows, f['unused_legacy'])['expired_unused_at'],
-        isNull,
-      );
+      final vendorLegacy = reservationRow(vendorRows, f['unused_legacy']);
+      expect(vendorLegacy['expired_unused_at'], isNull);
+      expect(vendorLegacy['reservation_terms_snapshot'], isNull);
       await expectLater(
         api.request(
           'reservations/${f['current']}/check-in',

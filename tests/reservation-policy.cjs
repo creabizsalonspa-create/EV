@@ -320,8 +320,15 @@ test('only supported unused-expiry records with a receipt display the zero-fee o
     assert.match(unverified.children[0].textContent, arabic ? /لا يتوفر سجل لانتهاء الحجز غير المستخدم/ : /An unused expiry receipt is unavailable/);
     assert.doesNotMatch(unverified.children[0].textContent, expected);
     assert.equal(unverified.children[1].tag, 'details');
-    const unsupported = new Element('section');
-    policy.attach(unsupported, {...terms, no_show_fee_minor: 500}, 'expired_unused');
-    assert.equal(unsupported.children.length, 0);
+    for (const snapshot of [null, {...terms, no_show_fee_minor: 500}]) {
+      const missing = new Element('section');
+      policy.attach(missing, snapshot, 'expired_unused');
+      assert.equal(missing.children.length, 1);
+      assert.match(missing.children[0].textContent, arabic ? /لا يتوفر سجل لانتهاء الحجز غير المستخدم/ : /An unused expiry receipt is unavailable/);
+      assert.doesNotMatch(missing.children[0].textContent, expected);
+      const unsupported = new Element('section');
+      policy.attach(unsupported, snapshot, 'expired_unused', { hasRecordedExpiry: true });
+      assert.equal(unsupported.children.length, 0);
+    }
   }
 });
