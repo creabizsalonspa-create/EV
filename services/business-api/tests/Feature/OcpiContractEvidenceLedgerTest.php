@@ -39,6 +39,8 @@ final class OcpiContractEvidenceLedgerTest extends TestCase
 
     public function test_review_and_revocation_are_append_only_and_do_not_change_operational_authority(): void
     {
+        $recorded = now('UTC')->startOfSecond();
+        $this->travelTo($recorded);
         [$owner, $admin, $provider, $path] = $this->fixture();
         $this->actingAs($admin)->getJson($path)->assertOk()->assertJsonPath('state', 'missing');
         $this->postJson($path, $this->review())->assertCreated()
@@ -53,8 +55,11 @@ final class OcpiContractEvidenceLedgerTest extends TestCase
         $stored = DB::table('ocpi_partner_contract_reviews')->first();
         $this->assertNotSame($this->review()['reason'], $stored->reason_ciphertext);
         $this->assertSame($this->review()['reason'], Crypt::decryptString($stored->reason_ciphertext));
-        $this->getJson($path.'/history')->assertOk()->assertJsonPath('history.data.0.reference_id', 'SYNTHETIC-REF-001');
+        $this->getJson($path.'/history')->assertOk()
+            ->assertJsonPath('history.data.0.recorded_at', $recorded->format('Y-m-d\TH:i:s.u\Z'))
+            ->assertJsonPath('history.data.0.reference_id', 'SYNTHETIC-REF-001');
         $this->actingAs($owner)->getJson($path.'/history')->assertOk()
+            ->assertJsonPath('history.data.0.recorded_at', $recorded->format('Y-m-d\TH:i:s.u\Z'))
             ->assertJsonMissingPath('history.data.0.reference_id')
             ->assertJsonMissingPath('history.data.0.reason')->assertJsonMissingPath('history.data.0.evidence_sha256');
         $this->postJson($path, $this->review())->assertForbidden();
