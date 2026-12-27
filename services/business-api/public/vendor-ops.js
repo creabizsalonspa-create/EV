@@ -2757,12 +2757,48 @@ window.createVendorWorkspace = ({
                     ),
                 );
                 const history = document.createElement("section");
+                history.setAttribute("aria-live", "polite");
+                history.tabIndex = -1;
+                window.EvLocale.attribute(history, "aria-label", "Repair history");
+                // Keep focus on the stable region before the action disables
+                // and replaces the focused pagination or retry button.
+                history.addEventListener("click", (event) => {
+                    const control = event.target instanceof Element && event.target.closest("button");
+                    if (control && control === document.activeElement) {
+                        history.focus();
+                    }
+                }, true);
+                let historyRequest = 0;
+                function showHistoryUnavailable(page) {
+                    history.replaceChildren(ui("p", "Section data unavailable. Refresh to retry."));
+                    button(history, "Refresh section", () => loadHistory(page));
+                }
                 async function loadHistory(page = 1) {
-                    const events = await api(
-                        `${path}/${row.id}/history?page=${page}`,
-                    );
-                    if (!current()) return;
+                    const request = ++historyRequest;
+                    let events;
+                    try {
+                        events = await api(`${path}/${row.id}/history?page=${page}`);
+                    } catch (error) {
+                        if (!current() || request !== historyRequest || error.name === "AbortError") return;
+                        if ([401, 419].includes(error.status)) {
+                            history.replaceChildren();
+                            expired();
+                            return;
+                        }
+                        showHistoryUnavailable(page);
+                        return;
+                    }
+                    if (!current() || request !== historyRequest) return;
+                    if (!Array.isArray(events?.data) || events.current_page !== page ||
+                        !Number.isSafeInteger(events.last_page) || events.last_page < page ||
+                        !Number.isSafeInteger(events.total) || events.total < events.data.length ||
+                        events.data.length > 25 || events.data.some(item =>
+                            typeof item?.state !== "string" || typeof item.note !== "string")) {
+                        showHistoryUnavailable(page);
+                        return;
+                    }
                     history.replaceChildren();
+                    if (!events.data.length) history.append(ui("p", "No records."));
                     for (const item of events.data) {
                         history.append(
                             ui(
@@ -2776,26 +2812,31 @@ window.createVendorWorkspace = ({
                         if (item.state !== "closed") continue;
                         const receipt = item.closure_evidence;
                         const labels = [
-                            ["fault", "Fault #{id} · {at}"],
-                            ["recovery", "Recovery #{id} · {at}"],
-                            ["latest", "Latest observation #{id} · {at}"],
+                            ["fault", "Fault #{id}"],
+                            ["recovery", "Recovery #{id}"],
+                            ["latest", "Latest observation #{id}"],
                         ];
-                        const absoluteTime = (value) =>
-                            typeof value === "string" &&
-                            Number.isFinite(Date.parse(value));
+                        const sourceObservation = (row) => {
+                            const id = row?.source_event_id;
+                            const occurredAt = window.EvStationTime.serverEventOrder(row?.occurred_at);
+                            return Number.isInteger(id) && id > 0 && id <= 2147483647 && occurredAt !== null
+                                ? { id, occurredAt }
+                                : null;
+                        };
+                        const fault = sourceObservation(receipt?.fault);
+                        const recovery = sourceObservation(receipt?.recovery);
+                        const latest = sourceObservation(receipt?.latest);
+                        const reviewedAt = window.EvStationTime.serverEventOrder(receipt?.reviewed_at);
                         const complete =
                             receipt?.status === "source_recovery_recorded" &&
                             receipt.physical_repair_verified === false &&
-                            absoluteTime(receipt.reviewed_at) &&
-                            labels.every(([key]) => {
-                                const row = receipt[key];
-                                return (
-                                    Number.isInteger(row?.source_event_id) &&
-                                    row.source_event_id > 0 &&
-                                    row.source_event_id <= 2147483647 &&
-                                    absoluteTime(row.occurred_at)
-                                );
-                            });
+                            fault && recovery && latest && reviewedAt !== null &&
+                            fault.id < recovery.id && recovery.id <= latest.id &&
+                            fault.occurredAt < recovery.occurredAt &&
+                            recovery.occurredAt <= latest.occurredAt &&
+                            latest.occurredAt <= reviewedAt &&
+                            reviewedAt - latest.occurredAt < 300_000_000n &&
+                            (recovery.id !== latest.id || recovery.occurredAt === latest.occurredAt);
                         if (!complete) {
                             history.append(
                                 ui("p", "Closure evidence requires review"),

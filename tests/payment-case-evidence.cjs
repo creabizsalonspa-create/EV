@@ -44,16 +44,37 @@ execFileSync(process.execPath, ["tests/case-evidence-client.cjs"], {
       await p.locator("[data-payment-case-evidence]").waitFor();
       return p;
     }
-    async function open(p) {
+    async function open(p, checkCaseLanguage = false) {
       const panel = p.locator("[data-payment-case-evidence]");
+      const card = panel.locator(`[data-case-id="${f.case_id}"]`);
+      const listRequests = [];
+      const recordListRequest = (request) => {
+        const url = new URL(request.url());
+        if (url.pathname === "/api/commercial/cases" && url.search === "?page=1")
+          listRequests.push(request.method());
+      };
+      if (checkCaseLanguage) p.on("request", recordListRequest);
       await panel
         .getByRole("button", {
           name: "Open internal dispute evidence",
           exact: true,
         })
         .click();
-      await panel
-        .locator(`[data-case-id="${f.case_id}"]`)
+      if (checkCaseLanguage) {
+        const caseStatus = card.locator("[data-case-status]");
+        const reason = card.getByText("Synthetic private evidence review", { exact: true });
+        await caseStatus.filter({ hasText: /^Open internal case$/ }).waitFor();
+        await p.locator("#language").click();
+        await caseStatus.filter({ hasText: /^القضية الداخلية مفتوحة$/ }).waitFor();
+        assert.equal(await p.locator("html").getAttribute("dir"), "rtl");
+        assert.equal(await reason.isVisible(), true);
+        await p.locator("#language").click();
+        await caseStatus.filter({ hasText: /^Open internal case$/ }).waitFor();
+        assert.equal(await p.locator("html").getAttribute("dir"), "ltr");
+        assert.deepEqual(listRequests, ["GET"]);
+        p.off("request", recordListRequest);
+      }
+      await card
         .getByRole("button", {
           name: "Open private case evidence",
           exact: true,
@@ -63,13 +84,53 @@ execFileSync(process.execPath, ["tests/case-evidence-client.cjs"], {
       return panel;
     }
     const customer = await login("customer"),
-      panel = await open(customer),
+      panel = await open(customer, true),
       file = Buffer.from("%PDF-1.4\nSynthetic private browser evidence");
-    const endpoint = `**/api/commercial/cases/${f.case_id}/evidence`;
+    const path = `/api/commercial/cases/${f.case_id}/evidence`;
+    const evidenceRequests = [];
+    const uploadKeys = [];
+    customer.on("request", (request) => {
+      if (new URL(request.url()).pathname === path)
+        evidenceRequests.push(request.method());
+    });
     let lost = true,
+      failedConfirmedRefresh = false,
+      hidConfirmedReceipt = false,
+      contradictedConfirmedReceipt = false,
       original;
-    await customer.route(endpoint, async (route) => {
-      if (route.request().method() !== "POST") return route.continue();
+    await customer.route((url) => url.pathname === path, async (route) => {
+      const request = route.request();
+      if (request.method() === "GET" && uploadKeys.length === 2 && !failedConfirmedRefresh) {
+        failedConfirmedRefresh = true;
+        return route.abort("connectionfailed");
+      }
+      if (request.method() === "GET" && failedConfirmedRefresh && !hidConfirmedReceipt) {
+        hidConfirmedReceipt = true;
+        const response = await route.fetch();
+        const page = await response.json();
+        return route.fulfill({ response, json: { ...page, data: [], total: 0, can_upload: true } });
+      }
+      if (request.method() === "GET" && hidConfirmedReceipt && !contradictedConfirmedReceipt) {
+        contradictedConfirmedReceipt = true;
+        const response = await route.fetch();
+        const page = await response.json();
+        assert.equal(page.data[0].id, original);
+        return route.fulfill({
+          response,
+          json: { ...page, data: [{ ...page.data[0], kind: "other" }] },
+        });
+      }
+      if (request.method() !== "POST") return route.continue();
+      const submitted = await new Request(request.url(), {
+        method: "POST",
+        headers: { "content-type": request.headers()["content-type"] },
+        body: request.postDataBuffer(),
+      }).formData();
+      assert.equal(submitted.get("kind"), "receipt");
+      const key = submitted.get("idempotency_key");
+      assert.equal(typeof key, "string");
+      assert(key.length > 0);
+      uploadKeys.push(key);
       const response = await route.fetch();
       assert.equal(response.status(), 201);
       const body = await response.json();
@@ -81,29 +142,97 @@ execFileSync(process.execPath, ["tests/case-evidence-client.cjs"], {
       assert.equal(body.id, original);
       return route.fulfill({ response });
     });
+    await panel.locator("select").selectOption("receipt");
     await panel.locator("input[type=file]").setInputFiles({
       name: "private.pdf",
       mimeType: "application/pdf",
       buffer: file,
     });
     await panel.locator("input[type=checkbox]").check();
+    const caseList = (url) => url.pathname === "/api/commercial/cases" && url.search === "?page=1";
+    let interruptedListReads = 0;
+    const interruptCaseList = (route) => {
+      assert.equal(route.request().method(), "GET");
+      interruptedListReads++;
+      return route.abort("connectionfailed");
+    };
+    await customer.route(caseList, interruptCaseList);
+    await customer.locator("#language").click();
+    await panel.getByRole("button", { name: "العودة إلى النزاعات", exact: true }).click();
+    await panel.getByRole("status").getByText("الطلب غير مؤكد أو غير متاح. حدّث قبل إعادة المحاولة.", { exact: true }).waitFor();
+    await customer.unroute(caseList, interruptCaseList);
+    assert.equal(interruptedListReads, 1);
+    assert.equal(await panel.locator("input[type=checkbox]").isChecked(), true);
+    assert.equal(await panel.locator("input[type=file]").evaluate((input) => input.files[0]?.name), "private.pdf");
+    await customer.locator("#language").click();
     await panel
       .getByRole("button", { name: "Upload private evidence", exact: true })
       .click();
-    await panel
-      .getByRole("status")
-      .getByText(/Request unconfirmed/)
-      .waitFor();
+    const feedback = panel.getByRole("status");
+    const englishWarning = "Request unconfirmed or unavailable. Refresh before retrying.";
+    const arabicWarning = "الطلب غير مؤكد أو غير متاح. حدّث قبل إعادة المحاولة.";
+    async function assertUploadFields(captions) {
+      const form = panel.locator("form");
+      for (const [control, caption] of captions) {
+        const label = form.locator("label").filter({ has: customer.locator(control) });
+        await label.getByText(caption, { exact: true }).waitFor();
+      }
+      const category = form.locator("select[name=kind]");
+      assert.equal(await category.inputValue(), "receipt");
+      assert.equal(await category.isDisabled(), true);
+      assert.equal(await form.locator("input[name=consent]").isChecked(), true);
+      assert.equal(
+        await form.locator("input[name=document]").evaluate((input) => input.files[0]?.name),
+        "private.pdf",
+      );
+    }
+    await feedback.getByText(englishWarning, { exact: true }).waitFor();
     assert.equal(await panel.locator("select").isDisabled(), true);
+    assert.deepEqual(evidenceRequests, ["POST"]);
+    await customer.locator("#language").click();
+    await feedback.getByText(arabicWarning, { exact: true }).waitFor();
+    await assertUploadFields([
+      ["select[name=kind]", "فئة الدليل"],
+      ["input[name=document]", "اختيار دليل خاص حتى 4 ميبيبايت"],
+      ["input[name=consent]", "أوافق على مشاركة الملف مع أطراف الفاتورة والمراجعين المصرح لهم."],
+    ]);
+    await customer.locator("#language").click();
+    await feedback.getByText(englishWarning, { exact: true }).waitFor();
+    await assertUploadFields([
+      ["select[name=kind]", "Evidence category"],
+      ["input[name=document]", "Choose private evidence up to 4 MiB"],
+      ["input[name=consent]", "I consent to sharing this file with the invoice parties and authorized reviewers."],
+    ]);
+    assert.deepEqual(evidenceRequests, ["POST"]);
+    assert.equal(uploadKeys.length, 1);
     await panel
       .getByRole("button", { name: "Upload private evidence", exact: true })
       .click();
+    await feedback.getByText("Upload confirmed. Refresh the evidence list to view the receipt.", { exact: true }).waitFor();
+    assert.deepEqual(evidenceRequests, ["POST", "POST", "GET"]);
+    await customer.locator("#language").click();
+    await feedback.getByText("تم تأكيد الرفع. حدّث قائمة الأدلة لعرض الإيصال.", { exact: true }).waitFor();
+    assert.deepEqual(evidenceRequests, ["POST", "POST", "GET"]);
+    await panel.getByRole("button", { name: "تحديث قائمة الأدلة", exact: true }).click();
+    await feedback.getByText("تم تأكيد الرفع. حدّث قائمة الأدلة لعرض الإيصال.", { exact: true }).waitFor();
+    assert.equal(await panel.locator("input[type=file]").isDisabled(), true);
+    assert.equal(await panel.getByRole("button", { name: "رفع دليل خاص", exact: true }).count(), 0);
+    assert.deepEqual(evidenceRequests, ["POST", "POST", "GET", "GET"]);
+    await panel.getByRole("button", { name: "تحديث قائمة الأدلة", exact: true }).click();
+    await feedback.getByText("تم تأكيد الرفع. حدّث قائمة الأدلة لعرض الإيصال.", { exact: true }).waitFor();
+    assert.equal(await panel.getByRole("button", { name: "تنزيل دليل خاص متحقق منه", exact: true }).count(), 0);
+    assert.deepEqual(evidenceRequests, ["POST", "POST", "GET", "GET", "GET"]);
+    await panel.getByRole("button", { name: "تحديث قائمة الأدلة", exact: true }).click();
+    await panel.getByRole("button", { name: "تنزيل دليل خاص متحقق منه", exact: true }).waitFor();
+    await customer.locator("#language").click();
     await panel
       .getByRole("button", {
         name: "Download verified private evidence",
         exact: true,
       })
       .waitFor();
+    assert.deepEqual(evidenceRequests, ["POST", "POST", "GET", "GET", "GET", "GET"]);
+    assert.deepEqual(uploadKeys, [uploadKeys[0], uploadKeys[0]]);
     const rows = await customer.evaluate(
       async (id) =>
         (await fetch(`/api/commercial/cases/${id}/evidence`)).json(),
@@ -111,6 +240,33 @@ execFileSync(process.execPath, ["tests/case-evidence-client.cjs"], {
     );
     assert.equal(rows.total, 1);
     assert.equal(rows.data[0].provider_submitted, false);
+    async function assertEvidenceTime(page, evidence, language) {
+      const time = page.locator(`[data-case-evidence-time="${evidence.id}"]`);
+      const expected = await page.evaluate(
+        ({ value, locale }) => window.EvStationTime.serverEventTime(value, locale),
+        { value: evidence.created_at, locale: language },
+      );
+      assert.match(expected, /\(UTC\)$/);
+      await page.waitForFunction(
+        ({ id, label }) =>
+          document.querySelector(`[data-case-evidence-time="${id}"]`)
+            ?.textContent === label,
+        { id: evidence.id, label: expected },
+      );
+      const source = evidence.created_at;
+      const explicitUtc = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d{1,6})?$/.test(source)
+        ? source.replace(" ", "T") + "Z"
+        : source;
+      assert.equal(
+        await time.getAttribute("datetime"),
+        new Date(explicitUtc).toISOString(),
+      );
+      return expected;
+    }
+    const englishTime = await assertEvidenceTime(customer, rows.data[0], "en");
+    assert.equal(rows.data[0].kind, "receipt");
+    await panel.locator("[data-case-evidence-category]")
+      .filter({ hasText: /^Receipt$/ }).waitFor();
     assert(!("storage_path" in rows.data[0]));
     const download = customer.waitForEvent("download");
     await panel
@@ -145,6 +301,13 @@ execFileSync(process.execPath, ["tests/case-evidence-client.cjs"], {
     }
     await vendor.locator("#language").click();
     await vendor.waitForFunction(() => document.documentElement.dir === "rtl");
+    assert.equal(await vp.locator("[data-case-evidence-time]").count(), 1);
+    await vp.locator("[data-case-evidence-category]")
+      .filter({ hasText: /^إيصال$/ }).waitFor();
+    assert.notEqual(
+      await assertEvidenceTime(vendor, rows.data[0], "ar"),
+      englishTime,
+    );
     assert.equal(
       await vendor.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth + 1,

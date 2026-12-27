@@ -64,11 +64,20 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
             if (
                 alive() &&
                 !["AbortError", "SessionChangedError"].includes(e.name)
-            )
-                status.textContent =
-                    e.status === 401 || e.status === 419
-                        ? "Please sign in again. / يرجى تسجيل الدخول مجدداً."
-                        : "Request unconfirmed or unavailable. Refresh before retrying. / الطلب غير مؤكد أو غير متاح. حدّث قبل إعادة المحاولة.";
+            ) {
+                if ([401, 403, 404, 419].includes(e.status)) {
+                    epoch++;
+                    content.replaceChildren();
+                }
+                const message = e.status === 401 || e.status === 419
+                    ? t("span", "Please sign in again.", "يرجى تسجيل الدخول مجدداً.")
+                    : t(
+                        "span",
+                        "Request unconfirmed or unavailable. Refresh before retrying.",
+                        "الطلب غير مؤكد أو غير متاح. حدّث قبل إعادة المحاولة.",
+                    );
+                status.replaceChildren(message);
+            }
         } finally {
             busy = false;
             if (alive()) {
@@ -77,7 +86,23 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
             }
         }
     }
+    const evidenceKinds = new Map([
+        ["service_record", ["Service record", "سجل الخدمة"]],
+        ["receipt", ["Receipt", "إيصال"]],
+        ["correspondence", ["Correspondence", "مراسلات"]],
+        ["other", ["Other evidence", "دليل آخر"]],
+    ]);
+    const caseStatuses = new Map([
+        ["open", ["Open internal case", "القضية الداخلية مفتوحة"]],
+        ["approved", ["Internal case approved", "تمت الموافقة على القضية الداخلية"]],
+        ["rejected", ["Internal case rejected", "تم رفض القضية الداخلية"]],
+    ]);
     const fields = ["kind", "mime_type", "size_bytes", "sha256"];
+    const confirmedNotice = () => status.replaceChildren(t(
+        "span",
+        "Upload confirmed. Refresh the evidence list to view the receipt.",
+        "تم تأكيد الرفع. حدّث قائمة الأدلة لعرض الإيصال.",
+    ));
     const valid = (r, id) =>
         r &&
         Number.isSafeInteger(r.id) &&
@@ -90,13 +115,23 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
         r.size_bytes > 0 &&
         r.size_bytes <= 4194304;
     async function evidence(id, number = 1) {
-        const version = ++epoch;
+        const readEpoch = epoch;
         const page = await request(
             `commercial/cases/${id}/evidence?page=${number}`,
         );
-        if (!alive() || version !== epoch) return;
+        if (!alive() || readEpoch !== epoch) return;
         if (!Array.isArray(page.data) || page.data.some((r) => !valid(r, id)))
             throw new Error("Invalid private metadata");
+        const draft = drafts.get(id);
+        if (draft?.receiptId) {
+            const matches = page.data.filter(r => r.id === draft.receiptId);
+            if (matches.length) {
+                if (matches.length !== 1 || fields.some(key => matches[0][key] !== draft[key]))
+                    throw new Error("Conflicting confirmed receipt metadata");
+                drafts.delete(id);
+            }
+        }
+        const version = ++epoch;
         content.replaceChildren();
         button(content, "Back to disputes", "العودة إلى النزاعات", () =>
             load(target),
@@ -105,8 +140,25 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
         for (const r of page.data) {
             const card = document.createElement("div");
             card.className = "finance-row";
+            const clock = window.EvStationTime;
+            const time = clock.bindServerEventTime(
+                document.createElement("time"),
+                r.created_at,
+            );
+            time.dataset.caseEvidenceTime = String(r.id);
+            const datetime = clock.serverEventDateTime(r.created_at);
+            if (datetime) time.dateTime = datetime;
+            const heading = literal("p", "");
+            const kind = evidenceKinds.get(r.kind) ?? [
+                "Evidence category unavailable",
+                "فئة الدليل غير متاحة",
+            ];
+            const category = t("span", ...kind);
+            category.dataset.caseEvidenceCategory = "";
+            heading.append(literal("span", `#${r.id} · `), category);
             card.append(
-                literal("p", `#${r.id} · ${r.kind} · ${r.created_at}`),
+                heading,
+                time,
                 t(
                     "p",
                     "Private review only; not submitted to provider",
@@ -198,12 +250,7 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
             file = document.createElement("input"),
             consent = document.createElement("input");
         select.name = "kind";
-        for (const [key, en, ar] of [
-            ["service_record", "Service record", "سجل الخدمة"],
-            ["receipt", "Receipt", "إيصال"],
-            ["correspondence", "Correspondence", "مراسلات"],
-            ["other", "Other evidence", "دليل آخر"],
-        ]) {
+        for (const [key, [en, ar]] of evidenceKinds) {
             const o = t("option", en, ar);
             o.value = key;
             select.append(o);
@@ -215,26 +262,29 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
         consent.type = "checkbox";
         consent.name = "consent";
         consent.required = true;
-        const category = t("label", "Evidence category", "فئة الدليل");
-        category.append(select);
-        const choose = t(
-            "label",
-            "Choose private evidence up to4 MiB",
-            "اختيار دليل خاص حتى4 MiB",
+        const field = (en, ar, control) => {
+            const label = document.createElement("label");
+            label.append(t("span", en, ar), control);
+            return label;
+        };
+        form.append(
+            field("Evidence category", "فئة الدليل", select),
+            field(
+                "Choose private evidence up to 4 MiB",
+                "اختيار دليل خاص حتى 4 ميبيبايت",
+                file,
+            ),
+            field(
+                "I consent to sharing this file with the invoice parties and authorized reviewers.",
+                "أوافق على مشاركة الملف مع أطراف الفاتورة والمراجعين المصرح لهم.",
+                consent,
+            ),
         );
-        choose.append(file);
-        const permission = t(
-            "label",
-            "I consent to sharing this file with the invoice parties and authorized reviewers.",
-            "أوافق على مشاركة الملف مع أطراف الفاتورة والمراجعين المصرح لهم.",
-        );
-        permission.append(consent);
-        form.append(category, choose, permission);
         const original = drafts.get(id);
         if (original) {
             select.value = original.kind;
             select.disabled = true;
-            form.append(
+            if (!original.receiptId) form.append(
                 t(
                     "p",
                     "Unconfirmed upload: select the original file and explicitly retry its saved identity.",
@@ -242,12 +292,37 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
                 ),
             );
         }
-        const submit = t("button", "Upload private evidence", "رفع دليل خاص");
+        const submit = document.createElement("button");
         submit.type = "submit";
+        function selectConfirmedRefresh() {
+            file.disabled = consent.disabled = true;
+            submit.replaceChildren(t("span", "Refresh evidence list", "تحديث قائمة الأدلة"));
+        }
+        if (original?.receiptId) {
+            selectConfirmedRefresh();
+            confirmedNotice();
+        } else {
+            submit.append(t("span", "Upload private evidence", "رفع دليل خاص"));
+        }
         form.append(submit);
+        async function refreshConfirmedEvidence() {
+            try {
+                await evidence(id);
+            } catch (error) {
+                if (!alive() || [401, 403, 404, 419].includes(error.status)
+                    || ["AbortError", "SessionChangedError"].includes(error.name)) {
+                    throw error;
+                }
+                confirmedNotice();
+            }
+        }
         form.addEventListener("submit", (event) => {
             event.preventDefault();
             perform(async () => {
+                if (drafts.get(id)?.receiptId) {
+                    await refreshConfirmedEvidence();
+                    return;
+                }
                 if (!consent.checked) throw new Error("Consent required");
                 const selected = file.files?.[0];
                 if (
@@ -306,8 +381,9 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
                     fields.some((k) => result[k] !== intent[k])
                 )
                     throw new Error("Invalid receipt");
-                drafts.delete(id);
-                await evidence(id, number);
+                intent.receiptId = result.id;
+                selectConfirmedRefresh();
+                await refreshConfirmedEvidence();
             });
         });
         if (page.can_upload === true || drafts.has(id)) content.append(form);
@@ -319,19 +395,31 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
             button(content, "Next", "التالي", () => evidence(id, number + 1));
     }
     async function load(number = 1) {
-        target = number;
-        const version = ++epoch;
+        const readEpoch = epoch;
         const page = await request(`commercial/cases?page=${number}`);
-        if (!alive() || version !== epoch) return;
+        if (!alive() || readEpoch !== epoch) return;
+        if (!Array.isArray(page?.data) || page.data.some(row => !row ||
+            !Number.isSafeInteger(row.id) || row.id < 1)) {
+            throw new Error("Invalid private case list");
+        }
+        epoch++;
+        target = number;
         content.replaceChildren();
         for (const row of page.data) {
             const card = document.createElement("div");
             card.className = "finance-row";
             card.dataset.caseId = String(row.id);
-            card.append(
-                literal("p", `#${row.id} · ${row.status}`),
-                literal("p", row.reason),
+            const heading = literal("p", `#${row.id} · `);
+            const caseStatus = t(
+                "span",
+                ...(caseStatuses.get(row.status) ?? [
+                    "Internal case status unavailable",
+                    "حالة القضية الداخلية غير متاحة",
+                ]),
             );
+            caseStatus.dataset.caseStatus = "";
+            heading.append(caseStatus);
+            card.append(heading, literal("p", row.reason));
             button(
                 card,
                 "Open private case evidence",
