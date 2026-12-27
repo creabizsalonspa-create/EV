@@ -66,6 +66,18 @@ const assert = require("node:assert/strict");
     assert.equal(customerRows.find(({ id }) => id === f.unused_legacy)?.expired_unused_at, null);
     await status.getByText(/^Page 1 of /).waitFor();
     assert.equal(await refresh.evaluate(button => document.activeElement === button), true);
+    async function verifyExpiryClock(client, row, receipt, locale) {
+      const stamp = await client.evaluate(({ value, zone, language }) => {
+        const clock = window.EvStationTime;
+        return clock.displayStationTime(value, zone, language) ||
+          clock.displayStationTime(value, "UTC", language);
+      }, {
+        value: receipt.expired_unused_at, zone: receipt.station_timezone, language: locale,
+      });
+      assert(stamp, "Connected expiry receipt must have a valid source instant");
+      const label = locale === "ar" ? "سُجّل انتهاء الحجز" : "Expiry recorded";
+      await row.getByText(label + " · " + stamp, { exact: true }).waitFor();
+    }
     const reservation = (target, id) => target.locator("#reservation-list article")
       .filter({ hasText: new RegExp(`^#${id} · `) });
     const current = reservation(page, f.current);
@@ -96,7 +108,7 @@ const assert = require("node:assert/strict");
     ).waitFor();
     assert.equal(await unused.getByRole("button", { name: "Check in", exact: true }).count(), 0);
     assert.equal(await unused.getByRole("button", { name: "Start simulator", exact: true }).count(), 0);
-    await unused.getByText(/^Expiry recorded · .+/).waitFor();
+    await verifyExpiryClock(page, unused, expiredReceipt, "en");
     const legacy = reservation(page, f.unused_legacy);
     await legacy.getByText("An unused expiry receipt is unavailable.", { exact: true }).waitFor();
     await legacy.getByText(/Reservation window ended$/).waitFor();
@@ -107,7 +119,7 @@ const assert = require("node:assert/strict");
       "انتهت مدة الحجز دون جلسة شحن مرتبطة. رسوم عدم الحضور صفر ولا يثبت السجل الحضور الفعلي.",
       { exact: true },
     ).waitFor();
-    await unused.getByText(/^سُجّل انتهاء الحجز · .+/).waitFor();
+    await verifyExpiryClock(page, unused, expiredReceipt, "ar");
     await legacy.getByText("لا يتوفر سجل لانتهاء الحجز غير المستخدم.", { exact: true }).waitFor();
     await legacy.getByText(/انتهى موعد الحجز$/).waitFor();
     assert.equal(await legacy.getByText(/دون جلسة شحن مرتبطة/).count(), 0);
@@ -138,7 +150,7 @@ const assert = require("node:assert/strict");
     }
     const vendorUnused = reservation(vendor, f.unused);
     const vendorLegacy = reservation(vendor, f.unused_legacy);
-    await vendorUnused.getByText(/^Expiry recorded · .+/).waitFor();
+    await verifyExpiryClock(vendor, vendorUnused, vendorReceipt, "en");
     await vendorLegacy.getByText("An unused expiry receipt is unavailable.", { exact: true }).waitFor();
     await vendorLegacy.getByText(/Reservation window ended$/).waitFor();
     assert.equal(await vendorLegacy.getByText(/without a linked charging session/).count(), 0);
@@ -149,7 +161,7 @@ const assert = require("node:assert/strict");
       assert.equal(await row.locator("button").count(), 0);
     }
     await vendor.locator("#language").click();
-    await vendorUnused.getByText(/^سُجّل انتهاء الحجز · .+/).waitFor();
+    await verifyExpiryClock(vendor, vendorUnused, vendorReceipt, "ar");
     await vendorLegacy.getByText("لا يتوفر سجل لانتهاء الحجز غير المستخدم.", { exact: true }).waitFor();
     await vendorLegacy.getByText(/انتهى موعد الحجز$/).waitFor();
     assert.equal(await vendorLegacy.getByText(/دون جلسة شحن مرتبطة/).count(), 0);
