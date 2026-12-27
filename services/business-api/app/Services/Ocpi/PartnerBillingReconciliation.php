@@ -81,6 +81,9 @@ class PartnerBillingReconciliation
             || $invoice->user_id !== (int) $receipt->actor_id) {
             return ['status' => 'scope_requires_review'];
         }
+        if ($invoice->evidence !== 'SIMULATED' || $invoice->currency !== ($original->normalized['currency'] ?? null)) {
+            return ['status' => 'source_requires_review'];
+        }
         // The invoice and receipt must both refer to this provider's recorded roaming order.
         $linkedOrder = DB::table('charging_sessions as charging')
             ->join('ocpi_roaming_orders as roaming', 'roaming.id', '=', 'charging.roaming_order_id')
