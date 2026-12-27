@@ -7,7 +7,10 @@ use App\Models\OcpiProvider;
 use App\Models\OcpiRecord;
 use App\Services\Finance\FinanceService;
 use App\Services\Finance\InvoiceReconciliationAudit;
+use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use JsonException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /** Read-only lineage into the canonical ledger; no partner settlement authority. */
@@ -112,7 +115,8 @@ class PartnerBillingReconciliation
             || (int) $linkedOrder->source_session_record_id !== (int) $receipt->source_session_record_id
             || (int) $linkedOrder->source_cdr_record_id !== (int) $receipt->source_cdr_record_id
             || $linkedOrder->source_session_hash !== $receipt->source_session_hash
-            || $linkedOrder->source_cdr_hash !== $receipt->source_cdr_hash) {
+            || $linkedOrder->source_cdr_hash !== $receipt->source_cdr_hash
+            || ! $this->matchesConsentSnapshot($receipt, $provider, $invoice)) {
             return ['status' => 'source_requires_review'];
         }
         $session = OcpiRecord::find($receipt->source_session_record_id);
@@ -154,5 +158,44 @@ class PartnerBillingReconciliation
         return ['status' => 'test_invoice_linked', 'invoice' => ['id' => $invoice->id, 'number' => $invoice->number, 'currency' => $invoice->currency, 'minor_units' => $invoice->minor_units, 'total_minor' => $invoice->total_minor, 'evidence' => $invoice->evidence],
             'state' => $summary['state'], 'paid_minor' => $summary['paid_minor'], 'refunded_minor' => $summary['refunded_minor'], 'unpaid_credited_minor' => $summary['unpaid_credited_minor'], 'due_minor' => $summary['amount_due_minor'], 'ledger_balanced' => $summary['ledger_balanced'],
             'refund_review_count' => $reviews->count(), 'refund_reviews' => $reviews->orderByDesc('id')->limit(5)->get(['id', 'status', 'amount_minor'])->all(), 'noncash_credit_count' => $notes->count()];
+    }
+
+    private function matchesConsentSnapshot(object $receipt, OcpiProvider $provider, Invoice $invoice): bool
+    {
+        try {
+            $snapshot = json_decode(Crypt::decryptString($receipt->snapshot_ciphertext), true, flags: JSON_THROW_ON_ERROR);
+        } catch (DecryptException|JsonException) {
+            return false;
+        }
+        if (! is_array($snapshot)) {
+            return false;
+        }
+
+        // The snapshot records the completed source and amounts the customer
+        // approved. Ledger balance alone cannot establish that agreement.
+        $expected = [
+            'order_id' => (int) $receipt->order_id,
+            'provider_id' => $provider->id,
+            'vendor_id' => $invoice->vendor_id,
+            'country' => $invoice->country,
+            'currency' => $invoice->currency,
+            'minor_units' => $invoice->minor_units,
+            'energy_wh' => $invoice->energy_wh,
+            'subtotal_minor' => $invoice->subtotal_minor,
+            'tax_minor' => $invoice->tax_minor,
+            'total_minor' => $invoice->total_minor,
+            'policy_hash' => $receipt->policy_hash,
+            'source_session_record_id' => (int) $receipt->source_session_record_id,
+            'source_cdr_record_id' => (int) $receipt->source_cdr_record_id,
+            'source_session_hash' => $receipt->source_session_hash,
+            'source_cdr_hash' => $receipt->source_cdr_hash,
+        ];
+        foreach ($expected as $field => $expectedValue) {
+            if (($snapshot[$field] ?? null) !== $expectedValue) {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

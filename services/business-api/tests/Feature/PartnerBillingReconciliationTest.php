@@ -11,6 +11,7 @@ use App\Services\Ocpi\RecordNormalizer;
 use App\Services\Ocpi\RecordSynchronizer;
 use App\Services\Ocpi\StoredSourceIntegrity;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Tests\Support\CreatesUnpaidCreditInvoice;
@@ -479,6 +480,45 @@ class PartnerBillingReconciliationTest extends TestCase
         $this->getJson($path.'?kind=credits')->assertOk()
             ->assertJsonPath('data.0.billing.invoice.id', $invoice->id);
         $this->assertDatabaseHas('finance_invoices', ['id' => $invoice->id, 'evidence' => 'SIMULATED', 'currency' => $invoice->currency]);
+        $this->assertDatabaseCount('finance_journals', $journalCount);
+        $this->assertDatabaseCount('finance_payments', 0);
+        $this->assertDatabaseCount('finance_refunds', 0);
+    }
+
+    public function test_partner_billing_requires_the_approved_invoice_snapshot_in_json_and_csv(): void
+    {
+        [$owner, , , $invoice, , , , $provider] = $this->scenario();
+        $path = '/api/ocpi/providers/'.$provider->id.'/billing-reconciliation';
+        $receipts = DB::table('ocpi_test_invoice_receipts')->where('invoice_id', $invoice->id);
+        $ciphertext = $receipts->value('snapshot_ciphertext');
+        $snapshot = json_decode(Crypt::decryptString($ciphertext), true, flags: JSON_THROW_ON_ERROR);
+        $cases = [
+            Crypt::encryptString(json_encode(array_replace($snapshot, ['minor_units' => 3]), JSON_THROW_ON_ERROR)),
+            Crypt::encryptString(json_encode(array_replace($snapshot, ['total_minor' => $invoice->total_minor + 1]), JSON_THROW_ON_ERROR)),
+            Crypt::encryptString(json_encode(array_replace($snapshot, ['source_session_record_id' => $snapshot['source_session_record_id'] + 1]), JSON_THROW_ON_ERROR)),
+            'unreadable snapshot',
+        ];
+        $journalCount = DB::table('finance_journals')->count();
+        $this->actingAs($owner)->getJson($path.'?kind=charges')->assertOk()
+            ->assertJsonPath('data.0.billing.invoice.id', $invoice->id);
+
+        try {
+            foreach ($cases as $invalidSnapshot) {
+                $receipts->update(['snapshot_ciphertext' => $invalidSnapshot]);
+                foreach (['charges', 'credits'] as $kind) {
+                    $this->getJson($path.'?kind='.$kind)->assertOk()
+                        ->assertJsonPath('data.0.billing.status', 'source_requires_review')
+                        ->assertJsonMissingPath('data.0.billing.invoice');
+                    $this->get($path.'/csv?kind='.$kind)->assertOk()
+                        ->assertSee('source_requires_review')->assertDontSee($invoice->number);
+                }
+            }
+        } finally {
+            $receipts->update(['snapshot_ciphertext' => $ciphertext]);
+        }
+
+        $this->getJson($path.'?kind=credits')->assertOk()
+            ->assertJsonPath('data.0.billing.invoice.id', $invoice->id);
         $this->assertDatabaseCount('finance_journals', $journalCount);
         $this->assertDatabaseCount('finance_payments', 0);
         $this->assertDatabaseCount('finance_refunds', 0);
