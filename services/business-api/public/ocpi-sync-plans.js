@@ -45,7 +45,9 @@ window.EvOcpiSyncPlans = {
         const node = ocpiPollingText;
         const ownsWorkspace = () => root.isConnected && root.parentNode === host && current();
         const valid = n => !workspace.signal.aborted && ownsWorkspace() && !document.hidden && n === sequence;
-        const request = (path, method = 'GET', body) => api(path, method, body, workspace.signal);
+        const read = path => api(path, 'GET', undefined, workspace.signal);
+        // A confirmed edit belongs to the authenticated session, not this detail view.
+        const write = (path, body) => api(path, 'PUT', body, signal);
         const base = `ocpi/providers/${providerId}/sync-plans`;
         const modules = {
             locations: t('Stations', 'المحطات'),
@@ -124,7 +126,7 @@ window.EvOcpiSyncPlans = {
             }
         }
         async function renderPage(page, n) {
-            const data = await request(`${base}?page=${page}`);
+            const data = await read(`${base}?page=${page}`);
             if (!valid(n)) return;
             validateSnapshot(data, page);
             root.append(node('h3', t('Scheduled partner synchronization', 'مزامنة الشريك المجدولة')),
@@ -145,7 +147,8 @@ window.EvOcpiSyncPlans = {
                     card.append(reason);
                 }
                 if (plan.enabled) button(card, t('Disable module polling', 'تعطيل قراءة الوحدة'), async () => {
-                    await request(`${base}/${plan.module}`, 'PUT', {enabled:false,interval_minutes:plan.interval_minutes,expected_revision:plan.revision}); if (valid(n)) await load(page);
+                    await write(`${base}/${plan.module}`, {enabled:false,interval_minutes:plan.interval_minutes,expected_revision:plan.revision});
+                    if (valid(n)) await load(page);
                 });
                 if (data.configured && plan.negotiated && !plan.running) {
                     const interval = node('select');
@@ -160,7 +163,8 @@ window.EvOcpiSyncPlans = {
                     const resetConsent = () => { reviewedMinutes = null; consent.checked = false; save.disabled = true; };
                     const save = button(card, t('Enable reviewed polling', 'تفعيل القراءة المراجعة'), async () => {
                         if (!approved() || !valid(n)) return resetConsent();
-                        await request(`${base}/${plan.module}`, 'PUT', {enabled:true,confirmed:true,interval_minutes:reviewedMinutes,expected_revision:plan.revision}); if (valid(n)) await load(page);
+                        await write(`${base}/${plan.module}`, {enabled:true,confirmed:true,interval_minutes:reviewedMinutes,expected_revision:plan.revision});
+                        if (valid(n)) await load(page);
                     }, approved);
                     save.disabled = true;
                     consent.onchange = () => {

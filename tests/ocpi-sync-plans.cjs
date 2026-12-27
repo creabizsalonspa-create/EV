@@ -153,6 +153,41 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
    return {afterReplacement, afterOwnerAbort: secondSignal?.aborted === true, retiredText: currentRoot.textContent};
   });
   assert.deepEqual(retirement, {afterReplacement:true,afterOwnerAbort:true,retiredText:''});
+  const submitted = await page.evaluate(async () => {
+   const host = document.createElement('div');
+   document.body.append(host);
+   const owner = new AbortController();
+   let finishWrite, writeSignal, reads = 0;
+   const writes = [];
+   const snapshot = {
+    configured:true, read_only_polling:true, billing_authority:false, remote_control:false,
+    intervals:[60], history:{current_page:1,last_page:1,data:[]},
+    plans:[{module:'locations', revision:'9007199254740993', interval_minutes:60,
+     enabled:false, consent_current:false, negotiated:true, running:false}],
+   };
+   const api = async (_path, method, body, signal) => {
+    if (method !== 'PUT') { reads++; return snapshot; }
+    writes.push(body);
+    writeSignal = signal;
+    return new Promise(resolve => { finishWrite = resolve; });
+   };
+   const open = () => window.EvOcpiSyncPlans.open({
+    host, providerId:7, api, current:() => true, signal:owner.signal,
+   });
+   await open();
+   host.querySelector('input[type=checkbox]').click();
+   const submitting = host.querySelector('article button').onclick();
+   await open();
+   const stillAcknowledged = writeSignal === owner.signal && !writeSignal.aborted;
+   finishWrite();
+   await submitting;
+   owner.abort();
+   return {stillAcknowledged, reads, writes};
+  });
+  assert.deepEqual(submitted, {
+   stillAcknowledged:true, reads:2,
+   writes:[{enabled:true,confirmed:true,interval_minutes:60,expected_revision:'9007199254740993'}],
+  });
   await page.close();
  }
  console.log('PASS scheduled OCPI live language policy, localized UTC receipts, EN/AR consent, interval reset, exact revision, safe rendering, unknown response, page recovery, snapshot integrity, detached controls and account fence');
