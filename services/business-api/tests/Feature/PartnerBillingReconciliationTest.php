@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Finance\Invoice;
 use App\Models\OcpiRecord;
 use App\Models\User;
 use App\Services\Finance\FinanceService;
@@ -428,6 +429,57 @@ class PartnerBillingReconciliationTest extends TestCase
         $this->getJson($path.'?kind=credits')->assertOk()
             ->assertJsonPath('data.0.billing.invoice.id', $invoice->id);
         $this->assertDatabaseCount('finance_journals', $before);
+        $this->assertDatabaseCount('finance_payments', 0);
+        $this->assertDatabaseCount('finance_refunds', 0);
+    }
+
+    public function test_partner_billing_rejects_non_test_evidence_or_different_invoice_currency(): void
+    {
+        [$owner, , , $invoice, , , , $provider] = $this->scenario();
+        $path = '/api/ocpi/providers/'.$provider->id.'/billing-reconciliation';
+        $journalCount = DB::table('finance_journals')->count();
+        $this->actingAs($owner)->getJson($path.'?kind=charges')->assertOk()
+            ->assertJsonPath('data.0.billing.invoice.id', $invoice->id)
+            ->assertJsonPath('data.0.billing.invoice.evidence', 'SIMULATED')
+            ->assertJsonPath('data.0.billing.invoice.currency', $invoice->currency);
+
+        // Alter only the hydrated view returned to this request. The canonical
+        // invoice, its immutable ledger, and the receipt remain untouched.
+        $projection = [];
+        Invoice::retrieved(static function (Invoice $read) use ($invoice, &$projection): void {
+            if ($read->id === $invoice->id && $projection !== []) {
+                $read->setRawAttributes(array_replace($read->getAttributes(), $projection), true);
+            }
+        });
+
+        $connection = DB::connection();
+        $connection->enableQueryLog();
+        try {
+            foreach ([['evidence' => 'PHYSICAL'], ['currency' => 'USD']] as $projection) {
+                $connection->flushQueryLog();
+                foreach (['charges', 'credits'] as $kind) {
+                    $this->getJson($path.'?kind='.$kind)->assertOk()
+                        ->assertJsonPath('data.0.billing.status', 'source_requires_review')
+                        ->assertJsonMissingPath('data.0.billing.invoice');
+                    $this->get($path.'/csv?kind='.$kind)->assertOk()
+                        ->assertSee('source_requires_review')->assertDontSee($invoice->number);
+                }
+                $lineageReads = array_filter($connection->getQueryLog(), static function (array $entry): bool {
+                    return str_contains($entry['query'], 'charging_sessions')
+                        && str_contains($entry['query'], 'ocpi_roaming_orders');
+                });
+                $this->assertSame([], $lineageReads, 'Contradictory invoice evidence must stop before resolving roaming order lineage.');
+            }
+        } finally {
+            $projection = [];
+            $connection->disableQueryLog();
+            $connection->flushQueryLog();
+        }
+
+        $this->getJson($path.'?kind=credits')->assertOk()
+            ->assertJsonPath('data.0.billing.invoice.id', $invoice->id);
+        $this->assertDatabaseHas('finance_invoices', ['id' => $invoice->id, 'evidence' => 'SIMULATED', 'currency' => $invoice->currency]);
+        $this->assertDatabaseCount('finance_journals', $journalCount);
         $this->assertDatabaseCount('finance_payments', 0);
         $this->assertDatabaseCount('finance_refunds', 0);
     }
