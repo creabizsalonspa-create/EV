@@ -480,6 +480,18 @@
     "canonical_sha": "edc477cb22a1f1e23b2f2251560fa530150bb97e",
     "pr": 892,
     "previous_source_sha": "192daf5429abc14e8acb34d7ab6004904351a046",
-    "previous_platform_run": 52025107204
+    "previous_platform_run": 52025107204,
+    "source_sha": "057f3edecc2d464ca45e62f3a3c32e7ff97acb73",
+    "source_platform_run": 52031641931
+  },
+  "browser_payment_recovery_clock_candidate": {
+    "requirement_id": "2.10.7",
+    "branch": "agent4/prepared-web-payment-recovery-clocks-20261227",
+    "base_candidate_pr": 892,
+    "base_candidate_sha": "057f3edecc2d464ca45e62f3a3c32e7ff97acb73",
+    "prior_related_pr": 888,
+    "implementation": "Use the existing live locale formatter in web payment recovery event history and subscription notice timestamps, matching the merged Flutter history behavior. Keep existing read and reconciliation behavior.",
+    "test_status": "Node syntax checks passed on the browser module and connected test. Extended the existing real-Laravel subscription notice browser journey to check source UTC in English and after switching to Arabic. Hosted execution pending.",
+    "next_action": "After PR #892 integrates, verify scoped diff against canonical and submit to Platform including the connected notice browser test. Full requirement acceptance remains open."
   }
 }

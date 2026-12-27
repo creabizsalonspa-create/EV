@@ -34,11 +34,28 @@ const { chromium } = require("playwright"),
       .locator("#notice")
       .getByText("Signed in.", { exact: true })
       .waitFor();
+    const noticesResponse = page.waitForResponse((response) =>
+      new URL(response.url()).pathname === "/api/commercial/subscription-notices" &&
+      response.request().method() === "GET" && response.ok(),
+    );
     await page.locator('a[href="#commercial-finance"]').click();
     const panel = page.locator("[data-subscription-notices]");
     await panel.getByRole("heading", { name: f.number, exact: true }).waitFor();
     await panel.getByText("Payment due", { exact: true }).waitFor();
     assert((await panel.textContent()).includes("5.25"));
+    const notices = await (await noticesResponse).json();
+    const notice = notices.data.find((row) => row.number === f.number);
+    assert(notice?.created_at);
+    const clock = panel.locator("article").filter({
+      has: page.getByRole("heading", { name: f.number, exact: true }),
+    }).locator("time");
+    const expected = await page.evaluate(
+      (value) => ["en", "ar"].map((language) => window.EvStationTime.serverEventTime(value, language)),
+      notice.created_at,
+    );
+    assert.notEqual(expected[0], "Event time unavailable");
+    assert.equal(await clock.textContent(), expected[0]);
+    assert.equal(await clock.getAttribute("data-ar"), expected[1]);
     assert.equal(
       await panel.getByRole("button", { name: /pay|charge|refund/i }).count(),
       0,
@@ -46,6 +63,7 @@ const { chromium } = require("playwright"),
     await page.locator("#language").click();
     await page.waitForFunction(() => document.documentElement.dir === "rtl");
     await panel.getByText("دفعة مستحقة", { exact: true }).waitFor();
+    assert.equal(await clock.textContent(), expected[1]);
     await panel
       .getByRole("button", { name: "تحديث التنبيهات", exact: true })
       .click();
