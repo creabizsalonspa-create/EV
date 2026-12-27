@@ -106,5 +106,21 @@
       "finance_run": 51749778820,
       "detail": "Finance passed. Platform stopped at Pint ordered_imports in routes/web.php. Placed the licensed coverage controller import after the language settings controller import."
     }
+  },
+  "polling_live_locale_candidate": {
+    "requirement_ids": [
+      "6.4.7",
+      "2.10.5",
+      "2.10.7"
+    ],
+    "prior_prs": [
+      862,
+      872
+    ],
+    "canonical_sha": "5a4aae557df63eeba24dcb9ad03dd05b74e91be1",
+    "implementation": "Continue the merged OCPI polling consent workspace. Render mounted controls, status and history through the existing language policy without refetching or altering reviewed consent. Show catalog check, next eligible poll and history in localized UTC and display explicit unavailable text for malformed history clocks.",
+    "verification": "Exact canonical blobs verified. The focused Node VM reproduced stale Arabic and raw or malformed clocks on canonical. The candidate passed EN/AR policy toggles, three valid UTC clock presentations and malformed-clock fallback, zero polling reads or writes during toggles, stable consent and exact integer revision strings in America/Los_Angeles and Asia/Dubai. Node syntax and Git whitespace checks passed. Browser assertions were added to the existing OCPI suite. The local Chromium wrapper could not find its binary.",
+    "next_action": "Validate the exact candidate with hosted OCPI browser and mandatory Platform checks before protected integration. Full localization, regional presentation, authorized adapter scope and partner interoperability acceptance remain open.",
+    "prepared_branch": "agent2/prepared-ocpi-polling-localization-20261227"
   }
 }

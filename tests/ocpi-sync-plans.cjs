@@ -2,14 +2,27 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
 (async()=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.EV_CHROMIUM_PATH||undefined,args:['--no-sandbox']});
  try {for(const ar of [false,true]){
-  const page=await browser.newPage();await page.setContent(`<html lang="${ar?'ar':'en'}"><body><main id="host"></main></body></html>`);await page.addScriptTag({path:'services/business-api/public/ocpi-sync-plans.js'});
+  const page=await browser.newPage();await page.setContent('<html lang="en"><body><main id="host"></main></body></html>');
+  await page.evaluate(savedArabic => {
+   window.EV_MESSAGES={};
+   window.policy={default_language:'en',enabled_languages:['en','ar'],revision:2};
+   Object.defineProperty(window, 'localStorage', {value:{getItem:()=>savedArabic?'ar':'en'}});
+   window.fetch=async path=>{
+    if(path!=='/api/regions?include=languages')throw Error('Unexpected language request');
+    return {ok:true,json:async()=>window.policy};
+   };
+  }, ar);
+  for(const script of ['language-activation.js','locale.js','station-time.js','ocpi-sync-plans.js']){
+   await page.addScriptTag({path:'services/business-api/public/'+script});
+  }
+  await page.evaluate(()=>window.EvLocale.refreshLanguages());
   await page.evaluate(async()=>{
    window.writes=[];window.reads=[];window.failRead=false;window.invalidSnapshot=null;window.enabled=false;window.active=true;
    const api=async(path,method='GET',body)=>{
     if(method==='PUT'){window.writes.push({path,body});window.enabled=body.enabled;throw Error('PRIVATE PARTNER RESPONSE');}
     const pageNumber=Number(path.split('?page=')[1]);window.reads.push(pageNumber);
     if(window.failRead){window.failRead=false;throw Error('PRIVATE POLLING READ ERROR');}
-    const snapshot = {catalog_health:{state:'attention',checked_at:'2026-11-15T12:00:00.000000Z',max_age_seconds:86400,published_count:6,within_policy_count:1,stale_count:3,unknown_age_count:2,future_clock_count:2,evidence:'PARTNER_CATALOG_TIMESTAMPS_ONLY',physical_availability_verified:false,remote_control:false,billing_authority:false},configured:true,read_only_polling:true,billing_authority:false,remote_control:false,intervals:[15,60],plans:[{module:'locations',enabled:window.enabled,consent_current:window.enabled,revision:'9007199254740993',interval_minutes:60,negotiated:true,running:false}],history:{data:[{module:'locations',state:'failed',started_at:'<img src=x onerror=alert(1)>',result_code:'poll_requires_review'}],current_page:pageNumber,last_page:2}};
+    const snapshot = {catalog_health:{state:'attention',checked_at:'2026-11-15T12:00:00.000000Z',max_age_seconds:86400,published_count:6,within_policy_count:1,stale_count:3,unknown_age_count:2,future_clock_count:2,evidence:'PARTNER_CATALOG_TIMESTAMPS_ONLY',physical_availability_verified:false,remote_control:false,billing_authority:false},configured:true,read_only_polling:true,billing_authority:false,remote_control:false,intervals:[15,60],plans:[{module:'locations',enabled:window.enabled,consent_current:window.enabled,revision:'9007199254740993',interval_minutes:60,negotiated:true,running:false,next_run_at:'2026-11-15 13:00:00'}],history:{data:[{module:'locations',state:'failed',started_at:'<img src=x onerror=alert(1)>',result_code:'poll_requires_review'},{module:'locations',state:'completed',started_at:'2026-11-15T15:45:00+04:00',counts:{created:1,updated:2,duplicate:3,stale:4}}],current_page:pageNumber,last_page:2}};
     if(window.invalidSnapshot==='duplicate')snapshot.plans.push({...snapshot.plans[0]});
     if(window.invalidSnapshot==='interval')snapshot.plans[0].interval_minutes=999;
     if(window.invalidSnapshot==='page')snapshot.history.current_page=pageNumber+1;
@@ -18,6 +31,38 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
    await window.EvOcpiSyncPlans.open({host:document.querySelector('#host'),providerId:7,api,current:()=>window.active});
   });
   assert.match(await page.locator('[data-catalog-health]').textContent(),ar?/ساعات مستقبلية 2/:/future clocks 2/);
+  for(const [source, iso] of [
+   ['2026-11-15 13:00:00','2026-11-15T13:00:00.000Z'],
+   ['2026-11-15T15:45:00+04:00','2026-11-15T11:45:00.000Z'],
+   ['2026-11-15T12:00:00.000000Z','2026-11-15T12:00:00.000Z'],
+  ]){
+   const clock=page.locator(`time[datetime="${iso}"]`);
+   assert.equal(await clock.textContent(),await page.evaluate(value=>window.EvStationTime.serverEventTime(value,document.documentElement.lang),source));
+  }
+  assert.equal(await page.locator('time:not([datetime])').textContent(),ar?'وقت الحدث غير متاح':'Event time unavailable');
+  assert.equal(await page.getByText('<img src=x onerror=alert(1)>',{exact:false}).count(),0);
+  if(ar){
+   const consent=page.getByRole('checkbox');
+   await consent.check();
+   await page.evaluate(async()=>{
+    window.policy={default_language:'en',enabled_languages:['en'],revision:3};
+    await window.EvLocale.refreshLanguages();
+   });
+   assert.equal(await page.locator('html').getAttribute('lang'),'en');
+   assert.equal(await page.getByRole('heading',{name:'Scheduled partner synchronization',exact:true}).count(),1);
+   assert.equal(await page.getByRole('combobox',{name:'Polling interval in minutes',exact:true}).count(),1);
+   assert.equal(await page.locator('select option[value="60"]').textContent(),'60 minutes');
+   assert.match(await page.locator('time[datetime="2026-11-15T11:45:00.000Z"]').textContent(),/Nov/);
+   assert.deepEqual(await page.evaluate(()=>({reads:window.reads,writes:window.writes})),{reads:[1],writes:[]});
+   assert.equal(await consent.isChecked(),true);
+   await page.evaluate(async()=>{
+    window.policy={default_language:'en',enabled_languages:['en','ar'],revision:4};
+    await window.EvLocale.refreshLanguages();
+   });
+   assert.equal(await page.locator('html').getAttribute('lang'),'ar');
+   assert.equal(await page.getByRole('heading',{name:'مزامنة الشريك المجدولة',exact:true}).count(),1);
+   await consent.uncheck();
+  }
   const save=page.getByRole('button',{name:ar?'تفعيل القراءة المراجعة':'Enable reviewed polling',exact:true});assert.equal(await save.isDisabled(),true);assert.equal(await page.locator('img').count(),0);
   await page.getByRole('checkbox').check();await page.getByRole('combobox').selectOption('15');assert.equal(await save.isDisabled(),true);
   // Browser form restoration can change a selection without dispatching change.
@@ -76,6 +121,6 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
   }
   await page.evaluate(()=>window.active=false);await disable.click();assert.equal(await page.evaluate(()=>window.writes.length),1);await page.close();
  }
- console.log('PASS scheduled OCPI EN/AR consent, interval reset, exact revision, safe rendering, unknown response, page recovery, snapshot integrity, detached controls and account fence');
+ console.log('PASS scheduled OCPI live language policy, localized UTC receipts, EN/AR consent, interval reset, exact revision, safe rendering, unknown response, page recovery, snapshot integrity, detached controls and account fence');
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});
