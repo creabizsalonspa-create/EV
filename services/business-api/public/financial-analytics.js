@@ -37,6 +37,26 @@ export function validComparisonRows(result) {
         periods.has(row?.period) && Number.isSafeInteger(row.points));
 }
 
+export function validRunRates(rows) {
+    if (!Array.isArray(rows)) return false;
+    const seen = new Set();
+    for (const row of rows) {
+        if (typeof row?.currency !== "string" || !/^[A-Z]{3}$/.test(row.currency) ||
+            !Number.isInteger(row.minor_units) || row.minor_units < 0 || row.minor_units > 3 ||
+            typeof row.evidence !== "string" || !row.evidence.trim() ||
+            !Number.isSafeInteger(row.subscriptions) || row.subscriptions < 1 ||
+            !Number.isSafeInteger(row.annual_equivalent_minor) || row.annual_equivalent_minor < 0)
+            return false;
+        // Match the API's half-up rounding without overflowing safe integer bounds.
+        const annual = BigInt(row.annual_equivalent_minor);
+        if (row.monthly_equivalent_minor !== Number((annual + 6n) / 12n)) return false;
+        const key = JSON.stringify([row.currency, row.minor_units, row.evidence]);
+        if (seen.has(key)) return false;
+        seen.add(key);
+    }
+    return true;
+}
+
 export function mountFinancialAnalytics({ container, api, ui, actor }) {
     const identity = actor()?.id,
         controller = new AbortController();
@@ -444,7 +464,7 @@ export function mountFinancialAnalytics({ container, api, ui, actor }) {
         if (!validReportPeriod(result?.period) ||
             (query.from && result.period.from !== query.from) ||
             (query.to && result.period.to !== query.to) ||
-            !validComparisonRows(result) || !Array.isArray(result.recurring_run_rates) ||
+            !validComparisonRows(result) || !validRunRates(result.recurring_run_rates) ||
             (query.currency && [...result.groups, ...result.recurring_run_rates]
                 .some(row => row?.currency !== query.currency))) {
             throw new Error("Financial report does not match the requested filters.");

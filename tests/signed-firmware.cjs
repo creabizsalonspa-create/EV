@@ -9,7 +9,25 @@ const {
 const { execFileSync } = require("node:child_process");
 const { chromium } = require("playwright");
 const { BusinessClient } = require("./helpers/business-client.cjs");
-const { SimulatedCharger, poll } = require("./helpers/csms-local.cjs");
+const { graph, SimulatedCharger, poll } = require("./helpers/csms-local.cjs");
+
+async function waitForBaselineFirmware({ identity, initial_version }) {
+  await poll(async () => {
+    const { ChargingStations } = await graph(
+      `query($name: String!) {
+        ChargingStations(where: { tenantId: { _eq: 1 }, ocppConnectionName: { _eq: $name } }, limit: 2) {
+          isOnline
+          firmwareVersion
+        }
+      }`,
+      { name: identity },
+    );
+    return ChargingStations.length === 1 &&
+      ChargingStations[0].isOnline === true &&
+      ChargingStations[0].firmwareVersion === initial_version;
+  }, "Synthetic CSMS baseline firmware projection");
+}
+
 (async () => {
   for (const prefix of ["16", "20"]) {
     const run = prefix + randomBytes(3).toString("hex"),
@@ -185,7 +203,19 @@ const { SimulatedCharger, poll } = require("./helpers/csms-local.cjs");
       await charger.call('BootNotification',f.protocol==='1.6'
         ?{chargePointVendor:'Synthetic',chargePointModel:'Fixture',firmwareVersion:f.initial_version}
         :{reason:'PowerUp',chargingStation:{vendorName:'Synthetic',model:'Fixture',firmwareVersion:f.initial_version}});
-      await check.click();
+      // The BootNotification acknowledgment can precede its read projection.
+      // Wait only on synthetic source readiness, then issue one UI read.
+      await waitForBaselineFirmware(f);
+      const compatibilityPath = `/api/vendor-ops/companies/${f.company_id}/chargers/${f.charger_id}/firmware-compatibility`;
+      const response = o.p.waitForResponse(r =>
+        new URL(r.url()).pathname === compatibilityPath &&
+        r.request().method() === "GET",
+      );
+      const [baselineReply] = await Promise.all([response, check.click()]);
+      assert.equal(
+        baselineReply.status(), 200,
+        `Projected source firmware compatibility response: ${await baselineReply.text()}`,
+      );
       const matrix = pane.locator("[data-firmware-compatibility]");
       await matrix.getByText(`Source firmware: ${f.initial_version}`, { exact: true }).waitFor();
       await matrix.getByText(`${f.version}: Signed source match`, { exact: true }).waitFor();
@@ -194,10 +224,9 @@ const { SimulatedCharger, poll } = require("./helpers/csms-local.cjs");
       await matrix.getByText(`الإصدار ${f.version}: تطابق مصدر موقع`, { exact: true }).waitFor();
       await o.p.locator("#language").click();
       await matrix.getByRole("heading", { name: "Authenticated source snapshot", exact: true }).waitFor();
-      const compatibilityPath = `**/api/vendor-ops/companies/${f.company_id}/chargers/${f.charger_id}/firmware-compatibility`;
       // A contradictory upstream/browser projection cannot promote a
       // revoked signer into a visually trusted firmware upgrade option.
-      await o.p.route(compatibilityPath, async (route) => {
+      await o.p.route(`**${compatibilityPath}`, async (route) => {
         const sourceReply = await route.fetch();
         assert.equal(sourceReply.status(), 200);
         const result = await sourceReply.json();

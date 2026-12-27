@@ -10,6 +10,7 @@ class Element {
     this.children = [];
     this.value = '';
     this.attributes = {};
+    this.dataset = {};
     this._text = '';
     this.disabled = false;
   }
@@ -26,18 +27,44 @@ class Element {
 }
 function fixture() {
   const root = new Element('div');
-  const window = {};
+  const listeners = new Map();
+  const window = {
+    addEventListener: (event, listener) => listeners.set(event, listener),
+    dispatchEvent: () => {},
+  };
   const document = {
+    documentElement: {},
     getElementById(id) {
-      assert.equal(id, 'admin-accounts');
-      return root;
+      return id === 'admin-accounts' ? root : null;
     },
     createElement(tag) { return new Element(tag); },
+    querySelector: () => null,
+    querySelectorAll(selector) {
+      assert.equal(selector, '[data-i18n],[data-en],[data-i18n-aria],[data-i18n-placeholder]');
+      const bound = [];
+      const scan = node => {
+        if (['i18n', 'en', 'i18nAria', 'i18nPlaceholder'].some(key => Object.hasOwn(node.dataset, key))) bound.push(node);
+        node.children.forEach(scan);
+      };
+      scan(root);
+      return bound;
+    },
+    addEventListener: () => {},
   };
-  vm.runInNewContext(fs.readFileSync(require('node:path').join(__dirname, '../services/business-api/public/admin-accounts.js'), 'utf8'), {
-    window, document, AbortController, URLSearchParams,
-  });
-  return { root, setActor: window.EvAdminAccounts.setActor };
+  const languagePolicy = {language: 'en', updateSelector: () => {}};
+  const context = vm.createContext({window, document, AbortController, URLSearchParams, Element, Event, EvLanguages: languagePolicy});
+  for (const script of ['locale-data.js', 'locale.js', 'admin-accounts.js']) {
+    const source = fs.readFileSync(require('node:path').join(__dirname, '../services/business-api/public', script), 'utf8');
+    vm.runInContext(source, context, {filename: script});
+  }
+  return {
+    root,
+    setActor: window.EvAdminAccounts.setActor,
+    setLanguage: language => {
+      languagePolicy.language = language;
+      listeners.get('ev:language-activation')();
+    },
+  };
 }
 function nodes(parent, tag) {
   const all = [];
@@ -539,4 +566,39 @@ test('malformed identity and business records suppress all private rows and deci
     assert.match(ui.root.textContent, /directory unavailable/);
     assert.doesNotMatch(ui.root.textContent, /private@example|Review history/);
   }
+});
+
+test('moderation language changes preserve private rows and forms without another API read', async () => {
+  const ui = fixture();
+  const requests = [];
+  ui.setActor({role:'admin'}, async (path, method, payload) => {
+    requests.push({path, method, payload});
+    if (method === 'PATCH') return {id:42, account_status:'suspended', moderation_revision:'1'};
+    return requests.length > 1
+      ? {...data, data:[{...data.data[0], account_status:'suspended', moderation_revision:'1'}]}
+      : data;
+  });
+  await tick();
+  assert.doesNotMatch(ui.root.textContent, /\p{Script=Arabic}/u);
+  const filter = nodes(ui.root, 'form')[0];
+  assert.equal(filter.attributes['aria-label'], 'Account filters');
+  nodes(ui.root, 'button').find(button => button.textContent === 'Suspend').onclick();
+  const form = nodes(ui.root, 'form')[1];
+  const reason = nodes(form, 'textarea')[0];
+  reason.value = 'Verified account policy breach';
+  ui.setLanguage('ar');
+  assert.equal(nodes(ui.root, 'form')[1], form);
+  assert.equal(requests.length, 1);
+  assert.match(ui.root.textContent, /تأكيد/);
+  assert.match(ui.root.textContent, /private@example.test/);
+  assert.match(reason.attributes['aria-label'], /سبب قرار الإشراف/);
+  assert.equal(reason.value, 'Verified account policy breach');
+  ui.setLanguage('en');
+  assert.doesNotMatch(ui.root.textContent, /\p{Script=Arabic}/u);
+  await form.onsubmit({preventDefault() {}});
+  assert.deepEqual(JSON.parse(JSON.stringify(requests[1].payload)), {
+    expected_status:'active', expected_revision:'0', account_status:'suspended', reason:'Verified account policy breach',
+  });
+  assert.match(ui.root.textContent, /Moderation saved/);
+  assert.match(ui.root.textContent, /Restore/);
 });

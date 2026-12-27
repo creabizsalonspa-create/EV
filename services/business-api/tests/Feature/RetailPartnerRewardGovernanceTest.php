@@ -99,6 +99,174 @@ class RetailPartnerRewardGovernanceTest extends TestCase
         DB::table('partner_reward_claims')->where('id', $claim['id'])->delete();
     }
 
+    public function test_customer_history_and_replay_reject_contradictory_redemption_owner(): void
+    {
+        [$reviewer, $review] = $this->sandboxOffer();
+        $customer = User::factory()->create();
+        $other = User::factory()->create();
+        $base = '/api/commercial/partner-rewards';
+        $source = DB::table('partner_reward_reviews')->find($review);
+        $approval = DB::table('partner_reward_review_events')->where('review_id', $review)
+            ->where('decision', 'approve')->first();
+        $key = 'contradictory-owner';
+        $request = hash('sha256', 'partner-reward-claim:'.$customer->id.':'.$key);
+        $redemption = DB::table('loyalty_redemptions')->insertGetId([
+            'user_id' => $other->id, 'reward_id' => $source->reward_id, 'points_cost' => 0,
+            'status' => 'pending', 'request_key' => $request, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('partner_reward_claims')->insert([
+            'review_id' => $review, 'approval_event_id' => $approval->id, 'user_id' => $customer->id,
+            'redemption_id' => $redemption, 'request_key' => $request, 'created_at' => now(),
+        ]);
+        $this->actingAs($customer)->getJson("$base/claims")->assertConflict();
+        $this->postJson("$base/offers/$review/claim", ['idempotency_key' => $key])->assertConflict();
+        $this->postJson("$base/claim-receipt", ['idempotency_key' => $key])->assertConflict();
+        $this->postJson("$base/claim-intents/cancel", ['review_id' => $review, 'idempotency_key' => $key])->assertConflict();
+        $this->actingAs($other)->getJson("$base/claims")->assertOk()->assertJsonCount(0, 'data');
+        $this->actingAs($reviewer);
+        foreach (['fulfill', 'reject'] as $action) {
+            $this->postJson("/api/commercial/loyalty/redemptions/$redemption/$action",
+                ['reason' => 'Contradictory imported claim must remain unchanged'])->assertConflict();
+        }
+        $this->assertDatabaseHas('loyalty_redemptions', ['id' => $redemption, 'status' => 'pending']);
+        $this->assertDatabaseCount('loyalty_redemption_events', 0);
+        $this->assertDatabaseCount('partner_reward_claims', 1);
+        $this->assertDatabaseCount('loyalty_redemptions', 1);
+        $this->assertDatabaseCount('loyalty_ledger', 0);
+        $this->assertDatabaseCount('finance_journals', 0);
+    }
+
+    public function test_imported_claim_after_revocation_cannot_borrow_historical_approval(): void
+    {
+        [$reviewer, $review, $path] = $this->sandboxOffer();
+        $customer = User::factory()->create();
+        $source = DB::table('partner_reward_reviews')->find($review);
+        $approval = DB::table('partner_reward_review_events')->where('review_id', $review)
+            ->where('decision', 'approve')->first();
+        $this->actingAs($reviewer)->postJson("$path/$review/revoke", $this->evidence(['expected_revision' => 2]))->assertOk();
+        $this->travel(2)->seconds();
+        $key = 'imported-after-revocation';
+        $request = hash('sha256', 'partner-reward-claim:'.$customer->id.':'.$key);
+        $redemption = DB::table('loyalty_redemptions')->insertGetId([
+            'user_id' => $customer->id, 'reward_id' => $source->reward_id, 'points_cost' => 0,
+            'status' => 'pending', 'request_key' => $request, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('partner_reward_claims')->insert([
+            'review_id' => $review, 'approval_event_id' => $approval->id, 'user_id' => $customer->id,
+            'redemption_id' => $redemption, 'request_key' => $request, 'created_at' => now(),
+        ]);
+        $base = '/api/commercial/partner-rewards';
+        $this->actingAs($customer)->getJson("$base/claims")->assertConflict();
+        $this->postJson("$base/claim-receipt", ['idempotency_key' => $key])->assertConflict();
+        $this->actingAs($reviewer)->getJson("$path/$review")->assertConflict();
+        foreach (['fulfill', 'reject'] as $action) {
+            $this->postJson("/api/commercial/loyalty/redemptions/$redemption/$action",
+                ['reason' => 'Invalid historical authority'])->assertConflict();
+        }
+        $this->assertDatabaseHas('loyalty_redemptions', ['id' => $redemption, 'status' => 'pending']);
+        $this->assertDatabaseCount('loyalty_redemption_events', 0);
+        $this->assertDatabaseCount('loyalty_ledger', 0);
+        $this->assertDatabaseCount('finance_journals', 0);
+    }
+
+    public function test_imported_later_approval_cannot_authorize_new_claim_or_historical_receipt(): void
+    {
+        [$reviewer, $review, $path] = $this->sandboxOffer();
+        $customer = User::factory()->create();
+        $source = DB::table('partner_reward_reviews')->find($review);
+        $this->actingAs($reviewer)->postJson("$path/$review/revoke", $this->evidence(['expected_revision' => 2]))->assertOk();
+        $approval = DB::table('partner_reward_review_events')->insertGetId([
+            'review_id' => $review, 'actor_id' => $reviewer->id, 'decision' => 'approve',
+            'revision' => 4, 'reason' => 'Contradictory imported approval',
+            'request_key' => hash('sha256', 'imported-later-approval'),
+            'fingerprint' => hash('sha256', 'imported-later-approval'), 'created_at' => now(),
+        ]);
+        $base = '/api/commercial/partner-rewards';
+        $this->actingAs($customer)->getJson("$base/offers")->assertOk()->assertJsonCount(0, 'data');
+        $this->postJson("$base/offers/$review/claim", ['idempotency_key' => 'new-after-revoke'])->assertConflict();
+        $request = hash('sha256', 'partner-reward-claim:'.$customer->id.':imported-claim');
+        $redemption = DB::table('loyalty_redemptions')->insertGetId([
+            'user_id' => $customer->id, 'reward_id' => $source->reward_id, 'points_cost' => 0,
+            'status' => 'pending', 'request_key' => $request, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('partner_reward_claims')->insert([
+            'review_id' => $review, 'approval_event_id' => $approval, 'user_id' => $customer->id,
+            'redemption_id' => $redemption, 'request_key' => $request, 'created_at' => now(),
+        ]);
+        $this->getJson("$base/claims")->assertConflict();
+        $this->postJson("$base/claim-receipt", ['idempotency_key' => 'imported-claim'])->assertConflict();
+        $this->actingAs($reviewer)->getJson("$path/$review")->assertConflict();
+        foreach (['fulfill', 'reject'] as $action) {
+            $this->postJson("/api/commercial/loyalty/redemptions/$redemption/$action",
+                ['reason' => 'Imported invalid approval must not release or fulfill'])->assertConflict();
+        }
+        $this->assertDatabaseHas('loyalty_redemptions', ['id' => $redemption, 'status' => 'pending']);
+        $this->assertDatabaseCount('loyalty_redemption_events', 0);
+        $this->assertDatabaseCount('loyalty_ledger', 0);
+        $this->assertDatabaseCount('finance_journals', 0);
+    }
+
+    public function test_partner_claim_history_and_fulfillment_require_same_operation_and_approval_chronology(): void
+    {
+        [$reviewer, $review, $reviewPath] = $this->sandboxOffer();
+        $base = '/api/commercial/partner-rewards';
+        $source = DB::table('partner_reward_reviews')->find($review);
+        $approval = DB::table('partner_reward_review_events')->where('review_id', $review)
+            ->where('decision', 'approve')->first();
+        foreach (['different-operation', 'before-approval'] as $case) {
+            $customer = User::factory()->create();
+            $key = hash('sha256', 'partner-reward-claim:'.$customer->id.':'.$case);
+            $created = $case === 'before-approval' ? now()->subMinute() : now();
+            $redemption = DB::table('loyalty_redemptions')->insertGetId([
+                'user_id' => $customer->id, 'reward_id' => $source->reward_id, 'points_cost' => 0,
+                'status' => 'pending', 'request_key' => $case === 'different-operation' ? hash('sha256', 'unrelated') : $key,
+                'created_at' => $created, 'updated_at' => $created,
+            ]);
+            DB::table('partner_reward_claims')->insert([
+                'review_id' => $review, 'approval_event_id' => $approval->id, 'user_id' => $customer->id,
+                'redemption_id' => $redemption, 'request_key' => $key, 'created_at' => now(),
+            ]);
+            $this->actingAs($customer)->getJson("$base/claims")->assertConflict();
+            $this->postJson("$base/claim-receipt", ['idempotency_key' => $case])->assertConflict();
+            $this->actingAs($reviewer)->getJson("$reviewPath/$review")->assertConflict();
+            $this->postJson("/api/commercial/loyalty/redemptions/$redemption/fulfill",
+                ['reason' => 'Invalid claim evidence must remain unchanged'])->assertConflict();
+            $this->assertDatabaseHas('loyalty_redemptions', ['id' => $redemption, 'status' => 'pending']);
+        }
+        $this->assertDatabaseCount('loyalty_ledger', 0);
+        $this->assertDatabaseCount('loyalty_redemption_events', 0);
+        $this->assertDatabaseCount('finance_journals', 0);
+    }
+
+    public function test_member_eligibility_is_rechecked_at_fulfillment_but_not_valid_release(): void
+    {
+        [$reviewer, $review] = $this->sandboxOffer();
+        $first = User::factory()->create();
+        $second = User::factory()->create();
+        $base = '/api/commercial/partner-rewards';
+        $one = $this->actingAs($first)->postJson("$base/offers/$review/claim",
+            ['idempotency_key' => 'first-current-member'])->assertCreated()->json('claim');
+        $two = $this->actingAs($second)->postJson("$base/offers/$review/claim",
+            ['idempotency_key' => 'second-current-member'])->assertCreated()->json('claim');
+        DB::table('users')->where('id', $first->id)->update(['account_status' => 'suspended']);
+        DB::table('users')->where('id', $second->id)->update(['email_verified_at' => null]);
+        $this->actingAs($reviewer);
+        $events = DB::table('loyalty_redemption_events')->count();
+        foreach ([$one, $two] as $claim) {
+            $this->postJson('/api/commercial/loyalty/redemptions/'.$claim['redemption_id'].'/fulfill',
+                ['reason' => 'Manual synthetic fulfillment'])->assertConflict();
+            $this->assertDatabaseHas('loyalty_redemptions', ['id' => $claim['redemption_id'], 'status' => 'pending']);
+        }
+        $this->assertDatabaseCount('loyalty_redemption_events', $events);
+        DB::table('users')->where('id', $first->id)->update(['account_status' => 'active']);
+        $this->postJson('/api/commercial/loyalty/redemptions/'.$one['redemption_id'].'/fulfill',
+            ['reason' => 'Member eligibility restored'])->assertOk()->assertJsonPath('redemption.status', 'fulfilled');
+        $this->postJson('/api/commercial/loyalty/redemptions/'.$two['redemption_id'].'/reject',
+            ['reason' => 'Release unavailable member entitlement'])->assertOk()->assertJsonPath('redemption.status', 'rejected');
+        $this->assertDatabaseCount('loyalty_ledger', 0);
+        $this->assertDatabaseCount('finance_journals', 0);
+    }
+
     public function test_customer_claim_history_is_bounded_and_private(): void
     {
         [, $review] = $this->sandboxOffer();
@@ -160,6 +328,38 @@ class RetailPartnerRewardGovernanceTest extends TestCase
             ->assertJsonPath('claims.data.0.cash_value', false);
         $this->assertDatabaseCount('finance_journals', 0);
         $this->assertDatabaseCount('loyalty_ledger', 0);
+    }
+
+    public function test_admin_history_rejects_a_claim_linked_to_different_intent_evidence(): void
+    {
+        [$reviewer, $review, $path] = $this->sandboxOffer();
+        $customer = User::factory()->create();
+        $offer = DB::table('partner_reward_reviews')->find($review);
+        $approval = DB::table('partner_reward_review_events')->where('review_id', $review)
+            ->where('decision', 'approve')->first();
+        $redemption = DB::table('loyalty_redemptions')->insertGetId([
+            'user_id' => $customer->id, 'reward_id' => $offer->reward_id, 'points_cost' => 0,
+            'status' => 'pending', 'request_key' => hash('sha256', 'different-intent'),
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('partner_reward_claims')->insert([
+            'user_id' => $customer->id, 'review_id' => $review, 'approval_event_id' => $approval->id,
+            'redemption_id' => $redemption, 'request_key' => hash('sha256', 'original-intent'),
+            'created_at' => now(),
+        ]);
+
+        $base = '/api/commercial/partner-rewards';
+        $this->actingAs($customer)->getJson("$base/claims")->assertConflict()->assertJsonMissingPath('data');
+        $this->actingAs($reviewer)->getJson("$path/$review")->assertConflict()
+            ->assertJsonMissingPath('claims');
+        foreach (['fulfill', 'reject'] as $action) {
+            $this->postJson("/api/commercial/loyalty/redemptions/$redemption/$action",
+                ['reason' => 'Mismatched immutable intent must not transition'])->assertConflict();
+        }
+        $this->assertDatabaseHas('loyalty_redemptions', ['id' => $redemption, 'status' => 'pending']);
+        $this->assertDatabaseCount('loyalty_redemption_events', 0);
+        $this->assertDatabaseCount('partner_reward_claims', 1);
+        $this->assertDatabaseCount('finance_journals', 0);
     }
 
     public function test_cancelled_partner_claim_fences_delayed_dispatch_and_is_idempotent_without_reserving_inventory(): void
@@ -358,6 +558,119 @@ class RetailPartnerRewardGovernanceTest extends TestCase
         $this->actingAs($maker)->postJson(self::REGISTRY."/{$partner}/reward-reviews", $this->evidence(['reward_id' => $reward, 'expected_partner_revision' => 2]))
             ->assertConflict();
         $this->assertDatabaseCount('partner_reward_reviews', 0);
+    }
+
+    public function test_imported_approval_without_original_proposal_cannot_authorize_discovery_or_transition(): void
+    {
+        [$reviewer, $validReview, $path] = $this->sandboxOffer();
+        $source = DB::table('partner_reward_reviews')->find($validReview);
+        $this->actingAs($reviewer)->postJson("$path/$validReview/revoke", $this->evidence(['expected_revision' => 2]))->assertOk();
+        $review = DB::table('partner_reward_reviews')->insertGetId([
+            'partner_id' => $source->partner_id, 'partner_version_id' => $source->partner_version_id,
+            'partner_revision' => $source->partner_revision, 'reward_id' => $source->reward_id,
+            'proposed_by' => $source->proposed_by, 'created_at' => now(),
+        ]);
+        DB::table('partner_reward_review_events')->insert([
+            'review_id' => $review, 'actor_id' => $reviewer->id, 'decision' => 'approve',
+            'revision' => 2, 'reason' => 'Imported approval without proposal',
+            'request_key' => hash('sha256', 'missing-proposal'), 'fingerprint' => hash('sha256', 'missing-proposal'),
+            'created_at' => now(),
+        ]);
+        $before = DB::table('partner_reward_review_events')->count();
+        $customer = User::factory()->create();
+        $base = '/api/commercial/partner-rewards';
+        $this->actingAs($customer)->getJson("$base/offers")->assertOk()->assertJsonCount(0, 'data');
+        $this->postJson("$base/offers/$review/claim", ['idempotency_key' => 'missing-proposal'])->assertConflict();
+        $this->actingAs($reviewer)->getJson("$path/$review")->assertConflict();
+        $this->postJson("$path/$review/revoke", $this->evidence(['expected_revision' => 2]))->assertConflict();
+        $this->assertSame($before, DB::table('partner_reward_review_events')->count());
+        $this->assertDatabaseCount('partner_reward_claims', 0);
+        $this->assertDatabaseCount('loyalty_redemptions', 0);
+        $this->assertDatabaseCount('loyalty_ledger', 0);
+        $this->assertDatabaseCount('finance_journals', 0);
+    }
+
+    public function test_independent_reward_approval_cannot_borrow_self_approved_partner_terms(): void
+    {
+        [, $validReview] = $this->sandboxOffer();
+        [$maker, $reviewer, $partner, $reward] = $this->setupReview(['starts_at' => now()->subMinute()->toISOString()]);
+        $version = DB::table('retail_partner_versions')->where('partner_id', $partner)->first();
+        // Imported registry approval bypasses the normal independent reviewer.
+        DB::table('retail_partner_events')->insert([
+            'partner_id' => $partner, 'version_id' => $version->id,
+            'action' => 'approve', 'reason' => 'Imported self approval',
+            'actor_id' => $maker->id, 'revision' => 2,
+            'request_key' => hash('sha256', 'self-approved-partner'), 'fingerprint' => hash('sha256', 'self-approved-partner'),
+            'created_at' => now(),
+        ]);
+        $path = self::REGISTRY."/{$partner}/reward-reviews";
+        $this->actingAs($maker)->postJson($path, $this->evidence(['reward_id' => $reward, 'expected_partner_revision' => 2]))
+            ->assertConflict();
+
+        // Even an independently approved reward cannot legitimize this registry.
+        $review = DB::table('partner_reward_reviews')->insertGetId([
+            'partner_id' => $partner, 'partner_version_id' => $version->id,
+            'partner_revision' => 2, 'reward_id' => $reward,
+            'proposed_by' => $maker->id, 'created_at' => now(),
+        ]);
+        foreach (['propose' => $maker, 'approve' => $reviewer] as $decision => $actor) {
+            DB::table('partner_reward_review_events')->insert([
+                'review_id' => $review, 'actor_id' => $actor->id, 'decision' => $decision,
+                'revision' => $decision === 'propose' ? 1 : 2, 'reason' => 'Imported reward review',
+                'request_key' => hash('sha256', 'self-approved-partner-'.$decision),
+                'fingerprint' => hash('sha256', 'self-approved-partner-'.$decision), 'created_at' => now(),
+            ]);
+        }
+
+        $base = '/api/commercial/partner-rewards';
+        $this->actingAs(User::factory()->create())->getJson("$base/offers")->assertOk()
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.review_id', $validReview);
+        $this->postJson("$base/offers/$review/claim", ['idempotency_key' => 'self-approved-partner'])->assertConflict();
+        $this->actingAs($reviewer)->getJson("$path/$review")->assertConflict();
+        $this->assertDatabaseCount('partner_reward_claims', 0);
+        $this->assertDatabaseCount('loyalty_redemptions', 0);
+        $this->assertDatabaseCount('loyalty_ledger', 0);
+        $this->assertDatabaseCount('finance_journals', 0);
+    }
+
+    public function test_historical_claim_requires_the_original_proposal_even_with_matching_independent_approval(): void
+    {
+        [$reviewer, $validReview, $path] = $this->sandboxOffer();
+        $source = DB::table('partner_reward_reviews')->find($validReview);
+        $customer = User::factory()->create();
+        $review = DB::table('partner_reward_reviews')->insertGetId([
+            'partner_id' => $source->partner_id, 'partner_version_id' => $source->partner_version_id,
+            'partner_revision' => $source->partner_revision, 'reward_id' => $source->reward_id,
+            'proposed_by' => $source->proposed_by, 'created_at' => now(),
+        ]);
+        $approval = DB::table('partner_reward_review_events')->insertGetId([
+            'review_id' => $review, 'actor_id' => $reviewer->id, 'decision' => 'approve',
+            'revision' => 2, 'reason' => 'Historical approval without proposal',
+            'request_key' => hash('sha256', 'historical-no-proposal'), 'fingerprint' => hash('sha256', 'historical-no-proposal'),
+            'created_at' => now(),
+        ]);
+        $key = 'historical-no-proposal-claim';
+        $request = hash('sha256', 'partner-reward-claim:'.$customer->id.':'.$key);
+        $redemption = DB::table('loyalty_redemptions')->insertGetId([
+            'user_id' => $customer->id, 'reward_id' => $source->reward_id, 'points_cost' => 0,
+            'status' => 'pending', 'request_key' => $request, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('partner_reward_claims')->insert([
+            'review_id' => $review, 'approval_event_id' => $approval, 'user_id' => $customer->id,
+            'redemption_id' => $redemption, 'request_key' => $request, 'created_at' => now(),
+        ]);
+        $base = '/api/commercial/partner-rewards';
+        $this->actingAs($customer)->getJson("$base/claims")->assertConflict();
+        $this->postJson("$base/claim-receipt", ['idempotency_key' => $key])->assertConflict();
+        $this->actingAs($reviewer)->getJson("$path/$review")->assertConflict();
+        foreach (['fulfill', 'reject'] as $action) {
+            $this->postJson("/api/commercial/loyalty/redemptions/$redemption/$action",
+                ['reason' => 'Missing original proposal evidence'])->assertConflict();
+        }
+        $this->assertDatabaseHas('loyalty_redemptions', ['id' => $redemption, 'status' => 'pending']);
+        $this->assertDatabaseCount('loyalty_redemption_events', 0);
+        $this->assertDatabaseCount('loyalty_ledger', 0);
+        $this->assertDatabaseCount('finance_journals', 0);
     }
 
     public function test_governance_history_is_immutable(): void

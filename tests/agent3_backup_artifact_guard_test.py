@@ -21,6 +21,46 @@ def sample_tar(path,name='file.txt',link=False):
             tar.addfile(item,io.BytesIO(data))
 
 class ArchiveTests(unittest.TestCase):
+    def test_corrupt_deflate_and_directory_payload_cannot_publish_manifest(self):
+        with tempfile.TemporaryDirectory() as d:
+            db, path, proof = [Path(d) / name for name in ('db', 'private.gz', 'proof')]
+            sample_db(db)
+            with tarfile.open(path, 'w:gz') as archive:
+                item = tarfile.TarInfo('data')
+                item.mode = 0o600
+                archive.addfile(item)
+                folder = tarfile.TarInfo('folder')
+                folder.type = tarfile.DIRTYPE
+                folder.mode = 0o700
+                folder.size = 1
+                archive.addfile(folder, io.BytesIO(b'x'))
+            for payload in (path.read_bytes(), b'\x1f\x8b\x08' + bytes(7) + b'\x07' + bytes(16)):
+                path.write_bytes(payload)
+                proof.write_text('stale')
+                self.assertEqual(guard.main(['record', '--pg-dump', str(db),
+                                             '--private-tar', str(path), '--manifest', str(proof)]), 1)
+                self.assertFalse(proof.exists())
+
+
+    def test_restore_requires_complete_tar_terminator_and_only_zero_padding(self):
+        import gzip
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / 'private.tar.gz'
+            sample_tar(path)
+            payload = gzip.decompress(path.read_bytes())
+            with tarfile.open(path) as archive:
+                archive.getmembers()
+                end = archive.offset
+            for suffix in (b'', bytes(512), bytes(1025), bytes(1024) + payload,
+                           b'broken'.ljust(1024, b'\0')):
+                with self.subTest(length=len(suffix)):
+                    path.write_bytes(gzip.compress(payload[:end] + suffix))
+                    with self.assertRaises(guard.ArchiveError):
+                        guard.safe_tar(path)
+            path.write_bytes(gzip.compress(payload[:end] + bytes(1024)))
+            self.assertEqual(guard.safe_tar(path)['regular_files'], 1)
+
+
     def test_run_local_manifest_hmac_authenticates_proof_and_rejects_tampering(self):
         import json
         import os

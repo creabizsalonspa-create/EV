@@ -11,7 +11,7 @@ use App\Services\Finance\FinanceService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
-return static function (bool $approveClaims = true, int $creditLimit = 1500, int $billingDay = 1): array {
+return static function (bool $approveClaims = true, int $creditLimit = 1500, int $billingDay = 1, ?int $importedClaimAmount = null): array {
     abort_unless(app()->environment('testing'), 403);
     $owner = User::factory()->create();
     $driver = User::factory()->create();
@@ -33,9 +33,27 @@ return static function (bool $approveClaims = true, int $creditLimit = 1500, int
         app(FinanceService::class)->snapshotSession($s, $tariff);
         $invoice = app(FinanceService::class)->issue($s, $driver->id);
         $invoices[] = $invoice;
-        $claim = $service->claim($a->id, $driver->id, ['invoice_id' => $invoice->id, 'cost_center_id' => $center, 'idempotency_key' => 'claim-'.$i]);
+        if ($i === 1 && $importedClaimAmount !== null) {
+            // Simulate an imported contradictory claim without rewriting an
+            // immutable invoice or bypassing the application's DB triggers.
+            $claimId = DB::table('corporate_claims')->insertGetId([
+                'agreement_id' => $a->id, 'invoice_id' => $invoice->id, 'driver_id' => $driver->id,
+                'cost_center_id' => $center, 'cost_center_code' => 'TEST', 'cost_center_name' => 'Concurrency test',
+                'amount_minor' => $importedClaimAmount, 'currency' => 'AED', 'minor_units' => 2,
+                'request_key' => hash('sha256', 'imported-claim-'.$invoice->id),
+                'fingerprint' => hash('sha256', 'imported-claim-source-'.$invoice->id), 'created_at' => now(),
+            ]);
+            $claim = DB::table('corporate_claims')->find($claimId);
+        } else {
+            $claim = $service->claim($a->id, $driver->id, ['invoice_id' => $invoice->id, 'cost_center_id' => $center, 'idempotency_key' => 'claim-'.$i]);
+        }
         $claims[] = $claim;
-        if ($approveClaims) {
+        if ($approveClaims && $i === 1 && $importedClaimAmount !== null) {
+            DB::table('corporate_claim_decisions')->insert([
+                'claim_id' => $claim->id, 'actor_id' => $owner->id, 'decision' => 'approved',
+                'reason' => 'Imported synthetic approval', 'created_at' => now(),
+            ]);
+        } elseif ($approveClaims) {
             $service->decide($claim->id, $owner->id, 'approved', 'Authorized synthetic test');
         }
     }

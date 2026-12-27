@@ -54,6 +54,7 @@ window.EvAdminLanguageSettings = (() => {
             if (epoch !== generation) return;
             render(settings);
             showStatus("", "");
+            await window.EvLocale?.refreshLanguages?.(settings);
         } catch {
             if (epoch === generation)
                 showStatus("Language settings could not be loaded. Refresh to try again.", "تعذّر تحميل إعدادات اللغة. حدّث الصفحة للمحاولة مجدداً.");

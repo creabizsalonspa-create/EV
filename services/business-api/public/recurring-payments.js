@@ -15,6 +15,18 @@ window.mountRecurringPayments = ({ container, api, ui, actor }) => {
         n.textContent = String(value ?? "");
         return n;
     }
+    function eventClock(label, arabicLabel, value) {
+        const line = document.createElement("p");
+        const time = document.createElement("time");
+        const instant = window.EvStationTime.serverEventDateTime(value);
+        if (instant) time.dateTime = instant;
+        line.append(
+            t("span", label, arabicLabel),
+            document.createTextNode(" · "),
+            window.EvStationTime.bindServerEventTime(time, value),
+        );
+        return line;
+    }
     const status = literal("p", ""),
         content = document.createElement("div");
     status.setAttribute("role", "status");
@@ -161,8 +173,7 @@ window.mountRecurringPayments = ({ container, api, ui, actor }) => {
                     literal("h4", row.brand + " •••• " + row.last_four),
                     literal("p", row.exp_month + "/" + row.exp_year),
                     literal("p", row.status),
-                    t("span", "Consent expires", "انتهاء التفويض"),
-                    literal("p", row.consent_expires_at),
+                    eventClock("Consent expires", "انتهاء التفويض", row.consent_expires_at),
                 );
                 if (row.id === result.default_method_id)
                     card.append(
@@ -210,7 +221,7 @@ window.mountRecurringPayments = ({ container, api, ui, actor }) => {
                 card.append(
                     literal("h4", "#" + row.id),
                     literal("p", row.status),
-                    literal("p", row.expires_at),
+                    eventClock("Enrollment expires", "انتهاء التسجيل", row.expires_at),
                 );
                 button(
                     card,
@@ -249,7 +260,9 @@ window.mountRecurringPayments = ({ container, api, ui, actor }) => {
                     card.append(
                         literal("p", j.state),
                         literal("p", j.failure_code),
-                        literal("p", j.next_attempt_at),
+                        ...(j.next_attempt_at == null ? [] : [
+                            eventClock("Next collection attempt", "محاولة التحصيل التالية", j.next_attempt_at),
+                        ]),
                     );
                 button(
                     card,
@@ -417,7 +430,7 @@ window.mountRecurringPayments = ({ container, api, ui, actor }) => {
                 card.append(
                     literal("p", row.subject),
                     literal("p", row.kind),
-                    literal("time", row.created_at),
+                    eventClock("Recorded at", "وقت التسجيل", row.created_at),
                 );
         }
         if (rows.current_page > 1)

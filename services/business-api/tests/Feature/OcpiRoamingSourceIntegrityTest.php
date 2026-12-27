@@ -153,6 +153,46 @@ class OcpiRoamingSourceIntegrityTest extends TestCase
         $this->assertDatabaseCount('charging_sessions', 0);
     }
 
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function test_future_terminal_source_preserves_held_capacity_until_corrected(bool $observedActive): void
+    {
+        [, $driver, , $provider, $location] = $this->fixture();
+        [$id] = $this->start($driver, $location);
+        $order = DB::table('ocpi_roaming_orders')->find($id);
+        $raw = $this->sourceSessionFixture($provider, $order, $this->writes[0]['body']);
+        $service = app(RecordSynchronizer::class);
+        $url = '/api/roaming/sandbox-orders/'.$id.'/reconcile';
+        if ($observedActive) {
+            $service->ingest($provider, 'sessions', [$raw]);
+            $this->postJson($url)->assertOk()->assertJsonPath('state', 'source_active');
+            $this->travel(1)->seconds();
+        }
+        $before = DB::table('ocpi_roaming_orders')->find($id);
+        $raw['status'] = 'COMPLETED';
+        $raw['last_updated'] = now()->toISOString();
+        $raw['end_date_time'] = now()->addHour()->toISOString();
+        $service->ingest($provider, 'sessions', [$raw]);
+        $this->postJson($url)->assertOk()->assertJsonPath('state', $before->state)
+            ->assertJsonPath('reconciliation_state', 'requires_review');
+        $held = DB::table('ocpi_roaming_orders')->find($id);
+        $this->assertNotNull($held->active_target_key);
+        $this->assertSame($before->active_target_key, $held->active_target_key);
+        $this->assertSame($before->source_session_record_id, $held->source_session_record_id);
+        $this->assertSame($before->source_session_hash, $held->source_session_hash);
+        $this->assertSame($before->reservation_closed_at, $held->reservation_closed_at);
+
+        $this->travel(3)->seconds();
+        $raw['last_updated'] = now()->toISOString();
+        $raw['end_date_time'] = now()->toISOString();
+        $service->ingest($provider, 'sessions', [$raw]);
+        $this->postJson($url)->assertOk()->assertJsonPath('state', 'source_completed');
+        $this->assertNull(DB::table('ocpi_roaming_orders')->find($id)->active_target_key);
+        $this->assertCount(2, $this->writes);
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertDatabaseCount('charging_sessions', 0);
+    }
+
     public function test_corrupt_cdr_projection_cannot_become_consistent_financial_lineage(): void
     {
         [, $driver, , $provider, $location] = $this->fixture();

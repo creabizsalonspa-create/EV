@@ -275,6 +275,7 @@ class _OperationalState extends State<OperationalAnalyticsView>
         throw const FormatException('Inconsistent source coverage');
       }
     }
+    final invoiceGroups = <String>{};
     for (final row in result['invoice_facts']) {
       if (result['financial_visible'] != true ||
           row is! Map ||
@@ -282,10 +283,15 @@ class _OperationalState extends State<OperationalAnalyticsView>
           !RegExp(r'^[A-Z]{3}$').hasMatch(row['currency']) ||
           !exact(row['minor_units']) ||
           row['minor_units'] > 3 ||
+          !exact(row['invoices']) ||
+          row['invoices'] == 0 ||
           !exact(row['invoiced_minor']) ||
           !exact(row['vendor_allocated_minor']) ||
           row['evidence'] != 'SIMULATED')
         throw const FormatException('Invalid invoice fact');
+      if (!invoiceGroups.add("${row['currency']}:${row['minor_units']}")) {
+        throw const FormatException('Duplicate invoice group');
+      }
     }
     if (result['feedback_groups'] != null) {
       if (result['feedback_groups'] is! List ||

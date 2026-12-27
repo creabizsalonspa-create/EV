@@ -474,6 +474,8 @@ class ChargerFirmwareController extends Controller
                     $this->requireCurrentDeployment($r, $company, $charger, $b, $release, $guard);
                     $guard->requireOperationGeneration($current, $b);
                     $token = $credential();
+                    // Preflight and token acquisition may outlast the private download.
+                    abort_unless(now('UTC')->lt(CarbonImmutable::parse($current->download_expires_at, 'UTC')), 409, 'Firmware download expired before dispatch.');
                     $action = $b->protocol === '1.6' ? 'signedUpdateFirmware' : 'updateFirmware';
                     $wireAttempted = true; // From here even an exception is an uncertain command outcome.
                     $reply = Http::timeout(10)->withoutRedirecting()->withToken($token)->post($operationsBase.'/ocpp/'.$b->protocol.'/configuration/'.$action.'?'.http_build_query(['identifier' => $b->identifier, 'tenantId' => 1]), $payload);

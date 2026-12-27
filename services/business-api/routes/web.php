@@ -10,6 +10,7 @@ use App\Http\Controllers\AdminCommandSecretStorageController;
 use App\Http\Controllers\AdminImpersonationReviewController;
 use App\Http\Controllers\AdminKycQueueController;
 use App\Http\Controllers\AdminLanguageSettingsController;
+use App\Http\Controllers\AdminLicensedCoverageController;
 use App\Http\Controllers\AdminOperationalHealthController;
 use App\Http\Controllers\AdminOperationsMapController;
 use App\Http\Controllers\AdminOperatorRoleHistoryController;
@@ -98,6 +99,7 @@ Route::middleware(['auth', 'throttle:platform-api'])->group(function () {
     Route::post('/api/simulations/{session}/stop', [SimulationController::class, 'stop']);
 });
 
+Route::get('/admin/licensed-coverage', [AdminLicensedCoverageController::class, 'show'])->middleware(['auth', RejectAdminPersonalAccessToken::class, 'throttle:platform-api']);
 Route::get('/api/admin/operations/map', [AdminOperationsMapController::class, 'index'])->middleware(['auth', RejectAdminPersonalAccessToken::class, 'throttle:platform-api']);
 Route::get('/api/admin/operations/provisioning/{station}', [AdminProvisioningReviewController::class, 'show'])->where('station', '[1-9][0-9]{0,15}')->middleware(['auth', RejectAdminPersonalAccessToken::class, 'throttle:platform-api']);
 Route::get('/api/admin/operational-health', [AdminOperationalHealthController::class, 'show'])->middleware(['auth', RejectAdminPersonalAccessToken::class, 'throttle:platform-api']);

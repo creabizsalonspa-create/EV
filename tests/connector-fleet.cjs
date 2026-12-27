@@ -15,7 +15,11 @@ for(const ar of [false,true]){
  const next=page.getByRole('button',{name:ar?'التالي':'Next',exact:true});
  const oldDiagnostics=await diagnostics.elementHandle(), oldNext=await next.elementHandle();
  assert.deepEqual(await page.evaluate(()=>opened),[]);await diagnostics.click();assert.deepEqual(await page.evaluate(()=>opened),[[7,9]]);
- await page.locator('input').fill('999');await next.click();await page.getByText(ar?'تقرير قديم؛ الحالة الحالية غير معروفة':'Stale report; current state unknown',{exact:true}).waitFor();
+ await page.locator('input').fill('999');
+ assert.equal(await page.locator('article').count(),0);
+ assert.equal(await diagnostics.count(),0);
+ assert.equal(await page.evaluate(()=>reads.length),1);
+ await next.click();await page.getByText(ar?'تقرير قديم؛ الحالة الحالية غير معروفة':'Stale report; current state unknown',{exact:true}).waitFor();
  for (const control of [oldDiagnostics, oldNext]) {
   await control.evaluate(button=>{
    if(button.isConnected)throw Error('Expected detached control');
@@ -68,6 +72,8 @@ for(const ar of [false,true]){
  await page.locator('article').waitFor();
  assert.match(await page.locator('article').textContent(),ar?/يتطلب فحص التسجيل/:/Requires registration inspection/);
  await page.locator('select[name="fleet-registration-state"]').selectOption('registered');
+ assert.equal(await page.locator('article').count(),0);
+ assert.equal(await page.evaluate(()=>registrationReads.length),1);
  await page.getByRole('button',{name:ar?'التالي':'Next',exact:true}).click();
  await page.getByText('Direct · Pending 2',{exact:true}).waitFor();
  assert.deepEqual(await page.evaluate(()=>registrationReads),[

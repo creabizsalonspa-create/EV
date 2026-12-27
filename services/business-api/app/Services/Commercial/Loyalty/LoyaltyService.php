@@ -2,8 +2,10 @@
 
 namespace App\Services\Commercial\Loyalty;
 
+use App\Models\Finance\Invoice;
 use App\Models\User;
 use App\Services\Commercial\Referrals\ReferralSource;
+use App\Services\Finance\InvoiceReconciliationAudit;
 use App\Services\Retail\PartnerRewardGovernance;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -66,9 +68,18 @@ class LoyaltyService
         return DB::table('loyalty_policies')->where('currency', $currency)->where('effective_from', '<=', $at)->orderByDesc('effective_from')->orderByDesc('id')->first();
     }
 
-    private function source(object $invoice): array
+    private function source(int $invoiceId, ?int $awardMemberId = null): array
     {
-        $paid = (int) DB::table('finance_payments')->where('invoice_id', $invoice->id)->sum('amount_minor');
+        $invoice = Invoice::findOrFail($invoiceId);
+        abort_unless($awardMemberId === null || (int) $invoice->user_id === $awardMemberId, 409,
+            'Promotional award member does not match the invoice owner.');
+
+        // A matching sum alone cannot establish a qualifying capture: imported
+        // opposite amounts or wrong-currency journals may cancel in that sum.
+        // Reuse the canonical source audit before awarding or reversing points.
+        $audit = app(InvoiceReconciliationAudit::class)->inspect($invoice);
+        abort_unless($audit['status'] === 'reconciled', 409, 'Promotional invoice source requires reconciliation.');
+        $paid = $audit['paid_minor'];
         $refund = (int) DB::table('finance_refunds')->where('invoice_id', $invoice->id)->selectRaw('COALESCE(SUM(vendor_minor + commission_minor),0) AS subtotal')->value('subtotal');
         $uncertain = DB::table('payment_recovery_intents as p')->join('gateway_checkouts as c', 'c.id', '=', 'p.checkout_id')->where('p.scope', 'charging')->where('c.invoice_id', $invoice->id)->whereIn('p.status', ['executing', 'uncertain', 'needs_review'])->exists();
         $hold = $uncertain || DB::table('gateway_cases')->where('invoice_id', $invoice->id)->where('status', 'open')->exists() || DB::table('finance_refund_requests')->where('invoice_id', $invoice->id)->where('status', 'pending')->exists();
@@ -79,10 +90,9 @@ class LoyaltyService
         return ['qualified' => $paid === (int) $invoice->total_minor && $invoice->total_minor > 0 && $invoice->subtotal_minor > 0 && ! $hold, 'remaining_minor' => $lost ? 0 : max(0, (int) $invoice->subtotal_minor - $refund), 'hold' => $hold];
     }
 
-    private function target(object $award): int
+    private function target(object $award, ?array $source = null): int
     {
-        $invoice = DB::table('finance_invoices')->find($award->invoice_id);
-        $source = $this->source($invoice);
+        $source ??= $this->source((int) $award->invoice_id, (int) $award->user_id);
 
         return min((int) $award->points, $this->floor((int) $award->points, $source['remaining_minor'], (int) $award->qualifying_minor));
     }
@@ -143,12 +153,14 @@ class LoyaltyService
         $pending = 0;
         $held = false;
         foreach ($awards as $award) {
-            $qualified += $this->target($award);
+            $source = $this->source((int) $award->invoice_id, (int) $award->user_id);
+            $target = $this->target($award, $source);
+            $qualified += $target;
             $expired = $this->deducted($award->id, 'expiry');
-            $desired = min((int) $award->points - $expired, (int) $award->points - $this->target($award));
+            $desired = min((int) $award->points - $expired, (int) $award->points - $target);
             $pending += max(0, $desired - $this->deducted($award->id, 'reversal'));
             $pending += Carbon::parse($award->expires_at)->lte(now()) ? max(0, $this->remaining($award) - max(0, $desired - $this->deducted($award->id, 'reversal'))) : 0;
-            $held = $held || $this->source(DB::table('finance_invoices')->find($award->invoice_id))['hold'];
+            $held = $held || $source['hold'];
         }
         $balance = (int) DB::table('loyalty_ledger')->where('user_id', $user)->sum('points');
 
@@ -173,9 +185,12 @@ class LoyaltyService
             $invoice = DB::table('finance_invoices')->where('id', $hint->id)->lockForUpdate()->first();
             $this->reconcileLocked($invoice->user_id, $actor);
             if ($old = DB::table('loyalty_awards')->where('invoice_id', $invoice->id)->first()) {
+                abort_unless((int) $old->user_id === (int) $invoice->user_id, 409,
+                    'Promotional award member does not match the invoice owner.');
+
                 return $old;
             }
-            $source = $this->source($invoice);
+            $source = $this->source((int) $invoice->id);
             abort_unless($source['qualified'] && $source['remaining_minor'] > 0, 409, 'Only fully captured canonical invoices without unresolved payment, refund or dispute evidence qualify.');
             $policy = $this->policy($invoice->currency, $invoice->created_at);
             abort_unless($policy && $policy->enabled && (int) $policy->minor_units === (int) $invoice->minor_units, 409, 'No enabled effective earning policy for this invoice currency/precision.');
@@ -392,7 +407,7 @@ class LoyaltyService
     /** Read-only canonical receipt/refund/uncertainty evidence; never a new ledger. */
     public function promotionSource(object $invoice): array
     {
-        return $this->source($invoice);
+        return $this->source((int) $invoice->id);
     }
 
     public function reserveReferralReward(int $qualificationId, string $role): object
@@ -479,8 +494,10 @@ class LoyaltyService
                 }
                 $activation->requirePointIsolation((int) $hint->user_id);
             }
-            User::whereKey($hint->user_id)->lockForUpdate()->firstOrFail();
+            $member = User::whereKey($hint->user_id)->lockForUpdate()->firstOrFail();
             if ($partnerClaim && $action === 'fulfill' && $hint->status !== 'fulfilled') {
+                abort_unless($member->role === 'customer' && $member->account_status === 'active'
+                    && $member->email_verified_at !== null, 409, 'The partner reward member is no longer eligible for fulfillment.');
                 app(PartnerRewardGovernance::class)->lockEligibleSandboxReview((int) $partnerClaim->review_id, (int) $partnerClaim->approval_event_id);
             }
             $backing = DB::table('loyalty_referral_rewards as rr')->join('loyalty_referral_qualifications as q', 'q.id', '=', 'rr.qualification_id')
@@ -492,6 +509,13 @@ class LoyaltyService
             DB::table('finance_invoices')->whereIn('id', $invoiceIds)->orderBy('id')->lockForUpdate()->get();
             DB::table('loyalty_rewards')->where('id', $hint->reward_id)->lockForUpdate()->first();
             $row = DB::table('loyalty_redemptions')->where('id', $id)->lockForUpdate()->first();
+            if ($partnerClaim) {
+                // Historical approval permits valid release after revocation,
+                // but never replaces current authority for new fulfillment.
+                $governance = app(PartnerRewardGovernance::class);
+                $governance->requireClaimEvidence($governance->claimEvidenceQuery()
+                    ->where('claim.id', $partnerClaim->id)->where('claim.redemption_id', $id)->first());
+            }
             $target = ['fulfill' => 'fulfilled', 'reject' => 'rejected'][$action] ?? null;
             abort_unless($target, 422);
             if ($row->status === $target) {

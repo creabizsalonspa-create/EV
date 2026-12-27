@@ -246,9 +246,22 @@ const { SimulatedCharger, poll } = require("./helpers/csms-local.cjs");
         await repairs
           .getByText("Physical repair not verified", { exact: true })
           .waitFor();
-        await repairs
-          .getByText("Recovery #" + closure.closure_evidence.recovery.source_event_id, { exact: false })
-          .waitFor();
+        for (const key of ["fault", "recovery", "latest"]) {
+          const event = closure.closure_evidence[key];
+          const clock = repairs.locator(`[data-repair-evidence-clock="${key}"][data-source-event-id="${event.source_event_id}"]`);
+          const expected = await page.evaluate(
+            (source) => ["en", "ar"].map((lang) =>
+              window.EvStationTime.serverEventTime(source, lang)
+            ), event.occurred_at,
+          );
+          assert.notEqual(expected[0], "Event time unavailable");
+          const actual = await clock.evaluate((node) => ({
+            translations: [node.dataset.en, node.dataset.ar],
+            visible: node.textContent,
+          }));
+          assert.deepEqual(actual.translations, expected);
+          assert.ok(expected.includes(actual.visible));
+        }
         assert.equal(
           charger.commands.some((command) =>
             [

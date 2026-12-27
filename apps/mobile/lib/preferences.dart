@@ -35,6 +35,7 @@ class AppPreferences extends ChangeNotifier {
   List<Locale> get supportedLocales =>
       _arabicEnabled ? const [_english, _arabic] : const [_english];
   bool _disposed = false;
+  bool _loading = false;
   void _notify() {
     if (!_disposed) notifyListeners();
   }
@@ -45,8 +46,12 @@ class AppPreferences extends ChangeNotifier {
   AppPreferences(this.store);
 
   Future<void> load() async {
+    if (_disposed || _loading || saving || (ready && !storageError)) return;
+    _loading = true;
     try {
       final raw = await store.read();
+      if (_disposed) return;
+      storageError = false;
       if (raw != null) {
         try {
           final data = jsonDecode(raw);
@@ -63,13 +68,18 @@ class AppPreferences extends ChangeNotifier {
         }
       }
     } catch (_) {
-      storageError = true;
+      if (!_disposed) storageError = true;
+    } finally {
+      _loading = false;
+      if (!_disposed) {
+        ready = true;
+        _notify();
+      }
     }
-    ready = true;
-    _notify();
   }
 
   Future<void> refreshLanguages(Future<dynamic> Function() fetch) async {
+    if (_disposed) return;
     final generation = ++_languageRefresh;
     var revision = 0;
     var allowsArabic = false;
@@ -106,12 +116,17 @@ class AppPreferences extends ChangeNotifier {
   }
 
   Future<void> update({ThemeMode? theme, Locale? locale}) async {
-    if (saving) return;
+    if (_disposed || !ready || _loading || saving) return;
     final nextTheme = theme ?? this.theme;
-    if (locale != null && !supportedLocales.contains(locale)) return;
-    final nextLocale = locale ?? _preferredLocale;
+    final requestedLocale = locale == null ? null : Locale(locale.languageCode);
+    if (requestedLocale != null &&
+        !supportedLocales.contains(requestedLocale)) {
+      return;
+    }
+    final nextLocale = requestedLocale ?? _preferredLocale;
     saving = true;
     _notify();
+    if (_disposed) return;
     try {
       await store.write(
         jsonEncode({
@@ -119,14 +134,16 @@ class AppPreferences extends ChangeNotifier {
           'locale': nextLocale.languageCode,
         }),
       );
+      if (_disposed) return;
       this.theme = nextTheme;
       _preferredLocale = nextLocale;
       storageError = false;
     } catch (_) {
-      storageError = true;
+      if (!_disposed) storageError = true;
+    } finally {
+      saving = false;
+      _notify();
     }
-    saving = false;
-    _notify();
   }
 
   @override

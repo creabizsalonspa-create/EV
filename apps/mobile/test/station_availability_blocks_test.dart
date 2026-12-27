@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:creabiz_ev/api.dart';
 import 'package:creabiz_ev/station_availability_blocks.dart';
@@ -66,6 +67,34 @@ class ConfirmedWriteApi extends CancellationApi {
 }
 
 void main(){
+ for (final language in ['en', 'ar']) {
+  testWidgets('block history localizes source UTC clocks ($language)', (tester) async {
+    final api = CancellationApi();
+    addTearDown(api.close);
+    api.block['starts_at'] = '2026-11-17T13:00:00+04:00';
+    await tester.pumpWidget(MaterialApp(
+      locale: Locale(language),
+      supportedLocales: const [Locale('en'), Locale('ar')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      home: StationAvailabilityBlocksView(api: api, stationId: 7),
+    ));
+    await tester.pumpAndSettle();
+
+    final context = tester.element(find.byType(StationAvailabilityBlocksView));
+    final clock = MaterialLocalizations.of(context);
+    final date = clock.formatCompactDate(DateTime.utc(2026, 11, 17));
+    for (final hour in [9, 10]) {
+      final time = clock.formatTimeOfDay(
+        TimeOfDay(hour: hour, minute: 0),
+        alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+      );
+      expect(find.text('$date · $time · \u2068UTC\u2069'), findsOneWidget);
+    }
+    expect(find.textContaining('2026-11-17T'), findsNothing);
+    expect(api.writes, 0);
+  });
+ }
+
  testWidgets('mismatched cancellation receipt clears native cancel grant', (tester) async {
   tester.view.physicalSize=const Size(900,1600);tester.view.devicePixelRatio=1;
   addTearDown(tester.view.resetPhysicalSize);addTearDown(tester.view.resetDevicePixelRatio);

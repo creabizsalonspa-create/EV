@@ -37,10 +37,60 @@ async function verifyForegroundRefresh(eventName) {
     assert.equal(languages.language, "en");
 }
 
+async function verifyAdminRefresh() {
+    const window = new EventTarget();
+    const document = new EventTarget();
+    const toggle = {};
+    const form = { elements: { arabic_enabled: toggle }, reset() {}, querySelector: () => ({}) };
+    const refresh = {};
+    document.documentElement = { lang: "ar" };
+    document.getElementById = id => ({
+        "admin-settings": { querySelector: () => form },
+        "admin-language-refresh": refresh,
+        "admin-language-status": { dataset: {} },
+    })[id];
+    const policy = (revision, enabled) => ({
+        default_language: "en", revision, arabic_enabled: enabled,
+        enabled_languages: enabled ? ["en", "ar"] : ["en"],
+    });
+    const publicRead = { ok: true, json: async () => policy(1, true) };
+    let publicReply = publicRead;
+    const load = name => runInNewContext(readFileSync(`services/business-api/public/${name}`, "utf8"), {
+        window, document, Event, AbortSignal,
+        localStorage: { getItem: () => "ar" },
+        fetch: async () => publicReply,
+    });
+    load("language-activation.js");
+    await window.EvLanguages.refresh();
+    window.EvLocale = {
+        refreshLanguages: confirmedPolicy => window.EvLanguages.refresh({ force: true, confirmedPolicy }),
+    };
+    load("admin-language-settings.js");
+    let currentSettings = policy(1, true);
+    await window.EvAdminLanguageSettings.setActor({ role: "admin" }, async () => currentSettings);
+    assert.equal(window.EvLanguages.language, "ar");
+
+    currentSettings = policy(2, false);
+    let finishPublic;
+    publicReply = new Promise(resolve => { finishPublic = resolve; });
+    const refreshed = refresh.onclick();
+    await new Promise(setImmediate);
+    try {
+        assert.equal(window.EvLanguages.language, "en", "The authoritative admin read must apply the disable immediately");
+    } finally {
+        finishPublic(publicRead);
+        await refreshed;
+    }
+    assert.equal(toggle.checked, false);
+    assert.equal(window.EvLanguages.language, "en", "A stale public read cannot restore Arabic");
+}
+
 (async () => {
     await verifyForegroundRefresh("visibilitychange");
     await verifyForegroundRefresh("pageshow");
     console.log("PASS foreground refresh supersedes a pending language request.");
+    await verifyAdminRefresh();
+    console.log("PASS authoritative Super Admin settings refresh switches the tab to English.");
     const browser = await chromium.launch({
         executablePath: process.env.EV_CHROMIUM_PATH || undefined,
         args: ["--no-sandbox"],

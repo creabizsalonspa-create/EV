@@ -60,5 +60,51 @@
         "conclusion": "success"
       }
     ]
+  },
+  "ocpi_reconciliation_refresh": {
+    "pr": 803,
+    "canonical_sha": "963b5b5ef13a779eb3bc7c76153ebdaba795f03d",
+    "prior_candidate_sha": "4c9fcbc083f4d8f9f5d831ccd0ba06d44b5b58a5",
+    "implementation": "Carry forward OCPI source-window normalization and session/CDR reconciliation integrity. The canonical changes since the verified candidate base do not overlap the eight candidate files.",
+    "test_status": "Prior candidate Native 50577168005 and Platform 50577168016 passed. Fresh hosted verification is required for the refreshed commit.",
+    "next_action": "Verify Platform and applicable Native checks on the current PR head before serialized integration. Keep real partner activation and interoperability evidence separate."
+  },
+  "polling_interval_consent_candidate": {
+    "pr": 872,
+    "requirement_id": "6.4.7",
+    "canonical_sha": "900b10fb381c809b977577c8017e1988b1aed3e4",
+    "prior_candidate_sha": "b206799059afc69a8efa8e089b5844d1602eea49",
+    "implementation": "Bind reviewed OCPI polling consent to its exact interval and require renewed consent when the value changes.",
+    "verification": "The two source paths in the canonical tree match the original base blobs. The prior exact candidate passed Platform 50222564347. The focused local Node fixture passed in English and Arabic and previously reproduced the defect on the base.",
+    "next_action": "Verify mandatory Platform at the exact refreshed candidate, then serialize canonical integration. Keep broader authorized adapter and live interoperability acceptance open.",
+    "prepared_source_sha": "4e8c74f012b3623da195645029c051ecaa988fd8"
+  },
+  "reservation_closure_chronology_candidate": {
+    "pr": 489,
+    "requirement_id": "6.3.7",
+    "canonical_sha": "a4c94b41e0581c6496db3653ef4afdb371962ddc",
+    "prior_candidate_sha": "b14cd207558f2cc8eb5c22d71af9f5e8456531b8",
+    "prepared_branch": "agent2/prepared-489-20261225",
+    "implementation": "Validate stored cancellation callback and source timestamps against the recorded attempt and current time using the strict UTC parser. Preserve reservation capacity when evidence is malformed or future-dated.",
+    "verification": "Exact canonical base blobs verified. Both historical Platform 46161718450 and Native 46161718429 passed. PHP lint and 11 isolated chronology cases passed on the local replay; full connected validation remains pending.",
+    "next_action": "Verify exact hosted Platform and applicable checks before integrating serially. Preserve original inventory evidence and live partner approval gates.",
+    "prepared_source_sha": "91a5acfa0bccda827ad1aaca1aa5f20162a9b023"
+  },
+  "licensed_coverage_admin_candidate": {
+    "pr": 441,
+    "related_requirement": "6.2.4",
+    "canonical_sha": "d9916e2d68d9356465bc2aa8eae5eed60ee65330",
+    "prior_candidate_sha": "d084a40e2ae72a8a2a60d0546d5dd9450a3ddea7",
+    "prepared_branch": "agent2/prepared-441-20261225",
+    "implementation": "Restore the private cache-only Admin coverage history view on current routes and navigation. Render English when Arabic is disabled, preserve the saved preference, and restore it after authorized enablement.",
+    "verification": "Historical exact candidate passed Platform 46217749016 and Finance 46217749054. Route and navigation anchors reconciled with canonical. New feature regression drafted against existing Super Admin API and awaits hosted Laravel.",
+    "next_action": "Verify fresh Platform, including Pint and new localized coverage Laravel regression, and applicable Finance before integration.",
+    "prepared_source_sha": "d85644d24d77bd6e9f44b117200a7a3a041d1abf",
+    "prior_failure": {
+      "sha": "c90dd817ece24aa9bf3ac7359eb6f90e3cf90b49",
+      "platform_run": 51749778807,
+      "finance_run": 51749778820,
+      "detail": "Finance passed. Platform stopped at Pint ordered_imports in routes/web.php. Placed the licensed coverage controller import after the language settings controller import."
+    }
   }
 }

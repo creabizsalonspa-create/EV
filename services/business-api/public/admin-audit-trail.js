@@ -232,6 +232,7 @@ window.EvAdminAuditTrail = (() => {
         if (user?.role !== "admin") return;
 
         request = api;
+        const actorGeneration = generation;
         const filters = node("form");
         filters.setAttribute("aria-label", "Admin audit trail filters");
         prefix = node("input");
@@ -249,7 +250,7 @@ window.EvAdminAuditTrail = (() => {
         filters.append(field("Action prefix", prefix), field("Actor ID (optional)", actor), apply);
         filters.onsubmit = event => {
             event.preventDefault();
-            load(true);
+            if (actorGeneration === generation) return load(true);
         };
         message = node("p");
         message.setAttribute("role", "status");
@@ -263,13 +264,16 @@ window.EvAdminAuditTrail = (() => {
             denialWindow.append(option);
         }
         denialWindow.value = "24h";
-        denialWindow.onchange = invalidateDenials;
+        const invalidateCurrentDenials = () => {
+            if (actorGeneration === generation) invalidateDenials();
+        };
+        denialWindow.onchange = invalidateCurrentDenials;
         denialActor = node("input");
         denialActor.type = "text";
         denialActor.inputMode = "numeric";
         denialActor.maxLength = 16;
         denialActor.setAttribute("aria-label", "MFA denial actor ID");
-        denialActor.oninput = invalidateDenials;
+        denialActor.oninput = invalidateCurrentDenials;
         denialScope = node('select');
         denialScope.setAttribute('aria-label', 'MFA denial evidence scope');
         for (const [value, en, ar] of [['admin', 'Admin MFA', 'مصادقة المشرف'],
@@ -279,9 +283,11 @@ window.EvAdminAuditTrail = (() => {
             denialScope.append(option);
         }
         denialScope.value = 'admin';
-        denialScope.onchange = invalidateDenials;
+        denialScope.onchange = invalidateCurrentDenials;
         const denialButton = button("Review MFA denial evidence / مراجعة رفض المصادقة",
-            () => loadDenials());
+            () => {
+                if (actorGeneration === generation) return loadDenials();
+            });
         denialOutput = node("section");
         denialOutput.setAttribute("aria-label", "Observed MFA denial evidence");
         root.append(filters, message, results, field("Security observation window", denialWindow),

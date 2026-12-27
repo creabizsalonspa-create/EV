@@ -5,7 +5,7 @@ const execFile = promisify(require("node:child_process").execFile);
 const { BusinessClient } = require("./helpers/business-client.cjs");
 const { graph, poll } = require("./helpers/csms-local.cjs");
 const { SimulatedCharger } = require("./helpers/csms-local.cjs");
-const { stationIdentity, statusSequence, requireReadIdentity } = require("./helpers/ocpp-source-matrix.cjs");
+const { outageHistory, stationIdentity, statusSequence, requireReadIdentity } = require("./helpers/ocpp-source-matrix.cjs");
 async function businessAccount(role) {
   const client = await new BusinessClient().register(role);
   if (
@@ -333,7 +333,7 @@ async function mixedProtocolReconnect() {
   };
   const history = async (id) => {
     const data = await graph(
-      "query($id:Int!){StatusNotifications(where:{tenantId:{_eq:1},stationId:{_eq:$id}},order_by:{id:asc},limit:20){id evseId connectorId connectorStatus}}",
+      "query($id:Int!){StatusNotifications(where:{tenantId:{_eq:1},stationId:{_eq:$id}},order_by:{id:asc},limit:20){id stationId evseId connectorId connectorStatus timestamp errorCode}}",
       { id },
     );
     assert(Array.isArray(data.StatusNotifications));
@@ -407,6 +407,7 @@ async function mixedProtocolReconnect() {
 
     await Promise.all(clients.map((c, i) => poll(async () => {
       const list = await history(ids[i]);
+      if (!outageHistory(list, c.version, ids[i], i < 2)) return null;
       const target = list.filter((e) => e.connectorId === 1 &&
         (c.version === "1.6" || e.evseId === 1));
       const boundary = i < 2 ? faults[i].id : initial[i].at(-1).id;
