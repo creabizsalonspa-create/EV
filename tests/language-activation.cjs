@@ -283,13 +283,14 @@ async function verifyCrossTabLanguageRefresh() {
         args: ["--no-sandbox"],
     });
     try {
-        const page = await browser.newPage();
+        const context = await browser.newContext();
+        const page = await context.newPage();
         let enabledLanguages = ["en"];
         let revision = 1;
         const errors = [];
         page.on("pageerror", error => errors.push(error.message));
-        await page.addInitScript(() => localStorage.setItem("creabiz.locale", "ar"));
-        await page.route("https://language-policy.example.test/**", route => {
+        await context.addInitScript(() => localStorage.setItem("creabiz.locale", "ar"));
+        await context.route("https://language-policy.example.test/**", route => {
             const url = new URL(route.request().url());
             if (url.pathname === "/api/regions") {
                 assert.equal(url.searchParams.get("include"), "languages");
@@ -328,7 +329,7 @@ async function verifyCrossTabLanguageRefresh() {
                 </body></html>` });
         });
         await page.goto("https://language-policy.example.test/");
-        const read = () => page.evaluate(() => ({
+        const read = (client = page) => client.evaluate(() => ({
             direction: document.documentElement.dir,
             active: document.documentElement.lang,
             saved: localStorage.getItem("creabiz.locale"),
@@ -393,6 +394,45 @@ async function verifyCrossTabLanguageRefresh() {
         revision = 6;
         await page.evaluate(() => EvLocale.refreshLanguages());
         assert.deepEqual(await read(), arabic);
+        const other = await context.newPage();
+        other.on("pageerror", error => errors.push(error.message));
+        await other.goto("https://language-policy.example.test/");
+        await other.evaluate(() => EvLocale.refreshLanguages());
+        assert.deepEqual(await read(other), arabic);
+
+        await page.exposeFunction("applyPublicLanguageFixture", (enabled, nextRevision) => {
+            assert.equal(nextRevision, revision + 1);
+            enabledLanguages = enabled ? ["en", "ar"] : ["en"];
+            revision = nextRevision;
+        });
+        await page.evaluate(() => {
+            let savedArabic = true;
+            let savedRevision = 6;
+            return EvAdminLanguageSettings.setActor({ role: "admin" }, async (path, method, body) => {
+                if (method === "PUT") {
+                    if (path !== "admin/settings/languages" || body.arabic_enabled === savedArabic ||
+                        body.expected_revision !== savedRevision) throw Error("Unexpected language settings update");
+                    savedArabic = body.arabic_enabled;
+                    savedRevision++;
+                    await window.applyPublicLanguageFixture(savedArabic, savedRevision);
+                }
+                return {
+                    default_language: "en", enabled_languages: savedArabic ? ["en", "ar"] : ["en"],
+                    arabic_enabled: savedArabic, revision: savedRevision,
+                };
+            });
+        });
+        for (const [enabled, expected] of [[false, english], [true, arabic]]) {
+            await page.evaluate(value => {
+                const form = document.querySelector("#admin-settings form");
+                form.elements.arabic_enabled.checked = value;
+                form.requestSubmit();
+            }, enabled);
+            await page.waitForFunction(() => !document.getElementById("admin-language-refresh").disabled);
+            await other.waitForFunction(lang => document.documentElement.lang === lang, expected.active);
+            assert.deepEqual(await read(other), expected, "An open tab must follow a confirmed language change");
+        }
+        await other.close();
         await page.locator("#language").click();
         assert.deepEqual(await read(), { ...english, saved: "en", toggleHidden: false, optionDisabled: false });
         assert.deepEqual(errors, []);
