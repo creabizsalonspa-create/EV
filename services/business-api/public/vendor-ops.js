@@ -2776,9 +2776,9 @@ window.createVendorWorkspace = ({
                         if (item.state !== "closed") continue;
                         const receipt = item.closure_evidence;
                         const labels = [
-                            ["fault", "Fault #{id} · {at}"],
-                            ["recovery", "Recovery #{id} · {at}"],
-                            ["latest", "Latest observation #{id} · {at}"],
+                            ["fault", "Fault #{id}"],
+                            ["recovery", "Recovery #{id}"],
+                            ["latest", "Latest observation #{id}"],
                         ];
                         const sourceObservation = (row) => {
                             const id = row?.source_event_id;

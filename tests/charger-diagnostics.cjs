@@ -246,8 +246,16 @@ const { SimulatedCharger, poll } = require("./helpers/csms-local.cjs");
         await repairs
           .getByText("Physical repair not verified", { exact: true })
           .waitFor();
-        for (const key of ["fault", "recovery", "latest"]) {
+        const evidenceLabels = [
+          ["fault", "Fault #", "العطل رقم "],
+          ["recovery", "Recovery #", "التعافي رقم "],
+          ["latest", "Latest observation #", "آخر رصد رقم "],
+        ];
+        for (const [key, englishPrefix] of evidenceLabels) {
           const event = closure.closure_evidence[key];
+          await repairs
+            .getByText(englishPrefix + event.source_event_id, { exact: true })
+            .waitFor();
           const clock = repairs.locator(`[data-repair-evidence-clock="${key}"][data-source-event-id="${event.source_event_id}"]`);
           const expected = await page.evaluate(
             (source) => ["en", "ar"].map((lang) =>
@@ -260,7 +268,7 @@ const { SimulatedCharger, poll } = require("./helpers/csms-local.cjs");
             visible: node.textContent,
           }));
           assert.deepEqual(actual.translations, expected);
-          assert.ok(expected.includes(actual.visible));
+          assert.equal(actual.visible, expected[0]);
         }
         const historyUrl = new URL(
           "/api/" + repairPath + "/" + repairList.data[0].id + "/history?page=1",
@@ -392,6 +400,18 @@ const { SimulatedCharger, poll } = require("./helpers/csms-local.cjs");
         await repairs
           .getByRole("heading", { name: "أوامر الإصلاح", exact: true })
           .waitFor();
+        for (const [key, , arabicPrefix] of evidenceLabels) {
+          const event = closure.closure_evidence[key];
+          await repairs
+            .getByText(arabicPrefix + event.source_event_id, { exact: true })
+            .waitFor();
+          const clock = repairs.locator(`[data-repair-evidence-clock="${key}"][data-source-event-id="${event.source_event_id}"]`);
+          const expected = await page.evaluate(
+            (source) => window.EvStationTime.serverEventTime(source, "ar"),
+            event.occurred_at,
+          );
+          assert.equal(await clock.textContent(), expected);
+        }
         await charger.close();
         const offline = await poll(async () => {
           const r = await client.request(path);
