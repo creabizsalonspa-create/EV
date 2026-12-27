@@ -262,8 +262,15 @@ const { SimulatedCharger, poll } = require("./helpers/csms-local.cjs");
           assert.deepEqual(actual.translations, expected);
           assert.ok(expected.includes(actual.visible));
         }
-        const historyPath = repairPath + "/" + repairList.data[0].id + "/history";
-        const scopedHistory = (url) => url.pathname.endsWith(historyPath);
+        const historyUrl = new URL(
+          "/api/" + repairPath + "/" + repairList.data[0].id + "/history?page=1",
+          client.base,
+        );
+        const scopedHistory = (url) => url.href === historyUrl.href;
+        const historyButton = repairs.getByRole("button", {
+          name: "Repair history",
+          exact: true,
+        });
         const invalidEvidence = {
           ...closure.closure_evidence,
           reviewed_at: "2026-02-30T05:02:00Z",
@@ -277,9 +284,18 @@ const { SimulatedCharger, poll } = require("./helpers/csms-local.cjs");
         };
         const reversedMicroseconds = {
           ...closure.closure_evidence,
-          fault: {...closure.closure_evidence.fault, occurred_at: "2026-11-07T08:00:00.123002Z"},
-          recovery: {...closure.closure_evidence.recovery, occurred_at: "2026-11-07T08:00:00.123001Z"},
-          latest: {...closure.closure_evidence.latest, occurred_at: "2026-11-07T08:00:00.123003Z"},
+          fault: {
+            source_event_id: 101,
+            occurred_at: "2026-11-07T08:00:00.123002Z",
+          },
+          recovery: {
+            source_event_id: 102,
+            occurred_at: "2026-11-07T08:00:00.123001Z",
+          },
+          latest: {
+            source_event_id: 103,
+            occurred_at: "2026-11-07T08:00:00.123003Z",
+          },
           reviewed_at: "2026-11-07T08:00:00.123004Z",
         };
         const atReviewWindowBoundary = {
@@ -295,28 +311,61 @@ const { SimulatedCharger, poll } = require("./helpers/csms-local.cjs");
           },
           reviewed_at: "2026-11-07T08:00:00.123004Z",
         };
-        await page.route(scopedHistory, (route) =>
-          route.fulfill({
+        const validMicroseconds = {
+          ...reversedMicroseconds,
+          fault: atReviewWindowBoundary.fault,
+        };
+        const fixtureReceipts = [
+          invalidEvidence,
+          reversedEvents,
+          reversedMicroseconds,
+          atReviewWindowBoundary,
+          inconsistentRepeatedEvent,
+          validMicroseconds,
+        ];
+        let interceptedHistoryReads = 0;
+        await page.route(scopedHistory, (route) => {
+          if (route.request().method() !== "GET") return route.continue();
+          interceptedHistoryReads++;
+          return route.fulfill({
             json: {
               ...history,
-              data: [invalidEvidence, reversedEvents, reversedMicroseconds,
-                atReviewWindowBoundary, inconsistentRepeatedEvent].map((receipt) => ({
+              data: fixtureReceipts.map((receipt) => ({
                 ...closure,
                 closure_evidence: receipt,
               })),
             },
-          }),
-        );
-        await repairs
-          .getByRole("button", { name: "Repair history", exact: true })
-          .click();
+          });
+        });
+        await historyButton.click();
         const fallback = repairs.getByText("Closure evidence requires review", {
           exact: true,
         });
         await fallback.last().waitFor();
         assert.equal(await fallback.count(), 5);
-        assert.equal(await repairs.locator("[data-repair-evidence-clock]").count(), 0);
+        assert.equal(interceptedHistoryReads, 1);
+        const evidenceClocks = repairs.locator("[data-repair-evidence-clock]");
+        assert.equal(await evidenceClocks.count(), 3);
+        const fixtureFaultClock = await repairs
+          .locator('[data-repair-evidence-clock="fault"][data-source-event-id="101"]')
+          .evaluate((node) => node.dataset.en);
+        assert.equal(
+          fixtureFaultClock,
+          await page.evaluate(
+            (source) => window.EvStationTime.serverEventTime(source, "en"),
+            validMicroseconds.fault.occurred_at,
+          ),
+        );
         await page.unroute(scopedHistory);
+        const restoredResponsePromise = page.waitForResponse(
+          (response) => scopedHistory(new URL(response.url())) && response.request().method() === "GET",
+        );
+        await historyButton.click();
+        const restoredResponse = await restoredResponsePromise;
+        assert.equal(restoredResponse.ok(), true);
+        assert.deepEqual((await restoredResponse.json()).data, history.data);
+        await fallback.first().waitFor({ state: "detached" });
+        assert.equal(await evidenceClocks.count(), 3);
         assert.equal(
           charger.commands.some((command) =>
             [
