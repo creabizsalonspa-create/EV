@@ -308,6 +308,7 @@ class EvStrings {
     'expired_unstarted': 'Expired before charging started',
     'expired_unused':
         'Reservation window ended without a linked charging session',
+    'reservation_expiry_without_receipt': 'Reservation window ended',
     'charging': 'Charging',
     'stopped': 'Stopped',
     'open': 'Open',
@@ -717,6 +718,7 @@ class EvStrings {
     'cancelled': 'ملغى',
     'expired_unstarted': 'انتهى الحجز قبل بدء الشحن',
     'expired_unused': 'انتهى موعد الحجز دون جلسة شحن مرتبطة',
+    'reservation_expiry_without_receipt': 'انتهى موعد الحجز',
     'charging': 'جارٍ الشحن',
     'stopped': 'متوقف',
     'open': 'مفتوح',

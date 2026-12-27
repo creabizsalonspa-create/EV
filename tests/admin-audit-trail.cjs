@@ -11,6 +11,7 @@ class Element {
         this.children = [];
         this.parent = null;
         this.attributes = {};
+        this.dataset = {};
         this.value = '';
         this._text = '';
         this.disabled = false;
@@ -25,29 +26,42 @@ class Element {
         this.children = [];
         this.append(...nodes);
     }
-    setAttribute(key, value) { this.attributes[key] = String(value); }
+    setAttribute(key, value) {
+        this.attributes[key] = String(value);
+        if (key === 'data-en' || key === 'data-ar') this.dataset[key.slice(5)] = String(value);
+    }
     getAttribute(key) { return this.attributes[key] ?? null; }
     remove() {
         if (this.parent) this.parent.children = this.parent.children.filter(x => x !== this);
         this.parent = null;
     }
 }
-function fixture() {
-    const root = new Element('div'), window = {};
+function fixture(language = 'en') {
+    const root = new Element('div'), window = new EventTarget();
     const document = {
-        getElementById(id) { assert.equal(id, 'admin-audit-trail'); return root; },
+        documentElement: {lang: language},
+        getElementById(id) { return id === 'admin-audit-trail' ? root : null; },
         createElement(tag) { return new Element(tag); },
+        querySelector() { return null; },
+        querySelectorAll() { return nodes(root); },
+        addEventListener() {},
     };
-    vm.runInNewContext(fs.readFileSync(path.join(__dirname,
-        '../services/business-api/public/admin-audit-trail.js'), 'utf8'), {
-        window, document, AbortController, URLSearchParams,
-    });
-    return {root, setActor:window.EvAdminAuditTrail.setActor};
+    const policy = {language, updateSelector() {}};
+    const context = vm.createContext({window, document, Element, Event, EvLanguages:policy, AbortController, URLSearchParams});
+    for (const name of ['locale-data.js', 'locale.js', 'station-time.js', 'admin-audit-trail.js']) {
+        vm.runInContext(fs.readFileSync(path.join(__dirname, '../services/business-api/public', name), 'utf8'), context);
+    }
+    function setLanguage(next) {
+        policy.language = next;
+        window.dispatchEvent(new Event('ev:language-activation'));
+    }
+    setLanguage(language);
+    return {root, setLanguage, setActor:window.EvAdminAuditTrail.setActor};
 }
 function nodes(root, tag) {
     const items = [];
     function visit(n) {
-        if (n.tag === tag) items.push(n);
+        if (!tag || n.tag === tag) items.push(n);
         n.children.forEach(visit);
     }
     visit(root);
@@ -74,6 +88,22 @@ test('only Admin actor can request and view audit history', async () => {
     assert.equal(paths.length, 1);
     assert.match(paths[0], /admin\/audit-events\?limit=25/);
     assert.match(ui.root.textContent, /admin.account.suspended/);
+    const [clock] = nodes(ui.root, 'time');
+    assert.equal(clock.dateTime, '2026-11-07T08:00:00.000Z');
+    assert.match(clock.textContent, /08:00 \(UTC\)$/);
+    assert.equal(clock.textContent, clock.dataset.en);
+    assert.doesNotMatch(ui.root.textContent, /\p{Script=Arabic}/u);
+    const filters = nodes(ui.root, 'form')[0];
+    const [prefix] = nodes(filters, 'input');
+    prefix.value = 'admin.account.';
+    ui.setLanguage('ar');
+    assert.equal(filters.getAttribute('aria-label'), 'تصفية سجل تدقيق الإدارة');
+    assert.equal(prefix.value, 'admin.account.');
+    assert.equal(clock.textContent, clock.dataset.ar);
+    assert.match(ui.root.textContent, /تم تحميل 1 من الأحداث/);
+    assert.match(ui.root.textContent, /Admin One/);
+    assert.equal(nodes(ui.root).some(node => JSON.stringify(node.dataset).includes('Admin One')), false);
+    assert.equal(paths.length, 1);
     ui.setActor(null, async () => { throw Error('cannot fetch'); });
     assert.equal(ui.root.children.length, 0);
     assert.equal(ui.root.textContent, '');
@@ -179,6 +209,49 @@ test('Admin may request bounded MFA-denial evidence without default extra reques
     assert.equal(nodes(ui.root, 'img').length, 0);
     ui.setActor(null, async () => { throw Error('unexpected request'); });
     assert.equal(ui.root.textContent, '');
+});
+
+test('MFA denial categories follow the live locale and retain literal source codes and counts', async () => {
+    const ui = fixture(), requests = [];
+    const accountAction = 'account.second_factor.signin_denied';
+    const account = {
+        ...denial(), scope:'account', source:'account_mfa_signin_denial_audit_only',
+        per_action:{[accountAction]:1},
+    };
+    ui.setActor({role:'admin'}, async (request, method) => {
+        requests.push({request, method});
+        if (!request.startsWith('admin/security-denials?')) return page([]);
+        return request.includes('&scope=account') ? account : denial();
+    });
+    await tick();
+    const scope = nodes(ui.root, 'select').find(node => node.getAttribute('aria-label') === 'MFA denial evidence scope');
+    const review = nodes(ui.root, 'button').find(node => node.textContent === 'Review MFA denial evidence');
+    await review.onclick();
+    const output = nodes(ui.root, 'section')[0];
+    const sourceCodes = nodes(output, 'code');
+    assert.match(output.textContent, /Admin verification denied/);
+    assert.doesNotMatch(output.textContent, /\p{Script=Arabic}/u);
+    assert.deepEqual(sourceCodes.map(node => node.textContent), actions);
+    assert.ok(sourceCodes.every(node => node.parent.tag === 'bdi' && node.parent.getAttribute('dir') === 'ltr'));
+    assert.ok(sourceCodes.every(node => Object.keys(node.dataset).length === 0));
+
+    ui.setLanguage('ar');
+    assert.match(output.textContent, /رُفض التحقق الثنائي للمشرف/);
+    assert.doesNotMatch(output.textContent, /Admin verification denied/);
+    assert.deepEqual(nodes(output, 'code'), sourceCodes);
+    assert.match(output.textContent, /admin.second_factor.verify_denied: 1/);
+    assert.equal(requests.length, 2);
+
+    scope.value = 'account';
+    scope.onchange();
+    await review.onclick();
+    assert.match(output.textContent, /رُفض التحقق الثنائي عند تسجيل دخول الحساب/);
+    assert.deepEqual(nodes(output, 'code').map(node => node.textContent), [accountAction]);
+    ui.setLanguage('en');
+    assert.match(output.textContent, /Account sign-in verification denied/);
+    assert.match(output.textContent, /account.second_factor.signin_denied: 1/);
+    assert.equal(scope.value, 'account');
+    assert.deepEqual(requests.map(({method}) => method), ['GET','GET','GET']);
 });
 
 test('late private MFA-denial evidence cannot reappear after account switch', async () => {

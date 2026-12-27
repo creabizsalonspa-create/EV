@@ -12,6 +12,7 @@ class Element {
     this._text = '';
     this.value = '';
     this.attributes = {};
+    this.dataset = {};
     this.disabled = false;
   }
   get textContent() {
@@ -25,30 +26,37 @@ class Element {
     return this === element || this.children.some(child => child.contains(element));
   }
 }
-function fixture() {
+function fixture(language = 'en') {
   const root = new Element('div');
-  const window = {};
+  const window = new EventTarget();
   const document = {
-    getElementById(key) {
-      assert.equal(key, 'admin-staff-permissions');
-      return root;
-    },
+    documentElement: {lang: language},
+    getElementById(key) { return key === 'admin-staff-permissions' ? root : null; },
     createElement(tag) {
       const element = new Element(tag);
       element.focus = () => { document.activeElement = element; };
       return element;
     },
+    querySelector() { return null; },
+    querySelectorAll() { return nodes(root); },
+    addEventListener() {},
   };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname,
-    '../services/business-api/public/admin-staff-permissions.js'), 'utf8'), {
-    window, document, AbortController, URLSearchParams,
-  });
-  return {root, document, setActor:window.EvAdminStaffPermissions.setActor};
+  const policy = {language, updateSelector() {}};
+  const context = vm.createContext({window, document, Element, Event, EvLanguages:policy, AbortController, URLSearchParams});
+  for (const name of ['locale-data.js', 'locale.js', 'station-time.js', 'admin-staff-permissions.js']) {
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '../services/business-api/public', name), 'utf8'), context);
+  }
+  function setLanguage(next) {
+    policy.language = next;
+    window.dispatchEvent(new Event('ev:language-activation'));
+  }
+  setLanguage(language);
+  return {root, document, setLanguage, setActor:window.EvAdminStaffPermissions.setActor};
 }
 function nodes(root, tag) {
   const found = [];
   function traverse(el) {
-    if (el.tag === tag) found.push(el);
+    if (!tag || el.tag === tag) found.push(el);
     el.children.forEach(traverse);
   }
   traverse(root);
@@ -96,6 +104,21 @@ test('guest/vendor never fetch permissions; logout discards records', async () =
   ui.setActor(null, async()=>{throw Error('must not call');});
   assert.equal(ui.root.children.length,0);
   assert.equal(ui.root.textContent,'');
+});
+
+test('legacy grant identities without names show localized fallback labels', async () => {
+  const ui = fixture();
+  ui.setActor({role:'admin'}, async url => page([{
+    ...grant,
+    company:{...grant.company,name:null},
+    user:{...grant.user,name:undefined},
+  }], url));
+  await tick();
+  const [title] = nodes(ui.root, 'h4');
+  assert.equal(title.textContent, 'Unknown company · Unknown staff member');
+  ui.setLanguage('ar');
+  assert.equal(title.textContent, 'شركة غير معروفة · موظف غير معروف');
+  assert.match(ui.root.textContent, /private-staff@example.test/);
 });
 
 test('revocation requires confirmation and sends exact expected version and private reason', async () => {
@@ -163,6 +186,59 @@ test('private revocation history is text-only and stale responses cannot survive
   await tick();
   assert.equal(ui.root.textContent,'');
   assert.equal(nodes(ui.root,'img').length,0);
+});
+
+test('staff grant filters and recorded access follow the live language without changing private evidence', async () => {
+  const ui = fixture(), paths = [];
+  ui.setActor({role:'admin'}, async p => { paths.push(p); return page([grant], p); });
+  await tick();
+  const filters = nodes(ui.root, 'form')[0];
+  const [status, hold] = nodes(filters, 'select');
+  const [company, staff] = nodes(filters, 'input');
+  const search = nodes(filters, 'button')[0];
+  const active = nodes(status, 'option').find(option => option.value === 'active');
+  const card = nodes(ui.root, 'article')[0];
+  assert.doesNotMatch(filters.textContent + card.textContent, /[\u0600-\u06ff]/);
+  assert.equal(filters.attributes['aria-label'], 'Permission grants filters');
+  assert.equal(search.textContent, 'Search');
+  assert.equal(active.textContent, 'Active');
+  assert.match(card.textContent, /Permission status: Active/);
+  const [staffName, email, scopes] = [grant.user.name, grant.user.email, grant.permissions.join(', ')];
+  const literalEvidence = nodes(card).filter(n => [staffName, email + ' · ', scopes].includes(n.textContent));
+  assert.equal(literalEvidence.length, 3);
+  for (const element of literalEvidence) assert.deepEqual(element.dataset, {});
+
+  status.value = 'active';
+  hold.value = 'unheld';
+  company.value = '2';
+  staff.value = '3';
+  staff.focus();
+  ui.setLanguage('ar');
+  assert.equal(nodes(ui.root, 'form')[0], filters);
+  assert.equal(nodes(ui.root, 'article')[0], card);
+  assert.equal(ui.document.activeElement, staff);
+  assert.deepEqual([status.value, hold.value, company.value, staff.value], ['active', 'unheld', '2', '3']);
+  assert.equal(active.value, 'active');
+  assert.notEqual(active.textContent, 'Active');
+  for (const input of [filters, status, hold, company, staff]) {
+    assert.match(input.attributes['aria-label'], /[\u0600-\u06ff]/);
+  }
+  assert.match(search.textContent, /[\u0600-\u06ff]/);
+  assert.match(card.textContent, /حالة الصلاحية/);
+  assert.match(card.textContent, /مراجعة الصلاحيات المفوّضة/);
+  for (const value of [staffName, email, scopes]) assert.ok(card.textContent.includes(value));
+  assert.equal(paths.length, 1);
+
+  filters.oninput();
+  assert.doesNotMatch(ui.root.textContent, /Search to apply the filters/);
+  ui.setLanguage('en');
+  assert.match(ui.root.textContent, /Search to apply the filters/);
+  filters.onsubmit({preventDefault() {}});
+  await tick();
+  assert.equal(paths.length, 2);
+  assert.deepEqual(Object.fromEntries(new URLSearchParams(paths[1].split('?')[1])), {
+    page:'1', status:'active', hold:'unheld', company_id:'2', user_id:'3',
+  });
 });
 
 test('filter scoping and pagination preserve bounded review arguments', async () => {
@@ -241,25 +317,31 @@ test('Admin security hold cannot be lifted with one click and does not silently 
   await form.onsubmit({preventDefault(){}});
   await tick();
   assert.equal(calls.filter(x=>x.p.endsWith('/release')).length,1);
-  assert.match(ui.root.textContent,/Permission status: revoked/);
+  assert.match(ui.root.textContent,/Permission status: Revoked/);
   assert.equal(nodes(ui.root,'button').filter(x=>x.textContent.includes('Release Admin hold')).length,0);
   assert.equal(nodes(ui.root,'button').filter(x=>x.textContent.includes('Place Admin hold')).length,1);
 });
 
 test('Admin hold history distinguishes release from revoke without HTML rendering', async () => {
-  const ui=fixture();
+  const ui=fixture('ar');
   ui.setActor({role:'admin'},async p=>{
     if(p.includes('/revocations?'))return historyPage([
-      {id:2,action:'released',created_at:'2026-11-07',reason:'<img onerror=alert(1)>',replaced_version:5},
+      {id:2,action:'released',created_at:'2026-11-07T12:00:00+04:00',reason:'<img onerror=alert(1)>',replaced_version:5},
       {id:1,action:'revoked',created_at:'2026-11-06',reason:'Incident review',replaced_version:4},
     ]);
     return page([{...grant,status:'revoked',admin_emergency_hold:false}]);
   });
   await tick();
-  const history=nodes(ui.root,'button').find(x=>x.textContent.includes('Private revocation history'));
+  const history=nodes(ui.root,'button').find(x=>x.textContent === 'سجل إلغاء الصلاحيات الخاص');
+  assert.ok(history);
   await history.onclick();
-  assert.match(ui.root.textContent,/Admin hold released/);
-  assert.match(ui.root.textContent,/Admin revoked/);
+  assert.match(ui.root.textContent,/رفع المشرف التعليق/);
+  const [validClock, missingClock] = nodes(ui.root, 'time');
+  assert.equal(validClock.dateTime, '2026-11-07T08:00:00.000Z');
+  assert.equal(validClock.textContent, validClock.dataset.ar);
+  assert.equal(missingClock.dateTime, undefined);
+  assert.equal(missingClock.textContent, 'وقت الحدث غير متاح');
+  assert.match(ui.root.textContent,/ألغى المشرف إمكانية الوصول/);
   assert.match(ui.root.textContent,/<img onerror=alert\(1\)>/);
   assert.equal(nodes(ui.root,'img').length,0);
 });
@@ -345,10 +427,23 @@ test('owner-revoked grant uses explicit hold action and preserves exact review v
   const trigger=nodes(ui.root,'button').find(n=>n.textContent.includes('Place Admin hold'));
   assert.ok(trigger);trigger.onclick();
   const form=nodes(ui.root,'form').find(x=>nodes(x,'textarea').length);
-  nodes(form,'textarea')[0].value='Prevent re-invitation pending independent investigation';
+  const reason=nodes(form,'textarea')[0];
+  const caption=nodes(form,'span').find(node=>node.id===form.attributes['aria-labelledby']);
+  const confirm=nodes(form,'button').find(node=>node.type==='submit');
+  assert.equal(caption.textContent,'Place permission hold 17');
+  assert.equal(confirm.textContent,'Confirm Admin hold');
+  reason.value='Prevent re-invitation pending independent investigation';
+  ui.setLanguage('ar');
+  assert.equal(caption.textContent,'فرض تعليق الصلاحية 17');
+  assert.equal(confirm.textContent,'تأكيد فرض التعليق الإداري');
+  assert.equal(reason.attributes['aria-label'],'السبب الخاص لفرض التعليق الإداري');
+  assert.equal(ui.document.activeElement,reason);
+  assert.equal(calls.length,1);
+  ui.setLanguage('en');
   await form.onsubmit({preventDefault(){}});await tick();
   assert.equal(calls[1].url,'admin/permission-grants/17/revoke');
   assert.equal(calls[1].body.expected_version,4);
+  assert.equal(calls[1].body.reason,'Prevent re-invitation pending independent investigation');
   assert.match(ui.root.textContent,/Admin hold placed/);
   assert.ok(nodes(ui.root,'button').some(n=>n.textContent.includes('Release Admin hold')));
 });
@@ -405,6 +500,10 @@ test('scope reduction posts a strict subset and exposes its private history', as
   assert.deepEqual(Array.from(calls[0].body.permissions),['company.read']);
   assert.equal(calls[0].body.reason,'Confirmed limited access');
   assert.match(ui.root.textContent,/Staff permission scopes restricted/);
+  ui.setLanguage('ar');
+  assert.match(ui.root.textContent,/قُيّدت نطاقات صلاحيات الموظف/);
+  assert.equal(calls.length,1);
+  ui.setLanguage('en');
   assert.equal(nodes(ui.root,'form').some(element=>element.attributes['aria-label'] === 'Restrict permission grant 17'),false);
 
   await nodes(ui.root,'button').find(x=>x.textContent.includes('Private revocation history')).onclick();
@@ -585,11 +684,30 @@ test('keyboard focus follows revoke confirmation, cancellation and the decision 
   cancel.onclick();
   assert.equal(ui.document.activeElement, trigger);
   trigger.onclick();
-  nodes(form(), 'textarea')[0].value = 'Documented staff security review';
-  const confirm = nodes(form(), 'button').find(b => b.type === 'submit');
+  const openForm = form();
+  const reason = nodes(openForm, 'textarea')[0];
+  const privateText = 'Documented staff security review';
+  reason.value = privateText;
+  const caption = nodes(openForm, 'span').find(node => node.id === openForm.attributes['aria-labelledby']);
+  const confirm = nodes(openForm, 'button').find(b => b.type === 'submit');
+  assert.equal(confirm.textContent, 'Confirm access revocation');
+  assert.equal(caption.textContent, 'Revoke permission grant 17');
+  assert.equal(ui.document.activeElement, reason);
+  ui.setLanguage('ar');
+  assert.equal(form(), openForm);
+  assert.equal(ui.document.activeElement, reason);
+  assert.equal(reason.value, privateText);
+  assert.equal(reason.attributes['aria-label'], 'السبب الخاص لإلغاء الوصول');
+  assert.equal(confirm.textContent, 'تأكيد إلغاء الوصول');
+  assert.equal(caption.textContent, 'إلغاء منح الصلاحية 17');
+  assert.equal(nodes(openForm).some(node => JSON.stringify(node.dataset).includes(privateText)), false);
   confirm.focus();
   await form().onsubmit({preventDefault() {}});
   const status = nodes(ui.root, 'p').find(p => p.attributes.role === 'status');
+  assert.equal(ui.document.activeElement, status);
+  assert.match(status.textContent, /أُلغي وصول الموظف/);
+  assert.doesNotMatch(status.textContent, /Staff access revoked/);
+  ui.setLanguage('en');
   assert.equal(ui.document.activeElement, status);
   assert.match(status.textContent, /Staff access revoked/);
 });
@@ -597,7 +715,9 @@ test('keyboard focus follows revoke confirmation, cancellation and the decision 
 test('keyboard focus stays on private history through pagination', async () => {
   const ui = fixture();
   const record = {id:1, replaced_version:3, action:'revoked', created_at:'2026-12-01T10:11:12Z', reason:'Documented permission review'};
+  const requests = [];
   ui.setActor({role:'admin'}, async url => {
+    requests.push(url);
     if (url.includes('/revocations?')) {
       const current = Number(new URLSearchParams(url.split('?')[1]).get('page'));
       return historyPage([{...record, id:3-current}], current);
@@ -615,4 +735,20 @@ test('keyboard focus stays on private history through pagination', async () => {
   await next.onclick();
   assert.equal(ui.document.activeElement, history);
   assert.match(history.textContent, /Page 2 \/ 2/);
+  assert.doesNotMatch(history.textContent, /\p{Script=Arabic}/u);
+  const receipt = nodes(history, 'li')[0];
+  const requestCount = requests.length;
+  ui.setLanguage('ar');
+  assert.equal(ui.document.activeElement, history);
+  assert.equal(nodes(history, 'li')[0], receipt);
+  assert.match(history.textContent, /الصفحة 2 من 2/);
+  assert.match(history.textContent, /ألغى المشرف إمكانية الوصول/);
+  assert.match(history.textContent, /النسخة السابقة 3/);
+  assert.match(history.textContent, /Documented permission review/);
+  assert.equal(nodes(history).some(node => JSON.stringify(node.dataset).includes(record.reason)), false);
+  assert.equal(requests.length, requestCount);
+  ui.setLanguage('en');
+  assert.equal(ui.document.activeElement, history);
+  assert.match(history.textContent, /Page 2 \/ 2/);
+  assert.equal(requests.length, requestCount);
 });

@@ -19,7 +19,7 @@ const groups = [
     "charger-operations",
     "charger-diagnostics",
     "maintenance-windows",
-  ], // 2+1+1+0+1+2+2 = 9 logins
+  ], // 2+2+1+0+1+2+2 = 10 logins, including customer and vendor reservation history
   ["signed-firmware", "ocpi-credentials", "ocpi-incoming", "ocpi-receiver"], // signed delivery and two synthetic partner logins
   ["charger-certificates", "charger-certificate-chains"], // isolated PKI/TLS/owner controls; dedicated unchanged auth window
   ["rider-access", "charger-resets"], // six logins; separate unchanged auth window

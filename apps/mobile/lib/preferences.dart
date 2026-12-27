@@ -104,12 +104,16 @@ class AppPreferences extends ChangeNotifier {
       // English remains available when configuration cannot be verified.
     }
     if (_disposed || generation != _languageRefresh) return;
+    // Older valid settings cannot replace a newer decision. A missing or
+    // invalid response still falls back to English without changing revision.
+    if (revision != 0 && revision < _languageRevision) return;
     if (revision > _languageRevision) {
       _languageRevision = revision;
       _revisionAllowsArabic = allowsArabic;
+    } else if (revision != 0 && !allowsArabic) {
+      _revisionAllowsArabic = false;
     }
-    final enabled =
-        allowsArabic && revision == _languageRevision && _revisionAllowsArabic;
+    final enabled = revision != 0 && _revisionAllowsArabic;
     if (enabled == _arabicEnabled) return;
     _arabicEnabled = enabled;
     _notify();

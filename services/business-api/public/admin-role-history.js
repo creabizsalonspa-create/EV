@@ -13,26 +13,46 @@ window.EvAdminOperatorRoleHistory = (() => {
     let status = null;
     let cursor = null;
     let more = false;
+    const roleLabels = new Map([["customer", "Customer role"], ["vendor", "Vendor role"], ["admin", "Admin role"]]);
+    function roleValue(role) {
+        const key = roleLabels.get(role);
+        return key ? text("span", key) : node("span", role);
+    }
 
     function node(tag, value) {
         const e = document.createElement(tag);
         if (value !== undefined) e.textContent = String(value);
         return e;
     }
+    function text(tag, key, values) {
+        return window.EvLocale.bind(node(tag), key, values);
+    }
     function button(label, action) {
-        const b = node("button", label);
+        const b = text("button", label);
         b.type = "button";
         b.onclick = action;
         return b;
     }
     function field(label, input) {
         const wrapper = node("label");
-        wrapper.append(node("span", label), input);
+        wrapper.append(text("span", label), input);
         return wrapper;
     }
     function current(epoch, active) {
         return generation === epoch && request !== null &&
             controller === active && !active.signal.aborted;
+    }
+    function removePageAction() {
+        const action = Array.from(rows.children).find(child => child.getAttribute("data-role-more") === "true");
+        const focused = action && action === document.activeElement;
+        action?.remove();
+        return focused;
+    }
+    function showPageAction(label, callback, restoreFocus) {
+        const action = button(label, callback);
+        action.setAttribute("data-role-more", "true");
+        rows.append(action);
+        if (restoreFocus) action.focus();
     }
     function clear() {
         generation++;
@@ -54,50 +74,48 @@ window.EvAdminOperatorRoleHistory = (() => {
         if (reset) {
             cursor = null;
             more = false;
+            if (removePageAction()) status.focus();
             rows.replaceChildren();
         }
-        status.textContent = "Loading privileged role changes…";
+        window.EvLocale.bind(status, "Loading privileged role changes…");
         try {
             const data = await request("admin/operator-role-changes?" + q.toString(),
                 "GET", undefined, active.signal);
             if (!current(epoch, active)) return;
 
-            for (const child of Array.from(rows.children)) {
-                if (child.getAttribute?.("data-role-more") === "true") {
-                    child.remove();
-                }
-            }
+            const restoreFocus = removePageAction();
             const events = Array.isArray(data.events) ? data.events : [];
             for (const event of events) {
+                const clock = window.EvStationTime.bindServerEventTime(node("time"), event.created_at);
+                const instant = window.EvStationTime.serverEventDateTime(event.created_at);
+                if (instant) clock.dateTime = instant;
                 const item = node("article");
-                item.append(
-                    node("h4", "Account #" + event.target_user_id + " · " +
-                        (event.target_name || "Unknown")),
-                    node("p", (event.target_email || "") + " · " +
-                        event.previous_role + " → " + event.assigned_role),
-                    node("p", "Source: " + event.source +
-                        " · Ticket: " + (event.ticket_reference || "not provided")),
-                    node("p", "Timestamp (UTC): " + event.created_at)
-                );
+                const title = node("h4");
+                title.append(text("span", "Role history account"), node("span", " #" + event.target_user_id + " · "),
+                    event.target_name ? node("span", event.target_name) : text("span", "Unknown account"));
+                const assignment = node("p");
+                assignment.append(node("span", (event.target_email || "") + " · "),
+                    text("span", "Previous role"), node("span", ": "), roleValue(event.previous_role),
+                    node("span", " · "), text("span", "Assigned role"), node("span", ": "), roleValue(event.assigned_role));
+                const provenance = node("p");
+                provenance.append(text("span", "Role history source"), node("span", ": " + event.source + " · "),
+                    text("span", "Ticket reference"), node("span", ": "),
+                    event.ticket_reference ? node("span", event.ticket_reference) : text("span", "No ticket reference"));
+                item.append(title, assignment, provenance, clock);
                 rows.append(item);
             }
             cursor = Number.isSafeInteger(data.next_before_id)
                 ? data.next_before_id : null;
             more = data.has_more === true && cursor !== null;
-            if (more) {
-                const next = button("Load older role changes / أحداث أقدم", () => load(false));
-                next.setAttribute("data-role-more", "true");
-                rows.append(next);
-            }
-            if (!rows.children.length) rows.append(node("p", "No role changes match these filters."));
-            status.textContent = events.length + " role changes loaded; " +
-                "shell operator identity must be verified from privileged host logs.";
+            if (!more && !rows.children.length) rows.append(text("p", "No role changes match these filters."));
+            window.EvLocale.bind(status, "{count} role changes loaded; shell operator identity must be verified from privileged host logs.",
+                {count: events.length});
+            if (more) showPageAction("Load older role changes", () => load(false), restoreFocus);
+            else if (restoreFocus) status.focus();
         } catch {
             if (current(epoch, active)) {
-                status.textContent = "Role change history unavailable.";
-                const retry = button("Retry / إعادة المحاولة", () => load(reset));
-                retry.setAttribute("data-role-more", "true");
-                rows.append(retry);
+                window.EvLocale.bind(status, "Role change history unavailable.");
+                showPageAction("Retry", () => load(reset), removePageAction());
             }
         }
     }
@@ -106,28 +124,26 @@ window.EvAdminOperatorRoleHistory = (() => {
         if (user?.role !== "admin") return;
         request = api;
         const form = node("form");
-        form.setAttribute("aria-label", "Operator role history filters");
+        window.EvLocale.attribute(form, "aria-label", "Operator role history filters");
         target = node("input");
         target.type = "number";
         target.min = 1;
-        target.setAttribute("aria-label", "Target account ID");
+        window.EvLocale.attribute(target, "aria-label", "Target account ID");
         role = node("select");
-        role.setAttribute("aria-label", "Assigned role");
-        for (const [value, title] of [
-            ["", "All assigned roles"], ["customer", "Customer"],
-            ["vendor", "Vendor"], ["admin", "Admin"]
-        ]) {
-            const option = node("option", title);
+        window.EvLocale.attribute(role, "aria-label", "Assigned role");
+        for (const [value, title] of [["", "All assigned roles"], ...roleLabels]) {
+            const option = text("option", title);
             option.value = value;
             role.append(option);
         }
-        const search = button("Search role history / بحث", () => {});
+        const search = button("Search role history", () => {});
         search.type = "submit";
         form.append(field("Account ID (optional)", target),
             field("Assigned role", role), search);
         form.onsubmit = event => { event.preventDefault(); load(true); };
-        status = node("p", "CLI role history is read-only. Ticket references are not operator identities.");
+        status = text("p", "CLI role history is read-only. Ticket references are not operator identities.");
         status.setAttribute("role", "status");
+        status.tabIndex = -1;
         rows = node("div");
         root.append(form, status, rows);
         load(true);
