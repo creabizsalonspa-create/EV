@@ -149,6 +149,22 @@ execFileSync(process.execPath, ["tests/case-evidence-client.cjs"], {
       buffer: file,
     });
     await panel.locator("input[type=checkbox]").check();
+    const caseList = (url) => url.pathname === "/api/commercial/cases" && url.search === "?page=1";
+    let interruptedListReads = 0;
+    const interruptCaseList = (route) => {
+      assert.equal(route.request().method(), "GET");
+      interruptedListReads++;
+      return route.abort("connectionfailed");
+    };
+    await customer.route(caseList, interruptCaseList);
+    await customer.locator("#language").click();
+    await panel.getByRole("button", { name: "العودة إلى النزاعات", exact: true }).click();
+    await panel.getByRole("status").getByText("الطلب غير مؤكد أو غير متاح. حدّث قبل إعادة المحاولة.", { exact: true }).waitFor();
+    await customer.unroute(caseList, interruptCaseList);
+    assert.equal(interruptedListReads, 1);
+    assert.equal(await panel.locator("input[type=checkbox]").isChecked(), true);
+    assert.equal(await panel.locator("input[type=file]").evaluate((input) => input.files[0]?.name), "private.pdf");
+    await customer.locator("#language").click();
     await panel
       .getByRole("button", { name: "Upload private evidence", exact: true })
       .click();

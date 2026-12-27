@@ -65,6 +65,10 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
                 alive() &&
                 !["AbortError", "SessionChangedError"].includes(e.name)
             ) {
+                if ([401, 403, 404, 419].includes(e.status)) {
+                    epoch++;
+                    content.replaceChildren();
+                }
                 const message = e.status === 401 || e.status === 419
                     ? t("span", "Please sign in again.", "يرجى تسجيل الدخول مجدداً.")
                     : t(
@@ -111,11 +115,11 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
         r.size_bytes > 0 &&
         r.size_bytes <= 4194304;
     async function evidence(id, number = 1) {
-        const version = ++epoch;
+        const readEpoch = epoch;
         const page = await request(
             `commercial/cases/${id}/evidence?page=${number}`,
         );
-        if (!alive() || version !== epoch) return;
+        if (!alive() || readEpoch !== epoch) return;
         if (!Array.isArray(page.data) || page.data.some((r) => !valid(r, id)))
             throw new Error("Invalid private metadata");
         const draft = drafts.get(id);
@@ -127,6 +131,7 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
                 drafts.delete(id);
             }
         }
+        const version = ++epoch;
         content.replaceChildren();
         button(content, "Back to disputes", "العودة إلى النزاعات", () =>
             load(target),
@@ -304,7 +309,7 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
             try {
                 await evidence(id);
             } catch (error) {
-                if (!alive() || [401, 419].includes(error.status)
+                if (!alive() || [401, 403, 404, 419].includes(error.status)
                     || ["AbortError", "SessionChangedError"].includes(error.name)) {
                     throw error;
                 }
@@ -390,10 +395,15 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
             button(content, "Next", "التالي", () => evidence(id, number + 1));
     }
     async function load(number = 1) {
-        target = number;
-        const version = ++epoch;
+        const readEpoch = epoch;
         const page = await request(`commercial/cases?page=${number}`);
-        if (!alive() || version !== epoch) return;
+        if (!alive() || readEpoch !== epoch) return;
+        if (!Array.isArray(page?.data) || page.data.some(row => !row ||
+            !Number.isSafeInteger(row.id) || row.id < 1)) {
+            throw new Error("Invalid private case list");
+        }
+        epoch++;
+        target = number;
         content.replaceChildren();
         for (const row of page.data) {
             const card = document.createElement("div");
