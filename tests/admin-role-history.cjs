@@ -41,22 +41,30 @@ class Element {
 }
 function fixture(language = 'en') {
     const root = new Element('div');
-    const window = {};
+    const window = new EventTarget();
     const document = {
         documentElement: {lang: language},
-        getElementById(id) {
-            assert.equal(id, 'admin-role-history');
-            return root;
-        },
+        getElementById(id) { return id === 'admin-role-history' ? root : null; },
         createElement(tag) { return new Element(tag); },
+        querySelector() { return null; },
+        querySelectorAll() {
+            return nodes(root, 'span').concat(nodes(root, 'time'), nodes(root, 'p'),
+                nodes(root, 'form'), nodes(root, 'input'), nodes(root, 'select'),
+                nodes(root, 'option'), nodes(root, 'button'));
+        },
+        addEventListener() {},
     };
-    vm.runInNewContext(fs.readFileSync(path.join(__dirname,
-        '../services/business-api/public/station-time.js'), 'utf8'), {window, document});
-    vm.runInNewContext(fs.readFileSync(path.join(__dirname,
-        '../services/business-api/public/admin-role-history.js'), 'utf8'), {
-        window, document, AbortController, URLSearchParams,
-    });
-    return {root, ...window.EvAdminOperatorRoleHistory};
+    const policy = {language, updateSelector() {}};
+    const context = vm.createContext({window, document, Element, Event, EvLanguages:policy, AbortController, URLSearchParams});
+    for (const script of ['locale-data.js', 'locale.js', 'station-time.js', 'admin-role-history.js']) {
+        vm.runInContext(fs.readFileSync(path.join(__dirname, '../services/business-api/public', script), 'utf8'), context);
+    }
+    function selectLanguage(next) {
+        policy.language = next;
+        window.dispatchEvent(new Event('ev:language-activation'));
+    }
+    selectLanguage(language);
+    return {root, selectLanguage, ...window.EvAdminOperatorRoleHistory};
 }
 function nodes(root, tag) {
     const result = [];
@@ -96,6 +104,15 @@ test('only Admin loads privileged role history and logout removes all private in
     assert.equal(clock.dateTime, '2026-11-07T08:00:00.000Z');
     assert.notEqual(clock.dataset.en, clock.dataset.ar);
     assert.equal(clock.textContent, clock.dataset.ar);
+    assert.equal(nodes(ui.root, 'select')[0].attributes['aria-label'], 'الدور المعيّن');
+    assert.match(ui.root.textContent, /الدور السابق: عميل.*الدور المعيّن: مورّد/);
+    ui.selectLanguage('en');
+    assert.equal(calls.length, 1);
+    assert.equal(nodes(ui.root, 'select')[0].attributes['aria-label'], 'Assigned role');
+    assert.equal(clock.textContent, clock.dataset.en);
+    assert.match(ui.root.textContent, /Previous role: Customer role.*Assigned role: Vendor role/);
+    assert.match(ui.root.textContent, /SEC-2026:17/);
+    assert.equal(nodes(ui.root, 'span').some(node => JSON.stringify(node.dataset).includes('SEC-2026:17')), false);
     ui.clear();
     assert.equal(ui.root.children.length, 0);
     assert.equal(ui.root.textContent, '');
