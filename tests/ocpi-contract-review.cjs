@@ -60,6 +60,7 @@ const assert = require('node:assert/strict');
                                     operational_enforcement_available: false,
                                     administrative_authorization_review_required: true,
                                     history: {
+                                        current_page: window.syntheticHistoryPage ?? 1,
                                         total: window.syntheticReview.revision,
                                         data: window.syntheticReview.revision ? [{
                                             revision: window.syntheticHistoryRevision ?? window.syntheticReview.revision,
@@ -180,7 +181,15 @@ const assert = require('node:assert/strict');
             await readHistory.click();
             await history.waitFor();
             assert.equal(await feedback.count(), 0);
-            assert.deepEqual(await page.evaluate(() => [window.contractReadCount, window.writeCount]), [priorReads + 2, 1]);
+            await page.evaluate(() => { window.syntheticHistoryPage = 2; });
+            await readHistory.click();
+            await feedback.waitFor();
+            assert.equal(await history.count(), 0);
+            await page.evaluate(() => { window.syntheticHistoryPage = 1; });
+            await readHistory.click();
+            await history.waitFor();
+            assert.equal(await feedback.count(), 0);
+            assert.deepEqual(await page.evaluate(() => [window.contractReadCount, window.writeCount]), [priorReads + 4, 1]);
 
             // BFCache/pagehide retires both displayed evidence and any detached action.
             await page.evaluate(() => {

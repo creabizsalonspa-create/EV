@@ -1232,7 +1232,7 @@ window.createRoamingWorkspace = ({
                 audit.external_partner_acceptance_verified === false &&
                 audit.contract_legally_executed_verified === false &&
                 audit.live_roaming_enabled === false && audit.payment_authority === false &&
-                audit.history && Array.isArray(audit.history.data) &&
+                audit.history && audit.history.current_page === 1 && Array.isArray(audit.history.data) &&
                 audit.history.data.length <= 25 &&
                 Number.isSafeInteger(audit.history.total) && audit.history.total >= audit.history.data.length &&
                 audit.operational_enforcement_available === false &&

@@ -128,11 +128,12 @@
       "verification": "PHP 8.4 syntax, 30 strict formatting assertions and three existing comparison assertions passed. The exact prior web renderer failed a null clock fixture. The candidate restored valid and unavailable receipts through mounted English/Arabic policy switches with exactly two scoped GETs in Asia/Dubai and America/Los_Angeles. Existing Laravel, browser and Flutter fixtures now cover the timestamp contract. Hosted Platform and Native are pending."
     },
     "latest_local_compatibility": {
-      "prepared_source_sha": "06d81f834ecbf594a197a4c3898ce710a8479cdc",
-      "canonical_sha": "1713d7426e26f5f3af0dbfe765f82cdfc922678a",
-      "pending_candidate_pr": 900,
-      "pending_candidate_sha": "620732e8cee080b761ec189fbc6ee4175583a5d9",
-      "verification": "All ten scoped preimages are identical on canonical and the proposed private-payment-evidence candidate. Reconciled the shared dictionary to preserve all 1,271 exact resource values, including all 1,238 canonical translations and 33 contract-review additions. PHP 8.4 syntax and all 33 isolated UTC assertions passed. The actual reconciled renderer passed both timezone checks for valid and unavailable times, policy-driven English and Arabic, revision validation, scoped retry, and private Vendor receipts. Browser test and production JavaScript syntax passed. Hosted Platform and Native remain pending."
-    }
+      "prepared_source_sha": "1d12ecfb74a9822ccc0d747eb5a35a2402212c73",
+      "canonical_sha": "2900dcacc124514525f0a34c21d79ebe49aff3fc",
+      "pending_candidate_pr": 901,
+      "pending_candidate_sha": "82404eea8a7aee5e5c3dcd868e48d285bb3de5bc",
+      "verification": "All ten scoped source preimages match canonical and pending repair history. The nine non-dictionary preimages also match prepared Admin KYC 7737c3f877be44e9ef4cd67f6b8ed8ec6e479bdf. A local dictionary composition preserved all 1,324 exact resource values from both candidates, and the actual OCPI renderer passed with the combined English/Arabic dictionary in Asia/Dubai and America/Los_Angeles. All 33 isolated PHP UTC assertions reran successfully. Hosted Platform and Native remain pending."
+    },
+    "history_page_validation": "The first-page history read now rejects a response declaring another page. The prior exact renderer accepted wrong-page receipts and showed their timestamps. The focused production renderer blocked wrong-page evidence and restored the verified page on explicit scoped retry under both active locales and both timezones. Connected Playwright assertions cover rejection, bilingual recovery and one GET per click. No backend, permissions, request quota or production acceptance change."
   }
 }
