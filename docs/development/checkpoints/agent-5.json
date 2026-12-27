@@ -402,6 +402,11 @@
       "original_requirement": "4.1.6",
       "implementation": "Clear private directory and moderation evidence on pagehide, including browser back/forward cache. Abort the retired request, restore filter control availability, and require a new scoped directory search. Late read and mutation responses cannot restore private rows or trigger a repeat action.",
       "verification": "The pre-fix regression reproduced an un-aborted private history read on pagehide. The corrected source passed all 38 directory and KYC tests with the reconciled OCPI and Admin locale resources in Dubai and Los Angeles. Regressions cover late history, detached controls, bilingual state, and a late decision receipt whose result is reconciled through a new GET only."
+    },
+    "connected_receipt_regression": {
+      "source_base_sha": "1dfa4836fd07e7c3aff8d027c490cb986cbd5284",
+      "implementation": "Extend the existing isolated Admin current-authority browser workflow with real seeded moderation history read, stable UTC time and bilingual reviewer details, and removal of the reason and directory on pagehide. The fixture adds one private GET under the existing authenticated runner.",
+      "verification": "PHP 8.4 parser and JavaScript syntax passed. Full connected Chromium is pending in hosted Platform validation."
     }
   },
   "admin_moderation_post_ocpi_preflight": {
