@@ -1,4 +1,75 @@
 const {chromium}=require('playwright'),assert=require('node:assert/strict');
+async function verifyRoamingPollingScope() {
+ const publicRoot = document.createElement('section');
+ const privateRoot = document.createElement('section');
+ document.body.append(publicRoot, privateRoot);
+ let actor = {id:1,role:'vendor'};
+ let finishWrite, finishRead, readSignal;
+ const writes = [];
+ let reads = 0, holdRead = false;
+ const page = data => ({data,current_page:1,last_page:1,total:data.length});
+ const plan = {
+  configured:true, read_only_polling:true, billing_authority:false, remote_control:false,
+  intervals:[60], history:{current_page:1,last_page:1,data:[]},
+  plans:[{module:'locations',revision:'9007199254740993',interval_minutes:60,
+   enabled:false,consent_current:false,negotiated:true,running:false}],
+ };
+ const api = async (path, method, body, signal) => {
+  if (path.startsWith('ocpi/providers?')) return page([{id:7,name:'Fixture partner',authorized:true}]);
+  if (path.startsWith('roaming/locations?')) return page([]);
+  if (!path.startsWith('ocpi/providers/7/sync-plans')) throw Error('Unexpected fixture request');
+  if (method === 'PUT') {
+   writes.push({body,signal});
+   return new Promise(resolve => { finishWrite = resolve; });
+  }
+  reads++;
+  if (!holdRead) return plan;
+  readSignal = signal;
+  return new Promise(resolve => { finishRead = resolve; });
+ };
+ const workspace = window.createRoamingWorkspace({
+  publicRoot, privateRoot, api, actor:() => actor, notice:error => { throw error; },
+  ui:(tag, label) => Object.assign(document.createElement(tag), {textContent:label}),
+ });
+ const button = label => [...privateRoot.querySelectorAll('button')].find(el => el.textContent === label);
+ const open = () => button('Scheduled partner synchronization').onclick();
+ const refresh = () => button('Refresh').onclick();
+ function submit() {
+  const detail = privateRoot.querySelector('[data-roaming-detail]');
+  detail.querySelector('input[type=checkbox]').click();
+  return detail.querySelector('article button').onclick();
+ }
+
+ await workspace.setActor();
+ await open();
+ const write = submit();
+ await refresh();
+ const survivesRefresh = writes[0].signal?.aborted === false;
+ finishWrite();
+ await write;
+
+ holdRead = true;
+ const read = open();
+ await refresh();
+ const readRetired = readSignal?.aborted === true;
+ finishRead(plan);
+ await read;
+
+ holdRead = false;
+ await open();
+ const nextWrite = submit();
+ actor = {id:2,role:'customer'};
+ await workspace.setActor();
+ const ownerRetired = writes[1].signal?.aborted === true;
+ finishWrite();
+ await nextWrite;
+ const noPrivateRows = privateRoot.hidden && !privateRoot.textContent;
+ workspace.clear();
+ publicRoot.remove();
+ privateRoot.remove();
+ return {survivesRefresh, readRetired, ownerRetired, noPrivateRows, reads, writes:writes.map(x => x.body)};
+}
+
 (async()=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.EV_CHROMIUM_PATH||undefined,args:['--no-sandbox']});
  try {for(const ar of [false,true]){
@@ -187,6 +258,13 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
   assert.deepEqual(submitted, {
    stillAcknowledged:true, reads:2,
    writes:[{enabled:true,confirmed:true,interval_minutes:60,expected_revision:'9007199254740993'}],
+  });
+  await page.addScriptTag({path:'services/business-api/public/roaming.js'});
+  const roaming = await page.evaluate(verifyRoamingPollingScope);
+  const expectedWrite = {enabled:true,confirmed:true,interval_minutes:60,expected_revision:'9007199254740993'};
+  assert.deepEqual(roaming, {
+   survivesRefresh:true,readRetired:true,ownerRetired:true,noPrivateRows:true,
+   reads:3,writes:[expectedWrite,expectedWrite],
   });
   await page.close();
  }

@@ -37,7 +37,7 @@ window.EvOcpiSyncPlans = {
         section.append(age);
     },
 
-    async open({host, providerId, api, current, signal}) {
+    async open({host, providerId, api, current, signal, viewSignal}) {
         const root = document.createElement('section'); host.replaceChildren(root);
         const workspace = new AbortController();
         let sequence = 0, busy = false, needsRefresh = false;
@@ -205,6 +205,7 @@ window.EvOcpiSyncPlans = {
             observer.disconnect();
             document.removeEventListener('visibilitychange', visibilityChanged);
             signal?.removeEventListener('abort', close);
+            viewSignal?.removeEventListener('abort', close);
             workspace.abort();
             root.replaceChildren();
         }
@@ -221,11 +222,12 @@ window.EvOcpiSyncPlans = {
             }
             offerRefresh();
         }
-        if (signal?.aborted || !ownsWorkspace()) {
+        if (signal?.aborted || viewSignal?.aborted || !ownsWorkspace()) {
             close();
             return;
         }
         signal?.addEventListener('abort', close, {once: true});
+        viewSignal?.addEventListener('abort', close, {once: true});
         observer.observe(host, {childList: true});
         document.addEventListener('visibilitychange', visibilityChanged);
         if (document.hidden) visibilityChanged();

@@ -10,6 +10,7 @@ window.createRoamingWorkspace = ({
 }) => {
     let publicRequest,
         privateRequest,
+        pollingSession,
         generation = 0,
         details = 0;
     let catalogFilters = {};
@@ -956,7 +957,7 @@ window.createRoamingWorkspace = ({
             }
         }
     }
-    function clear() {
+    function clearViews() {
         clearMeterViews(); meterViews.clear();
         generation++;
         publicRequest?.abort();
@@ -971,6 +972,14 @@ window.createRoamingWorkspace = ({
         publicRoot
             .querySelectorAll("[data-private-roaming]")
             .forEach((node) => node.remove());
+    }
+    function retirePollingSession() {
+        pollingSession?.abort();
+        pollingSession = null;
+    }
+    function clear() {
+        retirePollingSession();
+        clearViews();
     }
     async function registration(parent, epoch, signal) {
         const box = document.createElement("section");
@@ -1467,8 +1476,10 @@ window.createRoamingWorkspace = ({
     }
 
     async function providers(page = 1) {
-        clear();
+        clearViews();
         if (!["vendor", "admin"].includes(actor()?.role)) return;
+        pollingSession ??= new AbortController();
+        const session = pollingSession;
         const epoch = generation;
         const request = new AbortController();
         privateRequest = request;
@@ -1543,7 +1554,9 @@ window.createRoamingWorkspace = ({
                 button(card, "Scheduled partner synchronization", () => {
                     if (epoch !== generation) return;
                     const viewer = actor(), version = ++details;
-                    return window.EvOcpiSyncPlans.open({host: detail, providerId: provider.id, api, signal: privateRequest.signal,
+                    return window.EvOcpiSyncPlans.open({
+                        host: detail, providerId: provider.id, api,
+                        signal: session.signal, viewSignal: request.signal,
                         current: () => epoch === generation && version === details && actor()?.id === viewer?.id && actor()?.role === viewer?.role});
                 });
                 if (actor()?.role === "admin") {
@@ -1985,6 +1998,7 @@ window.createRoamingWorkspace = ({
     return {
         catalog,
         setActor: async () => {
+            retirePollingSession();
             await providers();
             await catalog(1);
         },
