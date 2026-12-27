@@ -105,8 +105,17 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
         for (const r of page.data) {
             const card = document.createElement("div");
             card.className = "finance-row";
+            const clock = window.EvStationTime;
+            const time = clock.bindServerEventTime(
+                document.createElement("time"),
+                r.created_at,
+            );
+            time.dataset.caseEvidenceTime = String(r.id);
+            const datetime = clock.serverEventDateTime(r.created_at);
+            if (datetime) time.dateTime = datetime;
             card.append(
-                literal("p", `#${r.id} · ${r.kind} · ${r.created_at}`),
+                literal("p", `#${r.id} · ${r.kind}`),
+                time,
                 t(
                     "p",
                     "Private review only; not submitted to provider",

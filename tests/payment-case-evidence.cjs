@@ -111,6 +111,26 @@ execFileSync(process.execPath, ["tests/case-evidence-client.cjs"], {
     );
     assert.equal(rows.total, 1);
     assert.equal(rows.data[0].provider_submitted, false);
+    async function assertEvidenceTime(page, evidence, language) {
+      const time = page.locator(`[data-case-evidence-time="${evidence.id}"]`);
+      const expected = await page.evaluate(
+        ({ value, locale }) => window.EvStationTime.serverEventTime(value, locale),
+        { value: evidence.created_at, locale: language },
+      );
+      assert.match(expected, /\(UTC\)$/);
+      await page.waitForFunction(
+        ({ id, label }) =>
+          document.querySelector(`[data-case-evidence-time="${id}"]`)
+            ?.textContent === label,
+        { id: evidence.id, label: expected },
+      );
+      assert.equal(
+        await time.getAttribute("datetime"),
+        new Date(evidence.created_at).toISOString(),
+      );
+      return expected;
+    }
+    const englishTime = await assertEvidenceTime(customer, rows.data[0], "en");
     assert(!("storage_path" in rows.data[0]));
     const download = customer.waitForEvent("download");
     await panel
@@ -145,6 +165,11 @@ execFileSync(process.execPath, ["tests/case-evidence-client.cjs"], {
     }
     await vendor.locator("#language").click();
     await vendor.waitForFunction(() => document.documentElement.dir === "rtl");
+    assert.equal(await vp.locator("[data-case-evidence-time]").count(), 1);
+    assert.notEqual(
+      await assertEvidenceTime(vendor, rows.data[0], "ar"),
+      englishTime,
+    );
     assert.equal(
       await vendor.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth + 1,

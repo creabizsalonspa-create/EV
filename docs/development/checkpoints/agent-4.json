@@ -475,7 +475,7 @@
     "base_candidate_pr": 891,
     "base_candidate_sha": "a715dc18b8ddff0d2c9b3a1002c81a8de1aa4ab4",
     "implementation": "Localize fault, recovery and latest source observation timestamps in web repair closure history with the shared UTC formatter and translatable event labels. Keep original source evidence checks.",
-    "test_status": "Exact-head Platform 52031641931 passed all six jobs, including connected charger diagnostics in both locales. Post-merge Platform and offline QA were pending at the checkpoint.",
+    "test_status": "Exact-head Platform 52031641931 passed all six jobs, including connected charger diagnostics. Post-merge offline QA 52045221639 passed and Platform 52045221690 is running.",
     "next_action": "Confirm post-merge Platform and offline QA. Continue regional presentation acceptance on the remaining surfaces.",
     "canonical_sha": "edc477cb22a1f1e23b2f2251560fa530150bb97e",
     "pr": 892,
@@ -497,6 +497,19 @@
     "implementation": "Use the existing live locale formatter in web payment recovery event history and subscription notice timestamps, matching the merged Flutter history behavior. Keep existing read and reconciliation behavior.",
     "test_status": "Node syntax checks passed on the browser module and connected test. Extended the existing real-Laravel subscription notice browser journey to check source UTC in English and after switching to Arabic. Hosted execution pending.",
     "next_action": "Verify hosted Platform on the exact PR head, including the connected subscription notice regression and finance PostgreSQL jobs, then integrate through protections. Full original regional presentation acceptance remains open.",
-    "canonical_sha": "5a4aae557df63eeba24dcb9ad03dd05b74e91be1"
+    "canonical_sha": "5a4aae557df63eeba24dcb9ad03dd05b74e91be1",
+    "pr": 893,
+    "source_sha": "3a87a5a919912752c0b7a749b3d8f1d12fdae9d0",
+    "source_platform_run": 52045318220
+  },
+  "browser_private_evidence_clock_candidate": {
+    "requirement_id": "2.10.7",
+    "branch": "agent4/prepared-private-evidence-clocks-20261227",
+    "base_candidate_pr": 893,
+    "base_candidate_sha": "3a87a5a919912752c0b7a749b3d8f1d12fdae9d0",
+    "related_workflow_pr": 575,
+    "implementation": "Render the private case evidence receipt timestamp through the live locale UTC formatter and expose its canonical datetime on a semantic time element. Preserve existing upload, replay, role and download checks.",
+    "test_status": "Node syntax passed. Mounted fixture reproduced the raw timestamp on the base and passed in English and Arabic with an offset timestamp and an invalid calendar date. The connected Laravel test now asserts source UTC in both locales; hosted execution pending.",
+    "next_action": "After #893 completes, reconcile the prepared branch with canonical, and validate the connected private evidence workflow through required hosted checks. Full 2.10.7 acceptance remains open."
   }
 }
