@@ -219,7 +219,7 @@
     "candidate_pr": 877,
     "branch": "agent5/validate-private-directory-20261218",
     "original_source_sha": "7df475d6ffad2a69bb9781181ac67fbddafc7f85",
-    "canonical_sha": "5a4aae557df63eeba24dcb9ad03dd05b74e91be1",
+    "canonical_sha": "8e67449f9f3c242f5c777d0a6f2ccae9d572975b",
     "requirements": [
       "4.1.4",
       "4.1.6",
@@ -227,7 +227,7 @@
     ],
     "implementation": "Carry forward validation of account and business identity fields and apply the existing English/Arabic language policy to the private directory, filters, moderation controls and status feedback. Language changes preserve the open form and its private reason without another network read.",
     "verification": "23 focused Node tests passed after replaying #877. All 24 passed with localization. The malformed row regression failed on canonical and the English-only regression failed on the preceding bilingual UI. Node syntax passed for source and browser test. The existing connected Admin browser journey now queries the exact active-locale labels in English and Arabic; hosted verification is pending. Connected test now follows the exact localized accessible combobox role/name. The installed Playwright selector engine reproduced failures for the preceding wrapped-label lookup in both locales and confirmed the updated selector. All 26 local Node tests and syntax checks passed. Hosted connected verification pending.",
-    "next_action": "Refresh the scoped patch against the actual canonical tip, keep #877 source history, and verify the connected Admin authority browser journey and mandatory Platform jobs before protected integration. Full account administration, moderation/privacy and translation acceptance remain open.",
+    "next_action": "Verify exact #877 head through Platform, including the connected English/Arabic Admin authority browser journey. Preserve broader requirements until full acceptance.",
     "prepared_branch": "agent5/prepared-admin-directory-localization-20261227"
   }
 }
