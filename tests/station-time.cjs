@@ -186,3 +186,13 @@ test("station region must be named rather than a fixed offset or abbreviated loc
     assert.equal(validZone("Asia/Dubai"), "Asia/Dubai");
     assert.equal(validZone("Etc/GMT+4"), "Etc/GMT+4");
 });
+
+test("source event ordering retains precision within the same UTC millisecond", () => {
+    const {serverEventOrder} = subject();
+    const earlier = serverEventOrder("2026-11-07T08:00:00.123001Z");
+    const later = serverEventOrder("2026-11-07T12:00:00.123002+04:00");
+    assert.equal(later - earlier, 1n);
+    assert.equal(earlier, serverEventOrder("2026-11-07 08:00:00.123001"));
+    assert.equal(serverEventOrder("1969-12-31T23:59:59.999999Z"), -1n);
+    assert.equal(serverEventOrder("2026-02-30T08:00:00.123001Z"), null);
+});
