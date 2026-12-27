@@ -315,7 +315,7 @@
     "canonical_sha": "4dd19abcaf221533d59453b664de165139e959e6",
     "branch": "agent5/prepared-admin-directory-filter-receipts-20261227",
     "implementation": "Bind private directory rows to the requested role, verification state, account status and same-company country and KYC status. Clear mismatched private rows and moderation controls, and use the existing localized read-only retry to recover under the same scope.",
-    "verification": "A focused regression reproduced private customer evidence on a filtered Vendor page on the exact base. All 25 Admin directory renderer tests and JavaScript syntax passed after the change. Hosted Platform and original acceptance remain pending.",
+    "verification": "A focused regression reproduced private customer evidence on a filtered Vendor page on the exact base. All 25 Admin directory renderer tests and JavaScript syntax passed after the change. Hosted Platform and original acceptance remain pending. The existing Platform web-session command now includes the focused Admin directory suite.",
     "next_action": "After the active integration candidates clear, synchronize the prepared branch and run exact-head protected Platform validation."
   }
 }
