@@ -392,5 +392,14 @@
     "next_action": "When authorized, submit the prepared branch through protected exact-head Platform validation and independent review.",
     "remaining_acceptance": "Original moderation, privacy and deletion acceptance, plus production acceptance, remain open.",
     "resume_status": "Prepared from current canonical with the exact existing directory candidate and the verified reviewer-history follow-up."
+  },
+  "admin_moderation_post_ocpi_preflight": {
+    "pending_pr": 903,
+    "pending_source_sha": "90493d0a480b24601a2e666a998b7e4a0892dc2c",
+    "canonical_sha": "1dfa4836fd07e7c3aff8d027c490cb986cbd5284",
+    "prepared_source_sha": "19cff8287f71ac500e08ac715ac0d0cd3d7210a0",
+    "reconciled_dictionary_blob": "620290af59b6980a0bd9e6c050df94362e742b1e",
+    "verification": "The locale dictionary is the sole shared file. An additive three-way verification preserved every one of the 1,325 exact English and Arabic values and reviewer placeholder parity. All 36 Admin directory and KYC renderer tests passed against the combined dictionary in Asia/Dubai and America/Los_Angeles.",
+    "next_action": "After protected PR #903 integration is verified, re-anchor on the verified canonical merge and reproduce the dictionary join. Run exact-head Platform validation before integration."
   }
 }
