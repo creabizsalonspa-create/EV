@@ -62,7 +62,7 @@
       "5.2.9",
       "2.10.7"
     ],
-    "canonical_sha": "1713d7426e26f5f3af0dbfe765f82cdfc922678a",
+    "canonical_sha": "2900dcacc124514525f0a34c21d79ebe49aff3fc",
     "related_pr": 892,
     "implementation": "Validate strict source UTC clocks and ordered receipt identifiers and timestamps before presenting historical repair recovery on web or mobile. Invalid or legacy evidence remains explicitly under review. Browser validation retains source microseconds and uses strict fault-before-recovery ordering even for events in the same millisecond. Require the latest observation to be strictly within five minutes of the stored review and require identical instants when recovery and latest share a source event ID, matching the backend receipt contract.",
     "verification": "All seven scoped preimages matched canonical after #894. The first pass reproduced six false positives on canonical. The latest pass reproduced three more false positives on the preceding prepared source and passed all 13 exact web receipt cases in America/Los_Angeles and Asia/Dubai. All 14 shared clock tests, JavaScript syntax, and Git whitespace checks passed. Connected browser and Flutter coverage includes reversed sub-millisecond evidence, the five-minute review boundary, and inconsistent repeated source identity; full hosted Platform and Native remain pending.",
@@ -81,6 +81,7 @@
       "source_sha": "620732e8cee080b761ec189fbc6ee4175583a5d9",
       "state": "pending_exact_hosted_validation"
     },
-    "current_base_compatibility": "All seven original repair preimages match verified canonical 1713d742 and exact proposed PR #900 source 620732e8. The prospective overlay retains all six implementation and test blobs from the durable repair candidate. The exact proposed locale runtime and all dictionary resources are inherited. The production history fixture passed in Asia/Dubai and America/Los_Angeles with bilingual stable-region keyboard focus, no focus theft, scoped read-only retry and paging, transport or malformed response recovery, elapsed-session clearing, and unchanged request count. All 14 station-time tests, JavaScript syntax and Git whitespace passed. Connected Playwright and Native remain unverified in the local runtime."
+    "current_base_compatibility": "All seven original repair preimages match verified canonical 1713d742 and exact proposed PR #900 source 620732e8. The prospective overlay retains all six implementation and test blobs from the durable repair candidate. The exact proposed locale runtime and all dictionary resources are inherited. The production history fixture passed in Asia/Dubai and America/Los_Angeles with bilingual stable-region keyboard focus, no focus theft, scoped read-only retry and paging, transport or malformed response recovery, elapsed-session clearing, and unchanged request count. All 14 station-time tests, JavaScript syntax and Git whitespace passed. Connected Playwright and Native remain unverified in the local runtime.",
+    "post_evidence_integration": "Reconciled after verified PR #900. The new canonical source matches the #900 proposal used for focused repair validation. The six repair source/test blobs remain byte-identical. Full hosted Platform and Native validation remain pending."
   }
 }
