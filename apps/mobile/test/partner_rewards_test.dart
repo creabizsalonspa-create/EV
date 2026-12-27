@@ -257,6 +257,19 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('منفعة تجريبية'), findsOneWidget);
       expect(find.text('شريك تجريبي'), findsOneWidget);
+      final context = tester.element(find.text('شريك تجريبي'));
+      final clock = MaterialLocalizations.of(context);
+      final use24HourClock = MediaQuery.alwaysUse24HourFormatOf(context);
+      String displayUtc(int month, int day, int hour) {
+        final date = clock.formatCompactDate(DateTime.utc(2026, month, day));
+        final time = clock.formatTimeOfDay(
+          TimeOfDay(hour: hour, minute: 0),
+          alwaysUse24HourFormat: use24HourClock,
+        );
+        return '$date · $time · \u2068UTC\u2069';
+      }
+      expect(find.text('ينتهي في · ${displayUtc(12, 23, 0)}'), findsOneWidget);
+      expect(find.textContaining('2026-12-23 00:00:00'), findsNothing);
       expect(
         Directionality.of(tester.element(find.text('شريك تجريبي'))),
         TextDirection.rtl,
@@ -270,6 +283,8 @@ void main() {
       api.status = 'fulfilled';
       await tap(tester, 'سجل مطالباتي');
       expect(find.textContaining('تم تسجيل التسليم اليدوي'), findsOneWidget);
+      expect(find.textContaining(displayUtc(11, 22, 8)), findsOneWidget);
+      expect(find.textContaining('2026-11-22 08:00:00'), findsNothing);
       expect(api.claims, hasLength(1));
     },
   );

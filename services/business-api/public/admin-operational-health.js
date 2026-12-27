@@ -50,6 +50,11 @@ window.EvAdminOperationalHealth = (() => {
             if (!Array.isArray(resolved) || i.open.length + resolved.length > 6 ||
                 !resolved.every(v => v && Object.hasOwn(incidentNames, v.condition_key) && v.state === 'resolved' && typeof v.opened_at === 'string' && typeof v.resolved_at === 'string') ||
                 new Set([...i.open, ...resolved].map(v => v.condition_key)).size !== i.open.length + resolved.length) return false;
+            if(!i.open.every(v=>v.condition_observation===undefined ||
+                (['observed_open','not_currently_observed'].includes(v.condition_observation)&&
+                    (v.condition_observation!=='observed_open'||(i.store_readable&&i.monitoring_enabled&&i.scanner?.state==='recent'&&v.transition_revision!==undefined&&
+                        Number.isFinite(Date.parse(v.opened_at))&&Number.isFinite(Date.parse(i.scanner.last_completed_at))&&
+                        Date.parse(v.opened_at)<=Date.parse(i.scanner.last_completed_at))))))return false;
             if(!i.recent_events.every(v=>exact(v.id)&&Object.hasOwn(incidentNames,v.condition_key)&&['opened','resolved'].includes(v.transition)&&typeof v.observed_at==='string'))return false;
             if(i.scanner!==undefined && (!i.scanner || !['recent','stale','unknown'].includes(i.scanner.state) || i.scanner.max_age_seconds!==150 ||
                 (i.scanner.state==='unknown')!==(i.scanner.last_completed_at===null) ||
@@ -78,10 +83,12 @@ window.EvAdminOperationalHealth = (() => {
             }
         }finally{if(own===revision&&attempt===sequence)refresh.disabled=false;}
     }
-    async function acknowledge(item, own, run) {
+    async function acknowledge(item, own, run, control) {
         if(!api||document.hidden||own!==revision||run!==sequence)return;
+        const restoreFocus=document.activeElement===control;
         erase();const attempt=sequence, controller=new AbortController();request=controller;refresh.disabled=true;
         status.replaceChildren(n('span','Recording operator review…','جارٍ تسجيل مراجعة المشغل…'));
+        if(restoreFocus)status.focus();
         try {
             const d=await api('admin/operational-health/acknowledge','POST',{
                 condition_key:item.condition_key,transition_revision:item.transition_revision
@@ -153,6 +160,11 @@ window.EvAdminOperationalHealth = (() => {
                     for(const item of i.open){
                         const a=document.createElement('article');
                         a.append(n('h5',...incidentNames[item.condition_key]),n('p','Open / مفتوح','مفتوح / Open'),plain('p',item.opened_at));
+                        if(item.condition_observation!==undefined){
+                            a.append(item.condition_observation==='observed_open'
+                                ?n('p','Condition observed open in the latest recent committed scan.','تم رصد الحالة مفتوحة في أحدث فحص مكتمل وحديث.')
+                                :n('p','Retained open record; no current positive condition evidence. This is not proof of recovery.','سجل مفتوح محفوظ؛ لا يوجد دليل رصد إيجابي حالي للحالة. هذا لا يثبت التعافي.'));
+                        }
                         if(item.review_escalation){
                             const escalationLabels={unknown:['Review urgency unknown','أولوية المراجعة غير معروفة'],pending:['Review due within target','المراجعة ضمن المهلة'],overdue:['Escalate: operator review overdue','تصعيد: مراجعة المشغل متأخرة'],acknowledged:['Review recorded; not resolved','تم تسجيل المراجعة؛ لم يتم الحل']};
                             a.append(n('p',...escalationLabels[item.review_escalation.state]));
@@ -161,7 +173,7 @@ window.EvAdminOperationalHealth = (() => {
                             if(item.acknowledged_at!==null)a.append(n('p','Operator review acknowledged; incident remains open.','تم تأكيد مراجعة المشغل؛ الحادث ما زال مفتوحاً.'),plain('time',item.acknowledged_at));
                             else {
                                 const review=n('button','Acknowledge operator review','تأكيد مراجعة المشغل');review.type='button';
-                                review.onclick=()=>acknowledge(item,own,run);a.append(review);
+                                review.onclick=()=>acknowledge(item,own,run,review);a.append(review);
                             }
                         }
                         output.append(a);
@@ -187,7 +199,7 @@ window.EvAdminOperationalHealth = (() => {
         root.append(n('p','Read-only snapshots of the configured default queue and scheduler. A recent process heartbeat does not prove successful jobs, all workers, charger connectivity or production readiness. No job contents are displayed and no retries are dispatched.',
             'لقطات للقراءة فقط لقائمة الانتظار الافتراضية والجدولة. لا تثبت نبضة حديثة نجاح المهام أو جميع العاملين أو اتصال الشواحن أو جاهزية الإنتاج. لا تُعرض محتويات المهام ولا تُرسل إعادة محاولات.'));
         refresh=n('button','Refresh process observations','تحديث ملاحظات العمليات');refresh.type='button';refresh.onclick=load;
-        status=document.createElement('p');status.setAttribute('role','status');status.setAttribute('aria-live','polite');output=document.createElement('div');root.append(refresh,status,output);
+        status=document.createElement('p');status.tabIndex=-1;status.setAttribute('role','status');status.setAttribute('aria-live','polite');output=document.createElement('div');root.append(refresh,status,output);
     }
     document.addEventListener('visibilitychange',()=>{if(document.hidden&&api){erase();status.replaceChildren(n('span','Private snapshot cleared. Refresh when ready.','تم مسح اللقطة الخاصة. حدّث عندما تكون مستعداً.'));}});
     window.addEventListener('pagehide',clear);

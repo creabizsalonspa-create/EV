@@ -18,6 +18,7 @@ class PhoneVerificationTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->enableArabicFixture();
         config(['phone_verification.enabled' => true, 'phone_verification.account_sid' => 'AC'.str_repeat('a', 32),
             'phone_verification.service_sid' => 'VA'.str_repeat('b', 32), 'phone_verification.auth_token' => str_repeat('test-only-', 4)]);
         Http::preventStrayRequests();

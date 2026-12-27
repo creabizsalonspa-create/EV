@@ -91,7 +91,7 @@ final class ChargerAvailabilityController extends Controller
             $authority = $source->authority(true);
             $station = $source->station($binding);
             $source->requireAuthority($authority, true);
-            $token = $source->token($authority);
+            $credential = $source->dispatchCredential($authority);
             $source->requireAuthority($authority, true);
             $watermark = $source->watermark($station);
             $source->requireAuthority($authority, true);
@@ -102,7 +102,7 @@ final class ChargerAvailabilityController extends Controller
                 'attempted_at' => now()->utc()->format('Y-m-d H:i:s.u'), 'updated_at' => now(),
             ]);
             abort_unless($prepared === 1, 409);
-            DB::transaction(function () use ($request, $company, $charger, $source, $binding, $operation, $token, $authority, &$attempt, &$state) {
+            DB::transaction(function () use ($request, $company, $charger, $source, $binding, $operation, $credential, $authority, &$attempt, &$state) {
                 $current = $this->locked($request, $company, $charger, $binding, true);
                 $source->requireAuthority($authority, true);
                 abort_unless(hash_equals($operation->source_generation, FaultMonitor::generation($current)), 409);
@@ -110,8 +110,12 @@ final class ChargerAvailabilityController extends Controller
                 abort_unless($payload === json_decode($operation->source_payload, true, flags: JSON_THROW_ON_ERROR), 409);
                 $row = DB::table(self::TABLE)->where('id', $operation->id)->lockForUpdate()->firstOrFail();
                 abort_unless($row->status === 'dispatching' && $row->attempted_at !== null && now()->subSeconds(25)->lt($row->created_at), 409);
-                $attempt = $row->attempted_at;
-                $state = $source->submit($current, $token, $payload, $authority) ? 'transport_submitted' : 'outcome_unknown';
+                $state = $source->submit($current, function () use ($credential, $row, &$attempt): string {
+                    $token = $credential();
+                    $attempt = $row->attempted_at;
+
+                    return $token;
+                }, $payload, $authority) ? 'transport_submitted' : 'outcome_unknown';
             });
         } catch (Throwable) {
             $state = $attempt === null ? 'not_dispatched' : 'outcome_unknown';
@@ -147,8 +151,13 @@ final class ChargerAvailabilityController extends Controller
                     $current = $this->locked($request, $company, $charger, $binding, false);
                     $latest = DB::table(self::TABLE)->where('id', $row->id)->lockForUpdate()->firstOrFail();
                     $source->requireAuthority($authority);
+                    // Evidence belongs to the exact persisted intent read before source I/O.
                     if (! $this->canObserve($latest, $current) || $latest->attempted_at !== $row->attempted_at
-                        || $latest->source_station_id !== $row->source_station_id || $latest->source_watermark !== $row->source_watermark) {
+                        || $latest->source_station_id !== $row->source_station_id || $latest->source_watermark !== $row->source_watermark
+                        || $latest->binding_id !== $row->binding_id || $latest->source_generation !== $row->source_generation
+                        || $latest->actor_id !== $row->actor_id || $latest->request_hash !== $row->request_hash
+                        || $latest->connector_id !== $row->connector_id || $latest->requested_state !== $row->requested_state
+                        || $latest->source_payload !== $row->source_payload) {
                         return;
                     }
                     $updated = DB::table(self::TABLE)->where('id', $row->id)->whereNull('observed_at')->update($evidence + ['updated_at' => now()]);

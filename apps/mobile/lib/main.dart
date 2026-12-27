@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'account_recovery.dart';
 import 'licensed_discovery.dart';
 import 'unified_discovery.dart';
@@ -138,7 +139,7 @@ class _EvAppState extends State<EvApp> with WidgetsBindingObserver {
 
       themeMode: preferences.theme,
       locale: preferences.locale,
-      supportedLocales: const [Locale('en'), Locale('ar')],
+      supportedLocales: preferences.supportedLocales,
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
@@ -267,7 +268,9 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
     NativeNavigationBridge.start();
     if (widget.initialApi != null) {
       api = widget.initialApi;
-      restoreSaved();
+      unawaited(restoreSaved().then((_) {
+        if (mounted) _refreshLanguages();
+      }));
       return;
     }
     const origin = String.fromEnvironment('EV_API_BASE_URL');
@@ -278,10 +281,23 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
         uri,
         vault: uri.scheme == 'https' ? DeviceSessionVault() : null,
       );
-      restoreSaved();
+      unawaited(restoreSaved().then((_) {
+        if (mounted) _refreshLanguages();
+      }));
     } on ArgumentError {
       error = 'serviceUnavailable';
     }
+  }
+
+  void _refreshLanguages() {
+    final client = api;
+    if (client == null) return;
+    unawaited(
+      widget.preferences.refreshLanguages(() => client.request(
+        'regions',
+        query: const {'include': 'languages'},
+      ).timeout(const Duration(seconds: 5))),
+    );
   }
 
   void _onNavigationAvailable() {
@@ -1258,22 +1274,20 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
                 const SizedBox(height: 16),
                 DropdownButtonFormField<Locale>(
                   key: ValueKey(
-                    'language-choice-${p.locale.languageCode}-${p.saving}',
+                    'language-choice-${p.locale.languageCode}-${p.supportedLocales.length}-${p.saving}',
                   ),
                   initialValue: p.locale,
                   isExpanded: true,
                   decoration: InputDecoration(labelText: t.t('language')),
                   items: [
-                    DropdownMenuItem(
-                      value: const Locale('en'),
-                      child: Text(t.t('english')),
-                    ),
-                    DropdownMenuItem(
-                      value: const Locale('ar'),
-                      child: Text(t.t('arabic')),
-                    ),
+                    for (final locale in p.supportedLocales)
+                      DropdownMenuItem(
+                        value: locale,
+                        child: Text(t.t(locale.languageCode == 'ar' ? 'arabic' : 'english')),
+                      ),
                   ],
-                  onChanged: p.saving ? null : (v) => p.update(locale: v!),
+                  onChanged: p.saving || p.supportedLocales.length == 1
+                      ? null : (v) => p.update(locale: v!),
                 ),
                 if (p.storageError)
                   Padding(
@@ -2033,6 +2047,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
       secondFactorCode.clear();
       password.clear();
     } else {
+      _refreshLanguages();
       if (mounted) setState(() {});
       _onNavigationAvailable();
     }

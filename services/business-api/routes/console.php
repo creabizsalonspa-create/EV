@@ -7,9 +7,14 @@ use App\Models\Station;
 use App\Models\User;
 use App\Models\VendorOps\VendorCharger;
 use App\Models\VendorOps\VendorCompany;
+use App\Services\Charging\ChargerSourceRegistration;
 use App\Services\Charging\CsmsPreflight;
+use App\Services\Charging\DirectSourceAuthority;
+use App\Services\Charging\DirectSourceRegistrationEpoch;
 use App\Services\Charging\FaultMonitor;
 use App\Services\Charging\FaultReminderEscalator;
+use App\Services\Charging\RiderServiceCredential;
+use App\Services\Charging\RiderSourceProvisioner;
 use App\Services\Charging\SessionBridge;
 use App\Services\Charging\SourceConsumer;
 use App\Services\CsmsDispatcher;
@@ -92,6 +97,86 @@ Artisan::command('csms:dispatch {id}', function () {
 
     return $c->status === 'submitted' ? 0 : 1;
 })->purpose('Dispatch one simulator-only outbox command; never auto-retry uncertain outcomes');
+
+// Privileged operator-only CA revocation. The immutable local deny record
+// survives config rollback and affects future certificate admission checks.
+Artisan::command('csms:revoke-certificate-authority {fingerprint} {--ticket=} {--confirm}', function () {
+    $fingerprint = $this->argument('fingerprint');
+    $ticket = $this->option('ticket');
+    if (! is_string($fingerprint) || ! preg_match('/^[a-f0-9]{64}$/D', $fingerprint)
+        || ! is_string($ticket) || ! preg_match('/^[A-Za-z0-9._:-]{1,100}$/D', $ticket)
+        || ! $this->option('confirm')) {
+        $this->error('Exact SHA-256 fingerprint, operator ticket and explicit --confirm required.');
+
+        return 1;
+    }
+    $changed = DB::table('charger_ca_revocations')->insertOrIgnore([
+        'fingerprint' => $fingerprint, 'ticket_reference' => $ticket, 'revoked_at' => now(),
+    ]);
+    $this->info($changed ? 'Local certificate authority deny record retained.' : 'Certificate authority already denied; original record retained.');
+
+    return 0;
+})->purpose('Irreversible local CA deny record; no external CA or charger commands');
+
+// Execute before replacing a compromised rider client secret. Never accept
+// the secret on the command line or emit its fingerprint in console output.
+Artisan::command('csms:retire-rider-service-credential {--ticket=} {--confirm}', function () {
+    $ticket = $this->option('ticket');
+    $fingerprint = RiderServiceCredential::retirementFingerprint((string) config('csms.rider_client_secret'));
+    if ($fingerprint === null || ! is_string($ticket)
+        || ! preg_match('/^[A-Za-z0-9._:-]{1,100}$/D', $ticket) || ! $this->option('confirm')) {
+        $this->error('Configured rider secret, operator ticket and explicit --confirm required.');
+
+        return 1;
+    }
+    $changed = DB::table('rider_service_credential_retirements')->insertOrIgnore([
+        'fingerprint' => $fingerprint, 'ticket_reference' => $ticket, 'retired_at' => now(),
+    ]);
+    $this->info($changed ? 'Current rider service secret retired.' : 'Original retirement record retained.');
+
+    return 0;
+})->purpose('Permanently deny the configured rider secret locally; never contacts a charger');
+
+Artisan::command('csms:provision-direct-source-authority {--ticket=}', function () {
+    $ticket = $this->option('ticket');
+    if (! is_string($ticket) || ! preg_match('/^[A-Za-z0-9._:-]{1,100}$/D', $ticket)) {
+        $this->error('A valid operator ticket reference is required.');
+
+        return 1;
+    }
+    try {
+        $changed = app(DirectSourceAuthority::class)->provision($ticket);
+    } catch (Throwable) {
+        $this->error('Direct source authority not provisioned. Review configuration and immutable history.');
+
+        return 1;
+    }
+    $this->info($changed ? 'Direct source authority epoch recorded.' : 'Direct source authority unchanged.');
+
+    return 0;
+})->purpose('Operator-only local source authority provisioning; never contacts a charger');
+
+Artisan::command('csms:reconcile-direct-registration {registration} {--receipt=} {--ticket=}', function () {
+    $registration = $this->argument('registration');
+    $receipt = $this->option('receipt');
+    $ticket = $this->option('ticket');
+    if (! is_string($registration) || ! preg_match('/^[1-9][0-9]{0,15}$/D', $registration)
+        || (int) $registration > 9007199254740991 || ! is_string($receipt) || ! is_string($ticket)) {
+        $this->error('An exact registration, receipt hash and operator ticket are required.');
+
+        return 1;
+    }
+    try {
+        $changed = app(DirectSourceRegistrationEpoch::class)->reconcile((int) $registration, $receipt, $ticket);
+    } catch (Throwable) {
+        $this->error('Registration not reconciled. Review immutable source evidence.');
+
+        return 1;
+    }
+    $this->info($changed ? 'Registration reconciliation recorded.' : 'Registration reconciliation unchanged.');
+
+    return 0;
+})->purpose('Record reviewed direct registration for current authority; no upstream or charger action');
 
 Artisan::command('csms:preflight', function () {
     // Offline read-only diagnostics. This does not connect to a charger,
@@ -232,6 +317,10 @@ Artisan::command('notifications:remind-faults {--limit=50} {--after=} {--older-t
     return 0;
 })->purpose('Bounded, owner-only, simulator in-app fault reminders; never hardware/external delivery');
 
+Schedule::call(fn () => app(ChargerSourceRegistration::class)->recoverInterruptedAttempts())
+    ->name('charger-source-registration-inspection')->everyFiveMinutes()->withoutOverlapping();
+Schedule::call(fn () => app(RiderSourceProvisioner::class)->recoverInterruptedInspections())
+    ->name('rider-source-interrupted-inspections')->everyMinute()->withoutOverlapping();
 Schedule::command('csms:expire-diagnostic-files --limit=100')->everyTenMinutes()->withoutOverlapping();
 if (app()->environment(['local', 'testing'])) {
     Schedule::command('notifications:remind-faults --limit=50 --older-than=15')

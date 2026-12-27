@@ -63,6 +63,7 @@ const { BusinessClient } = require("./helpers/business-client.cjs");
       .first()
       .click();
     const pane = ops.locator("[data-maintenance-windows]");
+    await pane.getByRole("status").filter({ hasText: "No scheduled maintenance." }).waitFor();
     await pane.locator("[name=starts_at]").fill(iso(start));
     await pane.locator("[name=ends_at]").fill(iso(end));
     await pane
@@ -73,6 +74,38 @@ const { BusinessClient } = require("./helpers/business-client.cjs");
       .locator("[data-maintenance-window]")
       .getByText("Planned connector inspection <literal>", { exact: true })
       .waitFor();
+    const scheduled = pane.locator("[data-maintenance-window]");
+    const expectedClock = await page.evaluate(value =>
+      window.EvStationTime.serverEventTime(value, "en"), iso(start));
+    await scheduled.getByText(expectedClock, { exact: true }).waitFor();
+    const previousCancel = await pane.getByRole("button", { name: "Cancel maintenance", exact: true }).elementHandle();
+    await page.route("**/maintenance-windows?page=*", async route => {
+      const response = await route.fetch();
+      const body = await response.json();
+      assert.equal(body.data.length, 1);
+      body.data[0].connector_id += 1000;
+      await route.fulfill({ response, json: body });
+    }, { times: 1 });
+    await pane.getByRole("button", { name: "Refresh", exact: true }).click();
+    await pane.getByRole("status").filter({ hasText: "Maintenance windows are unavailable." }).waitFor();
+    assert.equal(await pane.getByRole("button", { name: "Cancel maintenance", exact: true }).count(), 0);
+    assert.equal(await previousCancel.evaluate(async button => {
+      const confirm = window.confirm;
+      let prompts = 0;
+      window.confirm = () => {
+        prompts++;
+        return false;
+      };
+      try {
+        await button.onclick();
+        return prompts;
+      } finally {
+        window.confirm = confirm;
+      }
+    }), 0, "A detached maintenance action must not request confirmation");
+    await previousCancel.dispose();
+    await pane.getByRole("button", { name: "Refresh", exact: true }).click();
+    await scheduled.getByText(expectedClock, { exact: true }).waitFor();
     assert.equal(await pane.locator("literal").count(), 0);
     const customer = new BusinessClient();
     customer.csrf = (await customer.request("csrf")).token;
@@ -95,6 +128,9 @@ const { BusinessClient } = require("./helpers/business-client.cjs");
     await pane
       .getByRole("heading", { name: "الصيانة المجدولة", exact: true })
       .waitFor();
+    const arabicClock = await page.evaluate(value =>
+      window.EvStationTime.serverEventTime(value, "ar"), iso(start));
+    await scheduled.getByText(arabicClock, { exact: true }).waitFor();
     assert.equal(
       await page.evaluate(
         () => document.documentElement.scrollWidth > innerWidth,

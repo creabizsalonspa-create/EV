@@ -69,15 +69,18 @@ final class ErasureRetentionAssessment
         );
         $credentials = $this->dependencies(
             fn () => $owner->tokens()->exists(),
-            fn () => $owned('sessions')->exists(),
-            function () {
-                if (config('session.driver') !== 'database') {
-                    // File/Redis/other session stores are not inspected by
-                    // this local database assessment.
+            function () use ($id) {
+                $connection = config('session.connection');
+                $table = config('session.table');
+                if (config('session.driver') !== 'database'
+                    || ($connection !== null && $connection !== DB::getDefaultConnection())
+                    || ! is_string($table) || $table === '') {
+                    // The local transaction cannot verify a different store.
+                    // Never substitute the default sessions table for it.
                     throw new \RuntimeException('Session store not assessed.');
                 }
 
-                return false;
+                return DB::table($table)->where('user_id', $id)->exists();
             },
         );
         $dependencies = [

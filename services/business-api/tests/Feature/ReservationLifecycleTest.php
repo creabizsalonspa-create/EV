@@ -54,6 +54,31 @@ class ReservationLifecycleTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_station_operator_sees_the_reservation_without_customer_check_in_authority(): void
+    {
+        $reservation = $this->booking();
+        $this->travelTo(CarbonImmutable::parse($reservation->starts_at, 'UTC'));
+        $this->getJson('/api/reservations')->assertOk()
+            ->assertJsonPath('data.0.id', $reservation->id)
+            ->assertJsonPath('data.0.can_check_in', true);
+
+        $owner = User::findOrFail(Station::findOrFail($reservation->station_id)->vendor_id);
+        $this->actingAs($owner)->getJson('/api/reservations')->assertOk()
+            ->assertJsonPath('data.0.id', $reservation->id)
+            ->assertJsonPath('data.0.can_check_in', false)
+            ->assertJsonPath('data.0.physical_presence_verified', false);
+
+        $this->travelTo(CarbonImmutable::parse($reservation->starts_at, 'UTC')->addMinutes(37));
+        $this->assertSame(1, app(ReservationLifecycle::class)->expire(id: $reservation->id)['expired']);
+        $this->getJson('/api/reservations')->assertOk()
+            ->assertJsonPath('data.0.status', 'expired_unused')
+            ->assertJsonPath('data.0.expired_unused_at', now()->toISOString())
+            ->assertJsonPath('data.0.can_check_in', false);
+
+        $this->actingAs(User::factory()->create(['role' => 'vendor']))
+            ->getJson('/api/reservations')->assertOk()->assertJsonCount(0, 'data');
+    }
+
     public static function arrivals(): array
     {
         return [[false], [true]];

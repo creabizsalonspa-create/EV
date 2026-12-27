@@ -52,6 +52,34 @@ class AdminRegionalRolloutTest extends TestCase
         $this->getJson($url)->assertConflict();
     }
 
+    public function test_identical_decision_by_second_admin_requires_acknowledgement_and_new_audit(): void
+    {
+        $url = '/api/admin/regions/AE/rollout';
+        $first = User::factory()->create(['role' => 'admin']);
+        $second = User::factory()->create(['role' => 'admin']);
+        $values = [
+            'domain' => 'legal',
+            'decision' => 'reviewed',
+            'evidence_reference' => 'LEGAL-AE-SHARED',
+            'configuration_revision' => 1,
+            'expected_review_id' => null,
+        ];
+
+        $firstReview = $this->actingAs($first)->postJson($url, $values)->assertCreated()
+            ->assertJsonPath('rollout_authorized', false)->json('checks.0.review_id');
+        $this->actingAs($second)->postJson($url, $values)->assertConflict();
+        $secondReview = $this->postJson($url, array_replace($values, [
+            'expected_review_id' => $firstReview,
+        ]))->assertCreated()->assertJsonPath('rollout_authorized', false)
+            ->json('checks.0.review_id');
+
+        $this->assertNotSame($firstReview, $secondReview);
+        $this->assertDatabaseCount('regional_rollout_reviews', 2);
+        $this->assertSame(2, DB::table('audit_events')
+            ->where('action', 'region.rollout_review_recorded')->count());
+        $this->assertDatabaseHas('regions', ['country' => 'AE', 'commerce_enabled' => false]);
+    }
+
     public function test_review_does_not_accept_arbitrary_domains_or_external_links(): void
     {
         $this->actingAs(User::factory()->create(['role' => 'admin']));

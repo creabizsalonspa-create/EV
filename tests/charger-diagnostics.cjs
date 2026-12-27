@@ -224,6 +224,44 @@ const { SimulatedCharger, poll } = require("./helpers/csms-local.cjs");
         assert.equal(repairList.data[0].state, "closed");
         assert.equal(repairList.capacity_changed, false);
         assert.equal(repairList.commands_sent, false);
+        const history = await client.request(
+          repairPath + "/" + repairList.data[0].id + "/history",
+        );
+        const closure = history.data.find((event) => event.state === "closed");
+        assert.equal(closure.closure_evidence.status, "source_recovery_recorded");
+        assert.equal(closure.closure_evidence.physical_repair_verified, false);
+        assert.deepEqual(
+          Object.keys(closure.closure_evidence).sort(),
+          ["fault", "latest", "physical_repair_verified", "recovery", "reviewed_at", "status"],
+        );
+        for (const key of ["fault", "recovery", "latest"]) {
+          const observed = closure.closure_evidence[key];
+          assert.deepEqual(Object.keys(observed).sort(), ["occurred_at", "source_event_id"]);
+          assert(Number.isInteger(observed.source_event_id));
+          assert(Number.isFinite(Date.parse(observed.occurred_at)));
+        }
+        await repairs
+          .getByText("Historical source recovery recorded", { exact: true })
+          .waitFor();
+        await repairs
+          .getByText("Physical repair not verified", { exact: true })
+          .waitFor();
+        for (const key of ["fault", "recovery", "latest"]) {
+          const event = closure.closure_evidence[key];
+          const clock = repairs.locator(`[data-repair-evidence-clock="${key}"][data-source-event-id="${event.source_event_id}"]`);
+          const expected = await page.evaluate(
+            (source) => ["en", "ar"].map((lang) =>
+              window.EvStationTime.serverEventTime(source, lang)
+            ), event.occurred_at,
+          );
+          assert.notEqual(expected[0], "Event time unavailable");
+          const actual = await clock.evaluate((node) => ({
+            translations: [node.dataset.en, node.dataset.ar],
+            visible: node.textContent,
+          }));
+          assert.deepEqual(actual.translations, expected);
+          assert.ok(expected.includes(actual.visible));
+        }
         assert.equal(
           charger.commands.some((command) =>
             [

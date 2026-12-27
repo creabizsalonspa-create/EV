@@ -407,8 +407,27 @@ class _UnifiedDiscoveryViewState extends State<UnifiedDiscoveryView> with Widget
     final address=[location['address'],location['city'],location['country']]
       .whereType<String>().where((value)=>value.trim().isNotEmpty).join(' · ');
     final locationCanMap=PartnerMapPoint.fromPublishedLocation(location)!=null;
-    return Card(key:ValueKey(row['key']),child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(safeName),if(widget.customer&&trustedPartner(row))favoriteButton(row),Text(provider),Text(address.isNotEmpty?address:tr('Address details unavailable','تفاصيل العنوان غير متاحة')),if(!locationCanMap)Text(tr('Map coordinates unavailable; this record can only be inspected in the list.','إحداثيات الخريطة غير متاحة؛ يمكن عرض هذا السجل في القائمة فقط.')),Text(tr('Partner reported · availability unknown · no booking or remote control','تقرير شريك · التوفر غير معروف · لا حجز أو تحكم عن بُعد')),Text(tr('Reported source time: ${verifiedPartnerSourceTime(row)??'unknown'}','وقت المصدر المبلغ عنه: ${verifiedPartnerSourceTime(row)??'غير معروف'}')),Text(partnerCatalogAgeLabel(row,Localizations.localeOf(context).languageCode=='ar')),Text(partnerCatalogPolicyText(verifiedPartnerCatalogPolicy(row),Localizations.localeOf(context).languageCode=='ar')),Text(tr('Catalog timestamps do not verify physical availability. Search again to recheck.','أوقات الكتالوج لا تؤكد التوفر الفعلي. أعد البحث للتحقق.'))])));
+    final watts = trustedPartner(row) ? highestReportedConnectorWatts(location) : 0;
+    return Card(key:ValueKey(row['key']),child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(safeName),if(widget.customer&&trustedPartner(row))favoriteButton(row),Text(provider),Text(address.isNotEmpty?address:tr('Address details unavailable','تفاصيل العنوان غير متاحة')),if(!locationCanMap)Text(tr('Map coordinates unavailable; this record can only be inspected in the list.','إحداثيات الخريطة غير متاحة؛ يمكن عرض هذا السجل في القائمة فقط.')),Text(tr('Partner reported · availability unknown · no booking or remote control','تقرير شريك · التوفر غير معروف · لا حجز أو تحكم عن بُعد')),if (watts > 0) Text(tr('Highest partner-reported connector rating: $watts W', 'أعلى قدرة موصل أبلغ عنها الشريك: $watts واط')),Text(tr('Reported source time: ${verifiedPartnerSourceTime(row)??'unknown'}','وقت المصدر المبلغ عنه: ${verifiedPartnerSourceTime(row)??'غير معروف'}')),Text(partnerCatalogAgeLabel(row,Localizations.localeOf(context).languageCode=='ar')),Text(partnerCatalogPolicyText(verifiedPartnerCatalogPolicy(row),Localizations.localeOf(context).languageCode=='ar')),Text(tr('Catalog timestamps do not verify physical availability. Search again to recheck.','أوقات الكتالوج لا تؤكد التوفر الفعلي. أعد البحث للتحقق.'))])));
   }
+  int highestReportedConnectorWatts(Map<String, dynamic> location) {
+    var highest = 0;
+    final evses = location['evses'];
+    if (evses is! List) return highest;
+    for (final evse in evses.take(100)) {
+      if (evse is! Map || evse['reported_status'] == 'REMOVED') continue;
+      final connectors = evse['connectors'];
+      if (connectors is! List) continue;
+      for (final connector in connectors.take(20)) {
+        final watts = connector is Map ? connector['max_electric_power'] : null;
+        if (watts is int && watts > highest && watts <= 2147483647) {
+          highest = watts;
+        }
+      }
+    }
+    return highest;
+  }
+
   Widget favoriteButton(Map<String,dynamic> row)=>TextButton(
     key:ValueKey('unified-favorite-${row['key']}'),
     onPressed:busy||writing||uncertain||!foreground||!ownSession()?null:guard((){favorite(row);}),

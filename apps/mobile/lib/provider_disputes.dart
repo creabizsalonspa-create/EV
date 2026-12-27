@@ -259,7 +259,11 @@ class _ProviderDisputesState extends State<ProviderDisputesView>
                   operation['submit'] == 1)) {
             throw const FormatException('Invalid evidence receipt.');
           }
-          return {'status': operation['status'], 'retry_until': operation['retry_until']};
+          return {
+            'status': operation['status'],
+            'created_at': operation['created_at'],
+            'retry_until': operation['retry_until'],
+          };
         }).toList();
       }
       if (mounted && foreground && fence() && identical(source, widget.api) && request == generation) {
@@ -313,9 +317,22 @@ class _ProviderDisputesState extends State<ProviderDisputesView>
                   'إيصالات عمليات الأدلة؛ النتائج غير المؤكدة تتطلب المراجعة',
                 ),
               ),
-            for (final operation in (row['submissions'] as List? ?? const []))
-              Text('${_receiptLabel(context, _operationStatuses, operation['status'])} — ${_receiptClock(context, operation['retry_until'])}'),
+            for (final operation in (row['submissions'] as List? ?? const [])) ...[
+              Text(_receiptLabel(context, _operationStatuses, operation['status'])),
+              if (operation['created_at'] != null)
+                Text(
+                  "${t('Operation recorded (UTC)', 'وقت تسجيل العملية (UTC)')}: ${_receiptClock(context, operation['created_at'])}",
+                ),
+              if (operation['retry_until'] != null)
+                Text(
+                  "${t('Retry window ends (UTC)', 'نهاية مهلة إعادة المحاولة (UTC)')}: ${_receiptClock(context, operation['retry_until'])}",
+                ),
+            ],
           ],
+          if (row['provider_observed_at'] != null)
+            Text(
+              "${t('Provider observation (UTC)', 'رصد المزود (UTC)')}: ${_receiptClock(context, row['provider_observed_at'])}",
+            ),
           if (row['evidence_due_at'] != null)
             Text(
               '${t('Evidence deadline (UTC)', 'الموعد النهائي للأدلة (UTC)')}: ${_receiptClock(context, row['evidence_due_at'])}',

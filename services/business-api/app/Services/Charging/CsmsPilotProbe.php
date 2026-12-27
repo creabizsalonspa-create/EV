@@ -10,6 +10,7 @@ use App\Models\VendorOps\VendorSite;
 use App\Services\VendorOps\VendorAccess;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use stdClass;
 use Throwable;
 
 /**
@@ -68,15 +69,33 @@ final class CsmsPilotProbe
             $reply = Http::timeout(10)->withoutRedirecting()
                 ->withHeaders(['x-hasura-admin-secret' => $key])
                 ->post($url, compact('query', 'variables'));
-            $data = $reply->json('data');
+            $data = $this->decodeProjection($reply->body());
         } catch (Throwable) {
             abort(503, 'Pilot source is unavailable.');
         }
         $this->requireSource($url, $key, $inboxKey);
-        abort_unless($reply->successful() && ! $reply->json('errors') && is_array($data), 503,
+        abort_unless($reply->successful(), 503,
             'Pilot source evidence is unavailable.');
 
         return $data;
+    }
+
+    /** Validate JSON container types before converting to associative arrays. */
+    private function decodeProjection(string $body): array
+    {
+        // Bound the full 1,001-event source projection and refuse conflicting
+        // members before any observation can establish a healthy source.
+        $envelope = SourceJson::decode($body, 2 * 1024 * 1024, 32);
+        abort_unless($envelope instanceof stdClass && ! property_exists($envelope, 'errors')
+            && ($envelope->data ?? null) instanceof stdClass, 503, 'Pilot source evidence is unavailable.');
+        foreach (get_object_vars($envelope->data) as $rows) {
+            abort_unless(is_array($rows), 503, 'Pilot source evidence is unavailable.');
+            foreach ($rows as $row) {
+                abort_unless($row instanceof stdClass, 503, 'Pilot source evidence is unavailable.');
+            }
+        }
+
+        return json_decode($body, true, 32, JSON_THROW_ON_ERROR)['data'];
     }
 
     /** OCPP 1.6 has no wire EVSE; an explicitly null source projection is zero. */
@@ -87,7 +106,7 @@ final class CsmsPilotProbe
             $evse = 0;
         }
         abort_unless(is_int($evse) &&
-            ($protocol === '1.6' ? $evse === 0 : ($protocol === '2.0.1' && $evse > 0)),
+            ($protocol === '1.6' ? $evse === 0 : ($protocol === '2.0.1' && $evse > 0 && $evse <= 2147483647)),
             409, 'Contradictory or unknown source EVSE identity.');
 
         return $evse;
@@ -107,13 +126,15 @@ final class CsmsPilotProbe
         $url = (string) config('csms.graphql_url');
         $key = (string) config('csms.graphql_secret');
         $inboxKey = (string) config('csms.event_secret');
-        $stationQuery = 'query($name:String!){ChargingStations(where:{tenantId:{_eq:1},ocppConnectionName:{_eq:$name}},limit:2){id isOnline protocol chargePointVendor chargePointModel firmwareVersion latestOcppMessageTimestamp}}';
+        $stationQuery = 'query($name:String!){ChargingStations(where:{tenantId:{_eq:1},ocppConnectionName:{_eq:$name}},limit:2){id tenantId ocppConnectionName isOnline protocol chargePointVendor chargePointModel firmwareVersion latestOcppMessageTimestamp}}';
         $stations = $this->graph($url, $key, $inboxKey, $stationQuery, [
             'name' => $binding->identifier,
         ])['ChargingStations'] ?? null;
         abort_unless(is_array($stations) && array_is_list($stations) &&
             count($stations) === 1 && is_array($stations[0]) &&
-            is_int($stations[0]['id'] ?? null) && $stations[0]['id'] > 0 &&
+            is_int($stations[0]['id'] ?? null) && $stations[0]['id'] > 0 && $stations[0]['id'] <= 2147483647 &&
+            ($stations[0]['tenantId'] ?? null) === 1 &&
+            ($stations[0]['ocppConnectionName'] ?? null) === $binding->identifier &&
             is_bool($stations[0]['isOnline'] ?? null) &&
             in_array($stations[0]['protocol'] ?? null, [$binding->protocol, 'ocpp'.$binding->protocol], true) &&
             ($stations[0]['chargePointVendor'] ?? null) === $manufacturer &&
@@ -140,12 +161,12 @@ final class CsmsPilotProbe
             'Bounded source inventory and transaction evidence is required.');
         foreach ($active as $transaction) {
             abort_unless(is_array($transaction) && is_int($transaction['id'] ?? null) &&
-                $transaction['id'] > 0, 409, 'Invalid active source transaction.');
+                $transaction['id'] > 0 && $transaction['id'] <= 2147483647, 409, 'Invalid active source transaction.');
         }
         $known = [];
         foreach ($connectors as $connector) {
             abort_unless(is_array($connector) && is_int($connector['id'] ?? null) &&
-                $connector['id'] > 0 && ! isset($known[$connector['id']]), 409,
+                $connector['id'] > 0 && $connector['id'] <= 2147483647 && ! isset($known[$connector['id']]), 409,
                 'Duplicate or malformed CSMS connector.');
             $known[$connector['id']] = true;
         }
@@ -155,11 +176,11 @@ final class CsmsPilotProbe
         $priorTime = null;
         foreach ($events as $event) {
             abort_unless(is_array($event) && is_int($event['id'] ?? null) &&
-                $event['id'] > 0 && $event['id'] < $priorId &&
+                $event['id'] > 0 && $event['id'] <= 2147483647 && $event['id'] < $priorId &&
                 is_int($event['connectorDatabaseId'] ?? null) &&
                 isset($known[$event['connectorDatabaseId']]) &&
                 is_int($event['connectorId'] ?? null) &&
-                $event['connectorId'] > 0 &&
+                $event['connectorId'] > 0 && $event['connectorId'] <= 2147483647 &&
                 in_array($event['connectorStatus'] ?? null,
                     $binding->protocol === '1.6'
                         ? ['Available', 'Preparing', 'Charging', 'SuspendedEVSE',
@@ -222,6 +243,8 @@ final class CsmsPilotProbe
         abort_unless(is_array($afterRows) && array_is_list($afterRows) &&
             count($afterRows) === 1 && is_array($afterRows[0]) &&
             ($afterRows[0]['id'] ?? null) === $station['id'] &&
+            ($afterRows[0]['tenantId'] ?? null) === 1 &&
+            ($afterRows[0]['ocppConnectionName'] ?? null) === $binding->identifier &&
             is_bool($afterRows[0]['isOnline'] ?? null) &&
             ($afterRows[0]['protocol'] ?? null) === $station['protocol'] &&
             ($afterRows[0]['chargePointVendor'] ?? null) === $manufacturer &&
@@ -232,6 +255,7 @@ final class CsmsPilotProbe
         $afterSeen = SourceStatusTime::parse($afterRows[0]['latestOcppMessageTimestamp']);
         abort_unless($lastSeen === null || ! $afterSeen->lt($lastSeen), 409,
             'CSMS station source message clock regressed.');
+        $stableInventory = PilotObservationWindow::stable($lastSeen, $afterSeen);
         $stationOnline = $station['isOnline'] && $afterRows[0]['isOnline'];
         $recent = $recent && $afterSeen->gte(now()->subMinutes(5));
 
@@ -294,6 +318,10 @@ final class CsmsPilotProbe
         // A source-only snapshot cannot override durable local uncertainty.
         $localHold = DB::table('csms_session_links')->where('binding_id', $bindingId)
             ->whereNull('ended_at')->whereNull('closed_without_dispatch_at')->exists() ||
+            DB::table('charging_sessions as session')
+                ->join('reservations as reservation', 'reservation.id', '=', 'session.reservation_id')
+                ->where('reservation.station_id', $binding->station_id)
+                ->whereIn('session.status', ['pending_start', 'charging', 'stopping'])->exists() ||
             DB::table('charger_reset_operations')->where('binding_id', $bindingId)
                 ->whereNull('reviewed_at')->exists() ||
             DB::table('charger_firmware_operations')->where('binding_id', $bindingId)
@@ -306,7 +334,9 @@ final class CsmsPilotProbe
                 ->where('starts_at', '>', now()->subMinutes(30))->exists();
         $this->requireSource($url, $key, $inboxKey);
         $covered = $recentConnectorCount === count($known);
-        $idle = $idleConnectorCount === count($known) && count($active) === 0;
+        // A new OCPP message can represent a transaction or status change.
+        // Do not certify idle using the earlier inventory across that boundary.
+        $idle = $stableInventory && $idleConnectorCount === count($known) && count($active) === 0;
         $observed = $stationOnline && $recent && $covered && $idle &&
             $sourceConnectorTargetsMatchLocal && ! $localHold;
 
@@ -317,6 +347,7 @@ final class CsmsPilotProbe
             'status' => $observed ? 'simulated_source_observed' : 'requires_source_review',
             'source_online' => $stationOnline,
             'source_identity_rechecked_after_inventory' => true,
+            'source_inventory_message_watermark_stable' => $stableInventory,
             'latest_message_at' => $afterSeen->toISOString(),
             'recent_message' => $recent,
             'connector_count' => count($known),

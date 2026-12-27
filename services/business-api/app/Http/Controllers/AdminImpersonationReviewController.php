@@ -124,10 +124,15 @@ final class AdminImpersonationReviewController extends Controller
         return DB::transaction(function () use ($request, $review) {
             $actor = $this->actor($request);
             abort_unless($review > 0 && $review <= 9_007_199_254_740_991, 422);
-            $v = $request->validate(['decision' => 'required|in:approve,deny']);
+            $v = $request->validate(['decision' => 'required|in:approve,deny,withdraw']);
             $row = DB::table('admin_impersonation_reviews')->where('id', $review)->lockForUpdate()->first();
             abort_unless($row, 404);
-            abort_if((int) $row->requester_id === $actor->id, 403, 'Independent review is required.');
+            $isRequester = (int) $row->requester_id === $actor->id;
+            if ($v['decision'] === 'withdraw') {
+                abort_unless($isRequester, 403, 'Only the requester may withdraw a review.');
+            } else {
+                abort_if($isRequester, 403, 'Independent review is required.');
+            }
             abort_unless($row->state === 'pending' && CarbonImmutable::parse($row->expires_at, 'UTC')->gt(now('UTC')),
                 409, 'Review is no longer pending.');
             // Approval binds the exact target and requester authorization generation.
@@ -140,9 +145,16 @@ final class AdminImpersonationReviewController extends Controller
                     && $target && $target->role === $row->target_role && $target->account_status === 'active'
                     && (int) $target->auth_epoch === (int) $row->target_epoch, 409, 'Review account authority changed.');
             }
-            $state = $v['decision'] === 'approve' ? 'approved_for_review' : 'denied';
+            $state = match ($v['decision']) {
+                'approve' => 'approved_for_review',
+                'deny' => 'denied',
+                'withdraw' => 'withdrawn',
+            };
             DB::table('admin_impersonation_reviews')->where('id', $review)->update([
-                'state' => $state, 'reviewer_id' => $actor->id, 'decided_at' => now('UTC')->toISOString(),
+                'state' => $state,
+                // Withdrawal is a requester action, not independent approval.
+                'reviewer_id' => $isRequester ? null : $actor->id,
+                'decided_at' => now('UTC')->toISOString(),
             ]);
             $this->audit($actor, $review, $state);
 

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\OcpiRecord;
 use App\Models\User;
 use App\Services\Finance\FinanceService;
 use App\Services\Ocpi\PartnerBillingExport;
@@ -251,8 +252,62 @@ class PartnerBillingReconciliationTest extends TestCase
         $this->assertDatabaseCount('finance_refunds', 0);
     }
 
+    public function test_partner_credit_cannot_disclose_invoice_for_another_charging_identity(): void
+    {
+        [$owner, , , $invoice, $credit, , $original, $provider] = $this->scenario();
+        $path = '/api/ocpi/providers/'.$provider->id.'/billing-reconciliation';
+        $before = DB::table('finance_journals')->count();
+
+        $wrongConnector = $credit->payload;
+        $wrongConnector['id'] = 'foreign-connector-credit';
+        $wrongConnector['cdr_location']['connector_id'] = '2';
+        $wrongAuthorization = array_replace($credit->payload, [
+            'id' => 'foreign-authorization-credit',
+            'authorization_reference' => 'another-authorization',
+        ]);
+        $wrongSession = array_replace($credit->payload, [
+            'id' => 'foreign-session-credit',
+            'session_id' => 'another-session',
+        ]);
+        app(RecordSynchronizer::class)->ingest($provider, 'cdrs', [$wrongConnector, $wrongAuthorization, $wrongSession]);
+
+        $response = $this->actingAs($owner)->getJson($path.'?kind=credits')->assertOk()
+            ->assertJsonCount(4, 'data');
+        foreach (['foreign-session-credit', 'foreign-authorization-credit', 'foreign-connector-credit'] as $index => $id) {
+            $response->assertJsonPath('data.'.$index.'.external_id', $id)
+                ->assertJsonPath('data.'.$index.'.source.credit_review.reference_state', 'identity_mismatch')
+                ->assertJsonPath('data.'.$index.'.billing.status', 'source_requires_review')
+                ->assertJsonMissingPath('data.'.$index.'.billing.invoice');
+        }
+        $response->assertJsonPath('data.3.billing.invoice.id', $invoice->id);
+        $csv = $this->get($path.'/csv?kind=credits')->assertOk()->getContent();
+        $this->assertSame(3, substr_count($csv, 'source_requires_review'));
+        $this->assertSame(1, substr_count($csv, $invoice->number));
+        $this->get($path.'/pdf?kind=credits')->assertOk()->assertHeader('Content-Type', 'application/pdf');
+
+        // Even a consistent session and digest cannot replace the original session id.
+        $receipt = DB::table('ocpi_test_invoice_receipts')->where('source_cdr_record_id', $original->id)->first();
+        $session = OcpiRecord::findOrFail($receipt->source_session_record_id);
+        $foreignSession = array_replace($session->payload, ['id' => 'foreign-session']);
+        app(RecordSynchronizer::class)->ingest($provider, 'sessions', [$foreignSession]);
+        $foreign = OcpiRecord::where('ocpi_provider_id', $provider->id)->where('module', 'sessions')
+            ->where('external_id', 'foreign-session')->sole();
+        DB::table('ocpi_test_invoice_receipts')->where('source_cdr_record_id', $original->id)->update([
+            'source_session_record_id' => $foreign->id,
+            'source_session_hash' => $foreign->content_hash,
+        ]);
+        $this->getJson($path.'?kind=charges')->assertOk()
+            ->assertJsonPath('data.0.billing.status', 'source_requires_review')
+            ->assertJsonMissingPath('data.0.billing.invoice');
+        $this->assertDatabaseCount('finance_invoices', 1);
+        $this->assertDatabaseCount('finance_journals', $before);
+        $this->assertDatabaseCount('finance_payments', 0);
+        $this->assertDatabaseCount('finance_refunds', 0);
+    }
+
     public function test_private_exports_preserve_exact_units_filters_and_credit_references_without_collection(): void
     {
+        $this->enableArabicFixture();
         [$owner, $driver, $other, $invoice, $credit, $intent, , $provider] = $this->scenario('KWD', 3, '0.251', 251, 500);
         app(FinanceService::class)->creditUnpaid($invoice, $owner->id, $intent);
         $path = '/api/ocpi/providers/'.$provider->id.'/billing-reconciliation/';

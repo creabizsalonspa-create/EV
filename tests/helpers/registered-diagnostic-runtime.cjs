@@ -256,6 +256,8 @@ module.exports = async function withRegisteredDiagnosticRuntime(run) {
       DB_DATABASE: "/app/" + relative + "/business.sqlite",
       DB_URL: "",
       CSMS_SESSION_BRIDGE_ENABLED: "false",
+      // This isolated database and source facade represent one authority generation.
+      CSMS_REGISTERED_SOURCE_AUTHORITY_EPOCH: "1",
       CSMS_UPSTREAM_REGISTRATION_ENABLED: "true",
       CSMS_UPSTREAM_REGISTRATION_ALLOW_LOCAL_HTTP: "true",
       CSMS_GRAPHQL_URL: origin + "/v1/graphql",
@@ -311,6 +313,20 @@ module.exports = async function withRegisteredDiagnosticRuntime(run) {
       ["run", "--rm", ...docker, "artisan", "migrate", "--force"],
       { stdio: "pipe", timeout: 120000 },
     );
+    // Provision only the freshly migrated isolated database, using the same
+    // audited authority path as an operator. No upstream request is made.
+    execFileSync(
+      "docker",
+      [
+        "run",
+        "--rm",
+        ...docker,
+        "artisan",
+        "csms:provision-direct-source-authority",
+        "--ticket=registered-diagnostic-fixture",
+      ],
+      { stdio: "pipe", timeout: 120000 },
+    );
     execFileSync(
       "docker",
       [
@@ -338,9 +354,10 @@ module.exports = async function withRegisteredDiagnosticRuntime(run) {
       if (i === 39) throw Error("Owned diagnostic API readiness failed");
       await new Promise((r) => setTimeout(r, 500));
     }
-    const fixture = (mode, run, password) =>
-      JSON.parse(
-        execFileSync(
+    const fixture = (mode, run, argument) => {
+      let stdout;
+      try {
+        stdout = execFileSync(
           "docker",
           [
             "exec",
@@ -351,11 +368,23 @@ module.exports = async function withRegisteredDiagnosticRuntime(run) {
             "tests/Fixtures/charger-source-registration.php",
             mode,
             run,
-            ...(mode === "seed" ? [password, "diagnostic"] : []),
+            ...(mode === "seed"
+              ? [argument, "diagnostic"]
+              : mode === "reconcile-diagnostic"
+                ? [String(argument)]
+                : []),
           ],
           { encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] },
-        ),
-      );
+        );
+      } catch {
+        throw Error("Owned TLS diagnostic fixture command failed during " + mode);
+      }
+      try {
+        return JSON.parse(stdout);
+      } catch {
+        throw Error("Owned TLS diagnostic fixture returned invalid JSON during " + mode);
+      }
+    };
     const transfer = (url, bytes, authorization) =>
       new Promise((resolve, reject) => {
         assert.equal(new URL(url).origin, origin);

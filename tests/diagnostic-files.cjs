@@ -225,6 +225,24 @@ const { waitForDiagnosticServerReady } = require("./helpers/local-service-readin
           })
           .waitFor();
         assert.equal(await ops.locator("[data-source-diagnostics]").count(), 0);
+        const listedReceipt = list.data.find((row) => row.id === observed.id);
+        assert(listedReceipt, "The observed receipt is in the diagnostic history");
+        const receiptCard = pane.locator(`[data-diagnostic-receipt="${listedReceipt.id}"]`);
+        for (const field of ["expires_at", "file_received_at", "file_expires_at"]) {
+          const clock = receiptCard.locator(`[data-diagnostic-clock="${field}"]`);
+          const expected = await page.evaluate(
+            (value) => ["en", "ar"].map((lang) =>
+              window.EvStationTime.serverEventTime(value, lang)
+            ), listedReceipt[field],
+          );
+          assert.notEqual(expected[0], "Event time unavailable");
+          const actual = await clock.evaluate((node) => ({
+            translations: [node.dataset.en, node.dataset.ar],
+            visible: node.textContent,
+          }));
+          assert.deepEqual(actual.translations, expected);
+          assert.ok(expected.includes(actual.visible));
+        }
         const ready = page.waitForEvent("download");
         await pane
           .getByRole("button", {

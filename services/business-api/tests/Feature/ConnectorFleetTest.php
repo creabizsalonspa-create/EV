@@ -58,9 +58,10 @@ class ConnectorFleetTest extends TestCase
     public function test_owner_and_admin_read_qualified_protocols_without_commands_or_private_source(string $protocol): void
     {
         $f = $this->fixture($protocol);
-        $this->observe($f);
+        $status = $protocol === '1.6' ? 'Charging' : 'Occupied';
+        $this->observe($f, status: $status, error: $protocol === '1.6' ? 'NoError' : null);
         $path = '/api/charging-operations/connectors';
-        $this->actingAs($f['owner'])->getJson($path)->assertOk()->assertJsonPath('connectors.total', 1)->assertJsonPath('connectors.data.0.protocol', $protocol)->assertJsonPath('connectors.data.0.operations_target.company_id', $f['company']->id)->assertJsonPath('connectors.data.0.operations_target.charger_id', $f['charger']->id)->assertJsonPath('connectors.data.0.status_freshness.reported_status', 'Charging')->assertJsonPath('physical_availability_verified', false)->assertJsonPath('remote_control', false)->assertJsonMissingPath('connectors.data.0.identifier')->assertJsonMissingPath('connectors.data.0.customer');
+        $this->actingAs($f['owner'])->getJson($path)->assertOk()->assertJsonPath('connectors.total', 1)->assertJsonPath('connectors.data.0.protocol', $protocol)->assertJsonPath('connectors.data.0.operations_target.company_id', $f['company']->id)->assertJsonPath('connectors.data.0.operations_target.charger_id', $f['charger']->id)->assertJsonPath('connectors.data.0.status_freshness.reported_status', $status)->assertJsonPath('physical_availability_verified', false)->assertJsonPath('remote_control', false)->assertJsonMissingPath('connectors.data.0.identifier')->assertJsonMissingPath('connectors.data.0.customer');
         $this->actingAs(User::factory()->create(['role' => 'admin']))->getJson($path)->assertOk()->assertJsonPath('connectors.total', 1);
         $this->actingAs(User::factory()->create(['role' => 'vendor']))->getJson($path)->assertOk()->assertJsonPath('connectors.total', 0);
         $this->getJson($path.'?station_id='.$f['station']->id)->assertNotFound();
@@ -86,6 +87,27 @@ class ConnectorFleetTest extends TestCase
         $this->getJson($path)->assertOk()->assertJsonPath('connectors.data.0.status_freshness.state', 'unknown');
         $f['connector']->update(['maintenance_blocked' => true]);
         $this->getJson($path)->assertOk()->assertJsonPath('connectors.data.0.inventory_eligible_at_read', false)->assertJsonPath('connectors.data.0.status_freshness.reported_status', null)->assertJsonPath('connectors.data.0.operations_target.company_id', $f['company']->id);
+    }
+
+    #[DataProvider('protocols')]
+    public function test_recorded_fleet_does_not_project_cross_protocol_or_missing_fault_receipts(string $protocol): void
+    {
+        $f = $this->fixture($protocol);
+        $path = '/api/charging-operations/connectors';
+        $this->actingAs($f['owner']);
+        $this->observe($f, 120, $protocol === '1.6' ? 'Occupied' : 'Charging', 'NoError');
+        $this->getJson($path)->assertOk()->assertJsonPath('connectors.data.0.status_freshness.state', 'unknown');
+        $this->observe($f, 100, 'Available', null);
+        $this->getJson($path)->assertOk()->assertJsonPath('connectors.data.0.status_freshness.state',
+            $protocol === '1.6' ? 'unknown' : 'recent');
+        $this->observe($f, 100, 'Available', 'NoError');
+        $this->getJson($path)->assertOk()->assertJsonPath('connectors.data.0.status_freshness.state',
+            $protocol === '1.6' ? 'unknown' : 'recent');
+        $this->observe($f, 60, 'Available', 'NoError');
+        $this->getJson($path)->assertOk()->assertJsonPath('connectors.data.0.status_freshness.reported_status', 'Available');
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
     }
 
     public static function staleBearerCases(): array

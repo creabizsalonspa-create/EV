@@ -371,6 +371,43 @@ class VendorOpsTest extends TestCase
         $this->assertDatabaseHas('vendor_companies', ['id' => $company->id, 'status' => 'approved']);
     }
 
+    public function test_edited_legal_identity_requires_fresh_trade_license_evidence(): void
+    {
+        $owner = User::factory()->create(['role' => 'vendor']);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $company = $this->company($owner, 'draft');
+        $path = '/api/vendor-ops/companies/'.$company->id;
+        $this->actingAs($owner)->post($path.'/documents', [
+            'kind' => 'trade_license',
+            'document' => UploadedFile::fake()->createWithContent('old.pdf', "%PDF-1.4\nOriginal license"),
+        ], ['Accept' => 'application/json'])->assertCreated();
+        $old = VendorKycDocument::firstOrFail();
+        $this->patchJson($path, ['trade_license_number' => 'TEST-SECRET-LICENSE'])->assertOk();
+        $this->getJson($path)->assertOk()->assertJsonPath('submission_readiness.can_submit', true);
+        $this->patchJson($path, ['trade_license_number' => 'NEW-LICENSE'])->assertOk()
+            ->assertJsonMissingPath('trade_license_evidence_floor');
+        $this->getJson($path)->assertOk()->assertJsonPath('submission_readiness.can_submit', false);
+        $this->postJson($path.'/submit')->assertUnprocessable();
+        $this->patchJson($path, ['trade_license_number' => 'TEST-SECRET-LICENSE'])->assertOk();
+        $this->postJson($path.'/submit')->assertUnprocessable();
+        $this->get($path.'/documents/'.$old->id)->assertOk()->assertContent("%PDF-1.4\nOriginal license");
+        $this->post($path.'/documents', [
+            'kind' => 'identity',
+            'document' => UploadedFile::fake()->createWithContent('identity.pdf', "%PDF-1.4\nIdentity evidence"),
+        ], ['Accept' => 'application/json'])->assertCreated();
+        $this->postJson($path.'/submit')->assertUnprocessable();
+        $this->post($path.'/documents', [
+            'kind' => 'trade_license',
+            'document' => UploadedFile::fake()->createWithContent('new.pdf', "%PDF-1.4\nCurrent license"),
+        ], ['Accept' => 'application/json'])->assertCreated();
+        $this->getJson($path)->assertOk()->assertJsonPath('submission_readiness.can_submit', true);
+        $this->postJson($path.'/submit')->assertOk()->assertJsonPath('status', 'submitted');
+        $this->actingAs($admin)->postJson($path.'/review', [
+            'status' => 'approved', 'reason' => 'Current evidence reviewed independently',
+        ])->assertOk()->assertJsonPath('status', 'approved')->assertJsonPath('physical_control_enabled', false);
+        $this->assertDatabaseCount('vendor_kyc_documents', 3);
+    }
+
     public function test_license_operational_gate_uses_the_configured_country_calendar_boundary(): void
     {
         $owner = User::factory()->create(['role' => 'vendor']);

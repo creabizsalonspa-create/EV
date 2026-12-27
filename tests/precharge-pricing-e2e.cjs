@@ -82,6 +82,7 @@ let stage='fixture';
   stage='uncertain_start';
   const startConsent=page.waitForResponse(r=>new URL(r.url()).pathname===`/api/reservations/${f.reservation_id}/price-consent`);
   const startPath=`/api/reservations/${f.reservation_id}/simulate-start`;
+  const dispatchedRow=await card.elementHandle();
   let session;
   await page.route(`**${startPath}`,async route=>{
    const started=await route.fetch();
@@ -97,9 +98,15 @@ let stage='fixture';
   assert.equal(prompt,5);assert.equal(confirmation,5);
   assert.deepEqual(priceWrites,['price-estimate','price-estimate','price-estimate','price-consent','price-estimate','price-consent','price-estimate','price-consent','simulate-start'],'Start must follow the explicit current price consent, exactly once');
   stage='recover_uncertain_start';
-  const recovered=page.waitForResponse(r=>new URL(r.url()).pathname===`/api/reservations/${f.reservation_id}/price-estimate`);
-  await startButton.click();
-  assert.deepEqual(await (await recovered).json(),{existing_session_id:session.id,start_already_recorded:true});
+  // A transport failure precedes the UI's authoritative reservation refresh.
+  // Wait for the dispatched row to be replaced before attempting recovery.
+  await page.waitForFunction(row=>!row.isConnected,dispatchedRow);
+  await page.locator('#reservation-list:not([aria-busy="true"])').waitFor();
+  const [recovered]=await Promise.all([
+   page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api/reservations/${f.reservation_id}/price-estimate`),
+   startButton.click(),
+  ]);
+  assert.deepEqual(await recovered.json(),{existing_session_id:session.id,start_already_recorded:true});
   await page.locator('#simulation-list').getByText(`SIMULATED · #${session.id} ·`,{exact:false}).waitFor();
   assert.equal(prompt,6);assert.equal(confirmation,5);
   assert.deepEqual(priceWrites.slice(-3),['price-consent','simulate-start','price-estimate']);

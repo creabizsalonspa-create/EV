@@ -113,9 +113,6 @@
         refresh: ["Refresh records", "تحديث السجلات"],
     };
     let lang = "en";
-    try {
-        if (localStorage.getItem("creabiz.locale") === "ar") lang = "ar";
-    } catch {}
     const t = (key) => messages[key]?.[lang === "ar" ? 1 : 0] || key;
     let page = 1,
         last = 1,
@@ -183,6 +180,8 @@
         return b;
     }
     function applyLanguage() {
+        lang = EvLanguages.language;
+        EvLanguages.updateSelector(document.getElementById("language"));
         document.documentElement.lang = lang;
         document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
         $("language").value = lang;
@@ -643,13 +642,11 @@
             load();
         }
     });
-    $("language").addEventListener("change", () => {
-        lang = $("language").value;
-        try {
-            localStorage.setItem("creabiz.locale", lang);
-        } catch {}
+    $("language").addEventListener("change", () => EvLanguages.select($("language").value));
+    window.addEventListener("ev:language-activation", () => {
+        const previous = lang;
         applyLanguage();
-        if (!busy) load();
+        if (previous !== lang && !busy && !document.hidden) load();
     });
     document.addEventListener("visibilitychange", () => {
         if (document.hidden) clearPrivate();
@@ -658,8 +655,6 @@
     window.addEventListener("pagehide", clearPrivate);
     window.addEventListener("storage", (e) => {
         if (e.key === null || e.key === "creabiz.locale") {
-            lang = e.newValue === "ar" ? "ar" : "en";
-            applyLanguage();
             clearPrivate();
             if (!document.hidden) load();
         }

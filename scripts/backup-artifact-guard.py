@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Synthetic dump integrity guard: not a signature, encryption or production backup."""
-import argparse, gzip, hashlib, hmac, importlib.util, json, os, stat, sys, tarfile
+import argparse, gzip, hashlib, hmac, importlib.util, json, os, stat, sys, tarfile, zlib
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -38,7 +38,19 @@ def open_regular_archive(path):
         info = os.fstat(stream.fileno())
         require(stat.S_ISREG(info.st_mode) and 0 < info.st_size <= 8 * 1024**3,
                 'Archive type or size invalid')
+        def identity(value):
+            return (value.st_dev, value.st_ino, value.st_size, value.st_mode,
+                    value.st_uid, value.st_gid, value.st_nlink,
+                    value.st_mtime_ns, value.st_ctime_ns)
+        require(info.st_nlink == 1, 'Archive must have a single filesystem link')
+        require(identity(path.lstat()) == identity(info),
+                'Archive path changed before reading')
         yield stream
+        after = os.fstat(stream.fileno())
+        require(identity(after) == identity(info),
+                'Archive changed during reading')
+        require(identity(path.lstat()) == identity(info),
+                'Archive path changed during reading')
 
 def fingerprint(path, magic):
     with open_regular_archive(path) as stream:
@@ -46,8 +58,13 @@ def fingerprint(path, magic):
         h = hashlib.sha256()
         require(stream.read(len(magic)) == magic, 'Archive magic mismatch')
         stream.seek(0)
-        for block in iter(lambda: stream.read(1048576), b''):
+        remaining = info.st_size
+        while remaining:
+            block = stream.read(min(1048576, remaining))
+            require(0 < len(block) <= remaining, 'Archive read length changed during reading')
             h.update(block)
+            remaining -= len(block)
+        require(not stream.read(1), 'Archive grew during reading')
     return {'sha256':h.hexdigest(),'bytes':info.st_size}
 
 def safe_tar(path):
@@ -69,6 +86,7 @@ def safe_tar(path):
                         'Unsafe private archive member path')
                 require(member.name not in names, 'Duplicate private archive member')
                 require(member.isfile() or member.isdir(), 'Private links/devices denied')
+                require(not member.isdir() or member.size == 0, 'Private directory contains data')
                 # Tar extraction must never have to replace a file with a
                 # directory, or create children below an existing regular
                 # file. This check works regardless of member ordering.
@@ -103,7 +121,10 @@ def safe_tar(path):
                             require(read_bytes <= member.size, 'Archive member exceeds declared size')
                             content_hash.update(chunk)
                     require(read_bytes == member.size, 'Truncated private archive member')
-    except (tarfile.TarError, OSError, EOFError, UnicodeError):
+            # TarFile iteration can silently stop on a damaged next header.
+            # Its offset still points immediately after the last padded member.
+            end_of_members = archive.offset
+    except (tarfile.TarError, OSError, EOFError, zlib.error, UnicodeError):
         raise ArchiveError('Invalid private gzip/tar archive') from None
     require(count > 0 and regular_files > 0,
             'Private archive must contain at least one regular file')
@@ -113,10 +134,16 @@ def safe_tar(path):
     try:
         with open_regular_archive(path) as raw, gzip.GzipFile(fileobj=raw, mode='rb') as stream:
             for block in iter(lambda: stream.read(1024 * 1024), b''):
+                if decompressed + len(block) > end_of_members:
+                    padding = block[max(0, end_of_members - decompressed):]
+                    require(not padding.strip(b'\0'), 'Unexpected data after private tar members')
                 decompressed += len(block)
                 require(decompressed <= 2 * 1024**3 + 10000 * 512 + 1024 * 1024,
                         'Compressed tar expands beyond maximum wire size')
-    except (OSError, EOFError):
+            require(decompressed >= end_of_members + 2 * tarfile.BLOCKSIZE and
+                    decompressed % tarfile.BLOCKSIZE == 0,
+                    'Incomplete private tar end markers or padding')
+    except (OSError, EOFError, zlib.error):
         raise ArchiveError('Private gzip stream failed complete checksum verification') from None
     return {
         'gzip_trailer_verified': True,
@@ -192,6 +219,15 @@ def main(argv=None):
     args=parser.parse_args(argv)
     try:
         if args.action=='record':
+            # Never delete an archive or authentication key if the manifest
+            # destination was misconfigured to alias an input.
+            for source in (args.pg_dump, args.private_tar, args.auth_key_file):
+                if source is None:
+                    continue
+                require(args.manifest.resolve() != source.resolve()
+                        and not (args.manifest.exists() and source.exists()
+                                 and args.manifest.samefile(source)),
+                        'Manifest destination aliases an input')
             args.manifest.unlink(missing_ok=True)
             actual=inspect(args.pg_dump,args.private_tar)
             if args.auth_key_file is not None:
@@ -223,8 +259,12 @@ def main(argv=None):
                 require('authentication' not in saved and 'manifest_hmac_sha256' not in saved,
                         'Signed manifest requires run-local HMAC key')
                 expected = inspect(args.pg_dump,args.private_tar)
-            require(saved == expected, 'Backup bytes differ from integrity record')
-    except (OSError, ValueError, ArchiveError) as exc:
+            # Python equality conflates booleans and integers. The serialized
+            # canonical structure must match, including exact JSON types.
+            require(json.dumps(saved, sort_keys=True, separators=(',', ':')) ==
+                    json.dumps(expected, sort_keys=True, separators=(',', ':')),
+                    'Backup bytes differ from integrity record')
+    except (OSError, ValueError, ArchiveError, RecursionError, RuntimeError) as exc:
         print(f'FAIL: {exc}',file=sys.stderr)
         return 1
     print('PASS: synthetic archive digest and optional run-local HMAC; no independent authenticity')

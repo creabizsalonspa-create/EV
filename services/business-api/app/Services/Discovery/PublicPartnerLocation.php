@@ -2,6 +2,9 @@
 
 namespace App\Services\Discovery;
 
+use App\Services\Ocpi\ConnectorElectricalRatings;
+use App\Services\Ocpi\EvseCapabilityProjection;
+
 final class PublicPartnerLocation
 {
     private const REPORTED_STATES = ['AVAILABLE', 'BLOCKED', 'CHARGING', 'INOPERATIVE', 'OUTOFORDER', 'PLANNED', 'REMOVED', 'RESERVED', 'UNKNOWN'];
@@ -59,10 +62,11 @@ final class PublicPartnerLocation
                     || ($standard = self::text($connector['standard'] ?? null, 64)) === null) {
                     continue;
                 }
-                $publicConnectors[] = ['id' => $id, 'standard' => $standard];
+                $publicConnectors[] = ['id' => $id, 'standard' => $standard] + ConnectorElectricalRatings::project($connector);
             }
             $location['evses'][] = ['uid' => $uid,
                 'reported_status' => in_array($status, self::REPORTED_STATES, true) ? $status : 'UNKNOWN',
+                'capabilities' => EvseCapabilityProjection::project($evse['capabilities'] ?? null),
                 'connectors' => $publicConnectors];
         }
         $location['publish'] = true;

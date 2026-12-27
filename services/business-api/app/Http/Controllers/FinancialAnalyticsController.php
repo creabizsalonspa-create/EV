@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Security\CurrentFinanceReader;
 use App\Services\Commercial\Analytics\AnalyticsPresentation;
 use App\Services\Commercial\Analytics\FinancialAnalytics;
+use App\Services\Configuration\PlatformLanguages;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -36,7 +37,7 @@ class FinancialAnalyticsController extends Controller
 
     public function pdf(Request $r, FinancialAnalytics $analytics, AnalyticsPresentation $presentation)
     {
-        $v = $r->validate(['from' => 'sometimes|date_format:Y-m-d', 'to' => 'sometimes|date_format:Y-m-d', 'currency' => ['sometimes', 'regex:/^[A-Z]{3}$/D'], 'locale' => 'sometimes|in:en,ar', 'user_id' => 'prohibited', 'vendor_id' => 'prohibited']);
+        $v = $r->validate(['from' => 'sometimes|date_format:Y-m-d', 'to' => 'sometimes|date_format:Y-m-d', 'currency' => ['sometimes', 'regex:/^[A-Z]{3}$/D'], 'locale' => ['sometimes', PlatformLanguages::selectionRule()], 'user_id' => 'prohibited', 'vendor_id' => 'prohibited']);
         $report = DB::transaction(function () use ($r, $v, $analytics) {
             $current = app(CurrentFinanceReader::class)->requireCurrent($r);
 

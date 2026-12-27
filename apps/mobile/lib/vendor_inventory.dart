@@ -618,6 +618,10 @@ class _VendorInventoryViewState extends State<VendorInventoryView> with WidgetsB
                                         api: widget.api,
                                         companyId: widget.company!['id'] as int,
                                         chargerId: row['id'] as int,
+                                        registeredDirectProtocol:
+                                            row['source'] == 'direct_unverified'
+                                            ? '${row['ocpp_protocol'] ?? ''}'
+                                            : null,
                                         onExpired: widget.onExpired,
                                       )),
                                     ),

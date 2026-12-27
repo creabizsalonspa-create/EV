@@ -1916,15 +1916,26 @@ window.createCommercialWorkspace = ({ root, api: clientApi, ui }) => {
                 const totals = document.createElement("section");
                 totals.dataset.revenueTotals = "true";
                 renderMetrics(totals, report.totals);
-                results.append(totals);
+                results.append(totals, translated("h5", "Net collections by invoice date (UTC)",
+                    "صافي التحصيل حسب تاريخ الفاتورة (UTC)"));
+                const peakCollection = Math.max(1, ...report.data.map(row => row.net_collected_minor));
                 for (const row of report.data) {
+                    const day = document.createElement("div");
                     const entry = document.createElement("details");
                     entry.className = "finance-row";
                     entry.dataset.revenueDate = row.date_utc;
                     entry.append(text("summary", row.date_utc + " · " +
                         money(row.net_collected_minor, currency, report.minor_units)));
+                    const meter = document.createElement("meter");
+                    meter.max = peakCollection;
+                    meter.value = row.net_collected_minor;
+                    meter.style.width = "100%";
+                    meter.style.accentColor = "var(--accent)";
+                    // The adjacent summary already exposes the exact amount.
+                    meter.setAttribute("aria-hidden", "true");
                     renderMetrics(entry, row);
-                    results.append(entry);
+                    day.append(entry, meter);
+                    results.append(day);
                 }
                 const link = translated("a", "Download private CSV", "تنزيل CSV خاص");
                 link.href = "/api/commercial/vendors/" + vendor +
@@ -2017,6 +2028,7 @@ window.createCommercialWorkspace = ({ root, api: clientApi, ui }) => {
             { signal: controller.signal },
         );
         async function show(page = 1) {
+            if (current !== epoch || !list.isConnected || document.hidden) return;
             const version = ++generation;
             list.replaceChildren();
             const kind = select.value;
@@ -2045,6 +2057,9 @@ window.createCommercialWorkspace = ({ root, api: clientApi, ui }) => {
                 payload.real_money_moved !== false ||
                 payload.mutations_performed !== false ||
                 payload.not_a_payment_or_payout_authority !== true ||
+                typeof payload.snapshot_id !== "string" || !/^[a-f0-9]{64}$/.test(payload.snapshot_id) ||
+                payload.scope?.kind !== kind || payload.scope.currency !== (cur || null) ||
+                payload.scope.vendor_id !== (owner ? Number(owner) : null) ||
                 !Array.isArray(payload.data) ||
                 !Number.isSafeInteger(payload.total) || payload.total < 0 ||
                 !Number.isSafeInteger(payload.current_page) ||
@@ -2177,9 +2192,17 @@ window.createCommercialWorkspace = ({ root, api: clientApi, ui }) => {
                 "Download current approval page CSV",
                 "تنزيل صفحة الموافقات الحالية CSV",
             );
+            query.set("expected_snapshot_id", payload.snapshot_id);
             exportLink.href = "/api/finance/approval-queue/export?" + query.toString();
             exportLink.download = "simulated-pending-finance-approvals.csv";
-            list.append(exportLink);
+            exportLink.onclick = event => {
+                if (current !== epoch || version !== generation || document.hidden ||
+                    !exportLink.isConnected || select.value !== kind ||
+                    currency.value.trim().toUpperCase() !== cur || vendor.value.trim() !== owner)
+                    event.preventDefault();
+            };
+            list.append(translated("p", "The export is limited to this reviewed snapshot. Refresh if it has changed.",
+                "يقتصر التصدير على لقطة المراجعة هذه. حدّث المراجعة إذا تغيّرت."), exportLink);
         }
         button(parent, "Load pending finance reviews", "عرض المراجعات المالية المعلقة", () => show(1));
     }

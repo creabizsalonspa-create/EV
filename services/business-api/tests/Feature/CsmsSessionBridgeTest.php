@@ -2,6 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Models\ChargerCommand;
+use App\Models\Charging\ConnectorMapping;
+use App\Models\Charging\Evse;
 use App\Models\ChargingSession;
 use App\Models\Finance\Invoice;
 use App\Models\Finance\TariffVersion;
@@ -12,8 +15,10 @@ use App\Models\VendorOps\VendorCharger;
 use App\Models\VendorOps\VendorCompany;
 use App\Models\VendorOps\VendorConnector;
 use App\Models\VendorOps\VendorSite;
+use App\Services\CsmsDispatcher;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
@@ -93,6 +98,58 @@ class CsmsSessionBridgeTest extends TestCase
         $this->sendRaw($raw)->assertOk()->assertJsonPath('outcome', 'duplicate');
         $this->assertDatabaseCount('finance_invoices', 1);
         $this->assertDatabaseCount('csms_inbox_events', 2);
+    }
+
+    #[TestWith(['1.6', 'missing_token'])]
+    #[TestWith(['2.0.1', 'missing_token'])]
+    #[TestWith(['1.6', 'replacement_token'])]
+    #[TestWith(['2.0.1', 'replacement_token'])]
+    #[TestWith(['1.6', 'partial_authority'])]
+    #[TestWith(['2.0.1', 'partial_authority'])]
+    #[TestWith(['1.6', 'foreign_stop_reservation'])]
+    #[TestWith(['2.0.1', 'foreign_stop_reservation'])]
+    public function test_dispatch_fences_changed_session_intent_before_credential_fetch(string $protocol, string $change): void
+    {
+        config(['csms.simulator_enabled' => true, 'csms.remote_authorization_enabled' => false]);
+        Http::preventStrayRequests();
+        Http::fake();
+        [$vendor, $customer, $station, $reservation] = $this->fixture($protocol);
+        $this->actingAs($customer)->postJson('/api/reservations/'.$reservation->id.'/csms-start')->assertAccepted();
+        $session = ChargingSession::where('reservation_id', $reservation->id)->firstOrFail();
+        $link = DB::table('csms_session_links')->where('charging_session_id', $session->id)->first();
+        $command = ChargerCommand::findOrFail($link->start_command_id);
+        $original = $command->payload;
+        if ($change === 'foreign_stop_reservation') {
+            $this->send($this->event($session->id, 'started', 0, 1000))->assertOk();
+            $this->postJson('/api/charging-sessions/'.$session->id.'/csms-stop')->assertAccepted();
+            $command = ChargerCommand::findOrFail(DB::table('csms_session_links')->where('id', $link->id)->value('stop_command_id'));
+            $foreign = Station::create(['vendor_id' => $vendor->id, 'name' => 'Foreign stop fixture',
+                'country' => 'AE', 'currency' => 'AED', 'timezone' => 'Asia/Dubai', 'latitude' => 25,
+                'longitude' => 55, 'source' => 'simulator', 'connector_type' => 'CCS2', 'power_kw' => 50]);
+            $reservation->update(['station_id' => $foreign->id]);
+        } elseif ($change === 'partial_authority') {
+            DB::table('csms_session_links')->where('id', $link->id)
+                ->update(['remote_token_digest' => hash('sha256', $original['id_token'])]);
+        } else {
+            $command->update(['payload' => array_replace($original, [
+                'id_token' => $change === 'missing_token' ? null : 'EV-SIM-999999',
+            ])]);
+        }
+        $result = app(CsmsDispatcher::class)->dispatch($command->id);
+        $this->assertSame('pending', $result->status);
+        $this->assertSame('pre_dispatch_source_lineage_changed', $result->failure_code);
+        // Even restoring the original local data cannot silently retry a fenced intent.
+        if ($change === 'foreign_stop_reservation') {
+            $reservation->update(['station_id' => $station->id]);
+        } elseif ($change === 'partial_authority') {
+            DB::table('csms_session_links')->where('id', $link->id)->update(['remote_token_digest' => null]);
+        } else {
+            $command->update(['payload' => $original]);
+        }
+        $this->assertSame('pending', app(CsmsDispatcher::class)->dispatch($command->id)->status);
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertSame($change === 'foreign_stop_reservation' ? 'stopping' : 'pending_start', $session->fresh()->status);
     }
 
     public function test_source_event_requires_explicit_absolute_time_and_preserves_existing_clock_tolerance(): void
@@ -316,6 +373,69 @@ class CsmsSessionBridgeTest extends TestCase
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 
+    #[TestWith(['1.6'])]
+    #[TestWith(['2.0.1'])]
+    public function test_terminal_receipt_requires_canonical_connector_digest_before_billing(string $protocol): void
+    {
+        [$owner, $customer, $station, $reservation] = $this->fixture($protocol);
+        $company = VendorCompany::create([
+            'owner_id' => $owner->id, 'legal_name' => 'Mapped source fixture',
+            'country' => 'AE', 'trade_license_number' => 'SIMULATOR-ONLY',
+            'license_expires_on' => now()->addYear()->toDateString(), 'status' => 'approved',
+        ]);
+        $site = VendorSite::create([
+            'company_id' => $company->id, 'station_id' => $station->id,
+            'name' => 'Mapped source site', 'country' => 'AE',
+            'timezone' => 'Asia/Dubai', 'address' => 'Synthetic',
+            'latitude' => 25, 'longitude' => 55,
+        ]);
+        $charger = VendorCharger::create([
+            'company_id' => $company->id, 'site_id' => $site->id,
+            'asset_reference' => 'MAPPED-EVENT', 'manufacturer' => 'Synthetic',
+            'model' => 'CSMS receipt fixture', 'source' => 'simulator',
+            'ocpp_protocol' => $protocol,
+        ]);
+        $connector = VendorConnector::create([
+            'charger_id' => $charger->id, 'connector_number' => 1,
+            'connector_type' => 'CCS2', 'max_power_kw' => 50,
+        ]);
+        $binding = DB::table('csms_bindings')->where('station_id', $station->id)->firstOrFail();
+        DB::table('csms_bindings')->where('id', $binding->id)->update(['vendor_charger_id' => $charger->id]);
+        $number = $protocol === '1.6' ? 0 : 1;
+        $evse = Evse::create([
+            'charger_id' => $charger->id, 'number' => 1, 'mode' => 'csms',
+            'binding_id' => $binding->id, 'source_evse_number' => $number,
+        ]);
+        $digest = hash('sha256', $binding->id.':'.$number.':1');
+        $map = ConnectorMapping::create([
+            'station_id' => $station->id, 'evse_id' => $evse->id,
+            'connector_id' => $connector->id, 'source_connector_number' => 1,
+            'source_target_key' => $digest,
+        ]);
+        $reservation->update(['charging_evse_id' => $evse->id, 'connector_mapping_id' => $map->id]);
+        $this->actingAs($customer)->postJson('/api/reservations/'.$reservation->id.'/csms-start')->assertAccepted();
+        $session = ChargingSession::firstOrFail();
+        $target = ['source_evse_number' => $number, 'source_connector_number' => 1];
+        $start = $this->event($session->id, 'started', 0, 1000, $target);
+        $this->send($start)->assertOk();
+        $end = $this->event($session->id, 'ended', 1, 3500, $target);
+        foreach ([null, str_repeat('f', 64)] as $invalid) {
+            $map->update(['source_target_key' => $invalid]);
+            $this->send($end)->assertConflict();
+            $this->send($start)->assertConflict();
+            $this->assertDatabaseCount('csms_inbox_events', 1);
+            $this->assertDatabaseCount('finance_invoices', 0);
+            $this->assertSame('charging', $session->fresh()->status);
+            $this->assertSame(0, (int) $session->fresh()->energy_wh);
+        }
+        $map->update(['source_target_key' => $digest]);
+        $this->send($end)->assertOk()->assertJsonPath('outcome', 'applied');
+        $this->send($end)->assertOk()->assertJsonPath('outcome', 'duplicate');
+        $this->assertDatabaseCount('finance_invoices', 1);
+        $this->assertDatabaseCount('csms_inbox_events', 2);
+        $this->assertSame(2500, (int) $session->fresh()->energy_wh);
+    }
+
     #[TestWith(['1.6', 'expire'])]
     #[TestWith(['2.0.1', 'expire'])]
     #[TestWith(['1.6', 'rotate'])]
@@ -363,6 +483,132 @@ class CsmsSessionBridgeTest extends TestCase
             config(['csms.event_secret' => self::KEY]);
             $this->travelBack();
         }
+    }
+
+    #[TestWith(['1.6'])]
+    #[TestWith(['2.0.1'])]
+    public function test_new_meter_and_terminal_events_require_coherent_retained_baseline(string $protocol): void
+    {
+        [, $customer, , $reservation] = $this->fixture($protocol);
+        $this->actingAs($customer)->postJson('/api/reservations/'.$reservation->id.'/csms-start')->assertAccepted();
+        $session = ChargingSession::firstOrFail();
+        $this->send($this->event($session->id, 'started', 0, 1000))->assertOk();
+        $this->send($this->event($session->id, 'meter', 1, 1500))->assertOk()
+            ->assertJsonPath('energy_wh', 500);
+        $link = DB::table('csms_session_links')->where('charging_session_id', $session->id)->firstOrFail();
+        $meter = $this->event($session->id, 'meter', 2, 2000);
+        $end = $this->event($session->id, 'ended', 2, 3500);
+
+        foreach ([
+            ['meter_start_wh' => null],
+            ['last_meter_wh' => null],
+            ['meter_start_wh' => 1600],
+            ['last_meter_wh' => 1400],
+            ['last_event_at' => null],
+        ] as $change) {
+            DB::table('csms_session_links')->where('id', $link->id)->update($change);
+            $this->send($meter)->assertConflict();
+            $this->send($end)->assertConflict();
+            $this->assertDatabaseCount('csms_inbox_events', 2);
+            $this->assertDatabaseCount('finance_invoices', 0);
+            $this->assertSame('charging', $session->fresh()->status);
+            $this->assertSame(500, (int) $session->fresh()->energy_wh);
+            DB::table('csms_session_links')->where('id', $link->id)->update([
+                'meter_start_wh' => $link->meter_start_wh,
+                'last_meter_wh' => $link->last_meter_wh,
+                'last_event_at' => $link->last_event_at,
+            ]);
+        }
+        $session->update(['energy_wh' => 1]);
+        $this->send($end)->assertConflict();
+        $this->assertDatabaseCount('finance_invoices', 0);
+        $this->assertSame(1, (int) $session->fresh()->energy_wh);
+
+        $session->update(['energy_wh' => 500]);
+        $this->send($end)->assertOk()->assertJsonPath('outcome', 'applied')
+            ->assertJsonPath('energy_wh', 2500);
+        $this->send($end)->assertOk()->assertJsonPath('outcome', 'duplicate');
+        $this->assertDatabaseCount('csms_inbox_events', 3);
+        $this->assertDatabaseCount('finance_invoices', 1);
+    }
+
+    #[TestWith(['1.6'])]
+    #[TestWith(['2.0.1'])]
+    public function test_historical_transaction_identity_cannot_be_reassigned_to_new_session(string $protocol): void
+    {
+        [, $customer, $station, $reservation] = $this->fixture($protocol);
+        $this->actingAs($customer)->postJson('/api/reservations/'.$reservation->id.'/csms-start')->assertAccepted();
+        $first = ChargingSession::where('reservation_id', $reservation->id)->firstOrFail();
+        $this->send($this->event($first->id, 'started', 0, 1000))->assertOk();
+        $end = $this->event($first->id, 'ended', 1, 3500);
+        $this->send($end)->assertOk();
+        $this->assertDatabaseCount('finance_invoices', 1);
+        $reservation->update(['starts_at' => now()->subHours(2)]);
+
+        $secondReservation = Reservation::create([
+            'station_id' => $station->id, 'user_id' => $customer->id,
+            'starts_at' => now()->subMinutes(5), 'idempotency_key' => 'next-source-transaction',
+        ]);
+        $this->postJson('/api/reservations/'.$secondReservation->id.'/csms-start')->assertAccepted();
+        $second = ChargingSession::where('reservation_id', $secondReservation->id)->firstOrFail();
+        $conflict = $this->event($second->id, 'started', 0, 4000);
+        $this->send($conflict)->assertConflict()
+            ->assertJsonPath('message', 'Source transaction is already linked to another charging session.');
+        $this->assertDatabaseCount('csms_inbox_events', 2);
+        $this->assertDatabaseCount('finance_invoices', 1);
+        $this->assertDatabaseHas('csms_session_links', [
+            'charging_session_id' => $first->id, 'transaction_id' => '123',
+        ]);
+        $this->assertDatabaseHas('csms_session_links', [
+            'charging_session_id' => $second->id, 'transaction_id' => null, 'last_sequence' => -1,
+        ]);
+        $this->assertSame('pending_start', $second->fresh()->status);
+        $this->assertSame(0, (int) $second->fresh()->energy_wh);
+
+        // Rejected evidence has not consumed the second session's event ID.
+        $this->send(array_replace($conflict, ['transaction_id' => '456']))->assertOk()
+            ->assertJsonPath('outcome', 'applied');
+        $secondEnd = $this->event($second->id, 'ended', 1, 5000, ['transaction_id' => '456']);
+        $this->send($secondEnd)->assertOk()->assertJsonPath('energy_wh', 1000);
+        $this->send($secondEnd)->assertOk()->assertJsonPath('outcome', 'duplicate');
+        $this->send($end)->assertOk()->assertJsonPath('outcome', 'duplicate');
+        $this->assertDatabaseCount('finance_invoices', 2);
+        $this->assertDatabaseCount('csms_inbox_events', 4);
+        $this->assertSame(2500, (int) $first->fresh()->energy_wh);
+    }
+
+    #[TestWith(['1.6'])]
+    #[TestWith(['2.0.1'])]
+    public function test_unseen_historical_terminal_and_contradictory_meter_receipts_require_review(string $protocol): void
+    {
+        [, $customer, , $reservation] = $this->fixture($protocol);
+        $this->actingAs($customer)->postJson('/api/reservations/'.$reservation->id.'/csms-start')->assertAccepted();
+        $session = ChargingSession::firstOrFail();
+        $this->send($this->event($session->id, 'started', 0, 1000))->assertOk();
+        $this->send($this->event($session->id, 'meter', 3, 3000))->assertOk();
+        $historical = $this->event($session->id, 'meter', 1, 1500);
+        foreach ([
+            ['type' => 'ended'], ['type' => 'started'],
+            ['meter_wh' => 999], ['meter_wh' => 3001],
+            ['occurred_at' => now()->subSecond()->toIso8601String()],
+            ['occurred_at' => now()->addSeconds(4)->toIso8601String()],
+        ] as $patch) {
+            $this->send(array_replace($historical, $patch))->assertConflict();
+            $this->assertDatabaseCount('csms_inbox_events', 2);
+            $this->assertDatabaseCount('finance_invoices', 0);
+            $this->assertSame('charging', $session->fresh()->status);
+            $this->assertSame(2000, (int) $session->fresh()->energy_wh);
+        }
+        $this->send($historical)->assertOk()->assertJsonPath('outcome', 'stale');
+        $this->send($historical)->assertOk()->assertJsonPath('outcome', 'duplicate');
+        $end = $this->event($session->id, 'ended', 4, 3500);
+        $this->send($end)->assertOk()->assertJsonPath('outcome', 'applied');
+        $this->send($end)->assertOk()->assertJsonPath('outcome', 'duplicate');
+        $this->send($this->event($session->id, 'ended', 2, 2500))->assertConflict();
+        $this->assertDatabaseCount('csms_inbox_events', 4);
+        $this->assertDatabaseCount('finance_invoices', 1);
+        $this->assertSame('stopped', $session->fresh()->status);
+        $this->assertSame(2500, (int) $session->fresh()->energy_wh);
     }
 
     public function test_disabled_or_production_bridge_never_accepts_events(): void

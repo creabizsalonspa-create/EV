@@ -3,6 +3,7 @@
 namespace App\Services\Charging;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 
 /** Offline X.509 path validation. Client-supplied issuers never become trust anchors. */
 class ChargerCertificateVerifier
@@ -20,6 +21,12 @@ class ChargerCertificateVerifier
         return ($parsed['validFrom_time_t'] ?? PHP_INT_MAX) <= now()->timestamp && ($parsed['validTo_time_t'] ?? 0) > now()->timestamp;
     }
 
+    private function denied(string $fingerprint): bool
+    {
+        return in_array($fingerprint, config('csms.certificate_denied_issuers', []), true)
+            || DB::table('charger_ca_revocations')->where('fingerprint', $fingerprint)->exists();
+    }
+
     private function parse(string $pem, int $status): array
     {
         $parsed = @openssl_x509_parse($pem);
@@ -27,7 +34,7 @@ class ChargerCertificateVerifier
         $details = $key ? openssl_pkey_get_details($key) : false;
         abort_unless(is_array($parsed) && is_array($details) && $this->strong($parsed, $details), $status, 'Certificate key or signature algorithm is unsupported.');
         $fingerprint = openssl_x509_fingerprint($pem, 'sha256');
-        abort_unless(is_string($fingerprint) && ! in_array($fingerprint, config('csms.certificate_denied_issuers', []), true), $status, 'Certificate issuer is blocked by local trust policy.');
+        abort_unless(is_string($fingerprint) && ! $this->denied($fingerprint), $status, 'Certificate issuer is blocked by local trust policy.');
 
         return compact('pem', 'parsed', 'key', 'details', 'fingerprint');
     }
@@ -50,11 +57,13 @@ class ChargerCertificateVerifier
     public function issuers(): array
     {
         $path = config('csms.certificate_issuer_bundle');
-        abort_unless(is_string($path) && is_file($path) && filesize($path) > 0 && filesize($path) <= 65536, 503, 'A bounded server-managed issuer bundle is required.');
+        abort_unless(is_string($path) && $path !== '' && ! str_contains($path, "\0") && is_file($path), 503, 'A bounded server-managed issuer bundle is required.');
+        $snapshot = @file_get_contents($path, false, null, 0, 65537);
+        abort_unless(is_string($snapshot) && $snapshot !== '' && strlen($snapshot) <= 65536, 503, 'A bounded server-managed issuer bundle is required.');
         $trusted = [];
-        foreach ($this->certificates(file_get_contents($path), 10, 65536, 503) as $pem) {
+        foreach ($this->certificates($snapshot, 10, 65536, 503) as $pem) {
             $fingerprint = @openssl_x509_fingerprint($pem, 'sha256');
-            if (! is_string($fingerprint) || ! in_array($fingerprint, config('csms.certificate_issuer_pins', []), true) || in_array($fingerprint, config('csms.certificate_denied_issuers', []), true)) {
+            if (! is_string($fingerprint) || ! in_array($fingerprint, config('csms.certificate_issuer_pins', []), true) || $this->denied($fingerprint)) {
                 continue;
             }
             $certificate = $this->parse($pem, 503);
@@ -62,12 +71,27 @@ class ChargerCertificateVerifier
                 continue;
             }
             $this->ca($certificate, 503);
-            abort_unless(openssl_x509_verify($pem, $certificate['key']) === 1, 503, 'A pinned self-signed root is required.');
+            abort_unless(($certificate['parsed']['subject'] ?? null) === ($certificate['parsed']['issuer'] ?? null)
+                && openssl_x509_verify($pem, $certificate['key']) === 1, 503, 'A pinned self-signed root is required.');
             $trusted[$fingerprint] = $certificate;
         }
         abort_unless($trusted !== [], 503, 'No current independently pinned root is available.');
 
         return $trusted;
+    }
+
+    /** Credential lifetime must come from the verified certificate, not editable metadata. */
+    public static function matchesValidity(object $stored, array $verified): bool
+    {
+        $before = FaultRecoveryEvidence::timestamp($stored->not_before ?? null);
+        $after = FaultRecoveryEvidence::timestamp($stored->not_after ?? null);
+        $verifiedBefore = $verified['not_before'] ?? null;
+        $verifiedAfter = $verified['not_after'] ?? null;
+
+        return $before !== null && $after !== null && $before < $after
+            && $verifiedBefore instanceof \DateTimeInterface
+            && $verifiedAfter instanceof \DateTimeInterface
+            && $before == $verifiedBefore && $after == $verifiedAfter;
     }
 
     public function verify(string $pem, string $identity, ?string $issuerChain = null): array
@@ -118,21 +142,26 @@ class ChargerCertificateVerifier
         }
         abort_unless($root !== null && array_diff_key($provided, $visited) === [], 422, 'Unrelated or incomplete issuer chains are not accepted.');
         $canonical = $chain === [] ? '' : implode("\n", $chain)."\n";
-        $trust = tempnam(sys_get_temp_dir(), 'ev-client-ca-');
-        $untrusted = $canonical === '' ? null : tempnam(sys_get_temp_dir(), 'ev-client-chain-');
-        abort_unless(is_string($trust) && ($canonical === '' || is_string($untrusted)), 503, 'Private certificate validation workspace unavailable.');
+        $trust = null;
+        $untrusted = null;
         try {
-            chmod($trust, 0600);
+            $trust = @tempnam(sys_get_temp_dir(), 'ev-client-ca-');
+            abort_unless(is_string($trust) && @chmod($trust, 0600), 503, 'Private certificate validation workspace unavailable.');
+            if ($canonical !== '') {
+                $untrusted = @tempnam(sys_get_temp_dir(), 'ev-client-chain-');
+                abort_unless(is_string($untrusted) && @chmod($untrusted, 0600), 503, 'Private certificate validation workspace unavailable.');
+            }
             abort_unless(file_put_contents($trust, $root['pem'], LOCK_EX) === strlen($root['pem']), 503);
             if ($untrusted !== null) {
-                chmod($untrusted, 0600);
                 abort_unless(file_put_contents($untrusted, $canonical, LOCK_EX) === strlen($canonical), 503);
             }
             $purpose = $untrusted === null ? @openssl_x509_checkpurpose($pem, X509_PURPOSE_SSL_CLIENT, [$trust]) : @openssl_x509_checkpurpose($pem, X509_PURPOSE_SSL_CLIENT, [$trust], $untrusted);
             abort_unless($purpose === true || $purpose === 1, 422, 'Certificate client purpose, path length or issuer constraints failed.');
         } finally {
-            unlink($trust);
-            if ($untrusted !== null) {
+            if (is_string($trust)) {
+                unlink($trust);
+            }
+            if (is_string($untrusted)) {
                 unlink($untrusted);
             }
         }

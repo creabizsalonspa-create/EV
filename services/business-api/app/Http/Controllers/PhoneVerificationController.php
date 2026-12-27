@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\Configuration\PlatformLanguages;
 use App\Services\Identity\PhoneVerificationProvider;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
@@ -65,7 +66,7 @@ final class PhoneVerificationController extends Controller
         abort_unless($provider->enabled(), 503, 'Phone verification delivery is unavailable.');
         $v = $request->validate(['phone' => ['required', 'string', 'regex:/^\+[1-9][0-9]{7,14}$/D'],
             'password' => 'required|string|max:128', 'consent' => 'required|accepted',
-            'locale' => 'required|in:en,ar', 'idempotency_key' => 'required|string|min:16|max:100']);
+            'locale' => ['required', PlatformLanguages::selectionRule()], 'idempotency_key' => 'required|string|min:16|max:100']);
 
         return DB::transaction(function () use ($request, $provider, $v) {
             $account = $this->account($request);

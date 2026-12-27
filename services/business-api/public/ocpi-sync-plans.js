@@ -15,7 +15,7 @@ window.EvOcpiSyncPlans = {
 
     async open({host, providerId, api, current}) {
         const root = document.createElement('section'); host.replaceChildren(root);
-        let sequence = 0, busy = false;
+        let sequence = 0, busy = false, needsRefresh = false;
         const t = (en, ar) => document.documentElement.lang === 'ar' ? ar : en;
         const node = (tag, value) => { const n = document.createElement(tag); if (value !== undefined) n.textContent = value; return n; };
         const valid = n => root.isConnected && current() && !document.hidden && n === sequence;
@@ -32,31 +32,62 @@ window.EvOcpiSyncPlans = {
                 return t(`Created ${c.created} · updated ${c.updated} · unchanged ${c.duplicate} · stale skipped ${c.stale}`, `جديد ${c.created} · محدث ${c.updated} · دون تغيير ${c.duplicate} · قديم متجاوز ${c.stale}`);
             } catch { return t('Counts unavailable','الأعداد غير متاحة'); }
         };
-        function button(parent, label, action) {
+        function button(parent, label, action, canSubmit = () => true) {
             const b = node('button', label); b.type = 'button'; parent.append(b);
+            const rendered = sequence;
             b.onclick = async () => {
-                if (busy || !valid(sequence)) return;
-                busy = true; b.disabled = true; const n = sequence;
-                try { await action(); } catch { fail(n); }
-                finally { busy = false; if (b.isConnected) b.disabled = false; }
+                if (busy || !b.isConnected || !valid(rendered)) return;
+                busy = true; b.disabled = true;
+                try { await action(); } catch { fail(rendered); }
+                finally {
+                    busy = false;
+                    if (b.isConnected) b.disabled = !canSubmit();
+                    offerRefresh();
+                }
             }; return b;
         }
-        function fail(n) {
+        function fail(n, page = null) {
             if (!valid(n)) return;
-            root.replaceChildren(node('p', t('Outcome unavailable. Refresh recorded plans before another change.', 'النتيجة غير متاحة. حدّث الخطط المسجلة قبل أي تغيير آخر.')));
-            button(root, t('Refresh', 'تحديث'), () => load());
+            const message = page === null
+                ? t('Outcome unavailable. Refresh recorded plans before another change.', 'النتيجة غير متاحة. حدّث الخطط المسجلة قبل أي تغيير آخر.')
+                : t('Polling plans unavailable. Refresh to try again.', 'خطط القراءة غير متاحة. حدّث للمحاولة مرة أخرى.');
+            root.replaceChildren(node('p', message));
+            button(root, t('Refresh', 'تحديث'), () => load(page ?? 1));
         }
         async function load(page = 1) {
             const n = ++sequence; root.replaceChildren();
+            try { await renderPage(page, n); } catch { fail(n, page); }
+        }
+        function validateSnapshot(data, page) {
+            if (data?.read_only_polling !== true || data.remote_control !== false || data.billing_authority !== false ||
+                typeof data.configured !== 'boolean' || !Array.isArray(data.intervals) || !data.intervals.length ||
+                data.intervals.some(minutes => !Number.isSafeInteger(minutes) || minutes < 1) ||
+                new Set(data.intervals).size !== data.intervals.length || !Array.isArray(data.plans) ||
+                data.history?.current_page !== page || !Number.isSafeInteger(data.history.last_page) ||
+                data.history.last_page < 1 || !Array.isArray(data.history.data)) {
+                throw Error('Invalid polling scope');
+            }
+            const supportedModules = Object.keys(modules());
+            const seen = new Set();
+            for (const plan of data.plans) {
+                if (!plan || !supportedModules.includes(plan.module) || seen.has(plan.module) ||
+                    typeof plan.revision !== 'string' || !/^(0|[1-9][0-9]{0,18})$/.test(plan.revision) ||
+                    !data.intervals.includes(plan.interval_minutes) ||
+                    ['enabled', 'consent_current', 'negotiated', 'running'].some(key => typeof plan[key] !== 'boolean')) {
+                    throw Error('Invalid plan');
+                }
+                seen.add(plan.module);
+            }
+        }
+        async function renderPage(page, n) {
             const data = await api(`${base}?page=${page}`);
             if (!valid(n)) return;
-            if (data.read_only_polling !== true || data.remote_control !== false || data.billing_authority !== false) throw Error('Invalid polling scope');
+            validateSnapshot(data, page);
             root.append(node('h3', t('Scheduled partner synchronization', 'مزامنة الشريك المجدولة')),
                 node('p', t('Optional bounded read-only polling of negotiated partner modules. Reports stay unverified. No charging commands, reservation, payment or invoice posting. Changed partner credentials or account authority require renewed consent.', 'قراءة دورية اختيارية ومحدودة لوحدات الشريك المتفاوض عليها. تبقى التقارير غير موثقة. لا أوامر شحن أو حجوزات أو مدفوعات أو ترحيل فواتير. تغيير بيانات الشريك أو صلاحية الحساب يتطلب موافقة جديدة.')));
             button(root, t('Refresh', 'تحديث'), () => load(page));
             if (!data.configured) root.append(node('p', t('Background polling is disabled on this server.', 'القراءة الدورية معطلة على هذا الخادم.')));
             for (const plan of data.plans) {
-                if (!['locations','tariffs','sessions','cdrs'].includes(plan.module) || typeof plan.revision !== 'string' || !/^(0|[1-9][0-9]{0,18})$/.test(plan.revision)) throw Error('Invalid plan');
                 const card = node('article'); root.append(card); card.append(node('h4', modules()[plan.module]), node('p', plan.consent_current ? t('Current consent', 'موافقة حالية') : t('No current consent', 'لا توجد موافقة حالية')));
                 if (plan.next_run_at) card.append(node('p', `${t('Next eligible poll (UTC)', 'موعد القراءة المتاحة التالي (UTC)')}: ${plan.next_run_at}`));
                 if (plan.running) card.append(node('p', t('Poll in progress; an interrupted run requires review.', 'قراءة قيد التنفيذ؛ الانقطاع يتطلب المراجعة.')));
@@ -69,11 +100,21 @@ window.EvOcpiSyncPlans = {
                     for (const minutes of data.intervals) { const option = node('option', `${minutes} ${t('minutes', 'دقيقة')}`); option.value = minutes; interval.append(option); }
                     interval.value = String(plan.interval_minutes); card.append(interval);
                     const consent = node('input'); consent.type = 'checkbox'; const label = node('label'); label.append(consent, document.createTextNode(t('I approve this module and polling interval.', 'أوافق على هذه الوحدة وفاصل القراءة.'))); card.append(label);
+                    let reviewedMinutes = null;
+                    const approved = () => consent.checked && reviewedMinutes !== null && reviewedMinutes === Number(interval.value);
+                    const resetConsent = () => { reviewedMinutes = null; consent.checked = false; save.disabled = true; };
                     const save = button(card, t('Enable reviewed polling', 'تفعيل القراءة المراجعة'), async () => {
-                        if (!consent.checked || !valid(n)) return;
-                        await api(`${base}/${plan.module}`, 'PUT', {enabled:true,confirmed:true,interval_minutes:Number(interval.value),expected_revision:plan.revision}); if (valid(n)) await load(page);
-                    }); save.disabled = true; consent.onchange = () => save.disabled = !consent.checked || busy;
-                    interval.onchange = () => { consent.checked = false; save.disabled = true; };
+                        if (!approved() || !valid(n)) return resetConsent();
+                        await api(`${base}/${plan.module}`, 'PUT', {enabled:true,confirmed:true,interval_minutes:reviewedMinutes,expected_revision:plan.revision}); if (valid(n)) await load(page);
+                    }, approved);
+                    save.disabled = true;
+                    consent.onchange = () => {
+                        const minutes = Number(interval.value);
+                        if (!consent.checked || busy || !data.intervals.includes(minutes)) return resetConsent();
+                        reviewedMinutes = minutes;
+                        save.disabled = false;
+                    };
+                    interval.onchange = resetConsent;
                 }
             }
             root.append(node('h4', t('Private polling history', 'سجل القراءة الخاص')));
@@ -82,8 +123,29 @@ window.EvOcpiSyncPlans = {
             if (page > 1) button(root, t('Previous', 'السابق'), () => load(page - 1));
             if (data.history.current_page < data.history.last_page) button(root, t('Next', 'التالي'), () => load(page + 1));
         }
-        const hide = () => { if (document.hidden || !current()) { sequence++; root.replaceChildren(); } if (!root.isConnected) document.removeEventListener('visibilitychange', hide); };
-        document.addEventListener('visibilitychange', hide);
-        try { await load(); } catch { fail(sequence); }
+        function offerRefresh() {
+            if (!needsRefresh || busy || !valid(sequence)) return;
+            needsRefresh = false;
+            root.replaceChildren(node('p', t('Refresh to review current polling plans.', 'حدّث لمراجعة خطط القراءة الحالية.')));
+            button(root, t('Refresh', 'تحديث'), () => load());
+        }
+        function visibilityChanged() {
+            if (!root.isConnected || !current()) {
+                sequence++;
+                root.replaceChildren();
+                document.removeEventListener('visibilitychange', visibilityChanged);
+                return;
+            }
+            if (document.hidden) {
+                sequence++;
+                needsRefresh = true;
+                root.replaceChildren();
+                return;
+            }
+            offerRefresh();
+        }
+        document.addEventListener('visibilitychange', visibilityChanged);
+        if (document.hidden || !current() || !root.isConnected) visibilityChanged();
+        else await load();
     },
 };

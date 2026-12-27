@@ -59,6 +59,24 @@ class SourceGraphJsonTest extends TestCase
         SourceGraphJson::decode($wire);
     }
 
+    #[TestWith(['{"data":{"Transactions":[{"meterStart":0,"meterStart":1.25}]}}'])]
+    #[TestWith(['{"data":{"Transactions":[{"totalKwh":99,"\\u0074otalKwh":2.50}]}}'])]
+    #[TestWith(['{"data":{"Transactions":{"0":{"id":10}}}}'])]
+    #[TestWith(['{"data":{"ChargingStations":{"0":{"id":8}}}}'])]
+    #[TestWith(['{"data":{"Authorizations":{}}}'])]
+    #[TestWith(['{"data":{"Connectors":[[]]}}'])]
+    #[TestWith(['{"data":{"OCPPMessages":{"0":{"payload":{}}}}}'])]
+    #[TestWith(['{"data":{"MeterValues":[{"sampledValue":{"0":{"value":2500}}}]}}'])]
+    #[TestWith(['{"data":{"MeterValues":[{"sampledValue":[{"value":9000,"value":2500}]}]}}'])]
+    #[TestWith(['{"data":{"MeterValues":[{"sampledValue":[[]]}]}}'])]
+    #[TestWith(['{"data":{"Transactions":[]},"errors":null}'])]
+    #[TestWith(['{"data":{"Transactions":[]},"data":{"Transactions":[]}}'])]
+    public function test_ambiguous_energy_and_identity_evidence_is_rejected(string $wire): void
+    {
+        $this->expectException(RuntimeException::class);
+        SourceGraphJson::decode($wire);
+    }
+
     public function test_source_body_has_a_bounded_parse_budget(): void
     {
         $this->expectException(RuntimeException::class);

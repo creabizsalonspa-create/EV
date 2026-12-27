@@ -14,11 +14,13 @@ class TestStore implements PreferenceStore {
 
 class FixtureApi extends EvApi {
   final String role;
+  bool arabicEnabled;
+  int languageRevision = 1;
   bool failNext = false;
   bool expired = false;
   final queries = <Map<String, String>>[];
   final calls = <String>[];
-  FixtureApi({this.role = 'customer'})
+  FixtureApi({this.role = 'customer', this.arabicEnabled = false})
     : super(Uri.parse('http://127.0.0.1:8000'));
   @override
   Future<Account> signIn(String email, String password, {String? name}) async =>
@@ -34,6 +36,13 @@ class FixtureApi extends EvApi {
     Map<String, dynamic>? body,
     Map<String, String> query = const {},
   }) async {
+    if (path == 'regions' && query['include'] == 'languages') {
+      return {
+        'default_language': 'en',
+        'enabled_languages': ['en', if (arabicEnabled) 'ar'],
+        'revision': languageRevision,
+      };
+    }
     calls.add('$method $path');
     if (expired) throw const ApiException(401, 'expired');
     if (path == 'csrf') return {'token': 'fixture'};

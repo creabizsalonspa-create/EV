@@ -139,6 +139,54 @@ module.exports = async function (fixture, clients) {
     assert((await pdf.body()).subarray(0, 5).equals(Buffer.from("%PDF-")));
     const reportUrl = (url) => url.pathname === "/api/" + reportPath;
     const apply = panel.getByRole("button", { name: "Apply and refresh", exact: true });
+    const siteFilter = panel.locator("[name=operational_site_id]");
+    await siteFilter.fill(String(report.sites[0].site_id));
+    assert.equal(await panel.locator("article").count(), report.sites.length);
+    for (const href of await panel.locator("a").evaluateAll(links => links.map(link => link.href))) {
+      assert.equal(new URL(href).searchParams.has("site_id"), false);
+    }
+    assert.equal(await panel.locator("a").count(), 2);
+    // Hold the response at the fetch boundary, not a Playwright Route:
+    // aborting the browser request can dispose a Route before fulfill().
+    await page.evaluate((reportPathname) => {
+      const original = window.fetch;
+      let release;
+      const gate = new Promise(resolve => { release = resolve; });
+      const state = { entered: false, finished: false, release, original };
+      window.__operationalReportGate = state;
+      window.fetch = async function (...args) {
+        const url = new URL(typeof args[0] === "string" ? args[0] : args[0].url || String(args[0]), location.href);
+        if (!state.entered && url.pathname === reportPathname) {
+          state.entered = true;
+          try {
+            const response = await original.apply(this, args);
+            await gate;
+            return response;
+          } finally {
+            state.finished = true;
+          }
+        }
+        return original.apply(this, args);
+      };
+    }, "/api/" + reportPath);
+    try {
+      await siteFilter.fill("");
+      await Promise.all([page.waitForRequest(request => reportUrl(new URL(request.url())) && request.method() === "GET"), apply.click()]);
+      await page.waitForFunction(() => window.__operationalReportGate.entered);
+      await siteFilter.fill(String(report.sites[1].site_id));
+      assert.equal(await apply.isEnabled(), true);
+      assert.equal(await panel.locator("article, a").count(), 0);
+    } finally {
+      await page.evaluate(() => {
+        const state = window.__operationalReportGate;
+        window.fetch = state.original;
+        state.release();
+      });
+      await page.waitForFunction(() => window.__operationalReportGate.finished);
+      await page.evaluate(() => { delete window.__operationalReportGate; });
+    }
+    assert.equal(await panel.locator("article, a").count(), 0);
+    await siteFilter.fill("");
     const unavailable = panel.getByText("Operational report unavailable. Apply filters to retry.", { exact: true });
     const forge = async (mutate) => {
       const handler = async (route) => {
@@ -159,10 +207,38 @@ module.exports = async function (fixture, clients) {
         await page.unroute(reportUrl, handler);
       }
     };
+    // Laravel emits one nonempty rollup per simulated currency and precision.
+    await forge((data) => { data.invoice_facts.push({ ...data.invoice_facts[0] }); });
+    await forge((data) => { data.invoice_facts[0].invoices = 0; });
+    await forge((data) => { data.invoice_facts[0].vendor_allocated_minor = -1; });
+    await forge((data) => { data.invoice_facts[0].invoiced_minor = -1; });
+    await forge((data) => { data.invoice_facts[0].currency = ["AED"]; });
     // Even internally balanced coverage must agree with mapped equipment.
     await forge((data) => {
       data.sites[0].possible_connector_seconds++;
       data.sites[0].status_unknown_seconds++;
+    });
+    const legacyStatus = async (route) => {
+      const response = await route.fetch();
+      assert.equal(response.status(), 200);
+      const data = await response.json();
+      for (const site of data.sites) {
+        site.reported_downtime_seconds = site.reported_fault_seconds;
+        site.other_known_status_seconds = site.status_known_seconds - site.reported_fault_seconds;
+        delete site.reported_non_fault_unavailable_seconds;
+      }
+      await route.fulfill({ response, json: data });
+    };
+    await page.route(reportUrl, legacyStatus);
+    try {
+      await apply.click();
+      await panel.getByText(/Reported unavailable seconds without a fault — Unknown/).first().waitFor();
+      assert.equal(await csvLink.count(), 1);
+    } finally {
+      await page.unroute(reportUrl, legacyStatus);
+    }
+    await forge((data) => {
+      data.sites[0].reported_non_fault_unavailable_seconds = null;
     });
     await panel.locator("[name=operational_site_id]").fill(String(report.sites[0].site_id));
     // A real response for the selected site must not be replaced with another site.
@@ -171,12 +247,16 @@ module.exports = async function (fixture, clients) {
     await apply.click();
     await panel.getByText(/Operational metric: Completed energy/).first().waitFor();
     const prior = await csvLink.getAttribute("href");
-    await panel.locator("[name=operational_site_id]").fill("999999");
-    assert.equal(
-      await csvLink.getAttribute("href"),
-      prior,
-      "Unapplied filter edits must not change report exports",
-    );
+    await siteFilter.fill("999999");
+    assert.equal(await csvLink.getAttribute("href"), prior);
+    assert.equal(await panel.locator("a").count(), 2);
+    await siteFilter.fill("");
+    await apply.click();
+    await csvLink.waitFor();
+    await panel.locator("form").evaluate((form) => form.reset());
+    assert.equal(await panel.locator("article, a").count(), 0);
+    await apply.click();
+    await csvLink.waitFor();
     await page.locator("#language").click();
     await panel
       .getByText(/مقياس التشغيل: الطاقة المكتملة/)

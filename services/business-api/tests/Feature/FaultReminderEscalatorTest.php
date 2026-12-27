@@ -12,13 +12,14 @@ use App\Services\Charging\FaultMonitor;
 use App\Services\Charging\FaultReminderEscalator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class FaultReminderEscalatorTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function fixture(): array
+    private function fixture(string $protocol = '1.6'): array
     {
         config([
             'csms.fault_worker_enabled' => true,
@@ -46,11 +47,11 @@ class FaultReminderEscalatorTest extends TestCase
         $charger = VendorCharger::create([
             'company_id' => $company->id, 'site_id' => $site->id,
             'asset_reference' => 'TEST-REMINDER', 'manufacturer' => 'Synthetic',
-            'model' => 'Simulated', 'source' => 'simulator', 'ocpp_protocol' => '1.6',
+            'model' => 'Simulated', 'source' => 'simulator', 'ocpp_protocol' => $protocol,
         ]);
         $bindingId = DB::table('csms_bindings')->insertGetId([
             'station_id' => $station->id, 'vendor_charger_id' => $charger->id,
-            'identifier' => 'ev-test-reminder-'.$charger->id, 'protocol' => '1.6',
+            'identifier' => 'ev-test-reminder-'.$charger->id, 'protocol' => $protocol,
             'created_at' => now(), 'updated_at' => now(),
         ]);
         $binding = DB::table('csms_bindings')->find($bindingId);
@@ -384,6 +385,57 @@ class FaultReminderEscalatorTest extends TestCase
         $this->assertDatabaseCount('charger_commands', 0);
     }
 
+    public static function recoveryProtocolCases(): array
+    {
+        return [['1.6'], ['2.0.1']];
+    }
+
+    #[DataProvider('recoveryProtocolCases')]
+    public function test_escalation_recovery_requires_same_fault_lineage_and_protocol_clearance(string $protocol): void
+    {
+        $f = $this->fixture($protocol);
+        $admin = User::factory()->create(['role' => 'admin']);
+        config(['csms.fault_escalation_admin_user_id' => $admin->id]);
+        DB::table('charging_status_observations')->where('id', $f['observation'])
+            ->update(['occurred_at' => now()->subMinutes(65)]);
+        $worker = app(FaultReminderEscalator::class);
+        $this->assertSame(1, $worker->scan()['escalated']);
+        $binding = DB::table('csms_bindings')->find($f['bindingId']);
+        $row = [
+            'binding_id' => $binding->id,
+            'source_generation' => FaultMonitor::generation($binding),
+            'source_event_id' => 2, 'fingerprint' => str_repeat('e', 64),
+            'evse_number' => 1, 'connector_number' => 2,
+            'status' => 'Available', 'error_code' => 'NoError',
+            'occurred_at' => now()->subSecond(), 'created_at' => now(),
+        ];
+        $recovery = DB::table('charging_status_observations')->insertGetId($row);
+        DB::table('charging_fault_alerts')->where('id', $f['alert'])
+            ->update(['recovery_observation_id' => $recovery]);
+        $this->assertSame(0, $worker->scan()['closed']);
+        DB::table('charging_status_observations')->where('id', $recovery)
+            ->update(['connector_number' => 1, 'error_code' => 'GroundFailure']);
+        $this->assertSame(0, $worker->scan()['closed']);
+        DB::table('charging_status_observations')->where('id', $recovery)
+            ->update(['error_code' => null]);
+        if ($protocol === '1.6') {
+            $this->assertSame(0, $worker->scan()['closed']);
+            $this->assertDatabaseHas('charging_fault_admin_escalations', [
+                'alert_id' => $f['alert'], 'resolution_source' => null,
+            ]);
+            DB::table('charging_status_observations')->where('id', $recovery)
+                ->update(['error_code' => 'NoError']);
+        }
+        $this->assertSame(1, $worker->scan()['closed']);
+        $this->assertSame(0, $worker->scan()['closed']);
+        $this->assertDatabaseHas('charging_fault_admin_escalations', [
+            'alert_id' => $f['alert'], 'resolution_source' => 'source_recovered',
+        ]);
+        $this->assertSame(1, InboxNotification::where('kind', 'charging.fault.escalation_closed.simulated')->count());
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
+    }
+
     public function test_suspended_admin_cannot_read_historical_simulator_escalation_from_old_session(): void
     {
         $f = $this->fixture();
@@ -683,6 +735,59 @@ class FaultReminderEscalatorTest extends TestCase
             ->update(['identifier' => 'ev-test-reassigned']);
         $this->assertSame(0, app(FaultReminderEscalator::class)->scan()['reminded']);
         $this->assertDatabaseCount('inbox_notifications', 0);
+    }
+
+    public static function invalidHistoricalFaults(): array
+    {
+        $cases = [];
+        foreach (['1.6', '2.0.1'] as $protocol) {
+            foreach (['not_fault', 'unknown_status', 'invalid_event', 'country_drift'] as $change) {
+                $cases[] = [$protocol, $change];
+            }
+        }
+        $cases[] = ['1.6', 'contradictory_clearance'];
+
+        return $cases;
+    }
+
+    #[DataProvider('invalidHistoricalFaults')]
+    public function test_invalid_original_fault_cannot_emit_reminders_escalations_or_closure(string $protocol, string $change): void
+    {
+        $f = $this->fixture($protocol);
+        $admin = User::factory()->create(['role' => 'admin']);
+        config(['csms.fault_escalation_admin_user_id' => $admin->id]);
+        $query = DB::table('charging_status_observations')->where('id', $f['observation']);
+        $query->update(['occurred_at' => now()->subMinutes(90)]);
+        $original = (array) $query->first();
+        match ($change) {
+            'not_fault' => $query->update(['status' => 'Available', 'error_code' => 'NoError']),
+            'unknown_status' => $query->update(['status' => 'Unknown']),
+            'invalid_event' => $query->update(['source_event_id' => 0]),
+            'country_drift' => DB::table('vendor_sites')->where('id', $f['charger']->site_id)->update(['country' => 'US']),
+            'contradictory_clearance' => $query->update(['error_code' => 'NoError']),
+        };
+        $worker = app(FaultReminderEscalator::class);
+        $result = $worker->scan();
+        $this->assertSame(0, $result['reminded']);
+        $this->assertSame(0, $result['escalated']);
+        $this->assertDatabaseCount('inbox_notifications', 0);
+        $this->assertDatabaseCount('charging_fault_admin_escalations', 0);
+
+        // Restore the original source evidence for the fixture and show that
+        // the rotating scan can subsequently escalate this exact alert.
+        $query->update(array_intersect_key($original, array_flip(['status', 'error_code', 'source_event_id'])));
+        DB::table('vendor_sites')->where('id', $f['charger']->site_id)->update(['country' => 'AE']);
+        $result = $worker->scan();
+        $this->assertSame(1, $result['escalated']);
+        $query->update(['status' => 'Unknown']);
+        DB::table('charging_fault_alerts')->where('id', $f['alert'])->update(['acknowledged_at' => now()]);
+        $this->assertSame(0, $worker->scan()['closed']);
+        $this->assertDatabaseHas('charging_fault_admin_escalations', ['alert_id' => $f['alert'], 'resolved_at' => null]);
+        $query->update(['status' => $original['status']]);
+        $this->assertSame(1, $worker->scan()['closed']);
+        $this->assertSame(0, $worker->scan()['closed']);
+        $this->assertDatabaseCount('charger_commands', 0);
+        $this->assertDatabaseCount('finance_invoices', 0);
     }
 
     public function test_worker_is_disabled_in_production_and_rejects_unbounded_scan_arguments(): void

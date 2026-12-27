@@ -396,14 +396,7 @@ final class ReservationRoaming
             return false;
         }
 
-        try {
-            $cancelled = CarbonImmutable::parse($row->reservation_cancelled_at, 'UTC');
-
-            return $cancelled->gte(CarbonImmutable::parse($attempt->attempted_at, 'UTC'))
-                && $cancelled->lte(now());
-        } catch (Throwable) {
-            return false;
-        }
+        return StoredSourceTimestamp::within($row->reservation_cancelled_at, $attempt->attempted_at, now());
     }
 
     public function review(object $order): object
@@ -429,8 +422,7 @@ final class ReservationRoaming
             if ($cancel && ($cancel->transport_result !== 'ACCEPTED' && $cancel->transport_result !== null
                 || ! in_array($cancel->state, ['dispatching', 'transport_accepted', 'outcome_unknown'], true)
                 || ! is_string($cancel->callback_hash) || preg_match('/^[a-f0-9]{64}$/D', $cancel->callback_hash) !== 1
-                || CarbonImmutable::parse($cancel->callback_at, 'UTC')->gt(now())
-                || CarbonImmutable::parse($cancel->callback_at, 'UTC')->lt(CarbonImmutable::parse($cancel->attempted_at, 'UTC'))
+                || ! StoredSourceTimestamp::within($cancel->callback_at, $cancel->attempted_at, now())
                 || ! $this->receiptPayload($row, $cancel, 'CANCEL_RESERVATION', $this->payload($row, 'CANCEL_RESERVATION', $cancel->callback_key, $local, $service)))) {
                 $cancel = null;
             }

@@ -171,6 +171,50 @@ const fs = require("node:fs"),
       assert.equal(result.bound, result.expected);
       assert.equal(result.missing, result.expectedMissing);
     };
+    // A malformed dynamic binding must never abort a language switch,
+    // including the direction and accessible names of subsequent controls.
+    for (const lang of ['en', 'ar']) {
+      const result = await page.evaluate(async (lang) => {
+        const l = window.EvLocale, key = '{subject} · {status}';
+        const wrapper = document.createElement('section');
+        const bad = document.createElement('p');
+        bad.dataset.i18n = key;
+        bad.dataset.i18nValues = 'null';
+        const valid = document.createElement('button');
+        l.bind(valid, 'English');
+        l.attribute(valid, 'aria-label', 'English');
+        wrapper.append(bad, valid);
+        document.body.append(wrapper);
+        try {
+          l.set(lang);
+          const template = window.EV_MESSAGES[key][lang];
+          const malformed = [null, [], 42, {subject:{translate:42}}, {subject:{other:'value'}}]
+            .map(values => l.text(key, values));
+          const cycle = {};
+          cycle.self = cycle;
+          l.bind(bad, key, cycle);
+          l.attribute(valid, 'title', 'English');
+          const empty = document.createElement('p');
+          empty.dataset.en = 'English';
+          empty.dataset.ar = '';
+          wrapper.append(empty);
+          l.set(lang);
+          await Promise.resolve();
+          return {template, malformed, bound:bad.textContent,
+            valid:valid.textContent, aria:valid.getAttribute('aria-label'),
+            expected:l.text('English'), placeholder:valid.getAttribute('placeholder'),
+            empty:empty.textContent, direction:document.documentElement.dir};
+        } finally {wrapper.remove();}
+      }, lang);
+      assert(result.malformed.every(value => value === result.template));
+      assert.equal(result.bound, result.template);
+      assert.equal(result.valid, result.expected);
+      assert.equal(result.aria, result.expected);
+      assert.equal(result.placeholder, null);
+      assert.equal(result.empty, lang === 'ar' ? '' : 'English');
+      assert.equal(result.direction, lang === 'ar' ? 'rtl' : 'ltr');
+    }
+    await page.evaluate(() => window.EvLocale.set('en'));
     await verifyInterpolation('en');
     // Static privileged guidance must follow the selected language even when
     // its authenticated section is hidden. No authorization or DOM structure changes.
@@ -223,6 +267,13 @@ const fs = require("node:fs"),
     await page.reload();
     await page.locator("#stations h3").waitFor();
     assert.equal(await page.locator("html").getAttribute("lang"), "ar");
+    // Station rendering can finish while the anonymous session is still
+    // resolving. Wait for the actual account controls to become interactive.
+    await page.waitForFunction(() => {
+      const account = document.querySelector("#account");
+      const email = account?.querySelector('input[name="email"]');
+      return account?.getAttribute("aria-busy") === "false" && email && !email.disabled;
+    });
     // Test the actual account keyboard path at narrow reflow widths, in
     // both directions. A wrapping sticky header must not cover focused inputs.
     for (const width of [320, 390]) {
@@ -281,10 +332,10 @@ const fs = require("node:fs"),
       base +
         "/reset-password/synthetic-invalid-token?email=synthetic%40example.test",
     );
-    assert.equal(await page.locator("html").getAttribute("dir"), "rtl");
     await page
       .getByRole("heading", { name: "إعادة تعيين كلمة المرور", exact: true })
       .waitFor();
+    assert.equal(await page.locator("html").getAttribute("dir"), "rtl");
     assert.equal(
       await page.locator("input[name=token]").inputValue(),
       "synthetic-invalid-token",

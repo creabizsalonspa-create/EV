@@ -163,7 +163,7 @@ function inspectPlan(config, deps = {}) {
   return { project:PROJECT, source_sha:config.sha, old_ref:oldRef,
     old_id:currentImage.Id, old_source_sha:oldSourceSha,
     candidate_ref:candidateRef, candidate_id:candidateImage.Id,
-    roles:ROLES, protected_services:protectedServices,
+    roles:ROLES, original_role_ids:originalRoleIds, protected_services:protectedServices,
     database_and_gateway_unchanged:true, automatic_migrations:false,
     external_services_or_payments_invoked:false };
 }
@@ -435,18 +435,21 @@ function apply(config,deps={}) {
     verifyCandidateTag(plan,deps);
     // Any concurrent change since inspection invalidates the saved rollback
     // baseline. Fail before the first Compose mutation, keeping PREPARED only.
-    verifyRunning(plan.old_ref,plan.old_id,deps);
+    verifyRunning(plan.old_ref,plan.old_id,{...deps,expectedRoleIds:plan.original_role_ids});
     verifyProtectedServices(plan,deps);
     verifyCheckoutSource(config,deps);
     privateEnv.assertUnchanged(envFile,baseline);
     composeIntegrity.assertUnchanged(reviewedCompose,composeBaseline);
+    // The protected-service snapshot and source checks above can take time.
+    // Reconfirm the originally reviewed app containers before authorizing up.
+    verifyRunning(plan.old_ref,plan.old_id,{...deps,expectedRoleIds:plan.original_role_ids});
     unlock.assertOwned();
+    privateEnv.assertUnchanged(envFile,baseline);
+    composeIntegrity.assertUnchanged(reviewedCompose,composeBaseline);
+    unlock.assertOwned();
+    assertJournal(saved);
     appendReleaseJournal(saved,'RELEASE_STARTED');
     try {
-      privateEnv.assertUnchanged(envFile,baseline);
-      composeIntegrity.assertUnchanged(reviewedCompose,composeBaseline);
-      unlock.assertOwned();
-      assertJournal(saved);
       composeUp(config.tag,deps);
       unlock.assertOwned();
       verifyRunning(plan.candidate_ref,plan.candidate_id,deps);

@@ -79,37 +79,16 @@ window.mountExternalDisputes = ({ container, api, ui, actor }) => {
         return el;
     }
     function date(parent, en, ar, raw) {
-        if (!raw) return;
-        if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(raw))
-            raw = raw.replace(" ", "T") + "Z";
-        const value = new Date(raw),
-            line = document.createElement("p"),
-            time = document.createElement("time");
-        if (!Number.isNaN(value.getTime())) {
-            time.dateTime = value.toISOString();
-            time.dataset.disputeDate = "true";
-        }
-        time.textContent = Number.isNaN(value.getTime())
-            ? String(raw)
-            : value.toLocaleString(
-                  document.documentElement.lang === "ar" ? "ar" : "en",
-              );
+        if (raw == null || raw === "") return;
+        const clocks = window.EvStationTime;
+        const dateTime = clocks.serverEventDateTime(raw);
+        const line = document.createElement("p");
+        const time = document.createElement(dateTime ? "time" : "span");
+        if (dateTime) time.dateTime = dateTime;
+        clocks.bindServerEventTime(time, raw);
         line.append(t("span", en, ar), literal("span", " · "), time);
         parent.append(line);
     }
-    window.addEventListener(
-        "ev:locale",
-        () => {
-            if (alive())
-                for (const time of container.querySelectorAll(
-                    "time[data-dispute-date]",
-                ))
-                    time.textContent = new Date(time.dateTime).toLocaleString(
-                        document.documentElement.lang === "ar" ? "ar" : "en",
-                    );
-        },
-        { signal: controller.signal },
-    );
     function state(parent, value) {
         const labels = {
             needs_response: ["Evidence needed", "الأدلة مطلوبة"],

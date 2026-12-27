@@ -24,8 +24,18 @@ class DevicePreferenceStore implements PreferenceStore {
 class AppPreferences extends ChangeNotifier {
   final PreferenceStore store;
   ThemeMode theme = ThemeMode.system;
-  Locale locale = const Locale('en');
+  static const _english = Locale('en');
+  static const _arabic = Locale('ar');
+  Locale _preferredLocale = _english;
+  bool _arabicEnabled = false;
+  int _languageRefresh = 0;
+  int _languageRevision = 0;
+  bool _revisionAllowsArabic = false;
+  Locale get locale => _arabicEnabled ? _preferredLocale : _english;
+  List<Locale> get supportedLocales =>
+      _arabicEnabled ? const [_english, _arabic] : const [_english];
   bool _disposed = false;
+  bool _loading = false;
   void _notify() {
     if (!_disposed) notifyListeners();
   }
@@ -36,8 +46,12 @@ class AppPreferences extends ChangeNotifier {
   AppPreferences(this.store);
 
   Future<void> load() async {
+    if (_disposed || _loading || saving || (ready && !storageError)) return;
+    _loading = true;
     try {
       final raw = await store.read();
+      if (_disposed) return;
+      storageError = false;
       if (raw != null) {
         try {
           final data = jsonDecode(raw);
@@ -47,27 +61,72 @@ class AppPreferences extends ChangeNotifier {
                     .where((v) => v.name == data['theme'])
                     .firstOrNull ??
                 ThemeMode.system;
-            locale = Locale(data['locale'] == 'ar' ? 'ar' : 'en');
+            _preferredLocale = data['locale'] == 'ar' ? _arabic : _english;
           }
         } on FormatException {
           /* Corrupt preferences fall back without blocking sign in. */
         }
       }
     } catch (_) {
-      storageError = true;
+      if (!_disposed) storageError = true;
+    } finally {
+      _loading = false;
+      if (!_disposed) {
+        ready = true;
+        _notify();
+      }
     }
-    ready = true;
+  }
+
+  Future<void> refreshLanguages(Future<dynamic> Function() fetch) async {
+    if (_disposed) return;
+    final generation = ++_languageRefresh;
+    var revision = 0;
+    var allowsArabic = false;
+    try {
+      final config = await fetch();
+      if (config is Map && config['default_language'] == 'en') {
+        final candidateRevision = config['revision'];
+        final languages = config['enabled_languages'];
+        if (candidateRevision is int &&
+            candidateRevision > 0 &&
+            candidateRevision <= 9007199254740991 &&
+            languages is List &&
+            languages.isNotEmpty &&
+            languages[0] == 'en' &&
+            (languages.length == 1 ||
+                (languages.length == 2 && languages[1] == 'ar'))) {
+          revision = candidateRevision;
+          allowsArabic = languages.length == 2;
+        }
+      }
+    } catch (_) {
+      // English remains available when configuration cannot be verified.
+    }
+    if (_disposed || generation != _languageRefresh) return;
+    if (revision > _languageRevision) {
+      _languageRevision = revision;
+      _revisionAllowsArabic = allowsArabic;
+    }
+    final enabled =
+        allowsArabic && revision == _languageRevision && _revisionAllowsArabic;
+    if (enabled == _arabicEnabled) return;
+    _arabicEnabled = enabled;
     _notify();
   }
 
   Future<void> update({ThemeMode? theme, Locale? locale}) async {
-    if (saving) return;
+    if (_disposed || !ready || _loading || saving) return;
     final nextTheme = theme ?? this.theme;
-    final nextLocale = locale ?? this.locale;
-    if (!['en', 'ar'].contains(nextLocale.languageCode))
-      throw ArgumentError('Unsupported locale');
+    final requestedLocale = locale == null ? null : Locale(locale.languageCode);
+    if (requestedLocale != null &&
+        !supportedLocales.contains(requestedLocale)) {
+      return;
+    }
+    final nextLocale = requestedLocale ?? _preferredLocale;
     saving = true;
     _notify();
+    if (_disposed) return;
     try {
       await store.write(
         jsonEncode({
@@ -75,14 +134,16 @@ class AppPreferences extends ChangeNotifier {
           'locale': nextLocale.languageCode,
         }),
       );
+      if (_disposed) return;
       this.theme = nextTheme;
-      this.locale = nextLocale;
+      _preferredLocale = nextLocale;
       storageError = false;
     } catch (_) {
-      storageError = true;
+      if (!_disposed) storageError = true;
+    } finally {
+      saving = false;
+      _notify();
     }
-    saving = false;
-    _notify();
   }
 
   @override

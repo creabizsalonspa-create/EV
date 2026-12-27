@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Security\CurrentFinanceReader;
+use App\Services\Configuration\PlatformLanguages;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Auth\Events\Verified;
 use Illuminate\Foundation\Auth\EmailVerificationRequest;
@@ -99,9 +101,16 @@ class AccountController extends Controller
 
     public function profile(Request $r)
     {
-        $v = $r->validate(['name' => 'required|string|max:100', 'locale' => 'required|in:en,ar']);
-        $r->user()->forceFill($v)->save();
+        $v = $r->validate(['name' => 'required|string|max:100', 'locale' => 'sometimes|required|in:en,ar']);
 
-        return response()->json($r->user());
+        return DB::transaction(function () use ($r, $v) {
+            $user = app(CurrentFinanceReader::class)->requireCurrent($r);
+            if (isset($v['locale'])) {
+                PlatformLanguages::requireEnabled($v['locale']);
+            }
+            $user->forceFill($v)->save();
+
+            return response()->json($user)->header('Cache-Control', 'private, no-store');
+        }, 3);
     }
 }

@@ -7,6 +7,7 @@ use App\Models\OcpiRecord;
 use App\Models\User;
 use App\Security\CurrentFinanceReader;
 use App\Services\Charging\MaintenanceActor;
+use App\Services\Configuration\PlatformLanguages;
 use App\Services\Ocpi\CdrReconciler;
 use App\Services\Ocpi\ContractAuthorizationGate;
 use App\Services\Ocpi\OcpiException;
@@ -204,7 +205,7 @@ class OcpiController extends Controller
         try {
             [$rows, $filters] = DB::transaction(function () use ($r, $provider, $service) {
                 $current = $this->billingProvider($r, $provider);
-                $filters = $r->validate(['currency' => 'sometimes|regex:/^[A-Z]{3}$/D', 'country_code' => 'sometimes|regex:/^[A-Z]{2}$/D', 'party_id' => 'sometimes|regex:/^[A-Z0-9]{3}$/D', 'kind' => 'sometimes|in:all,charges,credits', 'locale' => 'sometimes|in:en,ar', 'page' => 'prohibited']);
+                $filters = $r->validate(['currency' => 'sometimes|regex:/^[A-Z]{3}$/D', 'country_code' => 'sometimes|regex:/^[A-Z]{2}$/D', 'party_id' => 'sometimes|regex:/^[A-Z0-9]{3}$/D', 'kind' => 'sometimes|in:all,charges,credits', 'locale' => ['sometimes', PlatformLanguages::selectionRule()], 'page' => 'prohibited']);
 
                 return [$service->exportRows($current, $filters), $filters];
             }, 3);

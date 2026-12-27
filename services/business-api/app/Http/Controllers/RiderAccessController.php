@@ -8,6 +8,7 @@ use App\Models\VendorOps\VendorCompany;
 use App\Models\VendorOps\VendorSite;
 use App\Services\Charging\RiderAccessHistory;
 use App\Services\Charging\RiderActor;
+use App\Services\Charging\RiderServiceCredential;
 use App\Services\Charging\RiderSourceProvisioner;
 use App\Services\Charging\RiderTokenRegistry;
 use Carbon\CarbonImmutable;
@@ -184,12 +185,35 @@ class RiderAccessController extends Controller
     public function operatorRequests(Request $r, VendorCompany $company)
     {
         $this->reviewer($r, $company);
+        $now = now()->toImmutable();
+        $secret = RiderServiceCredential::retirementFingerprint((string) config('csms.rider_client_secret'));
+        $enabled = config('csms.rider_enabled') && config('csms.session_bridge_enabled')
+            && app()->environment(['local', 'testing']) && $secret !== null
+            && ! DB::table('rider_service_credential_retirements')->where('fingerprint', $secret)->exists();
+        $rows = DB::table('rider_charging_grants as g')->join('rider_access_tokens as t', 't.id', '=', 'g.token_id')
+            ->where('g.company_id', $company->id)
+            ->select('g.id', 'g.station_id', 'g.state', 'g.expires_at', 'g.revoked_at', 't.id as token_id',
+                't.label', 't.suffix', 't.token_type', 't.provisioning_state', 't.revoked_at as token_revoked_at',
+                't.expires_at as token_expires_at', 't.provision_lease_until')
+            ->orderByDesc('g.id')->paginate(25)->through(function ($grant) use ($now, $enabled) {
+                $tokenExpiry = CarbonImmutable::parse($grant->token_expires_at, 'UTC');
+                $inactive = $grant->token_revoked_at !== null || $tokenExpiry->lte($now);
+                $leased = $grant->provision_lease_until !== null
+                    && CarbonImmutable::parse($grant->provision_lease_until, 'UTC')->gt($now);
+                $approved = $grant->state === 'approved' && $grant->revoked_at === null
+                    && $grant->expires_at !== null && CarbonImmutable::parse($grant->expires_at, 'UTC')->gt($now);
+                $grant->token_expires_at = $tokenExpiry->toIso8601String();
+                // Local eligibility hints only; source actions independently recheck authority.
+                $grant->can_publish_source = $enabled && ! $inactive && ! $leased && $approved;
+                $grant->can_retire_source = $enabled && $inactive && ! $leased;
+                $grant->source_inspection_in_progress = $leased;
+                unset($grant->provision_lease_until);
 
-        return response()->json(DB::table('rider_charging_grants as g')->join('rider_access_tokens as t', 't.id', '=', 'g.token_id')->where('g.company_id', $company->id)->select('g.id', 'g.station_id', 'g.state', 'g.expires_at', 'g.revoked_at', 't.id as token_id', 't.label', 't.suffix', 't.token_type', 't.provisioning_state', 't.revoked_at as token_revoked_at', 't.expires_at as token_expires_at')->orderByDesc('g.id')->paginate(25)->through(function ($grant) {
-            $grant->token_expires_at = CarbonImmutable::parse($grant->token_expires_at, 'UTC')->toIso8601String();
+                return $grant;
+            });
 
-            return $grant;
-        })->toArray() + ['source_adapter_enabled' => (bool) config('csms.rider_enabled')])->header('Cache-Control', 'private, no-store');
+        return response()->json($rows->toArray() + ['source_adapter_enabled' => $enabled])
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function review(Request $r, VendorCompany $company, int $grant, RiderTokenRegistry $registry)

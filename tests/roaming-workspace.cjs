@@ -73,9 +73,11 @@ const assert = require("node:assert/strict");
       )
         initialCatalogLoads++;
     });
-    const startupFinished = page.waitForResponse(
-      (response) => new URL(response.url()).pathname === "/api/regions",
-    );
+    const startupFinished = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      // The language policy can respond before the roaming catalog starts.
+      return url.pathname === "/api/regions" && !url.searchParams.has("include");
+    });
     await page.goto(base);
     await startupFinished;
     assert.equal(
@@ -128,6 +130,14 @@ const assert = require("node:assert/strict");
     assert.equal(scopedPage.data.length, 25, "Scoped first page must hold 25 records.");
     await pub
       .getByText("Page 1 of 2 · 26 records", { exact: true })
+      .waitFor();
+    await pub
+      .getByText("Partner-reported ratings: Cable · DC · 800 V · 125 A · 95000 W", { exact: true })
+      .first()
+      .waitFor();
+    await pub
+      .getByText("Partner-reported EVSE capabilities: REMOTE_START_STOP_CAPABLE · RESERVABLE", { exact: true })
+      .first()
       .waitFor();
     // Assert the actual HTTP and pagination contract before waiting on the DOM.
     // This distinguishes a throttled/failed catalog read from a render regression
@@ -252,6 +262,10 @@ const assert = require("node:assert/strict");
       .getByRole("heading", { name: "مواقع شبكات التجوال", exact: true })
       .waitFor();
     assert.equal(await page.locator("html").getAttribute("dir"), "rtl");
+    await pub
+      .getByText("مواصفات الشريك المعلنة: كابل · DC · 800 فولت · 125 أمبير · 95000 واط", { exact: true })
+      .first()
+      .waitFor();
     assert.equal(
       await ops.getByText(`Synthetic owner ${run}`, { exact: true }).count(),
       1,

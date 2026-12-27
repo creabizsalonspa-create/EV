@@ -43,28 +43,14 @@ class PartnerBillingReconciliation
 
     private function row(OcpiProvider $provider, OcpiRecord $cdr): array
     {
+        $reconciler = new CdrReconciler;
+
         return ['id' => $cdr->id, 'external_id' => $cdr->external_id, 'country_code' => $cdr->country_code, 'party_id' => $cdr->party_id,
             'currency' => $cdr->normalized['currency'] ?? null, 'credit' => ($cdr->normalized['credit'] ?? false) === true,
-            'received_at' => $cdr->received_at, 'source' => (new CdrReconciler)->inspect($provider, $cdr), 'billing' => $this->lineage($provider, $cdr)];
+            'received_at' => $cdr->received_at, 'source' => $reconciler->inspect($provider, $cdr), 'billing' => $this->lineage($provider, $cdr, $reconciler)];
     }
 
-    private function sameChargingIdentity(OcpiRecord $original, OcpiRecord $candidate, bool $includeSession = true): bool
-    {
-        $fields = ['currency', 'location_id', 'evse_uid', 'connector_id'];
-        if ($includeSession) {
-            $fields[] = 'session_id';
-        }
-        foreach ($fields as $field) {
-            $identity = $original->normalized[$field] ?? null;
-            if (! is_string($identity) || $identity === '' || $identity !== ($candidate->normalized[$field] ?? null)) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    private function lineage(OcpiProvider $provider, OcpiRecord $cdr): array
+    private function lineage(OcpiProvider $provider, OcpiRecord $cdr, CdrReconciler $reconciler): array
     {
         $integrity = app(StoredSourceIntegrity::class);
         if ($cdr->module !== 'cdrs' || $cdr->ocpi_provider_id !== $provider->id || ! $integrity->consistent($cdr)) {
@@ -80,10 +66,7 @@ class PartnerBillingReconciliation
             }
         }
         if ($credit && (! $integrity->consistent($original)
-            || ! $this->sameChargingIdentity($original, $cdr))) {
-            // A same-party credit reference is not sufficient to link another
-            // charging session's financial history. Partial credit amounts
-            // may differ; the original physical source identity must not.
+            || ! $reconciler->matchesCreditIdentity($original, $cdr))) {
             return ['status' => 'source_requires_review'];
         }
         $receipt = DB::table('ocpi_test_invoice_receipts')->where('source_cdr_record_id', $original->id)->first();
@@ -100,8 +83,7 @@ class PartnerBillingReconciliation
         try {
             $verified = $session && $session->module === 'sessions' && $integrity->consistent($session) && $session->ocpi_provider_id === $provider->id && $original->ocpi_provider_id === $provider->id
                 && $session->country_code === $original->country_code && $session->party_id === $original->party_id
-                && ($original->normalized['session_id'] ?? null) === $session->external_id
-                && $this->sameChargingIdentity($original, $session, false)
+                && $reconciler->matchesChargingIdentity($original, $session, $session->external_id)
                 && hash_equals($receipt->source_cdr_hash, $original->content_hash) && hash_equals($receipt->source_session_hash, $session->content_hash)
                 && hash_equals($receipt->source_cdr_hash, $normalizer->hash($original->payload)) && hash_equals($receipt->source_session_hash, $normalizer->hash($session->payload))
                 && hash_equals($cdr->content_hash, $normalizer->hash($cdr->payload));

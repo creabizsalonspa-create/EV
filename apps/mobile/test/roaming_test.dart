@@ -19,8 +19,17 @@ Map<String, dynamic> record() => {
       {
         'uid': 'test-1',
         'reported_status': 'AVAILABLE',
+        'capabilities': ['REMOTE_START_STOP_CAPABLE', 'RESERVABLE'],
         'connectors': [
-          {'id': '1', 'standard': 'IEC_62196_T2_COMBO'},
+          {
+            'id': '1',
+            'standard': 'IEC_62196_T2_COMBO',
+            'format': 'CABLE',
+            'power_type': 'DC',
+            'max_voltage': 800,
+            'max_amperage': 125,
+            'max_electric_power': 95000,
+          },
         ],
       },
     ],
@@ -93,6 +102,16 @@ void main() {
         TextDirection.rtl,
       );
       expect(find.text('التوافر المباشر غير معروف.'), findsOneWidget);
+      expect(
+        find.text(
+          'إمكانات نقطة الشحن المعلنة من الشريك: REMOTE_START_STOP_CAPABLE · RESERVABLE',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text('مواصفات الشريك المعلنة: كابل · DC · 800 فولت · 125 أمبير · 95000 واط'),
+        findsOneWidget,
+      );
       expect(find.byType(FilledButton), findsNothing);
       await tester.scrollUntilVisible(
         find.text('التالي'),

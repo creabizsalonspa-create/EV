@@ -237,6 +237,13 @@ final class OperationalIncidents
             // A missing incident table must abort only this nested savepoint,
             // not poison the enclosing PostgreSQL Admin transaction.
             return DB::transaction(function () {
+                // Bind the displayed occurrence evidence to the same committed
+                // scanner cycle. The scanner takes this lock before changing states.
+                $scan = DB::table('operational_incident_scan_locks')->where('id', 1)->lockForUpdate()->first();
+                $observedAt = CarbonImmutable::now('UTC');
+                $scanner = $this->scannerSnapshot($scan, $observedAt);
+                $observed = config('operational_health.enabled') && $scanner['state'] === 'recent'
+                    ? $this->observedOpenConditions($scan) : [];
                 // Partition one result so a concurrent scan cannot make a
                 // condition appear in both projections in the same response.
                 $states = DB::table('operational_incident_states as incident')
@@ -255,8 +262,12 @@ final class OperationalIncidents
                     });
 
                 $target = $this->reviewTarget();
-                $observedAt = CarbonImmutable::now('UTC');
-                $open = $states->where('state', 'open')->values()->map(function ($state) use ($target, $observedAt) {
+                $completed = ObservationClock::parse($scanner['last_completed_at']);
+                $open = $states->where('state', 'open')->values()->map(function ($state) use ($target, $observedAt, $observed, $completed) {
+                    $opened = ObservationClock::parse($state->opened_at);
+                    $state->condition_observation = ($observed[$state->condition_key] ?? null) === $state->transition_revision
+                        && $opened && $completed && $opened->lte($completed)
+                        ? 'observed_open' : 'not_currently_observed';
                     $state->review_escalation = $this->reviewProjection($state, $observedAt, $target);
 
                     return $state;
@@ -272,7 +283,7 @@ final class OperationalIncidents
                     'automatic_retry' => false,
                     'external_alert_delivery' => false,
                     'production_recovery_verified' => false,
-                    'scanner' => $this->scannerSnapshot(),
+                    'scanner' => $scanner,
                     'review_policy' => ['target_minutes' => $target, 'scope' => 'local_operator_review_only',
                         'observed_at' => $observedAt->toISOString(), 'external_actions' => false],
                     'open' => $open->all(),
@@ -298,15 +309,13 @@ final class OperationalIncidents
     }
 
     /** Liveness of committed scan cycles, never proof that every metric was known. */
-    private function scannerSnapshot(): array
+    private function scannerSnapshot(?object $row, CarbonImmutable $now): array
     {
-        $row = DB::table('operational_incident_scan_locks')->where('id', 1)->first(['last_completed_at']);
         if (! $row || $row->last_completed_at === null) {
             return $this->unknownScanner();
         }
         try {
             $observed = ObservationClock::parse($row->last_completed_at);
-            $now = CarbonImmutable::now('UTC');
             if ($observed && $observed->lte($now)) {
                 return ['state' => $observed->gt($now->subSeconds(self::SCANNER_MAX_AGE_SECONDS)) ? 'recent' : 'stale',
                     'last_completed_at' => $observed->toISOString(),

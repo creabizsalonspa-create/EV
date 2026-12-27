@@ -85,6 +85,26 @@ class GatewayService
         }, 3);
     }
 
+    /** A financial replay must preserve the original committed receipt, not just its operation key. */
+    private function requireStripePosting(object $checkout, object $operation, string $kind, int $amount): void
+    {
+        if ($checkout->provider !== 'stripe_test' || ! in_array($kind, ['capture', 'refund'], true)) {
+            return;
+        }
+        abort_unless($checkout->status === 'captured'
+            && (string) $operation->checkout_id === (string) $checkout->id
+            && $operation->kind === $kind && (string) $operation->amount_minor === (string) $amount
+            && ($kind === 'capture'
+                ? $operation->provider_reference === $checkout->provider_reference.':capture'
+                : is_string($operation->provider_reference) && preg_match('/^re_[A-Za-z0-9]+$/D', $operation->provider_reference) === 1)
+            && app(PaymentRecovery::class)->chargingPostingMatches(
+                (object) ['amount_minor' => $amount, 'currency' => $checkout->currency],
+                $checkout, $kind === 'capture' ? 'finance_payments' : 'finance_refunds',
+                $kind === 'capture' ? $operation->payment_id : $operation->refund_id,
+                $kind === 'capture' ? 'payment' : 'refund'),
+            409, 'Committed test payment requires receipt reconciliation.');
+    }
+
     public function operate(int $checkoutId, int $actor, string $kind, string $key, ?int $amount = null, ?string $token = null, string $reason = ''): object
     {
         $provider = $this->provider();
@@ -117,6 +137,7 @@ class GatewayService
             $fingerprint = $this->fingerprint([$kind, $amount, $token, $reason]);
             if ($old = DB::table('gateway_operations')->where('request_key', $requestKey)->first()) {
                 abort_unless(hash_equals($old->fingerprint, $fingerprint), 409, 'Payment operation key payload mismatch.');
+                $this->requireStripePosting($checkout, $old, $kind, $amount);
 
                 return DB::table('gateway_checkouts')->find($checkout->id);
             }
@@ -129,8 +150,13 @@ class GatewayService
                 $result = $provider->authorize($checkout->provider_reference, $amount, $checkout->currency, $token ?? '');
                 $values += $result + ['authorization_expires_at' => now()->addMinutes((int) config('payments.authorization_minutes', 30))];
             } elseif ($kind === 'capture') {
-                if ($checkout->status === 'captured' && $amount === (int) $checkout->amount_minor && DB::table('gateway_operations')->where('checkout_id', $checkout->id)->where('kind', 'capture')->exists()) {
-                    return $checkout;
+                if ($checkout->status === 'captured' && $amount === (int) $checkout->amount_minor) {
+                    $committed = DB::table('gateway_operations')->where('checkout_id', $checkout->id)->where('kind', 'capture')->first();
+                    if ($committed) {
+                        $this->requireStripePosting($checkout, $committed, 'capture', $amount);
+
+                        return $checkout;
+                    }
                 }
                 abort_unless($checkout->status === 'authorized' && $checkout->authorization_expires_at && now()->lt($checkout->authorization_expires_at), 409, 'An unexpired authorization is required.');
                 abort_unless($amount === (int) $checkout->amount_minor, 409, 'This adapter captures the full authorization.');
@@ -150,6 +176,7 @@ class GatewayService
                 $result = $provider->refund($checkout->provider_reference, $amount, $requestKey);
                 if ($committed = DB::table('gateway_operations')->where('provider_reference', $result['reference'])->first()) {
                     abort_unless((int) $committed->checkout_id === $checkout->id && $committed->kind === 'refund' && (int) $committed->amount_minor === $amount, 409, 'Provider refund identity conflict.');
+                    $this->requireStripePosting($checkout, $committed, 'refund', $amount);
 
                     return $checkout;
                 }
@@ -313,12 +340,14 @@ class GatewayService
                 $checkout = DB::table('gateway_checkouts')->where('id', $initial->id)->lockForUpdate()->first();
                 $hosted = $type === 'refund.updated' ? null : HostedCheckout::bindEvidence('charging', $checkout, $object);
                 abort_unless(($object['currency'] ?? null) === strtolower($checkout->currency), 409, 'Provider currency mismatch.');
-                $amount = (int) ($type === 'refund.updated' ? ($object['amount'] ?? -1) : ($object['amount'] ?? -1));
+                $amount = $object['amount'] ?? null;
+                abort_unless(is_int($amount) && $amount >= 0 && $amount <= 9_007_199_254_740_991,
+                    409, 'Provider amount must be an exact minor-unit integer.');
                 if ($type !== 'refund.updated') {
                     abort_unless($amount === (int) $checkout->amount_minor, 409, 'Provider amount mismatch.');
                 }
                 if ($type === 'payment_intent.amount_capturable_updated') {
-                    abort_unless(($object['status'] ?? null) === 'requires_capture' && (int) ($object['amount_capturable'] ?? -1) === $amount, 409);
+                    abort_unless(($object['status'] ?? null) === 'requires_capture' && ($object['amount_capturable'] ?? null) === $amount, 409);
                     if (in_array($checkout->status, ['pending', 'action_required', 'authorized'], true)) {
                         DB::table('gateway_checkouts')->where('id', $checkout->id)->update(['provider_reference' => $reference, 'status' => 'authorized', 'authorization_expires_at' => $checkout->authorization_expires_at ?? now()->addMinutes(30), 'updated_at' => now()]);
                     }
@@ -331,14 +360,24 @@ class GatewayService
                     abort_unless(($object['status'] ?? null) === 'succeeded', 409, 'Provider operation is not final.');
                     $providerReference = $kind === 'capture' ? $reference.':capture' : ($object['id'] ?? '');
                     abort_unless(is_string($providerReference) && ($kind !== 'refund' || preg_match('/^re_[A-Za-z0-9]+$/D', $providerReference)), 422);
+                    abort_unless($kind !== 'capture' || ($object['amount_received'] ?? null) === $amount,
+                        409, 'Provider capture amount mismatch.');
                     $existing = DB::table('gateway_operations')->where('provider_reference', $providerReference)->first();
                     if ($existing) {
-                        abort_unless((int) $existing->checkout_id === $checkout->id && $existing->kind === $kind && (int) $existing->amount_minor === $amount, 409, 'Provider operation does not reconcile.');
+                        abort_unless((int) $existing->checkout_id === $checkout->id && $existing->kind === $kind
+                            && (string) $existing->amount_minor === (string) $amount
+                            && $checkout->status === 'captured'
+                            && $checkout->provider_reference === $reference
+                            && app(PaymentRecovery::class)->chargingPostingMatches(
+                                (object) ['amount_minor' => $amount, 'currency' => $checkout->currency],
+                                $checkout, $kind === 'capture' ? 'finance_payments' : 'finance_refunds',
+                                $kind === 'capture' ? $existing->payment_id : $existing->refund_id,
+                                $kind === 'capture' ? 'payment' : 'refund'),
+                            409, 'Provider operation does not reconcile.');
                     } else {
                         $payment = null;
                         $refund = null;
                         if ($kind === 'capture') {
-                            abort_unless((int) ($object['amount_received'] ?? -1) === $amount, 409);
                             $payment = $hosted ? HostedCheckout::within($hosted, fn () => $this->finance->pay($invoice, $invoice->user_id, $amount, 'stripe-event:'.$eventId)) : $this->finance->pay($invoice, $invoice->user_id, $amount, 'stripe-event:'.$eventId);
                             DB::table('gateway_checkouts')->where('id', $checkout->id)->update(['provider_reference' => $reference, 'status' => 'captured', 'updated_at' => now()]);
                         } else {

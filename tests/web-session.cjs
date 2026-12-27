@@ -65,7 +65,8 @@ const deferred = () => {
       });
       await page.route("**/api/**", async (route) => {
         const request = route.request(),
-          path = new URL(request.url()).pathname;
+          url = new URL(request.url()),
+          path = url.pathname;
         const json = (data, status = 200) =>
           route.fulfill({
             status,
@@ -163,6 +164,12 @@ const deferred = () => {
               },
             ]),
           );
+        if (path === "/api/regions" && url.searchParams.get("include") === "languages")
+          return json({
+            default_language: "en",
+            enabled_languages: ["en", "ar"],
+            revision: 1,
+          });
         if (path === "/api/regions")
           return json([
             {

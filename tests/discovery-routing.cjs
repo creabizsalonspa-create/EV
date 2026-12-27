@@ -147,6 +147,9 @@ const fs = require("node:fs");
     });
     await page.goto(base);
     await page.locator("#stations h3").first().waitFor();
+    // Regional rendering follows the startup language-policy refresh, which
+    // can still withdraw address consent after the first stations render.
+    await page.locator("#region-list > p").first().waitFor({ state: "attached" });
     const address = page.locator(".discovery-tools>details").first();
     await address.locator("summary").click();
     await page

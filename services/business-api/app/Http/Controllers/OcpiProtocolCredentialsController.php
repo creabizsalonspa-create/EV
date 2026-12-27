@@ -6,6 +6,7 @@ use App\Models\OcpiProvider;
 use App\Models\User;
 use App\Services\Ocpi\ContractAuthorizationGate;
 use App\Services\Ocpi\CpoCatalogContract;
+use App\Services\Ocpi\CpoTokenReceiver;
 use App\Services\Ocpi\CredentialExchange;
 use App\Services\Ocpi\IncomingEnrollment;
 use App\Services\Ocpi\OcpiMessageHeaders;
@@ -105,6 +106,9 @@ class OcpiProtocolCredentialsController extends Controller
                 $sandbox = [];
                 if ($resource === 'details' && app(SandboxRoaming::class)->configuredTokenSender($p)) {
                     $sandbox[] = ['identifier' => 'tokens', 'role' => 'SENDER', 'url' => $base.'2.2.1/tokens'];
+                }
+                if ($resource === 'details' && app(CpoTokenReceiver::class)->configured($p)) {
+                    $sandbox[] = ['identifier' => 'tokens', 'role' => 'RECEIVER', 'url' => $base.'2.2.1/cpo/tokens'];
                 }
                 $senders = app(CpoCatalogContract::class)->approved($p)
                     ? array_map(fn ($module) => ['identifier' => $module, 'role' => 'SENDER', 'url' => $base.'2.2.1/cpo/'.$module], app(CpoCatalogContract::class)->modules($p))

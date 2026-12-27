@@ -10,6 +10,15 @@ window.createInvoiceHistory = ({ root, api, ui, actor }) => {
         n.textContent = value ?? "—";
         return n;
     };
+    function eventClock(value) {
+        const node = document.createElement("p");
+        node.dataset.invoiceEventTime = "";
+        return window.EvStationTime.bindServerEventTime(node, value);
+    }
+    function focusResult(element) {
+        element.tabIndex = -1;
+        element.focus();
+    }
     function clear() {
         generation++;
         detailVersion++;
@@ -64,7 +73,7 @@ window.createInvoiceHistory = ({ root, api, ui, actor }) => {
             ["from", "Invoice from UTC", "date"],
             ["to", "Invoice through UTC", "date"],
         ]) {
-            const l = ui("label", label),
+            const l = document.createElement("label"),
                 input = document.createElement("input");
             input.name = name;
             input.type = type;
@@ -72,7 +81,7 @@ window.createInvoiceHistory = ({ root, api, ui, actor }) => {
             if (pattern) input.pattern = pattern;
             if (name === "q") input.maxLength = 80;
             if (name === "currency") input.maxLength = 3;
-            l.append(input);
+            l.append(ui("span", label), input);
             form.append(l);
         }
         const search = ui("button", "Search");
@@ -86,9 +95,12 @@ window.createInvoiceHistory = ({ root, api, ui, actor }) => {
             load();
         };
         root.append(form);
-        const state = ui("p", "Loading…");
+        const state = document.createElement("p");
         state.setAttribute("role", "status");
+        state.setAttribute("aria-atomic", "true");
+        state.append(ui("span", "Loading…"));
         root.append(state);
+        if (!reset) focusResult(state);
         try {
             const result = await api(
                 "finance/invoices?" + new URLSearchParams({ ...query, page }),
@@ -99,7 +111,6 @@ window.createInvoiceHistory = ({ root, api, ui, actor }) => {
             if (epoch !== generation || signal.aborted) return;
             if (result.data.some((row) => row.evidence !== "SIMULATED"))
                 throw new Error("Unsupported finance evidence.");
-            state.replaceChildren();
             const detail = document.createElement("div");
             detail.dataset.invoiceDetail = "";
             for (const invoice of result.data) {
@@ -107,18 +118,18 @@ window.createInvoiceHistory = ({ root, api, ui, actor }) => {
                 card.className = "station-card";
                 card.append(
                     raw("h3", invoice.number),
-                    raw("p", invoice.created_at),
+                    eventClock(invoice.created_at),
                 );
                 amount(card, "Total", invoice.total_minor, invoice.currency);
                 button(card, "View invoice", () =>
-                    show(invoice.id, detail, epoch),
+                    show(invoice.id, detail, epoch, true),
                 );
                 root.append(card);
             }
             if (!result.data.length)
                 root.append(ui("p", "No matching invoices"));
-            root.append(
-                ui("p", "Page {page} of {last} · {total} records", {
+            state.replaceChildren(
+                ui("span", "Page {page} of {last} · {total} records", {
                     page: result.current_page,
                     last: result.last_page,
                     total: result.total,
@@ -148,9 +159,17 @@ window.createInvoiceHistory = ({ root, api, ui, actor }) => {
             }
         }
     }
-    async function show(id, target, epoch) {
+    async function show(id, target, epoch, moveFocus = false) {
+        if (epoch !== generation) return;
         const version = ++detailVersion;
-        target.replaceChildren(ui("p", "Loading…"));
+        const loading = ui("p", "Loading…");
+        target.replaceChildren(loading);
+        if (moveFocus) focusResult(loading);
+        function display(first, ...rest) {
+            const stillWaiting = document.activeElement === loading;
+            target.replaceChildren(first, ...rest);
+            if (stillWaiting) focusResult(first);
+        }
         try {
             const summary = await api(
                 `finance/invoices/${id}`,
@@ -166,7 +185,7 @@ window.createInvoiceHistory = ({ root, api, ui, actor }) => {
             )
                 throw new Error("Unsupported finance evidence.");
             const invoice = summary.invoice;
-            target.replaceChildren(
+            display(
                 ui("h3", "Invoice details"),
                 raw("h4", invoice.number),
                 ui("p", "Invoice simulation disclaimer"),
@@ -331,15 +350,15 @@ window.createInvoiceHistory = ({ root, api, ui, actor }) => {
                     const card = document.createElement("article");
                     card.className = "station-card";
                     amount(card, label, row.amount_minor, invoice.currency);
-                    card.append(raw("p", row.created_at));
+                    card.append(eventClock(row.created_at));
                     if (key === "refunds") card.append(raw("p", row.reason));
                     target.append(card);
                 }
             }
         } catch (e) {
             if (epoch === generation && version === detailVersion) {
-                target.replaceChildren(ui("p", "Invoice history load failed"));
-                button(target, "Retry", () => show(id, target, epoch));
+                display(ui("p", "Invoice history load failed"));
+                button(target, "Retry", () => show(id, target, epoch, true));
             }
         }
     }
@@ -352,8 +371,7 @@ window.createInvoiceHistory = ({ root, api, ui, actor }) => {
             request = new AbortController();
             generation++;
             root.hidden = false;
-            await show(id, root, generation);
-            root.scrollIntoView({ block: "start" });
+            await show(id, root, generation, true);
         },
     };
 };

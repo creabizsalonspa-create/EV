@@ -106,22 +106,45 @@ class PayoutService
         }, 3);
     }
 
+    /** Caller holds current Admin authority; lock Vendor before recipient. */
+    private function verificationSource(int $id): object
+    {
+        $hint = DB::table('commercial_payout_accounts')->find($id);
+        abort_unless($hint, 404);
+        $vendor = User::whereKey($hint->vendor_id)->lockForUpdate()->first();
+        $row = DB::table('commercial_payout_accounts')->where('id', $id)->lockForUpdate()->first();
+        abort_unless($vendor && $vendor->role === 'vendor' && $vendor->account_status === 'active'
+            && $row && (int) $row->vendor_id === $vendor->id
+            && (int) $row->consented_by === $vendor->id
+            && in_array($row->status, ['pending_verification', 'active'], true)
+            && $row->consented_at && $row->consent_version === config('payouts.consent_version'),
+            409, 'Current active vendor consent is required.');
+
+        return $row;
+    }
+
     public function verify(int $id, int $actor): object
     {
         $this->enabled();
-        // A demoted or suspended reviewer must not even trigger an external
-        // TEST provider verification request. Recheck again under the final
-        // write transaction after that request returns.
-        DB::transaction(fn () => $this->currentAdmin($actor), 3);
-        $account = $this->account($id);
-        abort_unless(in_array($account->status, ['pending_verification', 'active'], true) && $account->consented_at && $account->consent_version === config('payouts.consent_version'), 409, 'Vendor consent is required.');
+        // Pin the exact consent and encrypted recipient terms before TEST
+        // verification. Recheck both after the provider response; a valid
+        // remote bank result is not authority to activate changed terms.
+        [$source, $account] = DB::transaction(function () use ($id, $actor) {
+            $this->currentAdmin($actor);
+            $source = $this->verificationSource($id);
+
+            return [$source, $this->account($id)];
+        }, 3);
         $this->provider($account->provider)->verify($account);
 
-        return DB::transaction(function () use ($account, $id, $actor) {
+        return DB::transaction(function () use ($source, $id, $actor) {
             $this->currentAdmin($actor);
-            User::whereKey($account->vendor_id)->lockForUpdate()->firstOrFail();
-            $fresh = DB::table('commercial_payout_accounts')->where('id', $id)->lockForUpdate()->first();
-            abort_if($fresh->status === 'revoked', 409);
+            $fresh = $this->verificationSource($id);
+            foreach (['vendor_id', 'provider', 'currency', 'minor_units', 'account_reference',
+                'bank_reference', 'fingerprint', 'consented_by', 'consent_version', 'consented_at'] as $field) {
+                abort_unless((string) $fresh->{$field} === (string) $source->{$field},
+                    409, 'Payout recipient terms changed during verification.');
+            }
             DB::table('commercial_payout_accounts')->where('id', $id)->update(['status' => 'active', 'verified_by' => $actor, 'verified_at' => now(), 'updated_at' => now()]);
             $this->event(null, $id, $actor, 'account.verified');
 

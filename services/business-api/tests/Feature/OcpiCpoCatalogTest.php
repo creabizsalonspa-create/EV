@@ -363,6 +363,42 @@ class OcpiCpoCatalogTest extends TestCase
         $this->getJson(self::SENDER.'/tariffs', $token)->assertOk()->assertJsonPath('data.0.party_id', 'EVZ');
     }
 
+    public function test_capability_matrix_separates_negotiated_receiver_from_delivery_policy(): void
+    {
+        Http::preventStrayRequests();
+        $owner = User::factory()->create(['role' => 'vendor']);
+        [$provider] = $this->peer($owner, 'receiver-matrix', $this->source($owner));
+        $path = '/api/ocpi/providers/'.$provider->id.'/credentials';
+
+        config(['ocpi.cpo_push_enabled' => false]);
+        $this->actingAs($owner)->getJson($path)->assertOk()
+            ->assertJsonPath('capability_matrix.modules.0.partner_receiver_negotiated', true)
+            ->assertJsonPath('capability_matrix.modules.0.sandbox_delivery_software_enabled', false)
+            ->assertJsonPath('capability_matrix.modules.2.partner_receiver_negotiated', false)
+            ->assertDontSee('https://emsp.example');
+
+        config(['ocpi.cpo_push_enabled' => true]);
+        $this->getJson($path)->assertOk()
+            ->assertJsonPath('capability_matrix.modules.0.sandbox_delivery_software_enabled', true);
+
+        $provider->update(['endpoints' => [
+            'locations_receiver' => 'https://emsp.example/locations?invalid=1',
+            'tariffs_receiver' => 'https://foreign.example/tariffs',
+            'sessions_receiver' => 'https://emsp.example/sessions',
+        ]]);
+        $this->getJson($path)->assertOk()
+            ->assertJsonPath('capability_matrix.modules.0.partner_receiver_negotiated', false)
+            ->assertJsonPath('capability_matrix.modules.0.sandbox_delivery_software_enabled', false)
+            ->assertJsonPath('capability_matrix.modules.1.partner_receiver_negotiated', false)
+            ->assertJsonPath('capability_matrix.modules.2.partner_receiver_negotiated', true)
+            ->assertJsonPath('capability_matrix.modules.2.sandbox_delivery_software_enabled', false);
+
+        $provider->update(['authorized' => false]);
+        $this->getJson($path)->assertOk()
+            ->assertJsonPath('capability_matrix.modules.2.partner_receiver_negotiated', false);
+        Http::assertNothingSent();
+    }
+
     public function test_only_negotiated_sandbox_receiver_gets_one_attempt_per_immutable_publication(): void
     {
         $owner = User::factory()->create(['role' => 'vendor']);
