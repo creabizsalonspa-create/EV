@@ -898,8 +898,13 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
     final unusedExpiryTime = tab == 1 && row['status'] == 'expired_unused'
         ? knownReservationTime(context, row, 'expired_unused_at')
         : null;
+    final terms = row['reservation_terms_snapshot'];
+    final statusKey = tab == 1 && row['status'] == 'expired_unused' &&
+            unusedExpiryTime == null
+        ? 'reservation_expiry_without_receipt'
+        : row['status'];
     final title = tab == 1
-        ? s.t('reservation', {'id': id, 'status': s.t(row['status'])})
+        ? s.t('reservation', {'id': id, 'status': s.t(statusKey)})
         : tab == 2
         ? s.t('session', {'id': id, 'status': s.t(row['status'])})
         : tab == 3
@@ -923,11 +928,12 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
               Text(
                 '${row['vehicle_label'] ?? (s.arabic ? 'موصل المركبة' : 'Vehicle connector')} · ${row['vehicle_connector_type']}',
               ),
-            if (tab == 1 && row['reservation_terms_snapshot'] is Map)
+            if (tab == 1 && (terms is Map || row['status'] == 'expired_unused'))
               ReservationPolicyPanel(
-                terms: Map<String, dynamic>.from(row['reservation_terms_snapshot'] as Map),
+                terms: terms is Map ? Map<String, dynamic>.from(terms) : null,
                 status: row['status'],
                 hasReportedArrival: arrivalTime != null,
+                hasRecordedExpiry: unusedExpiryTime != null,
               ),
             if (arrivalTime != null)
               Text('${arrivalText(context, 'reported')} · $arrivalTime'),
