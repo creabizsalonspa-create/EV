@@ -1062,6 +1062,12 @@ async function bookings(page = reservationPage, focusAction = null) {
                 "No reservations found on this page. / No physical charger booking is implied.",
                 "لا توجد حجوزات في هذه الصفحة. هذا لا يؤكد حجز شاحن فعلي."));
         for (let r of j.data) {
+        const expiryUtcEn = r.status === 'expired_unused'
+            ? window.EvStationTime.displayStationTime(r.expired_unused_at, "UTC", "en")
+            : null;
+        const statusKey = r.status === 'expired_unused' && !expiryUtcEn
+            ? 'reservation_expiry_without_receipt'
+            : r.status;
         let a = ui(
             "article",
             "#{id} · station {station} · {time} UTC · {status}",
@@ -1069,7 +1075,7 @@ async function bookings(page = reservationPage, focusAction = null) {
                 id: r.id,
                 station: r.station_id,
                 time: r.starts_at,
-                status: { translate: r.status },
+                status: { translate: statusKey },
             },
         );
         const stationTimeEn = window.EvStationTime.displayStationTime(r.starts_at, r.station_timezone, "en");
@@ -1077,9 +1083,6 @@ async function bookings(page = reservationPage, focusAction = null) {
             a.append(batteryNode("p", "Station local · " + stationTimeEn,
                 "توقيت المحطة · " + window.EvStationTime.displayStationTime(r.starts_at, r.station_timezone, "ar")));
         const arrivalUtcEn = window.EvStationTime.displayStationTime(r.checked_in_at, "UTC", "en");
-        const expiryUtcEn = r.status === 'expired_unused'
-            ? window.EvStationTime.displayStationTime(r.expired_unused_at, "UTC", "en")
-            : null;
         window.EvReservationPolicy?.attach(a, r.reservation_terms_snapshot, r.status, {
             hasReportedArrival: Boolean(arrivalUtcEn),
             hasRecordedExpiry: Boolean(expiryUtcEn),

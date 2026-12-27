@@ -92,7 +92,8 @@ const assert = require("node:assert/strict");
     await unused.getByText(/^Expiry recorded · .+/).waitFor();
     const legacy = reservation(page, f.unused_legacy);
     await legacy.getByText("An unused expiry receipt is unavailable.", { exact: true }).waitFor();
-    assert.equal(await legacy.getByText(/The slot expired without a linked charging session/).count(), 0);
+    await legacy.getByText(/Reservation window ended$/).waitFor();
+    assert.equal(await legacy.getByText(/without a linked charging session/).count(), 0);
     assert.equal(await legacy.getByText(/^Expiry recorded · /).count(), 0);
     await page.locator("#language").click();
     await unused.getByText(
@@ -101,6 +102,8 @@ const assert = require("node:assert/strict");
     ).waitFor();
     await unused.getByText(/^سُجّل انتهاء الحجز · .+/).waitFor();
     await legacy.getByText("لا يتوفر سجل لانتهاء الحجز غير المستخدم.", { exact: true }).waitFor();
+    await legacy.getByText(/انتهى موعد الحجز$/).waitFor();
+    assert.equal(await legacy.getByText(/دون جلسة شحن مرتبطة/).count(), 0);
     assert.equal(
       await page.evaluate(
         () => document.documentElement.scrollWidth > innerWidth,
@@ -114,6 +117,8 @@ const assert = require("node:assert/strict");
     const vendorLegacy = reservation(vendor, f.unused_legacy);
     await vendorUnused.getByText(/^Expiry recorded · .+/).waitFor();
     await vendorLegacy.getByText("An unused expiry receipt is unavailable.", { exact: true }).waitFor();
+    await vendorLegacy.getByText(/Reservation window ended$/).waitFor();
+    assert.equal(await vendorLegacy.getByText(/without a linked charging session/).count(), 0);
     assert.equal(await vendorLegacy.getByText(/^Expiry recorded · /).count(), 0);
     const vendorCurrent = reservation(vendor, f.current);
     await vendorCurrent.getByText(/^Self-reported arrival · /).waitFor();
@@ -123,6 +128,8 @@ const assert = require("node:assert/strict");
     await vendor.locator("#language").click();
     await vendorUnused.getByText(/^سُجّل انتهاء الحجز · .+/).waitFor();
     await vendorLegacy.getByText("لا يتوفر سجل لانتهاء الحجز غير المستخدم.", { exact: true }).waitFor();
+    await vendorLegacy.getByText(/انتهى موعد الحجز$/).waitFor();
+    assert.equal(await vendorLegacy.getByText(/دون جلسة شحن مرتبطة/).count(), 0);
     assert.deepEqual(errors, []);
     console.log(
       "PASS: real-Laravel unused expiry, explicit self-reported arrival, authoritative refresh, 390px customer and vendor receipt history; no device or financial action",

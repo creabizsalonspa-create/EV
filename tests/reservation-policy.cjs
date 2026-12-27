@@ -53,7 +53,7 @@ test('rendered reservation mutation authority survives neither account replaceme
    window:{EvStationTime:{displayStationTime:()=>null},EvReservationPolicy:{attach:()=>{}},
     EvPrechargePricing:{review:args=>priceHook(args)}},
    EvLocale:{text:x=>x},confirm:()=>confirmHook(),el:id=>elements[id],
-   ui:(tag,label)=>{const n=new Row(tag);n.textContent=label;return n;},
+   ui:(tag,label,values)=>{const n=new Row(tag);n.textContent=label;n.statusKey=values?.status?.translate;return n;},
    batteryNode:(tag,label)=>{const n=new Row(tag);n.textContent=label;return n;},
    node:(tag,label)=>{const n=new Row(tag);n.textContent=label;return n;},
    notice:e=>errors.push(e),simulations:async()=>{calls.push('simulations');},
@@ -89,6 +89,8 @@ test('rendered reservation mutation authority survives neither account replaceme
   const receipt=expiry.control('Expiry recorded · 08:37 Arabia Standard Time');
   assert.equal(Boolean(receipt),expected);
   assert.equal(policyOptions.hasRecordedExpiry,expected);
+  assert.equal(expiry.list.children[0].statusKey,
+   status==='expired_unused'&&!expected?'reservation_expiry_without_receipt':status);
  }
  const a=setup();await a.load();
  const old=a.control('Start simulator'),oldCancel=a.control('Cancel'),oldCheck=a.control('Check in'),oldPrice=a.control('Review charging price');

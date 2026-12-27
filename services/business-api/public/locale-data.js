@@ -2485,6 +2485,10 @@ window.EV_MESSAGES = {
         en: "Reservation window ended without a linked charging session",
         ar: "انتهى موعد الحجز دون جلسة شحن مرتبطة",
     },
+    reservation_expiry_without_receipt: {
+        en: "Reservation window ended",
+        ar: "انتهى موعد الحجز",
+    },
     source_observed: {
         en: "Source outcome observed",
         ar: "رُصدت النتيجة في المصدر",

@@ -896,8 +896,12 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
         ? knownReservationTime(context, row, 'expired_unused_at')
         : null;
     final terms = row['reservation_terms_snapshot'];
+    final statusKey = tab == 1 && row['status'] == 'expired_unused' &&
+            unusedExpiryTime == null
+        ? 'reservation_expiry_without_receipt'
+        : row['status'];
     final title = tab == 1
-        ? s.t('reservation', {'id': id, 'status': s.t(row['status'])})
+        ? s.t('reservation', {'id': id, 'status': s.t(statusKey)})
         : tab == 2
         ? s.t('session', {'id': id, 'status': s.t(row['status'])})
         : tab == 3
