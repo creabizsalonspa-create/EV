@@ -8,6 +8,23 @@ use PHPUnit\Framework\TestCase;
 
 final class StoredSourceTimestampTest extends TestCase
 {
+    public function test_owned_sql_and_explicit_utc_serialize_without_guessing(): void
+    {
+        $previous = date_default_timezone_get();
+        try {
+            foreach (['UTC', 'Asia/Dubai', 'America/New_York'] as $zone) {
+                date_default_timezone_set($zone);
+                $this->assertSame('2026-11-29T01:02:03.123456Z', StoredSourceTimestamp::formatUtc('2026-11-29 01:02:03.123456'));
+                $this->assertSame('2026-11-29T01:02:03.100000Z', StoredSourceTimestamp::formatUtc('2026-11-29T01:02:03.1+00:00'));
+                foreach (['2026-11-29T01:02:03', '2026-02-30 01:02:03', '2026-11-29T05:02:03+04:00', 'tomorrow', null] as $unsupported) {
+                    $this->assertNull(StoredSourceTimestamp::formatUtc($unsupported));
+                }
+            }
+        } finally {
+            date_default_timezone_set($previous);
+        }
+    }
+
     public static function cases(): array
     {
         return [

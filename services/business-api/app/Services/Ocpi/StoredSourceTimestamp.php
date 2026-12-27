@@ -25,6 +25,17 @@ final class StoredSourceTimestamp
         return $actual !== null && $start !== null && $actual >= $start && $actual <= $latest;
     }
 
+    /** Project-owned UTC SQL values and explicit UTC instants only. */
+    public static function formatUtc(mixed $stored): ?string
+    {
+        if (is_string($stored) && str_contains($stored, 'T')
+            && ! str_ends_with($stored, 'Z') && ! str_ends_with($stored, '+00:00')) {
+            return null;
+        }
+
+        return self::parse($stored)?->format('Y-m-d\TH:i:s.u\Z');
+    }
+
     private static function parse(mixed $value): ?DateTimeImmutable
     {
         if (! is_string($value) || ! preg_match('/^([0-9]{4}-[0-9]{2}-[0-9]{2})[T ]([0-9]{2}:[0-9]{2}:[0-9]{2})(?:\.([0-9]{1,6}))?(?:Z|\+00:00)?$/D', $value, $parts)

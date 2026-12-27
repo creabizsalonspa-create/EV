@@ -7,6 +7,7 @@ import 'test_support.dart';
 
 class ReviewApi extends FixtureApi {
   bool approved = false, forged = false, failWrite = false;
+  String? recordedAt = '2026-11-28T10:00:00Z';
   int revision = 0;
   final writes = <Map<String,dynamic>>[];
   Completer<dynamic>? pending;
@@ -40,7 +41,7 @@ class ReviewApi extends FixtureApi {
         'current_revision': revision, 'history': {
           'current_page': 1, 'last_page': 1, 'total': 1, 'data': [{
             'revision': 1, 'decision': 'review', 'valid_until': '2027-11-28',
-            'recorded_at': '2026-11-28T10:00:00Z', 'reference_id': 'PRIVATE-CASE-001',
+            'recorded_at': recordedAt, 'reference_id': 'PRIVATE-CASE-001',
             'evidence_sha256': 'a' * 64, 'reason': 'PRIVATE ADMIN AUDIT NOTE',
           }]
         }};
@@ -119,6 +120,12 @@ void main() {
     await tester.tap(find.text('Read review history'));
     await tester.pumpAndSettle();
     expect(find.textContaining('PRIVATE'), findsNothing);
+    expect(find.textContaining('#1'), findsOneWidget);
+    expect(find.textContaining('UTC'), findsOneWidget);
+    api.recordedAt = null;
+    await tester.tap(find.text('Read review history'));
+    await tester.pumpAndSettle();
+    expect(find.text('Event time unavailable'), findsOneWidget);
     expect(find.textContaining('#1'), findsOneWidget);
     expect(find.byType(TextField), findsNothing);
     expect(api.writes, isEmpty);

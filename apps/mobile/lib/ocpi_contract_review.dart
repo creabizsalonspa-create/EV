@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'api.dart';
+import 'reservation_times.dart';
 
 /// Internal document evidence only; never a live roaming or payment approval.
 class OcpiContractReviewView extends StatefulWidget {
@@ -133,7 +134,8 @@ class _ReviewState extends State<OcpiContractReviewView> with WidgetsBindingObse
       for (final row in h['data'] as List) {
         if (row is! Map || row['revision'] is! int || row['revision'] < 1 ||
             row['revision'] > snapshot['revision'] || !seen.add(row['revision'] as int) ||
-            !['review','revoke'].contains(row['decision']) || row['recorded_at'] is! String ||
+            !['review','revoke'].contains(row['decision']) || !row.containsKey('recorded_at') ||
+            (row['recorded_at'] != null && row['recorded_at'] is! String) ||
             (row['valid_until'] != null && !date(row['valid_until']))) {
           throw const FormatException('Invalid history row');
         }
@@ -215,7 +217,10 @@ class _ReviewState extends State<OcpiContractReviewView> with WidgetsBindingObse
             if (history != null) ...[
               for (final row in history!) Card(child: Padding(padding: const EdgeInsets.all(8),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('#' + row['revision'].toString() + ' · ' + row['decision'].toString() + ' · ' + row['recorded_at'].toString()),
+                  Text('#' + row['revision'].toString() + ' · ' + (row['decision'] == 'review'
+                      ? tr('Internal review recorded','سُجّلت المراجعة الداخلية')
+                      : tr('Internal review withdrawal recorded','سُجّل سحب المراجعة الداخلية'))),
+                  Text(serverEventTime(context, row['recorded_at'])),
                   if (row['valid_until'] != null) Text(row['valid_until'].toString()),
                   if (widget.admin) for (final key in ['reference_id','reason','evidence_sha256'])
                     if (row[key] != null) Text(row[key].toString()),

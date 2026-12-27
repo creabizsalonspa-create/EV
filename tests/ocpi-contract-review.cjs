@@ -192,7 +192,7 @@ const assert = require('node:assert/strict');
             assert.equal(await page.evaluate(() => window.writeCount), 1);
             await page.evaluate(async () => {
                 window.viewer = { id: 27, role: 'vendor' };
-                window.syntheticRecordedAt = '2026-11-23T09:00:00';
+                window.syntheticRecordedAt = null;
                 await window.workspace.setActor();
             });
             await openReview.click();

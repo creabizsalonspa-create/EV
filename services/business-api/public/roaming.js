@@ -1242,7 +1242,7 @@ window.createRoamingWorkspace = ({
                     row.revision >= 1 && row.revision <= audit.current_revision &&
                     (index === 0 || row.revision < rows[index - 1].revision) &&
                     ['review', 'revoke'].includes(row.decision) &&
-                    typeof row.recorded_at === 'string');
+                    (row.recorded_at === null || typeof row.recorded_at === 'string'));
             if (!valid) {
                 historyNotice('Contract audit data require reconciliation; no partial history shown.');
                 return;
