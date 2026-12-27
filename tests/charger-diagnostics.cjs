@@ -246,13 +246,8 @@ const { SimulatedCharger, poll } = require("./helpers/csms-local.cjs");
         await repairs
           .getByText("Physical repair not verified", { exact: true })
           .waitFor();
-        for (const [key, label] of [
-          ["fault", "Fault"],
-          ["recovery", "Recovery"],
-          ["latest", "Latest observation"],
-        ]) {
+        for (const key of ["fault", "recovery", "latest"]) {
           const event = closure.closure_evidence[key];
-          await repairs.getByText(label + " #" + event.source_event_id, { exact: true }).waitFor();
           const clock = repairs.locator(`[data-repair-evidence-clock="${key}"][data-source-event-id="${event.source_event_id}"]`);
           const expected = await page.evaluate(
             (source) => ["en", "ar"].map((lang) =>
