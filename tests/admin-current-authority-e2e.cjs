@@ -46,13 +46,17 @@ if(require.main===module) {
   for(const language of ['en','ar']){
    stage='company-filter-'+language;
    if(language==='ar'){await page.locator('#language').click();await page.waitForFunction(()=>document.documentElement.dir==='rtl');}
-   await accounts.getByLabel('Business name / اسم الشركة').fill(f.company_query);
-   await accounts.getByLabel('Business country / الدولة').fill('AE');
-   await accounts.getByLabel('Business review / حالة الشركة').selectOption('rejected');
+   const labels=language==='ar'
+    ?{name:'اسم الشركة',country:'الدولة',review:'حالة الشركة'}
+    :{name:'Business name',country:'Business country',review:'Business review'};
+   await accounts.getByLabel(labels.name,{exact:true}).fill(f.company_query);
+   await accounts.getByLabel(labels.country,{exact:true}).fill('AE');
+   const companyReview=accounts.getByRole('combobox',{name:labels.review,exact:true});
+   await companyReview.selectOption('rejected');
    let read=page.waitForResponse(r=>matchesDirectoryRead(r,base,{company_q:f.company_query,company_country:'AE',company_status:'rejected'}));
    await accounts.locator('form').first().locator('button[type=submit]').click();
    let reply=await read;stage='rejected-response-'+language;assert.equal(reply.status(),200);stage='rejected-total-'+language;assert.equal((await reply.json()).total,0,'All filters must match the same company');
-   await accounts.getByLabel('Business review / حالة الشركة').selectOption('approved');
+   await companyReview.selectOption('approved');
    read=page.waitForResponse(r=>matchesDirectoryRead(r,base,{company_q:f.company_query,company_country:'AE',company_status:'approved'}));
    await accounts.locator('form').first().locator('button[type=submit]').click();reply=await read;
    stage='approved-response-'+language;assert.equal(reply.status(),200);assert.match(reply.headers()['cache-control'],/no-store/);
