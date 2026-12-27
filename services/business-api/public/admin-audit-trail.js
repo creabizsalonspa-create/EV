@@ -18,12 +18,19 @@ window.EvAdminAuditTrail = (() => {
     let denialWindow = null;
     let denialActor = null;
     let denialScope = null;
-    const accountDenialActions = ['account.second_factor.signin_denied'];
-    const denialActions = [
-        'admin.second_factor.enrollment_password_denied', 'admin.second_factor.enrollment_code_denied',
-        'admin.second_factor.verify_denied', 'admin.second_factor.recovery_denied',
-        'admin.second_factor.recovery_rotation_denied', 'admin.second_factor.recovery_reset_password_denied',
-    ];
+    const denialLabels = {
+        account: {
+            "account.second_factor.signin_denied": "Account sign-in verification denied",
+        },
+        admin: {
+            "admin.second_factor.enrollment_password_denied": "Admin enrollment password rejected",
+            "admin.second_factor.enrollment_code_denied": "Admin enrollment code rejected",
+            "admin.second_factor.verify_denied": "Admin verification denied",
+            "admin.second_factor.recovery_denied": "Admin recovery verification denied",
+            "admin.second_factor.recovery_rotation_denied": "Admin recovery code rotation denied",
+            "admin.second_factor.recovery_reset_password_denied": "Admin recovery reset password rejected",
+        },
+    };
 
     function node(tag, text) {
         const result = document.createElement(tag);
@@ -127,7 +134,7 @@ window.EvAdminAuditTrail = (() => {
         denialOutput?.replaceChildren();
     }
     function validDenials(response, window, actorId, scope) {
-        const actions = scope === 'account' ? accountDenialActions : denialActions;
+        const actions = Object.keys(denialLabels[scope]);
         const count = n => Number.isSafeInteger(n) && n >= 0 && n <= 500;
         const groups = response?.per_action;
         const hours = {'1h':1, '24h':24, '7d':168}[window];
@@ -196,8 +203,13 @@ window.EvAdminAuditTrail = (() => {
                     (scope === "admin" ? " · Source: Admin MFA audit only" : " · Source: Account MFA sign-in audit only"),
                     "الفترة: " + response.window + " · الحالات المسجلة: " + response.observed_denials +
                     (scope === "admin" ? " · المصدر: سجل تدقيق مصادقة المشرف فقط" : " · المصدر: سجل رفض مصادقة دخول الحساب فقط")));
-            for (const action of scope === 'account' ? accountDenialActions : denialActions) {
-                denialOutput.append(node("p", action + ": " + response.per_action[action]));
+            for (const [action, label] of Object.entries(denialLabels[scope])) {
+                const row = node("p");
+                const source = node("bdi");
+                source.setAttribute("dir", "ltr");
+                source.append(node("code", action), node("span", ": " + response.per_action[action]));
+                row.append(text("span", label), node("span", " · "), source);
+                denialOutput.append(row);
             }
             denialOutput.append(translated("h4", "Observed actors (up to 25; not a risk ranking)",
                 "الحسابات المرصودة (حتى ٢٥؛ ليست تصنيفاً للمخاطر)"));

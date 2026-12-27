@@ -211,6 +211,49 @@ test('Admin may request bounded MFA-denial evidence without default extra reques
     assert.equal(ui.root.textContent, '');
 });
 
+test('MFA denial categories follow the live locale and retain literal source codes and counts', async () => {
+    const ui = fixture(), requests = [];
+    const accountAction = 'account.second_factor.signin_denied';
+    const account = {
+        ...denial(), scope:'account', source:'account_mfa_signin_denial_audit_only',
+        per_action:{[accountAction]:1},
+    };
+    ui.setActor({role:'admin'}, async (request, method) => {
+        requests.push({request, method});
+        if (!request.startsWith('admin/security-denials?')) return page([]);
+        return request.includes('&scope=account') ? account : denial();
+    });
+    await tick();
+    const scope = nodes(ui.root, 'select').find(node => node.getAttribute('aria-label') === 'MFA denial evidence scope');
+    const review = nodes(ui.root, 'button').find(node => node.textContent === 'Review MFA denial evidence');
+    await review.onclick();
+    const output = nodes(ui.root, 'section')[0];
+    const sourceCodes = nodes(output, 'code');
+    assert.match(output.textContent, /Admin verification denied/);
+    assert.doesNotMatch(output.textContent, /\p{Script=Arabic}/u);
+    assert.deepEqual(sourceCodes.map(node => node.textContent), actions);
+    assert.ok(sourceCodes.every(node => node.parent.tag === 'bdi' && node.parent.getAttribute('dir') === 'ltr'));
+    assert.ok(sourceCodes.every(node => Object.keys(node.dataset).length === 0));
+
+    ui.setLanguage('ar');
+    assert.match(output.textContent, /رُفض التحقق الثنائي للمشرف/);
+    assert.doesNotMatch(output.textContent, /Admin verification denied/);
+    assert.deepEqual(nodes(output, 'code'), sourceCodes);
+    assert.match(output.textContent, /admin.second_factor.verify_denied: 1/);
+    assert.equal(requests.length, 2);
+
+    scope.value = 'account';
+    scope.onchange();
+    await review.onclick();
+    assert.match(output.textContent, /رُفض التحقق الثنائي عند تسجيل دخول الحساب/);
+    assert.deepEqual(nodes(output, 'code').map(node => node.textContent), [accountAction]);
+    ui.setLanguage('en');
+    assert.match(output.textContent, /Account sign-in verification denied/);
+    assert.match(output.textContent, /account.second_factor.signin_denied: 1/);
+    assert.equal(scope.value, 'account');
+    assert.deepEqual(requests.map(({method}) => method), ['GET','GET','GET']);
+});
+
 test('late private MFA-denial evidence cannot reappear after account switch', async () => {
     const ui = fixture();
     let resolve;
