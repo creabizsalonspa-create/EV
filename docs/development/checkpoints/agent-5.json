@@ -226,12 +226,32 @@
       "2.10.5"
     ],
     "implementation": "Carry forward validation of account and business identity fields and apply the existing English/Arabic language policy to the private directory, filters, moderation controls and status feedback. Language changes preserve the open form and its private reason without another network read.",
-    "verification": "Reproduced the hosted registry assertion on the prior head. Directly bind the saved moderation notice to its existing resource and give status transitions genuine English and Arabic phrases. The unchanged resource and workflow-key assertions pass locally. All 24 focused Node directory tests pass, including both locales for saved moderation notice and history transitions. JavaScript syntax checks pass. Connected guest and Admin Platform verification remains hosted.",
-    "next_action": "Verify the refreshed #877 exact-head Platform and connected authority browser journey before protected integration.",
+    "verification": "All six exact-head Platform jobs passed, including hosted localization, language activation and the connected Admin authority journey. Merge tree matches the tested candidate. Canonical offline QA passed; Platform remains pending.",
+    "next_action": "Verify canonical Platform and continue original account administration, moderation and workflow translation acceptance.",
     "prepared_branch": "agent5/prepared-admin-directory-localization-20261227",
     "prior_source_sha": "262cb18a3e6450fc9db6fb2a1b828799c0fbbd98",
     "prior_platform_run": 52057557525,
-    "prior_failure": "Hosted localization resource gate rejected the language-neutral notice wrapper. The status-transition resource also lacked a genuine Arabic phrase."
+    "prior_failure": "Hosted localization resource gate rejected the language-neutral notice wrapper. The status-transition resource also lacked a genuine Arabic phrase.",
+    "source_sha": "c34751056f43a4fedec7927c1436c19a447c768d",
+    "source_platform_run": 52063398239,
+    "merge_sha": "066b2bc70fc6d55ac5f85690082ac1868229d0f9",
+    "post_merge_platform_run": 52075829200,
+    "post_merge_offline_qa_run": 52075829531
+  },
+  "language_policy_revision_candidate": {
+    "requirements": [
+      "2.10.5"
+    ],
+    "prior_prs": [
+      818,
+      848,
+      880
+    ],
+    "branch": "agent5/prepared-language-policy-revisions-20261227",
+    "canonical_sha": "066b2bc70fc6d55ac5f85690082ac1868229d0f9",
+    "implementation": "Keep newer confirmed Arabic enablement when a valid older public settings response arrives. Contradictory policy at the same revision remains disabled until a fresh revision. An unavailable or malformed policy still falls back to English and retains the saved Arabic preference. Super Admin confirms a save only when the returned revision, enabled state, and language list agree with the requested change. Exact no-op saves keep their current revision.",
+    "verification": "Exact baseline reproduced a stale public read reverting confirmed enablement. All focused VM checks in the existing language activation suite passed on the candidate: conflicting revisions, unavailable policy, saved preference restore, foreground races, and authoritative Super Admin refresh. JS syntax checks passed. Hosted browser validation pending. Reproduced false save feedback on the previous staged source. Four focused VM blocks passed on the updated candidate, including contradictory and stale receipts, exact no-op, and revision conflicts. The connected browser test exercises both committed enablement and disablement while public settings are stale.",
+    "next_action": "Run exact-head Platform and connected Super Admin language acceptance on this candidate. Preserve independent broader workflow and production acceptance."
   },
   "admin_history_clocks_candidate": {
     "requirements": [
@@ -239,13 +259,13 @@
       "4.1.5"
     ],
     "branch": "agent5/prepared-admin-history-clocks-20261227",
-    "canonical_sha": "066b2bc70fc6d55ac5f85690082ac1868229d0f9",
+    "canonical_sha": "a902238a091f8353927b22ae313777f484827ca4",
     "related_prs": [
       796,
       797
     ],
-    "implementation": "Render persisted UTC event timestamps through the shared live English/Arabic formatter in the Admin audit explorer, role-change history, and staff permission history. Preserve validated machine-readable source instants, omit datetime when unverified, and leave private history scope, authorization and paging behavior intact. Localize role history filters, accessible names, outcomes and provenance labels through the live language setting. Keep names, email addresses, and ticket identifiers literal and out of translation attributes. Apply the existing English/Arabic policy to audit-explorer filters, accessible names, pagination, evidence controls, provenance labels and feedback. Keep source identities literal and retain the live filter state across language changes.",
-    "verification": "42 focused Node tests passed across all three consoles. All three new timestamp assertions failed on the original source. Syntax checks passed. Hosted connected Platform validation pending. The new role-history locale assertion reproduced on the previous prepared source. All five focused role-history tests passed, including switching languages without another request and retaining the private provenance. All 21 resource additions contain genuine Arabic and retain matching placeholders; no key conflicts with the prepared directory candidate. Refreshed after #877 and verified that its private directory translations and checkpoint remain intact. Exact refreshed source passed all 66 focused Admin history, permission and directory tests, plus the repository localization resource checks. Hosted Platform remains pending. Exact prior source reproduced mixed-language English audit controls. All 42 combined audit/role/staff-history tests passed on the follow-up. The audit case verifies the Arabic change, filter retention, literal actor/source data, no added reads, and source time preservation. All 28 new locale entries passed variable and Arabic checks with every inherited translation preserved.",
+    "implementation": "Render persisted UTC event timestamps through the shared live English/Arabic formatter in the Admin audit explorer, role-change history, and staff permission history. Preserve validated machine-readable source instants, omit datetime when unverified, and leave private history scope, authorization and paging behavior intact. Localize role history filters, accessible names, outcomes and provenance labels through the live language setting. Keep names, email addresses, and ticket identifiers literal and out of translation attributes. Apply the existing English/Arabic policy to audit-explorer filters, accessible names, pagination, evidence controls, provenance labels and feedback. Keep source identities literal and retain the live filter state across language changes. Apply the existing locale policy to staff revocation history controls, stored event captions, pagination, and feedback without reloading or moving keyboard focus. Keep review reasons rendered as literal text.",
+    "verification": "42 focused Node tests passed across all three consoles. All three new timestamp assertions failed on the original source. Syntax checks passed. Hosted connected Platform validation pending. The new role-history locale assertion reproduced on the previous prepared source. All five focused role-history tests passed, including switching languages without another request and retaining the private provenance. All 21 resource additions contain genuine Arabic and retain matching placeholders; no key conflicts with the prepared directory candidate. Refreshed after #877 and verified that its private directory translations and checkpoint remain intact. Exact refreshed source passed all 66 focused Admin history, permission and directory tests, plus the repository localization resource checks. Hosted Platform remains pending. Exact prior source reproduced mixed-language English audit controls. All 42 combined audit/role/staff-history tests passed on the follow-up. The audit case verifies the Arabic change, filter retention, literal actor/source data, no added reads, and source time preservation. All 28 new locale entries passed variable and Arabic checks with every inherited translation preserved. The prepared baseline failed the new bilingual history and focus assertions. The candidate passed focused staff-history, role-history, and audit tests with no extra reads. Eight new locale resources preserve previous keys and use genuine Arabic and matching placeholders.",
     "next_action": "Refresh against integrated canonical work and submit isolated Admin history changes to Platform after the active candidate clears. Keep full regional and Admin acceptance open."
   }
 }

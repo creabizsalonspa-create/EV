@@ -28,31 +28,35 @@ class Element {
 }
 function fixture(language = 'en') {
   const root = new Element('div');
-  const window = {};
+  const window = new EventTarget();
   const document = {
     documentElement: {lang: language},
-    getElementById(key) {
-      assert.equal(key, 'admin-staff-permissions');
-      return root;
-    },
+    getElementById(key) { return key === 'admin-staff-permissions' ? root : null; },
     createElement(tag) {
       const element = new Element(tag);
       element.focus = () => { document.activeElement = element; };
       return element;
     },
+    querySelector() { return null; },
+    querySelectorAll() { return nodes(root); },
+    addEventListener() {},
   };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname,
-    '../services/business-api/public/station-time.js'), 'utf8'), {window, document});
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname,
-    '../services/business-api/public/admin-staff-permissions.js'), 'utf8'), {
-    window, document, AbortController, URLSearchParams,
-  });
-  return {root, document, setActor:window.EvAdminStaffPermissions.setActor};
+  const policy = {language, updateSelector() {}};
+  const context = vm.createContext({window, document, Element, Event, EvLanguages:policy, AbortController, URLSearchParams});
+  for (const name of ['locale-data.js', 'locale.js', 'station-time.js', 'admin-staff-permissions.js']) {
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '../services/business-api/public', name), 'utf8'), context);
+  }
+  function setLanguage(next) {
+    policy.language = next;
+    window.dispatchEvent(new Event('ev:language-activation'));
+  }
+  setLanguage(language);
+  return {root, document, setLanguage, setActor:window.EvAdminStaffPermissions.setActor};
 }
 function nodes(root, tag) {
   const found = [];
   function traverse(el) {
-    if (el.tag === tag) found.push(el);
+    if (!tag || el.tag === tag) found.push(el);
     el.children.forEach(traverse);
   }
   traverse(root);
@@ -260,15 +264,16 @@ test('Admin hold history distinguishes release from revoke without HTML renderin
     return page([{...grant,status:'revoked',admin_emergency_hold:false}]);
   });
   await tick();
-  const history=nodes(ui.root,'button').find(x=>x.textContent.includes('Private revocation history'));
+  const history=nodes(ui.root,'button').find(x=>x.textContent === 'سجل إلغاء الصلاحيات الخاص');
+  assert.ok(history);
   await history.onclick();
-  assert.match(ui.root.textContent,/Admin hold released/);
+  assert.match(ui.root.textContent,/رفع المشرف التعليق/);
   const [validClock, missingClock] = nodes(ui.root, 'time');
   assert.equal(validClock.dateTime, '2026-11-07T08:00:00.000Z');
   assert.equal(validClock.textContent, validClock.dataset.ar);
   assert.equal(missingClock.dateTime, undefined);
   assert.equal(missingClock.textContent, 'وقت الحدث غير متاح');
-  assert.match(ui.root.textContent,/Admin revoked/);
+  assert.match(ui.root.textContent,/ألغى المشرف إمكانية الوصول/);
   assert.match(ui.root.textContent,/<img onerror=alert\(1\)>/);
   assert.equal(nodes(ui.root,'img').length,0);
 });
@@ -606,7 +611,9 @@ test('keyboard focus follows revoke confirmation, cancellation and the decision 
 test('keyboard focus stays on private history through pagination', async () => {
   const ui = fixture();
   const record = {id:1, replaced_version:3, action:'revoked', created_at:'2026-12-01T10:11:12Z', reason:'Documented permission review'};
+  const requests = [];
   ui.setActor({role:'admin'}, async url => {
+    requests.push(url);
     if (url.includes('/revocations?')) {
       const current = Number(new URLSearchParams(url.split('?')[1]).get('page'));
       return historyPage([{...record, id:3-current}], current);
@@ -624,4 +631,20 @@ test('keyboard focus stays on private history through pagination', async () => {
   await next.onclick();
   assert.equal(ui.document.activeElement, history);
   assert.match(history.textContent, /Page 2 \/ 2/);
+  assert.doesNotMatch(history.textContent, /\p{Script=Arabic}/u);
+  const receipt = nodes(history, 'li')[0];
+  const requestCount = requests.length;
+  ui.setLanguage('ar');
+  assert.equal(ui.document.activeElement, history);
+  assert.equal(nodes(history, 'li')[0], receipt);
+  assert.match(history.textContent, /الصفحة 2 من 2/);
+  assert.match(history.textContent, /ألغى المشرف إمكانية الوصول/);
+  assert.match(history.textContent, /النسخة السابقة 3/);
+  assert.match(history.textContent, /Documented permission review/);
+  assert.equal(nodes(history).some(node => JSON.stringify(node.dataset).includes(record.reason)), false);
+  assert.equal(requests.length, requestCount);
+  ui.setLanguage('en');
+  assert.equal(ui.document.activeElement, history);
+  assert.match(history.textContent, /Page 2 \/ 2/);
+  assert.equal(requests.length, requestCount);
 });

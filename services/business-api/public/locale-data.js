@@ -3759,4 +3759,12 @@ window.EV_MESSAGES = {
     "Security observation window": { en: "Security observation window", ar: "الفترة الزمنية للرصد الأمني" },
     "Security actor ID (optional)": { en: "Security actor ID (optional)", ar: "معرّف حساب الرصد الأمني (اختياري)" },
     "Security evidence scope": { en: "Security evidence scope", ar: "نطاق أدلة الأمان" },
+    "Loading private history…": { en: "Loading private history…", ar: "جارٍ تحميل السجل الخاص…" },
+    "Admin hold released": { en: "Admin hold released", ar: "رفع المشرف التعليق" },
+    "Admin revoked": { en: "Admin revoked", ar: "ألغى المشرف إمكانية الوصول" },
+    "Admin restricted scopes": { en: "Admin restricted scopes", ar: "قيّد المشرف نطاقات الصلاحيات" },
+    "prior version {version}": { en: "prior version {version}", ar: "النسخة السابقة {version}" },
+    "No revocation events": { en: "No revocation events", ar: "لا توجد أحداث إلغاء" },
+    "Private history unavailable.": { en: "Private history unavailable.", ar: "السجل الخاص غير متاح." },
+    "Private revocation history": { en: "Private revocation history", ar: "سجل إلغاء الصلاحيات الخاص" },
 };

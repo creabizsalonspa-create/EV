@@ -39,11 +39,19 @@ window.EvAdminStaffPermissions = (() => {
         return element;
     }
 
+    function text(tag, key, values) {
+        return window.EvLocale.bind(node(tag), key, values);
+    }
+
     function button(value, action) {
         const element = node("button", value);
         element.type = "button";
         element.onclick = action;
         return element;
+    }
+
+    function localizedButton(key, action) {
+        return window.EvLocale.bind(button(key, action), key);
     }
 
     function field(text, input) {
@@ -86,11 +94,11 @@ window.EvAdminStaffPermissions = (() => {
     function pagination(page, lastPage, changePage) {
         const nav = node("div");
         nav.className = "pagination";
-        const previous = button("Previous / السابق", () => changePage(page - 1));
-        const next = button("Next / التالي", () => changePage(page + 1));
+        const previous = localizedButton("Previous", () => changePage(page - 1));
+        const next = localizedButton("Next", () => changePage(page + 1));
         previous.disabled = page <= 1;
         next.disabled = page >= Math.min(lastPage, pageLimit);
-        nav.append(previous, node("span", "Page " + page + " / " + lastPage), next);
+        nav.append(previous, text("span", "Page {page} / {last}", {page, last: lastPage}), next);
         return nav;
     }
 
@@ -256,7 +264,7 @@ window.EvAdminStaffPermissions = (() => {
             const own = ++historyRevision;
             const restoreFocus = container.contains(document.activeElement);
             open.disabled = true;
-            history.replaceChildren(node("p", "Loading private history…"));
+            history.replaceChildren(text("p", "Loading private history…"));
             if (restoreFocus) history.focus();
             try {
                 const response = await request("admin/permission-grants/" + grant.id + "/revocations?page=" + page,
@@ -279,22 +287,23 @@ window.EvAdminStaffPermissions = (() => {
                         released: "Admin hold released", revoked: "Admin revoked", restricted: "Admin restricted scopes",
                     }[record.action];
                     const event = node("li");
-                    event.append(clock, node("span", " · " + action
-                        + " · " + record.reason + " · prior version " + record.replaced_version));
+                    event.append(clock, node("span", " · "), text("span", action),
+                        node("span", " · " + record.reason + " · "),
+                        text("span", "prior version {version}", {version: record.replaced_version}));
                     events.append(event);
                 }
-                if (!response.data.length) events.append(node("li", "No revocation events"));
+                if (!response.data.length) events.append(text("li", "No revocation events"));
                 history.replaceChildren(events, pagination(page, response.last_page, next => {
                     if (own === historyRevision && next >= 1 && next <= response.last_page) return load(next);
                 }));
             } catch {
-                if (active(controller)) history.replaceChildren(node("p", "Private history unavailable."));
+                if (active(controller)) history.replaceChildren(text("p", "Private history unavailable."));
             } finally {
                 open.disabled = false;
             }
         }
 
-        const open = button("Private revocation history / السجل", () => load());
+        const open = localizedButton("Private revocation history", () => load());
         container.append(open, history);
         return container;
     }
