@@ -2771,10 +2771,13 @@ window.createVendorWorkspace = ({
                     history.replaceChildren();
                     if (!Array.isArray(events?.data) || events.current_page !== page ||
                         !Number.isSafeInteger(events.last_page) || events.last_page < page ||
-                        !Number.isSafeInteger(events.total) || events.total < 0) {
+                        !Number.isSafeInteger(events.total) || events.total < events.data.length ||
+                        events.data.length > 25 || events.data.some(item =>
+                            typeof item?.state !== "string" || typeof item.note !== "string")) {
                         history.append(ui("p", "Section data unavailable. Refresh to retry."));
                         return;
                     }
+                    if (!events.data.length) history.append(ui("p", "No records."));
                     for (const item of events.data) {
                         history.append(
                             ui(

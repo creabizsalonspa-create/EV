@@ -342,6 +342,7 @@ const { SimulatedCharger, poll } = require("./helpers/csms-local.cjs");
             json: {
               ...history,
               last_page: 2,
+              total: Math.max(history.total, fixtureReceipts.length),
               data: fixtureReceipts.map((receipt) => ({
                 ...closure,
                 closure_evidence: receipt,
@@ -425,6 +426,21 @@ const { SimulatedCharger, poll } = require("./helpers/csms-local.cjs");
         await repairCard.getByText("بيانات القسم غير متاحة. حدّث للمحاولة مجددًا.", { exact: true }).waitFor();
         await page.locator("#language").click();
         await unavailableHistory.waitFor();
+        await page.unroute(scopedHistory);
+        await page.route(scopedHistory, (route) => {
+          if (route.request().method() !== "GET") return route.continue();
+          return route.fulfill({
+            json: { ...history, data: [closure, null] },
+          });
+        });
+        const malformedReply = page.waitForResponse((response) =>
+          scopedHistory(new URL(response.url())) && response.request().method() === "GET",
+        );
+        await historyButton.click();
+        await malformedReply;
+        await poll(() => historyButton.isEnabled(), "malformed repair history settles");
+        await unavailableHistory.waitFor();
+        assert.equal(await evidenceClocks.count(), 0);
         await page.unroute(scopedHistory);
         const restoredResponsePromise = page.waitForResponse(
           (response) => scopedHistory(new URL(response.url())) && response.request().method() === "GET",
