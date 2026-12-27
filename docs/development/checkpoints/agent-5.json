@@ -250,7 +250,7 @@
     "branch": "agent5/prepared-language-policy-revisions-20261227",
     "canonical_sha": "066b2bc70fc6d55ac5f85690082ac1868229d0f9",
     "implementation": "Keep newer confirmed Arabic enablement when a valid older public settings response arrives. Contradictory policy at the same revision remains disabled until a fresh revision. An unavailable or malformed policy still falls back to English and retains the saved Arabic preference. Super Admin confirms a save only when the returned revision, enabled state, and language list agree with the requested change. Exact no-op saves keep their current revision.",
-    "verification": "All six exact-head Platform checks passed, including connected language activation and localization. Merge tree matches the tested source. Canonical offline QA passed; post-merge Platform pending.",
+    "verification": "All six exact-head and post-merge Platform jobs passed, including connected language activation and localization. Canonical offline QA passed. Merge tree matches the tested source.",
     "next_action": "Confirm canonical Platform and advance the Android/iOS follow-up through exact-source Native and Platform verification.",
     "pr": 894,
     "source_sha": "a083feb1486567dea5bf291342bbd6959c5e8649",
@@ -258,5 +258,16 @@
     "merge_sha": "a902238a091f8353927b22ae313777f484827ca4",
     "post_merge_platform_run": 52088320148,
     "post_merge_offline_qa_run": 52088320177
+  },
+  "admin_language_read_revision_candidate": {
+    "requirements": [
+      "2.10.5"
+    ],
+    "related_pr": 894,
+    "branch": "agent5/prepared-admin-language-read-revisions-20261227",
+    "canonical_sha": "114a4d2abc9a619788827e06e3d6b97d7be71321",
+    "implementation": "Track the newest authoritative revision in the active Super Admin form. A stale or contradictory settings read cannot reopen the form or enable a write with an obsolete revision. Exact same-revision reads and newer revisions recover immediately. Announce only a confirmed real language change to other same-origin tabs. Receiving tabs refresh the authoritative response, rather than applying a language from browser storage or waiting until visibility changes.",
+    "verification": "Focused test reproduced the editable stale settings response on merged #894 and passed on the candidate. All four existing language-policy VM blocks pass, including same-revision contradictions, failed-save feedback, no-op save, and revision recovery. JavaScript syntax passed. Hosted connected verification pending. The exact preceding controller reproduced stale English in an already-open tab. All five focused VM blocks passed, including both activation directions, invalid storage hints, no request echo, and announcements for committed changes only. JS syntax passed. Full browser verification remains hosted. Added a connected browser fixture that holds a second same-origin page open and verifies both confirmed enable and disable across tabs, without a manual policy refresh on the receiving page. JavaScript syntax passed; hosted browser execution pending.",
+    "next_action": "Verify exact-head Platform and connected two-tab Super Admin language settings acceptance before protected integration."
   }
 }
