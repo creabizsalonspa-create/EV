@@ -24,19 +24,26 @@ String reservationPolicyText(bool arabic, {bool priceAcceptanceRequired = false}
     : '30-minute slot. Self-reported arrival opens 15 minutes before the slot. Unused bookings expire at slot end unless an uncertain operation requires review. Cancel before an admitted or uncertain charging start. Cancellation/no-show fees are zero. Active/uncertain sessions block starting another session on the same resource until completed or reconciled. No automatic physical stop or financial penalty. A booking does not guarantee physical space or live charger availability.') + (priceAcceptanceRequired ? (arabic ? ' راجع أسعار محاكاة الشحن الحالية واقبلها صراحة قبل البدء؛ وهذا منفصل عن تأكيد الحجز.' : ' Review and explicitly accept current simulated charging prices before starting; this is separate from booking confirmation.') : '');
 
 class ReservationPolicyPanel extends StatelessWidget {
-  final Map<String, dynamic> terms;
+  final Map<String, dynamic>? terms;
   final Object? status;
 
   final bool hasReportedArrival;
+  final bool hasRecordedExpiry;
 
   const ReservationPolicyPanel({
     super.key,
     required this.terms,
     this.status,
     this.hasReportedArrival = false,
+    this.hasRecordedExpiry = false,
   });
 
   String _unusedOutcome(bool arabic) {
+    if (!hasRecordedExpiry) {
+      return arabic
+          ? 'لا يتوفر سجل لانتهاء الحجز غير المستخدم.'
+          : 'An unused expiry receipt is unavailable.';
+    }
     if (hasReportedArrival) {
       return arabic
           ? 'انتهت مدة الحجز دون جلسة شحن مرتبطة بعد الإبلاغ الذاتي عن الوصول. لم تُفرض رسوم. الحضور الفعلي غير مؤكد.'
@@ -49,14 +56,19 @@ class ReservationPolicyPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!supportedReservationTerms(terms)) return const SizedBox.shrink();
+    final snapshot = terms;
+    final supported = supportedReservationTerms(snapshot);
     final arabic = Localizations.localeOf(context).languageCode == 'ar';
-    final outcome = status == 'expired_unused'
+    final outcome =
+        status == 'expired_unused' && (!hasRecordedExpiry || supported)
         ? Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: Text(_unusedOutcome(arabic)),
           )
         : null;
+    if (!supported || snapshot == null) {
+      return outcome ?? const SizedBox.shrink();
+    }
     final policy = ExpansionTile(
       title: Text(arabic ? 'شروط الحجز المسجلة - النسخة 1' : 'Recorded reservation terms - version 1'),
       children: [
@@ -64,7 +76,7 @@ class ReservationPolicyPanel extends StatelessWidget {
           padding: const EdgeInsets.all(12),
           child: Text(reservationPolicyText(
             arabic,
-            priceAcceptanceRequired: terms['price_acceptance_required'] == true,
+            priceAcceptanceRequired: snapshot['price_acceptance_required'] == true,
           )),
         ),
       ],

@@ -556,6 +556,7 @@
       "pending_admin_source": "1bf8b62d515e422f92b3119a77e03b8ebc45fb9c",
       "prepared_preimage": "c4b2b6cb5301e4c9fd4e1d292e5de0025c99ac9d",
       "verification": "The case source and connected browser test base blobs are identical at the original merge base, canonical after #898 and proposed #899. The roster of canonical Agent 4 checkpoint entries, including the #897 reservation expiry receipt evidence, is preserved verbatim. The exact proposed #899 locale, language policy and clock assets passed the production renderer VM in Asia/Dubai and America/Los_Angeles. A conflicting or duplicate confirmed receipt no longer appears as downloadable evidence. Refresh remains GET-only until the exact receipt and UTC clock appear. Browser fixture extends the existing connection-failure and missing-list checks to a contradictory row. Hosted application and browser checks are pending."
-    }
+    },
+    "current_base_compatibility": "All functional source and test preimages match the current integration branch and the revised Admin candidate #899. The active Admin PR touches independent files. Exact-head protected Platform validation for private evidence remains pending."
   }
 }
