@@ -495,8 +495,8 @@
     "base_candidate_sha": "057f3edecc2d464ca45e62f3a3c32e7ff97acb73",
     "prior_related_pr": 888,
     "implementation": "Use the existing live locale formatter in web payment recovery event history and subscription notice timestamps, matching the merged Flutter history behavior. Keep existing read and reconciliation behavior.",
-    "test_status": "All six exact-head Platform jobs passed including connected subscription notice localization and finance PostgreSQL. Focused payment history VM also passed in English and Arabic. Merge tree matches tested source. Post-merge checks pending.",
-    "next_action": "Confirm canonical post-merge checks and continue remaining original regional acceptance.",
+    "test_status": "All six exact-head Platform jobs passed, including connected notice and finance PostgreSQL. Canonical post-merge Platform 52057439696 and offline QA 52057439691 passed.",
+    "next_action": "Continue remaining original regional presentation acceptance.",
     "canonical_sha": "8e67449f9f3c242f5c777d0a6f2ccae9d572975b",
     "pr": 893,
     "source_sha": "3a87a5a919912752c0b7a749b3d8f1d12fdae9d0",
@@ -508,13 +508,13 @@
   "unused_expiry_receipt_candidate": {
     "requirement_id": "2.6.6",
     "branch": "agent4/prepared-reservation-expiry-receipts-20261227",
-    "canonical_sha": "066b2bc70fc6d55ac5f85690082ac1868229d0f9",
+    "canonical_sha": "a902238a091f8353927b22ae313777f484827ca4",
     "prior_pr": 795,
     "prior_merge_sha": "0e3c90a73590a535f08c26eeb480951028f4dec1",
     "implementation": "Require persisted expiry evidence and supported policy terms for no-session/zero-fee outcomes. Explain missing legacy receipts in Customer and Vendor web and Flutter even when a historical row has no policy snapshot. Preserve terminal history and read-only vendor controls. Legacy and malformed expiry receipts also use neutral English/Arabic titles in Customer and Vendor web and Flutter. Valid receipt-backed no-linked-session titles remain.",
-    "test_status": "32 focused Node tests passed. The new missing-receipt assertion failed on the preceding staged source. JavaScript syntax, PHP 8.4 fixture syntax and whitespace checks passed. Platform and Native include the extended connected customer/vendor suites and await hosted execution. The new title assertion reproduced on the preceding candidate. The focused 32 Node tests, both locale resources, syntax and whitespace checks passed. Connected Customer/Vendor browser and Flutter widget coverage pending. On the exact post-#877 rebase, all 32 Node reservation/station-time tests, JavaScript syntax and whitespace checks passed. Verified all 1113 canonical translation resources and Agent 4 checkpoint entries are unchanged, plus the one bilingual neutral reservation title.",
+    "test_status": "32 focused Node tests passed. The new missing-receipt assertion failed on the preceding staged source. JavaScript syntax, PHP 8.4 fixture syntax and whitespace checks passed. Platform and Native include the extended connected customer/vendor suites and await hosted execution. The new title assertion reproduced on the preceding candidate. The focused 32 Node tests, both locale resources, syntax and whitespace checks passed. Connected Customer/Vendor browser and Flutter widget coverage pending. On the exact post-#877 rebase, all 32 Node reservation/station-time tests, JavaScript syntax and whitespace checks passed. Verified all 1113 canonical translation resources and Agent 4 checkpoint entries are unchanged, plus the one bilingual neutral reservation title. Reconciled after #894 with canonical source, Arabic resources, and both language checkpoints preserved. The connected test now compares actual customer/vendor expiry receipts, proves the missing legacy receipt remains null, and checks that vendor rows expose neither check-in permission nor the customer vehicle ID. The existing authentication window now accounts for ten login requests, the unchanged application limit. Focused Node and syntax checks passed; connected Platform and Native pending.",
     "external_dependency": "Original physical occupancy and applicable live partner reservation acceptance still require operator-authorized and partner-authorized source evidence.",
     "next_action": "Run hosted Platform and Native on the reconciled candidate before protected integration. Keep original 2.6.6 and applicable external acceptance open.",
-    "prior_prepared_sha": "f689b25fd7850be53ec6bdfb599de9967cf44342"
+    "prior_prepared_sha": "df4b604817f125e6d0783656ef70987ca83ec388"
   }
 }

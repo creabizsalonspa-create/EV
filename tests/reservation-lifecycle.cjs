@@ -50,13 +50,20 @@ const assert = require("node:assert/strict");
     const page = await signIn("customer");
     const status = page.locator('#reservation-status[role="status"]');
     await status.getByText(/^Page 1 of /).waitFor();
+    const isReservationRead = (response) =>
+      new URL(response.url()).pathname === "/api/reservations" &&
+      response.request().method() === "GET";
     const refresh = page.locator('[data-reservation-page-action="refresh"]');
     await refresh.focus();
-    const reservationRefresh = page.waitForResponse(response =>
-      new URL(response.url()).pathname === '/api/reservations',
-    );
+    const reservationRefresh = page.waitForResponse(isReservationRead);
     await page.keyboard.press('Enter');
-    assert.equal((await reservationRefresh).status(), 200);
+    const customerResponse = await reservationRefresh;
+    assert.equal(customerResponse.status(), 200);
+    const customerRows = (await customerResponse.json()).data;
+    const expiredReceipt = customerRows.find(({ id }) => id === f.unused);
+    assert.equal(expiredReceipt?.status, "expired_unused");
+    assert.match(expiredReceipt.expired_unused_at, /Z$/);
+    assert.equal(customerRows.find(({ id }) => id === f.unused_legacy)?.expired_unused_at, null);
     await status.getByText(/^Page 1 of /).waitFor();
     assert.equal(await refresh.evaluate(button => document.activeElement === button), true);
     const reservation = (target, id) => target.locator("#reservation-list article")
@@ -113,6 +120,22 @@ const assert = require("node:assert/strict");
     await page.close();
 
     const vendor = await signIn("owner");
+    const vendorRefresh = vendor.waitForResponse(isReservationRead);
+    await vendor.locator('[data-reservation-page-action="refresh"]').click();
+    const vendorResponse = await vendorRefresh;
+    assert.equal(vendorResponse.status(), 200);
+    const vendorRows = (await vendorResponse.json()).data;
+    const vendorReceipt = vendorRows.find(({ id }) => id === f.unused);
+    assert.equal(vendorReceipt?.expired_unused_at, expiredReceipt.expired_unused_at);
+    const vendorLegacyReceipt = vendorRows.find(({ id }) => id === f.unused_legacy);
+    assert.equal(vendorLegacyReceipt?.expired_unused_at, null);
+    assert.equal(vendorLegacyReceipt.reservation_terms_snapshot, null);
+    for (const id of [f.current, f.unused, f.unused_legacy]) {
+      const row = vendorRows.find((item) => item.id === id);
+      assert.equal(row?.can_check_in, false);
+      assert.equal(row.physical_presence_verified, false);
+      assert.equal(Object.hasOwn(row, "vehicle_id"), false);
+    }
     const vendorUnused = reservation(vendor, f.unused);
     const vendorLegacy = reservation(vendor, f.unused_legacy);
     await vendorUnused.getByText(/^Expiry recorded · .+/).waitFor();
