@@ -95,12 +95,19 @@ execFileSync(process.execPath, ["tests/case-evidence-client.cjs"], {
     });
     let lost = true,
       failedConfirmedRefresh = false,
+      hidConfirmedReceipt = false,
       original;
     await customer.route((url) => url.pathname === path, async (route) => {
       const request = route.request();
       if (request.method() === "GET" && uploadKeys.length === 2 && !failedConfirmedRefresh) {
         failedConfirmedRefresh = true;
         return route.abort("connectionfailed");
+      }
+      if (request.method() === "GET" && failedConfirmedRefresh && !hidConfirmedReceipt) {
+        hidConfirmedReceipt = true;
+        const response = await route.fetch();
+        const page = await response.json();
+        return route.fulfill({ response, json: { ...page, data: [], total: 0, can_upload: true } });
       }
       if (request.method() !== "POST") return route.continue();
       const submitted = await new Request(request.url(), {
@@ -180,6 +187,11 @@ execFileSync(process.execPath, ["tests/case-evidence-client.cjs"], {
     await feedback.getByText("تم تأكيد الرفع. حدّث قائمة الأدلة لعرض الإيصال.", { exact: true }).waitFor();
     assert.deepEqual(evidenceRequests, ["POST", "POST", "GET"]);
     await panel.getByRole("button", { name: "تحديث قائمة الأدلة", exact: true }).click();
+    await feedback.getByText("تم تأكيد الرفع. حدّث قائمة الأدلة لعرض الإيصال.", { exact: true }).waitFor();
+    assert.equal(await panel.locator("input[type=file]").isDisabled(), true);
+    assert.equal(await panel.getByRole("button", { name: "رفع دليل خاص", exact: true }).count(), 0);
+    assert.deepEqual(evidenceRequests, ["POST", "POST", "GET", "GET"]);
+    await panel.getByRole("button", { name: "تحديث قائمة الأدلة", exact: true }).click();
     await panel.getByRole("button", { name: "تنزيل دليل خاص متحقق منه", exact: true }).waitFor();
     await customer.locator("#language").click();
     await panel
@@ -188,7 +200,7 @@ execFileSync(process.execPath, ["tests/case-evidence-client.cjs"], {
         exact: true,
       })
       .waitFor();
-    assert.deepEqual(evidenceRequests, ["POST", "POST", "GET", "GET"]);
+    assert.deepEqual(evidenceRequests, ["POST", "POST", "GET", "GET", "GET"]);
     assert.deepEqual(uploadKeys, [uploadKeys[0], uploadKeys[0]]);
     const rows = await customer.evaluate(
       async (id) =>

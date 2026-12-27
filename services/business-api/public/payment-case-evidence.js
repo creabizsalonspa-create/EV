@@ -94,6 +94,11 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
         ["rejected", ["Internal case rejected", "تم رفض القضية الداخلية"]],
     ]);
     const fields = ["kind", "mime_type", "size_bytes", "sha256"];
+    const confirmedNotice = () => status.replaceChildren(t(
+        "span",
+        "Upload confirmed. Refresh the evidence list to view the receipt.",
+        "تم تأكيد الرفع. حدّث قائمة الأدلة لعرض الإيصال.",
+    ));
     const valid = (r, id) =>
         r &&
         Number.isSafeInteger(r.id) &&
@@ -113,7 +118,11 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
         if (!alive() || version !== epoch) return;
         if (!Array.isArray(page.data) || page.data.some((r) => !valid(r, id)))
             throw new Error("Invalid private metadata");
-        if (drafts.get(id)?.confirmed) drafts.delete(id);
+        const draft = drafts.get(id);
+        if (draft?.receiptId && page.data.some(r => r.id === draft.receiptId &&
+            fields.every(key => r[key] === draft[key]))) {
+            drafts.delete(id);
+        }
         content.replaceChildren();
         button(content, "Back to disputes", "العودة إلى النزاعات", () =>
             load(target),
@@ -266,7 +275,7 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
         if (original) {
             select.value = original.kind;
             select.disabled = true;
-            form.append(
+            if (!original.receiptId) form.append(
                 t(
                     "p",
                     "Unconfirmed upload: select the original file and explicitly retry its saved identity.",
@@ -276,27 +285,32 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
         }
         const submit = document.createElement("button");
         submit.type = "submit";
-        submit.append(t("span", "Upload private evidence", "رفع دليل خاص"));
+        function selectConfirmedRefresh() {
+            file.disabled = consent.disabled = true;
+            submit.replaceChildren(t("span", "Refresh evidence list", "تحديث قائمة الأدلة"));
+        }
+        if (original?.receiptId) {
+            selectConfirmedRefresh();
+            confirmedNotice();
+        } else {
+            submit.append(t("span", "Upload private evidence", "رفع دليل خاص"));
+        }
         form.append(submit);
         async function refreshConfirmedEvidence() {
             try {
-                await evidence(id, number);
+                await evidence(id);
             } catch (error) {
                 if (!alive() || [401, 419].includes(error.status)
                     || ["AbortError", "SessionChangedError"].includes(error.name)) {
                     throw error;
                 }
-                status.replaceChildren(t(
-                    "span",
-                    "Upload confirmed. Refresh the evidence list to view the receipt.",
-                    "تم تأكيد الرفع. حدّث قائمة الأدلة لعرض الإيصال.",
-                ));
+                confirmedNotice();
             }
         }
         form.addEventListener("submit", (event) => {
             event.preventDefault();
             perform(async () => {
-                if (drafts.get(id)?.confirmed) {
+                if (drafts.get(id)?.receiptId) {
                     await refreshConfirmedEvidence();
                     return;
                 }
@@ -358,9 +372,8 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
                     fields.some((k) => result[k] !== intent[k])
                 )
                     throw new Error("Invalid receipt");
-                intent.confirmed = true;
-                file.disabled = consent.disabled = true;
-                submit.replaceChildren(t("span", "Refresh evidence list", "تحديث قائمة الأدلة"));
+                intent.receiptId = result.id;
+                selectConfirmedRefresh();
                 await refreshConfirmedEvidence();
             });
         });
