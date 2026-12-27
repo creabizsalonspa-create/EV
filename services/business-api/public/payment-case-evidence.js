@@ -113,6 +113,7 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
         if (!alive() || version !== epoch) return;
         if (!Array.isArray(page.data) || page.data.some((r) => !valid(r, id)))
             throw new Error("Invalid private metadata");
+        if (drafts.get(id)?.confirmed) drafts.delete(id);
         content.replaceChildren();
         button(content, "Back to disputes", "العودة إلى النزاعات", () =>
             load(target),
@@ -273,12 +274,32 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
                 ),
             );
         }
-        const submit = t("button", "Upload private evidence", "رفع دليل خاص");
+        const submit = document.createElement("button");
         submit.type = "submit";
+        submit.append(t("span", "Upload private evidence", "رفع دليل خاص"));
         form.append(submit);
+        async function refreshConfirmedEvidence() {
+            try {
+                await evidence(id, number);
+            } catch (error) {
+                if (!alive() || [401, 419].includes(error.status)
+                    || ["AbortError", "SessionChangedError"].includes(error.name)) {
+                    throw error;
+                }
+                status.replaceChildren(t(
+                    "span",
+                    "Upload confirmed. Refresh the evidence list to view the receipt.",
+                    "تم تأكيد الرفع. حدّث قائمة الأدلة لعرض الإيصال.",
+                ));
+            }
+        }
         form.addEventListener("submit", (event) => {
             event.preventDefault();
             perform(async () => {
+                if (drafts.get(id)?.confirmed) {
+                    await refreshConfirmedEvidence();
+                    return;
+                }
                 if (!consent.checked) throw new Error("Consent required");
                 const selected = file.files?.[0];
                 if (
@@ -337,8 +358,10 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
                     fields.some((k) => result[k] !== intent[k])
                 )
                     throw new Error("Invalid receipt");
-                drafts.delete(id);
-                await evidence(id, number);
+                intent.confirmed = true;
+                file.disabled = consent.disabled = true;
+                submit.replaceChildren(t("span", "Refresh evidence list", "تحديث قائمة الأدلة"));
+                await refreshConfirmedEvidence();
             });
         });
         if (page.can_upload === true || drafts.has(id)) content.append(form);
