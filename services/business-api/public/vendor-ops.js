@@ -1349,14 +1349,17 @@ window.createVendorWorkspace = ({
                 raw("p", operation.sha256),
                 eventClock(operation.created_at),
             );
-            if (
-                !operation.reviewed_at &&
-                result.can_manage &&
-                result.adapter_enabled
-            )
+            const canCancel = operation.can_cancel === true &&
+                (operation.status === "requested" || operation.status === "not_dispatched");
+            const canReview = operation.can_cancel === false &&
+                ["transport_submitted", "outcome_unknown", "dispatching"]
+                .includes(operation.status) && typeof operation.attempted_at === "string" &&
+                operation.attempted_at.length > 0;
+            const action = canCancel ? "cancel" : canReview ? "review" : null;
+            if (!operation.reviewed_at && result.can_manage && result.adapter_enabled && action)
                 form(
                     row,
-                    (operation.can_cancel === true || (operation.status === "requested" && operation.attempted_at == null))
+                    action === "cancel"
                         ? "Cancel firmware before dispatch"
                         : "Review firmware source evidence",
                     [
@@ -1369,8 +1372,7 @@ window.createVendorWorkspace = ({
                     async (body) => {
                         if (!current()) return;
                         await api(
-                            path +
-                                `/${operation.id}/${(operation.can_cancel === true || (operation.status === "requested" && operation.attempted_at == null)) ? "cancel" : "review"}`,
+                            path + `/${operation.id}/${action}`,
                             "POST",
                             { note: body.note },
                             controller?.signal,

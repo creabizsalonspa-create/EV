@@ -100,5 +100,14 @@
     "implementation": "The Vendor web signed firmware panel requires the requested operation or filtered release page and validates its rows before exposing controls. Retired login results are ignored. Invalid reads offer a scoped retry in the active language, and an invalid release picker leaves independently verified operation history available.",
     "verification": "The exact preceding web handler exposed request and cancel controls for a wrong operation page. The fixed production handler passed focused offline checks in Asia/Dubai and America/Los_Angeles for both wrong pages, invalid or duplicate rows, release scope, deliberate GET retry, live English and Arabic, a retired login, and an expired session. All 14 station-time tests, JavaScript syntax and Git whitespace checks passed. The existing synthetic browser suite now injects both wrong pages and verifies the controls only appear after read recovery. Hosted connected verification is pending.",
     "next_action": "Verify the exact scoped tree atop canonical and, when the serialized integration lane is available, run hosted Platform including signed-firmware on both synthetic OCPP protocols. Keep original 5.2.10 and physical firmware acceptance open."
+  },
+  "firmware_operation_action_candidate": {
+    "requirement_id": "5.2.10",
+    "canonical_sha": "1dfa4836fd07e7c3aff8d027c490cb986cbd5284",
+    "branch": "agent1/prepared-firmware-action-eligibility-20261228",
+    "prepared_parent_sha": "3d10674267b06b92fd18dd654c930c2b23cc661e",
+    "implementation": "Keep operation rows visible and gate cancellation and review controls on explicitly compatible recorded states. Ineligible and contradictory rows are read-only.",
+    "verification": "The exact previous renderer reproduced ineligible actions. Thirteen fixture rows passed in both Dubai and Los Angeles using the production renderer with two GETs and no writes. JavaScript syntax passed. The existing synthetic signed-firmware fixture covers eligible and ineligible action states, and vendor-section-read now supplies the existing explicit physical verification field. Hosted Platform and physical acceptance remain pending.",
+    "next_action": "Queue after the active protected batch. Run exact hosted Platform, including both connected firmware fixtures."
   }
 }
