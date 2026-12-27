@@ -11,6 +11,7 @@ class Element {
     this.children = [];
     this.value = '';
     this.attributes = {};
+    this.dataset = {};
     this._text = '';
     this.disabled = false;
   }
@@ -27,24 +28,33 @@ class Element {
 }
 function fixture() {
   const root = new Element('div');
-  const window = {};
+  const window = new EventTarget();
+  const policy = {language:'en',updateSelector(){}};
   const document = {
+    documentElement:{},
     getElementById(id) {
-      assert.equal(id, 'admin-kyc-queue');
-      return root;
+      return id === 'admin-kyc-queue' ? root : null;
     },
     createElement(tag) { return new Element(tag); },
+    addEventListener() {},
+    querySelector() { return null; },
+    querySelectorAll() { return nodes(root); },
   };
-  const source = path.join(__dirname, '../services/business-api/public/admin-kyc-queue.js');
-  vm.runInNewContext(fs.readFileSync(source, 'utf8'), {
-    window, document, AbortController, URLSearchParams,
-  });
-  return {root, setActor:window.EvAdminKycQueue.setActor};
+  const context = vm.createContext({ window,document,Element,Event,EvLanguages:policy,AbortController,URLSearchParams });
+  for (const script of ['locale-data.js','locale.js','admin-kyc-queue.js']) {
+    const source = path.join(__dirname, '../services/business-api/public', script);
+    vm.runInContext(fs.readFileSync(source, 'utf8'), context);
+  }
+  function setLanguage(language) {
+    policy.language = language;
+    window.dispatchEvent(new Event('ev:language-activation'));
+  }
+  return {root, setLanguage, setActor:window.EvAdminKycQueue.setActor};
 }
 function nodes(root, tag) {
   const matches = [];
   function walk(node) {
-    if (node.tag === tag) matches.push(node);
+    if (tag === undefined || node.tag === tag) matches.push(node);
     node.children.forEach(walk);
   }
   walk(root);
@@ -60,6 +70,51 @@ const entry = {
 };
 const page = (row = entry) => ({
   current_page:1, last_page:2, total:30, data:[row],
+});
+
+test('KYC filters and queue feedback follow the active language without rerendering or reading cases', async () => {
+  const ui = fixture(), calls = [];
+  ui.setActor({role:'admin'}, async p => {calls.push(p); return page();});
+  await tick();
+  const [filters] = nodes(ui.root,'form');
+  const review = nodes(ui.root,'form')[1];
+  const [reason] = nodes(review,'textarea');
+  reason.value = 'Short';
+  const [status,license] = nodes(filters,'select');
+  const [country] = nodes(filters,'input');
+  status.value = 'changes_requested';
+  license.value = 'due_30_days';
+  country.value = 'ae';
+  assert.equal(filters.attributes['aria-label'], 'KYC queue filters');
+  assert.match(filters.textContent, /All license dates/);
+  assert.doesNotMatch(filters.textContent, /\p{Script=Arabic}/u);
+  assert.doesNotMatch(ui.root.textContent, /\p{Script=Arabic}/u);
+  assert.match(ui.root.textContent, /30 companies in review queue/);
+
+  ui.setLanguage('ar');
+  assert.equal(filters.attributes['aria-label'], 'مرشحات قائمة مراجعة الشركات');
+  assert.equal(country.attributes['aria-label'], 'رمز الدولة وفق معيار ISO');
+  assert.match(filters.textContent, /تنتهي خلال 30 يوماً/);
+  assert.match(ui.root.textContent, /عدد الشركات في قائمة المراجعة 30/);
+  assert.match(ui.root.textContent, /review@example.test/);
+  assert.match(ui.root.textContent, /مراجعة الأدلة الخاصة/);
+  assert.match(review.textContent, /تأكيد قرار المراجعة/);
+  assert.equal(reason.value,'Short');
+  assert.deepEqual([status.value,license.value,country.value], ['changes_requested','due_30_days','ae']);
+  assert.equal(calls.length,1);
+  await review.onsubmit({preventDefault(){}});
+  assert.match(ui.root.textContent, /اشرح قرار المراجعة في 10 أحرف على الأقل/);
+  assert.equal(calls.length,1);
+
+  filters.onsubmit({preventDefault(){}});
+  await tick();
+  assert.match(calls[1], /status=changes_requested/);
+  assert.match(calls[1], /country=AE/);
+  assert.match(calls[1], /license_health=due_30_days/);
+  ui.setLanguage('en');
+  assert.equal(nodes(ui.root,'form')[0],filters);
+  assert.match(filters.textContent, /All license dates/);
+  assert.equal(calls.length,2);
 });
 
 test('only Admin actor fetches queue; logout clears private KYC details', async () => {
