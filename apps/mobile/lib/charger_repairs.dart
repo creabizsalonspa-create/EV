@@ -435,24 +435,41 @@ class _ClosureEvidence extends StatelessWidget {
   final bool ar;
   const _ClosureEvidence({required this.value, required this.ar});
 
-  bool validRow(dynamic row) =>
-      row is Map &&
-      row['source_event_id'] is int &&
-      row['source_event_id'] > 0 &&
-      row['source_event_id'] <= 2147483647 &&
-      row['occurred_at'] is String &&
-      DateTime.tryParse(row['occurred_at'] as String) != null;
+  (int, DateTime)? sourceObservation(dynamic row) {
+    if (row is! Map) return null;
+    final id = row['source_event_id'];
+    final occurredAt = serverEventInstant(row['occurred_at']);
+    if (id is! int || id <= 0 || id > 2147483647 || occurredAt == null) {
+      return null;
+    }
+    return (id, occurredAt);
+  }
+
+  bool hasSourceRecovery(dynamic receipt) {
+    if (receipt is! Map ||
+        receipt['status'] != 'source_recovery_recorded' ||
+        receipt['physical_repair_verified'] != false) {
+      return false;
+    }
+    final reviewed = serverEventInstant(receipt['reviewed_at']);
+    final fault = sourceObservation(receipt['fault']);
+    final recovery = sourceObservation(receipt['recovery']);
+    final latest = sourceObservation(receipt['latest']);
+    return reviewed != null &&
+        fault != null &&
+        recovery != null &&
+        latest != null &&
+        fault.$1 < recovery.$1 &&
+        recovery.$1 <= latest.$1 &&
+        fault.$2.isBefore(recovery.$2) &&
+        !latest.$2.isBefore(recovery.$2) &&
+        !reviewed.isBefore(latest.$2);
+  }
 
   @override
   Widget build(BuildContext context) {
     final receipt = value;
-    final valid = receipt is Map &&
-        receipt['status'] == 'source_recovery_recorded' &&
-        receipt['physical_repair_verified'] == false &&
-        receipt['reviewed_at'] is String &&
-        DateTime.tryParse(receipt['reviewed_at'] as String) != null &&
-        ['fault', 'recovery', 'latest'].every((key) => validRow(receipt[key]));
-    if (!valid) {
+    if (!hasSourceRecovery(receipt)) {
       return Text(ar
           ? 'دليل إغلاق المراجعة يتطلب التحقق'
           : 'Closure evidence requires review');

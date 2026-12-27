@@ -56,5 +56,17 @@
     "implementation": "Validate diagnostics freshness with the shared source timestamp parser. Reject malformed and future timestamps before reporting freshness. Preserve read-only behavior.",
     "test_status": "Prior exact Platform 46161454419 passed. Both changed code and test paths match the prepared blobs and the pre-change paths match the original PR base. Fresh Platform validation is required.",
     "next_action": "Verify all mandatory Platform jobs at the actual PR head. Confirm protected integration and preserve the original open requirements and physical acceptance evidence."
+  },
+  "repair_closure_client_candidate": {
+    "requirements": [
+      "5.2.9",
+      "2.10.7"
+    ],
+    "canonical_sha": "066b2bc70fc6d55ac5f85690082ac1868229d0f9",
+    "related_pr": 892,
+    "implementation": "Validate strict source UTC clocks and ordered receipt identifiers and timestamps before presenting historical repair recovery on web or mobile. Invalid or legacy evidence remains explicitly under review. Browser validation retains source microseconds and uses strict fault-before-recovery ordering even for events in the same millisecond.",
+    "verification": "All 10 focused cases passed in America/Los_Angeles and Asia/Dubai using the exact JavaScript validator and shared formatter. Six false-positive receipts reproduced on the canonical validator. JavaScript syntax and Git whitespace checks passed. Existing connected browser and Flutter tests now cover valid and rejected history receipts. Full hosted Platform and Native validation remain pending. All 14 shared clock tests passed. The focused exact browser predicate reproduced three misclassifications on the preceding prepared version and passed the repaired chronology. Added a connected sub-millisecond reversed receipt regression.",
+    "next_action": "Run exact-head Platform and Native repair history checks before protected integration. Preserve separate physical repair acceptance.",
+    "prepared_branch": "agent1/prepared-repair-closure-chronology-20261227"
   }
 }

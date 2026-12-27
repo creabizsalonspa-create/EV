@@ -81,6 +81,24 @@ void main() {
   testWidgets(
     'repair history displays only retained source evidence and fails closed for legacy closure',
     (tester) async {
+      final receipt = {
+        'status': 'source_recovery_recorded',
+        'physical_repair_verified': false,
+        'reviewed_at': '2026-12-04T09:02:00+04:00',
+        'fault': {
+          'source_event_id': 1,
+          'occurred_at': '2026-12-04T04:00:00Z',
+          'fingerprint': 'PRIVATE_DIGEST',
+        },
+        'recovery': {
+          'source_event_id': 2,
+          'occurred_at': '2026-12-04T04:58:00Z',
+        },
+        'latest': {
+          'source_event_id': 3,
+          'occurred_at': '2026-12-04T04:59:00Z',
+        },
+      };
       final api = RepairApi()
         ..showHistory = true
         ..historyRows = [
@@ -89,24 +107,7 @@ void main() {
             'version': 4,
             'created_at': '2026-12-04T09:00:00+04:00',
             'note': 'Synthetic review closed',
-            'closure_evidence': {
-              'status': 'source_recovery_recorded',
-              'physical_repair_verified': false,
-              'reviewed_at': '2026-12-04T09:10:00+04:00',
-              'fault': {
-                'source_event_id': 1,
-                'occurred_at': '2026-12-04T04:00:00Z',
-                'fingerprint': 'PRIVATE_DIGEST',
-              },
-              'recovery': {
-                'source_event_id': 2,
-                'occurred_at': '2026-12-04T04:58:00Z',
-              },
-              'latest': {
-                'source_event_id': 3,
-                'occurred_at': '2026-12-04T04:59:00Z',
-              },
-            },
+            'closure_evidence': receipt,
           },
           {
             'state': 'closed',
@@ -114,6 +115,23 @@ void main() {
             'created_at': '2026-12-03T05:00:00Z',
             'note': 'Legacy repair review',
           },
+          for (final invalid in [
+            {...receipt, 'reviewed_at': '2026-02-30T05:02:00Z'},
+            {
+              ...receipt,
+              'recovery': {
+                'source_event_id': 1,
+                'occurred_at': '2026-12-04T04:58:00Z',
+              },
+            },
+          ])
+            {
+              'state': 'closed',
+              'version': 1,
+              'created_at': '2026-12-03T05:00:00Z',
+              'note': 'Synthetic malformed closure',
+              'closure_evidence': invalid,
+            },
         ];
       await tester.pumpWidget(app(api, () {}));
       await tester.pumpAndSettle();
@@ -133,12 +151,12 @@ void main() {
 
       expect(find.text('#4 · ${display(5)}'), findsOneWidget);
       expect(find.text('Fault #1 · ${display(4)}'), findsOneWidget);
-      expect(find.text(display(5, 10)), findsOneWidget);
+      expect(find.text(display(5, 2)), findsOneWidget);
       expect(find.textContaining('2026-12-04T'), findsNothing);
       expect(find.textContaining('Recovery #2'), findsOneWidget);
       expect(find.textContaining('Latest observation #3'), findsOneWidget);
       expect(find.text('Physical repair not verified'), findsOneWidget);
-      expect(find.text('Closure evidence requires review'), findsOneWidget);
+      expect(find.text('Closure evidence requires review'), findsNWidgets(3));
       expect(find.textContaining('PRIVATE_DIGEST'), findsNothing);
       expect(api.attempts, 0);
     },

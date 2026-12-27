@@ -2780,22 +2780,25 @@ window.createVendorWorkspace = ({
                             ["recovery", "Recovery #{id} · {at}"],
                             ["latest", "Latest observation #{id} · {at}"],
                         ];
-                        const absoluteTime = (value) =>
-                            typeof value === "string" &&
-                            Number.isFinite(Date.parse(value));
+                        const sourceObservation = (row) => {
+                            const id = row?.source_event_id;
+                            const occurredAt = window.EvStationTime.serverEventOrder(row?.occurred_at);
+                            return Number.isInteger(id) && id > 0 && id <= 2147483647 && occurredAt !== null
+                                ? { id, occurredAt }
+                                : null;
+                        };
+                        const fault = sourceObservation(receipt?.fault);
+                        const recovery = sourceObservation(receipt?.recovery);
+                        const latest = sourceObservation(receipt?.latest);
+                        const reviewedAt = window.EvStationTime.serverEventOrder(receipt?.reviewed_at);
                         const complete =
                             receipt?.status === "source_recovery_recorded" &&
                             receipt.physical_repair_verified === false &&
-                            absoluteTime(receipt.reviewed_at) &&
-                            labels.every(([key]) => {
-                                const row = receipt[key];
-                                return (
-                                    Number.isInteger(row?.source_event_id) &&
-                                    row.source_event_id > 0 &&
-                                    row.source_event_id <= 2147483647 &&
-                                    absoluteTime(row.occurred_at)
-                                );
-                            });
+                            fault && recovery && latest && reviewedAt !== null &&
+                            fault.id < recovery.id && recovery.id <= latest.id &&
+                            fault.occurredAt < recovery.occurredAt &&
+                            recovery.occurredAt <= latest.occurredAt &&
+                            latest.occurredAt <= reviewedAt;
                         if (!complete) {
                             history.append(
                                 ui("p", "Closure evidence requires review"),

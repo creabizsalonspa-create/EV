@@ -262,6 +262,47 @@ const { SimulatedCharger, poll } = require("./helpers/csms-local.cjs");
           assert.deepEqual(actual.translations, expected);
           assert.ok(expected.includes(actual.visible));
         }
+        const historyPath = repairPath + "/" + repairList.data[0].id + "/history";
+        const scopedHistory = (url) => url.pathname.endsWith(historyPath);
+        const invalidEvidence = {
+          ...closure.closure_evidence,
+          reviewed_at: "2026-02-30T05:02:00Z",
+        };
+        const reversedEvents = {
+          ...closure.closure_evidence,
+          recovery: {
+            ...closure.closure_evidence.recovery,
+            source_event_id: closure.closure_evidence.fault.source_event_id,
+          },
+        };
+        const reversedMicroseconds = {
+          ...closure.closure_evidence,
+          fault: {...closure.closure_evidence.fault, occurred_at: "2026-11-07T08:00:00.123002Z"},
+          recovery: {...closure.closure_evidence.recovery, occurred_at: "2026-11-07T08:00:00.123001Z"},
+          latest: {...closure.closure_evidence.latest, occurred_at: "2026-11-07T08:00:00.123003Z"},
+          reviewed_at: "2026-11-07T08:00:00.123004Z",
+        };
+        await page.route(scopedHistory, (route) =>
+          route.fulfill({
+            json: {
+              ...history,
+              data: [invalidEvidence, reversedEvents, reversedMicroseconds].map((receipt) => ({
+                ...closure,
+                closure_evidence: receipt,
+              })),
+            },
+          }),
+        );
+        await repairs
+          .getByRole("button", { name: "Repair history", exact: true })
+          .click();
+        const fallback = repairs.getByText("Closure evidence requires review", {
+          exact: true,
+        });
+        await fallback.last().waitFor();
+        assert.equal(await fallback.count(), 3);
+        assert.equal(await repairs.locator("[data-repair-evidence-clock]").count(), 0);
+        await page.unroute(scopedHistory);
         assert.equal(
           charger.commands.some((command) =>
             [
