@@ -332,12 +332,16 @@ const { SimulatedCharger, poll } = require("./helpers/csms-local.cjs");
           validMicroseconds,
         ];
         let interceptedHistoryReads = 0;
-        await page.route(scopedHistory, (route) => {
+        let releaseOlderHistoryRead;
+        const olderHistoryRelease = new Promise((resolve) => { releaseOlderHistoryRead = resolve; });
+        await page.route(scopedHistory, async (route) => {
           if (route.request().method() !== "GET") return route.continue();
           interceptedHistoryReads++;
+          if (interceptedHistoryReads === 2) await olderHistoryRelease;
           return route.fulfill({
             json: {
               ...history,
+              last_page: 2,
               data: fixtureReceipts.map((receipt) => ({
                 ...closure,
                 closure_evidence: receipt,
@@ -364,6 +368,40 @@ const { SimulatedCharger, poll } = require("./helpers/csms-local.cjs");
             validMicroseconds.fault.occurred_at,
           ),
         );
+        const nextHistoryUrl = new URL(historyUrl);
+        nextHistoryUrl.searchParams.set("page", "2");
+        const scopedNextHistory = (url) => url.href === nextHistoryUrl.href;
+        const newestNote = "Newer synthetic repair history page";
+        await page.route(scopedNextHistory, (route) => {
+          if (route.request().method() !== "GET") return route.continue();
+          return route.fulfill({
+            json: {
+              ...history,
+              current_page: 2,
+              last_page: 2,
+              data: [{ ...closure, note: newestNote }],
+            },
+          });
+        });
+        const newestHistory = repairs.getByText(newestNote, { exact: true });
+        const repairCard = repairs.locator(`[data-repair-order-id="${repairList.data[0].id}"]`);
+        try {
+          await Promise.all([
+            page.waitForRequest((request) =>
+              request.method() === "GET" && scopedHistory(new URL(request.url())),
+            ),
+            historyButton.click(),
+          ]);
+          await repairCard.getByRole("button", { name: "Next", exact: true }).click();
+          await newestHistory.waitFor();
+        } finally {
+          releaseOlderHistoryRead();
+        }
+        await poll(() => historyButton.isEnabled(), "prior repair history request settled");
+        assert.equal(await newestHistory.count(), 1);
+        assert.equal(await fallback.count(), 0);
+        assert.equal(interceptedHistoryReads, 2);
+        await page.unroute(scopedNextHistory);
         await page.unroute(scopedHistory);
         const restoredResponsePromise = page.waitForResponse(
           (response) => scopedHistory(new URL(response.url())) && response.request().method() === "GET",
@@ -372,7 +410,7 @@ const { SimulatedCharger, poll } = require("./helpers/csms-local.cjs");
         const restoredResponse = await restoredResponsePromise;
         assert.equal(restoredResponse.ok(), true);
         assert.deepEqual((await restoredResponse.json()).data, history.data);
-        await fallback.first().waitFor({ state: "detached" });
+        await newestHistory.waitFor({ state: "detached" });
         assert.equal(await evidenceClocks.count(), 3);
         assert.equal(
           charger.commands.some((command) =>

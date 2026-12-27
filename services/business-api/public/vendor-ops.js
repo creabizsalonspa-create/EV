@@ -2757,11 +2757,17 @@ window.createVendorWorkspace = ({
                     ),
                 );
                 const history = document.createElement("section");
+                let historyRequest = 0;
                 async function loadHistory(page = 1) {
-                    const events = await api(
-                        `${path}/${row.id}/history?page=${page}`,
-                    );
-                    if (!current()) return;
+                    const request = ++historyRequest;
+                    let events;
+                    try {
+                        events = await api(`${path}/${row.id}/history?page=${page}`);
+                    } catch (error) {
+                        if (!current() || request !== historyRequest) return;
+                        throw error;
+                    }
+                    if (!current() || request !== historyRequest) return;
                     history.replaceChildren();
                     for (const item of events.data) {
                         history.append(
