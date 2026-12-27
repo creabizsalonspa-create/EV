@@ -28,12 +28,21 @@
             Number.isSafeInteger(policy.revision) && policy.revision > 0 &&
             Array.isArray(languages) && languages[0] === "en" &&
             (languages.length === 1 || (languages.length === 2 && languages[1] === "ar"));
-        const enabled = valid && languages.length === 2;
-        if (valid && policy.revision > revision) {
+        if (!valid) {
+            arabicEnabled = false;
+            return;
+        }
+        // An older valid response cannot replace a newer confirmed decision.
+        if (policy.revision < revision) return;
+        const enabled = languages.length === 2;
+        if (policy.revision > revision) {
             revision = policy.revision;
             revisionAllowsArabic = enabled;
+        } else if (!enabled) {
+            // Conflicting responses at the same revision must fail closed.
+            revisionAllowsArabic = false;
         }
-        arabicEnabled = enabled && policy.revision === revision && revisionAllowsArabic;
+        arabicEnabled = revisionAllowsArabic;
     }
     function refresh({ force = false, confirmedPolicy } = {}) {
         if (pending && !force) return pending;

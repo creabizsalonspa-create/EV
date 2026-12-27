@@ -85,12 +85,120 @@ async function verifyAdminRefresh() {
     assert.equal(window.EvLanguages.language, "en", "A stale public read cannot restore Arabic");
 }
 
+async function verifyAdminSaveReceipts() {
+    const window = { EvLocale: { refreshLanguages: async settings => { refreshes.push(settings); } } };
+    const toggle = { checked: false };
+    const save = {};
+    const form = { elements: { arabic_enabled: toggle }, reset() {}, querySelector: () => save };
+    const refresh = {};
+    const status = { dataset: {} };
+    const document = {
+        documentElement: { lang: "en" },
+        getElementById: id => ({
+            "admin-settings": { querySelector: () => form },
+            "admin-language-refresh": refresh,
+            "admin-language-status": status,
+        })[id],
+    };
+    const policy = (revision, enabled) => ({
+        default_language: "en", revision, arabic_enabled: enabled,
+        enabled_languages: enabled ? ["en", "ar"] : ["en"],
+    });
+    const refreshes = [];
+    let settings = policy(4, false);
+    let receipt;
+    const writes = [];
+    runInNewContext(readFileSync("services/business-api/public/admin-language-settings.js", "utf8"), {
+        window, document,
+    });
+    await window.EvAdminLanguageSettings.setActor({ role: "admin" }, async (path, method, body) => {
+        assert.equal(path, "admin/settings/languages");
+        if (method !== "PUT") return settings;
+        writes.push({ ...body });
+        return receipt;
+    });
+    const submit = () => form.onsubmit({ preventDefault() {} });
+    for (const invalid of [policy(4, true), policy(5, false), {
+        ...policy(5, true), enabled_languages: ["en"],
+    }]) {
+        receipt = invalid;
+        toggle.checked = true;
+        await submit();
+        assert.match(status.textContent, /could not be confirmed/);
+        assert.equal(form.hidden, true);
+        assert.equal(save.disabled, true);
+        const reads = refreshes.length;
+        const attempts = writes.length;
+        await submit();
+        assert.equal(writes.length, attempts);
+        assert.equal(refreshes.length, reads);
+        await refresh.onclick();
+        assert.equal(toggle.checked, false);
+    }
+    assert.equal(refreshes.length, 4, "Only authoritative settings reads may refresh the language policy");
+    receipt = policy(5, true);
+    toggle.checked = true;
+    await submit();
+    assert.equal(status.textContent, "Language settings saved.");
+    assert.deepEqual(writes.at(-1), { arabic_enabled: true, expected_revision: 4 });
+    assert.equal(refreshes.at(-1), receipt);
+
+    await submit();
+    assert.equal(status.textContent, "Language settings saved.");
+    assert.deepEqual(writes.at(-1), { arabic_enabled: true, expected_revision: 5 });
+    assert.equal(refreshes.at(-1), receipt);
+
+    settings = { ...policy(5, true), enabled_languages: ["en"] };
+    await refresh.onclick();
+    assert.match(status.textContent, /could not be loaded/);
+    assert.equal(form.hidden, true);
+    assert.equal(save.disabled, true);
+    assert.equal(refreshes.length, 6);
+}
+
+async function verifyRevisionConflicts() {
+    const window = new EventTarget();
+    const document = new EventTarget();
+    let response;
+    const preferred = "ar";
+    runInNewContext(readFileSync("services/business-api/public/language-activation.js", "utf8"), {
+        window, document, Event, AbortSignal,
+        localStorage: { getItem: () => preferred },
+        fetch: async () => response,
+    });
+    const languages = window.EvLanguages;
+    const policy = (revision, enabled_languages) => ({ default_language: "en", revision, enabled_languages });
+    async function refresh(publicPolicy, confirmedPolicy) {
+        response = publicPolicy ? { ok: true, json: async () => publicPolicy } : { ok: false };
+        await languages.refresh({ force: true, confirmedPolicy });
+    }
+    assert.equal(languages.language, "en");
+    await refresh(policy(2, ["en"]), policy(3, ["en", "ar"]));
+    assert.equal(languages.language, "ar", "Older public settings must not undo a confirmed enable");
+    await refresh(policy(3, ["en"]));
+    assert.equal(languages.language, "en", "Conflicting settings at the same revision fail closed");
+    await refresh(policy(3, ["en", "ar"]));
+    assert.equal(languages.language, "en", "The conflicting revision cannot restore Arabic");
+    await refresh(policy(4, ["en", "ar"]));
+    assert.equal(languages.language, "ar", "A fresh revision restores the saved preference");
+    await refresh(null);
+    assert.equal(languages.language, "en", "Unavailable policy falls back to English");
+    await refresh(policy(3, ["en", "ar"]));
+    assert.equal(languages.language, "en", "An older response cannot undo fallback");
+    await refresh(policy(4, ["en", "ar"]));
+    assert.equal(languages.language, "ar", "A valid current response restores availability");
+}
+
 (async () => {
+    await verifyRevisionConflicts();
+    console.log("PASS revision conflicts fail closed and stale policies preserve confirmed settings.");
     await verifyForegroundRefresh("visibilitychange");
     await verifyForegroundRefresh("pageshow");
     console.log("PASS foreground refresh supersedes a pending language request.");
     await verifyAdminRefresh();
     console.log("PASS authoritative Super Admin settings refresh switches the tab to English.");
+    await verifyAdminSaveReceipts();
+    console.log("PASS Super Admin accepts only matching language settings receipts.");
     const browser = await chromium.launch({
         executablePath: process.env.EV_CHROMIUM_PATH || undefined,
         args: ["--no-sandbox"],
@@ -173,20 +281,36 @@ async function verifyAdminRefresh() {
         revision = 4;
         await page.evaluate(() => EvLocale.refreshLanguages());
         assert.deepEqual(await read(), arabic);
-        await page.evaluate(() => EvAdminLanguageSettings.setActor({ role: "admin" }, async (path, method, body) => {
-            if (method === "PUT") {
-                if (path !== "admin/settings/languages" || body.arabic_enabled !== false || body.expected_revision !== 4) {
-                    throw Error("Unexpected language settings update");
+        await page.evaluate(() => {
+            let savedArabic = true;
+            let savedRevision = 4;
+            return EvAdminLanguageSettings.setActor({ role: "admin" }, async (path, method, body) => {
+                if (method === "PUT") {
+                    if (path !== "admin/settings/languages" || body.arabic_enabled === savedArabic || body.expected_revision !== savedRevision) {
+                        throw Error("Unexpected language settings update");
+                    }
+                    savedArabic = body.arabic_enabled;
+                    savedRevision++;
                 }
-                return { default_language: "en", enabled_languages: ["en"], arabic_enabled: false, revision: 5 };
-            }
-            return { default_language: "en", enabled_languages: ["en", "ar"], arabic_enabled: true, revision: 4 };
-        }));
+                return {
+                    default_language: "en", enabled_languages: savedArabic ? ["en", "ar"] : ["en"],
+                    arabic_enabled: savedArabic, revision: savedRevision,
+                };
+            });
+        });
         await page.locator('#admin-settings [name="arabic_enabled"]').uncheck();
         await page.locator('#admin-settings [type="submit"]').click();
         await page.waitForFunction(() => !document.getElementById("admin-language-refresh").disabled);
         assert.equal(await page.locator("#admin-language-status").textContent(), "Language settings saved.");
         assert.deepEqual(await read(), english, "A stale public read must not undo the confirmed disable");
+        enabledLanguages = ["en"];
+        revision = 5;
+        await page.locator('#admin-settings [name="arabic_enabled"]').check();
+        await page.locator('#admin-settings [type="submit"]').click();
+        await page.waitForFunction(() => !document.getElementById("admin-language-refresh").disabled);
+        assert.equal(await page.locator("#admin-language-status").textContent(), "تم حفظ إعدادات اللغة.");
+        assert.deepEqual(await read(), arabic, "A stale public read must not undo the confirmed enable");
+        enabledLanguages = ["en", "ar"];
         revision = 6;
         await page.evaluate(() => EvLocale.refreshLanguages());
         assert.deepEqual(await read(), arabic);
