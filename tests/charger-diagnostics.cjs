@@ -282,11 +282,25 @@ const { SimulatedCharger, poll } = require("./helpers/csms-local.cjs");
           latest: {...closure.closure_evidence.latest, occurred_at: "2026-11-07T08:00:00.123003Z"},
           reviewed_at: "2026-11-07T08:00:00.123004Z",
         };
+        const atReviewWindowBoundary = {
+          ...reversedMicroseconds,
+          fault: {...reversedMicroseconds.fault, occurred_at: "2026-11-07T08:00:00.123000Z"},
+          reviewed_at: "2026-11-07T08:05:00.123003Z",
+        };
+        const inconsistentRepeatedEvent = {
+          ...atReviewWindowBoundary,
+          latest: {
+            ...atReviewWindowBoundary.latest,
+            source_event_id: atReviewWindowBoundary.recovery.source_event_id,
+          },
+          reviewed_at: "2026-11-07T08:00:00.123004Z",
+        };
         await page.route(scopedHistory, (route) =>
           route.fulfill({
             json: {
               ...history,
-              data: [invalidEvidence, reversedEvents, reversedMicroseconds].map((receipt) => ({
+              data: [invalidEvidence, reversedEvents, reversedMicroseconds,
+                atReviewWindowBoundary, inconsistentRepeatedEvent].map((receipt) => ({
                 ...closure,
                 closure_evidence: receipt,
               })),
@@ -300,7 +314,7 @@ const { SimulatedCharger, poll } = require("./helpers/csms-local.cjs");
           exact: true,
         });
         await fallback.last().waitFor();
-        assert.equal(await fallback.count(), 3);
+        assert.equal(await fallback.count(), 5);
         assert.equal(await repairs.locator("[data-repair-evidence-clock]").count(), 0);
         await page.unroute(scopedHistory);
         assert.equal(

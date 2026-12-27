@@ -62,10 +62,10 @@
       "5.2.9",
       "2.10.7"
     ],
-    "canonical_sha": "066b2bc70fc6d55ac5f85690082ac1868229d0f9",
+    "canonical_sha": "a902238a091f8353927b22ae313777f484827ca4",
     "related_pr": 892,
-    "implementation": "Validate strict source UTC clocks and ordered receipt identifiers and timestamps before presenting historical repair recovery on web or mobile. Invalid or legacy evidence remains explicitly under review. Browser validation retains source microseconds and uses strict fault-before-recovery ordering even for events in the same millisecond.",
-    "verification": "All 10 focused cases passed in America/Los_Angeles and Asia/Dubai using the exact JavaScript validator and shared formatter. Six false-positive receipts reproduced on the canonical validator. JavaScript syntax and Git whitespace checks passed. Existing connected browser and Flutter tests now cover valid and rejected history receipts. Full hosted Platform and Native validation remain pending. All 14 shared clock tests passed. The focused exact browser predicate reproduced three misclassifications on the preceding prepared version and passed the repaired chronology. Added a connected sub-millisecond reversed receipt regression.",
+    "implementation": "Validate strict source UTC clocks and ordered receipt identifiers and timestamps before presenting historical repair recovery on web or mobile. Invalid or legacy evidence remains explicitly under review. Browser validation retains source microseconds and uses strict fault-before-recovery ordering even for events in the same millisecond. Require the latest observation to be strictly within five minutes of the stored review and require identical instants when recovery and latest share a source event ID, matching the backend receipt contract.",
+    "verification": "All seven scoped preimages matched canonical after #894. The first pass reproduced six false positives on canonical. The latest pass reproduced three more false positives on the preceding prepared source and passed all 13 exact web receipt cases in America/Los_Angeles and Asia/Dubai. All 14 shared clock tests, JavaScript syntax, and Git whitespace checks passed. Connected browser and Flutter coverage includes reversed sub-millisecond evidence, the five-minute review boundary, and inconsistent repeated source identity; full hosted Platform and Native remain pending.",
     "next_action": "Run exact-head Platform and Native repair history checks before protected integration. Preserve separate physical repair acceptance.",
     "prepared_branch": "agent1/prepared-repair-closure-chronology-20261227"
   }

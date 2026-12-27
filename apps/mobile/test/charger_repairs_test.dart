@@ -124,6 +124,14 @@ void main() {
                 'occurred_at': '2026-12-04T04:58:00Z',
               },
             },
+            {...receipt, 'reviewed_at': '2026-12-04T09:04:00+04:00'},
+            {
+              ...receipt,
+              'latest': {
+                'source_event_id': 2,
+                'occurred_at': '2026-12-04T04:59:00Z',
+              },
+            },
           ])
             {
               'state': 'closed',
@@ -156,7 +164,7 @@ void main() {
       expect(find.textContaining('Recovery #2'), findsOneWidget);
       expect(find.textContaining('Latest observation #3'), findsOneWidget);
       expect(find.text('Physical repair not verified'), findsOneWidget);
-      expect(find.text('Closure evidence requires review'), findsNWidgets(3));
+      expect(find.text('Closure evidence requires review'), findsNWidgets(5));
       expect(find.textContaining('PRIVATE_DIGEST'), findsNothing);
       expect(api.attempts, 0);
     },

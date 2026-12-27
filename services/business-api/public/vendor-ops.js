@@ -2798,7 +2798,9 @@ window.createVendorWorkspace = ({
                             fault.id < recovery.id && recovery.id <= latest.id &&
                             fault.occurredAt < recovery.occurredAt &&
                             recovery.occurredAt <= latest.occurredAt &&
-                            latest.occurredAt <= reviewedAt;
+                            latest.occurredAt <= reviewedAt &&
+                            reviewedAt - latest.occurredAt < 300_000_000n &&
+                            (recovery.id !== latest.id || recovery.occurredAt === latest.occurredAt);
                         if (!complete) {
                             history.append(
                                 ui("p", "Closure evidence requires review"),

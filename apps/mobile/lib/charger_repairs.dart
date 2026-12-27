@@ -463,7 +463,9 @@ class _ClosureEvidence extends StatelessWidget {
         recovery.$1 <= latest.$1 &&
         fault.$2.isBefore(recovery.$2) &&
         !latest.$2.isBefore(recovery.$2) &&
-        !reviewed.isBefore(latest.$2);
+        !reviewed.isBefore(latest.$2) &&
+        latest.$2.isAfter(reviewed.subtract(const Duration(minutes: 5))) &&
+        (recovery.$1 != latest.$1 || recovery.$2.isAtSameMomentAs(latest.$2));
   }
 
   @override

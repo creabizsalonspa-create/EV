@@ -11,6 +11,7 @@ window.EvAdminLanguageSettings = (() => {
     let generation = 0;
     let request = null;
     let revision = null;
+    let confirmedArabicEnabled = false;
 
     function clear() {
         generation++;
@@ -34,11 +35,16 @@ window.EvAdminLanguageSettings = (() => {
     function render(settings) {
         if (settings?.default_language !== "en"
             || typeof settings.arabic_enabled !== "boolean"
-            || !Number.isSafeInteger(settings.revision) || settings.revision < 1) {
+            || !Number.isSafeInteger(settings.revision) || settings.revision < 1
+            || !Array.isArray(settings.enabled_languages)
+            || settings.enabled_languages.length !== (settings.arabic_enabled ? 2 : 1)
+            || settings.enabled_languages[0] !== "en"
+            || (settings.arabic_enabled && settings.enabled_languages[1] !== "ar")) {
             throw Error("Invalid language settings.");
         }
         revision = settings.revision;
-        toggle.checked = settings.arabic_enabled;
+        confirmedArabicEnabled = settings.arabic_enabled;
+        toggle.checked = confirmedArabicEnabled;
         form.hidden = false;
     }
 
@@ -75,12 +81,17 @@ window.EvAdminLanguageSettings = (() => {
         save.disabled = true;
         toggle.disabled = true;
         refresh.disabled = true;
+        const enabled = toggle.checked;
+        const receiptRevision = revision + Number(enabled !== confirmedArabicEnabled);
         try {
             const settings = await request(path, "PUT", {
-                arabic_enabled: toggle.checked,
+                arabic_enabled: enabled,
                 expected_revision: revision,
             });
             if (epoch !== generation) return;
+            if (settings?.arabic_enabled !== enabled || settings?.revision !== receiptRevision) {
+                throw Error("Unexpected language settings receipt.");
+            }
             render(settings);
             showStatus("Language settings saved.", "تم حفظ إعدادات اللغة.");
             await window.EvLocale?.refreshLanguages?.(settings);
