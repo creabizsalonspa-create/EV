@@ -23,6 +23,8 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
     const pageNumber=Number(path.split('?page=')[1]);window.reads.push(pageNumber);
     if(window.failRead){window.failRead=false;throw Error('PRIVATE POLLING READ ERROR');}
     const snapshot = {catalog_health:{state:'attention',checked_at:'2026-11-15T12:00:00.000000Z',max_age_seconds:86400,published_count:6,within_policy_count:1,stale_count:3,unknown_age_count:2,future_clock_count:2,evidence:'PARTNER_CATALOG_TIMESTAMPS_ONLY',physical_availability_verified:false,remote_control:false,billing_authority:false},configured:true,read_only_polling:true,billing_authority:false,remote_control:false,intervals:[15,60],plans:[{module:'locations',enabled:window.enabled,consent_current:window.enabled,revision:'9007199254740993',interval_minutes:60,negotiated:true,running:false,next_run_at:'2026-11-15 13:00:00'}],history:{data:[{module:'locations',state:'failed',started_at:'<img src=x onerror=alert(1)>',result_code:'poll_requires_review'},{module:'locations',state:'completed',started_at:'2026-11-15T15:45:00+04:00',counts:{created:1,updated:2,duplicate:3,stale:4}}],current_page:pageNumber,last_page:2}};
+    snapshot.plans[0].stopped_reason='toString';
+    Object.assign(snapshot.history.data[0], {module:'toString',state:'toString'});
     if(window.invalidSnapshot==='duplicate')snapshot.plans.push({...snapshot.plans[0]});
     if(window.invalidSnapshot==='interval')snapshot.plans[0].interval_minutes=999;
     if(window.invalidSnapshot==='page')snapshot.history.current_page=pageNumber+1;
@@ -40,6 +42,9 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
    assert.equal(await clock.textContent(),await page.evaluate(value=>window.EvStationTime.serverEventTime(value,document.documentElement.lang),source));
   }
   assert.equal(await page.locator('time:not([datetime])').textContent(),ar?'وقت الحدث غير متاح':'Event time unavailable');
+  assert.equal(await page.getByText(ar?'تلزم المراجعة':'Review required',{exact:true}).count(),2);
+  assert.equal(await page.getByText('toString',{exact:true}).count(),0);
+  assert.equal(await page.getByRole('combobox',{name:ar?'فاصل القراءة بالدقائق':'Polling interval in minutes',exact:true}).count(),1);
   assert.equal(await page.getByText('<img src=x onerror=alert(1)>',{exact:false}).count(),0);
   if(ar){
    const consent=page.getByRole('checkbox');
@@ -51,6 +56,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
    assert.equal(await page.locator('html').getAttribute('lang'),'en');
    assert.equal(await page.getByRole('heading',{name:'Scheduled partner synchronization',exact:true}).count(),1);
    assert.equal(await page.getByRole('combobox',{name:'Polling interval in minutes',exact:true}).count(),1);
+   assert.equal(await page.getByText('Review required',{exact:true}).count(),2);
    assert.equal(await page.locator('select option[value="60"]').textContent(),'60 minutes');
    assert.match(await page.locator('time[datetime="2026-11-15T11:45:00.000Z"]').textContent(),/Nov/);
    assert.deepEqual(await page.evaluate(()=>({reads:window.reads,writes:window.writes})),{reads:[1],writes:[]});

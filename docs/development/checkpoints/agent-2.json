@@ -117,9 +117,9 @@
       862,
       872
     ],
-    "canonical_sha": "5a4aae557df63eeba24dcb9ad03dd05b74e91be1",
+    "canonical_sha": "8e67449f9f3c242f5c777d0a6f2ccae9d572975b",
     "implementation": "Continue the merged OCPI polling consent workspace. Render mounted controls, status and history through the existing language policy without refetching or altering reviewed consent. Show catalog check, next eligible poll and history in localized UTC and display explicit unavailable text for malformed history clocks.",
-    "verification": "Exact canonical blobs verified. The focused Node VM reproduced stale Arabic and raw or malformed clocks on canonical. The candidate passed EN/AR policy toggles, three valid UTC clock presentations and malformed-clock fallback, zero polling reads or writes during toggles, stable consent and exact integer revision strings in America/Los_Angeles and Asia/Dubai. Node syntax and Git whitespace checks passed. Browser assertions were added to the existing OCPI suite. The local Chromium wrapper could not find its binary.",
+    "verification": "Exact canonical blobs verified. The focused Node VM reproduced stale Arabic and raw or malformed clocks on canonical. The candidate passed EN/AR policy toggles, three valid UTC clock presentations and malformed-clock fallback, zero polling reads or writes during toggles, stable consent and exact integer revision strings in America/Los_Angeles and Asia/Dubai. Follow-up testing reproduced a prepared-candidate render failure for unsupported module and status labels and verified that these values now preserve mounted controls and clocks with localized review text. Playwright's selector engine resolved the exact EN/AR accessible combobox name. Node syntax and Git whitespace checks passed. The hosted browser assertions await CI because the local Chromium wrapper could not find its binary.",
     "next_action": "Validate the exact candidate with hosted OCPI browser and mandatory Platform checks before protected integration. Full localization, regional presentation, authorized adapter scope and partner interoperability acceptance remain open.",
     "prepared_branch": "agent2/prepared-ocpi-polling-localization-20261227"
   }

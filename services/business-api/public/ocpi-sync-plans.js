@@ -44,9 +44,26 @@ window.EvOcpiSyncPlans = {
         const node = ocpiPollingText;
         const valid = n => root.isConnected && current() && !document.hidden && n === sequence;
         const base = `ocpi/providers/${providerId}/sync-plans`;
-        const modules = () => ({locations:t('Stations','المحطات'),tariffs:t('Tariffs','التعرفات'),sessions:t('Partner sessions','جلسات الشريك'),cdrs:t('Charge detail records','سجلات تفاصيل الشحن')});
-        const state = value => ({claimed:t('Reading partner','قراءة الشريك'),completed:t('Reports synchronized','تمت مزامنة التقارير'),failed:t('Read failed; review partner','فشلت القراءة؛ راجع الشريك'),cancelled:t('Cancelled after consent or authority changed','ألغي بعد تغيير الموافقة أو الصلاحية'),interrupted:t('Interrupted; review before enabling','انقطع؛ راجع قبل التفعيل')}[value] || t('Review required','تلزم المراجعة'));
-        const stopped = value => ({operator_disabled:t('Disabled by an operator','عطله المشغّل'),consent_or_partner_changed:t('Approval or partner configuration changed. Review and renew consent.','تغيرت الموافقة أو إعدادات الشريك. راجع وجدد الموافقة.'),interrupted_poll:t('Interrupted poll. Review the earlier run before enabling.','انقطعت القراءة. راجع العملية السابقة قبل التفعيل.')}[value] || t('Review required','تلزم المراجعة'));
+        const modules = {
+            locations: t('Stations', 'المحطات'),
+            tariffs: t('Tariffs', 'التعرفات'),
+            sessions: t('Partner sessions', 'جلسات الشريك'),
+            cdrs: t('Charge detail records', 'سجلات تفاصيل الشحن'),
+        };
+        const states = {
+            claimed: t('Reading partner', 'قراءة الشريك'),
+            completed: t('Reports synchronized', 'تمت مزامنة التقارير'),
+            failed: t('Read failed; review partner', 'فشلت القراءة؛ راجع الشريك'),
+            cancelled: t('Cancelled after consent or authority changed', 'ألغي بعد تغيير الموافقة أو الصلاحية'),
+            interrupted: t('Interrupted; review before enabling', 'انقطع؛ راجع قبل التفعيل'),
+        };
+        const stopReasons = {
+            operator_disabled: t('Disabled by an operator', 'عطله المشغّل'),
+            consent_or_partner_changed: t('Approval or partner configuration changed. Review and renew consent.', 'تغيرت الموافقة أو إعدادات الشريك. راجع وجدد الموافقة.'),
+            interrupted_poll: t('Interrupted poll. Review the earlier run before enabling.', 'انقطعت القراءة. راجع العملية السابقة قبل التفعيل.'),
+        };
+        const labelFor = (labels, key) => (typeof key === 'string' && Object.hasOwn(labels, key) ? labels[key] : null);
+        const reviewRequired = t('Review required', 'تلزم المراجعة');
         const counts = value => {
             if (value == null) return null;
             try {
@@ -91,7 +108,7 @@ window.EvOcpiSyncPlans = {
                 data.history.last_page < 1 || !Array.isArray(data.history.data)) {
                 throw Error('Invalid polling scope');
             }
-            const supportedModules = Object.keys(modules());
+            const supportedModules = Object.keys(modules);
             const seen = new Set();
             for (const plan of data.plans) {
                 if (!plan || !supportedModules.includes(plan.module) || seen.has(plan.module) ||
@@ -112,7 +129,7 @@ window.EvOcpiSyncPlans = {
             button(root, t('Refresh', 'تحديث'), () => load(page));
             if (!data.configured) root.append(node('p', t('Background polling is disabled on this server.', 'القراءة الدورية معطلة على هذا الخادم.')));
             for (const plan of data.plans) {
-                const card = node('article'); root.append(card); card.append(node('h4', modules()[plan.module]), node('p', plan.consent_current ? t('Current consent', 'موافقة حالية') : t('No current consent', 'لا توجد موافقة حالية')));
+                const card = node('article'); root.append(card); card.append(node('h4', modules[plan.module]), node('p', plan.consent_current ? t('Current consent', 'موافقة حالية') : t('No current consent', 'لا توجد موافقة حالية')));
                 if (plan.next_run_at !== null && plan.next_run_at !== undefined) {
                     const next = node('p');
                     next.append(node('span', t('Next eligible poll: ', 'موعد القراءة المتاحة التالي: ')), ocpiPollingClock(plan.next_run_at));
@@ -121,7 +138,7 @@ window.EvOcpiSyncPlans = {
                 if (plan.running) card.append(node('p', t('Poll in progress; an interrupted run requires review.', 'قراءة قيد التنفيذ؛ الانقطاع يتطلب المراجعة.')));
                 if (plan.stopped_reason) {
                     const reason = node('p');
-                    reason.append(node('span', t('Paused: ', 'متوقف: ')), node('span', stopped(plan.stopped_reason)));
+                    reason.append(node('span', t('Paused: ', 'متوقف: ')), node('span', labelFor(stopReasons, plan.stopped_reason) || reviewRequired));
                     card.append(reason);
                 }
                 if (plan.enabled) button(card, t('Disable module polling', 'تعطيل قراءة الوحدة'), async () => {
@@ -155,7 +172,11 @@ window.EvOcpiSyncPlans = {
             root.append(node('h4', t('Private polling history', 'سجل القراءة الخاص')));
             for (const run of data.history.data) {
                 const row = node('p');
-                const details = [modules()[run.module], state(run.state), counts(run.counts)].filter(Boolean);
+                const details = [
+                    labelFor(modules, run.module),
+                    labelFor(states, run.state) || reviewRequired,
+                    counts(run.counts),
+                ].filter(Boolean);
                 row.append(ocpiPollingClock(run.started_at));
                 for (const labels of details) row.append(' · ', node('span', labels));
                 root.append(row);
