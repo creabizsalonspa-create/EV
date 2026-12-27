@@ -1,5 +1,6 @@
 (() => {
     const preferenceKey = "creabiz.locale";
+    const policyRevisionKey = "creabiz.language-policy-revision";
     let preferred = "en";
     let arabicEnabled = false;
     let revision = 0;
@@ -81,12 +82,25 @@
             control.hidden = !arabicEnabled;
         }
     }
+    function announceRevision(confirmedRevision) {
+        if (!Number.isSafeInteger(confirmedRevision) || confirmedRevision < 1) return;
+        try {
+            localStorage.setItem(policyRevisionKey, String(confirmedRevision));
+        } catch {}
+    }
     window.EvLanguages = {
-        select, refresh, updateSelector,
+        select, refresh, updateSelector, announceRevision,
         get arabicEnabled() { return arabicEnabled; },
         get language() { return effective(); },
     };
     window.addEventListener("storage", event => {
+        if (event.key === policyRevisionKey) {
+            const announced = Number(event.newValue);
+            // A cross-tab notification is a hint to read the server, not a policy.
+            if (Number.isSafeInteger(announced) && announced > revision &&
+                String(announced) === event.newValue) refresh({ force: true });
+            return;
+        }
         if (event.key !== preferenceKey && event.key !== null) return;
         readPreference();
         notify();

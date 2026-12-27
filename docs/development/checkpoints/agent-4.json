@@ -513,8 +513,16 @@
     "canonical_sha": "a902238a091f8353927b22ae313777f484827ca4",
     "related_pr": 894,
     "implementation": "Align mobile language revision handling with the prepared browser policy. Older valid settings cannot replace the newer decision. Contradictory settings at the current revision and unavailable settings fall back to English without losing the saved Arabic preference. Refresh the language configuration when a guarded Customer or Vendor sign-in publishes the accepted account so a resume-time policy read interrupted by the session fence cannot leave the UI in English until the next lifecycle event.",
-    "verification": "A focused state-transition harness over the exact extracted Dart decision block reproduced two incorrect transitions on canonical and passed all eight candidate transitions. Added an AppPreferences Flutter regression for default English, stale disable, same-revision contradiction, outage, and current-response recovery without rewriting preferences. Native SDK unavailable locally; hosted Flutter execution pending. The focused harness over the exact Dart login tail and preference logic reproduced the stuck-English case in both roles and passed after the change, with one recheck per accepted login and none for stale logins. Added a Flutter widget regression for each role. Hosted Native still pending.",
-    "next_action": "Run exact-head Native and Platform checks on the mobile language policy and post-login recovery. Preserve full-workflow and production-acceptance boundaries.",
-    "related_web_merge": "a902238a091f8353927b22ae313777f484827ca4"
+    "verification": "All six exact-head Platform jobs and both Native jobs passed, including customer/vendor sign-in language recovery and current/older policy handling. Canonical merge tree matches the tested source. Canonical offline QA passed; post-merge Platform and Native remain pending.",
+    "next_action": "Verify post-merge checks and continue broader cross-client localization acceptance.",
+    "related_web_merge": "a902238a091f8353927b22ae313777f484827ca4",
+    "pr": 895,
+    "source_sha": "a8cae17abda3fcb54445f7eb88300ee7801da69d",
+    "source_platform_run": 52088465983,
+    "source_native_run": 52088466044,
+    "merge_sha": "114a4d2abc9a619788827e06e3d6b97d7be71321",
+    "post_merge_platform_run": 52102388069,
+    "post_merge_native_run": 52102388133,
+    "post_merge_offline_qa_run": 52102388157
   }
 }
