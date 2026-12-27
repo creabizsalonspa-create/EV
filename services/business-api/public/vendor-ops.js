@@ -2808,12 +2808,10 @@ window.createVendorWorkspace = ({
                         );
                         for (const [key, label] of labels) {
                             const row = receipt[key];
-                            history.append(
-                                ui("p", label, {
-                                    id: row.source_event_id,
-                                    at: row.occurred_at,
-                                }),
-                            );
+                            const clock = eventClock(row.occurred_at);
+                            clock.dataset.repairEvidenceClock = key;
+                            clock.dataset.sourceEventId = row.source_event_id;
+                            history.append(ui("p", label, { id: row.source_event_id }), clock);
                         }
                         history.append(
                             ui("p", "Physical repair not verified"),

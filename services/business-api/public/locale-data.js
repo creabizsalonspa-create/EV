@@ -3217,17 +3217,17 @@ window.EV_MESSAGES = {
         en: "Physical repair not verified",
         ar: "الإصلاح الفعلي غير متحقق",
     },
-    "Fault #{id} · {at}": {
-        en: "Fault #{id} · {at}",
-        ar: "العطل رقم {id} · {at}",
+    "Fault #{id}": {
+        en: "Fault #{id}",
+        ar: "العطل رقم {id}",
     },
-    "Recovery #{id} · {at}": {
-        en: "Recovery #{id} · {at}",
-        ar: "التعافي رقم {id} · {at}",
+    "Recovery #{id}": {
+        en: "Recovery #{id}",
+        ar: "التعافي رقم {id}",
     },
-    "Latest observation #{id} · {at}": {
-        en: "Latest observation #{id} · {at}",
-        ar: "آخر رصد رقم {id} · {at}",
+    "Latest observation #{id}": {
+        en: "Latest observation #{id}",
+        ar: "آخر رصد رقم {id}",
     },
     "Begin repair": { en: "Begin repair", ar: "بدء الإصلاح" },
     "Submit repair review": {

@@ -459,6 +459,27 @@
     "previous_source_sha": "c31be9a8f681d85f390ea187a0d23744d0e48f15",
     "previous_platform_run": 51990347877,
     "prior_fixture_fix_sha": "6b25912e8c436f2df038dfdab3240a14533dd932",
-    "prior_fixture_fix_run": 51998163043
+    "prior_fixture_fix_run": 51998163043,
+    "source_sha": "a715dc18b8ddff0d2c9b3a1002c81a8de1aa4ab4",
+    "source_platform_run": 52011292580,
+    "merge_sha": "edc477cb22a1f1e23b2f2251560fa530150bb97e",
+    "post_merge_runs": [
+      52025046659,
+      52025046642
+    ],
+    "hosted_status": "All six required jobs passed, including the connected diagnostic files assertions. Protected merge matches the tested tree."
+  },
+  "browser_repair_evidence_clock_candidate": {
+    "requirement_id": "2.10.7",
+    "branch": "agent4/prepared-browser-repair-evidence-clocks-20261227",
+    "base_candidate_pr": 891,
+    "base_candidate_sha": "a715dc18b8ddff0d2c9b3a1002c81a8de1aa4ab4",
+    "implementation": "Localize fault, recovery and latest source observation timestamps in web repair closure history with the shared UTC formatter and translatable event labels. Keep original source evidence checks.",
+    "test_status": "Four Platform jobs passed. Connected charger diagnostics timed out on the exact English fault label before reaching the event clock. The corrected test uses the evidence role and source event ID selector directly, compares both translated timestamps to the receipt and verifies the displayed value. Existing source and physical repair assertions remain. Node syntax passed; hosted validation pending.",
+    "next_action": "Verify exact-head Platform validation including the connected charger diagnostics regression. Full original regional presentation acceptance remains open.",
+    "canonical_sha": "edc477cb22a1f1e23b2f2251560fa530150bb97e",
+    "pr": 892,
+    "previous_source_sha": "192daf5429abc14e8acb34d7ab6004904351a046",
+    "previous_platform_run": 52025107204
   }
 }
