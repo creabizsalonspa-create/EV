@@ -258,6 +258,9 @@ window.EvAdminAccounts = (() => {
                             const list = element("ul");
                             for (const event of response.data) {
                                 const item = element("li");
+                                const clock = window.EvStationTime.bindServerEventTime(element("time"), event.created_at);
+                                const instant = window.EvStationTime.serverEventDateTime(event.created_at);
+                                if (instant) clock.dateTime = instant;
                                 item.append(
                                     localized("span", "From {from} to {to}", {
                                         from: {translate: event.from_status === "active" ? "Active" : "Suspended"},
@@ -265,7 +268,9 @@ window.EvAdminAccounts = (() => {
                                     }),
                                     element("span", " · "),
                                     localized("span", "Reviewed by Admin account #{id}", {id: event.actor_user_id}),
-                                    element("span", " · " + event.created_at + " · " + event.reason),
+                                    element("span", " · "),
+                                    clock,
+                                    element("span", " · " + event.reason),
                                 );
                                 list.append(item);
                             }

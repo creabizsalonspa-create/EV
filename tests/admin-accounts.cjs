@@ -53,7 +53,7 @@ function fixture() {
   };
   const languagePolicy = {language: 'en', updateSelector: () => {}};
   const context = vm.createContext({window, document, AbortController, URLSearchParams, Element, Event, EvLanguages: languagePolicy});
-  for (const script of ['locale-data.js', 'locale.js', 'admin-accounts.js']) {
+  for (const script of ['locale-data.js', 'locale.js', 'station-time.js', 'admin-accounts.js']) {
     const source = fs.readFileSync(require('node:path').join(__dirname, '../services/business-api/public', script), 'utf8');
     vm.runInContext(source, context, {filename: script});
   }
@@ -273,9 +273,9 @@ test('Admin moderation history stays text-only and is cleared on signout', async
     if (path.endsWith('/moderations')) {
       return {target_user_id:42,current_page:1,last_page:1,data:[
         {id:2, actor_user_id:7, from_status:'active', to_status:'suspended',
-          reason:marker, created_at:'2026-11-07T12:00:00Z'},
+          reason:marker, created_at:'2026-11-07 12:00:00'},
         {id:1, actor_user_id:8, from_status:'suspended', to_status:'active',
-          reason:'Earlier review', created_at:'2026-11-06T12:00:00Z'},
+          reason:'Earlier review', created_at:'2026-02-30T12:00:00Z'},
       ]};
     }
     return {current_page:1, last_page:1, total:1,
@@ -287,12 +287,21 @@ test('Admin moderation history stays text-only and is cleared on signout', async
   await history.onclick();
   assert.match(ui.root.textContent, /From Active to Suspended/);
   const [latest, earlier] = nodes(ui.root, 'li');
-  assert.match(latest.textContent, /Reviewed by Admin account #7.*2026-11-07T12:00:00Z/);
+  assert.match(latest.textContent, /Reviewed by Admin account #7.*12:00.*UTC/);
+  const [latestClock] = nodes(latest, 'time');
+  const [earlierClock] = nodes(earlier, 'time');
+  assert.equal(latestClock.dateTime, '2026-11-07T12:00:00.000Z');
+  assert.equal(earlierClock.dateTime, undefined);
+  assert.equal(earlierClock.textContent, 'Event time unavailable');
+  assert.doesNotMatch(earlier.textContent, /2026-02-30/);
   assert.match(earlier.textContent, /Reviewed by Admin account #8.*Earlier review/);
   ui.setLanguage('ar');
   assert.match(ui.root.textContent, /من نشط إلى موقوف/);
   assert.match(latest.textContent, /راجعه حساب المسؤول رقم 7/);
   assert.match(earlier.textContent, /راجعه حساب المسؤول رقم 8/);
+  assert.equal(latestClock.textContent, latestClock.dataset.ar);
+  assert.equal(earlierClock.textContent, 'وقت الحدث غير متاح');
+  assert.equal(latestClock.dateTime, '2026-11-07T12:00:00.000Z');
   assert.deepEqual(reads, ['admin/accounts?page=1', 'admin/accounts/42/moderations']);
   assert.doesNotMatch(ui.root.textContent, /Reviewed by Admin account/);
   assert.match(ui.root.textContent, /<img src=x onerror=alert\(1\)>/);

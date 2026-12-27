@@ -391,7 +391,13 @@
     "pending_integration": true,
     "next_action": "When authorized, submit the prepared branch through protected exact-head Platform validation and independent review.",
     "remaining_acceptance": "Original moderation, privacy and deletion acceptance, plus production acceptance, remain open.",
-    "resume_status": "Prepared from current canonical with the exact existing directory candidate and the verified reviewer-history follow-up."
+    "resume_status": "Prepared from current canonical with the exact existing directory candidate and the verified reviewer-history follow-up.",
+    "clock_projection": {
+      "original_requirement": "4.1.6",
+      "implementation": "Use the same UTC event-time renderer as Admin audit and staff authorization history. Produce a machine-readable time when the receipt is valid, and localized unavailable text for an invalid clock without discarding the actor or literal reason.",
+      "verification": "The previous prepared renderer exposed an unformatted database timestamp and failed the updated UTC assertion. The reconciled source passed all 36 directory and KYC Node tests with the exact prepared OCPI plus Admin locale dictionary in Asia/Dubai and America/Los_Angeles. The test confirms the same ISO time through a language switch, rejects an impossible date, preserves the reason and reviewer, and makes no additional read. JavaScript syntax passed.",
+      "next_action": "Preserve the exact renderer and test blobs when anchoring after PR #903. Verify current hosted Platform and broader acceptance."
+    }
   },
   "admin_moderation_post_ocpi_preflight": {
     "pending_pr": 903,
