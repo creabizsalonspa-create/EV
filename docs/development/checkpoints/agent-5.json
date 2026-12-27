@@ -351,8 +351,29 @@
     "canonical_sha": "4dd19abcaf221533d59453b664de165139e959e6",
     "implementation": "Keep the existing private Admin KYC queue in the active English or Arabic language, including filters, opened evidence captions, status and decision controls. Render private company, owner, document and review values literally. Preserve the mounted form, draft review reason, proposed filter values, API requests and established authority rules.",
     "verification": "The previous source reproduced mixed Arabic and English in English-default filters. All ten exact-source focused Admin KYC tests passed using the production locale renderer. The new test verifies live Arabic and English switch, retained filter/form values and draft review reason, read-only transitions, literal evidence, and exact explicit query parameters. JavaScript syntax and Git whitespace passed, and all inherited locale resources and placeholder signatures were preserved. Hosted validation remains pending. Independent review matched every candidate blob, reran all ten focused tests, and found no obsolete captions in 152 connected test files. Included the KYC suite in the existing Platform web-session command so hosted validation exercises the exact regression. All five overlay preimages and the locale runtime match the verified integration branch, proposed PR #901, and original candidate base. The four functional/test blobs are unchanged from the prepared source. Reran all ten focused tests against the reconciled files; hosted validation and production acceptance remain pending.",
-    "next_action": "Run exact-head hosted Platform for the private Admin KYC locale changes. Preserve original acceptance and separate production authority.",
+    "next_action": "Retain hosted and merge evidence for the original requirements. Production approval and acceptance remain separate.",
     "proposed_base_sha": "82404eea8a7aee5e5c3dcd868e48d285bb3de5bc",
-    "prepared_source_sha": "7737c3f877be44e9ef4cd67f6b8ed8ec6e479bdf"
+    "prepared_source_sha": "7737c3f877be44e9ef4cd67f6b8ed8ec6e479bdf",
+    "protected_integration": {
+      "pr": 902,
+      "source_sha": "a5431ed78c6882b220f18050f95bf5f655abefeb",
+      "platform_run": 52167107496,
+      "merge_sha": "1dfa4836fd07e7c3aff8d027c490cb986cbd5284",
+      "merge_tree": "355afedc1e301a51c999b9fe7028ccd04c9f1a54",
+      "validation": "Six hosted jobs passed at the exact source, and the protected canonical merge tree and parents were verified."
+    }
+  },
+  "admin_directory_filter_candidate": {
+    "requirement_ids": [
+      "4.1.4",
+      "4.1.6"
+    ],
+    "canonical_sha": "1dfa4836fd07e7c3aff8d027c490cb986cbd5284",
+    "branch": "agent5/prepared-admin-directory-filter-receipts-20261227",
+    "implementation": "Bind private directory rows to the requested role, verification state, account status and same-company country and KYC status. Clear mismatched private rows and moderation controls, and use the existing localized read-only retry to recover under the same scope.",
+    "verification": "A focused regression reproduced private customer evidence on a filtered Vendor page on the exact base. All 25 Admin directory renderer tests and JavaScript syntax passed after the change. Hosted Platform and original acceptance remain pending. The existing Platform web-session command now includes the focused Admin directory suite.",
+    "next_action": "After the active integration candidates clear, synchronize the prepared branch and run exact-head protected Platform validation.",
+    "last_prepared_sha": "ea9a261c3e8ed43365ed64c0a0667c0247abb056",
+    "queue_status": "Prepared while OCPI contract review PR #903 awaits exact hosted validation."
   }
 }

@@ -112,7 +112,12 @@ test('stale pending Admin reply cannot render after logout', async () => {
 test('search and pagination are scoped to current admin identity and text-only', async () => {
   const ui = fixture();
   const paths = [];
-  ui.setActor({role: 'admin'}, async path => { paths.push(path); return {...data,current_page:Number(new URLSearchParams(path.split('?')[1]).get('page'))}; });
+  ui.setActor({role: 'admin'}, async path => {
+    paths.push(path);
+    const params = new URLSearchParams(path.split('?')[1]);
+    const status = params.get('account_status') || 'active';
+    return {...data, current_page:Number(params.get('page')), data:[{...data.data[0], account_status:status}]};
+  });
   await tick();
   assert.match(ui.root.textContent, /<script>alert\(1\)<\/script>/);
   assert.match(ui.root.textContent, /<b>Not markup<\/b>/);
@@ -262,10 +267,16 @@ test('a moderation that empties the last filtered page returns to the current la
 test('Admin moderation history stays text-only and is cleared on signout', async () => {
   const ui = fixture();
   const marker = '<img src=x onerror=alert(1)>';
+  const reads = [];
   ui.setActor({role:'admin'}, async path => {
+    reads.push(path);
     if (path.endsWith('/moderations')) {
-      return {target_user_id:42,current_page:1,last_page:1,data:[{id:2, from_status:'active', to_status:'suspended',
-        reason:marker, created_at:'2026-11-07T12:00:00Z'}]};
+      return {target_user_id:42,current_page:1,last_page:1,data:[
+        {id:2, actor_user_id:7, from_status:'active', to_status:'suspended',
+          reason:marker, created_at:'2026-11-07T12:00:00Z'},
+        {id:1, actor_user_id:8, from_status:'suspended', to_status:'active',
+          reason:'Earlier review', created_at:'2026-11-06T12:00:00Z'},
+      ]};
     }
     return {current_page:1, last_page:1, total:1,
       data:[{...data.data[0], account_status:'suspended'}]};
@@ -275,13 +286,38 @@ test('Admin moderation history stays text-only and is cleared on signout', async
   assert.ok(history);
   await history.onclick();
   assert.match(ui.root.textContent, /From Active to Suspended/);
+  const [latest, earlier] = nodes(ui.root, 'li');
+  assert.match(latest.textContent, /Reviewed by Admin account #7.*2026-11-07T12:00:00Z/);
+  assert.match(earlier.textContent, /Reviewed by Admin account #8.*Earlier review/);
   ui.setLanguage('ar');
   assert.match(ui.root.textContent, /من نشط إلى موقوف/);
+  assert.match(latest.textContent, /راجعه حساب المسؤول رقم 7/);
+  assert.match(earlier.textContent, /راجعه حساب المسؤول رقم 8/);
+  assert.deepEqual(reads, ['admin/accounts?page=1', 'admin/accounts/42/moderations']);
+  assert.doesNotMatch(ui.root.textContent, /Reviewed by Admin account/);
   assert.match(ui.root.textContent, /<img src=x onerror=alert\(1\)>/);
   assert.equal(nodes(ui.root, 'img').length, 0);
   ui.setActor(null, async () => { throw Error('must not fetch'); });
   assert.equal(ui.root.children.length, 0);
   assert.equal(ui.root.textContent, '');
+});
+
+test('an invalid moderator identity suppresses the whole private history page', async () => {
+  for (const actorId of [undefined, null, '7', 0, -1, Number.MAX_SAFE_INTEGER + 1]) {
+    const ui = fixture();
+    const first = {id:2, actor_user_id:7, from_status:'active', to_status:'suspended',
+      reason:'Synthetic valid reason', created_at:'2026-11-07T12:00:00Z'};
+    const second = {...first, id:1, actor_user_id:actorId, reason:'Synthetic invalid reason'};
+    ui.setActor({role:'admin'}, async path => path.endsWith('/moderations')
+      ? {target_user_id:42, current_page:1, last_page:1, data:[first, second]}
+      : data);
+    await tick();
+
+    await nodes(ui.root, 'button').find(button => button.textContent === 'Review history').onclick();
+
+    assert.match(ui.root.textContent, /Private moderation history unavailable/);
+    assert.doesNotMatch(ui.root.textContent, /Synthetic valid reason|Synthetic invalid reason|Admin account #/);
+  }
 });
 
 test('Pending moderation response cannot restore private UI after Admin logout', async () => {
@@ -312,7 +348,13 @@ test('Pending moderation response cannot restore private UI after Admin logout',
 test('business directory combines owner lookup with one-company country and KYC state filters', async () => {
   const ui = fixture();
   const requests = [];
-  ui.setActor({role:'admin'}, async path => { requests.push(path); return data; });
+  ui.setActor({role:'admin'}, async path => {
+    requests.push(path);
+    const params = new URLSearchParams(path.split('?')[1]);
+    return params.has('company_country') ? {...data, data:[{
+      ...data.data[0], companies:[{legal_name:'Retail East', country:'CA', status:'changes_requested'}],
+    }]} : data;
+  });
   await tick();
   const inputs = nodes(ui.root, 'input');
   assert.equal(inputs.length, 3);
@@ -326,9 +368,67 @@ test('business directory combines owner lookup with one-company country and KYC 
   assert.match(requests[1], /company_q=Retail\+East/);
   assert.match(requests[1], /company_country=CA/);
   assert.match(requests[1], /company_status=changes_requested/);
+  assert.match(ui.root.textContent, /Retail East/);
   assert.equal(nodes(ui.root, 'script').length, 0);
   ui.setActor({role:'vendor'}, () => { throw Error('vendor must not query Admin accounts'); });
   assert.equal(ui.root.children.length, 0);
+});
+
+test('structured directory filters reject mismatched private rows and recover through a scoped read', async () => {
+  const ui = fixture();
+  const valid = {
+    ...data.data[0],
+    email_verified: true,
+    account_status: 'suspended',
+    companies: [{legal_name: 'Correct Company', country: 'CA', status: 'approved'}],
+  };
+  const replies = [
+    {...valid, role: 'customer'},
+    {...valid, email_verified: false},
+    {...valid, account_status: 'active'},
+    {...valid, companies: [
+      {legal_name: 'Wrong-country company', country: 'AE', status: 'approved'},
+      {legal_name: 'Wrong-status company', country: 'CA', status: 'submitted'},
+    ]},
+    valid,
+  ];
+  const calls = [];
+  ui.setActor({role: 'admin'}, async (path, method) => {
+    const params = new URLSearchParams(path.split('?')[1]);
+    calls.push({params, method});
+    return params.has('role') ? {...data, data: [replies.shift()]} : data;
+  });
+  await tick();
+  const [role, verified, status, companyStatus] = nodes(ui.root, 'select');
+  role.value = 'vendor';
+  verified.value = 'yes';
+  status.value = 'suspended';
+  companyStatus.value = 'approved';
+  nodes(ui.root, 'input')[2].value = 'ca';
+  nodes(ui.root, 'form')[0].onsubmit({preventDefault() {}});
+  await tick();
+
+  for (let attempt = 0; attempt < 4; attempt++) {
+    assert.doesNotMatch(ui.root.textContent, /private@example\.test|Wrong-country company|Wrong-status company/);
+    assert.equal(nodes(ui.root, 'table').length, 0);
+    assert.match(ui.root.textContent, /Account directory unavailable/);
+    const retry = nodes(ui.root, 'button').find(button => button.textContent === 'Retry');
+    assert.ok(retry);
+    retry.onclick();
+    await tick();
+  }
+
+  assert.match(ui.root.textContent, /private@example\.test/);
+  assert.match(ui.root.textContent, /Correct Company/);
+  assert.equal(nodes(ui.root, 'table').length, 1);
+  assert.equal(calls.length, 6);
+  for (const {params, method} of calls.slice(1)) {
+    assert.equal(method, 'GET');
+    assert.deepEqual(Object.fromEntries(params), {
+      page: '1', role: 'vendor', verified: 'yes', account_status: 'suspended',
+      company_country: 'CA', company_status: 'approved',
+    });
+  }
 });
 
 test('history pagination is bound to account, page and current directory controls',async()=>{
@@ -336,7 +436,7 @@ test('history pagination is bound to account, page and current directory control
   let release;
   ui.setActor({role:'admin'},async path=>{
     calls.push(path);
-    if(path.endsWith('/moderations'))return {target_user_id:42,current_page:1,last_page:2,data:[{id:1,from_status:'active',to_status:'suspended',reason:'first page',created_at:'2026-11-07'}]};
+    if(path.endsWith('/moderations'))return {target_user_id:42,current_page:1,last_page:2,data:[{id:1,actor_user_id:7,from_status:'active',to_status:'suspended',reason:'first page',created_at:'2026-11-07'}]};
     if(path.endsWith('/moderations?page=2'))return new Promise(resolve=>{release=resolve;});
     return {current_page:1,last_page:1,total:1,data:[{...data.data[0],account_status:'active'}]};
   });
@@ -349,7 +449,7 @@ test('history pagination is bound to account, page and current directory control
   await tick();
   oldAction.onclick();
   assert.equal(nodes(ui.root,'textarea').length,0);
-  release({target_user_id:42,current_page:2,last_page:2,data:[{id:2,from_status:'suspended',to_status:'active',reason:'STALE PRIVATE REASON',created_at:'2026-11-08'}]});
+  release({target_user_id:42,current_page:2,last_page:2,data:[{id:2,actor_user_id:8,from_status:'suspended',to_status:'active',reason:'STALE PRIVATE REASON',created_at:'2026-11-08'}]});
   await tick();
   assert(!ui.root.textContent.includes('STALE PRIVATE REASON'));
   oldNext.onclick();
@@ -358,7 +458,7 @@ test('history pagination is bound to account, page and current directory control
 test('wrong history page fails closed without rendering private reason',async()=>{
   const ui=fixture();
   ui.setActor({role:'admin'},async path=>path.endsWith('/moderations')?
-    {target_user_id:42,current_page:2,last_page:2,data:[{id:1,from_status:'active',to_status:'suspended',reason:'WRONG PAGE PRIVATE',created_at:'2026-11-07'}]}:
+    {target_user_id:42,current_page:2,last_page:2,data:[{id:1,actor_user_id:7,from_status:'active',to_status:'suspended',reason:'WRONG PAGE PRIVATE',created_at:'2026-11-07'}]}:
     {current_page:1,last_page:1,total:1,data:[{...data.data[0],account_status:'active'}]});
   await tick();
   await nodes(ui.root,'button').find(b=>b.textContent.includes('Review history')).onclick();
@@ -397,7 +497,7 @@ test('uncertain moderation stays blocked after history success or error until fr
 test('foreign account history and duplicate event identities fail closed', async()=>{
   const ui=fixture();let target=999;
   ui.setActor({role:'admin'},async path=>path.endsWith('/moderations')?
-    {target_user_id:target,current_page:1,last_page:1,data:[{id:1,from_status:'active',to_status:'suspended',created_at:'2026-11-07',reason:'PRIVATE FOREIGN'},{id:1,from_status:'active',to_status:'suspended',created_at:'2026-11-07',reason:'PRIVATE DUPLICATE'}]}:data);
+    {target_user_id:target,current_page:1,last_page:1,data:[{id:1,actor_user_id:7,from_status:'active',to_status:'suspended',created_at:'2026-11-07',reason:'PRIVATE FOREIGN'},{id:1,actor_user_id:7,from_status:'active',to_status:'suspended',created_at:'2026-11-07',reason:'PRIVATE DUPLICATE'}]}:data);
   await tick();
   for(const id of [999,42]){
     target=id;await nodes(ui.root,'button').find(b=>b.textContent.includes('Review history')).onclick();
@@ -551,7 +651,7 @@ test('detached directory pagination and filters cannot query a replaced actor or
 });
 test('ascending private history identities fail closed',async()=>{
   const ui=fixture();
-  const event={from_status:'active',to_status:'suspended',reason:'SYNTHETIC PRIVATE HISTORY',created_at:'2026-11-07'};
+  const event={actor_user_id:7,from_status:'active',to_status:'suspended',reason:'SYNTHETIC PRIVATE HISTORY',created_at:'2026-11-07'};
   ui.setActor({role:'admin'},async path=>path.endsWith('/moderations')?
     {target_user_id:42,current_page:1,last_page:1,data:[{...event,id:1},{...event,id:2}]}:data);
   await tick();
