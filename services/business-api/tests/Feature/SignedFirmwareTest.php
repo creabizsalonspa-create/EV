@@ -16,6 +16,7 @@ use App\Services\Charging\FirmwareCompatibility;
 use App\Services\Charging\RemoteSessionAuthorization;
 use App\Services\Charging\SignedFirmwareCatalog;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory;
@@ -667,6 +668,43 @@ class SignedFirmwareTest extends TestCase
         $this->assertDatabaseHas('charger_firmware_releases', ['id' => $release, 'revoked_by' => $f['admin']->id]);
         $this->assertSame(1, DB::table('audit_events')->where('action', 'firmware.release_revoked')->where('subject', (string) $release)->count());
         $this->assertSame($before, Http::recorded()->count(), 'Revocation and denial cannot contact the upstream charger/source');
+    }
+
+    #[DataProvider('protocols')]
+    public function test_signed_download_rechecks_expiry_after_loading_the_release(string $protocol): void
+    {
+        $f = $this->fixture($protocol);
+        $this->source($f);
+        $release = $this->actingAs($f['admin'])->postJson($f['releases'], [
+            'catalog_key' => 'synthetic-v1',
+            'note' => 'Approve synthetic artifact for the download deadline test',
+        ])->assertCreated()->json('id');
+        $id = $this->actingAs($f['owner'])->postJson($f['path'], [
+            'release_id' => $release,
+            'reason' => 'Prepare simulated source artifact for the download deadline',
+            'idempotency_key' => 'download-deadline-regression',
+        ])->assertCreated()->assertJsonPath('status', 'transport_submitted')->json('id');
+
+        $op = DB::table('charger_firmware_operations')->find($id);
+        $url = '/api/internal/firmware/'.Crypt::decryptString($op->download_token_ciphertext);
+        $deadline = CarbonImmutable::parse($op->download_expires_at, 'UTC');
+        $before = Http::recorded()->count();
+        $this->travelTo($deadline->subSeconds(2));
+        $this->assertSame($f['bytes'], $this->get($url)->assertOk()->getContent());
+
+        $advanced = false;
+        DB::listen(function (QueryExecuted $query) use ($deadline, &$advanced): void {
+            if (! $advanced && str_contains($query->sql, 'charger_firmware_releases')
+                && str_contains($query->sql, 'revoked_at')) {
+                $advanced = true;
+                $this->travelTo($deadline);
+            }
+        });
+
+        $this->get($url)->assertNotFound();
+        $this->assertTrue($advanced);
+        $this->assertSame($before, Http::recorded()->count());
+        $this->assertDatabaseHas('charger_firmware_operations', ['id' => $id, 'status' => 'transport_submitted']);
     }
 
     public static function protocols(): array

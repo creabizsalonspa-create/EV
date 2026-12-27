@@ -528,17 +528,32 @@ class ChargerFirmwareController extends Controller
         });
     }
 
-    public function download(Request $r, string $token)
+    private function downloadScope(string $tokenDigest): array
     {
         $this->enabled();
-        $op = DB::table('charger_firmware_operations')->where('download_token_digest', hash('sha256', $token))->whereNull('reviewed_at')->where('download_expires_at', '>', now())->whereIn('status', ['dispatching', 'transport_submitted', 'outcome_unknown'])->first();
+        $op = DB::table('charger_firmware_operations')->where('download_token_digest', $tokenDigest)->whereNull('reviewed_at')->where('download_expires_at', '>', now())->whereIn('status', ['dispatching', 'transport_submitted', 'outcome_unknown'])->first();
         abort_unless($op, 404);
         $binding = DB::table('csms_bindings')->where('id', $op->binding_id)->first();
         abort_unless($binding && is_string($op->source_generation ?? null)
             && hash_equals($op->source_generation, FaultMonitor::generation($binding)), 404);
         $release = DB::table('charger_firmware_releases')->where('id', $op->release_id)->whereNull('revoked_at')->first();
         abort_unless($release, 404);
+
+        return [$op, $release];
+    }
+
+    public function download(Request $r, string $token)
+    {
+        $tokenDigest = hash('sha256', $token);
+        [$op, $release] = $this->downloadScope($tokenDigest);
         $bytes = $this->bytes($release);
+
+        // Verification may outlast the capability or overlap a source or release change.
+        [$current, $currentRelease] = $this->downloadScope($tokenDigest);
+        abort_unless($current->id === $op->id && $current->binding_id === $op->binding_id
+            && $current->source_generation === $op->source_generation
+            && (array) $currentRelease === (array) $release
+            && now('UTC')->lt(CarbonImmutable::parse($current->download_expires_at, 'UTC')), 404);
 
         // Serve exactly the verified snapshot, never a second open of the
         // artifact path after the signature and digest checks have passed.
