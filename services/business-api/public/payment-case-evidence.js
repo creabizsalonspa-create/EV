@@ -64,11 +64,16 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
             if (
                 alive() &&
                 !["AbortError", "SessionChangedError"].includes(e.name)
-            )
-                status.textContent =
-                    e.status === 401 || e.status === 419
-                        ? "Please sign in again. / يرجى تسجيل الدخول مجدداً."
-                        : "Request unconfirmed or unavailable. Refresh before retrying. / الطلب غير مؤكد أو غير متاح. حدّث قبل إعادة المحاولة.";
+            ) {
+                const message = e.status === 401 || e.status === 419
+                    ? t("span", "Please sign in again.", "يرجى تسجيل الدخول مجدداً.")
+                    : t(
+                        "span",
+                        "Request unconfirmed or unavailable. Refresh before retrying.",
+                        "الطلب غير مؤكد أو غير متاح. حدّث قبل إعادة المحاولة.",
+                    );
+                status.replaceChildren(message);
+            }
         } finally {
             busy = false;
             if (alive()) {

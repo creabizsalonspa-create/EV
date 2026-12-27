@@ -90,11 +90,16 @@ execFileSync(process.execPath, ["tests/case-evidence-client.cjs"], {
     await panel
       .getByRole("button", { name: "Upload private evidence", exact: true })
       .click();
-    await panel
-      .getByRole("status")
-      .getByText(/Request unconfirmed/)
-      .waitFor();
+    const feedback = panel.getByRole("status");
+    const englishWarning = "Request unconfirmed or unavailable. Refresh before retrying.";
+    const arabicWarning = "الطلب غير مؤكد أو غير متاح. حدّث قبل إعادة المحاولة.";
+    await feedback.getByText(englishWarning, { exact: true }).waitFor();
     assert.equal(await panel.locator("select").isDisabled(), true);
+    await customer.locator("#language").click();
+    await feedback.getByText(arabicWarning, { exact: true }).waitFor();
+    assert.equal(await panel.locator("select").isDisabled(), true);
+    await customer.locator("#language").click();
+    await feedback.getByText(englishWarning, { exact: true }).waitFor();
     await panel
       .getByRole("button", { name: "Upload private evidence", exact: true })
       .click();
