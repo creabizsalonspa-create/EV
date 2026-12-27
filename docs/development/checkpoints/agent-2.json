@@ -115,10 +115,10 @@
   "contract_review_live_locale_candidate": {
     "requirement_id": "6.4.8",
     "historical_pr": 284,
-    "canonical_sha": "d2af14ff748e957da1cf0ffa3e8212e6527c2357",
+    "canonical_sha": "1713d7426e26f5f3af0dbfe765f82cdfc922678a",
     "implementation": "Apply the existing English/Arabic locale binding to the mounted partner contract review labels, review state, feedback, and historical captions. Preserve inputs, literal stored evidence, and existing role and request boundaries across language updates. Translate the recorded review and withdrawal decisions and render stored receipt clocks using the existing validated UTC formatter.",
     "verification": "Canonical reproduces stale mounted captions. A focused VM proof using the actual contract renderer and locale module passed both language transitions, retained the review form and draft, preserved literal stored evidence, and made only the two explicitly requested scoped reads. Static locale checks passed for all 1,144 entries with all inherited resources preserved. JavaScript syntax and whitespace checks passed. The existing connected Chromium test was extended. Hosted browser validation remains pending and local Chromium could not start because its binary is missing. The prior source had no contract receipt time elements. The actual renderer VM passed in Dubai and Los Angeles with localized decisions, valid UTC evidence, a neutral fallback for offset-free evidence, no invented datetime, unchanged private evidence, and the same two scoped reads. The connected fixture adds machine-readable time, live locale, and Vendor fallback assertions.",
-    "next_action": "Refresh these localized captions against the current canonical branch and verify hosted Platform when this candidate enters integration. Keep broader original scope, live provider activation, and contractual approval open.",
+    "next_action": "After the active candidate clears, verify the integration branch and run exact-head hosted Platform and Native checks. Preserve the original requirement scope, contractual approval, and live adapter acceptance stages.",
     "branch": "agent2/prepared-ocpi-contract-review-live-locale-20261227",
     "history_revision_validation": "Read-only contract review history now rejects rows newer than the authoritative revision and duplicate, ascending or absent revision evidence. Contradictory or failed reads replace previously displayed history with one localized status. Overlapping clicks share the in-flight read. Valid retry restores literal private evidence and the existing clock presentation. The exact previous renderer reproduced a future-revision row, and the focused renderer VM passed in Dubai and Los Angeles. The connected browser fixture now covers a contradictory revision, locale switching, read-only retry and restoration. Hosted validation remains pending.",
     "reconciliation_check": "Contract renderer, connected test and Agent 2 checkpoint base blobs match canonical 1890c4ab2f12b326d4358d4a3cf3026e705c4e24 and Admin candidate 1bf8b62d515e422f92b3119a77e03b8ebc45fb9c. A three-way resource comparison preserved all 1,271 canonical, Admin and contract locale keys. Reconcile the shared dictionary by value before hosted validation.",
@@ -128,10 +128,11 @@
       "verification": "PHP 8.4 syntax, 30 strict formatting assertions and three existing comparison assertions passed. The exact prior web renderer failed a null clock fixture. The candidate restored valid and unavailable receipts through mounted English/Arabic policy switches with exactly two scoped GETs in Asia/Dubai and America/Los_Angeles. Existing Laravel, browser and Flutter fixtures now cover the timestamp contract. Hosted Platform and Native are pending."
     },
     "latest_local_compatibility": {
-      "prepared_source_sha": "00478286c430a077d3baf137186f795f64d3f005",
-      "canonical_sha": "1890c4ab2f12b326d4358d4a3cf3026e705c4e24",
-      "admin_candidate_sha": "1ca23165db6d5458ab3a6a509e3c837c6ef2dc6b",
-      "verification": "All nine remaining candidate preimages match both current canonical and the corrected Admin candidate. The additive locale reconciliation preserves all 1,271 exact resource values. All 33 focused PHP assertions and syntax checks passed. Actual renderer checks using the combined locale bundle passed in Dubai and Los Angeles for UTC and unavailable clocks, rejection of future, duplicate, ascending and malformed history, retry after transport failure, vendor evidence privacy, and exactly scoped reads without extra requests during locale switching. Full hosted Platform and Native checks are pending."
+      "prepared_source_sha": "06d81f834ecbf594a197a4c3898ce710a8479cdc",
+      "canonical_sha": "1713d7426e26f5f3af0dbfe765f82cdfc922678a",
+      "pending_candidate_pr": 900,
+      "pending_candidate_sha": "620732e8cee080b761ec189fbc6ee4175583a5d9",
+      "verification": "All ten scoped preimages are identical on canonical and the proposed private-payment-evidence candidate. Reconciled the shared dictionary to preserve all 1,271 exact resource values, including all 1,238 canonical translations and 33 contract-review additions. PHP 8.4 syntax and all 33 isolated UTC assertions passed. The actual reconciled renderer passed both timezone checks for valid and unavailable times, policy-driven English and Arabic, revision validation, scoped retry, and private Vendor receipts. Browser test and production JavaScript syntax passed. Hosted Platform and Native remain pending."
     }
   }
 }
