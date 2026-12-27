@@ -106,6 +106,21 @@ test('guest/vendor never fetch permissions; logout discards records', async () =
   assert.equal(ui.root.textContent,'');
 });
 
+test('legacy grant identities without names show localized fallback labels', async () => {
+  const ui = fixture();
+  ui.setActor({role:'admin'}, async url => page([{
+    ...grant,
+    company:{...grant.company,name:null},
+    user:{...grant.user,name:undefined},
+  }], url));
+  await tick();
+  const [title] = nodes(ui.root, 'h4');
+  assert.equal(title.textContent, 'Unknown company · Unknown staff member');
+  ui.setLanguage('ar');
+  assert.equal(title.textContent, 'شركة غير معروفة · موظف غير معروف');
+  assert.match(ui.root.textContent, /private-staff@example.test/);
+});
+
 test('revocation requires confirmation and sends exact expected version and private reason', async () => {
   const ui=fixture(),calls=[];
   let currentStatus='active';

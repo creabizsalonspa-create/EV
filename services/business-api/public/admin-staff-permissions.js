@@ -379,9 +379,9 @@ window.EvAdminStaffPermissions = (() => {
                 const card = node("article");
                 const title = node("h4");
                 title.append(
-                    grant.company ? node("span", grant.company.name) : text("span", "Unknown company"),
+                    grant.company?.name == null ? text("span", "Unknown company") : node("span", grant.company.name),
                     node("span", " · "),
-                    grant.user ? node("span", grant.user.name) : text("span", "Unknown staff member"),
+                    grant.user?.name == null ? text("span", "Unknown staff member") : node("span", grant.user.name),
                 );
                 const identity = node("p");
                 identity.append(node("span", (grant.user?.email ?? "") + " · "),
