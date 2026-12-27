@@ -18,11 +18,13 @@ const assert = require('node:assert/strict');
             await page.evaluate(language => { window.EvLanguages = { language, updateSelector() {} }; }, language);
             await page.addScriptTag({ path: 'services/business-api/public/locale-data.js' });
             await page.addScriptTag({ path: 'services/business-api/public/locale.js' });
+            await page.addScriptTag({ path: 'services/business-api/public/station-time.js' });
             await page.addScriptTag({ path: 'services/business-api/public/roaming.js' });
             await page.evaluate(async () => {
                 window.dispatchEvent(new Event('ev:language-activation'));
                 window.writeCount = 0;
                 window.contractReadCount = 0;
+                window.syntheticRecordedAt = '2026-11-23T09:00:00Z';
                 window.viewer = { id: 45, role: 'admin' };
                 window.syntheticReview = {
                     state: 'missing', revision: 0, review_valid_for_current_owner: false,
@@ -61,7 +63,7 @@ const assert = require('node:assert/strict');
                                         data: window.syntheticReview.revision ? [{
                                             revision: window.syntheticReview.revision,
                                             decision: window.syntheticReview.state === 'revoked' ? 'revoke' : 'review',
-                                            recorded_at: '2026-11-23T09:00:00Z',
+                                            recorded_at: window.syntheticRecordedAt,
                                             ...(window.viewer?.role === 'admin' ? {
                                                 reason: 'Synthetic internal document check, not external partner approval.',
                                                 reference_id: 'LEGAL-SYNTHETIC-CASE-001',
@@ -144,11 +146,17 @@ const assert = require('node:assert/strict');
             await page.getByText('Synthetic internal document check, not external partner approval.',
                 { exact: true }).waitFor();
             assert.equal(await page.getByText('LEGAL-SYNTHETIC-CASE-001', { exact: true }).count(), 1);
+            const history = page.locator('[data-contract-review-history]');
+            const clock = history.locator('time');
+            assert.equal(await clock.getAttribute('datetime'), '2026-11-23T09:00:00.000Z');
+            assert.equal(await clock.textContent(), await clock.getAttribute('data-' + language));
             await switchLanguage(arabic ? 'en' : 'ar');
             assert.equal(await page.getByRole('heading', { name: arabic
                 ? 'Stored internal review decisions' : 'قرارات المراجعة الداخلية المخزنة' }).count(), 1);
             assert.equal(await page.getByText('LEGAL-SYNTHETIC-CASE-001', { exact: true }).count(), 1);
             assert.equal(await page.getByText(reason, { exact: true }).count(), 1);
+            assert.equal(await history.getByText(arabic ? 'Internal review recorded' : 'سُجّلت المراجعة الداخلية', { exact: true }).count(), 1);
+            assert.equal(await clock.textContent(), await clock.getAttribute(arabic ? 'data-en' : 'data-ar'));
             await switchLanguage(language);
 
             // BFCache/pagehide retires both displayed evidence and any detached action.
@@ -161,6 +169,7 @@ const assert = require('node:assert/strict');
             assert.equal(await page.evaluate(() => window.writeCount), 1);
             await page.evaluate(async () => {
                 window.viewer = { id: 27, role: 'vendor' };
+                window.syntheticRecordedAt = '2026-11-23T09:00:00';
                 await window.workspace.setActor();
             });
             await openReview.click();
@@ -169,6 +178,8 @@ const assert = require('node:assert/strict');
             assert.equal(await page.locator('form[data-contract-review-action]').count(), 0);
             await page.getByRole('button', { name: arabic
                 ? 'قراءة سجل مراجعة العقد' : 'Read contract review history' }).click();
+            await history.getByText(arabic ? 'وقت الحدث غير متاح' : 'Event time unavailable', { exact: true }).waitFor();
+            assert.equal(await clock.getAttribute('datetime'), null);
             assert.equal(await page.getByText('Synthetic internal document check, not external partner approval.',
                 { exact: true }).count(), 0);
             assert.equal(await page.getByText('LEGAL-SYNTHETIC-CASE-001', { exact: true }).count(), 0);

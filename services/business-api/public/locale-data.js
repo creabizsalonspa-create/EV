@@ -3730,6 +3730,8 @@ window.EV_MESSAGES = {
     "Private contract review history unavailable.": { en: "Private contract review history unavailable.", ar: "سجل مراجعة العقد الخاص غير متاح." },
     "Contract audit data require reconciliation; no partial history shown.": { en: "Contract audit data require reconciliation; no partial history shown.", ar: "تتطلب بيانات تدقيق العقد المطابقة؛ لن يُعرض سجل جزئي." },
     "Stored internal review decisions": { en: "Stored internal review decisions", ar: "قرارات المراجعة الداخلية المخزنة" },
+    "Internal review recorded": { en: "Internal review recorded", ar: "سُجّلت المراجعة الداخلية" },
+    "Internal review withdrawal recorded": { en: "Internal review withdrawal recorded", ar: "سُجّل سحب المراجعة الداخلية" },
     "No reviews for this owner.": { en: "No reviews for this owner.", ar: "لا توجد مراجعات لهذا المالك." },
     "Internal case reference": { en: "Internal case reference", ar: "مرجع القضية الداخلية" },
     "Reviewed document SHA-256 digest": { en: "Reviewed document SHA-256 digest", ar: "بصمة SHA-256 للمستند المراجع" },

@@ -1243,7 +1243,14 @@ window.createRoamingWorkspace = ({
                 section.append(copy('p', 'No reviews for this owner.'));
             for (const row of audit.history.data) {
                 const item = document.createElement('article');
-                item.append(raw('p', '#' + row.revision + ' · ' + row.decision + ' · ' + row.recorded_at));
+                const receipt = raw('p');
+                const clock = window.EvStationTime.bindServerEventTime(raw('time'), row.recorded_at);
+                const instant = window.EvStationTime.serverEventDateTime(row.recorded_at);
+                if (instant) clock.dateTime = instant;
+                receipt.append(raw('span', '#' + row.revision + ' · '),
+                    copy('span', row.decision === 'review' ? 'Internal review recorded' : 'Internal review withdrawal recorded'),
+                    raw('span', ' · '), clock);
+                item.append(receipt);
                 if (viewer?.role === 'admin') {
                     if (typeof row.reference_id === 'string') item.append(raw('p', row.reference_id));
                     if (typeof row.reason === 'string') item.append(raw('p', row.reason));
