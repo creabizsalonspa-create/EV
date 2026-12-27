@@ -6,7 +6,9 @@ use App\Models\OcpiRecord;
 use App\Models\User;
 use App\Services\Finance\FinanceService;
 use App\Services\Ocpi\PartnerBillingExport;
+use App\Services\Ocpi\RecordNormalizer;
 use App\Services\Ocpi\RecordSynchronizer;
+use App\Services\Ocpi\StoredSourceIntegrity;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -316,11 +318,18 @@ class PartnerBillingReconciliationTest extends TestCase
         $session = OcpiRecord::findOrFail($receipt->source_session_record_id);
         $payload = array_replace($session->payload, [
             'authorization_reference' => 'contradictory-session-authorization',
-            'last_updated' => $session->source_updated_at->addSecond()->toISOString(),
         ]);
-        app(RecordSynchronizer::class)->ingest($provider, 'sessions', [$payload]);
-        // A receipt with matching digests is insufficient when its sources disagree.
+        $normalizer = app(RecordNormalizer::class);
+        $session->fill([
+            'payload' => $payload,
+            'normalized' => $normalizer->normalize('sessions', $payload),
+            'content_hash' => $normalizer->hash($payload),
+        ]);
+        // Ingestion correctly refuses to rewrite an invoiced source. Model the
+        // inconsistent stored state directly and retain the exact source digest.
+        DB::table('ocpi_records')->where('id', $session->id)->update($session->getDirty());
         $receipts->update(['source_session_hash' => $session->refresh()->content_hash]);
+        $this->assertTrue(app(StoredSourceIntegrity::class)->consistent($session));
 
         $this->actingAs($owner);
         foreach (['charges', 'credits'] as $kind) {
@@ -330,6 +339,29 @@ class PartnerBillingReconciliationTest extends TestCase
                 ->assertJsonMissingPath('data.0.billing.invoice');
             $this->get($path.'/csv?kind='.$kind)->assertOk()
                 ->assertSee('source_requires_review')->assertDontSee($invoice->number);
+        }
+        $this->assertDatabaseCount('finance_journals', $before);
+        $this->assertDatabaseCount('finance_payments', 0);
+        $this->assertDatabaseCount('finance_refunds', 0);
+    }
+
+    public function test_partner_billing_cannot_link_a_receipt_for_a_different_payer(): void
+    {
+        [$owner, , $other, $invoice, , , $original, $provider] = $this->scenario();
+        $path = '/api/ocpi/providers/'.$provider->id.'/billing-reconciliation';
+        $before = DB::table('finance_journals')->count();
+
+        $this->actingAs($owner)->getJson($path.'?kind=charges')->assertOk()
+            ->assertJsonPath('data.0.billing.invoice.id', $invoice->id);
+        DB::table('ocpi_test_invoice_receipts')->where('source_cdr_record_id', $original->id)
+            ->update(['actor_id' => $other->id]);
+
+        foreach (['charges', 'credits'] as $kind) {
+            $this->getJson($path.'?kind='.$kind)->assertOk()
+                ->assertJsonPath('data.0.billing.status', 'scope_requires_review')
+                ->assertJsonMissingPath('data.0.billing.invoice');
+            $this->get($path.'/csv?kind='.$kind)->assertOk()
+                ->assertSee('scope_requires_review')->assertDontSee($invoice->number);
         }
         $this->assertDatabaseCount('finance_journals', $before);
         $this->assertDatabaseCount('finance_payments', 0);

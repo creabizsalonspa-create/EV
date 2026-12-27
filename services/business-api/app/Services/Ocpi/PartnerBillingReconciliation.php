@@ -74,8 +74,11 @@ class PartnerBillingReconciliation
             return ['status' => 'not_invoiced'];
         }
         $invoice = Invoice::find($receipt->invoice_id);
+        // The receipt must still identify the original local session and payer.
         // A provider reassignment never grants access to its previous owner's invoices.
-        if (! $invoice || $invoice->vendor_id !== $provider->owner_id) {
+        if (! $invoice || $invoice->vendor_id !== $provider->owner_id
+            || $invoice->charging_session_id !== (int) $receipt->charging_session_id
+            || $invoice->user_id !== (int) $receipt->actor_id) {
             return ['status' => 'scope_requires_review'];
         }
         $session = OcpiRecord::find($receipt->source_session_record_id);
