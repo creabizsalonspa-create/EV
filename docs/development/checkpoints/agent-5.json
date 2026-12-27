@@ -99,13 +99,22 @@
       "platform_run": 48701074018,
       "conclusion": "success"
     },
-    "next_action": "Verify hosted Laravel and PostgreSQL corporate statements, export digest and protected review.",
+    "next_action": "Continue original corporate statement acceptance and preserve separate production evidence.",
     "prepared_revision": {
       "branch": "agent5/corporate-statement-source-7108e23b",
       "source_sha": "6255ed583ae9c5c8dd859dcdd2b046ded96b810a",
       "tree": "a18d2fd94b700dc2b2e8a19ba109d4a6bb7995c5",
       "change": "Reject ambiguous private corporate statement detail and CSV IDs before a successful disclosure audit. Valid authorized reads and export digest remain tested.",
       "next_action": "Keep the active head frozen through its validation, then advance #753 to the tested revision and verify the new head."
+    },
+    "verified_integration": {
+      "pr": 753,
+      "head_sha": "5a15437f304ad642c477e1b4c30d29aa7abc551e",
+      "merge_sha": "1e119b33ff779877df9690923e5876496cc3f46d",
+      "exact_head_workflows_passed": [
+        49237791728,
+        49237791766
+      ]
     }
   },
   "merge_sha": "7108e23b652cfa0c5fbb5187419045ba0cf4b102",
@@ -143,7 +152,16 @@
         "conclusion": null
       }
     ],
-    "next_action": "Verify exact-source hosted Finance and Platform and applicable protected review. Record issuer and jurisdiction-specific legal approval separately."
+    "next_action": "Record issuer and jurisdiction-specific legal approval separately.",
+    "verified_integration": {
+      "pr": 755,
+      "head_sha": "12ccc5c789c8e606f52e7b6db06fe9b3e8ef8875",
+      "merge_sha": "578fd93eb867cdee2fb032bf35a2ccce6a35cb6b",
+      "exact_head_workflows_passed": [
+        49256428180,
+        49256428167
+      ]
+    }
   },
   "current_recovery_work": {
     "requirement": "9.1.10",
@@ -212,8 +230,16 @@
     "prepared_branch": "agent5/prepared-797-20261225",
     "implementation": "Retire audit and MFA controls when the administrator view is replaced so callbacks from retired views cannot read or clear current evidence.",
     "verification": "Current canonical and original PR base match both source blobs exactly. The focused regression reproduced two stale reads before the fix and all 12 Node tests passed on the exact candidate. Prior Platform 47237854232 passed. Fresh hosted verification is required.",
-    "next_action": "Verify mandatory Platform on the exact refreshed head before serial integration. Preserve open permission-administration acceptance and original audit evidence.",
-    "prepared_source_sha": "60f833431f392ed7e26625236983c3e28df5f2e8"
+    "next_action": "Continue the broader permission-administration and audit acceptance.",
+    "prepared_source_sha": "60f833431f392ed7e26625236983c3e28df5f2e8",
+    "verified_integration": {
+      "pr": 797,
+      "head_sha": "fdbbcb81df174361d577a9dcfe30ae6e6110f60c",
+      "merge_sha": "d9916e2d68d9356465bc2aa8eae5eed60ee65330",
+      "exact_head_workflows_passed": [
+        51739906295
+      ]
+    }
   },
   "directory_validation": {
     "candidate_pr": 877,
@@ -298,13 +324,22 @@
     ],
     "implementation": "Render persisted UTC event timestamps through the shared live English/Arabic formatter in the Admin audit explorer, role-change history, and staff permission history. Preserve validated machine-readable source instants, omit datetime when unverified, and leave private history scope, authorization and paging behavior intact. Localize role history filters, accessible names, outcomes and provenance labels through the live language setting. Keep names, email addresses, and ticket identifiers literal and out of translation attributes. Apply the existing English/Arabic policy to audit-explorer filters, accessible names, pagination, evidence controls, provenance labels and feedback. Keep source identities literal and retain the live filter state across language changes. Apply the existing locale policy to staff revocation history controls, stored event captions, pagination, and feedback without reloading or moving keyboard focus. Keep review reasons rendered as literal text. Localize decision form captions, confirmation controls, and versioned revoke/hold/restriction outcomes while preserving the mounted form, keyboard focus, and literal private reasons. Localize staff grant filter options and accessible names, recorded grant status and review captions, and filter feedback. Keep company and staff identities and stored scope codes literal during live language changes. Show translated human labels for the seven known Admin and account MFA audit categories alongside their literal source codes and counts. Isolate the machine-readable evidence left to right in the Arabic view. Use distinct localized labels for placing an Admin hold on an already-revoked grant. Replace the role history cursor action after each response and move keyboard focus to its replacement or the final status only when the retired action held focus.",
     "verification": "42 focused Node tests passed across all three consoles. All three new timestamp assertions failed on the original source. Syntax checks passed. Hosted connected Platform validation pending. The new role-history locale assertion reproduced on the previous prepared source. All five focused role-history tests passed, including switching languages without another request and retaining the private provenance. All 21 resource additions contain genuine Arabic and retain matching placeholders; no key conflicts with the prepared directory candidate. Refreshed after #877 and verified that its private directory translations and checkpoint remain intact. Exact refreshed source passed all 66 focused Admin history, permission and directory tests, plus the repository localization resource checks. Hosted Platform remains pending. Exact prior source reproduced mixed-language English audit controls. All 42 combined audit/role/staff-history tests passed on the follow-up. The audit case verifies the Arabic change, filter retention, literal actor/source data, no added reads, and source time preservation. All 28 new locale entries passed variable and Arabic checks with every inherited translation preserved. The prepared baseline failed the new bilingual history and focus assertions. The candidate passed focused staff-history, role-history, and audit tests with no extra reads. Eight new locale resources preserve previous keys and use genuine Arabic and matching placeholders. Exact prepared baseline reproduces mixed-language revoke controls. Focused tests verify both action-form and saved-decision locale transitions and preserve focus and the in-progress reason. Hosted Platform remains pending. The exact prepared view failed the new English-default assertion. All 43 focused Node tests passed after the update. The new test verifies Arabic accessible names, English restoration, retained focus and filter values, unchanged private evidence, and no added API reads on language changes. All 30 new Arabic resources preserve prior translations. A legacy grant with a null company name and absent staff name reproduced a broken title on the staged source. The follow-up preserves the bilingual fallback labels and literal staff email. All 44 focused tests passed. The previous candidate failed the MFA category locale regression. The follow-up passed all 45 focused audit, role-history, and staff-grant tests. The MFA fixture verified both scopes, live English and Arabic labels, stable literal code and count evidence, and no added reads or writes when switching languages. The localization registry verified 1,234 entries with all inherited translations preserved. Hosted Platform validation remains pending. A focused regression reproduced a hold confirmation incorrectly describing access revocation. All 45 focused tests passed after the correction, with the same scoped request and review version, unchanged private reason, and focus preserved during language changes. The reconciliation retained all canonical and staged translation resources plus three new hold labels, totalling 1,238 entries. Hosted browser and Platform validation remain pending. The prior prepared source left two paging actions after a failed older-page read. The regression now passes across repeated failures, a live English-to-Arabic switch, and final success with one cursor action at a time, stable focus, two retained history rows, and only the four explicitly requested read-only calls. All 46 focused Admin tests, JavaScript syntax, and whitespace checks passed. Hosted execution remains pending.",
-    "next_action": "Run exact-head Platform validation before serialized integration. Preserve original requirement and production acceptance stages.",
+    "next_action": "Keep complete workflow translation and regional presentation acceptance open.",
     "candidate_base_sha": "ee2d6bba3fd76f948cfb9ae79096a05d797ce943",
     "reconciled_pending_source_sha": "9db87ef4a9d11e54ae99c2df04a1dda589d2dde2",
     "hosted_fixture_recovery": {
       "prior_source_sha": "1bf8b62d515e422f92b3119a77e03b8ebc45fb9c",
       "platform_run": 52130830347,
       "result": "Business Platform failed in admin-current-authority-e2e after its pre-localization MFA evidence selectors waited on the old labels. Four independent Platform jobs passed and recovery acceptance was skipped. Updated the connected fixture to assert the actual English and Arabic control and region names, require a same-origin scoped GET, and check region retirement regardless of the active language. All 46 focused Admin tests and syntax/whitespace passed locally. The browser gate requires a new hosted run."
+    },
+    "verified_integration": {
+      "pr": 899,
+      "head_sha": "1ca23165db6d5458ab3a6a509e3c837c6ef2dc6b",
+      "merge_sha": "1713d7426e26f5f3af0dbfe765f82cdfc922678a",
+      "exact_head_workflows_passed": [
+        52138772229
+      ],
+      "post_merge_platform_passed": 52148282741
     }
   },
   "admin_kyc_live_locale_candidate": {
@@ -313,9 +348,11 @@
       "4.1.1"
     ],
     "branch": "agent5/prepared-admin-kyc-live-locale-20261227",
-    "canonical_sha": "1713d7426e26f5f3af0dbfe765f82cdfc922678a",
+    "canonical_sha": "2900dcacc124514525f0a34c21d79ebe49aff3fc",
     "implementation": "Keep the existing private Admin KYC queue in the active English or Arabic language, including filters, opened evidence captions, status and decision controls. Render private company, owner, document and review values literally. Preserve the mounted form, draft review reason, proposed filter values, API requests and established authority rules.",
-    "verification": "The previous source reproduced mixed Arabic and English in English-default filters. All ten exact-source focused Admin KYC tests passed using the production locale renderer. The new test verifies live Arabic and English switch, retained filter/form values and draft review reason, read-only transitions, literal evidence, and exact explicit query parameters. JavaScript syntax and Git whitespace passed, and all inherited locale resources and placeholder signatures were preserved. Hosted validation remains pending. Independent review matched every candidate blob, reran all ten focused tests, and found no obsolete captions in 152 connected test files. Included the KYC suite in the existing Platform web-session command so hosted validation exercises the exact regression.",
-    "next_action": "Keep this isolated from the active #900 candidate. Reconcile shared locale resources and the Agent 5 checkpoint before exact-head Platform validation. Preserve open full workflow translation and external authorization."
+    "verification": "The previous source reproduced mixed Arabic and English in English-default filters. All ten exact-source focused Admin KYC tests passed using the production locale renderer. The new test verifies live Arabic and English switch, retained filter/form values and draft review reason, read-only transitions, literal evidence, and exact explicit query parameters. JavaScript syntax and Git whitespace passed, and all inherited locale resources and placeholder signatures were preserved. Hosted validation remains pending. Independent review matched every candidate blob, reran all ten focused tests, and found no obsolete captions in 152 connected test files. Included the KYC suite in the existing Platform web-session command so hosted validation exercises the exact regression. All five overlay preimages and the locale runtime match the verified integration branch, proposed PR #901, and original candidate base. The four functional/test blobs are unchanged from the prepared source. Reran all ten focused tests against the reconciled files; hosted validation and production acceptance remain pending.",
+    "next_action": "After PR #901 passes and merges, verify the integration tree matches the proposed source and open the isolated KYC candidate for hosted Platform validation. Full workflow translation and external authorization remain open.",
+    "proposed_base_sha": "82404eea8a7aee5e5c3dcd868e48d285bb3de5bc",
+    "prepared_source_sha": "7737c3f877be44e9ef4cd67f6b8ed8ec6e479bdf"
   }
 }
