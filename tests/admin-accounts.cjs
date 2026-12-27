@@ -64,6 +64,7 @@ function fixture() {
       languagePolicy.language = language;
       listeners.get('ev:language-activation')();
     },
+    pageHide: () => listeners.get('pagehide')?.(),
   };
 }
 function nodes(parent, tag) {
@@ -107,6 +108,84 @@ test('stale pending Admin reply cannot render after logout', async () => {
   await tick();
   assert.equal(ui.root.textContent, '');
   assert.equal(ui.root.children.length, 0);
+});
+
+test('pagehide clears private moderation and requires an explicit fresh directory read', async () => {
+  const ui = fixture();
+  let resolveHistory;
+  let historySignal;
+  const calls = [];
+  ui.setActor({role: 'admin'}, async (path, method, body, signal) => {
+    calls.push([path, method]);
+    if (path.endsWith('/moderations')) {
+      historySignal = signal;
+      return new Promise(resolve => { resolveHistory = resolve; });
+    }
+    return data;
+  });
+  await tick();
+  const readHistory = nodes(ui.root, 'button').find(button => button.textContent === 'Review history');
+  const pending = readHistory.onclick();
+  assert.equal(calls.length, 2);
+  ui.pageHide();
+  assert.equal(historySignal.aborted, true);
+  resolveHistory({target_user_id: 42, current_page: 1, last_page: 1, data: [
+    {id: 1, actor_user_id: 7, from_status: 'active', to_status: 'suspended',
+      reason: 'Private history from a retired page', created_at: '2026-11-07 12:00:00'},
+  ]});
+  await pending;
+  await readHistory.onclick();
+  assert.doesNotMatch(ui.root.textContent, /private@example\.test|Private history from a retired page/);
+  assert.equal(nodes(ui.root, 'table').length, 0);
+  assert.equal(calls.length, 2);
+
+  ui.setLanguage('ar');
+  assert.match(ui.root.textContent, /ابحث|البحث/);
+  nodes(ui.root, 'form')[0].onsubmit({preventDefault() {}});
+  await tick();
+  assert.match(ui.root.textContent, /private@example\.test/);
+  assert.deepEqual(calls, [
+    ['admin/accounts?page=1', 'GET'],
+    ['admin/accounts/42/moderations', 'GET'],
+    ['admin/accounts?page=1', 'GET'],
+  ]);
+});
+
+test('pagehide retires an in-flight moderation decision without retrying the write', async () => {
+  const ui = fixture();
+  let completeDecision;
+  let decisionSignal;
+  let status = 'active';
+  const methods = [];
+  ui.setActor({role: 'admin'}, async (path, method, body, signal) => {
+    methods.push(method);
+    if (method === 'PATCH') {
+      decisionSignal = signal;
+      return new Promise(resolve => { completeDecision = resolve; });
+    }
+    return {...data, data: [{...data.data[0], account_status: status,
+      moderation_revision: status === 'active' ? '0' : '1'}]};
+  });
+  await tick();
+  nodes(ui.root, 'button').find(button => button.textContent === 'Suspend').onclick();
+  const decision = nodes(ui.root, 'form')[1];
+  nodes(decision, 'textarea')[0].value = 'Documented account policy breach';
+  const pending = decision.onsubmit({preventDefault() {}});
+  assert.equal(nodes(ui.root, 'button').find(button => button.textContent === 'Search').disabled, true);
+  ui.pageHide();
+  assert.equal(decisionSignal.aborted, true);
+  assert.equal(nodes(ui.root, 'table').length, 0);
+  assert.equal(nodes(ui.root, 'button').find(button => button.textContent === 'Search').disabled, false);
+  status = 'suspended';
+  completeDecision({id: 42, account_status: status, moderation_revision: '1'});
+  await pending;
+  assert.equal(nodes(ui.root, 'table').length, 0);
+  assert.deepEqual(methods, ['GET', 'PATCH']);
+
+  nodes(ui.root, 'form')[0].onsubmit({preventDefault() {}});
+  await tick();
+  assert.ok(nodes(ui.root, 'button').some(button => button.textContent === 'Restore'));
+  assert.deepEqual(methods, ['GET', 'PATCH', 'GET']);
 });
 
 test('search and pagination are scoped to current admin identity and text-only', async () => {

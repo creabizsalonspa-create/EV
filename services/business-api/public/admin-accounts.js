@@ -79,6 +79,19 @@ window.EvAdminAccounts = (() => {
         return revision === expected && !signal.aborted && request !== null;
     }
 
+    function retireResults() {
+        currentRequest?.abort();
+        currentRequest = null;
+        output.replaceChildren();
+        setState("Search to apply the filters.");
+    }
+
+    window.addEventListener("pagehide", () => {
+        if (!request) return;
+        for (const control of filters) control.disabled = false;
+        retireResults();
+    });
+
     function matchesStructuredFilters(account, params) {
         const roleFilter = params.get("role");
         const verifiedFilter = params.get("verified");
@@ -371,10 +384,7 @@ window.EvAdminAccounts = (() => {
         filters = [search, role, verified, accountStatus, companySearch, companyCountry, companyStatus, submit];
         form.oninput = () => {
             if (revision !== actorRevision || submit.disabled) return;
-            currentRequest?.abort();
-            currentRequest = null;
-            output.replaceChildren();
-            setState("Search to apply the filters.");
+            retireResults();
         };
         form.onsubmit = event => {
             event.preventDefault();

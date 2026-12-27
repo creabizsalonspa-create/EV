@@ -397,6 +397,11 @@
       "implementation": "Use the same UTC event-time renderer as Admin audit and staff authorization history. Produce a machine-readable time when the receipt is valid, and localized unavailable text for an invalid clock without discarding the actor or literal reason.",
       "verification": "The previous prepared renderer exposed an unformatted database timestamp and failed the updated UTC assertion. The reconciled source passed all 36 directory and KYC Node tests with the exact prepared OCPI plus Admin locale dictionary in Asia/Dubai and America/Los_Angeles. The test confirms the same ISO time through a language switch, rejects an impossible date, preserves the reason and reviewer, and makes no additional read. JavaScript syntax passed.",
       "next_action": "Preserve the exact renderer and test blobs when anchoring after PR #903. Verify current hosted Platform and broader acceptance."
+    },
+    "retired_page_protection": {
+      "original_requirement": "4.1.6",
+      "implementation": "Clear private directory and moderation evidence on pagehide, including browser back/forward cache. Abort the retired request, restore filter control availability, and require a new scoped directory search. Late read and mutation responses cannot restore private rows or trigger a repeat action.",
+      "verification": "The pre-fix regression reproduced an un-aborted private history read on pagehide. The corrected source passed all 38 directory and KYC tests with the reconciled OCPI and Admin locale resources in Dubai and Los Angeles. Regressions cover late history, detached controls, bilingual state, and a late decision receipt whose result is reconciled through a new GET only."
     }
   },
   "admin_moderation_post_ocpi_preflight": {
