@@ -475,11 +475,39 @@
     "base_candidate_pr": 891,
     "base_candidate_sha": "a715dc18b8ddff0d2c9b3a1002c81a8de1aa4ab4",
     "implementation": "Localize fault, recovery and latest source observation timestamps in web repair closure history with the shared UTC formatter and translatable event labels. Keep original source evidence checks.",
-    "test_status": "Four Platform jobs passed. Connected charger diagnostics timed out on the exact English fault label before reaching the event clock. The corrected test uses the evidence role and source event ID selector directly, compares both translated timestamps to the receipt and verifies the displayed value. Existing source and physical repair assertions remain. Node syntax passed; hosted validation pending.",
-    "next_action": "Verify exact-head Platform validation including the connected charger diagnostics regression. Full original regional presentation acceptance remains open.",
+    "test_status": "Exact-head Platform 52031641931 passed all six jobs, including connected charger diagnostics in both locales. Post-merge Platform and offline QA were pending at the checkpoint.",
+    "next_action": "Confirm post-merge Platform and offline QA. Continue regional presentation acceptance on the remaining surfaces.",
     "canonical_sha": "edc477cb22a1f1e23b2f2251560fa530150bb97e",
     "pr": 892,
     "previous_source_sha": "192daf5429abc14e8acb34d7ab6004904351a046",
-    "previous_platform_run": 52025107204
+    "previous_platform_run": 52025107204,
+    "source_sha": "057f3edecc2d464ca45e62f3a3c32e7ff97acb73",
+    "source_platform_run": 52031641931,
+    "merge_sha": "5a4aae557df63eeba24dcb9ad03dd05b74e91be1",
+    "post_merge_platform_run": 52045221690,
+    "post_merge_offline_qa_run": 52045221639,
+    "integration_status": "Merged through the canonical pull request after all six Platform jobs passed. Canonical merge tree matches the tested candidate tree."
+  },
+  "browser_payment_recovery_clock_candidate": {
+    "requirement_id": "2.10.7",
+    "branch": "agent4/prepared-web-payment-recovery-clocks-20261227",
+    "base_candidate_pr": 892,
+    "base_candidate_sha": "057f3edecc2d464ca45e62f3a3c32e7ff97acb73",
+    "prior_related_pr": 888,
+    "implementation": "Use the existing live locale formatter in web payment recovery event history and subscription notice timestamps, matching the merged Flutter history behavior. Keep existing read and reconciliation behavior.",
+    "test_status": "Node syntax checks passed on the browser module and connected test. Extended the existing real-Laravel subscription notice browser journey to check source UTC in English and after switching to Arabic. Hosted execution pending.",
+    "next_action": "Verify hosted Platform on the exact PR head, including the connected subscription notice regression and finance PostgreSQL jobs, then integrate through protections. Full original regional presentation acceptance remains open.",
+    "canonical_sha": "5a4aae557df63eeba24dcb9ad03dd05b74e91be1"
+  },
+  "unused_expiry_receipt_candidate": {
+    "requirement_id": "2.6.6",
+    "branch": "agent4/prepared-reservation-expiry-receipts-20261227",
+    "canonical_sha": "5a4aae557df63eeba24dcb9ad03dd05b74e91be1",
+    "prior_pr": 795,
+    "prior_merge_sha": "0e3c90a73590a535f08c26eeb480951028f4dec1",
+    "implementation": "Customer web and Flutter require the persisted expiry receipt before presenting the no-linked-session and zero-fee outcome. Legacy terminal rows remain visible with explicit missing-evidence copy in English and Arabic. The connected fixture adds a legacy row, browser locale assertions and vendor/customer receipt parity.",
+    "test_status": "32 focused reservation and station-time Node tests passed. Changed JS syntax and Git whitespace checks passed. Hosted Laravel/browser and Native verification are pending.",
+    "external_dependency": "Original physical occupancy and applicable live partner reservation acceptance still require operator-authorized and partner-authorized source evidence.",
+    "next_action": "Refresh onto canonical after the active integration and run Platform and Native before protected integration. Preserve original acceptance."
   }
 }

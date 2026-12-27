@@ -1077,7 +1077,13 @@ async function bookings(page = reservationPage, focusAction = null) {
             a.append(batteryNode("p", "Station local · " + stationTimeEn,
                 "توقيت المحطة · " + window.EvStationTime.displayStationTime(r.starts_at, r.station_timezone, "ar")));
         const arrivalUtcEn = window.EvStationTime.displayStationTime(r.checked_in_at, "UTC", "en");
-        window.EvReservationPolicy?.attach(a, r.reservation_terms_snapshot, r.status, Boolean(arrivalUtcEn));
+        const expiryUtcEn = r.status === 'expired_unused'
+            ? window.EvStationTime.displayStationTime(r.expired_unused_at, "UTC", "en")
+            : null;
+        window.EvReservationPolicy?.attach(a, r.reservation_terms_snapshot, r.status, {
+            hasReportedArrival: Boolean(arrivalUtcEn),
+            hasRecordedExpiry: Boolean(expiryUtcEn),
+        });
         if (r.vehicle_connector_type) a.append(r.vehicle_label
             ? node("p", r.vehicle_label + " · " + r.vehicle_connector_type)
             : batteryNode("p", "Vehicle connector · " + r.vehicle_connector_type, "موصل المركبة · " + r.vehicle_connector_type));
@@ -1087,14 +1093,11 @@ async function bookings(page = reservationPage, focusAction = null) {
                 window.EvStationTime.displayStationTime(r.checked_in_at, "UTC", "ar");
             a.append(batteryNode("p", "Self-reported arrival · " + arrivalEn, "الوصول المبلّغ عنه ذاتياً · " + arrivalAr));
         }
-        if (r.status === 'expired_unused') {
-            const expiryUtcEn = window.EvStationTime.displayStationTime(r.expired_unused_at, "UTC", "en");
-            if (expiryUtcEn) {
-                const expiryEn = window.EvStationTime.displayStationTime(r.expired_unused_at, r.station_timezone, "en") || expiryUtcEn;
-                const expiryAr = window.EvStationTime.displayStationTime(r.expired_unused_at, r.station_timezone, "ar") ||
-                    window.EvStationTime.displayStationTime(r.expired_unused_at, "UTC", "ar");
-                a.append(batteryNode("p", "Expiry recorded · " + expiryEn, "سُجّل انتهاء الحجز · " + expiryAr));
-            }
+        if (expiryUtcEn) {
+            const expiryEn = window.EvStationTime.displayStationTime(r.expired_unused_at, r.station_timezone, "en") || expiryUtcEn;
+            const expiryAr = window.EvStationTime.displayStationTime(r.expired_unused_at, r.station_timezone, "ar") ||
+                window.EvStationTime.displayStationTime(r.expired_unused_at, "UTC", "ar");
+            a.append(batteryNode("p", "Expiry recorded · " + expiryEn, "سُجّل انتهاء الحجز · " + expiryAr));
         }
         // Bind every mutation to this rendered row, not the actor at click time.
         const controls = [];

@@ -77,14 +77,18 @@ test('rendered reservation mutation authority survives neither account replaceme
  for(const [status,stamp,expected] of [
    ['expired_unused',recorded,true],
    ['expired_unused','invalid',false],
+   ['expired_unused',null,false],
    ['confirmed',recorded,false],
  ]){
   const expiry=setup({status,expired_unused_at:stamp,station_timezone:'Asia/Dubai'});
   expiry.context.window.EvStationTime.displayStationTime=(raw,zone)=>raw===recorded?
     (zone==='Asia/Dubai'?'08:37 Arabia Standard Time':'04:37 UTC'):null;
+  let policyOptions;
+  expiry.context.window.EvReservationPolicy.attach=(_row,_terms,_status,options)=>{policyOptions=options;};
   await expiry.load();
   const receipt=expiry.control('Expiry recorded · 08:37 Arabia Standard Time');
   assert.equal(Boolean(receipt),expected);
+  assert.equal(policyOptions.hasRecordedExpiry,expected);
  }
  const a=setup();await a.load();
  const old=a.control('Start simulator'),oldCancel=a.control('Cancel'),oldCheck=a.control('Check in'),oldPrice=a.control('Review charging price');
@@ -295,22 +299,27 @@ test('session controls share reservation authority and cannot dispatch or publis
  assert.ok(h.list.children.find(n=>n.dataset.simulationRetry==='true'));
 });
 
-test('only supported unused-expiry records display the zero-fee outcome in both languages', () => {
+test('only supported unused-expiry records with a receipt display the zero-fee outcome in both languages', () => {
   for (const arabic of [false, true]) {
     const policy = fixture(arabic);
     const expected = arabic ? /رسوم عدم الحضور صفر/ : /The no-show fee is zero/;
     for (const status of ['confirmed', 'expired_unstarted', 'expired_unused']) {
       const root = new Element('section');
-      policy.attach(root, terms, status);
+      policy.attach(root, terms, status, { hasRecordedExpiry: true });
       const recordedOutcome = root.children.find(child => child.tag === 'p');
       if (status === 'expired_unused') assert.match(recordedOutcome.textContent, expected);
       else assert.equal(recordedOutcome, undefined);
     }
     const reported = new Element('section');
-    policy.attach(reported, terms, 'expired_unused', true);
+    policy.attach(reported, terms, 'expired_unused', { hasReportedArrival: true, hasRecordedExpiry: true });
     assert.match(reported.children[0].textContent, arabic ? /بعد الإبلاغ الذاتي عن الوصول/ : /after a self-reported arrival/);
     assert.match(reported.children[0].textContent, arabic ? /لم تُفرض رسوم/ : /No fee was charged/);
     assert.doesNotMatch(reported.children[0].textContent, expected);
+    const unverified = new Element('section');
+    policy.attach(unverified, terms, 'expired_unused', { hasReportedArrival: true });
+    assert.match(unverified.children[0].textContent, arabic ? /لا يتوفر سجل لانتهاء الحجز غير المستخدم/ : /An unused expiry receipt is unavailable/);
+    assert.doesNotMatch(unverified.children[0].textContent, expected);
+    assert.equal(unverified.children[1].tag, 'details');
     const unsupported = new Element('section');
     policy.attach(unsupported, {...terms, no_show_fee_minor: 500}, 'expired_unused');
     assert.equal(unsupported.children.length, 0);

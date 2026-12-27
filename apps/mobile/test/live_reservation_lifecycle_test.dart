@@ -23,10 +23,13 @@ void main() {
         }
       }
       await assertNoSessionOrInvoice();
+      Map<String, dynamic> reservationRow(
+        Map<String, dynamic> page,
+        Object? id,
+      ) => (page['data'] as List).firstWhere((row) => row['id'] == id)
+          as Map<String, dynamic>;
       final before = await api.request('reservations');
-      final current = (before['data'] as List).firstWhere(
-        (r) => r['id'] == f['current'],
-      );
+      final current = reservationRow(before, f['current']);
       expect(current['can_check_in'], true);
       final body = {'self_reported_arrival': true};
       final first = await api.request(
@@ -47,12 +50,12 @@ void main() {
         first['reservation']['checked_in_at'],
       );
       final rows = await api.request('reservations');
-      expect(
-        (rows['data'] as List).firstWhere(
-          (r) => r['id'] == f['unused'],
-        )['status'],
-        'expired_unused',
-      );
+      final receipt = reservationRow(rows, f['unused']);
+      expect(receipt['status'], 'expired_unused');
+      expect(DateTime.parse(receipt['expired_unused_at'] as String).isUtc, true);
+      final legacy = reservationRow(rows, f['unused_legacy']);
+      expect(legacy['status'], 'expired_unused');
+      expect(legacy['expired_unused_at'], isNull);
       await expectLater(
         api.request(
           'reservations/${f['unused']}/check-in',
@@ -74,6 +77,15 @@ void main() {
       await assertNoSessionOrInvoice();
       await api.signOut();
       await api.signIn(f['owner'], f['password']);
+      final vendorRows = await api.request('reservations');
+      final vendorReceipt = reservationRow(vendorRows, f['unused']);
+      expect(vendorReceipt['expired_unused_at'], receipt['expired_unused_at']);
+      expect(vendorReceipt['can_check_in'], false);
+      expect(vendorReceipt['physical_presence_verified'], false);
+      expect(
+        reservationRow(vendorRows, f['unused_legacy'])['expired_unused_at'],
+        isNull,
+      );
       await expectLater(
         api.request(
           'reservations/${f['current']}/check-in',

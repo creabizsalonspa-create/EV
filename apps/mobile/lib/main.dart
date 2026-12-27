@@ -925,6 +925,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
                 terms: Map<String, dynamic>.from(row['reservation_terms_snapshot'] as Map),
                 status: row['status'],
                 hasReportedArrival: arrivalTime != null,
+                hasRecordedExpiry: unusedExpiryTime != null,
               ),
             if (arrivalTime != null)
               Text('${arrivalText(context, 'reported')} · $arrivalTime'),

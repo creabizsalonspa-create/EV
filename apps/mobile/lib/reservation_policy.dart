@@ -28,15 +28,22 @@ class ReservationPolicyPanel extends StatelessWidget {
   final Object? status;
 
   final bool hasReportedArrival;
+  final bool hasRecordedExpiry;
 
   const ReservationPolicyPanel({
     super.key,
     required this.terms,
     this.status,
     this.hasReportedArrival = false,
+    this.hasRecordedExpiry = false,
   });
 
   String _unusedOutcome(bool arabic) {
+    if (!hasRecordedExpiry) {
+      return arabic
+          ? 'لا يتوفر سجل لانتهاء الحجز غير المستخدم.'
+          : 'An unused expiry receipt is unavailable.';
+    }
     if (hasReportedArrival) {
       return arabic
           ? 'انتهت مدة الحجز دون جلسة شحن مرتبطة بعد الإبلاغ الذاتي عن الوصول. لم تُفرض رسوم. الحضور الفعلي غير مؤكد.'
