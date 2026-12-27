@@ -690,7 +690,16 @@ class SignedFirmwareTest extends TestCase
         $deadline = CarbonImmutable::parse($op->download_expires_at, 'UTC');
         $before = Http::recorded()->count();
         $this->travelTo($deadline->subSeconds(2));
+        $snapshotReads = 0;
+        DB::listen(function (QueryExecuted $query) use (&$snapshotReads): void {
+            if (str_contains($query->sql, 'charger_firmware_operations')
+                && str_contains($query->sql, 'csms_bindings')
+                && str_contains($query->sql, 'charger_firmware_releases')) {
+                $snapshotReads++;
+            }
+        });
         $this->assertSame($f['bytes'], $this->get($url)->assertOk()->getContent());
+        $this->assertSame(1, $snapshotReads, 'Final download authority must come from one database snapshot');
 
         $advanced = false;
         DB::listen(function (QueryExecuted $query) use ($deadline, &$advanced): void {

@@ -542,6 +542,38 @@ class ChargerFirmwareController extends Controller
         return [$op, $release];
     }
 
+    private function requireCurrentDownload(string $tokenDigest, object $op, object $release): void
+    {
+        // Read operation, binding and release authority from one database snapshot.
+        $current = DB::table('charger_firmware_operations as operation')
+            ->useWritePdo()
+            ->join('csms_bindings as binding', 'binding.id', '=', 'operation.binding_id')
+            ->join('charger_firmware_releases as release', 'release.id', '=', 'operation.release_id')
+            ->where('operation.id', $op->id)
+            ->where('operation.binding_id', $op->binding_id)
+            ->where('operation.source_generation', $op->source_generation)
+            ->where('operation.download_token_digest', $tokenDigest)
+            ->whereNull('operation.reviewed_at')
+            ->where('operation.download_expires_at', '>', now())
+            ->whereIn('operation.status', ['dispatching', 'transport_submitted', 'outcome_unknown'])
+            ->where('release.id', $release->id)
+            ->whereNull('release.revoked_at')
+            ->first(['release.*', 'operation.download_expires_at as current_deadline',
+                'binding.station_id as binding_station_id', 'binding.vendor_charger_id as binding_vendor_charger_id',
+                'binding.identifier as binding_identifier', 'binding.protocol as binding_protocol']);
+        $this->enabled();
+        abort_unless($current
+            && array_intersect_key((array) $current, (array) $release) === (array) $release
+            && hash_equals($op->source_generation, FaultMonitor::generation((object) [
+                'id' => $op->binding_id,
+                'station_id' => $current->binding_station_id,
+                'vendor_charger_id' => $current->binding_vendor_charger_id,
+                'identifier' => $current->binding_identifier,
+                'protocol' => $current->binding_protocol,
+            ]))
+            && now('UTC')->lt(CarbonImmutable::parse($current->current_deadline, 'UTC')), 404);
+    }
+
     public function download(Request $r, string $token)
     {
         $tokenDigest = hash('sha256', $token);
@@ -549,11 +581,7 @@ class ChargerFirmwareController extends Controller
         $bytes = $this->bytes($release);
 
         // Verification may outlast the capability or overlap a source or release change.
-        [$current, $currentRelease] = $this->downloadScope($tokenDigest);
-        abort_unless($current->id === $op->id && $current->binding_id === $op->binding_id
-            && $current->source_generation === $op->source_generation
-            && (array) $currentRelease === (array) $release
-            && now('UTC')->lt(CarbonImmutable::parse($current->download_expires_at, 'UTC')), 404);
+        $this->requireCurrentDownload($tokenDigest, $op, $release);
 
         // Serve exactly the verified snapshot, never a second open of the
         // artifact path after the signature and digest checks have passed.

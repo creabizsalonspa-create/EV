@@ -47,8 +47,8 @@
     "requirement_id": "5.2.10",
     "prior_pr": 656,
     "canonical_sha": "8e67449f9f3c242f5c777d0a6f2ccae9d572975b",
-    "implementation": "Recheck the signed firmware download capability, current source generation and unrevoked approved release after verifying bytes and immediately before responding. Keep the response tied to the already verified byte snapshot.",
-    "verification": "Exact canonical source blobs verified. PHP 8.4 parsed both updated PHP files. The actual controller passed all six focused synthetic signed-artifact checks with modeled database rows. The base failed all five mid-read authority changes: expiry, revocation, review, source remapping and approved artifact drift. Added connected Laravel cases for both OCPP protocols. Hosted Laravel and Platform validation pending.",
+    "implementation": "Recheck the signed firmware download capability, current source generation, and unrevoked approved release after verifying bytes. Read final operation, binding, and release authority in one primary-database statement before returning the already verified snapshot.",
+    "verification": "PHP 8.4 parsed controller and feature test. Eight focused synthetic artifact checks passed using actual SQLite SQL and the controller. The preceding staged source failed the one-snapshot check and could expose bytes when review committed between the final operation and binding reads. The existing Laravel test now also requires one joined authority read before a successful download for both OCPP versions. Hosted Laravel and Platform checks pending.",
     "next_action": "Run exact candidate connected SignedFirmwareTest and mandatory Platform checks before protected integration. Keep original 5.2.10 and physical charger acceptance open.",
     "prepared_branch": "agent1/prepared-firmware-download-response-authority-20261227"
   },
