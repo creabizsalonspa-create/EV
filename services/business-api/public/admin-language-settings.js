@@ -67,8 +67,12 @@ window.EvAdminLanguageSettings = (() => {
         try {
             const settings = await request(path);
             if (epoch !== generation) return;
+            const knownRevision = confirmedRevision;
             render(settings);
             showStatus("", "");
+            if (knownRevision > 0 && confirmedRevision > knownRevision) {
+                window.EvLanguages?.announceRevision?.(confirmedRevision);
+            }
             await window.EvLocale?.refreshLanguages?.(settings);
         } catch {
             if (epoch === generation)

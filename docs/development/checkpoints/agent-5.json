@@ -269,5 +269,17 @@
     "implementation": "Track the newest authoritative revision in the active Super Admin form. A stale or contradictory settings read cannot reopen the form or enable a write with an obsolete revision. Exact same-revision reads and newer revisions recover immediately. Announce only a confirmed real language change to other same-origin tabs. Receiving tabs refresh the authoritative response, rather than applying a language from browser storage or waiting until visibility changes.",
     "verification": "Focused test reproduced the editable stale settings response on merged #894 and passed on the candidate. All four existing language-policy VM blocks pass, including same-revision contradictions, failed-save feedback, no-op save, and revision recovery. JavaScript syntax passed. Hosted connected verification pending. The exact preceding controller reproduced stale English in an already-open tab. All five focused VM blocks passed, including both activation directions, invalid storage hints, no request echo, and announcements for committed changes only. JS syntax passed. Full browser verification remains hosted. Added a connected browser fixture that holds a second same-origin page open and verifies both confirmed enable and disable across tabs, without a manual policy refresh on the receiving page. JavaScript syntax passed; hosted browser execution pending.",
     "next_action": "Verify exact-head Platform and connected two-tab Super Admin language settings acceptance before protected integration."
+  },
+  "admin_language_recovery_announcement_candidate": {
+    "requirements": [
+      "2.10.5"
+    ],
+    "branch": "agent5/prepared-admin-language-read-revisions-20261227",
+    "canonical_sha": "d2af14ff748e957da1cf0ffa3e8212e6527c2357",
+    "previous_pr": 896,
+    "previous_platform_run": 52102607490,
+    "implementation": "After a successful authoritative settings refresh, announce a newly observed server revision from an already initialized Admin console. An ambiguous write, initial settings load, repeated revision and invalid receipt do not announce. Other tabs use the existing server-authoritative refresh while preserving their saved preference.",
+    "verification": "The baseline failed to announce a committed change observed after a lost response. All five focused VM suites passed with the fix, including exact no-op refresh, a newer revision returning to the same setting, and authoritative recovery. JavaScript syntax and Git whitespace checks passed. Expanded two-tab browser coverage is ready for hosted validation.",
+    "next_action": "Refresh against the current integration branch and run exact-head Platform and two-tab policy acceptance after the active candidate clears. Keep original cross-surface acceptance open."
   }
 }

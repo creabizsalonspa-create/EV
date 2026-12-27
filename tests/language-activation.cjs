@@ -119,6 +119,7 @@ async function verifyAdminSaveReceipts() {
         assert.equal(path, "admin/settings/languages");
         if (method !== "PUT") return settings;
         writes.push({ ...body });
+        if (receipt instanceof Error) throw receipt;
         return receipt;
     });
     const submit = () => form.onsubmit({ preventDefault() {} });
@@ -179,10 +180,24 @@ async function verifyAdminSaveReceipts() {
     assert.equal(save.disabled, false);
     assert.equal(refreshes.at(-1), settings);
 
+    receipt = Error("The change committed but the connection closed before its receipt arrived.");
+    toggle.checked = false;
+    await submit();
+    assert.match(status.textContent, /could not be confirmed/);
+    assert.deepEqual(announcements, [5], "An ambiguous write cannot announce a revision");
+
     settings = policy(6, false);
     await refresh.onclick();
     assert.equal(toggle.checked, false);
     assert.equal(refreshes.at(-1), settings);
+    assert.deepEqual(announcements, [5, 6], "An authoritative recovery read must announce the newly observed revision");
+
+    await refresh.onclick();
+    assert.deepEqual(announcements, [5, 6], "Re-reading the known revision must not announce it again");
+
+    settings = policy(8, false);
+    await refresh.onclick();
+    assert.deepEqual(announcements, [5, 6, 8], "Another tab may still hold an intermediate revision even if the effective setting matches");
 }
 
 async function verifyRevisionConflicts() {
@@ -415,6 +430,7 @@ async function verifyCrossTabLanguageRefresh() {
                     savedArabic = body.arabic_enabled;
                     savedRevision++;
                     await window.applyPublicLanguageFixture(savedArabic, savedRevision);
+                    if (savedRevision === 9) throw Error("The response was lost after commit");
                 }
                 return {
                     default_language: "en", enabled_languages: savedArabic ? ["en", "ar"] : ["en"],
@@ -432,6 +448,25 @@ async function verifyCrossTabLanguageRefresh() {
             await other.waitForFunction(lang => document.documentElement.lang === lang, expected.active);
             assert.deepEqual(await read(other), expected, "An open tab must follow a confirmed language change");
         }
+        await page.evaluate(() => {
+            const form = document.querySelector("#admin-settings form");
+            form.elements.arabic_enabled.checked = false;
+            form.requestSubmit();
+        });
+        await page.waitForFunction(() => !document.getElementById("admin-language-refresh").disabled);
+        assert.equal(await page.evaluate(() => localStorage.getItem("creabiz.language-policy-revision")), "8");
+        await page.evaluate(() => document.getElementById("admin-language-refresh").click());
+        await page.waitForFunction(() => !document.getElementById("admin-language-refresh").disabled);
+        assert.equal(await page.evaluate(() => localStorage.getItem("creabiz.language-policy-revision")), "9");
+        await other.waitForFunction(() => document.documentElement.lang === "en");
+        assert.deepEqual(await read(other), english, "The recovery read must propagate the confirmed disable");
+        await page.evaluate(() => {
+            const form = document.querySelector("#admin-settings form");
+            form.elements.arabic_enabled.checked = true;
+            form.requestSubmit();
+        });
+        await page.waitForFunction(() => !document.getElementById("admin-language-refresh").disabled);
+        await other.waitForFunction(() => document.documentElement.lang === "ar");
         await other.close();
         await page.locator("#language").click();
         assert.deepEqual(await read(), { ...english, saved: "en", toggleHidden: false, optionDisabled: false });
