@@ -52,6 +52,45 @@ void main() {
   };
 
   test(
+    'older policy cannot override a current language decision',
+    () async {
+      final store = MemoryStore()..value = '{"theme":"light","locale":"ar"}';
+      final prefs = AppPreferences(store);
+      addTearDown(prefs.dispose);
+      await prefs.load();
+
+      Future<void> policy(int revision, bool enabled) =>
+          prefs.refreshLanguages(() async => {
+            'default_language': 'en',
+            'enabled_languages': ['en', if (enabled) 'ar'],
+            'revision': revision,
+          });
+
+      expect(prefs.locale.languageCode, 'en');
+      expect(prefs.supportedLocales, [const Locale('en')]);
+      await policy(3, true);
+      await policy(2, false);
+      expect(prefs.locale.languageCode, 'ar');
+      expect(prefs.supportedLocales, [const Locale('en'), const Locale('ar')]);
+
+      await policy(3, false);
+      await policy(3, true);
+      expect(prefs.locale.languageCode, 'en');
+      expect(prefs.supportedLocales, [const Locale('en')]);
+      await policy(4, true);
+      expect(prefs.locale.languageCode, 'ar');
+
+      await prefs.refreshLanguages(() async => null);
+      expect(prefs.locale.languageCode, 'en');
+      await policy(3, true);
+      expect(prefs.locale.languageCode, 'en');
+      await policy(4, true);
+      expect(prefs.locale.languageCode, 'ar');
+      expect(store.writes, 0);
+    },
+  );
+
+  test(
     'pre-initialization writes cannot replace persisted appearance',
     () async {
       final store = MemoryStore()..value = '{"theme":"light","locale":"ar"}';

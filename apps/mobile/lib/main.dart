@@ -534,6 +534,9 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
         tab = 0;
         records = [];
       });
+      // A resume-time policy read may have failed during the sign-in fence.
+      // Refresh only after the accepted session has been published.
+      _refreshLanguages();
     });
   }
 
