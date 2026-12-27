@@ -559,5 +559,16 @@
     },
     "current_base_compatibility": "Reconciled after #899. Confirmed the source, connected test and Agent 4 checkpoint have no overlap with the merged Admin role and audit history. Prepared renderer checks passed against the merged English/Arabic assets; hosted Platform proof pending.",
     "failed_view_read_recovery": "The exact prior candidate left a mounted form visible after a failed Back read but silently blocked subsequent upload. Only a validated replacement now retires the mounted view and switches its page. An authoritative denial clears private controls. The focused actual-renderer proof in Asia/Dubai and America/Los_Angeles verified localized failure, retained form and file, one explicitly attempted list read, the original scoped upload, and read-only confirmed receipt recovery. The connected fixture covers the Arabic failure path without adding production requests. JavaScript syntax and whitespace checks passed. Hosted Platform and browser validation remain pending."
+  },
+  "confirmed_private_evidence_clock_candidate": {
+    "requirement_ids": [
+      "2.10.7"
+    ],
+    "canonical_sha": "4dd19abcaf221533d59453b664de165139e959e6",
+    "branch": "agent4/prepared-confirmed-evidence-clock-20261227",
+    "previous_source_sha": "620732e8cee080b761ec189fbc6ee4175583a5d9",
+    "implementation": "Verify the private upload confirmation carries a valid source timestamp. Preserve its exact timestamp with the confirmed receipt identity until the scoped list returns matching metadata. Conflicting or missing timestamps keep the UI in read-only refresh rather than showing an incorrect event time or enabling another upload.",
+    "verification": "The production renderer fixture reproduced a conflicting clock in the canonical source, then passed with the current canonical locale, policy and time assets under Asia/Dubai and America/Los_Angeles. It exercised conflicting and missing timestamp metadata, exact source receipt recovery and English/Arabic switching after one explicit write. The connected Customer/Vendor browser fixture now covers a receipt with conflicting time and the original time on read-only recovery. JavaScript syntax and whitespace checked. Hosted Platform verification pending.",
+    "next_action": "Queue the prepared branch under serialized integration after verifying current-base compatibility. Cover both browser roles via hosted Platform. Broader original regional presentation remains open."
   }
 }

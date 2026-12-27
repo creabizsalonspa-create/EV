@@ -126,7 +126,11 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
         if (draft?.receiptId) {
             const matches = page.data.filter(r => r.id === draft.receiptId);
             if (matches.length) {
-                if (matches.length !== 1 || fields.some(key => matches[0][key] !== draft[key]))
+                if (
+                    matches.length !== 1 ||
+                    fields.some((key) => matches[0][key] !== draft[key]) ||
+                    matches[0].created_at !== draft.createdAt
+                )
                     throw new Error("Conflicting confirmed receipt metadata");
                 drafts.delete(id);
             }
@@ -378,10 +382,12 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
                 );
                 if (
                     !valid(result, id) ||
-                    fields.some((k) => result[k] !== intent[k])
+                    fields.some((k) => result[k] !== intent[k]) ||
+                    !window.EvStationTime.serverEventDateTime(result.created_at)
                 )
                     throw new Error("Invalid receipt");
                 intent.receiptId = result.id;
+                intent.createdAt = result.created_at;
                 selectConfirmedRefresh();
                 await refreshConfirmedEvidence();
             });
