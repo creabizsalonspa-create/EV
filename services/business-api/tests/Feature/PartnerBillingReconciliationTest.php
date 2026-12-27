@@ -408,6 +408,8 @@ class PartnerBillingReconciliationTest extends TestCase
             ->assertJsonPath('data.0.billing.invoice.id', $invoice->id);
 
         foreach ([
+            'state' => ['source_active', 'source_completed'],
+            'source_status' => ['ACTIVE', 'COMPLETED'],
             'reconciliation_state' => ['requires_review', 'source_consistent'],
             'source_session_record_id' => [null, $receipt->source_session_record_id],
             'source_cdr_hash' => [null, $receipt->source_cdr_hash],

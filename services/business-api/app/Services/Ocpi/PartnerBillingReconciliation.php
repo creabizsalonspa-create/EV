@@ -90,6 +90,8 @@ class PartnerBillingReconciliation
             ->where('roaming.provider_id', $provider->id)
             ->where('roaming.provider_owner_id', $invoice->vendor_id)
             ->first([
+                'roaming.state',
+                'roaming.source_status',
                 'roaming.reconciliation_state',
                 'roaming.source_session_record_id',
                 'roaming.source_cdr_record_id',
@@ -101,7 +103,9 @@ class PartnerBillingReconciliation
         }
         // The original authorization only supports the exact source evidence
         // recorded by the completed order and its TEST invoice receipt.
-        if ($linkedOrder->reconciliation_state !== 'source_consistent'
+        if ($linkedOrder->state !== 'source_completed'
+            || $linkedOrder->source_status !== 'COMPLETED'
+            || $linkedOrder->reconciliation_state !== 'source_consistent'
             || (int) $linkedOrder->source_session_record_id !== (int) $receipt->source_session_record_id
             || (int) $linkedOrder->source_cdr_record_id !== (int) $receipt->source_cdr_record_id
             || $linkedOrder->source_session_hash !== $receipt->source_session_hash
