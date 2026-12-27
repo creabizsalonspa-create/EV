@@ -368,6 +368,34 @@ class PartnerBillingReconciliationTest extends TestCase
         $this->assertDatabaseCount('finance_refunds', 0);
     }
 
+    public function test_partner_billing_requires_the_receipt_to_match_the_roaming_order_scope(): void
+    {
+        [$owner, $driver, $other, $invoice, , , $original, $provider] = $this->scenario();
+        $path = '/api/ocpi/providers/'.$provider->id.'/billing-reconciliation';
+        $receipt = DB::table('ocpi_test_invoice_receipts')->where('source_cdr_record_id', $original->id)->first();
+        $order = DB::table('ocpi_roaming_orders')->where('id', $receipt->order_id);
+        $before = DB::table('finance_journals')->count();
+
+        $this->actingAs($owner)->getJson($path.'?kind=charges')->assertOk()
+            ->assertJsonPath('data.0.billing.invoice.id', $invoice->id);
+        $order->update(['user_id' => $other->id]);
+
+        foreach (['charges', 'credits'] as $kind) {
+            $this->getJson($path.'?kind='.$kind)->assertOk()
+                ->assertJsonPath('data.0.billing.status', 'scope_requires_review')
+                ->assertJsonMissingPath('data.0.billing.invoice');
+            $this->get($path.'/csv?kind='.$kind)->assertOk()
+                ->assertSee('scope_requires_review')->assertDontSee($invoice->number);
+        }
+
+        $order->update(['user_id' => $driver->id]);
+        $this->getJson($path.'?kind=charges')->assertOk()
+            ->assertJsonPath('data.0.billing.invoice.id', $invoice->id);
+        $this->assertDatabaseCount('finance_journals', $before);
+        $this->assertDatabaseCount('finance_payments', 0);
+        $this->assertDatabaseCount('finance_refunds', 0);
+    }
+
     public function test_private_exports_preserve_exact_units_filters_and_credit_references_without_collection(): void
     {
         $this->enableArabicFixture();

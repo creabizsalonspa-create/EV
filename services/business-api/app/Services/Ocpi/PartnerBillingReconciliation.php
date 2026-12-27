@@ -81,6 +81,18 @@ class PartnerBillingReconciliation
             || $invoice->user_id !== (int) $receipt->actor_id) {
             return ['status' => 'scope_requires_review'];
         }
+        // The invoice and receipt must both refer to this provider's recorded roaming order.
+        $linkedOrder = DB::table('charging_sessions as charging')
+            ->join('ocpi_roaming_orders as roaming', 'roaming.id', '=', 'charging.roaming_order_id')
+            ->where('charging.id', $receipt->charging_session_id)
+            ->where('roaming.id', $receipt->order_id)
+            ->where('roaming.user_id', $receipt->actor_id)
+            ->where('roaming.provider_id', $provider->id)
+            ->where('roaming.provider_owner_id', $invoice->vendor_id)
+            ->exists();
+        if (! $linkedOrder) {
+            return ['status' => 'scope_requires_review'];
+        }
         $session = OcpiRecord::find($receipt->source_session_record_id);
         $normalizer = app(RecordNormalizer::class);
         try {

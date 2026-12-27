@@ -475,7 +475,7 @@
     "base_candidate_pr": 891,
     "base_candidate_sha": "a715dc18b8ddff0d2c9b3a1002c81a8de1aa4ab4",
     "implementation": "Localize fault, recovery and latest source observation timestamps in web repair closure history with the shared UTC formatter and translatable event labels. Keep original source evidence checks.",
-    "test_status": "Exact-head Platform 52031641931 passed all six jobs, including connected charger diagnostics in both locales. Post-merge Platform and offline QA were pending at the checkpoint.",
+    "test_status": "All six exact-head Platform checks passed. Post-merge Platform 52045221690 and offline QA 52045221639 passed.",
     "next_action": "Confirm post-merge Platform and offline QA. Continue regional presentation acceptance on the remaining surfaces.",
     "canonical_sha": "edc477cb22a1f1e23b2f2251560fa530150bb97e",
     "pr": 892,
@@ -495,8 +495,14 @@
     "base_candidate_sha": "057f3edecc2d464ca45e62f3a3c32e7ff97acb73",
     "prior_related_pr": 888,
     "implementation": "Use the existing live locale formatter in web payment recovery event history and subscription notice timestamps, matching the merged Flutter history behavior. Keep existing read and reconciliation behavior.",
-    "test_status": "Node syntax checks passed on the browser module and connected test. Extended the existing real-Laravel subscription notice browser journey to check source UTC in English and after switching to Arabic. Hosted execution pending.",
-    "next_action": "Verify hosted Platform on the exact PR head, including the connected subscription notice regression and finance PostgreSQL jobs, then integrate through protections. Full original regional presentation acceptance remains open.",
-    "canonical_sha": "5a4aae557df63eeba24dcb9ad03dd05b74e91be1"
+    "test_status": "All six exact-head Platform jobs passed, including connected notice and finance PostgreSQL. Canonical post-merge Platform 52057439696 and offline QA 52057439691 passed.",
+    "next_action": "Continue remaining original regional presentation acceptance.",
+    "canonical_sha": "8e67449f9f3c242f5c777d0a6f2ccae9d572975b",
+    "pr": 893,
+    "source_sha": "3a87a5a919912752c0b7a749b3d8f1d12fdae9d0",
+    "source_platform_run": 52045318220,
+    "merge_sha": "8e67449f9f3c242f5c777d0a6f2ccae9d572975b",
+    "post_merge_platform_run": 52057439696,
+    "post_merge_offline_qa_run": 52057439691
   }
 }
