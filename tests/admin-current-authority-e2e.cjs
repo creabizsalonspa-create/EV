@@ -51,11 +51,12 @@ if(require.main===module) {
     :{name:'Business name',country:'Business country',review:'Business review'};
    await accounts.getByLabel(labels.name,{exact:true}).fill(f.company_query);
    await accounts.getByLabel(labels.country,{exact:true}).fill('AE');
-   await accounts.getByLabel(labels.review,{exact:true}).selectOption('rejected');
+   const companyReview=accounts.getByRole('combobox',{name:labels.review,exact:true});
+   await companyReview.selectOption('rejected');
    let read=page.waitForResponse(r=>matchesDirectoryRead(r,base,{company_q:f.company_query,company_country:'AE',company_status:'rejected'}));
    await accounts.locator('form').first().locator('button[type=submit]').click();
    let reply=await read;stage='rejected-response-'+language;assert.equal(reply.status(),200);stage='rejected-total-'+language;assert.equal((await reply.json()).total,0,'All filters must match the same company');
-   await accounts.getByLabel(labels.review,{exact:true}).selectOption('approved');
+   await companyReview.selectOption('approved');
    read=page.waitForResponse(r=>matchesDirectoryRead(r,base,{company_q:f.company_query,company_country:'AE',company_status:'approved'}));
    await accounts.locator('form').first().locator('button[type=submit]').click();reply=await read;
    stage='approved-response-'+language;assert.equal(reply.status(),200);assert.match(reply.headers()['cache-control'],/no-store/);
