@@ -252,5 +252,16 @@
     "implementation": "Keep newer confirmed Arabic enablement when a valid older public settings response arrives. Contradictory policy at the same revision remains disabled until a fresh revision. An unavailable or malformed policy still falls back to English and retains the saved Arabic preference. Super Admin confirms a save only when the returned revision, enabled state, and language list agree with the requested change. Exact no-op saves keep their current revision.",
     "verification": "Exact baseline reproduced a stale public read reverting confirmed enablement. All focused VM checks in the existing language activation suite passed on the candidate: conflicting revisions, unavailable policy, saved preference restore, foreground races, and authoritative Super Admin refresh. JS syntax checks passed. Hosted browser validation pending. Reproduced false save feedback on the previous staged source. Four focused VM blocks passed on the updated candidate, including contradictory and stale receipts, exact no-op, and revision conflicts. The connected browser test exercises both committed enablement and disablement while public settings are stale.",
     "next_action": "Run exact-head Platform and connected Super Admin language acceptance on this candidate. Preserve independent broader workflow and production acceptance."
+  },
+  "admin_language_read_revision_candidate": {
+    "requirements": [
+      "2.10.5"
+    ],
+    "related_pr": 894,
+    "branch": "agent5/prepared-admin-language-read-revisions-20261227",
+    "canonical_sha": "a902238a091f8353927b22ae313777f484827ca4",
+    "implementation": "Track the newest authoritative revision in the active Super Admin form. A stale or contradictory settings read cannot reopen the form or enable a write with an obsolete revision. Exact same-revision reads and newer revisions recover immediately.",
+    "verification": "Focused test reproduced the editable stale settings response on merged #894 and passed on the candidate. All four existing language-policy VM blocks pass, including same-revision contradictions, failed-save feedback, no-op save, and revision recovery. JavaScript syntax passed. Hosted connected verification pending.",
+    "next_action": "Run exact-head Platform and Super Admin language acceptance after the active native candidate clears. Keep broader workflow and production acceptance open."
   }
 }

@@ -11,12 +11,15 @@ window.EvAdminLanguageSettings = (() => {
     let generation = 0;
     let request = null;
     let revision = null;
+    let confirmedRevision = 0;
     let confirmedArabicEnabled = false;
 
     function clear() {
         generation++;
         request = null;
         revision = null;
+        confirmedRevision = 0;
+        confirmedArabicEnabled = false;
         root.hidden = true;
         form.hidden = true;
         form.reset();
@@ -42,7 +45,13 @@ window.EvAdminLanguageSettings = (() => {
             || (settings.arabic_enabled && settings.enabled_languages[1] !== "ar")) {
             throw Error("Invalid language settings.");
         }
-        revision = settings.revision;
+        if (settings.revision < confirmedRevision ||
+            (settings.revision === confirmedRevision &&
+                settings.arabic_enabled !== confirmedArabicEnabled)) {
+            throw Error("Stale or conflicting language settings.");
+        }
+        confirmedRevision = settings.revision;
+        revision = confirmedRevision;
         confirmedArabicEnabled = settings.arabic_enabled;
         toggle.checked = confirmedArabicEnabled;
         form.hidden = false;

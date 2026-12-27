@@ -154,6 +154,30 @@ async function verifyAdminSaveReceipts() {
     assert.equal(form.hidden, true);
     assert.equal(save.disabled, true);
     assert.equal(refreshes.length, 6);
+
+    const writesBeforeRefresh = writes.length;
+    for (const stale of [policy(4, false), policy(5, false)]) {
+        settings = stale;
+        await refresh.onclick();
+        assert.match(status.textContent, /could not be loaded/);
+        assert.equal(form.hidden, true);
+        assert.equal(save.disabled, true);
+        await submit();
+        assert.equal(writes.length, writesBeforeRefresh);
+        assert.equal(refreshes.length, 6);
+    }
+
+    settings = policy(5, true);
+    await refresh.onclick();
+    assert.equal(form.hidden, false);
+    assert.equal(toggle.checked, true);
+    assert.equal(save.disabled, false);
+    assert.equal(refreshes.at(-1), settings);
+
+    settings = policy(6, false);
+    await refresh.onclick();
+    assert.equal(toggle.checked, false);
+    assert.equal(refreshes.at(-1), settings);
 }
 
 async function verifyRevisionConflicts() {
