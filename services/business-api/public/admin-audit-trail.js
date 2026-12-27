@@ -36,15 +36,18 @@ window.EvAdminAuditTrail = (() => {
         result.setAttribute("data-ar", arabic);
         return result;
     }
-    function button(text, callback) {
-        const b = node("button", text);
+    function text(tag, key) {
+        return window.EvLocale.bind(node(tag), key);
+    }
+    function button(key, callback) {
+        const b = text("button", key);
         b.type = "button";
         b.onclick = callback;
         return b;
     }
-    function field(text, input) {
+    function field(key, input) {
         const label = node("label");
-        label.append(node("span", text), input);
+        label.append(text("span", key), input);
         return label;
     }
     function alive(epoch, signal) {
@@ -65,7 +68,7 @@ window.EvAdminAuditTrail = (() => {
             nextCursor = null;
             hasMore = false;
         }
-        message.textContent = "Loading audit events / جاري تحميل التدقيق…";
+        window.EvLocale.bind(message, "Loading audit events…");
         try {
             const response = await request("admin/audit-events?" + filters.toString(),
                 "GET", undefined, activeController.signal);
@@ -84,31 +87,34 @@ window.EvAdminAuditTrail = (() => {
                 const instant = window.EvStationTime.serverEventDateTime(item.created_at);
                 if (instant) clock.dateTime = instant;
                 const entry = node("article");
-                entry.append(
-                    node("h4", item.action),
-                    node("p", "Event #" + item.id + " · Actor " +
-                        (item.actor_name || item.actor_id) + " · Record " + item.subject),
-                    clock
+                const provenance = node("p");
+                provenance.append(
+                    text("span", "Audit event"), node("span", " #" + item.id + " · "),
+                    text("span", "Audit actor"), node("span", " " + (item.actor_name || item.actor_id) + " · "),
+                    text("span", "Audit record"), node("span", " " + item.subject),
                 );
+                entry.append(node("h4", item.action), provenance, clock);
                 results.append(entry);
             }
             nextCursor = Number.isSafeInteger(response.next_before_id)
                 ? response.next_before_id : null;
             hasMore = response.has_more === true && nextCursor !== null;
             if (hasMore) {
-                const more = button("Load older audit events / أحداث أقدم", () => load(false));
+                const more = button("Load older audit events", () => load(false));
                 more.setAttribute("data-audit-load-more", "true");
                 results.append(more);
             }
             if (!results.children.length) {
-                results.append(node("p", "No audit events match these filters."));
+                results.append(text("p", "No audit events match these filters."));
             }
-            message.textContent = events.length + " events loaded" +
-                (hasMore ? " · more history available" : " · end of matching history");
+            const summary = hasMore
+                ? "{count} events loaded · more history available"
+                : "{count} events loaded · end of matching history";
+            window.EvLocale.bind(message, summary, {count: events.length});
         } catch {
             if (alive(epoch, activeController.signal)) {
-                message.textContent = "Audit history unavailable. No records were changed.";
-                const retry = button("Retry / إعادة المحاولة", () => load(reset));
+                window.EvLocale.bind(message, "Audit history unavailable. No records were changed.");
+                const retry = button("Retry", () => load(reset));
                 retry.setAttribute("data-audit-load-more", "true");
                 results.append(retry);
             }
@@ -183,7 +189,7 @@ window.EvAdminAuditTrail = (() => {
             if (!validDenials(response, window, actorId, scope)) throw Error('Unverified MFA evidence');
             denialOutput.replaceChildren();
             denialOutput.append(
-                scope === "admin" ? node("h4", "Observed Admin MFA denials / حالات رفض المصادقة المسجلة") :
+                scope === "admin" ? text("h4", "Observed Admin MFA denials") :
                     translated("h4", "Observed customer/vendor MFA sign-in denials", "حالات رفض مصادقة دخول العملاء والتجار المسجلة"),
                 translated("p", "Window: " + response.window +
                     " · Observed: " + response.observed_denials +
@@ -237,18 +243,18 @@ window.EvAdminAuditTrail = (() => {
         request = api;
         const actorGeneration = generation;
         const filters = node("form");
-        filters.setAttribute("aria-label", "Admin audit trail filters");
+        window.EvLocale.attribute(filters, "aria-label", "Admin audit trail filters");
         prefix = node("input");
         prefix.type = "search";
         prefix.maxLength = 80;
         prefix.placeholder = "admin.account.";
-        prefix.setAttribute("aria-label", "Audit action prefix");
+        window.EvLocale.attribute(prefix, "aria-label", "Audit action prefix");
         actor = node("input");
         actor.type = "number";
         actor.min = 1;
-        actor.placeholder = "Actor ID";
-        actor.setAttribute("aria-label", "Audit actor ID");
-        const apply = button("Search history / بحث", () => {});
+        window.EvLocale.attribute(actor, "placeholder", "Actor ID");
+        window.EvLocale.attribute(actor, "aria-label", "Audit actor ID");
+        const apply = button("Search history", () => {});
         apply.type = "submit";
         filters.append(field("Action prefix", prefix), field("Actor ID (optional)", actor), apply);
         filters.onsubmit = event => {
@@ -260,9 +266,9 @@ window.EvAdminAuditTrail = (() => {
         message.setAttribute("aria-live", "polite");
         results = node("div");
         denialWindow = node("select");
-        denialWindow.setAttribute("aria-label", "MFA denial evidence window");
+        window.EvLocale.attribute(denialWindow, "aria-label", "MFA denial evidence window");
         for (const [value, description] of [["1h", "Past hour"], ["24h", "Past 24 hours"], ["7d", "Past 7 days"]]) {
-            const option = node("option", description);
+            const option = text("option", description);
             option.value = value;
             denialWindow.append(option);
         }
@@ -275,10 +281,10 @@ window.EvAdminAuditTrail = (() => {
         denialActor.type = "text";
         denialActor.inputMode = "numeric";
         denialActor.maxLength = 16;
-        denialActor.setAttribute("aria-label", "MFA denial actor ID");
+        window.EvLocale.attribute(denialActor, "aria-label", "MFA denial actor ID");
         denialActor.oninput = invalidateCurrentDenials;
         denialScope = node('select');
-        denialScope.setAttribute('aria-label', 'MFA denial evidence scope');
+        window.EvLocale.attribute(denialScope, "aria-label", "MFA denial evidence scope");
         for (const [value, en, ar] of [['admin', 'Admin MFA', 'مصادقة المشرف'],
             ['account', 'Customer/vendor sign-in MFA', 'مصادقة دخول العملاء والتجار']]) {
             const option = translated('option', en, ar);
@@ -287,12 +293,12 @@ window.EvAdminAuditTrail = (() => {
         }
         denialScope.value = 'admin';
         denialScope.onchange = invalidateCurrentDenials;
-        const denialButton = button("Review MFA denial evidence / مراجعة رفض المصادقة",
+        const denialButton = button("Review MFA denial evidence",
             () => {
                 if (actorGeneration === generation) return loadDenials();
             });
         denialOutput = node("section");
-        denialOutput.setAttribute("aria-label", "Observed MFA denial evidence");
+        window.EvLocale.attribute(denialOutput, "aria-label", "Observed MFA denial evidence");
         root.append(filters, message, results, field("Security observation window", denialWindow),
             field("Security actor ID (optional)", denialActor), field("Security evidence scope", denialScope), denialButton, denialOutput);
         load(true);

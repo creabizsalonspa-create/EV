@@ -26,7 +26,10 @@ class Element {
         this.children = [];
         this.append(...nodes);
     }
-    setAttribute(key, value) { this.attributes[key] = String(value); }
+    setAttribute(key, value) {
+        this.attributes[key] = String(value);
+        if (key === 'data-en' || key === 'data-ar') this.dataset[key.slice(5)] = String(value);
+    }
     getAttribute(key) { return this.attributes[key] ?? null; }
     remove() {
         if (this.parent) this.parent.children = this.parent.children.filter(x => x !== this);
@@ -34,24 +37,31 @@ class Element {
     }
 }
 function fixture(language = 'en') {
-    const root = new Element('div'), window = {};
+    const root = new Element('div'), window = new EventTarget();
     const document = {
         documentElement: {lang: language},
-        getElementById(id) { assert.equal(id, 'admin-audit-trail'); return root; },
+        getElementById(id) { return id === 'admin-audit-trail' ? root : null; },
         createElement(tag) { return new Element(tag); },
+        querySelector() { return null; },
+        querySelectorAll() { return nodes(root); },
+        addEventListener() {},
     };
-    vm.runInNewContext(fs.readFileSync(path.join(__dirname,
-        '../services/business-api/public/station-time.js'), 'utf8'), {window, document});
-    vm.runInNewContext(fs.readFileSync(path.join(__dirname,
-        '../services/business-api/public/admin-audit-trail.js'), 'utf8'), {
-        window, document, AbortController, URLSearchParams,
-    });
-    return {root, setActor:window.EvAdminAuditTrail.setActor};
+    const policy = {language, updateSelector() {}};
+    const context = vm.createContext({window, document, Element, Event, EvLanguages:policy, AbortController, URLSearchParams});
+    for (const name of ['locale-data.js', 'locale.js', 'station-time.js', 'admin-audit-trail.js']) {
+        vm.runInContext(fs.readFileSync(path.join(__dirname, '../services/business-api/public', name), 'utf8'), context);
+    }
+    function setLanguage(next) {
+        policy.language = next;
+        window.dispatchEvent(new Event('ev:language-activation'));
+    }
+    setLanguage(language);
+    return {root, setLanguage, setActor:window.EvAdminAuditTrail.setActor};
 }
 function nodes(root, tag) {
     const items = [];
     function visit(n) {
-        if (n.tag === tag) items.push(n);
+        if (!tag || n.tag === tag) items.push(n);
         n.children.forEach(visit);
     }
     visit(root);
@@ -82,6 +92,18 @@ test('only Admin actor can request and view audit history', async () => {
     assert.equal(clock.dateTime, '2026-11-07T08:00:00.000Z');
     assert.match(clock.textContent, /08:00 \(UTC\)$/);
     assert.equal(clock.textContent, clock.dataset.en);
+    assert.doesNotMatch(ui.root.textContent, /\p{Script=Arabic}/u);
+    const filters = nodes(ui.root, 'form')[0];
+    const [prefix] = nodes(filters, 'input');
+    prefix.value = 'admin.account.';
+    ui.setLanguage('ar');
+    assert.equal(filters.getAttribute('aria-label'), 'تصفية سجل تدقيق الإدارة');
+    assert.equal(prefix.value, 'admin.account.');
+    assert.equal(clock.textContent, clock.dataset.ar);
+    assert.match(ui.root.textContent, /تم تحميل 1 من الأحداث/);
+    assert.match(ui.root.textContent, /Admin One/);
+    assert.equal(nodes(ui.root).some(node => JSON.stringify(node.dataset).includes('Admin One')), false);
+    assert.equal(paths.length, 1);
     ui.setActor(null, async () => { throw Error('cannot fetch'); });
     assert.equal(ui.root.children.length, 0);
     assert.equal(ui.root.textContent, '');
