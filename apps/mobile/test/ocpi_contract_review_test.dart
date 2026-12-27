@@ -121,11 +121,25 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('PRIVATE'), findsNothing);
     expect(find.textContaining('#1'), findsOneWidget);
-    expect(find.textContaining('UTC'), findsOneWidget);
+    final receipt = find.byType(Card);
+    expect(
+      find.descendant(
+        of: receipt,
+        matching: find.text('11/28/2026 · 10:00 AM · \u2068UTC\u2069'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Valid until (UTC): 2027-11-28'), findsOneWidget);
     api.recordedAt = null;
     await tester.tap(find.text('Read review history'));
     await tester.pumpAndSettle();
-    expect(find.text('Event time unavailable'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: receipt,
+        matching: find.text('Event time unavailable'),
+      ),
+      findsOneWidget,
+    );
     expect(find.textContaining('#1'), findsOneWidget);
     expect(find.byType(TextField), findsNothing);
     expect(api.writes, isEmpty);

@@ -147,6 +147,14 @@
       "dictionary_blob": "eeaadb9b1b5bc00fc36c9dd07b9a4bfe2ce936ec",
       "verification": "All nine non-dictionary preimages match the verified KYC merge. The combined dictionary preserves all 1,324 values and placeholders. The reconciled production renderer passed wrong-page rejection, read-only recovery, live locale switching and valid or unavailable UTC receipt times in Asia/Dubai and America/Los_Angeles. JavaScript syntax passed. The local Chromium installation could not launch, so connected browser and native validation are pending on GitHub.",
       "requirement_status": "Original 6.4.8 remains open. No partner acceptance, operational authorization or production credit."
+    },
+    "native_widget_verification": {
+      "failed_source_sha": "008f80bfeae5c606313be036af2af52a4221b1db",
+      "native_run": 52175924835,
+      "platform_run": 52175924892,
+      "observed_failure": "Both Native widget runs reported the same single failure. The UTC text search matched the valid-until label and the receipt timestamp. All other active widget tests passed. The Platform localization and web-session steps passed on that source.",
+      "correction": "Assert the complete formatted timestamp and unavailable fallback inside the history receipt card. Assert the valid-until label independently and preserve the private text, revision and no-write checks. No application code changed.",
+      "next_action": "Verify Platform and both Native jobs on the corrected current head before protected integration. Production and partner acceptance remain open."
     }
   }
 }
