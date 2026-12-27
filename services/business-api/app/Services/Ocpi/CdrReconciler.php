@@ -145,8 +145,7 @@ class CdrReconciler
 
     public function matchesCreditIdentity(OcpiRecord $original, OcpiRecord $credit): bool
     {
-        return $this->matchesChargingIdentity($original, $credit, $credit->normalized['session_id'] ?? null)
-            && $this->authorizationFindings($credit->payload, $original->payload) === [];
+        return $this->matchesChargingIdentity($original, $credit, $credit->normalized['session_id'] ?? null);
     }
 
     public function matchesChargingIdentity(OcpiRecord $cdr, OcpiRecord $source, mixed $sessionId): bool
@@ -163,7 +162,7 @@ class CdrReconciler
             }
         }
 
-        return true;
+        return $this->authorizationFindings($cdr->payload, $source->payload) === [];
     }
 
     /** Compare optional source authorization evidence without exposing its values.

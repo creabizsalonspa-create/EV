@@ -127,13 +127,17 @@ window.mountPaymentRecovery = ({ container, api, ui, actor }) => {
                     card.querySelector("[data-recovery-history]")?.remove();
                     const ul = document.createElement("ul");
                     ul.dataset.recoveryHistory = "";
-                    for (const event of history.data)
-                        ul.append(
-                            literal(
-                                "li",
-                                event.created_at + " · " + event.status,
+                    for (const event of history.data) {
+                        const item = document.createElement("li");
+                        item.append(
+                            window.EvStationTime.bindServerEventTime(
+                                document.createElement("time"),
+                                event.created_at,
                             ),
+                            document.createTextNode(" · " + event.status),
                         );
+                        ul.append(item);
+                    }
                     card.append(ul);
                 },
             );
@@ -220,7 +224,10 @@ window.mountSubscriptionNotices = ({ container, api, ui, actor }) => {
                                 Number(row.minor_units),
                             ),
                     ),
-                    literal("p", row.created_at),
+                    window.EvStationTime.bindServerEventTime(
+                        document.createElement("time"),
+                        row.created_at,
+                    ),
                 );
                 list.append(card);
             }

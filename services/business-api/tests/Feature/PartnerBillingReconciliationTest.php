@@ -305,6 +305,37 @@ class PartnerBillingReconciliationTest extends TestCase
         $this->assertDatabaseCount('finance_refunds', 0);
     }
 
+    public function test_receipt_linked_session_with_contradictory_authorization_cannot_disclose_invoice(): void
+    {
+        [$owner, , , $invoice, , , $original, $provider] = $this->scenario();
+        $path = '/api/ocpi/providers/'.$provider->id.'/billing-reconciliation';
+        $before = DB::table('finance_journals')->count();
+
+        $receipts = DB::table('ocpi_test_invoice_receipts')->where('source_cdr_record_id', $original->id);
+        $receipt = $receipts->first();
+        $session = OcpiRecord::findOrFail($receipt->source_session_record_id);
+        $payload = array_replace($session->payload, [
+            'authorization_reference' => 'contradictory-session-authorization',
+            'last_updated' => $session->source_updated_at->addSecond()->toISOString(),
+        ]);
+        app(RecordSynchronizer::class)->ingest($provider, 'sessions', [$payload]);
+        // A receipt with matching digests is insufficient when its sources disagree.
+        $receipts->update(['source_session_hash' => $session->refresh()->content_hash]);
+
+        $this->actingAs($owner);
+        foreach (['charges', 'credits'] as $kind) {
+            $this->getJson($path.'?kind='.$kind)->assertOk()
+                ->assertJsonPath('data.0.source.issues', fn (array $issues) => in_array('authorization_reference_mismatch', $issues, true))
+                ->assertJsonPath('data.0.billing.status', 'source_requires_review')
+                ->assertJsonMissingPath('data.0.billing.invoice');
+            $this->get($path.'/csv?kind='.$kind)->assertOk()
+                ->assertSee('source_requires_review')->assertDontSee($invoice->number);
+        }
+        $this->assertDatabaseCount('finance_journals', $before);
+        $this->assertDatabaseCount('finance_payments', 0);
+        $this->assertDatabaseCount('finance_refunds', 0);
+    }
+
     public function test_private_exports_preserve_exact_units_filters_and_credit_references_without_collection(): void
     {
         $this->enableArabicFixture();
