@@ -125,7 +125,35 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
    await refresh.click();
    await disable.waitFor();
   }
-  await page.evaluate(()=>window.active=false);await disable.click();assert.equal(await page.evaluate(()=>window.writes.length),1);await page.close();
+  await page.evaluate(()=>window.active=false);await disable.click();assert.equal(await page.evaluate(()=>window.writes.length),1);
+  const retirement = await page.evaluate(async () => {
+   const host = document.createElement('div');
+   document.body.append(host);
+   const owner = new AbortController();
+   let firstSignal, secondSignal, finish;
+   const first = window.EvOcpiSyncPlans.open({
+    host, providerId: 7, current: () => true, signal: owner.signal,
+    api: (path, method, data, signal) => {
+     firstSignal = signal;
+     return new Promise(resolve => { finish = resolve; });
+    },
+   });
+   await window.EvOcpiSyncPlans.open({
+    host, providerId: 7, current: () => true, signal: owner.signal,
+    api: async (path, method, data, signal) => {
+     secondSignal = signal;
+     throw Error('Fixture only');
+    },
+   });
+   finish(null);
+   await first;
+   const afterReplacement = firstSignal?.aborted === true && secondSignal?.aborted === false;
+   const currentRoot = host.firstChild;
+   owner.abort();
+   return {afterReplacement, afterOwnerAbort: secondSignal?.aborted === true, retiredText: currentRoot.textContent};
+  });
+  assert.deepEqual(retirement, {afterReplacement:true,afterOwnerAbort:true,retiredText:''});
+  await page.close();
  }
  console.log('PASS scheduled OCPI live language policy, localized UTC receipts, EN/AR consent, interval reset, exact revision, safe rendering, unknown response, page recovery, snapshot integrity, detached controls and account fence');
  }finally{await browser.close();}

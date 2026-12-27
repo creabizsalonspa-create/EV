@@ -37,12 +37,15 @@ window.EvOcpiSyncPlans = {
         section.append(age);
     },
 
-    async open({host, providerId, api, current}) {
+    async open({host, providerId, api, current, signal}) {
         const root = document.createElement('section'); host.replaceChildren(root);
+        const workspace = new AbortController();
         let sequence = 0, busy = false, needsRefresh = false;
         const t = (en, ar) => [en, ar];
         const node = ocpiPollingText;
-        const valid = n => root.isConnected && current() && !document.hidden && n === sequence;
+        const ownsWorkspace = () => root.isConnected && root.parentNode === host && current();
+        const valid = n => !workspace.signal.aborted && ownsWorkspace() && !document.hidden && n === sequence;
+        const request = (path, method = 'GET', body) => api(path, method, body, workspace.signal);
         const base = `ocpi/providers/${providerId}/sync-plans`;
         const modules = {
             locations: t('Stations', 'المحطات'),
@@ -121,7 +124,7 @@ window.EvOcpiSyncPlans = {
             }
         }
         async function renderPage(page, n) {
-            const data = await api(`${base}?page=${page}`);
+            const data = await request(`${base}?page=${page}`);
             if (!valid(n)) return;
             validateSnapshot(data, page);
             root.append(node('h3', t('Scheduled partner synchronization', 'مزامنة الشريك المجدولة')),
@@ -142,7 +145,7 @@ window.EvOcpiSyncPlans = {
                     card.append(reason);
                 }
                 if (plan.enabled) button(card, t('Disable module polling', 'تعطيل قراءة الوحدة'), async () => {
-                    await api(`${base}/${plan.module}`, 'PUT', {enabled:false,interval_minutes:plan.interval_minutes,expected_revision:plan.revision}); if (valid(n)) await load(page);
+                    await request(`${base}/${plan.module}`, 'PUT', {enabled:false,interval_minutes:plan.interval_minutes,expected_revision:plan.revision}); if (valid(n)) await load(page);
                 });
                 if (data.configured && plan.negotiated && !plan.running) {
                     const interval = node('select');
@@ -157,7 +160,7 @@ window.EvOcpiSyncPlans = {
                     const resetConsent = () => { reviewedMinutes = null; consent.checked = false; save.disabled = true; };
                     const save = button(card, t('Enable reviewed polling', 'تفعيل القراءة المراجعة'), async () => {
                         if (!approved() || !valid(n)) return resetConsent();
-                        await api(`${base}/${plan.module}`, 'PUT', {enabled:true,confirmed:true,interval_minutes:reviewedMinutes,expected_revision:plan.revision}); if (valid(n)) await load(page);
+                        await request(`${base}/${plan.module}`, 'PUT', {enabled:true,confirmed:true,interval_minutes:reviewedMinutes,expected_revision:plan.revision}); if (valid(n)) await load(page);
                     }, approved);
                     save.disabled = true;
                     consent.onchange = () => {
@@ -191,11 +194,19 @@ window.EvOcpiSyncPlans = {
             root.replaceChildren(node('p', t('Refresh to review current polling plans.', 'حدّث لمراجعة خطط القراءة الحالية.')));
             button(root, t('Refresh', 'تحديث'), () => load());
         }
+        const observer = new MutationObserver(() => {
+            if (!ownsWorkspace()) close();
+        });
+        function close() {
+            observer.disconnect();
+            document.removeEventListener('visibilitychange', visibilityChanged);
+            signal?.removeEventListener('abort', close);
+            workspace.abort();
+            root.replaceChildren();
+        }
         function visibilityChanged() {
-            if (!root.isConnected || !current()) {
-                sequence++;
-                root.replaceChildren();
-                document.removeEventListener('visibilitychange', visibilityChanged);
+            if (!ownsWorkspace()) {
+                close();
                 return;
             }
             if (document.hidden) {
@@ -206,8 +217,14 @@ window.EvOcpiSyncPlans = {
             }
             offerRefresh();
         }
+        if (signal?.aborted || !ownsWorkspace()) {
+            close();
+            return;
+        }
+        signal?.addEventListener('abort', close, {once: true});
+        observer.observe(host, {childList: true});
         document.addEventListener('visibilitychange', visibilityChanged);
-        if (document.hidden || !current() || !root.isConnected) visibilityChanged();
+        if (document.hidden) visibilityChanged();
         else await load();
     },
 };
