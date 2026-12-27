@@ -118,7 +118,7 @@
     "canonical_sha": "1713d7426e26f5f3af0dbfe765f82cdfc922678a",
     "implementation": "Apply the existing English/Arabic locale binding to the mounted partner contract review labels, review state, feedback, and historical captions. Preserve inputs, literal stored evidence, and existing role and request boundaries across language updates. Translate the recorded review and withdrawal decisions and render stored receipt clocks using the existing validated UTC formatter.",
     "verification": "Canonical reproduces stale mounted captions. A focused VM proof using the actual contract renderer and locale module passed both language transitions, retained the review form and draft, preserved literal stored evidence, and made only the two explicitly requested scoped reads. Static locale checks passed for all 1,144 entries with all inherited resources preserved. JavaScript syntax and whitespace checks passed. The existing connected Chromium test was extended. Hosted browser validation remains pending and local Chromium could not start because its binary is missing. The prior source had no contract receipt time elements. The actual renderer VM passed in Dubai and Los Angeles with localized decisions, valid UTC evidence, a neutral fallback for offset-free evidence, no invented datetime, unchanged private evidence, and the same two scoped reads. The connected fixture adds machine-readable time, live locale, and Vendor fallback assertions.",
-    "next_action": "After the active candidate clears, verify the integration branch and run exact-head hosted Platform and Native checks. Preserve the original requirement scope, contractual approval, and live adapter acceptance stages.",
+    "next_action": "Run exact-head hosted Platform and Native checks, then verify the protected merge. Preserve separate contractual approval and live adapter acceptance evidence.",
     "branch": "agent2/prepared-ocpi-contract-review-live-locale-20261227",
     "history_revision_validation": "Read-only contract review history now rejects rows newer than the authoritative revision and duplicate, ascending or absent revision evidence. Contradictory or failed reads replace previously displayed history with one localized status. Overlapping clicks share the in-flight read. Valid retry restores literal private evidence and the existing clock presentation. The exact previous renderer reproduced a future-revision row, and the focused renderer VM passed in Dubai and Los Angeles. The connected browser fixture now covers a contradictory revision, locale switching, read-only retry and restoration. Hosted validation remains pending.",
     "reconciliation_check": "Contract renderer, connected test and Agent 2 checkpoint base blobs match canonical 1890c4ab2f12b326d4358d4a3cf3026e705c4e24 and Admin candidate 1bf8b62d515e422f92b3119a77e03b8ebc45fb9c. A three-way resource comparison preserved all 1,271 canonical, Admin and contract locale keys. Reconcile the shared dictionary by value before hosted validation.",
@@ -134,6 +134,19 @@
       "pending_candidate_sha": "82404eea8a7aee5e5c3dcd868e48d285bb3de5bc",
       "verification": "All ten scoped source preimages match canonical and pending repair history. The nine non-dictionary preimages also match prepared Admin KYC 7737c3f877be44e9ef4cd67f6b8ed8ec6e479bdf. A local dictionary composition preserved all 1,324 exact resource values from both candidates, and the actual OCPI renderer passed with the combined English/Arabic dictionary in Asia/Dubai and America/Los_Angeles. All 33 isolated PHP UTC assertions reran successfully. Hosted Platform and Native remain pending."
     },
-    "history_page_validation": "The first-page history read now rejects a response declaring another page. The prior exact renderer accepted wrong-page receipts and showed their timestamps. The focused production renderer blocked wrong-page evidence and restored the verified page on explicit scoped retry under both active locales and both timezones. Connected Playwright assertions cover rejection, bilingual recovery and one GET per click. No backend, permissions, request quota or production acceptance change."
+    "history_page_validation": "The first-page history read now rejects a response declaring another page. The prior exact renderer accepted wrong-page receipts and showed their timestamps. The focused production renderer blocked wrong-page evidence and restored the verified page on explicit scoped retry under both active locales and both timezones. Connected Playwright assertions cover rejection, bilingual recovery and one GET per click. No backend, permissions, request quota or production acceptance change.",
+    "protected_integration_preflight": {
+      "canonical_sha": "1dfa4836fd07e7c3aff8d027c490cb986cbd5284",
+      "prerequisite": {
+        "pr": 902,
+        "tested_source": "a5431ed78c6882b220f18050f95bf5f655abefeb",
+        "platform_run": 52167107496,
+        "verification": "All six exact-source jobs passed. Protected canonical merge parent order and tree match the tested source."
+      },
+      "prepared_source_sha": "f290e407a7bd9083fdc09c9bbed2b788b99734f5",
+      "dictionary_blob": "eeaadb9b1b5bc00fc36c9dd07b9a4bfe2ce936ec",
+      "verification": "All nine non-dictionary preimages match the verified KYC merge. The combined dictionary preserves all 1,324 values and placeholders. The reconciled production renderer passed wrong-page rejection, read-only recovery, live locale switching and valid or unavailable UTC receipt times in Asia/Dubai and America/Los_Angeles. JavaScript syntax passed. The local Chromium installation could not launch, so connected browser and native validation are pending on GitHub.",
+      "requirement_status": "Original 6.4.8 remains open. No partner acceptance, operational authorization or production credit."
+    }
   }
 }

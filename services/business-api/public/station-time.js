@@ -122,6 +122,14 @@
     function serverEventDateTime(value) {
         return parseSourceTime(value)?.toISOString() ?? null;
     }
+    function serverEventOrder(value) {
+        const instant = parseSourceTime(value);
+        if (!instant) return null;
+        // Date keeps milliseconds. Retain the remaining source precision when
+        // comparing event order, without changing the displayed UTC time.
+        const fraction = value.match(/\.(\d{1,6})(?:Z|[+-]\d{2}:\d{2})?$/i)?.[1] ?? "";
+        return BigInt(instant.getTime()) * 1000n + BigInt(fraction.padEnd(6, "0").slice(3));
+    }
     function serverEventTime(value, language = "en") {
         const display = typeof value === "string" && value === value.trim()
             ? displayStationTime(value, "UTC", language) : null;
@@ -135,5 +143,5 @@
         node.textContent = document.documentElement.lang === "ar" ? node.dataset.ar : node.dataset.en;
         return node;
     }
-    window.EvStationTime = Object.freeze({ validZone, toUtc, displayStationTime, serverEventTime, serverEventDateTime, bindServerEventTime });
+    window.EvStationTime = Object.freeze({ validZone, toUtc, displayStationTime, serverEventTime, serverEventDateTime, serverEventOrder, bindServerEventTime });
 })();

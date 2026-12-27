@@ -246,8 +246,16 @@ const { SimulatedCharger, poll } = require("./helpers/csms-local.cjs");
         await repairs
           .getByText("Physical repair not verified", { exact: true })
           .waitFor();
-        for (const key of ["fault", "recovery", "latest"]) {
+        const evidenceLabels = [
+          ["fault", "Fault #", "العطل رقم "],
+          ["recovery", "Recovery #", "التعافي رقم "],
+          ["latest", "Latest observation #", "آخر رصد رقم "],
+        ];
+        for (const [key, englishPrefix] of evidenceLabels) {
           const event = closure.closure_evidence[key];
+          await repairs
+            .getByText(englishPrefix + event.source_event_id, { exact: true })
+            .waitFor();
           const clock = repairs.locator(`[data-repair-evidence-clock="${key}"][data-source-event-id="${event.source_event_id}"]`);
           const expected = await page.evaluate(
             (source) => ["en", "ar"].map((lang) =>
@@ -260,8 +268,211 @@ const { SimulatedCharger, poll } = require("./helpers/csms-local.cjs");
             visible: node.textContent,
           }));
           assert.deepEqual(actual.translations, expected);
-          assert.ok(expected.includes(actual.visible));
+          assert.equal(actual.visible, expected[0]);
         }
+        const historyUrl = new URL(
+          "/api/" + repairPath + "/" + repairList.data[0].id + "/history?page=1",
+          client.base,
+        );
+        const scopedHistory = (url) => url.href === historyUrl.href;
+        const historyButton = repairs.getByRole("button", {
+          name: "Repair history",
+          exact: true,
+        });
+        const invalidEvidence = {
+          ...closure.closure_evidence,
+          reviewed_at: "2026-02-30T05:02:00Z",
+        };
+        const reversedEvents = {
+          ...closure.closure_evidence,
+          recovery: {
+            ...closure.closure_evidence.recovery,
+            source_event_id: closure.closure_evidence.fault.source_event_id,
+          },
+        };
+        const reversedMicroseconds = {
+          ...closure.closure_evidence,
+          fault: {
+            source_event_id: 101,
+            occurred_at: "2026-11-07T08:00:00.123002Z",
+          },
+          recovery: {
+            source_event_id: 102,
+            occurred_at: "2026-11-07T08:00:00.123001Z",
+          },
+          latest: {
+            source_event_id: 103,
+            occurred_at: "2026-11-07T08:00:00.123003Z",
+          },
+          reviewed_at: "2026-11-07T08:00:00.123004Z",
+        };
+        const atReviewWindowBoundary = {
+          ...reversedMicroseconds,
+          fault: {...reversedMicroseconds.fault, occurred_at: "2026-11-07T08:00:00.123000Z"},
+          reviewed_at: "2026-11-07T08:05:00.123003Z",
+        };
+        const inconsistentRepeatedEvent = {
+          ...atReviewWindowBoundary,
+          latest: {
+            ...atReviewWindowBoundary.latest,
+            source_event_id: atReviewWindowBoundary.recovery.source_event_id,
+          },
+          reviewed_at: "2026-11-07T08:00:00.123004Z",
+        };
+        const validMicroseconds = {
+          ...reversedMicroseconds,
+          fault: atReviewWindowBoundary.fault,
+        };
+        const fixtureReceipts = [
+          invalidEvidence,
+          reversedEvents,
+          reversedMicroseconds,
+          atReviewWindowBoundary,
+          inconsistentRepeatedEvent,
+          validMicroseconds,
+        ];
+        let interceptedHistoryReads = 0;
+        let releaseOlderHistoryRead;
+        const olderHistoryRelease = new Promise((resolve) => { releaseOlderHistoryRead = resolve; });
+        await page.route(scopedHistory, async (route) => {
+          if (route.request().method() !== "GET") return route.continue();
+          interceptedHistoryReads++;
+          if (interceptedHistoryReads === 2) await olderHistoryRelease;
+          return route.fulfill({
+            json: {
+              ...history,
+              last_page: 2,
+              total: Math.max(history.total, fixtureReceipts.length),
+              data: fixtureReceipts.map((receipt) => ({
+                ...closure,
+                closure_evidence: receipt,
+              })),
+            },
+          });
+        });
+        await historyButton.click();
+        const fallback = repairs.getByText("Closure evidence requires review", {
+          exact: true,
+        });
+        await fallback.last().waitFor();
+        assert.equal(await fallback.count(), 5);
+        assert.equal(interceptedHistoryReads, 1);
+        const evidenceClocks = repairs.locator("[data-repair-evidence-clock]");
+        assert.equal(await evidenceClocks.count(), 3);
+        const fixtureFaultClock = await repairs
+          .locator('[data-repair-evidence-clock="fault"][data-source-event-id="101"]')
+          .evaluate((node) => node.dataset.en);
+        assert.equal(
+          fixtureFaultClock,
+          await page.evaluate(
+            (source) => window.EvStationTime.serverEventTime(source, "en"),
+            validMicroseconds.fault.occurred_at,
+          ),
+        );
+        const nextHistoryUrl = new URL(historyUrl);
+        nextHistoryUrl.searchParams.set("page", "2");
+        const scopedNextHistory = (url) => url.href === nextHistoryUrl.href;
+        const newestNote = "Newer synthetic repair history page";
+        await page.route(scopedNextHistory, (route) => {
+          if (route.request().method() !== "GET") return route.continue();
+          return route.fulfill({
+            json: {
+              ...history,
+              current_page: 2,
+              last_page: 2,
+              data: [{ ...closure, note: newestNote }],
+            },
+          });
+        });
+        const newestHistory = repairs.getByText(newestNote, { exact: true });
+        const repairCard = repairs.locator(`[data-repair-order-id="${repairList.data[0].id}"]`);
+        try {
+          await Promise.all([
+            page.waitForRequest((request) =>
+              request.method() === "GET" && scopedHistory(new URL(request.url())),
+            ),
+            historyButton.click(),
+          ]);
+          await repairCard.getByRole("button", { name: "Next", exact: true }).click();
+          await newestHistory.waitFor();
+        } finally {
+          releaseOlderHistoryRead();
+        }
+        await poll(() => historyButton.isEnabled(), "prior repair history request settled");
+        assert.equal(await newestHistory.count(), 1);
+        assert.equal(await fallback.count(), 0);
+        assert.equal(interceptedHistoryReads, 2);
+        await page.unroute(scopedNextHistory);
+        await page.unroute(scopedHistory);
+        let failedHistoryReads = 0;
+        await page.route(scopedHistory, (route) => {
+          if (route.request().method() !== "GET") return route.continue();
+          failedHistoryReads++;
+          return route.abort("connectionfailed");
+        });
+        const unavailableHistory = repairCard.getByText(
+          "Section data unavailable. Refresh to retry.", { exact: true },
+        );
+        await repairCard.getByRole("button", { name: "Previous", exact: true }).click();
+        await unavailableHistory.waitFor();
+        assert.equal(await newestHistory.count(), 0);
+        assert.equal(await repairCard.locator('section[aria-live="polite"]').count(), 1);
+        assert.equal(failedHistoryReads, 1);
+        await page.unroute(scopedHistory);
+        await page.route(scopedHistory, (route) => {
+          if (route.request().method() !== "GET") return route.continue();
+          return route.fulfill({
+            json: {
+              ...history,
+              current_page: 2,
+              last_page: 2,
+              data: [{ ...closure, note: "Unexpected synthetic repair history page" }],
+            },
+          });
+        });
+        await page.locator("#language").click();
+        await repairCard.getByText("بيانات القسم غير متاحة. حدّث للمحاولة مجددًا.", { exact: true }).waitFor();
+        const arabicRetry = repairCard.getByRole("button", { name: "تحديث القسم", exact: true });
+        const arabicHistory = repairCard.getByRole("region", { name: "سجل الإصلاح", exact: true });
+        const mismatchedResponse = page.waitForResponse((response) =>
+          scopedHistory(new URL(response.url())) && response.request().method() === "GET",
+        );
+        await arabicRetry.press("Enter");
+        await mismatchedResponse;
+        await poll(() => arabicRetry.isEnabled(), "Arabic repair retry settles");
+        assert.equal(await arabicHistory.evaluate((element) => element === document.activeElement), true);
+        await page.locator("#language").click();
+        await unavailableHistory.waitFor();
+        assert.equal(await repairCard.getByText("Unexpected synthetic repair history page", { exact: true }).count(), 0);
+        assert.equal(await evidenceClocks.count(), 0);
+        const englishRetry = repairCard.getByRole("button", { name: "Refresh section", exact: true });
+        await page.unroute(scopedHistory);
+        await page.route(scopedHistory, (route) => {
+          if (route.request().method() !== "GET") return route.continue();
+          return route.fulfill({
+            json: { ...history, data: [closure, null] },
+          });
+        });
+        const malformedReply = page.waitForResponse((response) =>
+          scopedHistory(new URL(response.url())) && response.request().method() === "GET",
+        );
+        await englishRetry.click();
+        await malformedReply;
+        await poll(() => englishRetry.isEnabled(), "malformed repair history settles");
+        await unavailableHistory.waitFor();
+        assert.equal(await evidenceClocks.count(), 0);
+        await page.unroute(scopedHistory);
+        const restoredResponsePromise = page.waitForResponse(
+          (response) => scopedHistory(new URL(response.url())) && response.request().method() === "GET",
+        );
+        await englishRetry.press("Enter");
+        const restoredResponse = await restoredResponsePromise;
+        assert.equal(restoredResponse.ok(), true);
+        assert.deepEqual((await restoredResponse.json()).data, history.data);
+        await unavailableHistory.waitFor({ state: "detached" });
+        assert.equal(await evidenceClocks.count(), 3);
+        const englishHistory = repairCard.getByRole("region", { name: "Repair history", exact: true });
+        assert.equal(await englishHistory.evaluate((element) => element === document.activeElement), true);
         assert.equal(
           charger.commands.some((command) =>
             [
@@ -288,6 +499,18 @@ const { SimulatedCharger, poll } = require("./helpers/csms-local.cjs");
         await repairs
           .getByRole("heading", { name: "أوامر الإصلاح", exact: true })
           .waitFor();
+        for (const [key, , arabicPrefix] of evidenceLabels) {
+          const event = closure.closure_evidence[key];
+          await repairs
+            .getByText(arabicPrefix + event.source_event_id, { exact: true })
+            .waitFor();
+          const clock = repairs.locator(`[data-repair-evidence-clock="${key}"][data-source-event-id="${event.source_event_id}"]`);
+          const expected = await page.evaluate(
+            (source) => window.EvStationTime.serverEventTime(source, "ar"),
+            event.occurred_at,
+          );
+          assert.equal(await clock.textContent(), expected);
+        }
         await charger.close();
         const offline = await poll(async () => {
           const r = await client.request(path);
