@@ -39,7 +39,7 @@
       "services/business-api/tests/Feature/SignedFirmwareTest.php"
     ],
     "verification": "Both upstream blobs match the current canonical branch. PHP 8.4 lint passed on the prepared controller and test. Six focused checks executed the exact guard with Carbon for before, at, and after expiry with UTC and offset timestamps. The prepared Laravel fixture reads the stored download deadline when arranging its synthetic OCPP 1.6 and 2.0.1 dispatch and idempotent replay cases. Current hosted Laravel and Platform checks remain pending.",
-    "next_action": "Verify hosted connected Laravel and Platform on the exact candidate. Keep original requirement 5.2.10 and physical acceptance open.",
+    "next_action": "PR #656 is merged. Its prepared controller and test blobs match canonical 4dd19abcaf221533d59453b664de165139e959e6. Keep original 5.2.10 and physical acceptance open.",
     "prepared_branch": "agent1/prepared-656-20261225",
     "prepared_source_sha": "ade34fa2b35a128930947e3f916b58d79bf7a8c6"
   },
@@ -82,6 +82,23 @@
       "state": "pending_exact_hosted_validation"
     },
     "current_base_compatibility": "All seven original repair preimages match verified canonical 1713d742 and exact proposed PR #900 source 620732e8. The prospective overlay retains all six implementation and test blobs from the durable repair candidate. The exact proposed locale runtime and all dictionary resources are inherited. The production history fixture passed in Asia/Dubai and America/Los_Angeles with bilingual stable-region keyboard focus, no focus theft, scoped read-only retry and paging, transport or malformed response recovery, elapsed-session clearing, and unchanged request count. All 14 station-time tests, JavaScript syntax and Git whitespace passed. Connected Playwright and Native remain unverified in the local runtime.",
-    "post_evidence_integration": "Reconciled after verified PR #900. The new canonical source matches the #900 proposal used for focused repair validation. The six repair source/test blobs remain byte-identical. Full hosted Platform and Native validation remain pending."
+    "post_evidence_integration": "Reconciled after verified PR #900. The new canonical source matches the #900 proposal used for focused repair validation. The six repair source/test blobs remain byte-identical. Full hosted Platform and Native validation remain pending.",
+    "current_integration": {
+      "pull_request": 901,
+      "verified_source_sha": "82404eea8a7aee5e5c3dcd868e48d285bb3de5bc",
+      "merge_sha": "4dd19abcaf221533d59453b664de165139e959e6",
+      "platform_workflow": 52157810800,
+      "native_workflow": 52157810828,
+      "state": "merged_after_successful_hosted_platform_and_native_checks"
+    }
+  },
+  "firmware_operation_page_candidate": {
+    "requirement_id": "5.2.10",
+    "historical_candidate": 224,
+    "canonical_sha": "4dd19abcaf221533d59453b664de165139e959e6",
+    "prepared_branch": "agent1/prepared-firmware-operation-page-20261228",
+    "implementation": "The Vendor web signed firmware panel requires the requested operation or filtered release page and validates its rows before exposing controls. Retired login results are ignored. Invalid reads offer a scoped retry in the active language, and an invalid release picker leaves independently verified operation history available.",
+    "verification": "The exact preceding web handler exposed request and cancel controls for a wrong operation page. The fixed production handler passed focused offline checks in Asia/Dubai and America/Los_Angeles for both wrong pages, invalid or duplicate rows, release scope, deliberate GET retry, live English and Arabic, a retired login, and an expired session. All 14 station-time tests, JavaScript syntax and Git whitespace checks passed. The existing synthetic browser suite now injects both wrong pages and verifies the controls only appear after read recovery. Hosted connected verification is pending.",
+    "next_action": "Verify the exact scoped tree atop canonical and, when the serialized integration lane is available, run hosted Platform including signed-firmware on both synthetic OCPP protocols. Keep original 5.2.10 and physical firmware acceptance open."
   }
 }
