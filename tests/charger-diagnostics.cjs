@@ -433,11 +433,14 @@ const { SimulatedCharger, poll } = require("./helpers/csms-local.cjs");
         await page.locator("#language").click();
         await repairCard.getByText("بيانات القسم غير متاحة. حدّث للمحاولة مجددًا.", { exact: true }).waitFor();
         const arabicRetry = repairCard.getByRole("button", { name: "تحديث القسم", exact: true });
+        const arabicHistory = repairCard.getByRole("region", { name: "سجل الإصلاح", exact: true });
         const mismatchedResponse = page.waitForResponse((response) =>
           scopedHistory(new URL(response.url())) && response.request().method() === "GET",
         );
-        await arabicRetry.click();
+        await arabicRetry.press("Enter");
         await mismatchedResponse;
+        await poll(() => arabicRetry.isEnabled(), "Arabic repair retry settles");
+        assert.equal(await arabicHistory.evaluate((element) => element === document.activeElement), true);
         await page.locator("#language").click();
         await unavailableHistory.waitFor();
         assert.equal(await repairCard.getByText("Unexpected synthetic repair history page", { exact: true }).count(), 0);
@@ -462,12 +465,14 @@ const { SimulatedCharger, poll } = require("./helpers/csms-local.cjs");
         const restoredResponsePromise = page.waitForResponse(
           (response) => scopedHistory(new URL(response.url())) && response.request().method() === "GET",
         );
-        await englishRetry.click();
+        await englishRetry.press("Enter");
         const restoredResponse = await restoredResponsePromise;
         assert.equal(restoredResponse.ok(), true);
         assert.deepEqual((await restoredResponse.json()).data, history.data);
         await unavailableHistory.waitFor({ state: "detached" });
         assert.equal(await evidenceClocks.count(), 3);
+        const englishHistory = repairCard.getByRole("region", { name: "Repair history", exact: true });
+        assert.equal(await englishHistory.evaluate((element) => element === document.activeElement), true);
         assert.equal(
           charger.commands.some((command) =>
             [

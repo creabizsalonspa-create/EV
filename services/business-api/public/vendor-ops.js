@@ -2758,6 +2758,16 @@ window.createVendorWorkspace = ({
                 );
                 const history = document.createElement("section");
                 history.setAttribute("aria-live", "polite");
+                history.tabIndex = -1;
+                window.EvLocale.attribute(history, "aria-label", "Repair history");
+                // Keep focus on the stable region before the action disables
+                // and replaces the focused pagination or retry button.
+                history.addEventListener("click", (event) => {
+                    const control = event.target instanceof Element && event.target.closest("button");
+                    if (control && control === document.activeElement) {
+                        history.focus();
+                    }
+                }, true);
                 let historyRequest = 0;
                 function showHistoryUnavailable(page) {
                     history.replaceChildren(ui("p", "Section data unavailable. Refresh to retry."));
