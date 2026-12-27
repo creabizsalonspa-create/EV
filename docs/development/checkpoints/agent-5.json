@@ -260,8 +260,8 @@
     "related_pr": 894,
     "branch": "agent5/prepared-admin-language-read-revisions-20261227",
     "canonical_sha": "a902238a091f8353927b22ae313777f484827ca4",
-    "implementation": "Track the newest authoritative revision in the active Super Admin form. A stale or contradictory settings read cannot reopen the form or enable a write with an obsolete revision. Exact same-revision reads and newer revisions recover immediately.",
-    "verification": "Focused test reproduced the editable stale settings response on merged #894 and passed on the candidate. All four existing language-policy VM blocks pass, including same-revision contradictions, failed-save feedback, no-op save, and revision recovery. JavaScript syntax passed. Hosted connected verification pending.",
+    "implementation": "Track the newest authoritative revision in the active Super Admin form. A stale or contradictory settings read cannot reopen the form or enable a write with an obsolete revision. Exact same-revision reads and newer revisions recover immediately. Announce only a confirmed real language change to other same-origin tabs. Receiving tabs refresh the authoritative response, rather than applying a language from browser storage or waiting until visibility changes.",
+    "verification": "Focused test reproduced the editable stale settings response on merged #894 and passed on the candidate. All four existing language-policy VM blocks pass, including same-revision contradictions, failed-save feedback, no-op save, and revision recovery. JavaScript syntax passed. Hosted connected verification pending. The exact preceding controller reproduced stale English in an already-open tab. All five focused VM blocks passed, including both activation directions, invalid storage hints, no request echo, and announcements for committed changes only. JS syntax passed. Full browser verification remains hosted.",
     "next_action": "Run exact-head Platform and Super Admin language acceptance after the active native candidate clears. Keep broader workflow and production acceptance open."
   }
 }

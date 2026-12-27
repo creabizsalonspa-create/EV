@@ -86,7 +86,11 @@ async function verifyAdminRefresh() {
 }
 
 async function verifyAdminSaveReceipts() {
-    const window = { EvLocale: { refreshLanguages: async settings => { refreshes.push(settings); } } };
+    const announcements = [];
+    const window = {
+        EvLocale: { refreshLanguages: async settings => { refreshes.push(settings); } },
+        EvLanguages: { announceRevision: revision => { announcements.push(revision); } },
+    };
     const toggle = { checked: false };
     const save = {};
     const form = { elements: { arabic_enabled: toggle }, reset() {}, querySelector: () => save };
@@ -147,6 +151,7 @@ async function verifyAdminSaveReceipts() {
     assert.equal(status.textContent, "Language settings saved.");
     assert.deepEqual(writes.at(-1), { arabic_enabled: true, expected_revision: 5 });
     assert.equal(refreshes.at(-1), receipt);
+    assert.deepEqual(announcements, [5], "Only a committed change announces a revision");
 
     settings = { ...policy(5, true), enabled_languages: ["en"] };
     await refresh.onclick();
@@ -213,7 +218,57 @@ async function verifyRevisionConflicts() {
     assert.equal(languages.language, "ar", "A valid current response restores availability");
 }
 
+async function verifyCrossTabLanguageRefresh() {
+    const window = new EventTarget();
+    const document = new EventTarget();
+    const writes = [];
+    let policy = { default_language: "en", enabled_languages: ["en"], revision: 2 };
+    let reads = 0;
+    runInNewContext(readFileSync("services/business-api/public/language-activation.js", "utf8"), {
+        window, document, Event, AbortSignal,
+        localStorage: {
+            getItem: () => "ar",
+            setItem: (key, value) => { writes.push([key, value]); },
+        },
+        fetch: async path => {
+            assert.equal(path, "/api/regions?include=languages");
+            reads++;
+            return { ok: true, json: async () => policy };
+        },
+    });
+    const languages = window.EvLanguages;
+    const key = "creabiz.language-policy-revision";
+    const signal = newValue => window.dispatchEvent(
+        Object.assign(new Event("storage"), { key, newValue }),
+    );
+    await languages.refresh();
+    assert.equal(languages.language, "en");
+    for (const value of [null, "1", "2", "003", "3e0", "ar"]) signal(value);
+    await Promise.resolve();
+    assert.equal(reads, 1);
+    assert.equal(languages.language, "en");
+
+    policy = { ...policy, enabled_languages: ["en", "ar"], revision: 3 };
+    signal("3");
+    assert.equal(languages.language, "en");
+    await new Promise(setImmediate);
+    assert.equal(languages.language, "ar");
+    assert.equal(reads, 2);
+
+    policy = { ...policy, enabled_languages: ["en"], revision: 4 };
+    signal("4");
+    assert.equal(languages.language, "ar");
+    await new Promise(setImmediate);
+    assert.equal(languages.language, "en");
+    assert.equal(reads, 3);
+    assert.deepEqual(writes, [], "Receiving a signal must not announce it again");
+    languages.announceRevision(4);
+    assert.deepEqual(writes, [[key, "4"]]);
+}
+
 (async () => {
+    await verifyCrossTabLanguageRefresh();
+    console.log("PASS cross-tab changes refresh authoritative settings.");
     await verifyRevisionConflicts();
     console.log("PASS revision conflicts fail closed and stale policies preserve confirmed settings.");
     await verifyForegroundRefresh("visibilitychange");

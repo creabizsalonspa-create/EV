@@ -91,7 +91,8 @@ window.EvAdminLanguageSettings = (() => {
         toggle.disabled = true;
         refresh.disabled = true;
         const enabled = toggle.checked;
-        const receiptRevision = revision + Number(enabled !== confirmedArabicEnabled);
+        const changed = enabled !== confirmedArabicEnabled;
+        const receiptRevision = revision + Number(changed);
         try {
             const settings = await request(path, "PUT", {
                 arabic_enabled: enabled,
@@ -103,6 +104,7 @@ window.EvAdminLanguageSettings = (() => {
             }
             render(settings);
             showStatus("Language settings saved.", "تم حفظ إعدادات اللغة.");
+            if (changed) window.EvLanguages?.announceRevision?.(receiptRevision);
             await window.EvLocale?.refreshLanguages?.(settings);
         } catch {
             if (epoch !== generation) return;
