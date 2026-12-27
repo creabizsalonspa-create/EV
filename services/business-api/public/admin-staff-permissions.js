@@ -54,6 +54,27 @@ window.EvAdminStaffPermissions = (() => {
         return window.EvLocale.bind(button(key, action), key);
     }
 
+    function decisionField(key, input) {
+        const label = node("label");
+        label.append(text("span", key), input);
+        return label;
+    }
+
+    function decisionFormCaption(form, action, grantId, key) {
+        const heading = text("span", key, {id: grantId});
+        heading.id = "permission-decision-" + action + "-" + grantId;
+        heading.hidden = true;
+        form.setAttribute("aria-labelledby", heading.id);
+        return heading;
+    }
+
+    function setDecisionStatus(key, values, notice) {
+        const summary = text("span", key, values);
+        message.replaceChildren(...(notice
+            ? [text("span", notice), node("span", " "), summary]
+            : [summary]));
+    }
+
     function field(text, input) {
         const label = node("label");
         label.append(node("span", text), input);
@@ -125,38 +146,40 @@ window.EvAdminStaffPermissions = (() => {
         const releasing = grant.admin_emergency_hold;
         const action = releasing ? "release" : "revoke";
         let formRevision = 0;
-        const trigger = button(
-            releasing ? "Release Admin hold / رفع التعليق" : grant.status === "revoked"
-                ? "Place Admin hold / فرض تعليق إداري" : "Emergency revoke / إلغاء الوصول",
+        const trigger = localizedButton(
+            releasing ? "Release Admin hold" : grant.status === "revoked"
+                ? "Place Admin hold" : "Emergency revoke",
             () => {
                 if (!active(controller) || mutation.pending) return;
                 const own = ++formRevision;
                 const form = node("form");
                 form.setAttribute("aria-label", (releasing ? "Release permission hold " : "Revoke permission grant ") + grant.id);
+                const caption = decisionFormCaption(form, action, grant.id, releasing
+                    ? "Release permission hold {id}" : "Revoke permission grant {id}");
                 const reason = node("textarea");
                 reason.minLength = 10;
                 reason.maxLength = 2000;
                 reason.required = true;
-                reason.setAttribute("aria-label", releasing ? "Private hold release reason" : "Private revocation reason");
-                const confirm = node("button", releasing ? "Confirm hold release / تأكيد رفع التعليق" : "Confirm access revocation / تأكيد");
+                window.EvLocale.attribute(reason, "aria-label", releasing ? "Private hold release reason" : "Private revocation reason");
+                const confirm = text("button", releasing ? "Confirm hold release" : "Confirm access revocation");
                 confirm.type = "submit";
-                const cancel = button("Cancel / إلغاء", () => {
+                const cancel = localizedButton("Cancel", () => {
                     if (!active(controller) || mutation.pending || own !== formRevision) return;
                     formRevision++;
                     host.replaceChildren(trigger);
                     trigger.focus();
                 });
-                form.append(field("Private reason (10–2000 characters)", reason), confirm, cancel);
+                form.append(caption, decisionField("Private reason (10–2000 characters)", reason), confirm, cancel);
                 form.onsubmit = async event => {
                     event.preventDefault();
                     if (!active(controller) || mutation.pending || confirm.disabled || own !== formRevision) return;
                     const explanation = reason.value.trim();
                     if (explanation.length < 10 || explanation.length > 2000) {
-                        message.textContent = "A documented review reason is required.";
+                        setDecisionStatus("A documented review reason is required.");
                         return;
                     }
                     mutation.setPending(true);
-                    message.textContent = "Saving permission change… / جارٍ حفظ تغيير الصلاحيات…";
+                    setDecisionStatus("Saving permission change…");
                     if (form.contains(document.activeElement)) message.focus();
                     confirm.disabled = true;
                     cancel.disabled = true;
@@ -192,11 +215,12 @@ window.EvAdminStaffPermissions = (() => {
 
     function restrictionControl(grant, controller, refresh, mutation) {
         const disclosure = node("details");
-        disclosure.append(node("summary", "Restrict stored scopes / تقييد الصلاحيات"));
+        disclosure.append(text("summary", "Restrict stored scopes"));
         const form = node("form");
         form.setAttribute("aria-label", "Restrict permission grant " + grant.id);
+        const caption = decisionFormCaption(form, "restrict", grant.id, "Restrict permission grant {id}");
         const scopes = node("fieldset");
-        scopes.append(node("legend", "Keep selected scopes / الاحتفاظ بالصلاحيات المحددة"));
+        scopes.append(text("legend", "Keep selected scopes"));
         const selections = grant.permissions.map(scope => {
             const input = node("input");
             input.type = "checkbox";
@@ -210,9 +234,9 @@ window.EvAdminStaffPermissions = (() => {
         reason.required = true;
         reason.minLength = 10;
         reason.maxLength = 2000;
-        const submit = node("button", "Save restrictions / حفظ القيود");
+        const submit = text("button", "Save restrictions");
         submit.type = "submit";
-        form.append(scopes, field("Private reason / السبب الخاص", reason), submit);
+        form.append(caption, scopes, decisionField("Private reason", reason), submit);
         disclosure.append(form);
         form.onsubmit = async event => {
             event.preventDefault();
@@ -220,11 +244,11 @@ window.EvAdminStaffPermissions = (() => {
             const permissions = selections.filter(input => input.checked).map(input => input.value);
             const explanation = reason.value.trim();
             if (!permissions.length || permissions.length === selections.length || explanation.length < 10 || explanation.length > 2000) {
-                message.textContent = "Keep at least one scope, remove at least one, and enter a review reason.";
+                setDecisionStatus("Keep at least one scope, remove at least one, and enter a review reason.");
                 return;
             }
             mutation.setPending(true);
-            message.textContent = "Saving permission change… / جارٍ حفظ تغيير الصلاحيات…";
+            setDecisionStatus("Saving permission change…");
             if (form.contains(document.activeElement)) message.focus();
             submit.disabled = true;
             let outcome;
@@ -336,7 +360,7 @@ window.EvAdminStaffPermissions = (() => {
         for (const [key, value] of Object.entries(scope)) {
             if (value !== null) filters.set(key, String(value));
         }
-        message.textContent = "Loading permission grants / جاري التحميل…";
+        setDecisionStatus("Loading permission grants…");
         try {
             const response = await request("admin/permission-grants?" + filters.toString(),
                 "GET", undefined, controller.signal);
@@ -379,13 +403,13 @@ window.EvAdminStaffPermissions = (() => {
             results.append(pagination(page, response.last_page, next => {
                 if (active(controller)) return load(next);
             }));
-            message.textContent = [notice, response.total + " staff permission records."].filter(Boolean).join(" ");
+            setDecisionStatus("{total} staff permission records.", {total: response.total}, notice);
         } catch {
             if (active(controller)) {
-                results.replaceChildren(button("Retry / إعادة المحاولة", () => {
+                results.replaceChildren(localizedButton("Retry", () => {
                     if (active(controller)) return load(page, notice);
                 }));
-                message.textContent = [notice, "Staff permission records unavailable."].filter(Boolean).join(" ");
+                setDecisionStatus("Staff permission records unavailable.", {}, notice);
             }
         }
     }
