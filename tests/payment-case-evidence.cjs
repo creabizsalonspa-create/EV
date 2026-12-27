@@ -96,6 +96,7 @@ execFileSync(process.execPath, ["tests/case-evidence-client.cjs"], {
     let lost = true,
       failedConfirmedRefresh = false,
       hidConfirmedReceipt = false,
+      contradictedConfirmedReceipt = false,
       original;
     await customer.route((url) => url.pathname === path, async (route) => {
       const request = route.request();
@@ -108,6 +109,16 @@ execFileSync(process.execPath, ["tests/case-evidence-client.cjs"], {
         const response = await route.fetch();
         const page = await response.json();
         return route.fulfill({ response, json: { ...page, data: [], total: 0, can_upload: true } });
+      }
+      if (request.method() === "GET" && hidConfirmedReceipt && !contradictedConfirmedReceipt) {
+        contradictedConfirmedReceipt = true;
+        const response = await route.fetch();
+        const page = await response.json();
+        assert.equal(page.data[0].id, original);
+        return route.fulfill({
+          response,
+          json: { ...page, data: [{ ...page.data[0], kind: "other" }] },
+        });
       }
       if (request.method() !== "POST") return route.continue();
       const submitted = await new Request(request.url(), {
@@ -192,6 +203,10 @@ execFileSync(process.execPath, ["tests/case-evidence-client.cjs"], {
     assert.equal(await panel.getByRole("button", { name: "رفع دليل خاص", exact: true }).count(), 0);
     assert.deepEqual(evidenceRequests, ["POST", "POST", "GET", "GET"]);
     await panel.getByRole("button", { name: "تحديث قائمة الأدلة", exact: true }).click();
+    await feedback.getByText("تم تأكيد الرفع. حدّث قائمة الأدلة لعرض الإيصال.", { exact: true }).waitFor();
+    assert.equal(await panel.getByRole("button", { name: "تنزيل دليل خاص متحقق منه", exact: true }).count(), 0);
+    assert.deepEqual(evidenceRequests, ["POST", "POST", "GET", "GET", "GET"]);
+    await panel.getByRole("button", { name: "تحديث قائمة الأدلة", exact: true }).click();
     await panel.getByRole("button", { name: "تنزيل دليل خاص متحقق منه", exact: true }).waitFor();
     await customer.locator("#language").click();
     await panel
@@ -200,7 +215,7 @@ execFileSync(process.execPath, ["tests/case-evidence-client.cjs"], {
         exact: true,
       })
       .waitFor();
-    assert.deepEqual(evidenceRequests, ["POST", "POST", "GET", "GET", "GET"]);
+    assert.deepEqual(evidenceRequests, ["POST", "POST", "GET", "GET", "GET", "GET"]);
     assert.deepEqual(uploadKeys, [uploadKeys[0], uploadKeys[0]]);
     const rows = await customer.evaluate(
       async (id) =>

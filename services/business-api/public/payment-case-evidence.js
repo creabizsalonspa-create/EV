@@ -119,9 +119,13 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
         if (!Array.isArray(page.data) || page.data.some((r) => !valid(r, id)))
             throw new Error("Invalid private metadata");
         const draft = drafts.get(id);
-        if (draft?.receiptId && page.data.some(r => r.id === draft.receiptId &&
-            fields.every(key => r[key] === draft[key]))) {
-            drafts.delete(id);
+        if (draft?.receiptId) {
+            const matches = page.data.filter(r => r.id === draft.receiptId);
+            if (matches.length) {
+                if (matches.length !== 1 || fields.some(key => matches[0][key] !== draft[key]))
+                    throw new Error("Conflicting confirmed receipt metadata");
+                drafts.delete(id);
+            }
         }
         content.replaceChildren();
         button(content, "Back to disputes", "العودة إلى النزاعات", () =>
