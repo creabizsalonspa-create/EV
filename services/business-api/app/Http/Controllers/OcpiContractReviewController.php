@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\OcpiProvider;
 use App\Models\User;
 use App\Services\Ocpi\ContractAuthorizationGate;
+use App\Services\Ocpi\StoredSourceTimestamp;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
@@ -112,7 +113,7 @@ final class OcpiContractReviewController extends Controller
                     'revision' => (int) $row->revision,
                     'decision' => $row->decision,
                     'valid_until' => $row->decision === 'review' ? $row->valid_until : null,
-                    'recorded_at' => $row->created_at,
+                    'recorded_at' => StoredSourceTimestamp::formatUtc($row->created_at),
                 ];
                 if ($actor->role === 'admin') {
                     try {
@@ -214,7 +215,7 @@ final class OcpiContractReviewController extends Controller
                 'idempotency_key' => $v['idempotency_key'],
                 'payload_hash' => $hash,
                 'reason_ciphertext' => Crypt::encryptString($v['reason']),
-                'created_at' => now(),
+                'created_at' => now('UTC'),
             ]);
             DB::table('audit_events')->insert([
                 'actor_id' => $actor->id,

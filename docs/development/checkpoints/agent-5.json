@@ -360,7 +360,12 @@
       "platform_run": 52167107496,
       "merge_sha": "1dfa4836fd07e7c3aff8d027c490cb986cbd5284",
       "merge_tree": "355afedc1e301a51c999b9fe7028ccd04c9f1a54",
-      "validation": "Six hosted jobs passed at the exact source, and the protected canonical merge tree and parents were verified."
+      "validation": "Six hosted jobs passed at the exact source, and the protected canonical merge tree and parents were verified.",
+      "post_merge_platform": {
+        "run": 52175856764,
+        "head": "1dfa4836fd07e7c3aff8d027c490cb986cbd5284",
+        "conclusion": "success"
+      }
     }
   },
   "admin_directory_filter_candidate": {
@@ -412,10 +417,18 @@
   "admin_moderation_post_ocpi_preflight": {
     "pending_pr": 903,
     "pending_source_sha": "90493d0a480b24601a2e666a998b7e4a0892dc2c",
-    "canonical_sha": "1dfa4836fd07e7c3aff8d027c490cb986cbd5284",
-    "prepared_source_sha": "19cff8287f71ac500e08ac715ac0d0cd3d7210a0",
+    "canonical_sha": "5b5b897ddd26c7eab87c9d3afe8bbd4041246f3c",
+    "prepared_source_sha": "809572794acded78224377a72c09c465ee5e3a37",
     "reconciled_dictionary_blob": "620290af59b6980a0bd9e6c050df94362e742b1e",
-    "verification": "The locale dictionary is the sole shared file. An additive three-way verification preserved every one of the 1,325 exact English and Arabic values and reviewer placeholder parity. All 36 Admin directory and KYC renderer tests passed against the combined dictionary in Asia/Dubai and America/Los_Angeles.",
-    "next_action": "After protected PR #903 integration is verified, re-anchor on the verified canonical merge and reproduce the dictionary join. Run exact-head Platform validation before integration."
+    "verification": "The locale dictionary was the sole shared file. The combined dictionary preserves all 1,325 exact English and Arabic values with reviewer placeholder parity. All 38 Admin directory and KYC renderer tests passed against the reconciled dictionary in Asia/Dubai and America/Los_Angeles. The existing connected browser scenario was extended and awaits hosted verification.",
+    "next_action": "Verify exact-head hosted Platform validation, required repository protections and the resulting canonical tree before assigning any completion evidence.",
+    "prerequisite": {
+      "pr": 903,
+      "source_sha": "90493d0a480b24601a2e666a998b7e4a0892dc2c",
+      "merge_sha": "5b5b897ddd26c7eab87c9d3afe8bbd4041246f3c",
+      "platform_run": 52182016882,
+      "native_run": 52182016877,
+      "verification": "All six Platform and both Native jobs passed. Canonical merge parent order and tree were verified."
+    }
   }
 }

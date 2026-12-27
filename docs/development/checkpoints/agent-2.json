@@ -98,13 +98,63 @@
     "prepared_branch": "agent2/prepared-441-20261225",
     "implementation": "Restore the private cache-only Admin coverage history view on current routes and navigation. Render English when Arabic is disabled, preserve the saved preference, and restore it after authorized enablement.",
     "verification": "Historical exact candidate passed Platform 46217749016 and Finance 46217749054. Route and navigation anchors reconciled with canonical. New feature regression drafted against existing Super Admin API and awaits hosted Laravel.",
-    "next_action": "Verify fresh Platform, including Pint and new localized coverage Laravel regression, and applicable Finance before integration.",
+    "next_action": "Keep live provider approval and broader original 6.2.4 acceptance separate.",
+    "integration_status": "MERGED",
+    "integrated_source_sha": "dde1e95b983c9fc15cd36d379373f303f1783f51",
+    "merge_sha": "f25225d702ebea4de0f5daa93757eca4f4dd7b20",
+    "verified_canonical_sha": "d2af14ff748e957da1cf0ffa3e8212e6527c2357",
+    "integration_verification": "Exact source Platform 51756122400 and Finance 51756122411 passed. Post-merge Platform 51766412095, Finance 51766412182 and offline QA 51766412033 passed. The merge and prepared source are canonical ancestors and all eight merged file blobs matched canonical.",
     "prepared_source_sha": "d85644d24d77bd6e9f44b117200a7a3a041d1abf",
     "prior_failure": {
       "sha": "c90dd817ece24aa9bf3ac7359eb6f90e3cf90b49",
       "platform_run": 51749778807,
       "finance_run": 51749778820,
       "detail": "Finance passed. Platform stopped at Pint ordered_imports in routes/web.php. Placed the licensed coverage controller import after the language settings controller import."
+    }
+  },
+  "contract_review_live_locale_candidate": {
+    "requirement_id": "6.4.8",
+    "historical_pr": 284,
+    "canonical_sha": "1713d7426e26f5f3af0dbfe765f82cdfc922678a",
+    "implementation": "Apply the existing English/Arabic locale binding to the mounted partner contract review labels, review state, feedback, and historical captions. Preserve inputs, literal stored evidence, and existing role and request boundaries across language updates. Translate the recorded review and withdrawal decisions and render stored receipt clocks using the existing validated UTC formatter.",
+    "verification": "Canonical reproduces stale mounted captions. A focused VM proof using the actual contract renderer and locale module passed both language transitions, retained the review form and draft, preserved literal stored evidence, and made only the two explicitly requested scoped reads. Static locale checks passed for all 1,144 entries with all inherited resources preserved. JavaScript syntax and whitespace checks passed. The existing connected Chromium test was extended. Hosted browser validation remains pending and local Chromium could not start because its binary is missing. The prior source had no contract receipt time elements. The actual renderer VM passed in Dubai and Los Angeles with localized decisions, valid UTC evidence, a neutral fallback for offset-free evidence, no invented datetime, unchanged private evidence, and the same two scoped reads. The connected fixture adds machine-readable time, live locale, and Vendor fallback assertions.",
+    "next_action": "Run exact-head hosted Platform and Native checks, then verify the protected merge. Preserve separate contractual approval and live adapter acceptance evidence.",
+    "branch": "agent2/prepared-ocpi-contract-review-live-locale-20261227",
+    "history_revision_validation": "Read-only contract review history now rejects rows newer than the authoritative revision and duplicate, ascending or absent revision evidence. Contradictory or failed reads replace previously displayed history with one localized status. Overlapping clicks share the in-flight read. Valid retry restores literal private evidence and the existing clock presentation. The exact previous renderer reproduced a future-revision row, and the focused renderer VM passed in Dubai and Los Angeles. The connected browser fixture now covers a contradictory revision, locale switching, read-only retry and restoration. Hosted validation remains pending.",
+    "reconciliation_check": "Contract renderer, connected test and Agent 2 checkpoint base blobs match canonical 1890c4ab2f12b326d4358d4a3cf3026e705c4e24 and Admin candidate 1bf8b62d515e422f92b3119a77e03b8ebc45fb9c. A three-way resource comparison preserved all 1,271 canonical, Admin and contract locale keys. Reconcile the shared dictionary by value before hosted validation.",
+    "verified_utc_receipt_candidate": {
+      "source_parent_sha": "4230bddbe4f2e3f809ebb627f99377ebb29f909e",
+      "implementation": "Serialize the application-owned contract decision timestamp through the existing strict UTC formatter. The ledger writes explicitly in UTC. Valid stored SQL clocks or explicitly UTC inputs become RFC3339 with microsecond precision, while invalid and ambiguous clocks become null. Web and Flutter retain the receipt in either enabled language, using the existing neutral event-time fallback. Authorization, evidence scope, cursors and transaction behavior are preserved.",
+      "verification": "PHP 8.4 syntax, 30 strict formatting assertions and three existing comparison assertions passed. The exact prior web renderer failed a null clock fixture. The candidate restored valid and unavailable receipts through mounted English/Arabic policy switches with exactly two scoped GETs in Asia/Dubai and America/Los_Angeles. Existing Laravel, browser and Flutter fixtures now cover the timestamp contract. Hosted Platform and Native are pending."
+    },
+    "latest_local_compatibility": {
+      "prepared_source_sha": "1d12ecfb74a9822ccc0d747eb5a35a2402212c73",
+      "canonical_sha": "2900dcacc124514525f0a34c21d79ebe49aff3fc",
+      "pending_candidate_pr": 901,
+      "pending_candidate_sha": "82404eea8a7aee5e5c3dcd868e48d285bb3de5bc",
+      "verification": "All ten scoped source preimages match canonical and pending repair history. The nine non-dictionary preimages also match prepared Admin KYC 7737c3f877be44e9ef4cd67f6b8ed8ec6e479bdf. A local dictionary composition preserved all 1,324 exact resource values from both candidates, and the actual OCPI renderer passed with the combined English/Arabic dictionary in Asia/Dubai and America/Los_Angeles. All 33 isolated PHP UTC assertions reran successfully. Hosted Platform and Native remain pending."
+    },
+    "history_page_validation": "The first-page history read now rejects a response declaring another page. The prior exact renderer accepted wrong-page receipts and showed their timestamps. The focused production renderer blocked wrong-page evidence and restored the verified page on explicit scoped retry under both active locales and both timezones. Connected Playwright assertions cover rejection, bilingual recovery and one GET per click. No backend, permissions, request quota or production acceptance change.",
+    "protected_integration_preflight": {
+      "canonical_sha": "1dfa4836fd07e7c3aff8d027c490cb986cbd5284",
+      "prerequisite": {
+        "pr": 902,
+        "tested_source": "a5431ed78c6882b220f18050f95bf5f655abefeb",
+        "platform_run": 52167107496,
+        "verification": "All six exact-source jobs passed. Protected canonical merge parent order and tree match the tested source."
+      },
+      "prepared_source_sha": "f290e407a7bd9083fdc09c9bbed2b788b99734f5",
+      "dictionary_blob": "eeaadb9b1b5bc00fc36c9dd07b9a4bfe2ce936ec",
+      "verification": "All nine non-dictionary preimages match the verified KYC merge. The combined dictionary preserves all 1,324 values and placeholders. The reconciled production renderer passed wrong-page rejection, read-only recovery, live locale switching and valid or unavailable UTC receipt times in Asia/Dubai and America/Los_Angeles. JavaScript syntax passed. The local Chromium installation could not launch, so connected browser and native validation are pending on GitHub.",
+      "requirement_status": "Original 6.4.8 remains open. No partner acceptance, operational authorization or production credit."
+    },
+    "native_widget_verification": {
+      "failed_source_sha": "008f80bfeae5c606313be036af2af52a4221b1db",
+      "native_run": 52175924835,
+      "platform_run": 52175924892,
+      "observed_failure": "Both Native widget runs reported the same single failure. The UTC text search matched the valid-until label and the receipt timestamp. All other active widget tests passed. The Platform localization and web-session steps passed on that source.",
+      "correction": "Assert the complete formatted timestamp and unavailable fallback inside the history receipt card. Assert the valid-until label independently and preserve the private text, revision and no-write checks. No application code changed.",
+      "next_action": "Verify Platform and both Native jobs on the corrected current head before protected integration. Production and partner acceptance remain open."
     }
   }
 }

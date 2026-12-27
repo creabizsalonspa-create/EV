@@ -15,14 +15,18 @@ const assert = require('node:assert/strict');
             const language = arabic ? 'ar' : 'en';
             await page.setContent('<html lang="' + language +
                 '"><body><section id="public"></section><section id="private"></section></body></html>');
+            await page.evaluate(language => { window.EvLanguages = { language, updateSelector() {} }; }, language);
+            await page.addScriptTag({ path: 'services/business-api/public/locale-data.js' });
+            await page.addScriptTag({ path: 'services/business-api/public/locale.js' });
+            await page.addScriptTag({ path: 'services/business-api/public/station-time.js' });
             await page.addScriptTag({ path: 'services/business-api/public/roaming.js' });
             await page.evaluate(async () => {
+                window.dispatchEvent(new Event('ev:language-activation'));
                 window.writeCount = 0;
+                window.contractReadCount = 0;
+                window.syntheticRecordedAt = '2026-11-23T09:00:00Z';
+                window.syntheticHistoryRevision = null;
                 window.viewer = { id: 45, role: 'admin' };
-                window.EvLocale = {
-                    text: value => value,
-                    attribute: (node, key, value) => node.setAttribute(key, value),
-                };
                 window.syntheticReview = {
                     state: 'missing', revision: 0, review_valid_for_current_owner: false,
                     valid_until: null, source: 'INTERNAL_MANUAL_DOCUMENT_DIGEST_ONLY',
@@ -41,17 +45,14 @@ const assert = require('node:assert/strict');
                     privateRoot: document.querySelector('#private'),
                     actor: () => window.viewer,
                     notice: error => { throw error; },
-                    ui: (tag, text) => {
-                        const node = document.createElement(tag);
-                        node.textContent = text;
-                        return node;
-                    },
+                    ui: (tag, key, values) => window.EvLocale.bind(document.createElement(tag), key, values),
                     api: async (path, method = 'GET', body) => {
                         if (path === 'ocpi/connection-options')
                             return { data: [], external_requests_made: false };
                         if (path === 'ocpi/owner-options?page=1')
                             return paged([]);
                         if (path.includes('/contract-review')) {
+                            if (method === 'GET') window.contractReadCount++;
                             if (path.endsWith('/history')) {
                                 return {
                                     scope: 'private_ocpi_contract_review_history',
@@ -59,11 +60,12 @@ const assert = require('node:assert/strict');
                                     operational_enforcement_available: false,
                                     administrative_authorization_review_required: true,
                                     history: {
+                                        current_page: window.syntheticHistoryPage ?? 1,
                                         total: window.syntheticReview.revision,
                                         data: window.syntheticReview.revision ? [{
-                                            revision: window.syntheticReview.revision,
+                                            revision: window.syntheticHistoryRevision ?? window.syntheticReview.revision,
                                             decision: window.syntheticReview.state === 'revoked' ? 'revoke' : 'review',
-                                            recorded_at: '2026-11-23T09:00:00Z',
+                                            recorded_at: window.syntheticRecordedAt,
                                             ...(window.viewer?.role === 'admin' ? {
                                                 reason: 'Synthetic internal document check, not external partner approval.',
                                                 reference_id: 'LEGAL-SYNTHETIC-CASE-001',
@@ -105,7 +107,8 @@ const assert = require('node:assert/strict');
                 });
                 await window.workspace.setActor();
             });
-            await page.getByRole('button', { name: 'Partner contract review', exact: true }).click();
+            const openReview = page.getByRole('button', { name: arabic ? 'مراجعة عقد الشريك' : 'Partner contract review', exact: true });
+            await openReview.click();
             await page.getByText(arabic ? 'مفقودة' : 'Missing', { exact: false }).waitFor();
             assert.equal(await page.getByText(arabic
                 ? 'هذه مراجعة داخلية لبصمة المستند، وليست عقداً موقعاً أو قبولاً من الشريك أو تفويضاً للشحن المباشر أو الدفع.'
@@ -119,7 +122,21 @@ const assert = require('node:assert/strict');
             await page.getByLabel(arabic ? 'تاريخ صلاحية المراجعة (UTC)' : 'Review validity date (UTC)')
                 .fill('2027-11-20');
             const form = page.locator('form[data-contract-review-action="review"]');
-            await form.locator('textarea').fill('Synthetic internal document check, not external partner approval.');
+            const reason = 'Synthetic internal document check, not external partner approval.';
+            await form.locator('textarea').fill(reason);
+            const readsBeforeSwitch = await page.evaluate(() => window.contractReadCount);
+            const switchLanguage = next => page.evaluate(next => {
+                window.EvLanguages.language = next;
+                window.dispatchEvent(new Event('ev:language-activation'));
+            }, next);
+            await switchLanguage(arabic ? 'en' : 'ar');
+            assert.equal(await form.locator('textarea').inputValue(), reason);
+            assert.equal(await form.locator('textarea:focus').count(), 1);
+            assert.equal(await form.getByRole('button', { name: arabic
+                ? 'Record internal review' : 'تسجيل المراجعة الداخلية' }).count(), 1);
+            assert.equal(await page.getByText(arabic ? 'Missing' : 'مفقودة', { exact: true }).count(), 1);
+            await switchLanguage(language);
+            assert.deepEqual(await page.evaluate(() => [window.contractReadCount, window.writeCount]), [readsBeforeSwitch, 0]);
             page.once('dialog', dialog => dialog.accept());
             await form.locator('button[type=submit]').click();
             await page.getByText(arabic ? 'تمت مراجعته داخلياً فقط' : 'Internally reviewed only',
@@ -131,6 +148,48 @@ const assert = require('node:assert/strict');
             await page.getByText('Synthetic internal document check, not external partner approval.',
                 { exact: true }).waitFor();
             assert.equal(await page.getByText('LEGAL-SYNTHETIC-CASE-001', { exact: true }).count(), 1);
+            const history = page.locator('[data-contract-review-history]');
+            const clock = history.locator('time');
+            assert.equal(await clock.getAttribute('datetime'), '2026-11-23T09:00:00.000Z');
+            assert.equal(await clock.textContent(), await clock.getAttribute('data-' + language));
+            await switchLanguage(arabic ? 'en' : 'ar');
+            assert.equal(await page.getByRole('heading', { name: arabic
+                ? 'Stored internal review decisions' : 'قرارات المراجعة الداخلية المخزنة' }).count(), 1);
+            assert.equal(await page.getByText('LEGAL-SYNTHETIC-CASE-001', { exact: true }).count(), 1);
+            assert.equal(await page.getByText(reason, { exact: true }).count(), 1);
+            assert.equal(await history.getByText(arabic ? 'Internal review recorded' : 'سُجّلت المراجعة الداخلية', { exact: true }).count(), 1);
+            assert.equal(await clock.textContent(), await clock.getAttribute(arabic ? 'data-en' : 'data-ar'));
+            await switchLanguage(language);
+
+            const readHistory = page.getByRole('button', { name: arabic
+                ? 'قراءة سجل مراجعة العقد' : 'Read contract review history' });
+            const priorReads = await page.evaluate(() => window.contractReadCount);
+            await page.evaluate(() => { window.syntheticHistoryRevision = window.syntheticReview.revision + 1; });
+            await readHistory.click();
+            const feedback = page.getByRole('status').filter({ hasText: arabic
+                ? 'تتطلب بيانات تدقيق العقد المطابقة؛ لن يُعرض سجل جزئي.'
+                : 'Contract audit data require reconciliation; no partial history shown.' });
+            await feedback.waitFor();
+            assert.equal(await history.count(), 0);
+            assert.equal(await page.getByText('LEGAL-SYNTHETIC-CASE-001', { exact: true }).count(), 0);
+            await switchLanguage(arabic ? 'en' : 'ar');
+            assert.equal(await page.getByRole('status').filter({ hasText: arabic
+                ? 'Contract audit data require reconciliation; no partial history shown.'
+                : 'تتطلب بيانات تدقيق العقد المطابقة؛ لن يُعرض سجل جزئي.' }).count(), 1);
+            await switchLanguage(language);
+            await page.evaluate(() => { window.syntheticHistoryRevision = null; });
+            await readHistory.click();
+            await history.waitFor();
+            assert.equal(await feedback.count(), 0);
+            await page.evaluate(() => { window.syntheticHistoryPage = 2; });
+            await readHistory.click();
+            await feedback.waitFor();
+            assert.equal(await history.count(), 0);
+            await page.evaluate(() => { window.syntheticHistoryPage = 1; });
+            await readHistory.click();
+            await history.waitFor();
+            assert.equal(await feedback.count(), 0);
+            assert.deepEqual(await page.evaluate(() => [window.contractReadCount, window.writeCount]), [priorReads + 4, 1]);
 
             // BFCache/pagehide retires both displayed evidence and any detached action.
             await page.evaluate(() => {
@@ -142,14 +201,17 @@ const assert = require('node:assert/strict');
             assert.equal(await page.evaluate(() => window.writeCount), 1);
             await page.evaluate(async () => {
                 window.viewer = { id: 27, role: 'vendor' };
+                window.syntheticRecordedAt = null;
                 await window.workspace.setActor();
             });
-            await page.getByRole('button', { name: 'Partner contract review' }).click();
+            await openReview.click();
             await page.getByText(arabic ? 'تمت مراجعته داخلياً فقط' : 'Internally reviewed only',
                 { exact: false }).waitFor();
             assert.equal(await page.locator('form[data-contract-review-action]').count(), 0);
             await page.getByRole('button', { name: arabic
                 ? 'قراءة سجل مراجعة العقد' : 'Read contract review history' }).click();
+            await history.getByText(arabic ? 'وقت الحدث غير متاح' : 'Event time unavailable', { exact: true }).waitFor();
+            assert.equal(await clock.getAttribute('datetime'), null);
             assert.equal(await page.getByText('Synthetic internal document check, not external partner approval.',
                 { exact: true }).count(), 0);
             assert.equal(await page.getByText('LEGAL-SYNTHETIC-CASE-001', { exact: true }).count(), 0);
@@ -160,7 +222,7 @@ const assert = require('node:assert/strict');
                 window.syntheticReview.live_roaming_enabled = true;
                 await window.workspace.setActor();
             });
-            await page.getByRole('button', { name: 'Partner contract review' }).click();
+            await openReview.click();
             await page.getByText(arabic
                 ? 'دليل مراجعة العقد غير متسق؛ حدّث للمراجعة.'
                 : 'Inconsistent contract review evidence; refresh for review.', { exact: true }).waitFor();
