@@ -86,7 +86,11 @@ async function verifyAdminRefresh() {
 }
 
 async function verifyAdminSaveReceipts() {
-    const window = { EvLocale: { refreshLanguages: async settings => { refreshes.push(settings); } } };
+    const announcements = [];
+    const window = {
+        EvLocale: { refreshLanguages: async settings => { refreshes.push(settings); } },
+        EvLanguages: { announceRevision: revision => { announcements.push(revision); } },
+    };
     const toggle = { checked: false };
     const save = {};
     const form = { elements: { arabic_enabled: toggle }, reset() {}, querySelector: () => save };
@@ -115,6 +119,7 @@ async function verifyAdminSaveReceipts() {
         assert.equal(path, "admin/settings/languages");
         if (method !== "PUT") return settings;
         writes.push({ ...body });
+        if (receipt instanceof Error) throw receipt;
         return receipt;
     });
     const submit = () => form.onsubmit({ preventDefault() {} });
@@ -147,6 +152,7 @@ async function verifyAdminSaveReceipts() {
     assert.equal(status.textContent, "Language settings saved.");
     assert.deepEqual(writes.at(-1), { arabic_enabled: true, expected_revision: 5 });
     assert.equal(refreshes.at(-1), receipt);
+    assert.deepEqual(announcements, [5], "Only a committed change announces a revision");
 
     settings = { ...policy(5, true), enabled_languages: ["en"] };
     await refresh.onclick();
@@ -154,6 +160,44 @@ async function verifyAdminSaveReceipts() {
     assert.equal(form.hidden, true);
     assert.equal(save.disabled, true);
     assert.equal(refreshes.length, 6);
+
+    const writesBeforeRefresh = writes.length;
+    for (const stale of [policy(4, false), policy(5, false)]) {
+        settings = stale;
+        await refresh.onclick();
+        assert.match(status.textContent, /could not be loaded/);
+        assert.equal(form.hidden, true);
+        assert.equal(save.disabled, true);
+        await submit();
+        assert.equal(writes.length, writesBeforeRefresh);
+        assert.equal(refreshes.length, 6);
+    }
+
+    settings = policy(5, true);
+    await refresh.onclick();
+    assert.equal(form.hidden, false);
+    assert.equal(toggle.checked, true);
+    assert.equal(save.disabled, false);
+    assert.equal(refreshes.at(-1), settings);
+
+    receipt = Error("The change committed but the connection closed before its receipt arrived.");
+    toggle.checked = false;
+    await submit();
+    assert.match(status.textContent, /could not be confirmed/);
+    assert.deepEqual(announcements, [5], "An ambiguous write cannot announce a revision");
+
+    settings = policy(6, false);
+    await refresh.onclick();
+    assert.equal(toggle.checked, false);
+    assert.equal(refreshes.at(-1), settings);
+    assert.deepEqual(announcements, [5, 6], "An authoritative recovery read must announce the newly observed revision");
+
+    await refresh.onclick();
+    assert.deepEqual(announcements, [5, 6], "Re-reading the known revision must not announce it again");
+
+    settings = policy(8, false);
+    await refresh.onclick();
+    assert.deepEqual(announcements, [5, 6, 8], "Another tab may still hold an intermediate revision even if the effective setting matches");
 }
 
 async function verifyRevisionConflicts() {
@@ -189,7 +233,57 @@ async function verifyRevisionConflicts() {
     assert.equal(languages.language, "ar", "A valid current response restores availability");
 }
 
+async function verifyCrossTabLanguageRefresh() {
+    const window = new EventTarget();
+    const document = new EventTarget();
+    const writes = [];
+    let policy = { default_language: "en", enabled_languages: ["en"], revision: 2 };
+    let reads = 0;
+    runInNewContext(readFileSync("services/business-api/public/language-activation.js", "utf8"), {
+        window, document, Event, AbortSignal,
+        localStorage: {
+            getItem: () => "ar",
+            setItem: (key, value) => { writes.push([key, value]); },
+        },
+        fetch: async path => {
+            assert.equal(path, "/api/regions?include=languages");
+            reads++;
+            return { ok: true, json: async () => policy };
+        },
+    });
+    const languages = window.EvLanguages;
+    const key = "creabiz.language-policy-revision";
+    const signal = newValue => window.dispatchEvent(
+        Object.assign(new Event("storage"), { key, newValue }),
+    );
+    await languages.refresh();
+    assert.equal(languages.language, "en");
+    for (const value of [null, "1", "2", "003", "3e0", "ar"]) signal(value);
+    await Promise.resolve();
+    assert.equal(reads, 1);
+    assert.equal(languages.language, "en");
+
+    policy = { ...policy, enabled_languages: ["en", "ar"], revision: 3 };
+    signal("3");
+    assert.equal(languages.language, "en");
+    await new Promise(setImmediate);
+    assert.equal(languages.language, "ar");
+    assert.equal(reads, 2);
+
+    policy = { ...policy, enabled_languages: ["en"], revision: 4 };
+    signal("4");
+    assert.equal(languages.language, "ar");
+    await new Promise(setImmediate);
+    assert.equal(languages.language, "en");
+    assert.equal(reads, 3);
+    assert.deepEqual(writes, [], "Receiving a signal must not announce it again");
+    languages.announceRevision(4);
+    assert.deepEqual(writes, [[key, "4"]]);
+}
+
 (async () => {
+    await verifyCrossTabLanguageRefresh();
+    console.log("PASS cross-tab changes refresh authoritative settings.");
     await verifyRevisionConflicts();
     console.log("PASS revision conflicts fail closed and stale policies preserve confirmed settings.");
     await verifyForegroundRefresh("visibilitychange");
@@ -204,13 +298,14 @@ async function verifyRevisionConflicts() {
         args: ["--no-sandbox"],
     });
     try {
-        const page = await browser.newPage();
+        const context = await browser.newContext();
+        const page = await context.newPage();
         let enabledLanguages = ["en"];
         let revision = 1;
         const errors = [];
         page.on("pageerror", error => errors.push(error.message));
-        await page.addInitScript(() => localStorage.setItem("creabiz.locale", "ar"));
-        await page.route("https://language-policy.example.test/**", route => {
+        await context.addInitScript(() => localStorage.setItem("creabiz.locale", "ar"));
+        await context.route("https://language-policy.example.test/**", route => {
             const url = new URL(route.request().url());
             if (url.pathname === "/api/regions") {
                 assert.equal(url.searchParams.get("include"), "languages");
@@ -249,7 +344,7 @@ async function verifyRevisionConflicts() {
                 </body></html>` });
         });
         await page.goto("https://language-policy.example.test/");
-        const read = () => page.evaluate(() => ({
+        const read = (client = page) => client.evaluate(() => ({
             direction: document.documentElement.dir,
             active: document.documentElement.lang,
             saved: localStorage.getItem("creabiz.locale"),
@@ -314,6 +409,65 @@ async function verifyRevisionConflicts() {
         revision = 6;
         await page.evaluate(() => EvLocale.refreshLanguages());
         assert.deepEqual(await read(), arabic);
+        const other = await context.newPage();
+        other.on("pageerror", error => errors.push(error.message));
+        await other.goto("https://language-policy.example.test/");
+        await other.evaluate(() => EvLocale.refreshLanguages());
+        assert.deepEqual(await read(other), arabic);
+
+        await page.exposeFunction("applyPublicLanguageFixture", (enabled, nextRevision) => {
+            assert.equal(nextRevision, revision + 1);
+            enabledLanguages = enabled ? ["en", "ar"] : ["en"];
+            revision = nextRevision;
+        });
+        await page.evaluate(() => {
+            let savedArabic = true;
+            let savedRevision = 6;
+            return EvAdminLanguageSettings.setActor({ role: "admin" }, async (path, method, body) => {
+                if (method === "PUT") {
+                    if (path !== "admin/settings/languages" || body.arabic_enabled === savedArabic ||
+                        body.expected_revision !== savedRevision) throw Error("Unexpected language settings update");
+                    savedArabic = body.arabic_enabled;
+                    savedRevision++;
+                    await window.applyPublicLanguageFixture(savedArabic, savedRevision);
+                    if (savedRevision === 9) throw Error("The response was lost after commit");
+                }
+                return {
+                    default_language: "en", enabled_languages: savedArabic ? ["en", "ar"] : ["en"],
+                    arabic_enabled: savedArabic, revision: savedRevision,
+                };
+            });
+        });
+        for (const [enabled, expected] of [[false, english], [true, arabic]]) {
+            await page.evaluate(value => {
+                const form = document.querySelector("#admin-settings form");
+                form.elements.arabic_enabled.checked = value;
+                form.requestSubmit();
+            }, enabled);
+            await page.waitForFunction(() => !document.getElementById("admin-language-refresh").disabled);
+            await other.waitForFunction(lang => document.documentElement.lang === lang, expected.active);
+            assert.deepEqual(await read(other), expected, "An open tab must follow a confirmed language change");
+        }
+        await page.evaluate(() => {
+            const form = document.querySelector("#admin-settings form");
+            form.elements.arabic_enabled.checked = false;
+            form.requestSubmit();
+        });
+        await page.waitForFunction(() => !document.getElementById("admin-language-refresh").disabled);
+        assert.equal(await page.evaluate(() => localStorage.getItem("creabiz.language-policy-revision")), "8");
+        await page.evaluate(() => document.getElementById("admin-language-refresh").click());
+        await page.waitForFunction(() => !document.getElementById("admin-language-refresh").disabled);
+        assert.equal(await page.evaluate(() => localStorage.getItem("creabiz.language-policy-revision")), "9");
+        await other.waitForFunction(() => document.documentElement.lang === "en");
+        assert.deepEqual(await read(other), english, "The recovery read must propagate the confirmed disable");
+        await page.evaluate(() => {
+            const form = document.querySelector("#admin-settings form");
+            form.elements.arabic_enabled.checked = true;
+            form.requestSubmit();
+        });
+        await page.waitForFunction(() => !document.getElementById("admin-language-refresh").disabled);
+        await other.waitForFunction(() => document.documentElement.lang === "ar");
+        await other.close();
         await page.locator("#language").click();
         assert.deepEqual(await read(), { ...english, saved: "en", toggleHidden: false, optionDisabled: false });
         assert.deepEqual(errors, []);

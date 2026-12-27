@@ -142,24 +142,28 @@ window.EvAdminStaffPermissions = (() => {
     function actionControl(grant, controller, refresh, mutation) {
         const host = node("div");
         const releasing = grant.admin_emergency_hold;
+        const revoked = grant.status === "revoked";
         const action = releasing ? "release" : "revoke";
+        const [triggerKey, captionKey, reasonKey, confirmKey] = releasing
+            ? ["Release Admin hold", "Release permission hold {id}", "Private hold release reason", "Confirm hold release"]
+            : revoked
+                ? ["Place Admin hold", "Place permission hold {id}", "Private hold placement reason", "Confirm Admin hold"]
+                : ["Emergency revoke", "Revoke permission grant {id}", "Private revocation reason", "Confirm access revocation"];
         let formRevision = 0;
         const trigger = localizedButton(
-            releasing ? "Release Admin hold" : grant.status === "revoked"
-                ? "Place Admin hold" : "Emergency revoke",
+            triggerKey,
             () => {
                 if (!active(controller) || mutation.pending) return;
                 const own = ++formRevision;
                 const form = node("form");
-                form.setAttribute("aria-label", (releasing ? "Release permission hold " : "Revoke permission grant ") + grant.id);
-                const caption = decisionFormCaption(form, action, grant.id, releasing
-                    ? "Release permission hold {id}" : "Revoke permission grant {id}");
+                form.setAttribute("aria-label", captionKey.replace("{id}", grant.id));
+                const caption = decisionFormCaption(form, action, grant.id, captionKey);
                 const reason = node("textarea");
                 reason.minLength = 10;
                 reason.maxLength = 2000;
                 reason.required = true;
-                window.EvLocale.attribute(reason, "aria-label", releasing ? "Private hold release reason" : "Private revocation reason");
-                const confirm = text("button", releasing ? "Confirm hold release" : "Confirm access revocation");
+                window.EvLocale.attribute(reason, "aria-label", reasonKey);
+                const confirm = text("button", confirmKey);
                 confirm.type = "submit";
                 const cancel = localizedButton("Cancel", () => {
                     if (!active(controller) || mutation.pending || own !== formRevision) return;
@@ -194,7 +198,7 @@ window.EvAdminStaffPermissions = (() => {
                             throw new Error("Invalid permission receipt");
                         }
                         notice = releasing ? "Hold released. The company owner must re-invite staff."
-                            : grant.status === "revoked" ? "Admin hold placed. Re-invitation is blocked." : "Staff access revoked.";
+                            : revoked ? "Admin hold placed. Re-invitation is blocked." : "Staff access revoked.";
                     } catch {
                         notice = "The change could not be confirmed. Review the current grant before trying again.";
                     }
