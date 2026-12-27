@@ -475,7 +475,7 @@
     "base_candidate_pr": 891,
     "base_candidate_sha": "a715dc18b8ddff0d2c9b3a1002c81a8de1aa4ab4",
     "implementation": "Localize fault, recovery and latest source observation timestamps in web repair closure history with the shared UTC formatter and translatable event labels. Keep original source evidence checks.",
-    "test_status": "Exact-head Platform 52031641931 passed all six jobs, including connected charger diagnostics in both locales. Post-merge Platform and offline QA were pending at the checkpoint.",
+    "test_status": "All six exact-head Platform checks passed. Post-merge Platform 52045221690 and offline QA 52045221639 passed.",
     "next_action": "Confirm post-merge Platform and offline QA. Continue regional presentation acceptance on the remaining surfaces.",
     "canonical_sha": "edc477cb22a1f1e23b2f2251560fa530150bb97e",
     "pr": 892,
@@ -495,19 +495,26 @@
     "base_candidate_sha": "057f3edecc2d464ca45e62f3a3c32e7ff97acb73",
     "prior_related_pr": 888,
     "implementation": "Use the existing live locale formatter in web payment recovery event history and subscription notice timestamps, matching the merged Flutter history behavior. Keep existing read and reconciliation behavior.",
-    "test_status": "Node syntax checks passed on the browser module and connected test. Extended the existing real-Laravel subscription notice browser journey to check source UTC in English and after switching to Arabic. Hosted execution pending.",
-    "next_action": "Verify hosted Platform on the exact PR head, including the connected subscription notice regression and finance PostgreSQL jobs, then integrate through protections. Full original regional presentation acceptance remains open.",
-    "canonical_sha": "5a4aae557df63eeba24dcb9ad03dd05b74e91be1"
+    "test_status": "All six exact-head Platform jobs passed including connected subscription notice localization and finance PostgreSQL. Focused payment history VM also passed in English and Arabic. Merge tree matches tested source. Post-merge checks pending.",
+    "next_action": "Confirm canonical post-merge checks and continue remaining original regional acceptance.",
+    "canonical_sha": "8e67449f9f3c242f5c777d0a6f2ccae9d572975b",
+    "pr": 893,
+    "source_sha": "3a87a5a919912752c0b7a749b3d8f1d12fdae9d0",
+    "source_platform_run": 52045318220,
+    "merge_sha": "8e67449f9f3c242f5c777d0a6f2ccae9d572975b",
+    "post_merge_platform_run": 52057439696,
+    "post_merge_offline_qa_run": 52057439691
   },
   "unused_expiry_receipt_candidate": {
     "requirement_id": "2.6.6",
     "branch": "agent4/prepared-reservation-expiry-receipts-20261227",
-    "canonical_sha": "5a4aae557df63eeba24dcb9ad03dd05b74e91be1",
+    "canonical_sha": "066b2bc70fc6d55ac5f85690082ac1868229d0f9",
     "prior_pr": 795,
     "prior_merge_sha": "0e3c90a73590a535f08c26eeb480951028f4dec1",
     "implementation": "Require persisted expiry evidence and supported policy terms for no-session/zero-fee outcomes. Explain missing legacy receipts in Customer and Vendor web and Flutter even when a historical row has no policy snapshot. Preserve terminal history and read-only vendor controls. Legacy and malformed expiry receipts also use neutral English/Arabic titles in Customer and Vendor web and Flutter. Valid receipt-backed no-linked-session titles remain.",
-    "test_status": "32 focused Node tests passed. The new missing-receipt assertion failed on the preceding staged source. JavaScript syntax, PHP 8.4 fixture syntax and whitespace checks passed. Platform and Native include the extended connected customer/vendor suites and await hosted execution. The new title assertion reproduced on the preceding candidate. The focused 32 Node tests, both locale resources, syntax and whitespace checks passed. Connected Customer/Vendor browser and Flutter widget coverage pending.",
+    "test_status": "32 focused Node tests passed. The new missing-receipt assertion failed on the preceding staged source. JavaScript syntax, PHP 8.4 fixture syntax and whitespace checks passed. Platform and Native include the extended connected customer/vendor suites and await hosted execution. The new title assertion reproduced on the preceding candidate. The focused 32 Node tests, both locale resources, syntax and whitespace checks passed. Connected Customer/Vendor browser and Flutter widget coverage pending. On the exact post-#877 rebase, all 32 Node reservation/station-time tests, JavaScript syntax and whitespace checks passed. Verified all 1113 canonical translation resources and Agent 4 checkpoint entries are unchanged, plus the one bilingual neutral reservation title.",
     "external_dependency": "Original physical occupancy and applicable live partner reservation acceptance still require operator-authorized and partner-authorized source evidence.",
-    "next_action": "Refresh onto canonical after the active integration and run Platform and Native before protected integration. Preserve original acceptance."
+    "next_action": "Run hosted Platform and Native on the reconciled candidate before protected integration. Keep original 2.6.6 and applicable external acceptance open.",
+    "prior_prepared_sha": "f689b25fd7850be53ec6bdfb599de9967cf44342"
   }
 }

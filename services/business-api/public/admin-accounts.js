@@ -18,6 +18,15 @@ window.EvAdminAccounts = (() => {
     let output = null;
     let state = null;
     let filters = [];
+    const accountRoles = new Map([["customer", "Customer"], ["vendor", "Vendor"], ["admin", "Admin"]]);
+    const companyStatuses = new Map([
+        ["draft", "Draft"],
+        ["submitted", "Submitted"],
+        ["approved", "Approved"],
+        ["rejected", "Rejected"],
+        ["changes_requested", "Changes required"],
+        ["suspended", "Suspended"],
+    ]);
 
     function element(tag, value) {
         const node = document.createElement(tag);
@@ -25,8 +34,21 @@ window.EvAdminAccounts = (() => {
         return node;
     }
 
+    function localized(tag, key, values) {
+        return window.EvLocale.bind(element(tag), key, values);
+    }
+
+    function setState(key, values, notice) {
+        const message = localized("span", key, values);
+        if (notice) {
+            state.replaceChildren(localized("span", notice), element("span", " "), message);
+        } else {
+            state.replaceChildren(message);
+        }
+    }
+
     function button(label, handler) {
-        const node = element("button", label);
+        const node = localized("button", label);
         node.type = "button";
         node.onclick = handler;
         return node;
@@ -34,14 +56,14 @@ window.EvAdminAccounts = (() => {
 
     function field(label, control) {
         const node = element("label");
-        node.append(element("span", label), control);
+        node.append(localized("span", label), control);
         return node;
     }
 
     function select(options) {
         const control = element("select");
         for (const [value, label] of options) {
-            const option = element("option", label);
+            const option = localized("option", label);
             option.value = value;
             control.append(option);
         }
@@ -81,7 +103,7 @@ window.EvAdminAccounts = (() => {
         if (companySearch.value.trim()) params.set("company_q", companySearch.value.trim());
         if (companyCountry.value.trim()) params.set("company_country", companyCountry.value.trim().toUpperCase());
         if (companyStatus.value) params.set("company_status", companyStatus.value);
-        state.textContent = notice + "Loading private account directory / جاري التحميل…";
+        setState("Loading private account directory", undefined, notice);
         output.replaceChildren();
         try {
             const response = await request("admin/accounts?" + params.toString(), "GET", undefined, controller.signal);
@@ -91,7 +113,10 @@ window.EvAdminAccounts = (() => {
                 new Set(response.data.map(account => account?.id)).size !== response.data.length ||
                 !response.data.every(account => Number.isSafeInteger(account?.id) && account.id > 0 &&
                     ['customer','vendor','admin'].includes(account.role) && ['active','suspended'].includes(account.account_status) &&
+                    typeof account.name === 'string' && typeof account.email === 'string' &&
                     typeof account.email_verified === 'boolean' && Array.isArray(account.companies) &&
+                    account.companies.every(company => typeof company?.legal_name === 'string' &&
+                        typeof company.country === 'string' && typeof company.status === 'string') &&
                     (account.role === 'admin' ? account.moderation_revision === null : validGeneration(account.moderation_revision)))) throw Error('Invalid account directory');
             if (page > response.last_page) {
                 if (response.data.length) throw Error('Invalid account directory page');
@@ -102,8 +127,8 @@ window.EvAdminAccounts = (() => {
             table.className = "audit-table";
             const header = element("thead");
             const titles = element("tr");
-            for (const heading of ["Account / الحساب", "Role / الدور", "Verified / مؤكد", "Account status / الحالة", "Business review / مراجعة الشركة", "Moderation / الإشراف"]) {
-                titles.append(element("th", heading));
+            for (const heading of ["Account", "Role", "Verified", "Account status", "Business review", "Moderation"]) {
+                titles.append(localized("th", heading));
             }
             header.append(titles);
             table.append(header);
@@ -113,16 +138,22 @@ window.EvAdminAccounts = (() => {
                 const identity = element("td");
                 identity.append(element("strong", account.name), element("p", account.email), element("small", "#" + account.id));
                 tr.append(identity);
-                tr.append(element("td", account.role));
-                tr.append(element("td", account.email_verified ? "Verified / مؤكد" : "Unverified / غير مؤكد"));
+                tr.append(localized("td", accountRoles.get(account.role)));
+                tr.append(localized("td", account.email_verified ? "Verified" : "Unverified"));
                 const currentStatus = account.account_status === "suspended" ? "suspended" : "active";
-                tr.append(element("td", currentStatus === "suspended" ? "Suspended / موقوف" : "Active / نشط"));
+                tr.append(localized("td", currentStatus === "suspended" ? "Suspended" : "Active"));
                 const businesses = element("td");
                 if (!account.companies.length) {
-                    businesses.textContent = "No owned company / لا توجد شركة";
+                    window.EvLocale.bind(businesses, "No owned company");
                 } else {
                     for (const company of account.companies) {
-                        businesses.append(element("p", company.legal_name + " · " + company.country + " · " + company.status));
+                        const row = element("p");
+                        const status = companyStatuses.get(company.status);
+                        row.append(
+                            element("span", company.legal_name + " · " + company.country + " · "),
+                            status ? localized("span", status) : element("span", company.status),
+                        );
+                        businesses.append(row);
                     }
                 }
                 tr.append(businesses);
@@ -131,10 +162,10 @@ window.EvAdminAccounts = (() => {
                 let actionRevision = 0;
                 let decisionUnconfirmed = false;
                 if (account.role === "admin") {
-                    actionCell.textContent = "Protected Admin account";
+                    window.EvLocale.bind(actionCell, "Protected Admin account");
                 } else {
                     const nextStatus = currentStatus === "active" ? "suspended" : "active";
-                    const action = button(nextStatus === "suspended" ? "Suspend / إيقاف" : "Restore / استعادة", () => {
+                    const action = button(nextStatus === "suspended" ? "Suspend" : "Restore", () => {
                         if (!current() || saving || decisionUnconfirmed) return;
                         const own = ++actionRevision;
                         const form = element("form");
@@ -142,10 +173,10 @@ window.EvAdminAccounts = (() => {
                         reason.minLength = 10;
                         reason.maxLength = 2000;
                         reason.required = true;
-                        reason.setAttribute("aria-label", "Moderation reason");
-                        const submit = button("Confirm decision / تأكيد", () => {});
+                        window.EvLocale.attribute(reason, "aria-label", "Moderation reason");
+                        const submit = button("Confirm decision", () => {});
                         submit.type = "submit";
-                        const cancel = button("Cancel / إلغاء", () => {
+                        const cancel = button("Cancel", () => {
                             if (!current() || saving || own !== actionRevision || submit.disabled) return;
                             actionRevision++;
                             actionCell.replaceChildren(action, history);
@@ -155,12 +186,12 @@ window.EvAdminAccounts = (() => {
                             event.preventDefault();
                             if (!current() || saving || own !== actionRevision || submit.disabled) return;
                             if (reason.value.trim().length < 10 || reason.value.trim().length > 2000) {
-                                state.textContent = "Enter a review reason of 10–2000 characters.";
+                                setState("Enter a review reason of 10–2000 characters.");
                                 return;
                             }
                             submit.disabled = true;
                             setSaving(true);
-                            state.textContent = "Saving moderation decision… / جارٍ حفظ القرار…";
+                            setState("Saving moderation decision…");
                             try {
                                 const receipt = await request("admin/accounts/" + account.id + "/moderate", "PATCH", {
                                     expected_status: currentStatus,
@@ -174,14 +205,14 @@ window.EvAdminAccounts = (() => {
                                         BigInt(receipt.moderation_revision) !== BigInt(account.moderation_revision) + 1n)
                                         throw Error("Unexpected moderation receipt");
                                     setSaving(false);
-                                    await load(currentPage, "Moderation saved. / تم حفظ القرار. ");
+                                    await load(currentPage, "Moderation saved.");
                                 }
                             } catch {
                                 if (current() && own === actionRevision) {
                                     decisionUnconfirmed = true;
                                     actionRevision++;
                                     actionCell.replaceChildren(history);
-                                    state.textContent = "Moderation outcome unconfirmed. Refresh before another decision.";
+                                    setState("Moderation outcome unconfirmed. Refresh before another decision.");
                                 }
                             } finally {
                                 if (current()) setSaving(false);
@@ -193,7 +224,7 @@ window.EvAdminAccounts = (() => {
                     async function loadHistory(historyPage = 1) {
                         if (!current() || saving || !Number.isSafeInteger(historyPage) || historyPage < 1 || historyPage > 100000) return;
                         const own = ++actionRevision;
-                        actionCell.replaceChildren(element("p", "Loading private review history… / جارٍ تحميل سجل المراجعة…"));
+                        actionCell.replaceChildren(localized("p", "Loading private review history…"));
                         try {
                             const response = await request("admin/accounts/" + account.id + "/moderations" +
                                 (historyPage === 1 ? "" : "?page=" + historyPage), "GET", undefined, controller.signal);
@@ -209,29 +240,36 @@ window.EvAdminAccounts = (() => {
                                 throw Error("Unexpected private history");
                             const list = element("ul");
                             for (const event of response.data) {
-                                list.append(element("li", event.from_status + " → " + event.to_status
-                                    + " · " + event.created_at + " · " + event.reason));
+                                const item = element("li");
+                                item.append(
+                                    localized("span", "From {from} to {to}", {
+                                        from: {translate: event.from_status === "active" ? "Active" : "Suspended"},
+                                        to: {translate: event.to_status === "active" ? "Active" : "Suspended"},
+                                    }),
+                                    element("span", " · " + event.created_at + " · " + event.reason),
+                                );
+                                list.append(item);
                             }
-                            if (!response.data.length) list.append(element("li", "No moderation history"));
+                            if (!response.data.length) list.append(localized("li", "No moderation history"));
                             const nav = element("div");
-                            const previous = button("Previous history / السجل السابق", () => {
+                            const previous = button("Previous history", () => {
                                 if (own === actionRevision && historyPage > 1) loadHistory(historyPage - 1);
                             });
-                            const next = button("Next history / السجل التالي", () => {
+                            const next = button("Next history", () => {
                                 if (own === actionRevision && historyPage < response.last_page) loadHistory(historyPage + 1);
                             });
                             previous.disabled = historyPage <= 1;
                             next.disabled = historyPage >= response.last_page;
-                            nav.append(previous, element("span", "Page " + historyPage + " / " + response.last_page), next);
+                            nav.append(previous, localized("span", "Page {page} / {last}", {page: historyPage, last: response.last_page}), next);
                             actionCell.replaceChildren(...(decisionUnconfirmed ? [history, list, nav] : [action, history, list, nav]));
                         } catch {
                             if (current() && own === actionRevision) {
                                 actionCell.replaceChildren(...(decisionUnconfirmed ? [history] : [action, history]));
-                                state.textContent = "Private moderation history unavailable.";
+                                setState("Private moderation history unavailable.");
                             }
                         }
                     }
-                    const history = button("Review history / سجل المراجعة", () => loadHistory());
+                    const history = button("Review history", () => loadHistory());
                     actionCell.append(action, history);
                 }
                 tr.append(actionCell);
@@ -242,7 +280,7 @@ window.EvAdminAccounts = (() => {
             scroller.className = "table-scroll";
             scroller.tabIndex = 0;
             scroller.setAttribute("role", "region");
-            scroller.setAttribute("aria-label", "Private Admin account directory");
+            window.EvLocale.attribute(scroller, "aria-label", "Private Admin account directory");
             scroller.append(table);
             const nav = element("div");
             nav.className = "pagination";
@@ -250,18 +288,18 @@ window.EvAdminAccounts = (() => {
                 if (current() && !saving && target >= 1 &&
                     target <= Math.min(response.last_page, 100000)) return load(target);
             };
-            const prev = button("Previous / السابق", () => paginate(page - 1));
-            const next = button("Next / التالي", () => paginate(page + 1));
+            const prev = button("Previous", () => paginate(page - 1));
+            const next = button("Next", () => paginate(page + 1));
             prev.disabled = currentPage <= 1;
             next.disabled = currentPage >= Math.min(response.last_page, 100000);
-            nav.append(prev, element("span", "Page " + currentPage + " / " + response.last_page), next);
+            nav.append(prev, localized("span", "Page {page} / {last}", {page: currentPage, last: response.last_page}), next);
             output.replaceChildren(scroller, nav);
-            state.textContent = notice + response.total + " matching accounts / حساب مطابق. Admin review actions are audited.";
+            setState("{count} matching accounts. Admin review actions are audited.", {count: response.total}, notice);
         } catch (error) {
             if (current()) {
                 output.replaceChildren();
-                state.textContent = notice + "Account directory unavailable. Retry / تعذر التحميل.";
-                const retry = button("Retry / إعادة المحاولة", () => {
+                setState("Account directory unavailable. Retry", undefined, notice);
+                const retry = button("Retry", () => {
                     if (current()) return load(page, notice);
                 });
                 output.append(retry);
@@ -280,47 +318,39 @@ window.EvAdminAccounts = (() => {
         request = api;
         const actorRevision = revision;
         const form = element("form");
-        form.setAttribute("aria-label", "Account filters");
+        window.EvLocale.attribute(form, "aria-label", "Account filters");
         search = element("input");
         search.type = "search";
         search.maxLength = 100;
-        search.placeholder = "Name or email";
-        role = select([["", "All / الكل"], ["customer", "Customer"], ["vendor", "Vendor"], ["admin", "Admin"]]);
-        verified = select([["", "Any / الكل"], ["yes", "Verified"], ["no", "Unverified"]]);
+        window.EvLocale.attribute(search, "placeholder", "Name or email");
+        role = select([["", "All"], ...accountRoles]);
+        verified = select([["", "Any"], ["yes", "Verified"], ["no", "Unverified"]]);
         accountStatus = select([["", "All statuses"], ["active", "Active"], ["suspended", "Suspended"]]);
         companySearch = element("input");
         companySearch.type = "search";
         companySearch.maxLength = 100;
-        companySearch.placeholder = "Business legal name";
+        window.EvLocale.attribute(companySearch, "placeholder", "Business legal name");
         companyCountry = element("input");
         companyCountry.type = "text";
         companyCountry.maxLength = 2;
         companyCountry.placeholder = "AE";
-        companyStatus = select([
-            ["", "Any company status / الكل"],
-            ["draft", "Draft / مسودة"],
-            ["submitted", "Submitted / مرسلة"],
-            ["approved", "Approved / معتمدة"],
-            ["rejected", "Rejected / مرفوضة"],
-            ["changes_requested", "Changes required / مطلوب تعديل"],
-            ["suspended", "Suspended / موقوفة"]
-        ]);
-        const submit = element("button", "Search / بحث");
+        companyStatus = select([["", "Any company status"], ...companyStatuses]);
+        const submit = localized("button", "Search");
         submit.type = "submit";
-        form.append(field("Account name/email / الاسم", search),
-            field("Role / الدور", role),
-            field("Email verification / التحقق", verified),
-            field("Account status / حالة الحساب", accountStatus),
-            field("Business name / اسم الشركة", companySearch),
-            field("Business country / الدولة", companyCountry),
-            field("Business review / حالة الشركة", companyStatus), submit);
+        form.append(field("Account name/email", search),
+            field("Role", role),
+            field("Email verification", verified),
+            field("Account status", accountStatus),
+            field("Business name", companySearch),
+            field("Business country", companyCountry),
+            field("Business review", companyStatus), submit);
         filters = [search, role, verified, accountStatus, companySearch, companyCountry, companyStatus, submit];
         form.oninput = () => {
             if (revision !== actorRevision || submit.disabled) return;
             currentRequest?.abort();
             currentRequest = null;
             output.replaceChildren();
-            state.textContent = 'Search to apply the filters.';
+            setState("Search to apply the filters.");
         };
         form.onsubmit = event => {
             event.preventDefault();
