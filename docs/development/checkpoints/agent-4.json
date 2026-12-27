@@ -504,5 +504,16 @@
     "merge_sha": "8e67449f9f3c242f5c777d0a6f2ccae9d572975b",
     "post_merge_platform_run": 52057439696,
     "post_merge_offline_qa_run": 52057439691
+  },
+  "native_language_revision_candidate": {
+    "requirements": [
+      "2.10.5"
+    ],
+    "branch": "agent4/prepared-native-language-revisions-20261227",
+    "canonical_sha": "066b2bc70fc6d55ac5f85690082ac1868229d0f9",
+    "related_pr": 894,
+    "implementation": "Align mobile language revision handling with the prepared browser policy. Older valid settings cannot replace the newer decision. Contradictory settings at the current revision and unavailable settings fall back to English without losing the saved Arabic preference.",
+    "verification": "A focused state-transition harness over the exact extracted Dart decision block reproduced two incorrect transitions on canonical and passed all eight candidate transitions. Added an AppPreferences Flutter regression for default English, stale disable, same-revision contradiction, outage, and current-response recovery without rewriting preferences. Native SDK unavailable locally; hosted Flutter execution pending.",
+    "next_action": "Refresh onto the relevant approved canonical work and run exact-head Native verification before protected integration. Preserve broader language workflow acceptance."
   }
 }
