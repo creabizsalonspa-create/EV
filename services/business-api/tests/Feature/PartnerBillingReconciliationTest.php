@@ -396,6 +396,40 @@ class PartnerBillingReconciliationTest extends TestCase
         $this->assertDatabaseCount('finance_refunds', 0);
     }
 
+    public function test_partner_billing_withholds_invoice_when_order_source_and_receipt_disagree(): void
+    {
+        [$owner, , , $invoice, , , $original, $provider] = $this->scenario();
+        $path = '/api/ocpi/providers/'.$provider->id.'/billing-reconciliation';
+        $receipt = DB::table('ocpi_test_invoice_receipts')->where('source_cdr_record_id', $original->id)->first();
+        $order = DB::table('ocpi_roaming_orders')->where('id', $receipt->order_id);
+        $before = DB::table('finance_journals')->count();
+
+        $this->actingAs($owner)->getJson($path.'?kind=charges')->assertOk()
+            ->assertJsonPath('data.0.billing.invoice.id', $invoice->id);
+
+        foreach ([
+            'reconciliation_state' => ['requires_review', 'source_consistent'],
+            'source_session_record_id' => [null, $receipt->source_session_record_id],
+            'source_cdr_hash' => [null, $receipt->source_cdr_hash],
+        ] as $field => [$contradictory, $verified]) {
+            $order->update([$field => $contradictory]);
+            foreach (['charges', 'credits'] as $kind) {
+                $this->getJson($path.'?kind='.$kind)->assertOk()
+                    ->assertJsonPath('data.0.billing.status', 'source_requires_review')
+                    ->assertJsonMissingPath('data.0.billing.invoice');
+                $this->get($path.'/csv?kind='.$kind)->assertOk()
+                    ->assertSee('source_requires_review')->assertDontSee($invoice->number);
+            }
+            $order->update([$field => $verified]);
+        }
+
+        $this->getJson($path.'?kind=credits')->assertOk()
+            ->assertJsonPath('data.0.billing.invoice.id', $invoice->id);
+        $this->assertDatabaseCount('finance_journals', $before);
+        $this->assertDatabaseCount('finance_payments', 0);
+        $this->assertDatabaseCount('finance_refunds', 0);
+    }
+
     public function test_private_exports_preserve_exact_units_filters_and_credit_references_without_collection(): void
     {
         $this->enableArabicFixture();

@@ -89,9 +89,24 @@ class PartnerBillingReconciliation
             ->where('roaming.user_id', $receipt->actor_id)
             ->where('roaming.provider_id', $provider->id)
             ->where('roaming.provider_owner_id', $invoice->vendor_id)
-            ->exists();
+            ->first([
+                'roaming.reconciliation_state',
+                'roaming.source_session_record_id',
+                'roaming.source_cdr_record_id',
+                'roaming.source_session_hash',
+                'roaming.source_cdr_hash',
+            ]);
         if (! $linkedOrder) {
             return ['status' => 'scope_requires_review'];
+        }
+        // The original authorization only supports the exact source evidence
+        // recorded by the completed order and its TEST invoice receipt.
+        if ($linkedOrder->reconciliation_state !== 'source_consistent'
+            || (int) $linkedOrder->source_session_record_id !== (int) $receipt->source_session_record_id
+            || (int) $linkedOrder->source_cdr_record_id !== (int) $receipt->source_cdr_record_id
+            || $linkedOrder->source_session_hash !== $receipt->source_session_hash
+            || $linkedOrder->source_cdr_hash !== $receipt->source_cdr_hash) {
+            return ['status' => 'source_requires_review'];
         }
         $session = OcpiRecord::find($receipt->source_session_record_id);
         $normalizer = app(RecordNormalizer::class);
