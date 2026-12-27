@@ -375,5 +375,22 @@
     "next_action": "After the active integration candidates clear, synchronize the prepared branch and run exact-head protected Platform validation.",
     "last_prepared_sha": "ea9a261c3e8ed43365ed64c0a0667c0247abb056",
     "queue_status": "Prepared while OCPI contract review PR #903 awaits exact hosted validation."
+  },
+  "admin_moderation_history_provenance": {
+    "requirement_ids": [
+      "4.1.6"
+    ],
+    "branch": "agent5/prepared-admin-moderation-history-provenance-20261228",
+    "canonical_sha": "1dfa4836fd07e7c3aff8d027c490cb986cbd5284",
+    "prepared_parent_sha": "c3bdd60fdd950420e6f869da4fa905cb10c0e934",
+    "source_sha": "570de6240ffe406d5b66a665098385e4429ea790",
+    "source_tree": "8e9e0b2daa149bb1aee86e3717bbcb272528f677",
+    "implementation": "Display the moderator account ID supplied by the existing audited, Admin-only history endpoint alongside each transition, timestamp and reason. Reject the entire history page when an entry has an invalid moderator ID. Preserve the displayed evidence and update the label in English or Arabic without another request.",
+    "verification": "Both reviewer regressions failed on the exact prepared parent. The source passed all 26 Admin directory and all 10 KYC Node component tests, JavaScript syntax and Git whitespace checks. All 1291 inherited bilingual resources were preserved and the new entry has matching placeholders.",
+    "pending_ci": [],
+    "pending_integration": true,
+    "next_action": "When authorized, submit the prepared branch through protected exact-head Platform validation and independent review.",
+    "remaining_acceptance": "Original moderation, privacy and deletion acceptance, plus production acceptance, remain open.",
+    "resume_status": "Prepared from current canonical with the exact existing directory candidate and the verified reviewer-history follow-up."
   }
 }
