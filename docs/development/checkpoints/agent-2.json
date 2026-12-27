@@ -106,5 +106,14 @@
       "finance_run": 51749778820,
       "detail": "Finance passed. Platform stopped at Pint ordered_imports in routes/web.php. Placed the licensed coverage controller import after the language settings controller import."
     }
+  },
+  "reservation_deactivation_clock_candidate": {
+    "requirement_id": "6.3.7",
+    "historical_pr": 489,
+    "canonical_sha": "4dd19abcaf221533d59453b664de165139e959e6",
+    "prepared_branch": "agent2/prepared-reservation-deactivation-chronology-20261227",
+    "implementation": "Reservation closure requires stored local revocation, partner token-deactivation dispatch, and acknowledgment clocks to form one strict UTC chronology. Earlier dispatch, earlier acknowledgment, invalid storage and future evidence retain the existing capacity lock. Valid closure still requires fresh selected-connector availability after the confirmed deactivation.",
+    "test_status": "The isolated PHP 8.4 fixture executed the actual review method. Exact canonical reproduced six failures, including premature capacity release for a dispatch earlier than local revocation and error responses for malformed clocks. All 12 cases passed in Asia/Dubai and America/Los_Angeles after the change. PHP syntax and Git whitespace passed. Existing connected Laravel coverage was extended for missing or contradictory clocks and valid recovery. Hosted Platform and live partner acceptance remain pending.",
+    "next_action": "After the active functional candidates clear, reconcile the exact source to canonical and verify hosted Platform before protected integration. The original reservation requirement remains incomplete."
   }
 }

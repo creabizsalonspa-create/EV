@@ -434,9 +434,11 @@ final class ReservationRoaming
                 ->where('actor_id', $row->user_id)->where('action', 'TOKEN_REVOKE')
                 ->where('state', 'transport_accepted')->whereNotNull('attempted_at')
                 ->where('transport_result', 'ACCEPTED')->first();
+            $now = now();
             if (! $deactivation || $row->token_state !== 'partner_revoked'
-                || ! $this->receiptPayload($row, $deactivation, 'TOKEN_REVOKE', $service->token($row, false))
-                || CarbonImmutable::parse($deactivation->updated_at, 'UTC')->lt(CarbonImmutable::parse($deactivation->attempted_at, 'UTC'))) {
+                || ! StoredSourceTimestamp::within($deactivation->attempted_at, $row->token_revoked_at, $now)
+                || ! StoredSourceTimestamp::within($deactivation->updated_at, $deactivation->attempted_at, $now)
+                || ! $this->receiptPayload($row, $deactivation, 'TOKEN_REVOKE', $service->token($row, false))) {
                 return $row;
             }
             $cutoff = CarbonImmutable::parse($cancel?->callback_at ?? $row->reservation_cancelled_at ?? $row->reservation_expires_at, 'UTC');
