@@ -112,7 +112,12 @@ test('stale pending Admin reply cannot render after logout', async () => {
 test('search and pagination are scoped to current admin identity and text-only', async () => {
   const ui = fixture();
   const paths = [];
-  ui.setActor({role: 'admin'}, async path => { paths.push(path); return {...data,current_page:Number(new URLSearchParams(path.split('?')[1]).get('page'))}; });
+  ui.setActor({role: 'admin'}, async path => {
+    paths.push(path);
+    const params = new URLSearchParams(path.split('?')[1]);
+    const status = params.get('account_status') || 'active';
+    return {...data, current_page:Number(params.get('page')), data:[{...data.data[0], account_status:status}]};
+  });
   await tick();
   assert.match(ui.root.textContent, /<script>alert\(1\)<\/script>/);
   assert.match(ui.root.textContent, /<b>Not markup<\/b>/);
@@ -312,7 +317,13 @@ test('Pending moderation response cannot restore private UI after Admin logout',
 test('business directory combines owner lookup with one-company country and KYC state filters', async () => {
   const ui = fixture();
   const requests = [];
-  ui.setActor({role:'admin'}, async path => { requests.push(path); return data; });
+  ui.setActor({role:'admin'}, async path => {
+    requests.push(path);
+    const params = new URLSearchParams(path.split('?')[1]);
+    return params.has('company_country') ? {...data, data:[{
+      ...data.data[0], companies:[{legal_name:'Retail East', country:'CA', status:'changes_requested'}],
+    }]} : data;
+  });
   await tick();
   const inputs = nodes(ui.root, 'input');
   assert.equal(inputs.length, 3);
@@ -326,9 +337,67 @@ test('business directory combines owner lookup with one-company country and KYC 
   assert.match(requests[1], /company_q=Retail\+East/);
   assert.match(requests[1], /company_country=CA/);
   assert.match(requests[1], /company_status=changes_requested/);
+  assert.match(ui.root.textContent, /Retail East/);
   assert.equal(nodes(ui.root, 'script').length, 0);
   ui.setActor({role:'vendor'}, () => { throw Error('vendor must not query Admin accounts'); });
   assert.equal(ui.root.children.length, 0);
+});
+
+test('structured directory filters reject mismatched private rows and recover through a scoped read', async () => {
+  const ui = fixture();
+  const valid = {
+    ...data.data[0],
+    email_verified: true,
+    account_status: 'suspended',
+    companies: [{legal_name: 'Correct Company', country: 'CA', status: 'approved'}],
+  };
+  const replies = [
+    {...valid, role: 'customer'},
+    {...valid, email_verified: false},
+    {...valid, account_status: 'active'},
+    {...valid, companies: [
+      {legal_name: 'Wrong-country company', country: 'AE', status: 'approved'},
+      {legal_name: 'Wrong-status company', country: 'CA', status: 'submitted'},
+    ]},
+    valid,
+  ];
+  const calls = [];
+  ui.setActor({role: 'admin'}, async (path, method) => {
+    const params = new URLSearchParams(path.split('?')[1]);
+    calls.push({params, method});
+    return params.has('role') ? {...data, data: [replies.shift()]} : data;
+  });
+  await tick();
+  const [role, verified, status, companyStatus] = nodes(ui.root, 'select');
+  role.value = 'vendor';
+  verified.value = 'yes';
+  status.value = 'suspended';
+  companyStatus.value = 'approved';
+  nodes(ui.root, 'input')[2].value = 'ca';
+  nodes(ui.root, 'form')[0].onsubmit({preventDefault() {}});
+  await tick();
+
+  for (let attempt = 0; attempt < 4; attempt++) {
+    assert.doesNotMatch(ui.root.textContent, /private@example\.test|Wrong-country company|Wrong-status company/);
+    assert.equal(nodes(ui.root, 'table').length, 0);
+    assert.match(ui.root.textContent, /Account directory unavailable/);
+    const retry = nodes(ui.root, 'button').find(button => button.textContent === 'Retry');
+    assert.ok(retry);
+    retry.onclick();
+    await tick();
+  }
+
+  assert.match(ui.root.textContent, /private@example\.test/);
+  assert.match(ui.root.textContent, /Correct Company/);
+  assert.equal(nodes(ui.root, 'table').length, 1);
+  assert.equal(calls.length, 6);
+  for (const {params, method} of calls.slice(1)) {
+    assert.equal(method, 'GET');
+    assert.deepEqual(Object.fromEntries(params), {
+      page: '1', role: 'vendor', verified: 'yes', account_status: 'suspended',
+      company_country: 'CA', company_status: 'approved',
+    });
+  }
 });
 
 test('history pagination is bound to account, page and current directory controls',async()=>{

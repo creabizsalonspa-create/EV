@@ -306,5 +306,16 @@
       "platform_run": 52130830347,
       "result": "Business Platform failed in admin-current-authority-e2e after its pre-localization MFA evidence selectors waited on the old labels. Four independent Platform jobs passed and recovery acceptance was skipped. Updated the connected fixture to assert the actual English and Arabic control and region names, require a same-origin scoped GET, and check region retirement regardless of the active language. All 46 focused Admin tests and syntax/whitespace passed locally. The browser gate requires a new hosted run."
     }
+  },
+  "admin_directory_filter_candidate": {
+    "requirement_ids": [
+      "4.1.4",
+      "4.1.6"
+    ],
+    "canonical_sha": "4dd19abcaf221533d59453b664de165139e959e6",
+    "branch": "agent5/prepared-admin-directory-filter-receipts-20261227",
+    "implementation": "Bind private directory rows to the requested role, verification state, account status and same-company country and KYC status. Clear mismatched private rows and moderation controls, and use the existing localized read-only retry to recover under the same scope.",
+    "verification": "A focused regression reproduced private customer evidence on a filtered Vendor page on the exact base. All 25 Admin directory renderer tests and JavaScript syntax passed after the change. Hosted Platform and original acceptance remain pending.",
+    "next_action": "After the active integration candidates clear, synchronize the prepared branch and run exact-head protected Platform validation."
   }
 }
