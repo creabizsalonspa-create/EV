@@ -12,6 +12,7 @@ class Element {
         this.parent = null;
         this._text = '';
         this.attributes = {};
+        this.dataset = {};
         this.value = '';
         this.disabled = false;
     }
@@ -36,23 +37,42 @@ class Element {
         if (this.parent)
             this.parent.children = this.parent.children.filter(x => x !== this);
         this.parent = null;
+        this.onRemove?.();
     }
 }
-function fixture() {
+function fixture(language = 'en') {
     const root = new Element('div');
-    const window = {};
+    const window = new EventTarget();
     const document = {
-        getElementById(id) {
-            assert.equal(id, 'admin-role-history');
-            return root;
+        documentElement: {lang: language},
+        getElementById(id) { return id === 'admin-role-history' ? root : null; },
+        createElement(tag) {
+            const element = new Element(tag);
+            element.focus = () => { document.activeElement = element; };
+            element.onRemove = () => {
+                if (document.activeElement === element) document.activeElement = null;
+            };
+            return element;
         },
-        createElement(tag) { return new Element(tag); },
+        querySelector() { return null; },
+        querySelectorAll() {
+            return nodes(root, 'span').concat(nodes(root, 'time'), nodes(root, 'p'),
+                nodes(root, 'form'), nodes(root, 'input'), nodes(root, 'select'),
+                nodes(root, 'option'), nodes(root, 'button'));
+        },
+        addEventListener() {},
     };
-    vm.runInNewContext(fs.readFileSync(path.join(__dirname,
-        '../services/business-api/public/admin-role-history.js'), 'utf8'), {
-        window, document, AbortController, URLSearchParams,
-    });
-    return {root, ...window.EvAdminOperatorRoleHistory};
+    const policy = {language, updateSelector() {}};
+    const context = vm.createContext({window, document, Element, Event, EvLanguages:policy, AbortController, URLSearchParams});
+    for (const script of ['locale-data.js', 'locale.js', 'station-time.js', 'admin-role-history.js']) {
+        vm.runInContext(fs.readFileSync(path.join(__dirname, '../services/business-api/public', script), 'utf8'), context);
+    }
+    function selectLanguage(next) {
+        policy.language = next;
+        window.dispatchEvent(new Event('ev:language-activation'));
+    }
+    selectLanguage(language);
+    return {root, document, selectLanguage, ...window.EvAdminOperatorRoleHistory};
 }
 function nodes(root, tag) {
     const result = [];
@@ -77,7 +97,7 @@ const page = (events = [event], more = false, before = null) => ({
 });
 
 test('only Admin loads privileged role history and logout removes all private information', async () => {
-    const ui = fixture(), calls = [];
+    const ui = fixture('ar'), calls = [];
     ui.setActor(null, async p => { calls.push(p); return page(); });
     ui.setActor({role:'vendor'}, async p => { calls.push(p); return page(); });
     await tick();
@@ -88,6 +108,19 @@ test('only Admin loads privileged role history and logout removes all private in
     assert.equal(calls.length, 1);
     assert.match(ui.root.textContent, /Synthetic Account/);
     assert.match(ui.root.textContent, /SEC-2026:17/);
+    const [clock] = nodes(ui.root, 'time');
+    assert.equal(clock.dateTime, '2026-11-07T08:00:00.000Z');
+    assert.notEqual(clock.dataset.en, clock.dataset.ar);
+    assert.equal(clock.textContent, clock.dataset.ar);
+    assert.equal(nodes(ui.root, 'select')[0].attributes['aria-label'], 'الدور المعيّن');
+    assert.match(ui.root.textContent, /الدور السابق: عميل.*الدور المعيّن: مورّد/);
+    ui.selectLanguage('en');
+    assert.equal(calls.length, 1);
+    assert.equal(nodes(ui.root, 'select')[0].attributes['aria-label'], 'Assigned role');
+    assert.equal(clock.textContent, clock.dataset.en);
+    assert.match(ui.root.textContent, /Previous role: Customer role.*Assigned role: Vendor role/);
+    assert.match(ui.root.textContent, /SEC-2026:17/);
+    assert.equal(nodes(ui.root, 'span').some(node => JSON.stringify(node.dataset).includes('SEC-2026:17')), false);
     ui.clear();
     assert.equal(ui.root.children.length, 0);
     assert.equal(ui.root.textContent, '');
@@ -131,6 +164,39 @@ test('operator identity is not invented and ticket remains text-only', async () 
     assert.match(ui.root.textContent, /<img src=x onerror=alert\(2\)>/);
     assert.equal(nodes(ui.root,'img').length,0);
     assert.equal(nodes(ui.root,'script').length,0);
+});
+
+test('older-page retries replace the cursor control and retain keyboard focus in both languages', async () => {
+    const ui = fixture(), requests = [];
+    ui.setActor({role:'admin'}, async (url, method) => {
+        requests.push({url, method});
+        if (requests.length === 1) return page([event], true, 17);
+        if (requests.length < 4) throw Error('Private response detail');
+        return page([{...event, id:13}]);
+    });
+    await tick();
+    const controls = () => nodes(ui.root,'button').filter(button => button.getAttribute('data-role-more') === 'true');
+    const [older] = controls();
+    older.focus();
+    await older.onclick();
+    const [englishRetry] = controls();
+    assert.equal(controls().length, 1);
+    assert.equal(englishRetry.textContent, 'Retry');
+    assert.equal(ui.document.activeElement, englishRetry);
+    ui.selectLanguage('ar');
+    assert.ok(/[ء-ي]/.test(englishRetry.textContent));
+    assert.equal(ui.document.activeElement, englishRetry);
+    await englishRetry.onclick();
+    const [arabicRetry] = controls();
+    assert.equal(controls().length, 1);
+    assert.equal(ui.document.activeElement, arabicRetry);
+    await arabicRetry.onclick();
+    assert.equal(controls().length, 0);
+    assert.equal(ui.document.activeElement.getAttribute('role'), 'status');
+    assert.equal(ui.document.activeElement.tabIndex, -1);
+    assert.equal(nodes(ui.root, 'article').length, 2);
+    assert.equal(requests.length, 4);
+    assert.ok(requests.slice(1).every(({url, method}) => method === 'GET' && url.includes('before_id=17')));
 });
 
 test('stale API reply cannot reinstate private history after identity changes', async () => {

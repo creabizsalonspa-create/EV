@@ -41,6 +41,7 @@ if(require.main===module) {
   });
   await page.goto(base);await page.locator('#admin-accounts').waitFor({state:'attached'});await page.waitForLoadState('networkidle');
   const accounts=page.locator('#admin-accounts'),audit=page.locator('#admin-audit-trail');
+  const observation=audit.getByRole('region',{name:/^(Observed MFA denial evidence|أدلة رفض المصادقة المرصودة)$/});
   async function reveal(root){const details=root.locator('xpath=ancestor::details[1]');if(await details.count()&&!await details.evaluate(e=>e.open))await details.locator(':scope > summary').click();}
   await reveal(accounts);
   for(const language of ['en','ar']){
@@ -64,15 +65,20 @@ if(require.main===module) {
    assert.equal(JSON.stringify(body).includes('trade_license_number'),false);assert.equal(JSON.stringify(body).includes('password'),false);
    await accounts.getByText(f.owner_name,{exact:true}).waitFor();assert.equal(await accounts.locator('img,script').count(),0);
    stage='mfa-denial-'+language;await reveal(audit);
-   await audit.getByLabel('MFA denial actor ID').fill(String(f.admin_id));
-   await audit.getByLabel('MFA denial evidence window').selectOption('1h');
-   read=page.waitForResponse(r=>{const u=new URL(r.url());return u.pathname==='/api/admin/security-denials'&&u.searchParams.get('actor_id')===String(f.admin_id)&&u.searchParams.get('window')==='1h';});
-   await audit.getByRole('button',{name:'Review MFA denial evidence / مراجعة رفض المصادقة',exact:true}).click();reply=await read;
+   const denialLabels=language==='ar'
+    ?{actor:'معرّف حساب رفض المصادقة',window:'الفترة الزمنية لأدلة رفض المصادقة',review:'مراجعة أدلة رفض المصادقة',observation:'أدلة رفض المصادقة المرصودة'}
+    :{actor:'MFA denial actor ID',window:'MFA denial evidence window',review:'Review MFA denial evidence',observation:'Observed MFA denial evidence'};
+   await audit.getByLabel(denialLabels.actor,{exact:true}).fill(String(f.admin_id));
+   await audit.getByLabel(denialLabels.window,{exact:true}).selectOption('1h');
+   [reply]=await Promise.all([
+    page.waitForResponse(r=>{const u=new URL(r.url());return u.origin===url.origin&&u.pathname==='/api/admin/security-denials'&&r.request().method()==='GET'&&u.searchParams.get('actor_id')===String(f.admin_id)&&u.searchParams.get('window')==='1h';}),
+    audit.getByRole('button',{name:denialLabels.review,exact:true}).click(),
+   ]);
    assert.equal(reply.status(),200);const evidence=await reply.json();
    assert.equal(evidence.actor_id,f.admin_id);assert.equal(evidence.window,'1h');
    assert.equal(evidence.suspicious_activity_verified,false);assert.equal(evidence.incident_confirmed,false);assert.equal(evidence.automated_action_taken,false);
    assert.equal(JSON.stringify(evidence).includes(f.private_marker),false);
-   const observation=audit.getByRole('region',{name:'Observed MFA denial evidence'});
+   assert.equal(await audit.getByRole('region',{name:denialLabels.observation,exact:true}).count(),1);
    await observation.getByText(language==='ar'?/لا يثبت اختراقاً/:/does not prove compromise/).waitFor();
    assert.equal((await observation.textContent()).includes(f.private_marker),false);
   }
@@ -84,7 +90,7 @@ if(require.main===module) {
   const expired=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/me');
   await page.evaluate(()=>identity());assert.equal((await expired).status(),401);
   await page.evaluate(()=>window.releaseAdminDirectory());
-  assert.equal(await accounts.locator('table').count(),0);assert.equal(await audit.locator('section[aria-label="Observed MFA denial evidence"]').count(),0);
+  assert.equal(await accounts.locator('table').count(),0);assert.equal(await observation.count(),0);
   await page.locator('#account').waitFor({state:'visible'});
   assert.deepEqual(errors,[]);
   console.log('PASS actual Laravel Admin EN/AR390px literal same-company filters, private allowlist, bounded non-verdict MFA evidence and late reply after real role revocation; no money or charger action.');
