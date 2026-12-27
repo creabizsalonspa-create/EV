@@ -2757,26 +2757,37 @@ window.createVendorWorkspace = ({
                     ),
                 );
                 const history = document.createElement("section");
+                history.setAttribute("aria-live", "polite");
                 let historyRequest = 0;
+                function showHistoryUnavailable(page) {
+                    history.replaceChildren(ui("p", "Section data unavailable. Refresh to retry."));
+                    button(history, "Refresh section", () => loadHistory(page));
+                }
                 async function loadHistory(page = 1) {
                     const request = ++historyRequest;
                     let events;
                     try {
                         events = await api(`${path}/${row.id}/history?page=${page}`);
                     } catch (error) {
-                        if (!current() || request !== historyRequest) return;
-                        throw error;
+                        if (!current() || request !== historyRequest || error.name === "AbortError") return;
+                        if ([401, 419].includes(error.status)) {
+                            history.replaceChildren();
+                            expired();
+                            return;
+                        }
+                        showHistoryUnavailable(page);
+                        return;
                     }
                     if (!current() || request !== historyRequest) return;
-                    history.replaceChildren();
                     if (!Array.isArray(events?.data) || events.current_page !== page ||
                         !Number.isSafeInteger(events.last_page) || events.last_page < page ||
                         !Number.isSafeInteger(events.total) || events.total < events.data.length ||
                         events.data.length > 25 || events.data.some(item =>
                             typeof item?.state !== "string" || typeof item.note !== "string")) {
-                        history.append(ui("p", "Section data unavailable. Refresh to retry."));
+                        showHistoryUnavailable(page);
                         return;
                     }
+                    history.replaceChildren();
                     if (!events.data.length) history.append(ui("p", "No records."));
                     for (const item of events.data) {
                         history.append(

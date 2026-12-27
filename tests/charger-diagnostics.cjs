@@ -404,6 +404,21 @@ const { SimulatedCharger, poll } = require("./helpers/csms-local.cjs");
         assert.equal(interceptedHistoryReads, 2);
         await page.unroute(scopedNextHistory);
         await page.unroute(scopedHistory);
+        let failedHistoryReads = 0;
+        await page.route(scopedHistory, (route) => {
+          if (route.request().method() !== "GET") return route.continue();
+          failedHistoryReads++;
+          return route.abort("connectionfailed");
+        });
+        const unavailableHistory = repairCard.getByText(
+          "Section data unavailable. Refresh to retry.", { exact: true },
+        );
+        await repairCard.getByRole("button", { name: "Previous", exact: true }).click();
+        await unavailableHistory.waitFor();
+        assert.equal(await newestHistory.count(), 0);
+        assert.equal(await repairCard.locator('section[aria-live="polite"]').count(), 1);
+        assert.equal(failedHistoryReads, 1);
+        await page.unroute(scopedHistory);
         await page.route(scopedHistory, (route) => {
           if (route.request().method() !== "GET") return route.continue();
           return route.fulfill({
@@ -415,17 +430,19 @@ const { SimulatedCharger, poll } = require("./helpers/csms-local.cjs");
             },
           });
         });
-        await historyButton.click();
-        const unavailableHistory = repairCard.getByText(
-          "Section data unavailable. Refresh to retry.", { exact: true },
+        await page.locator("#language").click();
+        await repairCard.getByText("بيانات القسم غير متاحة. حدّث للمحاولة مجددًا.", { exact: true }).waitFor();
+        const arabicRetry = repairCard.getByRole("button", { name: "تحديث القسم", exact: true });
+        const mismatchedResponse = page.waitForResponse((response) =>
+          scopedHistory(new URL(response.url())) && response.request().method() === "GET",
         );
+        await arabicRetry.click();
+        await mismatchedResponse;
+        await page.locator("#language").click();
         await unavailableHistory.waitFor();
         assert.equal(await repairCard.getByText("Unexpected synthetic repair history page", { exact: true }).count(), 0);
         assert.equal(await evidenceClocks.count(), 0);
-        await page.locator("#language").click();
-        await repairCard.getByText("بيانات القسم غير متاحة. حدّث للمحاولة مجددًا.", { exact: true }).waitFor();
-        await page.locator("#language").click();
-        await unavailableHistory.waitFor();
+        const englishRetry = repairCard.getByRole("button", { name: "Refresh section", exact: true });
         await page.unroute(scopedHistory);
         await page.route(scopedHistory, (route) => {
           if (route.request().method() !== "GET") return route.continue();
@@ -436,16 +453,16 @@ const { SimulatedCharger, poll } = require("./helpers/csms-local.cjs");
         const malformedReply = page.waitForResponse((response) =>
           scopedHistory(new URL(response.url())) && response.request().method() === "GET",
         );
-        await historyButton.click();
+        await englishRetry.click();
         await malformedReply;
-        await poll(() => historyButton.isEnabled(), "malformed repair history settles");
+        await poll(() => englishRetry.isEnabled(), "malformed repair history settles");
         await unavailableHistory.waitFor();
         assert.equal(await evidenceClocks.count(), 0);
         await page.unroute(scopedHistory);
         const restoredResponsePromise = page.waitForResponse(
           (response) => scopedHistory(new URL(response.url())) && response.request().method() === "GET",
         );
-        await historyButton.click();
+        await englishRetry.click();
         const restoredResponse = await restoredResponsePromise;
         assert.equal(restoredResponse.ok(), true);
         assert.deepEqual((await restoredResponse.json()).data, history.data);
