@@ -124,9 +124,13 @@ execFileSync(process.execPath, ["tests/case-evidence-client.cjs"], {
             ?.textContent === label,
         { id: evidence.id, label: expected },
       );
+      const source = evidence.created_at;
+      const explicitUtc = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d{1,6})?$/.test(source)
+        ? source.replace(" ", "T") + "Z"
+        : source;
       assert.equal(
         await time.getAttribute("datetime"),
-        new Date(evidence.created_at).toISOString(),
+        new Date(explicitUtc).toISOString(),
       );
       return expected;
     }
