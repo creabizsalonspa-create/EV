@@ -97,6 +97,11 @@ class PartnerBillingReconciliation
             ->where('roaming.provider_id', $provider->id)
             ->where('roaming.provider_owner_id', $invoice->vendor_id)
             ->first([
+                'charging.status as charging_status',
+                'charging.stopped_at as charging_stopped_at',
+                'charging.energy_wh as charging_energy_wh',
+                'charging.currency as charging_currency',
+                'charging.total_minor as charging_subtotal_minor',
                 'roaming.state',
                 'roaming.source_status',
                 'roaming.reconciliation_state',
@@ -108,6 +113,14 @@ class PartnerBillingReconciliation
             ]);
         if (! $linkedOrder) {
             return ['status' => 'scope_requires_review'];
+        }
+        // The canonical charging transaction records the finalized amount before tax.
+        if ($linkedOrder->charging_status !== 'stopped'
+            || $linkedOrder->charging_stopped_at === null
+            || (string) $linkedOrder->charging_energy_wh !== (string) $invoice->energy_wh
+            || $linkedOrder->charging_currency !== $invoice->currency
+            || (string) $linkedOrder->charging_subtotal_minor !== (string) $invoice->subtotal_minor) {
+            return ['status' => 'source_requires_review'];
         }
         // The original authorization only supports the exact source evidence
         // recorded by the completed order and its TEST invoice receipt.

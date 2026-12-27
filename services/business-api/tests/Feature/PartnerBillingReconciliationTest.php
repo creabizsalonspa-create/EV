@@ -486,6 +486,47 @@ class PartnerBillingReconciliationTest extends TestCase
         $this->assertDatabaseCount('finance_refunds', 0);
     }
 
+    public function test_partner_billing_requires_the_finalized_local_charging_transaction(): void
+    {
+        [$owner, , , $invoice, , , , $provider] = $this->scenario('KWD', 3, '0.251', 251, 500);
+        $path = '/api/ocpi/providers/'.$provider->id.'/billing-reconciliation';
+        $session = DB::table('charging_sessions')->where('id', $invoice->charging_session_id);
+        $original = $session->first();
+        $journalCount = DB::table('finance_journals')->count();
+        $this->assertGreaterThan($invoice->subtotal_minor, $invoice->total_minor);
+        $this->actingAs($owner);
+
+        foreach ([
+            'status' => 'charging',
+            'stopped_at' => null,
+            'energy_wh' => $invoice->energy_wh + 1,
+            'currency' => 'EUR',
+            'total_minor' => $invoice->total_minor,
+        ] as $field => $contradictory) {
+            $session->update([$field => $contradictory]);
+            try {
+                foreach (['charges', 'credits'] as $kind) {
+                    $this->getJson($path.'?kind='.$kind)->assertOk()
+                        ->assertJsonPath('data.0.billing.status', 'source_requires_review')
+                        ->assertJsonMissingPath('data.0.billing.invoice');
+                    $this->get($path.'/csv?kind='.$kind)->assertOk()
+                        ->assertSee('source_requires_review')->assertDontSee($invoice->number);
+                }
+            } finally {
+                $session->update([$field => $original->{$field}]);
+            }
+        }
+
+        foreach (['charges', 'credits'] as $kind) {
+            $this->getJson($path.'?kind='.$kind)->assertOk()
+                ->assertJsonPath('data.0.billing.invoice.id', $invoice->id);
+            $this->get($path.'/csv?kind='.$kind)->assertOk()->assertSee($invoice->number);
+        }
+        $this->assertDatabaseCount('finance_journals', $journalCount);
+        $this->assertDatabaseCount('finance_payments', 0);
+        $this->assertDatabaseCount('finance_refunds', 0);
+    }
+
     public function test_partner_billing_requires_the_approved_invoice_snapshot_in_json_and_csv(): void
     {
         [$owner, , , $invoice, , , , $provider] = $this->scenario();

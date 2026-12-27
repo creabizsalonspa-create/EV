@@ -510,5 +510,15 @@
     "implementation": "Refresh the consent candidate on the exact canonical head. Withhold TEST invoice lineage for charge and credit reports when completed order energy disagrees with the approved invoice or the frozen commission terms disagree with the canonical commission and vendor allocation. Use the same integer rounding as invoice issuance.",
     "verification": "All four canonical preimages match the prior merge base. PHP 8.4.28 parsed all three scoped PHP files and passed all 44 focused lineage cases. The exact preceding source certified ten contradictory cases that now require review. Extended the connected JSON and CSV regression with contradictory order energy, a conflicting commission rate, integer precision of the approved rate and restoration checks for persisted invoice allocations and ledger counts. Connected Laravel and applicable hosted gates remain pending.",
     "next_action": "Submit this exact candidate through the serialized integration queue when a slot is available and verify connected partner billing and applicable hosted gates. Original 7.3.7 and live settlement acceptance remain open."
+  },
+  "partner_billing_charging_transaction_candidate": {
+    "requirement_id": "7.3.7",
+    "prepared_branch": "agent3/prepared-partner-billing-charging-transaction-20261228",
+    "previous_prepared_source": "b32436945a793f12a27338e538b0275f2c4ffc2c",
+    "canonical_sha": "1dfa4836fd07e7c3aff8d027c490cb986cbd5284",
+    "implementation": "Certify TEST partner invoice lineage only when the linked local charging transaction is stopped with a stop timestamp and its energy, currency and pre-tax subtotal match the canonical invoice. Use the existing joined projection for both charges and credits.",
+    "verification": "PHP 8.4.28 parsed all three candidate PHP files. All 36 isolated lineage cases passed, including ten reproduced failures on the exact previous candidate for contradictory transaction status, missing stop time, energy, currency or pre-tax subtotal on charge and credit rows. Added connected JSON and CSV regressions for both row types, charged tax, restored valid lineage and unchanged financial records.",
+    "pending_validation": "Connected Laravel PartnerBillingReconciliationTest, formatting and applicable hosted Finance and Platform gates remain pending.",
+    "next_action": "Verify the exact candidate through the serialized protected integration queue. Keep original 7.3.7 and live partner settlement acceptance open."
   }
 }
