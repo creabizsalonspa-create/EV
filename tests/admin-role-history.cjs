@@ -12,6 +12,7 @@ class Element {
         this.parent = null;
         this._text = '';
         this.attributes = {};
+        this.dataset = {};
         this.value = '';
         this.disabled = false;
     }
@@ -38,16 +39,19 @@ class Element {
         this.parent = null;
     }
 }
-function fixture() {
+function fixture(language = 'en') {
     const root = new Element('div');
     const window = {};
     const document = {
+        documentElement: {lang: language},
         getElementById(id) {
             assert.equal(id, 'admin-role-history');
             return root;
         },
         createElement(tag) { return new Element(tag); },
     };
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname,
+        '../services/business-api/public/station-time.js'), 'utf8'), {window, document});
     vm.runInNewContext(fs.readFileSync(path.join(__dirname,
         '../services/business-api/public/admin-role-history.js'), 'utf8'), {
         window, document, AbortController, URLSearchParams,
@@ -77,7 +81,7 @@ const page = (events = [event], more = false, before = null) => ({
 });
 
 test('only Admin loads privileged role history and logout removes all private information', async () => {
-    const ui = fixture(), calls = [];
+    const ui = fixture('ar'), calls = [];
     ui.setActor(null, async p => { calls.push(p); return page(); });
     ui.setActor({role:'vendor'}, async p => { calls.push(p); return page(); });
     await tick();
@@ -88,6 +92,10 @@ test('only Admin loads privileged role history and logout removes all private in
     assert.equal(calls.length, 1);
     assert.match(ui.root.textContent, /Synthetic Account/);
     assert.match(ui.root.textContent, /SEC-2026:17/);
+    const [clock] = nodes(ui.root, 'time');
+    assert.equal(clock.dateTime, '2026-11-07T08:00:00.000Z');
+    assert.notEqual(clock.dataset.en, clock.dataset.ar);
+    assert.equal(clock.textContent, clock.dataset.ar);
     ui.clear();
     assert.equal(ui.root.children.length, 0);
     assert.equal(ui.root.textContent, '');

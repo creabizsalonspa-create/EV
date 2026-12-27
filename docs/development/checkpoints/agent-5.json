@@ -214,5 +214,20 @@
     "verification": "Current canonical and original PR base match both source blobs exactly. The focused regression reproduced two stale reads before the fix and all 12 Node tests passed on the exact candidate. Prior Platform 47237854232 passed. Fresh hosted verification is required.",
     "next_action": "Verify mandatory Platform on the exact refreshed head before serial integration. Preserve open permission-administration acceptance and original audit evidence.",
     "prepared_source_sha": "60f833431f392ed7e26625236983c3e28df5f2e8"
+  },
+  "admin_history_clocks_candidate": {
+    "requirements": [
+      "2.10.7",
+      "4.1.5"
+    ],
+    "branch": "agent5/prepared-admin-history-clocks-20261227",
+    "canonical_sha": "5a4aae557df63eeba24dcb9ad03dd05b74e91be1",
+    "related_prs": [
+      796,
+      797
+    ],
+    "implementation": "Render persisted UTC event timestamps through the shared live English/Arabic formatter in the Admin audit explorer, role-change history, and staff permission history. Preserve validated machine-readable source instants, omit datetime when unverified, and leave private history scope, authorization and paging behavior intact.",
+    "verification": "42 focused Node tests passed across all three consoles. All three new timestamp assertions failed on the original source. Syntax checks passed. Hosted connected Platform validation pending.",
+    "next_action": "Refresh against integrated canonical work and submit isolated Admin history changes to Platform after the active candidate clears. Keep full regional and Admin acceptance open."
   }
 }

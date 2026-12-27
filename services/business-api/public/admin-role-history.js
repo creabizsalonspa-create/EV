@@ -69,6 +69,9 @@ window.EvAdminOperatorRoleHistory = (() => {
             }
             const events = Array.isArray(data.events) ? data.events : [];
             for (const event of events) {
+                const clock = window.EvStationTime.bindServerEventTime(node("time"), event.created_at);
+                const instant = window.EvStationTime.serverEventDateTime(event.created_at);
+                if (instant) clock.dateTime = instant;
                 const item = node("article");
                 item.append(
                     node("h4", "Account #" + event.target_user_id + " · " +
@@ -77,7 +80,7 @@ window.EvAdminOperatorRoleHistory = (() => {
                         event.previous_role + " → " + event.assigned_role),
                     node("p", "Source: " + event.source +
                         " · Ticket: " + (event.ticket_reference || "not provided")),
-                    node("p", "Timestamp (UTC): " + event.created_at)
+                    clock
                 );
                 rows.append(item);
             }

@@ -12,6 +12,7 @@ class Element {
     this._text = '';
     this.value = '';
     this.attributes = {};
+    this.dataset = {};
     this.disabled = false;
   }
   get textContent() {
@@ -25,10 +26,11 @@ class Element {
     return this === element || this.children.some(child => child.contains(element));
   }
 }
-function fixture() {
+function fixture(language = 'en') {
   const root = new Element('div');
   const window = {};
   const document = {
+    documentElement: {lang: language},
     getElementById(key) {
       assert.equal(key, 'admin-staff-permissions');
       return root;
@@ -39,6 +41,8 @@ function fixture() {
       return element;
     },
   };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname,
+    '../services/business-api/public/station-time.js'), 'utf8'), {window, document});
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,
     '../services/business-api/public/admin-staff-permissions.js'), 'utf8'), {
     window, document, AbortController, URLSearchParams,
@@ -247,10 +251,10 @@ test('Admin security hold cannot be lifted with one click and does not silently 
 });
 
 test('Admin hold history distinguishes release from revoke without HTML rendering', async () => {
-  const ui=fixture();
+  const ui=fixture('ar');
   ui.setActor({role:'admin'},async p=>{
     if(p.includes('/revocations?'))return historyPage([
-      {id:2,action:'released',created_at:'2026-11-07',reason:'<img onerror=alert(1)>',replaced_version:5},
+      {id:2,action:'released',created_at:'2026-11-07T12:00:00+04:00',reason:'<img onerror=alert(1)>',replaced_version:5},
       {id:1,action:'revoked',created_at:'2026-11-06',reason:'Incident review',replaced_version:4},
     ]);
     return page([{...grant,status:'revoked',admin_emergency_hold:false}]);
@@ -259,6 +263,11 @@ test('Admin hold history distinguishes release from revoke without HTML renderin
   const history=nodes(ui.root,'button').find(x=>x.textContent.includes('Private revocation history'));
   await history.onclick();
   assert.match(ui.root.textContent,/Admin hold released/);
+  const [validClock, missingClock] = nodes(ui.root, 'time');
+  assert.equal(validClock.dateTime, '2026-11-07T08:00:00.000Z');
+  assert.equal(validClock.textContent, validClock.dataset.ar);
+  assert.equal(missingClock.dateTime, undefined);
+  assert.equal(missingClock.textContent, 'وقت الحدث غير متاح');
   assert.match(ui.root.textContent,/Admin revoked/);
   assert.match(ui.root.textContent,/<img onerror=alert\(1\)>/);
   assert.equal(nodes(ui.root,'img').length,0);

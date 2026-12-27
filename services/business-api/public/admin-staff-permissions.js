@@ -272,11 +272,16 @@ window.EvAdminStaffPermissions = (() => {
                 }
                 const events = node("ul");
                 for (const record of response.data) {
+                    const clock = window.EvStationTime.bindServerEventTime(node("time"), record.created_at);
+                    const instant = window.EvStationTime.serverEventDateTime(record.created_at);
+                    if (instant) clock.dateTime = instant;
                     const action = {
                         released: "Admin hold released", revoked: "Admin revoked", restricted: "Admin restricted scopes",
                     }[record.action];
-                    events.append(node("li", record.created_at + " · " + action
+                    const event = node("li");
+                    event.append(clock, node("span", " · " + action
                         + " · " + record.reason + " · prior version " + record.replaced_version));
+                    events.append(event);
                 }
                 if (!response.data.length) events.append(node("li", "No revocation events"));
                 history.replaceChildren(events, pagination(page, response.last_page, next => {

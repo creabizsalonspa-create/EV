@@ -11,6 +11,7 @@ class Element {
         this.children = [];
         this.parent = null;
         this.attributes = {};
+        this.dataset = {};
         this.value = '';
         this._text = '';
         this.disabled = false;
@@ -32,12 +33,15 @@ class Element {
         this.parent = null;
     }
 }
-function fixture() {
+function fixture(language = 'en') {
     const root = new Element('div'), window = {};
     const document = {
+        documentElement: {lang: language},
         getElementById(id) { assert.equal(id, 'admin-audit-trail'); return root; },
         createElement(tag) { return new Element(tag); },
     };
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname,
+        '../services/business-api/public/station-time.js'), 'utf8'), {window, document});
     vm.runInNewContext(fs.readFileSync(path.join(__dirname,
         '../services/business-api/public/admin-audit-trail.js'), 'utf8'), {
         window, document, AbortController, URLSearchParams,
@@ -74,6 +78,10 @@ test('only Admin actor can request and view audit history', async () => {
     assert.equal(paths.length, 1);
     assert.match(paths[0], /admin\/audit-events\?limit=25/);
     assert.match(ui.root.textContent, /admin.account.suspended/);
+    const [clock] = nodes(ui.root, 'time');
+    assert.equal(clock.dateTime, '2026-11-07T08:00:00.000Z');
+    assert.match(clock.textContent, /08:00 \(UTC\)$/);
+    assert.equal(clock.textContent, clock.dataset.en);
     ui.setActor(null, async () => { throw Error('cannot fetch'); });
     assert.equal(ui.root.children.length, 0);
     assert.equal(ui.root.textContent, '');

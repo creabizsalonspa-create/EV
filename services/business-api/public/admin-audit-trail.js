@@ -80,12 +80,15 @@ window.EvAdminAuditTrail = (() => {
             }
             const events = Array.isArray(response.events) ? response.events : [];
             for (const item of events) {
+                const clock = window.EvStationTime.bindServerEventTime(node("time"), item.created_at);
+                const instant = window.EvStationTime.serverEventDateTime(item.created_at);
+                if (instant) clock.dateTime = instant;
                 const entry = node("article");
                 entry.append(
                     node("h4", item.action),
                     node("p", "Event #" + item.id + " · Actor " +
                         (item.actor_name || item.actor_id) + " · Record " + item.subject),
-                    node("p", "UTC: " + item.created_at)
+                    clock
                 );
                 results.append(entry);
             }
