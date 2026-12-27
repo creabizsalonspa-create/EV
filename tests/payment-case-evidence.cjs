@@ -133,19 +133,38 @@ execFileSync(process.execPath, ["tests/case-evidence-client.cjs"], {
     const feedback = panel.getByRole("status");
     const englishWarning = "Request unconfirmed or unavailable. Refresh before retrying.";
     const arabicWarning = "الطلب غير مؤكد أو غير متاح. حدّث قبل إعادة المحاولة.";
+    async function assertUploadFields(captions) {
+      const form = panel.locator("form");
+      for (const [control, caption] of captions) {
+        const label = form.locator("label").filter({ has: customer.locator(control) });
+        await label.getByText(caption, { exact: true }).waitFor();
+      }
+      const category = form.locator("select[name=kind]");
+      assert.equal(await category.inputValue(), "receipt");
+      assert.equal(await category.isDisabled(), true);
+      assert.equal(await form.locator("input[name=consent]").isChecked(), true);
+      assert.equal(
+        await form.locator("input[name=document]").evaluate((input) => input.files[0]?.name),
+        "private.pdf",
+      );
+    }
     await feedback.getByText(englishWarning, { exact: true }).waitFor();
     assert.equal(await panel.locator("select").isDisabled(), true);
     assert.deepEqual(evidenceRequests, ["POST"]);
     await customer.locator("#language").click();
     await feedback.getByText(arabicWarning, { exact: true }).waitFor();
-    assert.equal(await panel.locator("select").isDisabled(), true);
-    assert.equal(await panel.locator("input[type=checkbox]").isChecked(), true);
-    assert.equal(
-      await panel.locator("input[type=file]").evaluate((input) => input.files.length),
-      1,
-    );
+    await assertUploadFields([
+      ["select[name=kind]", "فئة الدليل"],
+      ["input[name=document]", "اختيار دليل خاص حتى 4 ميبيبايت"],
+      ["input[name=consent]", "أوافق على مشاركة الملف مع أطراف الفاتورة والمراجعين المصرح لهم."],
+    ]);
     await customer.locator("#language").click();
     await feedback.getByText(englishWarning, { exact: true }).waitFor();
+    await assertUploadFields([
+      ["select[name=kind]", "Evidence category"],
+      ["input[name=document]", "Choose private evidence up to 4 MiB"],
+      ["input[name=consent]", "I consent to sharing this file with the invoice parties and authorized reviewers."],
+    ]);
     assert.deepEqual(evidenceRequests, ["POST"]);
     assert.equal(uploadKeys.length, 1);
     await panel

@@ -243,21 +243,24 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
         consent.type = "checkbox";
         consent.name = "consent";
         consent.required = true;
-        const category = t("label", "Evidence category", "فئة الدليل");
-        category.append(select);
-        const choose = t(
-            "label",
-            "Choose private evidence up to4 MiB",
-            "اختيار دليل خاص حتى4 MiB",
+        const field = (en, ar, control) => {
+            const label = document.createElement("label");
+            label.append(t("span", en, ar), control);
+            return label;
+        };
+        form.append(
+            field("Evidence category", "فئة الدليل", select),
+            field(
+                "Choose private evidence up to 4 MiB",
+                "اختيار دليل خاص حتى 4 ميبيبايت",
+                file,
+            ),
+            field(
+                "I consent to sharing this file with the invoice parties and authorized reviewers.",
+                "أوافق على مشاركة الملف مع أطراف الفاتورة والمراجعين المصرح لهم.",
+                consent,
+            ),
         );
-        choose.append(file);
-        const permission = t(
-            "label",
-            "I consent to sharing this file with the invoice parties and authorized reviewers.",
-            "أوافق على مشاركة الملف مع أطراف الفاتورة والمراجعين المصرح لهم.",
-        );
-        permission.append(consent);
-        form.append(category, choose, permission);
         const original = drafts.get(id);
         if (original) {
             select.value = original.kind;
