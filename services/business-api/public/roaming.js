@@ -1208,14 +1208,24 @@ window.createRoamingWorkspace = ({
         if (result.valid_until && /^\d{4}-\d{2}-\d{2}$/.test(result.valid_until))
             host.append(detail('Review valid until:', result.valid_until));
         button(host, 'Refresh contract review', () => { if (current() && !busy) return contractReview(provider, host); });
+        const historyOutput = raw('div');
+        let historyReadPending = false;
+        const historyNotice = label => {
+            const feedback = copy('p', label);
+            feedback.setAttribute('role', 'status');
+            historyOutput.replaceChildren(feedback);
+        };
         button(host, 'Read contract review history', async () => {
-            if (!current() || busy) return;
+            if (!current() || busy || historyReadPending) return;
+            historyReadPending = true;
             let audit;
             try {
                 audit = await api(path + '/history', 'GET', undefined, privateRequest?.signal);
             } catch (error) {
-                if (current()) host.append(copy('p', 'Private contract review history unavailable.'));
+                if (current() && !busy) historyNotice('Private contract review history unavailable.');
                 return;
+            } finally {
+                historyReadPending = false;
             }
             if (!current() || busy) return;
             const valid = audit && audit.scope === 'private_ocpi_contract_review_history' &&
@@ -1228,14 +1238,15 @@ window.createRoamingWorkspace = ({
                 audit.operational_enforcement_available === false &&
                 audit.administrative_authorization_review_required === result.administrative_authorization_review_required &&
                 audit.current_revision === result.revision &&
-                audit.history.data.every(row => Number.isSafeInteger(row.revision) && row.revision >= 1 &&
+                audit.history.data.every((row, index, rows) => Number.isSafeInteger(row?.revision) &&
+                    row.revision >= 1 && row.revision <= audit.current_revision &&
+                    (index === 0 || row.revision < rows[index - 1].revision) &&
                     ['review', 'revoke'].includes(row.decision) &&
                     typeof row.recorded_at === 'string');
             if (!valid) {
-                host.append(copy('p', 'Contract audit data require reconciliation; no partial history shown.'));
+                historyNotice('Contract audit data require reconciliation; no partial history shown.');
                 return;
             }
-            host.querySelector('[data-contract-review-history]')?.remove();
             const section = document.createElement('section');
             section.dataset.contractReviewHistory = '';
             section.append(copy('h4', 'Stored internal review decisions'));
@@ -1258,8 +1269,9 @@ window.createRoamingWorkspace = ({
                 }
                 section.append(item);
             }
-            host.append(section);
+            historyOutput.replaceChildren(section);
         });
+        host.append(historyOutput);
         if (viewer?.role !== 'admin') return;
 
         function reviewForm(decision) {

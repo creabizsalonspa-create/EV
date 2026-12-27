@@ -25,6 +25,7 @@ const assert = require('node:assert/strict');
                 window.writeCount = 0;
                 window.contractReadCount = 0;
                 window.syntheticRecordedAt = '2026-11-23T09:00:00Z';
+                window.syntheticHistoryRevision = null;
                 window.viewer = { id: 45, role: 'admin' };
                 window.syntheticReview = {
                     state: 'missing', revision: 0, review_valid_for_current_owner: false,
@@ -61,7 +62,7 @@ const assert = require('node:assert/strict');
                                     history: {
                                         total: window.syntheticReview.revision,
                                         data: window.syntheticReview.revision ? [{
-                                            revision: window.syntheticReview.revision,
+                                            revision: window.syntheticHistoryRevision ?? window.syntheticReview.revision,
                                             decision: window.syntheticReview.state === 'revoked' ? 'revoke' : 'review',
                                             recorded_at: window.syntheticRecordedAt,
                                             ...(window.viewer?.role === 'admin' ? {
@@ -158,6 +159,28 @@ const assert = require('node:assert/strict');
             assert.equal(await history.getByText(arabic ? 'Internal review recorded' : 'سُجّلت المراجعة الداخلية', { exact: true }).count(), 1);
             assert.equal(await clock.textContent(), await clock.getAttribute(arabic ? 'data-en' : 'data-ar'));
             await switchLanguage(language);
+
+            const readHistory = page.getByRole('button', { name: arabic
+                ? 'قراءة سجل مراجعة العقد' : 'Read contract review history' });
+            const priorReads = await page.evaluate(() => window.contractReadCount);
+            await page.evaluate(() => { window.syntheticHistoryRevision = window.syntheticReview.revision + 1; });
+            await readHistory.click();
+            const feedback = page.getByRole('status').filter({ hasText: arabic
+                ? 'تتطلب بيانات تدقيق العقد المطابقة؛ لن يُعرض سجل جزئي.'
+                : 'Contract audit data require reconciliation; no partial history shown.' });
+            await feedback.waitFor();
+            assert.equal(await history.count(), 0);
+            assert.equal(await page.getByText('LEGAL-SYNTHETIC-CASE-001', { exact: true }).count(), 0);
+            await switchLanguage(arabic ? 'en' : 'ar');
+            assert.equal(await page.getByRole('status').filter({ hasText: arabic
+                ? 'Contract audit data require reconciliation; no partial history shown.'
+                : 'تتطلب بيانات تدقيق العقد المطابقة؛ لن يُعرض سجل جزئي.' }).count(), 1);
+            await switchLanguage(language);
+            await page.evaluate(() => { window.syntheticHistoryRevision = null; });
+            await readHistory.click();
+            await history.waitFor();
+            assert.equal(await feedback.count(), 0);
+            assert.deepEqual(await page.evaluate(() => [window.contractReadCount, window.writeCount]), [priorReads + 2, 1]);
 
             // BFCache/pagehide retires both displayed evidence and any detached action.
             await page.evaluate(() => {
