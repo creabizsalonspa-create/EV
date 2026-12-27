@@ -65,11 +65,28 @@ execFileSync(process.execPath, ["tests/case-evidence-client.cjs"], {
     const customer = await login("customer"),
       panel = await open(customer),
       file = Buffer.from("%PDF-1.4\nSynthetic private browser evidence");
-    const endpoint = `**/api/commercial/cases/${f.case_id}/evidence`;
+    const path = `/api/commercial/cases/${f.case_id}/evidence`;
+    const endpoint = `**${path}`;
+    const evidenceRequests = [];
+    const uploadKeys = [];
+    customer.on("request", (request) => {
+      if (new URL(request.url()).pathname === path)
+        evidenceRequests.push(request.method());
+    });
     let lost = true,
       original;
     await customer.route(endpoint, async (route) => {
-      if (route.request().method() !== "POST") return route.continue();
+      const request = route.request();
+      if (request.method() !== "POST") return route.continue();
+      const submitted = await new Request(request.url(), {
+        method: "POST",
+        headers: { "content-type": request.headers()["content-type"] },
+        body: request.postDataBuffer(),
+      }).formData();
+      const key = submitted.get("idempotency_key");
+      assert.equal(typeof key, "string");
+      assert(key.length > 0);
+      uploadKeys.push(key);
       const response = await route.fetch();
       assert.equal(response.status(), 201);
       const body = await response.json();
@@ -95,11 +112,19 @@ execFileSync(process.execPath, ["tests/case-evidence-client.cjs"], {
     const arabicWarning = "الطلب غير مؤكد أو غير متاح. حدّث قبل إعادة المحاولة.";
     await feedback.getByText(englishWarning, { exact: true }).waitFor();
     assert.equal(await panel.locator("select").isDisabled(), true);
+    assert.deepEqual(evidenceRequests, ["POST"]);
     await customer.locator("#language").click();
     await feedback.getByText(arabicWarning, { exact: true }).waitFor();
     assert.equal(await panel.locator("select").isDisabled(), true);
+    assert.equal(await panel.locator("input[type=checkbox]").isChecked(), true);
+    assert.equal(
+      await panel.locator("input[type=file]").evaluate((input) => input.files.length),
+      1,
+    );
     await customer.locator("#language").click();
     await feedback.getByText(englishWarning, { exact: true }).waitFor();
+    assert.deepEqual(evidenceRequests, ["POST"]);
+    assert.equal(uploadKeys.length, 1);
     await panel
       .getByRole("button", { name: "Upload private evidence", exact: true })
       .click();
@@ -109,6 +134,8 @@ execFileSync(process.execPath, ["tests/case-evidence-client.cjs"], {
         exact: true,
       })
       .waitFor();
+    assert.deepEqual(evidenceRequests, ["POST", "POST", "GET"]);
+    assert.deepEqual(uploadKeys, [uploadKeys[0], uploadKeys[0]]);
     const rows = await customer.evaluate(
       async (id) =>
         (await fetch(`/api/commercial/cases/${id}/evidence`)).json(),
