@@ -88,6 +88,11 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
         ["correspondence", ["Correspondence", "مراسلات"]],
         ["other", ["Other evidence", "دليل آخر"]],
     ]);
+    const caseStatuses = new Map([
+        ["open", ["Open internal case", "القضية الداخلية مفتوحة"]],
+        ["approved", ["Internal case approved", "تمت الموافقة على القضية الداخلية"]],
+        ["rejected", ["Internal case rejected", "تم رفض القضية الداخلية"]],
+    ]);
     const fields = ["kind", "mime_type", "size_bytes", "sha256"];
     const valid = (r, id) =>
         r &&
@@ -351,10 +356,17 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
             const card = document.createElement("div");
             card.className = "finance-row";
             card.dataset.caseId = String(row.id);
-            card.append(
-                literal("p", `#${row.id} · ${row.status}`),
-                literal("p", row.reason),
+            const heading = literal("p", `#${row.id} · `);
+            const caseStatus = t(
+                "span",
+                ...(caseStatuses.get(row.status) ?? [
+                    "Internal case status unavailable",
+                    "حالة القضية الداخلية غير متاحة",
+                ]),
             );
+            caseStatus.dataset.caseStatus = "";
+            heading.append(caseStatus);
+            card.append(heading, literal("p", row.reason));
             button(
                 card,
                 "Open private case evidence",

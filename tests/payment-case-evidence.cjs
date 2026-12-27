@@ -44,16 +44,37 @@ execFileSync(process.execPath, ["tests/case-evidence-client.cjs"], {
       await p.locator("[data-payment-case-evidence]").waitFor();
       return p;
     }
-    async function open(p) {
+    async function open(p, checkCaseLanguage = false) {
       const panel = p.locator("[data-payment-case-evidence]");
+      const card = panel.locator(`[data-case-id="${f.case_id}"]`);
+      const listRequests = [];
+      const recordListRequest = (request) => {
+        const url = new URL(request.url());
+        if (url.pathname === "/api/commercial/cases" && url.search === "?page=1")
+          listRequests.push(request.method());
+      };
+      if (checkCaseLanguage) p.on("request", recordListRequest);
       await panel
         .getByRole("button", {
           name: "Open internal dispute evidence",
           exact: true,
         })
         .click();
-      await panel
-        .locator(`[data-case-id="${f.case_id}"]`)
+      if (checkCaseLanguage) {
+        const caseStatus = card.locator("[data-case-status]");
+        const reason = card.getByText("Synthetic private evidence review", { exact: true });
+        await caseStatus.filter({ hasText: /^Open internal case$/ }).waitFor();
+        await p.locator("#language").click();
+        await caseStatus.filter({ hasText: /^القضية الداخلية مفتوحة$/ }).waitFor();
+        assert.equal(await p.locator("html").getAttribute("dir"), "rtl");
+        assert.equal(await reason.isVisible(), true);
+        await p.locator("#language").click();
+        await caseStatus.filter({ hasText: /^Open internal case$/ }).waitFor();
+        assert.equal(await p.locator("html").getAttribute("dir"), "ltr");
+        assert.deepEqual(listRequests, ["GET"]);
+        p.off("request", recordListRequest);
+      }
+      await card
         .getByRole("button", {
           name: "Open private case evidence",
           exact: true,
@@ -63,7 +84,7 @@ execFileSync(process.execPath, ["tests/case-evidence-client.cjs"], {
       return panel;
     }
     const customer = await login("customer"),
-      panel = await open(customer),
+      panel = await open(customer, true),
       file = Buffer.from("%PDF-1.4\nSynthetic private browser evidence");
     const path = `/api/commercial/cases/${f.case_id}/evidence`;
     const endpoint = `**${path}`;
