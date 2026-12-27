@@ -403,6 +403,29 @@ const { SimulatedCharger, poll } = require("./helpers/csms-local.cjs");
         assert.equal(interceptedHistoryReads, 2);
         await page.unroute(scopedNextHistory);
         await page.unroute(scopedHistory);
+        await page.route(scopedHistory, (route) => {
+          if (route.request().method() !== "GET") return route.continue();
+          return route.fulfill({
+            json: {
+              ...history,
+              current_page: 2,
+              last_page: 2,
+              data: [{ ...closure, note: "Unexpected synthetic repair history page" }],
+            },
+          });
+        });
+        await historyButton.click();
+        const unavailableHistory = repairCard.getByText(
+          "Section data unavailable. Refresh to retry.", { exact: true },
+        );
+        await unavailableHistory.waitFor();
+        assert.equal(await repairCard.getByText("Unexpected synthetic repair history page", { exact: true }).count(), 0);
+        assert.equal(await evidenceClocks.count(), 0);
+        await page.locator("#language").click();
+        await repairCard.getByText("بيانات القسم غير متاحة. حدّث للمحاولة مجددًا.", { exact: true }).waitFor();
+        await page.locator("#language").click();
+        await unavailableHistory.waitFor();
+        await page.unroute(scopedHistory);
         const restoredResponsePromise = page.waitForResponse(
           (response) => scopedHistory(new URL(response.url())) && response.request().method() === "GET",
         );
@@ -410,7 +433,7 @@ const { SimulatedCharger, poll } = require("./helpers/csms-local.cjs");
         const restoredResponse = await restoredResponsePromise;
         assert.equal(restoredResponse.ok(), true);
         assert.deepEqual((await restoredResponse.json()).data, history.data);
-        await newestHistory.waitFor({ state: "detached" });
+        await unavailableHistory.waitFor({ state: "detached" });
         assert.equal(await evidenceClocks.count(), 3);
         assert.equal(
           charger.commands.some((command) =>

@@ -2769,6 +2769,12 @@ window.createVendorWorkspace = ({
                     }
                     if (!current() || request !== historyRequest) return;
                     history.replaceChildren();
+                    if (!Array.isArray(events?.data) || events.current_page !== page ||
+                        !Number.isSafeInteger(events.last_page) || events.last_page < page ||
+                        !Number.isSafeInteger(events.total) || events.total < 0) {
+                        history.append(ui("p", "Section data unavailable. Refresh to retry."));
+                        return;
+                    }
                     for (const item of events.data) {
                         history.append(
                             ui(
