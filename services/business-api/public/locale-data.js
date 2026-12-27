@@ -3709,6 +3709,5 @@ window.EV_MESSAGES = {
     "Search to apply the filters.": { en: "Search to apply the filters.", ar: "ابحث لتطبيق عوامل التصفية." },
     "{count} matching accounts. Admin review actions are audited.": { en: "{count} matching accounts. Admin review actions are audited.", ar: "عدد الحسابات المطابقة {count}. تخضع إجراءات المراجعة الإدارية للتدقيق." },
     "Page {page} / {last}": { en: "Page {page} / {last}", ar: "الصفحة {page} من {last}" },
-    "{notice} ": { en: "{notice} ", ar: "{notice} " },
-    "{from} → {to}": { en: "{from} → {to}", ar: "{from} ← {to}" },
+    "From {from} to {to}": { en: "From {from} to {to}", ar: "من {from} إلى {to}" },
 };

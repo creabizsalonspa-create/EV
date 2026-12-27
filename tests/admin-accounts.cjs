@@ -274,6 +274,9 @@ test('Admin moderation history stays text-only and is cleared on signout', async
   const history = nodes(ui.root, 'button').find(button => button.textContent.includes('Review history'));
   assert.ok(history);
   await history.onclick();
+  assert.match(ui.root.textContent, /From Active to Suspended/);
+  ui.setLanguage('ar');
+  assert.match(ui.root.textContent, /من نشط إلى موقوف/);
   assert.match(ui.root.textContent, /<img src=x onerror=alert\(1\)>/);
   assert.equal(nodes(ui.root, 'img').length, 0);
   ui.setActor(null, async () => { throw Error('must not fetch'); });
@@ -601,4 +604,8 @@ test('moderation language changes preserve private rows and forms without anothe
   });
   assert.match(ui.root.textContent, /Moderation saved/);
   assert.match(ui.root.textContent, /Restore/);
+  assert.match(ui.root.textContent, /Moderation saved[.] 30 matching accounts/);
+  ui.setLanguage('ar');
+  assert.match(ui.root.textContent, /تم حفظ القرار[.] عدد الحسابات المطابقة 30/);
+  assert.equal(requests.length, 3);
 });

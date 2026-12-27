@@ -40,7 +40,11 @@ window.EvAdminAccounts = (() => {
 
     function setState(key, values, notice) {
         const message = localized("span", key, values);
-        state.replaceChildren(...(notice ? [localized("span", "{notice} ", {notice: {translate: notice}}), message] : [message]));
+        if (notice) {
+            state.replaceChildren(localized("span", notice), element("span", " "), message);
+        } else {
+            state.replaceChildren(message);
+        }
     }
 
     function button(label, handler) {
@@ -238,7 +242,7 @@ window.EvAdminAccounts = (() => {
                             for (const event of response.data) {
                                 const item = element("li");
                                 item.append(
-                                    localized("span", "{from} → {to}", {
+                                    localized("span", "From {from} to {to}", {
                                         from: {translate: event.from_status === "active" ? "Active" : "Suspended"},
                                         to: {translate: event.to_status === "active" ? "Active" : "Suspended"},
                                     }),

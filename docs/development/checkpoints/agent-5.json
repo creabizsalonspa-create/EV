@@ -226,8 +226,11 @@
       "2.10.5"
     ],
     "implementation": "Carry forward validation of account and business identity fields and apply the existing English/Arabic language policy to the private directory, filters, moderation controls and status feedback. Language changes preserve the open form and its private reason without another network read.",
-    "verification": "23 focused Node tests passed after replaying #877. All 24 passed with localization. The malformed row regression failed on canonical and the English-only regression failed on the preceding bilingual UI. Node syntax passed for source and browser test. The existing connected Admin browser journey now queries the exact active-locale labels in English and Arabic; hosted verification is pending. Connected test now follows the exact localized accessible combobox role/name. The installed Playwright selector engine reproduced failures for the preceding wrapped-label lookup in both locales and confirmed the updated selector. All 26 local Node tests and syntax checks passed. Hosted connected verification pending.",
-    "next_action": "Verify exact #877 head through Platform, including the connected English/Arabic Admin authority browser journey. Preserve broader requirements until full acceptance.",
-    "prepared_branch": "agent5/prepared-admin-directory-localization-20261227"
+    "verification": "Reproduced the hosted registry assertion on the prior head. Directly bind the saved moderation notice to its existing resource and give status transitions genuine English and Arabic phrases. The unchanged resource and workflow-key assertions pass locally. All 24 focused Node directory tests pass, including both locales for saved moderation notice and history transitions. JavaScript syntax checks pass. Connected guest and Admin Platform verification remains hosted.",
+    "next_action": "Verify the refreshed #877 exact-head Platform and connected authority browser journey before protected integration.",
+    "prepared_branch": "agent5/prepared-admin-directory-localization-20261227",
+    "prior_source_sha": "262cb18a3e6450fc9db6fb2a1b828799c0fbbd98",
+    "prior_platform_run": 52057557525,
+    "prior_failure": "Hosted localization resource gate rejected the language-neutral notice wrapper. The status-transition resource also lacked a genuine Arabic phrase."
   }
 }
