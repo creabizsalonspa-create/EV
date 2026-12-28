@@ -486,6 +486,14 @@
       "canonical_sha": "861aff0bfba1ceacf4dfd392b060f7599476761f",
       "verification": "All 41 tests passed with the actual English and Arabic locale assets in Asia/Dubai and America/Los_Angeles. All 1,325 prior translation records and eight additions verified. Connected browser fixture syntax passed; hosted execution pending.",
       "next_action": "Run protected exact-head Platform for pagination and language switching. Original privacy acceptance remains open."
+    },
+    "hosted_selector_followup": {
+      "failed_head_sha": "53988f9f7c9a2d1358b5c7cbcca897646a920c17",
+      "platform_run": 52212667831,
+      "failed_job": 161459961713,
+      "cause": "The connected privacy-admin-e2e scenario timed out locating its old combined English/Arabic label. The focused localization and privacy steps passed.",
+      "correction": "Update the existing connected default-English selector to match the verified localized control. Keep the actual transitions, encrypted note and customer isolation assertions. No production source changed.",
+      "next_action": "Run the mandatory current-head Platform checks before protected integration."
     }
   }
 }
