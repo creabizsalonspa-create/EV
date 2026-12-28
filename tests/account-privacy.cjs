@@ -727,6 +727,46 @@ test("Admin can page private review history without retaining stale notes or con
   ]);
 });
 
+test("Customer and vendor privacy history localize receipt clocks without refreshing private data", async () => {
+  for (const role of ["customer", "vendor"]) {
+    const ui = fixture();
+    const requests = [];
+    const exactExpiry = "2026-11-17T04:00:00.123456+04:00";
+    ui.setSelfActor({id: 3, role}, async (path, method = "GET") => {
+      requests.push([path, method]);
+      return page([
+        {...record, kind: "access", copy: {status: "available", expires_at: exactExpiry}},
+        {...record, id: 23, created_at: "2026-02-30T10:00:00Z"},
+      ]);
+    });
+    await tick();
+    ui.locale.set("ar");
+    assert.equal(ui.locale.language, "en");
+    assert.match(ui.mine.textContent, /Privacy request created/);
+    assert.match(ui.mine.textContent, /Private account copy expires/);
+    assert.match(ui.mine.textContent, /Event time unavailable/);
+    assert.doesNotMatch(ui.mine.textContent, /2026-02-30/);
+    assert.equal(ui.mine.textContent.includes(exactExpiry), false);
+    const [creation, expiry] = nodes(ui.mine, "time");
+    assert.equal(nodes(ui.mine, "time").length, 2);
+    assert.equal(creation.dateTime, "2026-11-07T10:00:00.000Z");
+    assert.equal(expiry.dateTime, "2026-11-17T00:00:00.123Z");
+    const englishClock = expiry.textContent;
+    await ui.allowArabic(true);
+    ui.locale.set("ar");
+    assert.match(ui.mine.textContent, /تاريخ إنشاء طلب الخصوصية/);
+    assert.match(ui.mine.textContent, /انتهاء صلاحية نسخة الحساب الخاصة/);
+    assert.match(ui.mine.textContent, /وقت الحدث غير متاح/);
+    assert.notEqual(expiry.textContent, englishClock);
+    assert.equal(nodes(ui.mine, "time")[1], expiry);
+    assert.equal(expiry.dateTime, "2026-11-17T00:00:00.123Z");
+    await ui.allowArabic(false);
+    assert.equal(ui.direction, "ltr");
+    assert.equal(expiry.textContent, englishClock);
+    assert.deepEqual(requests, [["account/privacy-requests", "GET"]]);
+  }
+});
+
 test("Admin history follows confirmed language policy and preserves private evidence without further reads", async () => {
   const ui = fixture();
   const note = '<b>{from} $& $1</b> Private العربية';
@@ -1089,6 +1129,77 @@ test("malformed private history fails closed rather than showing false empty res
   await tick();
   assert.match(ui.mine.textContent,/Could not load your request history/);
   assert(!ui.mine.textContent.includes("No privacy requests submitted"));
+});
+
+test("customer and vendor private copy actions follow Super Admin language policy", async () => {
+  for (const role of ["customer", "vendor"]) {
+    const ui = fixture();
+    const calls = [];
+    let copyStatus = "available";
+    ui.setSelfActor({ id: 3, role }, async (path, method = "GET") => {
+      calls.push({ path, method });
+      if (method === "POST") throw Error("Test copy action failed");
+      return page([{ ...record, kind: "access", copy: {
+        status: copyStatus, expires_at: "2026-11-20T00:00:00Z",
+      } }]);
+    });
+    await tick();
+
+    const view = nodes(ui.mine, "button")
+      .find(button => button.textContent === "View private account copy");
+    const discard = nodes(ui.mine, "button")
+      .find(button => button.textContent === "Discard private copy");
+    const reload = nodes(ui.mine, "button")
+      .find(button => button.textContent === "Refresh requests");
+    assert(view && discard && reload);
+    const card = nodes(ui.mine, "article")[0];
+    const password = nodes(card, "input").find(input => input.type === "password");
+    const factor = nodes(card, "input").find(input => input.autocomplete === "one-time-code");
+    assert.deepEqual(nodes(card, "label").map(label => label.textContent),
+      ["Current password", "Authenticator or recovery code if enabled"]);
+    ui.locale.set("ar");
+    assert.equal(ui.locale.language, "en");
+    assert.equal(view.textContent, "View private account copy");
+
+    password.value = "private test password";
+    factor.value = "test recovery code";
+    await ui.allowArabic(true);
+    ui.locale.set("ar");
+    assert.equal(ui.direction, "rtl");
+    assert.equal(view.textContent, "عرض نسخة الحساب الخاصة");
+    assert.equal(discard.textContent, "إتلاف النسخة الخاصة");
+    assert.equal(reload.textContent, "تحديث الطلبات");
+    assert.equal(nodes(card, "label")[0].textContent, "كلمة المرور الحالية");
+    assert.match(nodes(card, "label")[1].textContent, /رمز الاسترداد/);
+    assert(nodes(ui.mine, "button").includes(view));
+    assert(nodes(card, "input").includes(password));
+    assert.equal(password.value, "private test password");
+    assert.equal(factor.value, "test recovery code");
+    assert.equal(calls.length, 1, "locale changes do not fetch or mutate account data");
+
+    await view.onclick();
+    assert.match(ui.mine.textContent, /النسخة غير متاحة/);
+    assert.equal(password.value, "");
+    assert.equal(factor.value, "");
+    await discard.onclick();
+    assert.match(ui.mine.textContent, /تعذّر تأكيد إتلاف النسخة/);
+    await ui.allowArabic(false);
+    assert.equal(ui.direction, "ltr");
+    assert.equal(discard.textContent, "Discard private copy");
+    assert.match(ui.mine.textContent, /Discard could not be confirmed/);
+
+    copyStatus = "expired";
+    await reload.onclick();
+    assert.match(ui.mine.textContent, /Private account copy expired/);
+    await ui.allowArabic(true);
+    ui.locale.set("ar");
+    assert.match(ui.mine.textContent, /انتهت صلاحية نسخة الحساب الخاصة/);
+    assert.doesNotMatch(ui.mine.textContent, /تعذّر تأكيد إتلاف النسخة/);
+    assert.equal(nodes(ui.mine, "pre").length, 0);
+    copyStatus = "revoked";
+    await reload.onclick();
+    assert.match(ui.mine.textContent, /أُتلفت نسخة الحساب الخاصة/);
+  }
 });
 
 test("hidden browser tab wipes revealed private account copy and password inputs",async()=>{
