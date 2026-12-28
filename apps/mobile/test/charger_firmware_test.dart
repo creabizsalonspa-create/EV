@@ -224,6 +224,19 @@ void main() {
     }
     expect(api.attempts, isEmpty);
 
+    final retiredCancel = tester.widget<TextButton>(find.ancestor(
+      of: label(2, cancel),
+      matching: find.byType(TextButton),
+    )).onPressed!;
+    api.operationRows[1]['reviewed_at'] = attempted;
+    await tester.tap(find.text('Refresh'));
+    await tester.pumpAndSettle();
+    expect(label(2, cancel), findsNothing);
+    retiredCancel();
+    await tester.pumpAndSettle();
+    expect(find.byType(TextFormField), findsNothing);
+    expect(api.operationActions, hasLength(2));
+
     api.manager = false;
     await tester.tap(find.text('Refresh'));
     await tester.pumpAndSettle();

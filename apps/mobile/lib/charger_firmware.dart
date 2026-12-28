@@ -393,7 +393,19 @@ class _FirmwareState extends State<ChargerFirmwareView>
   }
 
   Future<void> performOperationAction(int id, _FirmwareAction action) async {
-    if (!foreground || !authorized() || busy || checkingCompatibility || !manager || !enabled) return;
+    if (!foreground ||
+        !authorized() ||
+        busy ||
+        checkingCompatibility ||
+        !manager ||
+        !enabled) {
+      return;
+    }
+    final currentlyAllowed = operations?.items.any(
+      (operation) =>
+          operation['id'] == id && _firmwareAction(operation) == action,
+    );
+    if (currentlyAllowed != true) return;
     final epoch = ++generation;
     final target = path;
     final api = widget.api;

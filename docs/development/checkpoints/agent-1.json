@@ -166,5 +166,12 @@
     "implementation": "Vendor web and Flutter require an explicit null review timestamp before offering cancellation or source review. Source review also requires nonblank attempt evidence. The connected browser fixture selects forms by action and binds the real review to the operation ID returned by submission.",
     "local_verification": "The prior production renderer exposed actions for four synthetic records with absent or invalid review state or blank attempt evidence. The corrected renderer kept those records read-only and preserved valid cancellation and review, page and model validation, bilingual retry and restoration, and session fences in Asia/Dubai and America/Los_Angeles. The renderer made ten fixture GETs and no writes per run. All fourteen station-time tests, JavaScript syntax, and Git whitespace checks passed. Reviewed the browser and Flutter consumers against the candidate and controller response contract.",
     "pending_verification": "Exact-head Platform and Native remain pending. Chromium has no runnable local engine and Flutter is unavailable. Keep requirement 5.2.10 and authorized physical firmware acceptance open."
+  },
+  "firmware_retired_action_guard": {
+    "original_requirement": "5.2.10",
+    "prepared_parent_sha": "6702b85751255cbfb22c81f4f36728f496e6d192",
+    "implementation": "Before showing a Native confirmation for a firmware operation, require the operation ID and action to still be eligible in the current verified operation page. A callback retained from a retired row cannot open a confirmation or dispatch a request.",
+    "verification": "Extended the existing paired action widget regression with a previously permitted Cancel callback followed by a new reviewed receipt and a no-dialog/no-request assertion. Source and exact diff checked. Flutter SDK is unavailable locally, so hosted Native runtime verification is pending.",
+    "next_action": "After exact #906 integration, carry the scoped firmware branch into Platform and Native validation. Physical acceptance remains open."
   }
 }
