@@ -4,6 +4,7 @@
 // authenticator secret, code, or user information in browser storage.
 (() => {
     const $ = (id) => document.getElementById(id);
+    const locale = window.EvLocale;
     const status = $("factor-status");
     const beginForm = $("factor-begin");
     const secretPanel = $("factor-secret");
@@ -22,8 +23,14 @@
     let csrf = document.querySelector('meta[name="csrf-token"]').content;
     let busy = false;
 
-    function message(text) {
-        status.textContent = text;
+    class FactorRequestError extends Error {}
+
+    function message(key) {
+        locale.bind(status, key);
+    }
+
+    function messageError(error) {
+        message(error instanceof FactorRequestError ? error.message : "Admin factor verify unavailable");
     }
 
     function clearSecret() {
@@ -59,8 +66,7 @@
         });
         if (response.status === 401 || response.status === 419) {
             clearSecret();
-            message("Your session expired. Sign in again.");
-            throw new Error("Session expired");
+            throw new FactorRequestError("Admin factor session expired");
         }
         // Laravel logout returns 204 with no body. Treat an empty successful
         // response as success; never imply that a completed sign-out failed.
@@ -69,13 +75,13 @@
         try {
             result = await response.json();
         } catch {
-            throw new Error("Unexpected server response");
+            throw new FactorRequestError("Admin factor response invalid");
         }
         if (!response.ok) {
-            throw new Error(
+            throw new FactorRequestError(
                 response.status === 429
-                    ? "Too many verification attempts. Try again later."
-                    : "Could not verify. Check your details and try again.",
+                    ? "Admin factor attempt limit"
+                    : "Admin factor verify unavailable",
             );
         }
         return result;
@@ -97,19 +103,19 @@
                 return;
             }
             message(resetting
-                ? "Replace the lost authenticator using your password. Old recovery codes will be revoked."
+                ? "Admin factor replacement prompt"
                 : managing
-                  ? "Use your password and a fresh, unused authenticator code to replace all backup codes."
+                  ? "Admin factor rotate prompt"
                   : state.enrolled
-                    ? "Enter a current authenticator code or one saved recovery code."
-                    : "Confirm your password to enroll an authenticator.");
+                    ? "Admin factor verify prompt"
+                    : "Admin factor enroll prompt");
         } catch {
             beginForm.hidden = true;
             verifyForm.hidden = true;
             recoverForm.hidden = true;
             resetForm.hidden = true;
             rotateForm.hidden = true;
-            message("Unable to confirm the Admin session. Sign in again.");
+            message("Admin factor session unavailable");
         }
     }
 
@@ -125,9 +131,9 @@
             beginForm.hidden = true;
             keyText.textContent = result.secret;
             secretPanel.hidden = false;
-            message("Add the key to your authenticator and enter its current six-digit code within ten minutes.");
+            message("Admin factor enrollment code prompt");
         } catch (error) {
-            message(error.message);
+            messageError(error);
         } finally {
             setBusy(false);
         }
@@ -147,7 +153,7 @@
                 verifyForm.hidden = true;
                 recoverForm.hidden = true;
                 if (!Array.isArray(result.recovery_codes) || result.recovery_codes.length !== 8) {
-                    message("Enrollment succeeded. Recovery codes could not be displayed; contact the platform operator for secure recovery.");
+                    message("Admin factor enrollment recovery unavailable");
                     return;
                 }
                 recoveryList.textContent = result.recovery_codes.join("\n");
@@ -161,12 +167,12 @@
                     // Do not discard the one-time recovery codes on a transient
                     // network failure; navigation still obtains a fresh token.
                 }
-                message("Save all recovery codes before continuing. They cannot be retrieved later.");
+                message("Admin factor save recovery codes");
                 return;
             }
             window.location.replace("/");
         } catch (error) {
-            message(error.message);
+            messageError(error);
             event.target.elements.namedItem("code").value = "";
         } finally {
             setBusy(false);
@@ -194,7 +200,7 @@
             // The server retains a recovery-scoped session flag.
             window.location.replace("/admin/second-factor");
         } catch (error) {
-            message(error.message);
+            messageError(error);
             recoverForm.elements.namedItem("recovery_code").value = "";
         } finally {
             setBusy(false);
@@ -213,7 +219,7 @@
             clearRecoveryCodes();
             window.location.replace("/admin/second-factor");
         } catch (error) {
-            message(error.message);
+            messageError(error);
         } finally {
             setBusy(false);
         }
@@ -232,16 +238,16 @@
             rotateForm.reset();
             if (!Array.isArray(result.recovery_codes) || result.recovery_codes.length !== 8) {
                 rotateForm.hidden = true;
-                message("Backup codes were changed, but could not be displayed. Contact the platform operator to securely recover access.");
+                message("Admin factor replacement recovery unavailable");
                 return;
             }
             recoveryList.textContent = result.recovery_codes.join("\n");
             recoveryCodesPanel.hidden = false;
             rotateForm.hidden = true;
-            message("All previous recovery codes are invalid. Save these eight new codes securely before leaving.");
+            message("Admin factor replacement codes ready");
         } catch (error) {
             rotateForm.reset();
-            message(error.message);
+            messageError(error);
         } finally {
             setBusy(false);
         }
@@ -256,7 +262,7 @@
             clearRecoveryCodes();
             window.location.replace("/");
         } catch {
-            message("Could not confirm sign-out. Please retry while connected.");
+            message("Admin factor sign out unavailable");
         } finally {
             setBusy(false);
         }

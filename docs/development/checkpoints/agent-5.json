@@ -695,5 +695,17 @@
     "prepared_source_sha": "ec8662d1ecd299ca32f30eb3347353dd73f5a34e",
     "canonical_sha": "77db9d42bb1f9647621f5bfdb0f1924283eb5a7b",
     "canonical_tree": "b186df8bb420dd85797fc7ed9c813f5998259832"
+  },
+  "admin_mfa_locale_candidate": {
+    "requirements": [
+      "2.10.5",
+      "4.1.7"
+    ],
+    "branch": "agent5/prepared-admin-mfa-language-20261228",
+    "anticipated_integration_pr": 911,
+    "anticipated_base_sha": "25a41437b4dd44beab56dc8208e5d0eaf953111e",
+    "implementation": "Localize the standalone Admin verification, setup, recovery and backup-code page through the confirmed language policy. Translate status, forms, feedback and accessible region names while keeping authenticator secrets and codes literal. Keep request errors to the pre-defined feedback resource set and preserve existing authentication operations.",
+    "verification": "Exact #911 JS reproduced the untranslated Admin rotation status in Arabic. The focused real policy, locale engine and Admin MFA script passed in Dubai and Los Angeles. Static checks validated 30 inline language pairs and all Admin MFA resources, and changed JavaScript and package files parsed. Extended the existing Playwright suite for confirmed Arabic, an unchanged draft, localized denial and English fallback, and registered it in Platform web-session. Local Chromium executable is absent. Connected browser tests and full original acceptance remain pending.",
+    "next_action": "Reconcile on current canonical after #911 and the prioritized OCPI candidate, preserving the shared locale registry. Require exact-head Platform and Admin challenge browser verification."
   }
 }
