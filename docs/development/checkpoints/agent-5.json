@@ -662,7 +662,33 @@
         "source_sha": "de8573220b9289c4ad65773ee4cf79460a2a53eb",
         "branch": "agent4/prepared-private-evidence-page-app46"
       }
-    }
+    },
+    "after_915": [
+      {
+        "branch": "agent1/prepared-diagnostic-repair-scope-20261229",
+        "source_sha": "00f6e9dcf1f76ebe2dc9542ab4abf777daddd222",
+        "prepared_base": "09380e7c850c1f23db58b326510266472c4deb21",
+        "verification": "Protected hosted validation pending."
+      },
+      {
+        "branch": "agent3/prepared-enterprise-pager-locale-20261228",
+        "source_sha": "898b4fd3b1bfd10b92245aed0965970f8319e598",
+        "prepared_base": "09380e7c850c1f23db58b326510266472c4deb21",
+        "verification": "Protected hosted validation pending."
+      },
+      {
+        "branch": "agent4/prepared-private-evidence-download-denial-app48",
+        "source_sha": "ebf598362101682366de93e01d84d8ae2f07da79",
+        "prepared_base": "09380e7c850c1f23db58b326510266472c4deb21",
+        "verification": "Protected hosted validation pending."
+      },
+      {
+        "branch": "agent5/prepared-role-history-controls-20261229",
+        "source_sha": "d2f4238897e48e6684a1a6a7e9d1173e9b6c5c8a",
+        "prepared_base": "09380e7c850c1f23db58b326510266472c4deb21",
+        "verification": "Protected hosted validation pending."
+      }
+    ]
   },
   "admin_language_open_editor_candidate": {
     "requirements": [
@@ -823,7 +849,15 @@
     "next_action": "Require exact-hosted Platform and connected payment-case-evidence fixture before protected merge.",
     "canonical_sha": "140156f145fcb661f9e814c1c748f42eb9f0ceac",
     "canonical_tree": "006e242d5e542204e643fdcc906278c07f962c18",
-    "prepared_source_sha": "1865844b657614e04a0efa894cf3407edbf9171d"
+    "prepared_source_sha": "1865844b657614e04a0efa894cf3407edbf9171d",
+    "protected_integration": {
+      "pr": 915,
+      "source_sha": "09380e7c850c1f23db58b326510266472c4deb21",
+      "merge_sha": "fa5e0e73815aaecdfe76fcbb56ef4cc0f5078b81",
+      "tree": "a8f07dfe132a3867555846cab3ea6273ba7c1ff4",
+      "platform_run": 52358364725,
+      "verification": "All six exact-head Platform jobs passed, including language activation, web session and financial browser workflows. Canonical parent order and merge tree match the verified source. Full original workflow, regional, and production acceptance remain open."
+    }
   },
   "cpo_publication_locale_integration": {
     "pr": 914,
@@ -832,5 +866,16 @@
     "tree": "006e242d5e542204e643fdcc906278c07f962c18",
     "platform_run": 52344742534,
     "verification": "All six Platform jobs passed. Exact tested merge tree verified. Original full partner acceptance remains open."
+  },
+  "language_policy_and_partner_credentials_candidate": {
+    "branch": "agent5/prepared-language-policy-and-ocpi-20261229",
+    "prepared_sha": "085f28e0d8382dca7d19966bfa7f546c4a557323",
+    "canonical_base": "fa5e0e73815aaecdfe76fcbb56ef4cc0f5078b81",
+    "source_components": {
+      "credential_review": "eff1846a0b78e1ef3c5b2e913cd60711f8a884a3",
+      "language_receipt_recovery": "64ba1b7a7eb657fe285da8331bc48df1f78bb10a"
+    },
+    "verification": "The production language policy and mounted OCPI workspace passed combined synthetic checks in Dubai and Los Angeles. The checks cover English by default, accepted Arabic activation when the companion public read fails, disable and re-enable, a preserved draft with no locale-induced private reads, and a retired credential form after pagehide. Seven focused language policy fixture groups passed in both time zones. Connected Chromium and required hosted checks are pending.",
+    "next_action": "Require exact-head Platform, including the existing language-activation and OCPI catalog browser suites, before protected integration. No original requirement or production acceptance credit has been assigned."
   }
 }
