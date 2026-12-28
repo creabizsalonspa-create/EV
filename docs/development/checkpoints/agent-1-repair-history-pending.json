@@ -1,0 +1,9 @@
+{
+  "agent": 1,
+  "requirement": "5.2.9",
+  "canonical_sha": "c4e77378a64c77aa83f7678847f4d32e302a6756",
+  "prior_candidate": "d696b4ca16313560dae6724c0323dae9b5fffe91",
+  "implementation": "Reapply pending repair history rendering and the connected regression after #907. Preserve firmware source verbatim.",
+  "verification": "Canonical repair handler fails the stale-evidence regression. Reconciled handler passes in Dubai and Los Angeles. Both sources give identical results in the focused firmware harness. JavaScript syntax and whitespace passed.",
+  "integration": "Connected browser and hosted Platform verification pending. No requirement-stage credit."
+}

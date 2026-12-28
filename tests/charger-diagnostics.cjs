@@ -393,6 +393,10 @@ const { SimulatedCharger, poll } = require("./helpers/csms-local.cjs");
             ),
             historyButton.click(),
           ]);
+          const historyRegion = repairCard.locator('section[aria-live="polite"]');
+          await historyRegion.getByText("Loading…", { exact: true }).waitFor();
+          assert.equal(await historyRegion.locator("[data-repair-evidence-clock]").count(), 0);
+          assert.equal(await fallback.count(), 0);
           await repairCard.getByRole("button", { name: "Next", exact: true }).click();
           await newestHistory.waitFor();
         } finally {
