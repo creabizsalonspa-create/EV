@@ -311,5 +311,17 @@
       "verification": "All three prior changed preimages match #917. With the exact production language activation, locale dictionary and engine, the normal Admin workspace started English with saved Arabic, switched to approved Arabic, and fell back to English without detaching enrollment or credential drafts or adding workspace reads or writes. The prior enrollment form remained able to confirm after pagehide. The candidate clears it and suppresses that stale callback while the current form still prompts normally. Existing connected fixture expanded. Node syntax and Git whitespace passed. Hosted Platform remains pending.",
       "next_action": "Confirm protected #917 merge and compare the current ancestor before exact-head Platform. Keep earlier prepared refs available and original requirement acceptance open."
     }
+  },
+  "sandbox_tariff_language_fallback_candidate": {
+    "requirement_ids": [
+      "6.3.7",
+      "6.4.7"
+    ],
+    "dependency_pr": 918,
+    "dependency_head": "a832044165f6dcf19c585f6af9aebe8f4bffaec1",
+    "prepared_branch": "agent2/prepared-ocpi-tariff-language-fallback-20261228",
+    "implementation": "Bind displayed sandbox tariff rate units, billing step units and missing VAT separately from exact provider source values so live Arabic/English policy changes do not leave a mixed-language offer. Preserve mounted consent and all command boundaries.",
+    "verification": "Exact production customer workspace and language-activation/locale engines reproduced stale Arabic tariff units after English fallback. Candidate passed with localized rate and billing units and missing VAT, preserved exact amounts and the mounted offer, and made one explicit sandbox offer read with no repeated or mutation requests. Existing hosted web-session browser fixture now contains the same controlled flow. Node syntax and Git whitespace passed. Hosted Chromium and mandatory Platform remain pending.",
+    "next_action": "Verify #918 protected merge tree, reconcile the current ancestor and run exact-head Platform. No live availability, reservation or financial acceptance inferred."
   }
 }

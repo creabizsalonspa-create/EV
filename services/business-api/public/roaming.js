@@ -62,9 +62,10 @@ window.createRoamingWorkspace = ({
         cost_excl_vat_mismatch: "Session and CDR net costs differ",
         cost_incl_vat_mismatch: "Session and CDR gross costs differ",
     };
-    const line = (parent, label, value) => {
+    const line = (parent, label, value, translatedValue) => {
         const p = ui("p", label);
         p.append(raw("span", ` ${value ?? "—"}`));
+        if (translatedValue) p.append(ui("span", translatedValue));
         parent.append(p);
     };
     const button = (parent, label, action) => {
@@ -823,17 +824,21 @@ window.createRoamingWorkspace = ({
                             line(
                                 form,
                                 "Reported tariff",
-                                `${price.price} ${offer.tariff.currency} · ${EvLocale.text(unit || "Unit unavailable")}`,
+                                `${price.price} ${offer.tariff.currency} · `,
+                                unit || "Unit unavailable",
                             );
+                            const energyStep = price.type === "ENERGY";
                             line(
                                 form,
                                 "Billing step",
-                                `${price.step_size} · ${price.type === "ENERGY" ? "Wh" : price.type === "FLAT" ? EvLocale.text("session") : EvLocale.text("seconds")}`,
+                                `${price.step_size} · ${energyStep ? "Wh" : ""}`,
+                                energyStep ? null : price.type === "FLAT" ? "session" : "seconds",
                             );
                             line(
                                 form,
                                 "VAT percent",
-                                price.vat ?? EvLocale.text("Not reported"),
+                                price.vat ?? "",
+                                price.vat == null ? "Not reported" : null,
                             );
                         }
                     }
