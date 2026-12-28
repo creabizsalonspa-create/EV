@@ -9,6 +9,7 @@ window.mountFinancialDocuments = ({
 }) => {
     const originalActor = actor(), owner = originalActor?.id, role = originalActor?.role;
     let busy = false, generation = 0, lifecycle = 0;
+    let preferredDocumentLocale;
     const owned = () => owner != null && container.isConnected &&
         actor() === originalActor && actor()?.id === owner && actor()?.role === role;
     const alive = () => owned() && !document.hidden;
@@ -47,6 +48,8 @@ window.mountFinancialDocuments = ({
     async function run(fn) {
         if (busy || !alive()) return;
         const attempt = lifecycle;
+        const startedInsideContent = content.contains(document.activeElement);
+        let focusReopen = false;
         busy = true;
         container.setAttribute("aria-busy", "true");
         for (const e of container.querySelectorAll("button")) e.disabled = true;
@@ -57,6 +60,9 @@ window.mountFinancialDocuments = ({
                 alive() && attempt === lifecycle &&
                 !["SessionChangedError", "AbortError"].includes(e.name)
             ) {
+                const active = document.activeElement;
+                focusReopen = startedInsideContent &&
+                    (content.contains(active) || active === document.body);
                 content.replaceChildren();
                 state.replaceChildren(t("span", "Document request unconfirmed. Reopen the list to inspect the source.", "لم يتأكد طلب المستند. أعد فتح القائمة لفحص المصدر."));
             }
@@ -67,6 +73,7 @@ window.mountFinancialDocuments = ({
                 container.removeAttribute("aria-busy");
                 for (const e of container.querySelectorAll("button"))
                     e.disabled = false;
+                if (focusReopen) open.focus();
             }
         }
     }
@@ -227,6 +234,18 @@ window.mountFinancialDocuments = ({
         }
         parent.append(row);
     }
+    function syncDocumentLanguage() {
+        if (!owned()) {
+            window.removeEventListener("ev:locale", syncDocumentLanguage);
+            return;
+        }
+        const control = content.querySelector('select[name="locale"]');
+        if (control) {
+            const { EvLanguages } = window;
+            EvLanguages.updateSelector(control, preferredDocumentLocale ?? EvLanguages.language);
+        }
+    }
+    window.addEventListener("ev:locale", syncDocumentLanguage);
     async function load(page = 1) {
         const seq = ++generation;
         state.replaceChildren(
@@ -290,7 +309,7 @@ window.mountFinancialDocuments = ({
                     "locale",
                     "Document language",
                     "لغة المستند",
-                    document.documentElement.lang === "ar" ? "ar" : "en",
+                    "en",
                     [
                         ["en", "English"],
                         ["ar", "العربية"],
@@ -304,7 +323,8 @@ window.mountFinancialDocuments = ({
                 const body = {...v, source_kind: sourceKind ?? v.source_kind,
                     source_id: Number(sourceId ?? v.source_id)};
                 if (!validId(body.source_id) || !kinds.has(body.source_kind) ||
-                    !["en", "ar"].includes(body.locale) || !inScope(body))
+                    (body.locale !== "en" && (body.locale !== "ar" || !window.EvLanguages.arabicEnabled)) ||
+                    !inScope(body))
                     throw new Error("Invalid source");
                 const d = await api("financial/documents", "POST", body);
                 if (!alive() || attempt !== lifecycle) return;
@@ -315,6 +335,11 @@ window.mountFinancialDocuments = ({
                 if (alive() && attempt === lifecycle) state.textContent = d.number;
             },
         );
+        const language = content.querySelector('select[name="locale"]');
+        language.onchange = () => {
+            if (alive() && language.isConnected) preferredDocumentLocale = language.value;
+        };
+        syncDocumentLanguage();
         if (sourceKind != null) content.querySelector('[name="source_kind"]').disabled = true;
         if (sourceId != null) content.querySelector('[name="source_id"]').readOnly = true;
         if (!data.data.length)
@@ -470,6 +495,7 @@ window.mountFinancialDocuments = ({
         if (document.hidden) {
             lifecycle++;
             generation++;
+            preferredDocumentLocale = undefined;
             busy = false;
             content.replaceChildren();
             state.replaceChildren(t("span", "Private documents hidden. Reopen to refresh.", "المستندات الخاصة مخفية. أعد فتحها للتحديث."));

@@ -480,5 +480,247 @@
     "verification": "The canonical adapter blob matches the original PR base exactly and the added test is absent at both refs. Canonical call sites conform to the candidate contract. Prior exact Finance 50222360083 and all six Platform jobs 50222360074 passed.",
     "next_action": "Verify hosted Finance and Platform on the exact candidate and integrate through protections. Preserve the original acceptance status and test-only provider scope.",
     "prepared_source_sha": "816b59b49fae3083d80e0c0b3d04ff47ea85875b"
+  },
+  "partner_billing_live_locale_candidate": {
+    "requirements": [
+      "2.10.5",
+      "7.3.7"
+    ],
+    "prepared_branch": "agent3/prepared-partner-billing-locale-20261228",
+    "canonical_sha": "c4e77378a64c77aa83f7678847f4d32e302a6756",
+    "implementation": "Apply the existing live English and Arabic policy to the mounted partner billing report, including status labels, filters, accessible control names, exact monetary captions, and export links. Preserve focused controls, draft inputs, applied export filters, and private invoice record identity without additional reads.",
+    "verification": "Exact canonical production source failed the new mounted language-switch regression. All six focused Node tests passed with the production locale engine. Added connected browser assertions for Arabic activation, focus, draft/applied filters, export locale, and no repeated partner billing requests. Node syntax checks passed. Hosted browser verification remains pending.",
+    "next_action": "Reconcile when scheduled and verify existing hosted Platform checks. Original requirements remain open."
+  },
+  "partner_credit_billing_identity_candidate": {
+    "requirement_id": "7.3.7",
+    "prior_candidate_pr": 809,
+    "canonical_sha": "2900dcacc124514525f0a34c21d79ebe49aff3fc",
+    "implementation": "Reuse OCPI CDR charging and optional authorization identity checks in read-only partner billing lineage. Require the receipt's session identity to match the CDR in addition to existing digest, provider, party and invoice reconciliation checks. Keep legitimate partial credits eligible for read-only lineage. Reject invoice lineage if the receipt-linked session supplies contradictory or malformed authorization evidence while retaining compatible legacy omissions. Verify the receipt’s local session and payer match the linked invoice. Keep the connected regression compatible with immutable receipted source rows through narrowly scoped test setup. Bind the receipt to the persisted roaming order’s provider, merchant and payer before disclosing invoice lineage. Require the order's source-consistent reconciliation state and exact persisted CDR and session identifiers and digests to match the invoice receipt. Contradictory source evidence withholds invoice lineage in both charge and credit reports. Require a completed roaming order and its completed source session status, matching the established issuance preconditions. Reuse the current ledger and preserve immutable source, payment and refund behavior.",
+    "verification": "All three changed PHP files parsed under local PHP 8.4 WASM. Nine isolated cases exercised the actual billing lineage against controlled database and finance fixtures. Six expected restrictions failed on the canonical code and all nine passed on the prepared source, including independent wrong and missing credit session references. Added Laravel JSON and CSV assertions plus PDF response and ledger mutation guards; full connected Laravel and required hosted verification remain pending. Follow-up PHP 8.4 WASM passed all 13 focused cases. Three reproduced the prepared source failure. Added connected JSON/CSV charge and credit lineage assertions and unchanged financial journals, payments and refunds. Hosted Laravel, Finance and Platform pending. All 15 focused synthetic cases passed, including two failures reproduced on the previous candidate. PHP syntax and whitespace checks passed. Hosted connected Laravel, Pint, Finance, and Platform pending. Exact canonical and prepared source blobs were verified. Connected regression checks withheld charge/credit JSON and CSV invoices under contradictory roaming order scope and restored disclosure after fixture repair. Hosted Laravel, Pint, Finance and Platform remain pending. PHP 8.4 parsed all three affected PHP files. Four order-scope failures reproduced on the preceding prepared source; all 19 focused lineage cases passed after the fix. On the exact prepared source, six focused cases reproduced invoice lineage disclosure after an order entered review or its CDR or session receipt contradicted the immutable invoice receipt. All 15 focused cases in the follow-up passed on PHP 8.4, including intact charge and credit lineage. Added connected JSON and CSV assertions for review state, missing session ID and missing CDR digest, as well as restored legitimate lineage and unchanged financial journals, payments and refunds. The exact preceding source also disclosed invoice lineage with an active order or active or absent source status. All 22 focused lineage cases passed in PHP 8.4 after adding both completion checks. The Laravel fixture now varies order and source status independently for charge and credit JSON and CSV. Hosted connected Laravel, Finance and Platform remain pending.",
+    "next_action": "Prepare a refreshed protected candidate when the CI slot is available. Execute connected PartnerBillingReconciliationTest, Finance and mandatory Platform on the exact candidate. Keep original 7.3.7 and live partner and financial acceptance open.",
+    "prepared_branch": "agent3/prepared-partner-billing-identity-20261227",
+    "test_invoice_projection_verification": "The TEST billing report now requires SIMULATED invoice evidence and currency matching the authoritative original charge. All 25 focused PHP 8.4 cases and source syntax passed. Exact prior source failed both non-simulated charge/credit scenarios and a mismatching invoice currency. These changes are read-only, and full Laravel and hosted Finance/Platform validation remain pending.",
+    "reconciliation_verification": "All four candidate path preimages are identical at the original merge base, canonical 1713d7426e26f5f3af0dbfe765f82cdfc922678a and pending PR #900 source 620732e8cee080b761ec189fbc6ee4175583a5d9. The exact prepared blobs were checked before editing. All 25 PHP 8.4 focused source cases passed again. Added connected charge and credit JSON/CSV assertions for SIMULATED evidence and matching source currency using read-side invoice projections. The fixture injects contradictions into hydrated models only, verifies no roaming order lineage query on contradiction, and checks the persisted invoice and ledger. Exact final PHP parse and whitespace passed. The new connected fixture awaits hosted Laravel, Finance and Platform. Original 7.3.7 and production acceptance remain open.",
+    "reconciliation_901": "All four candidate paths have exact preimages at the merge base, current canonical source and pending #901 proposal 82404eea8a7aee5e5c3dcd868e48d285bb3de5bc. Reconciled the exact three previously prepared PHP blobs and retained every canonical Agent 3 checkpoint entry. PHP 8.4 parsed all three scoped PHP files and ran all 25 focused lineage scenarios with zero failures. The prior version still reproduces disclosure on three contradictory invoice projections. The connected Laravel JSON/CSV regression awaits exact-source hosted validation. Original 7.3.7 remains open."
+  },
+  "partner_billing_consent_snapshot_candidate": {
+    "requirement_id": "7.3.7",
+    "prepared_branch": "agent3/prepared-partner-billing-consent-20261228",
+    "previous_prepared_source": "81ce180a8d082c7e016e2a248139fe97cdd4baf6",
+    "canonical_sha": "4dd19abcaf221533d59453b664de165139e959e6",
+    "implementation": "Before a read-only TEST partner charge or credit report certifies invoice lineage, compare the original consent snapshot's provider, order, source receipts, policy digest, currency, exact precision, energy and approved invoice amounts with the linked records. Withhold contradictory or unreadable lineage. Preserve immutable receipt and ledger write paths.",
+    "verification": "PHP 8.4 parsed the three prepared PHP files. All 31 focused lineage cases passed. The preceding prepared source reproduced six cases involving inconsistent precision, gross amount, energy or source identifiers and malformed or unreadable receipt snapshots. Added connected charge and credit JSON and CSV regressions for contradiction, recovery and ledger immutability. Full connected Laravel and hosted Finance and Platform verification remain pending.",
+    "next_action": "Refresh the prepared branch on the latest canonical head and request the exact-source connected, Finance and Platform gates when the serialized CI slot is available. Keep original 7.3.7 and live partner settlement acceptance open."
+  },
+  "partner_billing_consent_allocation_candidate": {
+    "requirement_id": "7.3.7",
+    "prepared_branch": "agent3/prepared-partner-billing-allocation-20261228",
+    "previous_prepared_source": "f9d51f9d980d62cd6f7ef0a4baa1f1b1ecebb542",
+    "canonical_sha": "1dfa4836fd07e7c3aff8d027c490cb986cbd5284",
+    "implementation": "Refresh the consent candidate on the exact canonical head. Withhold TEST invoice lineage for charge and credit reports when completed order energy disagrees with the approved invoice or the frozen commission terms disagree with the canonical commission and vendor allocation. Use the same integer rounding as invoice issuance.",
+    "verification": "All four canonical preimages match the prior merge base. PHP 8.4.28 parsed all three scoped PHP files and passed all 44 focused lineage cases. The exact preceding source certified ten contradictory cases that now require review. Extended the connected JSON and CSV regression with contradictory order energy, a conflicting commission rate, integer precision of the approved rate and restoration checks for persisted invoice allocations and ledger counts. Connected Laravel and applicable hosted gates remain pending.",
+    "next_action": "Submit this exact candidate through the serialized integration queue when a slot is available and verify connected partner billing and applicable hosted gates. Original 7.3.7 and live settlement acceptance remain open."
+  },
+  "partner_billing_charging_transaction_candidate": {
+    "requirement_id": "7.3.7",
+    "prepared_branch": "agent3/prepared-partner-billing-charging-transaction-20261228",
+    "previous_prepared_source": "b32436945a793f12a27338e538b0275f2c4ffc2c",
+    "canonical_sha": "1dfa4836fd07e7c3aff8d027c490cb986cbd5284",
+    "implementation": "Certify TEST partner invoice lineage only when the linked local charging transaction is stopped with a stop timestamp and its energy, currency and pre-tax subtotal match the canonical invoice. Use the existing joined projection for both charges and credits.",
+    "verification": "PHP 8.4.28 parsed all three candidate PHP files. All 36 isolated lineage cases passed, including ten reproduced failures on the exact previous candidate for contradictory transaction status, missing stop time, energy, currency or pre-tax subtotal on charge and credit rows. Added connected JSON and CSV regressions for both row types, charged tax, restored valid lineage and unchanged financial records.",
+    "pending_validation": "Connected Laravel PartnerBillingReconciliationTest, formatting and applicable hosted Finance and Platform gates remain pending.",
+    "next_action": "Verify the exact candidate through the serialized protected integration queue. Keep original 7.3.7 and live partner settlement acceptance open."
+  },
+  "partner_billing_competing_charge_candidate": {
+    "requirement_id": "7.3.7",
+    "prepared_branch": "agent3/prepared-partner-billing-competing-charge-20261228",
+    "previous_prepared_source": "2a5b36227c58b3ecf72abd515386e6272b1ef8c3",
+    "canonical_sha": "5b5b897ddd26c7eab87c9d3afe8bbd4041246f3c",
+    "implementation": "Withhold TEST invoice lineage from charge and credit reports when another charge from the same provider and party claims the invoice's source session. Compare both the existing claim index and the stored session projection. Verify a competing row's source before treating it as a credit. A different session, provider or party does not affect valid invoice lineage.",
+    "verification": "PHP 8.4.28 parsed all four scoped PHP files. Fifteen isolated cases ran the actual billing lineage and claim selection using a SQLite session projection and controlled database and finance fixtures. All passed. The exact preceding source reproduced ten disclosure failures across charge and credit rows. Added a connected Laravel regression that ingests a late competing charge, checks JSON and CSV, exercises PDF responses, and verifies invoice, receipt, journal, payment and refund counts.",
+    "pending_validation": "Connected Laravel PartnerBillingReconciliationTest, formatting and applicable hosted Finance and Platform validation are pending.",
+    "next_action": "Validate the exact prepared source through the protected integration queue. Keep original 7.3.7 and live partner settlement acceptance open."
+  },
+  "partner_billing_current_base_readiness": {
+    "requirement_id": "7.3.7",
+    "prepared_branch": "agent3/prepared-partner-billing-reconciled-20261228",
+    "canonical_sha": "320effcb06ed029fc44de418de6219b8054592c5",
+    "previous_prepared_source": "9596b3cabb94a0af97fb265f9ca111d0001c9a13",
+    "implementation": "Reconciled the existing TEST partner billing candidate at the exact canonical parent. All five touched preimages matched the prior merge base. Preserved all four prepared PHP blobs and all canonical checkpoint entries.",
+    "verification": "PHP 8.4.28 parsed all four scoped PHP files and passed 39 focused charge and credit cases using the exact prepared source, SQLite claim projection, canonical Money and controlled database and audit fixtures. The exact preceding billing source reproduced ten disclosure failures involving late, unindexed, contradictory or unverified claims. The reconciled source preserved the order, finalized charging transaction and approved consent controls.",
+    "pending_validation": "The protected Platform workflow runs the connected PartnerBillingReconciliationTest through the complete Laravel suite and the PostgreSQL finance suite, along with Pint. Exact-source hosted validation and protected integration are pending. The standalone Finance commercial workflow does not select the current OCPI-only source paths.",
+    "next_action": "Use the protected integration queue to verify the exact source. Keep 7.3.7 and live partner settlement acceptance open."
+  },
+  "partner_billing_credit_receipt_session_candidate": {
+    "agent": 3,
+    "requirement_id": "7.3.7",
+    "previous_prepared_source": "947b32b5956cf26e953754463c95fb8f39f10904",
+    "canonical_sha": "861aff0bfba1ceacf4dfd392b060f7599476761f",
+    "prepared_branch": "agent3/prepared-partner-credit-session-20261228",
+    "implementation": "Reconciled the four prepared PHP paths onto the canonical integration head. Before certifying a TEST invoice for a credit, compare the supplied charging authorization evidence directly with the immutable receipt session. Continue linking matching partial credits and legacy credits that omit optional evidence.",
+    "verification": "The five canonical preimages match the previous prepared base. PHP 8.4.28 parsed all four candidate PHP files, and all 45 isolated checks passed. The exact preceding candidate disclosed invoice lineage in the contradictory credit authorization case. The connected regression fixture loaded with its canonical support traits, and the Laravel test exercises ingestion, JSON, CSV and PDF with ledger counts.",
+    "pending_validation": "Connected PartnerBillingReconciliationTest, Pint, required Platform validation and protected integration are pending. No live partner or financial acceptance evidence.",
+    "next_action": "Run the required Platform jobs on the exact source through the protected integration queue, including connected partner billing JSON, CSV, PDF and PostgreSQL checks. Keep the remaining original requirement 7.3.7 open."
+  },
+  "partner_billing_credit_interval_candidate": {
+    "requirements": [
+      "7.3.7"
+    ],
+    "prepared_branch": "agent3/prepared-partner-credit-interval-20261228",
+    "canonical_sha": "85ba490c5dfad083c3c50b39a27391e134a53759",
+    "previous_candidate_sha": "32423e25e95db110049c0d36d3c9ecbba64dfc10",
+    "implementation": "Read-only partner billing now requires the normalized start and end instants of a reported credit to match its original charge. Partial amounts and transport dates remain independent. Contradictory charging intervals report identity_mismatch and withhold invoice lineage.",
+    "verification": "PHP 8.4.28 parsed four prepared PHP files. All 53 isolated checks passed against the exact candidate and controlled ledger and SQLite projection fixtures. The preceding prepared source reproduced three invoice disclosure failures for changed start, changed end, and invalid normalized endpoints. Connected Laravel fixture ingests mismatched and legitimate partial credits and asserts JSON/CSV outcomes and unchanged financial records. Hosted validation remains pending.",
+    "next_action": "Refresh when needed, then verify exact-head hosted Finance and Platform with existing protections. Original 7.3.7 stays open."
+  },
+  "ocpi_invoice_view_revision_candidate": {
+    "requirements": [
+      "7.3.7"
+    ],
+    "prepared_branch": "agent3/prepared-ocpi-invoice-view-revision-20261228",
+    "canonical_sha": "ec5912a286b32149e67c11ce990484af3ba15ca4",
+    "implementation": "Fence the simulated OCPI invoice preview and result to the current view revision. Hiding the tab retires the active revision and leaves the private workspace paused until explicit refresh. A late result cannot display private invoice details or discard a pending request identity. Detached consent cannot submit a new request.",
+    "verification": "Focused Node VM reproduced stale preview and stale committed response on exact canonical production JS. Candidate blocked both while preserving pending identity and exposing explicit saved-request resolution. Existing connected Playwright fixture now checks locale switching retains the consent form and that detached consent after hide/resume cannot submit or restore it. Node syntax check passed; hosted validation pending.",
+    "next_action": "Refresh exact source onto current protected integration when selected and verify hosted Platform. Keep original requirement open."
+  },
+  "partner_finance_combined_candidate": {
+    "branch": "agent3/prepared-partner-finance-reconciliation-20261228",
+    "canonical_sha": "9a671601d8008b5f81c5b9edffe8a4772e45ba3d",
+    "original_requirements": {
+      "2.10.5": "Open",
+      "7.3.7": "Open"
+    },
+    "source_candidates": {
+      "locale": "d96588d6169ee634be6bfaf22062c0e2e5058a17",
+      "interval": "4ce9995029fc3b16f5fc92ca006eda7bb66c114b",
+      "view": "c7047cd7d8d36a735749509fd6f0e6091e713b50"
+    },
+    "scope": [
+      "Apply live English/Arabic report labels and exports without reloading private partner billing data.",
+      "Validate partner credit lineage and require the normalized charging interval to match the original charge.",
+      "Require explicit refresh after a simulated OCPI invoice tab is hidden and fence detached or stale consent and responses."
+    ],
+    "local_verification": [
+      "Verified each of the nine combined source and regression file blob IDs against the prepared branches and matching preimages against the canonical tree.",
+      "Six partner billing Node component tests passed with canonical locale.js and both connected JavaScript test files passed syntax checks.",
+      "PHP 8.4.28 parsed all four scoped PHP files and 53 isolated SQLite and credit-lineage scenarios passed.",
+      "The OCPI invoice VM test reproduced stale preview and commit responses at the canonical baseline and verified explicit refresh and saved pending-key resolution with the candidate."
+    ],
+    "pending_verification": "Protected CI, connected browser checks, and Laravel reconciliation JSON and CSV feature checks on the exact combined source still await a coordinator-selected hosted slot.",
+    "activation": "Local fixture and TEST-only verification. Live external activation is outside this candidate."
+  },
+  "partner_finance_policy_refresh": {
+    "branch": "agent3/prepared-partner-finance-policy-20261228",
+    "canonical_at_preparation": "77db9d42bb1f9647621f5bfdb0f1924283eb5a7b",
+    "preparation_parent": "25a41437b4dd44beab56dc8208e5d0eaf953111e",
+    "independent_protected_candidate": "#911",
+    "prior_finance_source_sha": "46957425cb4a881ec187502338516b33a7f0cdf9",
+    "scope": "Preserves the three prepared finance behaviors and exercises mounted English/Arabic labels, RTL, saved preference, draft retention, and export locale against the shared production language policy, dictionary, and locale runtime from the exact #911 head.",
+    "original_requirements": {
+      "2.10.5": "MERGED_PENDING_EVIDENCE",
+      "7.3.7": "READY"
+    },
+    "local_proof": [
+      "Six Node component cases passed. The #911 baseline reproduced English report content persisting when Arabic became available. The candidate changed labels and exports with no private reread or duplicate invoice mount.",
+      "PHP 8.4.28 parsed four scoped sources and passed 53 isolated SQLite and lineage cases.",
+      "The simulated invoice VM reproduced stale preview and committed response on the unchanged baseline and passed explicit refresh and saved resolution on the combined candidate. Both connected scripts passed syntax checks."
+    ],
+    "pending": "After protected disposition of #911, reconcile against canonical and decide whether to allocate a hosted slot to the finance candidate. Connected browser and Laravel reconciliation JSON/CSV checks remain pending."
+  },
+  "partner_finance_connected_fixture_refresh": {
+    "branch": "agent3/prepared-partner-finance-fixtures-20261228",
+    "canonical_at_preparation": "77db9d42bb1f9647621f5bfdb0f1924283eb5a7b",
+    "preparation_parent": "23223262fe2cc615d977fe41ad2a465af2d9c19f",
+    "previous_finance_candidate": "ca6072891900d1dcd009b564faa3c0182a3a8f94",
+    "original_requirements": {
+      "2.10.5": "MERGED_PENDING_EVIDENCE",
+      "7.3.7": "READY"
+    },
+    "scope": "The two connected finance fixtures now provide explicit synthetic responses only for the shared language-policy request, wait for actual language control availability, and preserve the focus check in partner billing. The original roaming SQLite fixture never activated Arabic under the English-only default.",
+    "evidence": {
+      "local": "Six Node component cases passed with the shared locale and activation runtime. PHP 8.4.28 parsed four scoped PHP files and 53 isolated SQLite/lineage scenarios passed. The simulated invoice VM regression passed and both connected scripts passed syntax validation.",
+      "pending": "Connected finance browser and Laravel integration against the protected source still require an allocated hosted slot. Local Docker/PHP fixture runtime was unavailable and the installed Chromium launcher lacked its executable."
+    }
+  },
+  "partner_finance_roaming_gate": {
+    "branch": "agent3/prepared-partner-finance-roaming-20261228",
+    "canonical_at_preparation": "565bb6cbbd8c072487f57fd3e118da29fd23f9f2",
+    "preparation_parent": "c549e42cefe5bb3dbf997f19d7a1aeadca66a214",
+    "prior_finance_source": "6832f6dba44c79d654b5fa4d8af48b5858fa181e",
+    "original_requirements": {
+      "2.10.5": "MERGED_PENDING_EVIDENCE",
+      "7.3.7": "READY"
+    },
+    "scope": "Carry the combined finance source, synthetic language policy fixtures and existing evidence onto the exact #914 head. Register the isolated partner-billing component tests and both connected finance fixtures in the existing roaming npm suite used by Platform validation so the next authorized hosted PR exercises them.",
+    "local_proof": "Six component cases passed with exact #914 locale runtime and translation data. The simulated invoice regression passed. PHP 8.4.28 parsed four scoped PHP sources and passed 53 isolated SQLite lineage scenarios. Both connected scripts passed syntax checks and npm read the expanded roaming command.",
+    "pending": "Local Docker/Laravel and Chromium runtime are unavailable. Await protected disposition of #914 and coordinator selection of the next hosted slot before connected browser or Laravel acceptance is credited."
+  },
+  "partner_finance_policy_cycle": {
+    "branch": "agent3/prepared-partner-finance-policy-cycle-20261228",
+    "canonical_at_preparation": "140156f145fcb661f9e814c1c748f42eb9f0ceac",
+    "preparation_parent": "09380e7c850c1f23db58b326510266472c4deb21",
+    "prior_finance_source": "c57d1844383315083371426f369bca3f30ddf459",
+    "original_requirements": {
+      "2.10.5": "MERGED_PENDING_EVIDENCE",
+      "7.3.7": "READY"
+    },
+    "scope": "Carry combined finance onto the exact #915 head. Extend component and connected partner billing tests to exercise the full language policy lifecycle with increasing synthetic policy revisions. Verify English fallback while Arabic is disabled and automatic restoration of saved Arabic on re-enable without private reread, draft loss, or focus loss.",
+    "fixture_audit": "The policy interception applies to the local language configuration endpoint only. Separate SQLite fixtures and normal login are preserved. Existing BusinessClient applies a bounded Retry-After wait to a single explicit 429 and avoids replay on unknown outcomes. No login delay or retry behavior was added.",
+    "local_proof": "Six component tests using the exact #915 locale assets, the simulated invoice VM regression, 53 isolated PHP 8.4.28 and SQLite lineage cases, four PHP parses, and connected JavaScript syntax checks passed.",
+    "pending": "Full connected finance browser and Laravel checks still await the coordinator-selected protected slot."
+  },
+  "enterprise_pager_locale_candidate": {
+    "branch": "agent3/prepared-enterprise-pager-locale-20261228",
+    "canonical_at_preparation": "140156f145fcb661f9e814c1c748f42eb9f0ceac",
+    "prepared_finance_parent": "27133aac2fa2f47dcb073ccfa6f6a61017cf3eb2",
+    "scope": "Apply the shared locale accessor to the corporate billing pager's accessible name. The mounted pager moves between English and Arabic with the policy and keeps the current data and navigation node intact.",
+    "original_requirements": {
+      "2.10.5": "MERGED_PENDING_EVIDENCE",
+      "7.1.7": "READY",
+      "8.1.6": "READY"
+    },
+    "local_proof": "The new corporate billing component test reproduced the baseline English/Arabic mixed accessible name. With the candidate and exact prepared locale assets it passed English default, Arabic activation, English fallback, unchanged navigation node, and a single fleet request. JavaScript syntax passed and npm exposed the case through test:corporate.",
+    "pending": "Full connected corporate browser and protected validation remain pending."
+  },
+  "financial_document_receipt_policy": {
+    "branch": "agent3/prepared-finance-receipt-policy-20261228",
+    "canonical_at_preparation": "fa5e0e73815aaecdfe76fcbb56ef4cc0f5078b81",
+    "preparation_parent": "6a5ed9c48d1eebc46aa3f7f19c6f789f91b1ab7a",
+    "prior_finance_source": "898b4fd3b1bfd10b92245aed0965970f8319e598",
+    "scope": "Keep the posted document generation menu in the active language policy. Hide and disable Arabic while unavailable, retain explicit document language choices on the mounted form, and keep posted document data and filter inputs in place. Verify confirmed Admin enable and disable decisions with the exact #916 policy reader while the public policy read fails.",
+    "original_requirements": {
+      "2.10.5": "MERGED_PENDING_EVIDENCE",
+      "7.2.7": "READY",
+      "7.3.7": "READY"
+    },
+    "local_proof": "The receipt selector test failed on exact baseline because Arabic remained available while disabled, then passed with English default, confirmed Arabic activation, confirmed English fallback, saved Arabic restoration, explicit English preservation and no private reread. Eight finance component cases and simulated invoice VM passed, 53 isolated PHP/SQLite cases and four PHP parses passed, and connected JavaScript syntax passed.",
+    "pending": "Protected integration and full connected browser/Laravel acceptance remain pending. Assigned original scope and external legal approval remain open."
+  },
+  "financial_document_draft_continuity": {
+    "branch": "agent3/prepared-receipt-draft-continuity-20261228",
+    "canonical_at_preparation": "fa5e0e73815aaecdfe76fcbb56ef4cc0f5078b81",
+    "prepared_finance_parent": "86c847da81f09cc5027f3d966403669a6f69787e",
+    "scope": "Keep an explicitly selected generation language across the authenticated document pane's pagination and refresh. Current Admin availability still controls the submitted language, and hiding the private pane discards its draft before the next open.",
+    "original_requirements": {
+      "2.10.5": "MERGED_PENDING_EVIDENCE",
+      "7.2.7": "READY"
+    },
+    "local_proof": "Exact parent regression reproduced an explicit English draft switching to Arabic after Next documents while the interface was Arabic. The candidate preserved the draft, checked the second page's immutable PDF download target, and reset the draft after the document was hidden. Eight scoped finance component cases and the simulated invoice VM passed. JavaScript syntax passed.",
+    "pending": "Protected integration, connected browser/Laravel verification and external legal approval remain pending."
+  },
+  "financial_document_keyboard_recovery": {
+    "branch": "agent3/prepared-finance-receipt-recovery-20261228",
+    "canonical_at_preparation": "409b97fe2471fcc289548bc33db9eaa74700874a",
+    "preparation_parent": "3e030b4a9f7eb1846ab3171efb9106f1acbcc9d2",
+    "prior_finance_source": "3ac5da7e9e34b2e66690fb8868ca1e183da1a341",
+    "scope": "Restore keyboard focus to the enabled Open financial documents control when an unconfirmed request removes the focused receipt interaction. Keep outside focus in place and require the explicit reopen to read the document list again. Preserve the exact #917 Admin role-history test registration alongside finance suite registrations.",
+    "original_requirements": {
+      "2.10.5": "MERGED_PENDING_EVIDENCE",
+      "7.2.7": "READY",
+      "7.3.7": "READY"
+    },
+    "local_proof": "The baseline left keyboard focus on the body after the failed page read. The candidate returns focus to the proper reopen button, clears the private view until requested, and reopens in the confirmed Arabic language. Verified exact #917 policy and locale blobs, eight component cases, simulated invoice VM, 53 isolated PHP/SQLite cases, four PHP parses and connected syntax.",
+    "pending": "Protected integration, full connected browser and Laravel verification, and external legal acceptance remain open."
   }
 }

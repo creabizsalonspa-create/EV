@@ -86,10 +86,20 @@ window.mountPartnerBilling = ({
 }) => {
     let generation = 0;
     const ar = () => document.documentElement.lang.startsWith("ar");
-    const t = (en, arabic) => (ar() ? arabic : en);
+    const t = (en, arabic) => [en, arabic];
+    let updateExportLinks = [];
+    const accessibleLabel = (node, en, arabic) => {
+        window.EV_MESSAGES[en] ||= { en, ar: arabic };
+        window.EvLocale.attribute(node, "aria-label", en);
+    };
     const el = (tag, value) => {
         const node = document.createElement(tag);
-        node.textContent = value;
+        if (Array.isArray(value)) {
+            [node.dataset.en, node.dataset.ar] = value;
+            node.textContent = value[ar() ? 1 : 0];
+        } else {
+            node.textContent = value;
+        }
         return node;
     };
     const live = () =>
@@ -127,9 +137,10 @@ window.mountPartnerBilling = ({
         partially_refunded: ["Partially refunded", "مستردة جزئياً"],
     };
     const label = (key) =>
-        labels[key] ? t(...labels[key]) : t("Requires review", "تتطلب مراجعة");
+        Object.hasOwn(labels, key) ? labels[key] : t("Requires review", "تتطلب مراجعة");
     async function load(page = 1) {
         const epoch = ++generation;
+        updateExportLinks = [];
         root.replaceChildren(
             el(
                 "h3",
@@ -143,17 +154,17 @@ window.mountPartnerBilling = ({
             ["country_code", "Country code", "رمز الدولة", 2],
             ["party_id", "Party ID", "رمز الطرف", 3],
         ]) {
-            const holder = el("label", t(en, arabic));
+            const holder = document.createElement("label");
             const input = document.createElement("input");
             input.name = key;
             input.maxLength = max;
             input.value = filters[key] || "";
-            holder.append(input);
+            holder.append(el("span", t(en, arabic)), input);
             form.append(holder);
         }
         const kind = document.createElement("select");
         kind.name = "kind";
-        kind.setAttribute("aria-label", t("CDR kind", "نوع سجل الشحن"));
+        accessibleLabel(kind, "CDR kind", "نوع سجل الشحن");
         for (const [value, en, arabic] of [
             ["all", "All records", "كل السجلات"],
             ["charges", "Charges", "الشحنات"],
@@ -201,10 +212,7 @@ window.mountPartnerBilling = ({
             // Validate every row before mounting invoice documents or enabling exports.
             validatePartnerBillingPage(result, provider.id, page);
             const exports = document.createElement("nav");
-            exports.setAttribute(
-                "aria-label",
-                t("Private reconciliation exports", "تصدير المطابقة الخاصة"),
-            );
+            accessibleLabel(exports, "Private reconciliation exports", "تصدير المطابقة الخاصة");
             for (const [format, en, arabic] of [
                 ["csv", "Download filtered CSV", "تنزيل CSV المرشح"],
                 ["pdf", "Download filtered PDF", "تنزيل PDF المرشح"],
@@ -214,6 +222,7 @@ window.mountPartnerBilling = ({
                     link.href = `/api/ocpi/providers/${provider.id}/billing-reconciliation/${format}?${new URLSearchParams({ ...filters, locale: ar() ? "ar" : "en" })}`;
                 };
                 update();
+                updateExportLinks.push(update);
                 link.onclick = (event) => {
                     if (!live()) event.preventDefault();
                     else update();
@@ -300,19 +309,15 @@ window.mountPartnerBilling = ({
                     ]) {
                         const amount =
                             key === "total_minor" ? invoice[key] : billing[key];
-                        card.append(
-                            el(
-                                "p",
-                                `${t(en, arabic)}: ${invoice.currency} ${EvMoney.format(amount, invoice.minor_units)}`,
-                            ),
-                        );
+                        const line = document.createElement("p");
+                        line.append(el("span", t(en, arabic)),
+                            document.createTextNode(`: ${invoice.currency} ${EvMoney.format(amount, invoice.minor_units)}`));
+                        card.append(line);
                     }
-                    card.append(
-                        el(
-                            "p",
-                            `${t("Refund reviews (not refunds)", "مراجعات الاسترداد وليست استردادات")}: ${billing.refund_review_count}`,
-                        ),
-                    );
+                    const reviews = document.createElement("p");
+                    reviews.append(el("span", t("Refund reviews (not refunds)", "مراجعات الاسترداد وليست استردادات")),
+                        document.createTextNode(`: ${billing.refund_review_count}`));
+                    card.append(reviews);
                     const documents = document.createElement("div");
                     card.append(documents);
                     window.mountFinancialDocuments?.({
@@ -368,11 +373,15 @@ window.mountPartnerBilling = ({
             content.append(retry);
         }
     }
+    window.addEventListener("ev:locale", () => {
+        if (live()) updateExportLinks.forEach((update) => update());
+    }, { signal });
     document.addEventListener(
         "visibilitychange",
         () => {
             if (document.hidden) {
                 generation++;
+                updateExportLinks = [];
                 root.replaceChildren();
             } else if (live()) {
                 const refresh = el("button", t("Refresh", "تحديث"));
@@ -389,6 +398,7 @@ window.mountPartnerBilling = ({
         "abort",
         () => {
             generation++;
+            updateExportLinks = [];
             root.replaceChildren();
         },
         { once: true },
