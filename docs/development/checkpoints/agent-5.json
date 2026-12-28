@@ -449,6 +449,14 @@
     "verification": "The pre-fix renderer exposed a wrong-case receipt. All 39 focused browser-renderer tests passed after the change. PHP 8.4.28 parsing and Node syntax passed. Existing Laravel coverage now checks the case ID and page on empty and populated histories; connected verification remains pending. Isolated PHP 8.4.28 replay ran the actual controller with fixture services and verified scoped populated and empty projections, no-store response, note allowlisting, denial of non-Admin and retired authority, and case-bound audit entries.",
     "next_action": "Verify exact-head Platform and connected Admin privacy before protected merge. Keep original moderation, privacy and deletion acceptance open.",
     "connected_fixture": "The existing hosted synthetic Chromium fixture checks wrong-case suppression and one explicit read-only recovery. JavaScript syntax passed. Local Chromium launcher could not find its browser binary, so runtime coverage is pending in hosted Platform.",
-    "prepared_source_sha": "009a62c4e6a64e0e39816b74bd82ceec87e97b16"
+    "prepared_source_sha": "009a62c4e6a64e0e39816b74bd82ceec87e97b16",
+    "pagination_followup": {
+      "original_requirement": "4.1.6",
+      "branch": "agent5/prepared-privacy-history-pagination-20261228",
+      "prepared_parent_sha": "ec4df415b2fc4114d3622582c0d1d904df2beff1",
+      "implementation": "Expose older private review decisions through explicit scoped page navigation. Verify requested case, page, last page and row count before showing any private notes. Retire old controls and notes during a new read, and retry a failed page without repeating a write. New paging actions use existing English and Arabic labels and the platform policy.",
+      "verification": "The exact parent renderer failed the added case because no next-page action was available. All 40 local renderer tests passed with the change. The regression covers 26 reviews, a wrong-page reply, cleared private content, detached-control rejection, exact-page retry and a return to page one. Both JavaScript files parsed. Connected browser and Laravel checks remain pending.",
+      "next_action": "Wait for exact protected PR #905 validation and integration, then reconcile the follow-up independently."
+    }
   }
 }

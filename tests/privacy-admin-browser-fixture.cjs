@@ -39,6 +39,7 @@ const fs = require("node:fs"),
           return {
             privacy_request_id: window.fixture.historyCase,
             current_page: 1,
+            last_page: 1,
             total: 1,
             data: [{ id: 52, from_status: "pending", to_status: "reviewing",
               note: "Synthetic private review note", created_at: "2026-11-07T12:00:00Z" }],

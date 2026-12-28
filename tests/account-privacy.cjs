@@ -96,7 +96,7 @@ const record = {
   created_at: "2026-11-07T10:00:00Z",
 };
 const historyPage = (data, overrides = {}) => ({
-  privacy_request_id: 22, current_page: 1, total: data.length, data, ...overrides,
+  privacy_request_id: 22, current_page: 1, last_page: 1, total: data.length, data, ...overrides,
 });
 const page = (data = [record]) => ({
   current_page: 1,
@@ -617,6 +617,48 @@ test("Admin review history suppresses wrong-case, wrong-page and contradictory r
   assert.equal(calls.length, 9);
   assert.ok(calls.slice(1).every(([path, method]) =>
     path === "admin/privacy-requests/22/reviews" && method === "GET"));
+});
+
+test("Admin can page private review history without retaining stale notes or controls", async () => {
+  const ui = fixture();
+  const row = {from_status: "pending", to_status: "reviewing", created_at: "2026-11-07T12:00:00Z"};
+  const first = historyPage(Array.from({length: 25}, (_, i) => ({
+    ...row, id: 30 - i, note: "First-page private note",
+  })), {last_page: 2, total: 26});
+  const second = historyPage([{...row, id: 5, note: "Earlier private note"}],
+    {current_page: 2, last_page: 2, total: 26});
+  const calls = [];
+  let badPage = true;
+  ui.setAdminActor({role: "admin", id: 4}, async (path, method) => {
+    calls.push([path, method]);
+    if (path.endsWith("/reviews")) return first;
+    if (path.endsWith("/reviews?page=2")) return badPage ? first : second;
+    return page([{...record, owner: {id: 3, name: "Private Customer", email: "private@example.test"},
+      details: "Request details retained for authorized review."}]);
+  });
+  await tick();
+  const button = (label) => nodes(ui.admin, "button").find(node => node.textContent === label);
+  await button("Private review history / سجل المراجعة").onclick();
+  assert.match(ui.admin.textContent, /First-page private note/);
+  const next = button("Next");
+  assert.ok(next);
+  await next.onclick();
+  assert.match(ui.admin.textContent, /Review history unavailable/);
+  assert.doesNotMatch(ui.admin.textContent, /First-page private note/);
+  await next.onclick();
+  badPage = false;
+  await button("Retry").onclick();
+  assert.match(ui.admin.textContent, /Earlier private note/);
+  assert.doesNotMatch(ui.admin.textContent, /First-page private note/);
+  await button("Previous").onclick();
+  assert.match(ui.admin.textContent, /First-page private note/);
+  assert.doesNotMatch(ui.admin.textContent, /Earlier private note/);
+  assert.deepEqual(calls.slice(1), [
+    ["admin/privacy-requests/22/reviews", "GET"],
+    ["admin/privacy-requests/22/reviews?page=2", "GET"],
+    ["admin/privacy-requests/22/reviews?page=2", "GET"],
+    ["admin/privacy-requests/22/reviews", "GET"],
+  ]);
 });
 
 test("delayed private privacy review history cannot reappear after logout", async () => {
