@@ -10,10 +10,15 @@ class FirmwareApi extends FixtureApi {
   bool manager = true,
       fail = true,
       revoked = false,
-      policy = false,
-      blocked = false;
-  final cancellations = <Map<String, dynamic>>[];
+      policy = false;
   final attempts = <Map<String, dynamic>>[];
+  final operationRows = <Map<String, dynamic>>[];
+  final operationActions = <(String, Map<String, dynamic>)>[];
+  final operationPageReads = <String?>[];
+  int? operationReplyPage, releaseReplyPage;
+  int operationLastPage = 1;
+  String releaseModel = 'Fixture';
+  String? releaseRevokedAt;
   bool active = true;
   bool failCompatibility = false;
   bool invalidCompatibility = false;
@@ -31,11 +36,10 @@ class FirmwareApi extends FixtureApi {
     Map<String, dynamic>? body,
     Map<String, String> query = const {},
   }) async {
-    if (path.endsWith('/firmware-operations/7/cancel')) {
+    if (path.contains('/firmware-operations/')) {
       expect(method, 'POST');
-      cancellations.add(Map<String, dynamic>.from(body!));
-      blocked = false;
-      return {'cancelled': true, 'source_command_sent': false};
+      operationActions.add((path, Map<String, dynamic>.from(body!)));
+      return {'source_command_sent': false};
     }
     if (path.endsWith('/firmware-compatibility')) {
       expect(method, 'GET');
@@ -68,6 +72,7 @@ class FirmwareApi extends FixtureApi {
       };
     }
     if (path.endsWith('/firmware-releases')) {
+      expect(method, 'GET');
       expect(query['manufacturer'], 'Synthetic');
       expect(query['model'], 'Fixture');
       expect(query['active'], 'true');
@@ -79,6 +84,9 @@ class FirmwareApi extends FixtureApi {
                   'id': 1,
                   'version': 'sim-v1',
                   'sha256': 'synthetic',
+                  'manufacturer': 'Synthetic',
+                  'model': releaseModel,
+                  'revoked_at': releaseRevokedAt,
                   if (policy)
                     'compatibility_policy': {
                       'protocols': ['1.6'],
@@ -87,8 +95,8 @@ class FirmwareApi extends FixtureApi {
                     },
                 },
               ],
-        'current_page': 1,
-        'last_page': 1,
+        'current_page': releaseReplyPage ?? 1,
+        'last_page': releaseReplyPage ?? 1,
         'total': revoked ? 0 : 1,
       };
     }
@@ -101,32 +109,205 @@ class FirmwareApi extends FixtureApi {
       if (fail) throw const ApiException(503, 'PRIVATE SOURCE URL');
       return {'id': 7, 'status': 'outcome_unknown'};
     }
+    operationPageReads.add(query['page']);
     return {
-      'data': blocked
-          ? [
-              {
-                'id': 7,
-                'release_id': 1,
-                'version': 'sim-v1',
-                'sha256': 'synthetic',
-                'status': 'not_dispatched',
-                'can_cancel': true,
-                'attempted_at': '2026-11-14',
-                'reviewed_at': null,
-                'created_at': '2026-11-14',
-              },
-            ]
-          : <Map<String, dynamic>>[],
-      'current_page': 1,
-      'last_page': 1,
-      'total': 0,
+      'data': operationRows,
+      'current_page': operationReplyPage ?? int.parse(query['page']!),
+      'last_page': operationLastPage,
+      'total': operationRows.length,
       'can_manage': manager,
       'adapter_enabled': true,
+      'physical_execution_verified': false,
     };
   }
 }
 
 void main() {
+  testWidgets('firmware actions follow recorded operation eligibility', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(800, 3500));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const attempted = '2026-12-28T00:00:00Z';
+    const cancel = 'Cancel firmware before dispatch';
+    const review = 'Review firmware source evidence';
+    const cases = <(String, Object?, Object?, String?, String?)>[
+      ('requested', true, null, null, cancel),
+      ('not_dispatched', true, attempted, null, cancel),
+      ('transport_submitted', false, attempted, null, review),
+      ('outcome_unknown', false, attempted, null, review),
+      ('dispatching', false, attempted, null, review),
+      ('requested', false, null, null, null),
+      ('requested', null, null, null, null),
+      ('requested', true, attempted, null, null),
+      ('not_dispatched', false, attempted, null, null),
+      ('transport_submitted', true, attempted, null, null),
+      ('outcome_unknown', false, null, null, null),
+      ('dispatching', false, '', null, null),
+      ('dispatching', false, 123, null, null),
+      ('transport_submitted', false, attempted, attempted, null),
+      ('source_failed', false, attempted, null, null),
+      ('cancelled_unsent', false, null, null, null),
+      ('future_status', false, attempted, null, null),
+      ('not_dispatched', true, attempted, null, null),
+    ];
+    final api = FirmwareApi();
+    for (final (index, row) in cases.indexed) {
+      final (status, canCancel, attemptedAt, reviewedAt, expected) = row;
+      api.operationRows.add({
+        'id': index + 1,
+        'version': 'sim-v1',
+        'sha256': 'synthetic',
+        'status': status,
+        if (canCancel != null) 'can_cancel': canCancel,
+        'attempted_at': attemptedAt,
+        if (status == 'not_dispatched' && expected == cancel)
+          'pre_dispatch_blocked_at': attempted,
+        'reviewed_at': reviewedAt,
+        'created_at': attempted,
+      });
+    }
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ChargerFirmwareView(
+          api: api,
+          companyId: 1,
+          chargerId: 2,
+          manufacturer: 'Synthetic',
+          model: 'Fixture',
+          onExpired: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    Finder card(int id) => find.ancestor(
+      of: find.text('#$id · sim-v1'),
+      matching: find.byType(Card),
+    );
+    Finder label(int id, String text) =>
+        find.descendant(of: card(id), matching: find.text(text));
+
+    for (final (index, row) in cases.indexed) {
+      final (_, _, _, _, expected) = row;
+      final id = index + 1;
+      expect(card(id), findsOneWidget);
+      for (final action in [cancel, review]) {
+        expect(
+          label(id, action),
+          action == expected ? findsOneWidget : findsNothing,
+        );
+      }
+    }
+    expect(api.operationActions, isEmpty);
+
+    const note = 'Confirmed synthetic maintenance record';
+    for (final (id, title) in [(2, cancel), (3, review)]) {
+      await tester.tap(label(id, title));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField), note);
+      await tester.tap(find.text('Confirm'));
+      await tester.pumpAndSettle();
+    }
+    const path = 'vendor-ops/companies/1/chargers/2/firmware-operations';
+    expect(api.operationActions.map((action) => action.$1), [
+      '$path/2/cancel',
+      '$path/3/review',
+    ]);
+    for (final (_, body) in api.operationActions) {
+      expect(body, {'note': note});
+    }
+    expect(api.attempts, isEmpty);
+
+    api.manager = false;
+    await tester.tap(find.text('Refresh'));
+    await tester.pumpAndSettle();
+    expect(card(2), findsOneWidget);
+    expect(card(3), findsOneWidget);
+    expect(find.text(cancel), findsNothing);
+    expect(find.text(review), findsNothing);
+    expect(api.operationActions, hasLength(2));
+  });
+
+  testWidgets('firmware pages validate the request and release scope', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(800, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const cancel = 'Cancel firmware before dispatch';
+    const request = 'Request signed firmware';
+    const row = {
+      'id': 7,
+      'version': 'sim-op',
+      'sha256': 'synthetic',
+      'status': 'requested',
+      'attempted_at': null,
+      'reviewed_at': null,
+      'can_cancel': true,
+    };
+    final api = FirmwareApi()
+      ..operationLastPage = 2
+      ..operationRows.add(row);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ChargerFirmwareView(
+          api: api,
+          companyId: 1,
+          chargerId: 2,
+          manufacturer: 'Synthetic',
+          model: 'Fixture',
+          onExpired: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(cancel), findsOneWidget);
+    expect(find.text(request), findsOneWidget);
+
+    Future<void> tap(String title) async {
+      await tester.tap(find.text(title));
+      await tester.pumpAndSettle();
+    }
+
+    api.operationReplyPage = 1;
+    await tap('Next');
+    expect(find.text('#7 · sim-op'), findsNothing);
+    expect(find.text(cancel), findsNothing);
+    expect(find.text(request), findsNothing);
+    api.operationReplyPage = null;
+    await tap('Refresh');
+    expect(api.operationPageReads, ['1', '2', '2']);
+    expect(find.text(cancel), findsOneWidget);
+    expect(find.text(request), findsOneWidget);
+
+    api.operationRows.add(row);
+    await tap('Refresh');
+    expect(find.text('#7 · sim-op'), findsNothing);
+    expect(find.text(cancel), findsNothing);
+    expect(find.text(request), findsNothing);
+    api.operationRows.removeLast();
+
+    for (final (replyPage, model, revokedAt) in [
+      (2, 'Fixture', null),
+      (1, 'Other model', null),
+      (1, 'Fixture', '2026-12-28T00:00:00Z'),
+    ]) {
+      api
+        ..releaseReplyPage = replyPage
+        ..releaseModel = model
+        ..releaseRevokedAt = revokedAt;
+      await tap('Refresh');
+      expect(find.text(cancel), findsOneWidget);
+      expect(find.text(request), findsNothing);
+    }
+    api.releaseRevokedAt = null;
+    await tap('Refresh');
+    expect(find.text(cancel), findsOneWidget);
+    expect(find.text(request), findsOneWidget);
+    expect(api.operationActions, isEmpty);
+    expect(api.attempts, isEmpty);
+  });
+
   testWidgets(
     'unknown firmware response keeps exact release and identity even after catalog revocation',
     (tester) async {
