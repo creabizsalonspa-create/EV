@@ -688,6 +688,24 @@
         "prepared_base": "09380e7c850c1f23db58b326510266472c4deb21",
         "verification": "Protected hosted validation pending."
       }
+    ],
+    "after_916": [
+      {
+        "branch": "agent2/prepared-ocpi-enrollment-language-fallback-20261228",
+        "source_sha": "cab854664fd0346c5450b80730ff1854ff839237"
+      },
+      {
+        "branch": "agent3/prepared-receipt-draft-continuity-20261228",
+        "source_sha": "3ac5da7e9e34b2e66690fb8868ca1e183da1a341"
+      },
+      {
+        "branch": "agent1/prepared-diagnostic-download-evidence-20261229",
+        "source_sha": "bd2c6b7fe60940c30ff96dcde967fb2b5f6ae70a"
+      },
+      {
+        "branch": "agent5/prepared-regional-review-refresh-20261229",
+        "source_sha": "093eb753825ab9d729eb2a65d4cc23183344d29e"
+      }
     ]
   },
   "admin_language_open_editor_candidate": {
@@ -884,7 +902,49 @@
       "failed_job": 161988670881,
       "failure": "The localization audit matched credential action and state key prefixes as standalone resource keys.",
       "correction": "Use the same dynamic template-key syntax as the existing roaming views. The complete bilingual resource names and audit rules are preserved.",
-      "verification": "The exact prior head reproduced the hosted assertion locally. The unmodified static audit passed all 1,377 bilingual entries and all four registered source files after the correction. Focused policy and credential lifecycle checks passed in Dubai and Los Angeles. Local Chromium is unavailable. Require exact-head hosted validation."
+      "verification": "The exact prior head reproduced the hosted assertion locally. The unmodified static audit passed all 1,377 bilingual entries and all four registered source files after the correction. Focused policy and credential lifecycle checks passed in Dubai and Los Angeles. Local Chromium is unavailable. Require exact-head hosted validation.",
+      "corrected_source": "6a5ed9c48d1eebc46aa3f7f19c6f789f91b1ab7a",
+      "corrected_platform_run": 52379357205
+    },
+    "protected_integration": {
+      "pr": 916,
+      "source_sha": "6a5ed9c48d1eebc46aa3f7f19c6f789f91b1ab7a",
+      "merge_sha": "409b97fe2471fcc289548bc33db9eaa74700874a",
+      "tree": "8e11e1b5046ddfc4449cf3c78ce88055b17cecb2",
+      "platform_run": 52379357205,
+      "verification": "All six required hosted jobs passed at exact corrected source. The localization, language activation, web-session and financial browser suites passed. Canonical merge tree and parents match verified source. Keep full original requirements and production acceptance open."
     }
+  },
+  "admin_role_history_scope_candidate": {
+    "original_requirement": "4.1.5",
+    "branch": "agent5/prepared-role-history-background-20261229",
+    "previous_source": "d2f4238897e48e6684a1a6a7e9d1173e9b6c5c8a",
+    "candidate_base": "6a5ed9c48d1eebc46aa3f7f19c6f789f91b1ab7a",
+    "implementation": "Keep private role-history pagination on the submitted account and role. Reject wrong-page evidence and retire duplicate, detached and backgrounded controls. A hidden page clears role history and filters, aborts in-flight reads and requires an explicit Search to reopen.",
+    "verification": "The prior staged source failed to abort a pending page read when hidden. The corrected renderer passed all nine focused role-history fixtures in Asia/Dubai and America/Los_Angeles. Coverage includes late responses, scoped pagination, focus and language changes, and an explicit fresh read. Syntax passed. The existing hosted web-session command runs the focused suite.",
+    "next_action": "Require protected integration after corrected #916 and hosted Platform on this candidate. Original permission-administration acceptance remains open."
+  },
+  "private_history_and_case_evidence_next": {
+    "branch": "agent5/prepared-private-history-and-evidence-20261229",
+    "based_on_pr": 916,
+    "based_on_source": "6a5ed9c48d1eebc46aa3f7f19c6f789f91b1ab7a",
+    "prepared_components": {
+      "admin_role_history": "35507d8b9470b3fec0f5394c6e0597bb7b663bf6",
+      "case_evidence": "388a3ba2e61e00d17ea61b78832443934846ce97"
+    },
+    "verification": "Seven overlay paths verified against the corrected #916. Nine local Admin role-history fixtures passed in Dubai and Los Angeles. Private evidence denial, transient retry and scoped reopening passed in Dubai and Honolulu. The real disposable Laravel Super Admin disable/re-enable scenario is in the existing connected browser suite and remains unexecuted.",
+    "next_action": "Require hosted Platform on exact combined source and keep full original translation, regional presentation and permission administration acceptance open.",
+    "admin_authoritative_denial": {
+      "original_requirement": "4.1.5",
+      "prepared_parent": "ceafaa20f95b9b56d483232042427d5905feef1e",
+      "implementation": "An authoritative Admin role-history denial clears mounted private rows and retires cursor retries. Recoverable failures still allow retry. The existing Search starts a new authorized scope explicitly.",
+      "verification": "The prior prepared renderer retained a private row after a definitive denial. Ten focused cases passed in Dubai and Los Angeles, including four denial statuses, recoverable 503, Arabic feedback, focus returned to status, retirement of the stale retry and a new scoped GET. Production platform API passes error status and the existing web-session command includes the test. Hosted validation and full original requirement acceptance remain pending."
+    },
+    "app_download_keyboard_recovery": {
+      "source": "4013a212fba087c1026b281c3f2210e2b4d048e8",
+      "verification": "The exact prior renderer lost keyboard focus after a temporary private download failure. The updated evidence view passed focused Dubai and Honolulu checks for transient retry, definitive denial, preserved outside focus, and explicit authorized recovery across the language policy. Connected Chromium and real Laravel are pending."
+    },
+    "canonical_merge_sha": "409b97fe2471fcc289548bc33db9eaa74700874a",
+    "prepared_source_sha": "f50ff5359f26bf2696b1d074854fa53507764a89"
   }
 }
