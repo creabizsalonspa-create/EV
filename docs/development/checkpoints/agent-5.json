@@ -533,6 +533,15 @@
         },
         "verification": "All 41 renderer cases passed again in Dubai and Los Angeles. The isolated PHP 8.4 controller replay confirmed stable pagination after an append. Five language-policy checks passed. Connected browser and Laravel verification await the new protected run.",
         "next_action": "Confirm the canonical merge base and the exact-source Platform results. Keep original acceptance for 4.1.6, 2.10.5 and 2.10.7 open."
+      },
+      "protected_integration": {
+        "pr": 908,
+        "source_sha": "ab9e7dcd8853bd37bc528e8059c9dd235b5be90b",
+        "merge_sha": "ec5912a286b32149e67c11ce990484af3ba15ca4",
+        "merge_tree": "fc6d80e7942058b9af113da8280ee0539516dc13",
+        "platform_run": 52251349645,
+        "native_run": 52251349596,
+        "verification": "All six Platform and both Native jobs passed. The canonical merge tree and ordered parents matched the tested candidate. Full original scope for 4.1.6, 2.10.5 and 2.10.7 remains open."
       }
     }
   },
@@ -548,24 +557,34 @@
   "current_prepared_candidates": {
     "observed_capacity": "Four simultaneous execution slots including coordinator. All five workstreams advanced using the available slots.",
     "charging": {
-      "source_sha": "d696b4ca16313560dae6724c0323dae9b5fffe91",
-      "branch": "agent1/prepared-repair-history-pending-20261229",
-      "next_action": "Reconcile the shared vendor-ops renderer after #907. Connected verification pending."
+      "source_sha": "65f679b275b802c399b00aff6c002bd740945463",
+      "branch": "agent1/prepared-repair-history-after-907-20261229",
+      "next_action": "Source incorporates #907. Focused repair and firmware checks passed in both zones. Connected verification pending."
     },
     "roaming": {
       "source_sha": "12ac40b80a0fd5adc2849f1f9304235064282e9b",
       "branch": "agent2/prepared-roaming-source-cancellation-20261228",
-      "next_action": "Sequence through protected verification. Connected Laravel checks and original 6.3.7 remain open."
+      "next_action": "Sequence through protected verification. Connected Laravel checks and original 6.3.7 remain open.",
+      "next_candidate": {
+        "source_sha": "fe27d9c4fdaf6ed15f674a563580416ec7e1dcb6",
+        "branch": "agent2/prepared-ocpi-contract-history-pagination-20261228",
+        "next_action": "Focused English and Arabic paging and recovery passed. Connected verification pending."
+      }
     },
     "finance": {
       "source_sha": "4ce9995029fc3b16f5fc92ca006eda7bb66c114b",
       "branch": "agent3/prepared-partner-credit-interval-20261228",
-      "next_action": "Sequence through protected verification. Connected Laravel and original 7.3.7 remain open."
+      "next_action": "Sequence through protected verification. Connected Laravel and original 7.3.7 remain open.",
+      "next_candidate": {
+        "source_sha": "d96588d6169ee634be6bfaf22062c0e2e5058a17",
+        "branch": "agent3/prepared-partner-billing-locale-20261228",
+        "next_action": "Six focused checks passed. Run connected browser language and export verification."
+      }
     },
     "applications": {
-      "source_sha": "6df777fbe7d4ac5da6d1c132bfebf47d4f7cb03b",
+      "source_sha": "d6ae41c725f5a90662aa23fe3012a80e3a9d067a",
       "branch": "agent4/prepared-privacy-receipt-clocks-app37",
-      "next_action": "Reconcile after the Admin snapshot. Local three-way combination passed 42 focused tests. Connected verification and original 2.10.7 remain open."
+      "next_action": "The reconciled candidate uses the exact #908 tree now present on canonical. All 42 focused cases passed in both zones. Connected verification pending."
     }
   },
   "admin_language_open_editor_candidate": {
@@ -577,6 +596,9 @@
     "branch": "agent5/prepared-admin-language-stale-editor-20261228",
     "implementation": "Retire an open Super Admin language form when a newer server-confirmed policy revision arrives. Reject delayed authorized reads and save receipts from older revisions. An explicit Super Admin refresh reopens the editor when the authenticated settings match the current revision. A storage hint alone cannot retire the form or apply policy.",
     "verification": "Exact #908 base reproduced the stale editable form. Six focused policy checks passed, including cross-tab public confirmation, English fallback, no obsolete write, a deliberate Admin read, and an in-flight stale save receipt. All three JS files passed Node syntax. The existing hosted two-tab Chromium fixture also exercises stale editor retirement and explicit reopening. Local Chromium is unavailable. Original full workflow localization acceptance remains open. Both Dubai and Los Angeles runs passed the six focused checks. A newer confirmed revision now retires the editor immediately even when two successive changes return Arabic to its earlier state and the follow-up public fetch is pending.",
-    "next_action": "After #908, verify the prepared base tree against the canonical merge tree and reconcile the candidate for the next protected validation batch."
+    "next_action": "Require exact-head hosted Platform and the connected cross-tab browser fixture before protected integration. Keep original requirement 2.10.5 open.",
+    "prepared_source_sha": "ff1b254ed4cfd99ae7accab5b53727ed5b0a2611",
+    "canonical_sha": "ec5912a286b32149e67c11ce990484af3ba15ca4",
+    "canonical_tree": "fc6d80e7942058b9af113da8280ee0539516dc13"
   }
 }
