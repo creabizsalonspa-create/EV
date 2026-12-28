@@ -70,7 +70,7 @@ withSource(async (f) => {
         exact: true,
       })
       .click();
-    let panel = ops.locator("[data-partner-billing]");
+    const panel = ops.locator("[data-partner-billing]");
     await panel.getByText(f.invoice.number, { exact: true }).first().waitFor();
     assert(
       (await panel.textContent()).includes("Credited without cash collection"),
@@ -109,16 +109,27 @@ withSource(async (f) => {
         assert.equal(csv.trim().split("\n").length, 2);
       }
     }
-    await page.locator("#language").click();
-    await ops
-      .getByRole("button", { name: "مطابقة فوترة الشريك", exact: true })
-      .click();
-    panel = ops.locator("[data-partner-billing]");
+    let repeatedReads = 0;
+    page.on("request", (request) => {
+      if (new URL(request.url()).pathname.endsWith("/billing-reconciliation"))
+        repeatedReads++;
+    });
+    const currency = panel.locator("input[name=currency]");
+    await currency.fill("AED");
+    await page.evaluate(() => document.querySelector("#language").click());
     await panel
       .getByText("تمت التسوية دون تحصيل نقدي", { exact: true })
       .first()
       .waitFor();
     assert.equal(await page.locator("html").getAttribute("dir"), "rtl");
+    assert.equal(await currency.inputValue(), "AED");
+    assert.equal(await currency.evaluate((node) => node === document.activeElement), true);
+    const arabicCsv = await panel.getByRole("link", { name: "تنزيل CSV المرشح", exact: true }).getAttribute("href");
+    const exportParams = new URL(arabicCsv, f.base).searchParams;
+    assert.equal(exportParams.get("locale"), "ar");
+    assert.equal(exportParams.get("kind"), "credits");
+    assert.equal(exportParams.has("currency"), false);
+    assert.equal(repeatedReads, 0);
     await page.evaluate(() => {
       Object.defineProperty(document, "hidden", {
         value: true,

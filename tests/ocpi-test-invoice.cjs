@@ -57,6 +57,28 @@ withSource(async (f) => {
       .click();
     let form = card.locator("[data-ocpi-invoice-consent]");
     await form.waitFor();
+    await form.evaluate((node) => {
+      window.savedInvoiceConsent = node;
+      document.querySelector("#language").click();
+    });
+    await form.getByRole("button", { name: "إنشاء فاتورة تجريبية", exact: true }).waitFor();
+    await form.evaluate((node) => {
+      if (node !== window.savedInvoiceConsent) throw Error("Consent form was replaced");
+      Object.defineProperty(document, "hidden", { value: true, configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+      Object.defineProperty(document, "hidden", { value: false, configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+      const previous = window.savedInvoiceConsent;
+      previous.querySelector("input").checked = true;
+      previous.dispatchEvent(new Event("submit", { cancelable: true }));
+      delete window.savedInvoiceConsent;
+      document.querySelector("#language").click();
+    });
+    assert.equal(await form.count(), 0);
+    assert.equal(original, null);
+    assert.equal(attempts, 0);
+    await card.getByRole("button", { name: "Refresh invoice preview", exact: true }).click();
+    await form.waitFor();
     await page.locator("#language").click();
     await form
       .getByRole("button", { name: "إنشاء فاتورة تجريبية", exact: true })
