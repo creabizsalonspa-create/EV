@@ -87,10 +87,10 @@ async function verifyAdminRefresh() {
 
 async function verifyAdminSaveReceipts() {
     const announcements = [];
-    const window = {
+    const window = Object.assign(new EventTarget(), {
         EvLocale: { refreshLanguages: async settings => { refreshes.push(settings); } },
         EvLanguages: { announceRevision: revision => { announcements.push(revision); } },
-    };
+    });
     const toggle = { checked: false };
     const save = {};
     const form = { elements: { arabic_enabled: toggle }, reset() {}, querySelector: () => save };
@@ -281,6 +281,92 @@ async function verifyCrossTabLanguageRefresh() {
     assert.deepEqual(writes, [[key, "4"]]);
 }
 
+async function verifyOpenAdminFormTracksNewPolicy() {
+    const window = new EventTarget();
+    const document = new EventTarget();
+    const toggle = {};
+    const save = {};
+    const form = { elements: { arabic_enabled: toggle }, reset() {}, querySelector: () => save };
+    const refresh = {};
+    const status = { dataset: {} };
+    const root = { querySelector: () => form };
+    document.documentElement = { lang: "en" };
+    document.getElementById = id => ({
+        "admin-settings": root,
+        "admin-language-refresh": refresh,
+        "admin-language-status": status,
+    })[id];
+    const policy = (revision, arabic_enabled) => ({
+        default_language: "en", revision, arabic_enabled,
+        enabled_languages: arabic_enabled ? ["en", "ar"] : ["en"],
+    });
+    let publicSettings = policy(4, true);
+    let adminSettings = publicSettings;
+    let adminReads = 0;
+    let finishSave;
+    const writes = [];
+    for (const script of ["language-activation.js", "admin-language-settings.js"]) {
+        runInNewContext(readFileSync("services/business-api/public/" + script, "utf8"), {
+            document, window, Event, AbortSignal,
+            localStorage: { getItem: () => "ar" },
+            fetch: async () => ({ ok: true, json: async () => publicSettings }),
+        });
+    }
+    window.EvLocale = {
+        refreshLanguages: confirmedPolicy => window.EvLanguages.refresh({ force: true, confirmedPolicy }),
+    };
+    const dispatch = () => form.onsubmit({ preventDefault() {} });
+    await window.EvAdminLanguageSettings.setActor({ role: "admin" }, async (_, method, body) => {
+        if (method === "PUT") {
+            writes.push({ ...body });
+            return new Promise(resolve => { finishSave = resolve; });
+        }
+        adminReads++;
+        return adminSettings;
+    });
+    assert.equal(save.disabled, false);
+    assert.equal(toggle.checked, true);
+    assert.equal(window.EvLanguages.language, "ar");
+
+    const signal = revision => window.dispatchEvent(Object.assign(new Event("storage"), {
+        key: "creabiz.language-policy-revision", newValue: String(revision),
+    }));
+    signal(5);
+    await window.EvLanguages.refresh();
+    assert.equal(save.disabled, false, "A storage hint only must not invalidate the form");
+
+    publicSettings = policy(5, false);
+    signal(5);
+    await window.EvLanguages.refresh();
+    assert.equal(window.EvLanguages.language, "en");
+    assert.equal(form.hidden, true, "A newer confirmed revision must retire the open form");
+    assert.equal(save.disabled, true);
+    assert.match(status.textContent, /changed since this form was loaded/);
+    await dispatch();
+    assert.equal(writes.length, 0);
+    assert.equal(adminReads, 1, "Reopening the editor requires an explicit authorized read");
+    await refresh.onclick();
+    assert.equal(form.hidden, true, "A delayed settings response must not reopen the form");
+
+    adminSettings = publicSettings;
+    await refresh.onclick();
+    assert.equal(form.hidden, false);
+    assert.equal(save.disabled, false);
+    assert.equal(toggle.checked, false);
+    toggle.checked = true;
+    const saving = dispatch();
+    assert.deepEqual(writes, [{ arabic_enabled: true, expected_revision: 5 }]);
+
+    publicSettings = policy(7, false);
+    signal(7);
+    await window.EvLanguages.refresh();
+    finishSave(policy(6, true));
+    await saving;
+    assert.equal(form.hidden, true, "An older in-flight receipt must not reopen the form");
+    assert.equal(save.disabled, true);
+    assert.equal(window.EvLanguages.language, "en");
+}
+
 (async () => {
     await verifyCrossTabLanguageRefresh();
     console.log("PASS cross-tab changes refresh authoritative settings.");
@@ -293,6 +379,8 @@ async function verifyCrossTabLanguageRefresh() {
     console.log("PASS authoritative Super Admin settings refresh switches the tab to English.");
     await verifyAdminSaveReceipts();
     console.log("PASS Super Admin accepts only matching language settings receipts.");
+    await verifyOpenAdminFormTracksNewPolicy();
+    console.log("PASS An open Super Admin form retires after a newer confirmed language policy.");
     const browser = await chromium.launch({
         executablePath: process.env.EV_CHROMIUM_PATH || undefined,
         args: ["--no-sandbox"],
@@ -414,6 +502,16 @@ async function verifyCrossTabLanguageRefresh() {
         await other.goto("https://language-policy.example.test/");
         await other.evaluate(() => EvLocale.refreshLanguages());
         assert.deepEqual(await read(other), arabic);
+        await other.exposeFunction("readPublicLanguageFixture", () => ({
+            default_language: "en", enabled_languages: enabledLanguages,
+            arabic_enabled: enabledLanguages.includes("ar"), revision,
+        }));
+        await other.evaluate(() => EvAdminLanguageSettings.setActor({ role: "admin" }, (_, method) => {
+            if (method === "PUT") throw Error("The secondary fixture is read-only");
+            return window.readPublicLanguageFixture();
+        }));
+        const otherForm = other.locator("#admin-settings form");
+        await otherForm.waitFor({ state: "visible" });
 
         await page.exposeFunction("applyPublicLanguageFixture", (enabled, nextRevision) => {
             assert.equal(nextRevision, revision + 1);
@@ -447,6 +545,11 @@ async function verifyCrossTabLanguageRefresh() {
             await page.waitForFunction(() => !document.getElementById("admin-language-refresh").disabled);
             await other.waitForFunction(lang => document.documentElement.lang === lang, expected.active);
             assert.deepEqual(await read(other), expected, "An open tab must follow a confirmed language change");
+            await otherForm.waitFor({ state: "hidden" });
+            assert.equal(await otherForm.locator("button").isDisabled(), true);
+            await other.locator("#admin-language-refresh").click();
+            await otherForm.waitFor({ state: "visible" });
+            assert.equal(await otherForm.locator("input").isChecked(), enabled);
         }
         await page.evaluate(() => {
             const form = document.querySelector("#admin-settings form");
