@@ -9,6 +9,7 @@ window.mountFinancialDocuments = ({
 }) => {
     const originalActor = actor(), owner = originalActor?.id, role = originalActor?.role;
     let busy = false, generation = 0, lifecycle = 0;
+    let preferredDocumentLocale;
     const owned = () => owner != null && container.isConnected &&
         actor() === originalActor && actor()?.id === owner && actor()?.role === role;
     const alive = () => owned() && !document.hidden;
@@ -235,7 +236,7 @@ window.mountFinancialDocuments = ({
         const control = content.querySelector('select[name="locale"]');
         if (control) {
             const { EvLanguages } = window;
-            EvLanguages.updateSelector(control, control.dataset.preferredLocale || EvLanguages.language);
+            EvLanguages.updateSelector(control, preferredDocumentLocale ?? EvLanguages.language);
         }
     }
     window.addEventListener("ev:locale", syncDocumentLanguage);
@@ -329,7 +330,9 @@ window.mountFinancialDocuments = ({
             },
         );
         const language = content.querySelector('select[name="locale"]');
-        language.onchange = () => { language.dataset.preferredLocale = language.value; };
+        language.onchange = () => {
+            if (alive() && language.isConnected) preferredDocumentLocale = language.value;
+        };
         syncDocumentLanguage();
         if (sourceKind != null) content.querySelector('[name="source_kind"]').disabled = true;
         if (sourceId != null) content.querySelector('[name="source_id"]').readOnly = true;
@@ -486,6 +489,7 @@ window.mountFinancialDocuments = ({
         if (document.hidden) {
             lifecycle++;
             generation++;
+            preferredDocumentLocale = undefined;
             busy = false;
             content.replaceChildren();
             state.replaceChildren(t("span", "Private documents hidden. Reopen to refresh.", "المستندات الخاصة مخفية. أعد فتحها للتحديث."));

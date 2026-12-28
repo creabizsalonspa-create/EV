@@ -35,15 +35,15 @@ class Element {
 test("receipt language follows confirmed Admin decisions even when the public policy read fails", async () => {
     const container = new Element("section");
     const window = new EventTarget();
-    const document = {
+    const document = Object.assign(new EventTarget(), {
         hidden: false,
         documentElement: {},
         createElement: tag => new Element(tag),
+        createTextNode: text => Object.assign(new Element("#text"), { textContent: text }),
         querySelectorAll: selector => container.querySelectorAll(selector),
         querySelector: () => null,
         getElementById: () => null,
-        addEventListener() {},
-    };
+    });
 
     const locale = createContext({
         window, document, Event, Element, AbortController, AbortSignal, URLSearchParams,
@@ -66,7 +66,22 @@ test("receipt language follows confirmed Admin decisions even when the public po
         ui: (tag, key) => window.EvLocale.bind(document.createElement(tag), key),
         api: async path => {
             calls.push(path);
-            return { current_page: 1, last_page: 1, data: [] };
+            const page = Number(new URLSearchParams(path.split("?")[1]).get("page"));
+            return {
+                current_page: page,
+                last_page: 2,
+                data: [{
+                    id: page,
+                    source_id: 7,
+                    source_kind: "charging_invoice",
+                    locale: "ar",
+                    number: "CB-TDOC-AE-P-2026-" + String(page).padStart(9, "0"),
+                    pdf_sha256: "a".repeat(64),
+                    csv_sha256: "b".repeat(64),
+                    legal_status: "TEST_DOCUMENT_NOT_LEGALLY_APPROVED",
+                    external_provider_verified: false,
+                }],
+            };
         },
     });
     await window.EvLanguages.refresh();
@@ -98,4 +113,23 @@ test("receipt language follows confirmed Admin decisions even when the public po
     assert.equal(control.value, "en");
     assert.equal(getLocale(), control);
     assert.deepEqual(calls, ["financial/documents?page=1"]);
+
+    const next = container.querySelectorAll("button").find(
+        button => button.dataset.i18n === "Next documents",
+    );
+    await next.onclick();
+    assert.notEqual(getLocale(), control);
+    assert.equal(getLocale().value, "en");
+    assert.deepEqual(calls, ["financial/documents?page=1", "financial/documents?page=2"]);
+    assert.equal(container.querySelectorAll("a")[0].href, "/api/financial/documents/2/download/pdf");
+
+    document.hidden = true;
+    document.dispatchEvent(new Event("visibilitychange"));
+    assert.equal(getLocale(), undefined);
+    document.hidden = false;
+    document.dispatchEvent(new Event("visibilitychange"));
+    await refresh(true, 7);
+    await container.querySelectorAll("button")[0].onclick();
+    assert.equal(getLocale().value, "ar");
+    assert.deepEqual(calls, ["financial/documents?page=1", "financial/documents?page=2", "financial/documents?page=1"]);
 });

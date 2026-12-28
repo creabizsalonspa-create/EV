@@ -696,5 +696,17 @@
     },
     "local_proof": "The receipt selector test failed on exact baseline because Arabic remained available while disabled, then passed with English default, confirmed Arabic activation, confirmed English fallback, saved Arabic restoration, explicit English preservation and no private reread. Eight finance component cases and simulated invoice VM passed, 53 isolated PHP/SQLite cases and four PHP parses passed, and connected JavaScript syntax passed.",
     "pending": "Protected integration and full connected browser/Laravel acceptance remain pending. Assigned original scope and external legal approval remain open."
+  },
+  "financial_document_draft_continuity": {
+    "branch": "agent3/prepared-receipt-draft-continuity-20261228",
+    "canonical_at_preparation": "fa5e0e73815aaecdfe76fcbb56ef4cc0f5078b81",
+    "prepared_finance_parent": "86c847da81f09cc5027f3d966403669a6f69787e",
+    "scope": "Keep an explicitly selected generation language across the authenticated document pane's pagination and refresh. Current Admin availability still controls the submitted language, and hiding the private pane discards its draft before the next open.",
+    "original_requirements": {
+      "2.10.5": "MERGED_PENDING_EVIDENCE",
+      "7.2.7": "READY"
+    },
+    "local_proof": "Exact parent regression reproduced an explicit English draft switching to Arabic after Next documents while the interface was Arabic. The candidate preserved the draft, checked the second page's immutable PDF download target, and reset the draft after the document was hidden. Eight scoped finance component cases and the simulated invoice VM passed. JavaScript syntax passed.",
+    "pending": "Protected integration, connected browser/Laravel verification and external legal approval remain pending."
   }
 }
