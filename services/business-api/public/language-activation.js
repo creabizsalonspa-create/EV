@@ -66,8 +66,9 @@
         pending = current;
         if (confirmedPolicy) {
             const wasArabicEnabled = arabicEnabled;
+            const previousRevision = revision;
             applyPolicy(confirmedPolicy);
-            if (arabicEnabled !== wasArabicEnabled) notify();
+            if (arabicEnabled !== wasArabicEnabled || revision !== previousRevision) notify();
         }
         return current;
     }

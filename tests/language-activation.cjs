@@ -304,12 +304,13 @@ async function verifyOpenAdminFormTracksNewPolicy() {
     let adminSettings = publicSettings;
     let adminReads = 0;
     let finishSave;
+    let delayedPublicResponse;
     const writes = [];
     for (const script of ["language-activation.js", "admin-language-settings.js"]) {
         runInNewContext(readFileSync("services/business-api/public/" + script, "utf8"), {
             document, window, Event, AbortSignal,
             localStorage: { getItem: () => "ar" },
-            fetch: async () => ({ ok: true, json: async () => publicSettings }),
+            fetch: async () => delayedPublicResponse ?? ({ ok: true, json: async () => publicSettings }),
         });
     }
     window.EvLocale = {
@@ -365,6 +366,20 @@ async function verifyOpenAdminFormTracksNewPolicy() {
     assert.equal(form.hidden, true, "An older in-flight receipt must not reopen the form");
     assert.equal(save.disabled, true);
     assert.equal(window.EvLanguages.language, "en");
+
+    adminSettings = publicSettings;
+    await refresh.onclick();
+    assert.equal(form.hidden, false);
+    let finishPublic;
+    delayedPublicResponse = new Promise(resolve => { finishPublic = resolve; });
+    const policyRefresh = window.EvLocale.refreshLanguages(policy(9, false));
+    try {
+        assert.equal(form.hidden, true, "A newer confirmed revision retires the form even if the language is unchanged");
+        assert.equal(window.EvLanguages.language, "en");
+    } finally {
+        finishPublic({ ok: true, json: async () => publicSettings });
+        await policyRefresh;
+    }
 }
 
 (async () => {
