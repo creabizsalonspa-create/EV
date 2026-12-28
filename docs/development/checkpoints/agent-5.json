@@ -884,7 +884,9 @@
       "failed_job": 161988670881,
       "failure": "The localization audit matched credential action and state key prefixes as standalone resource keys.",
       "correction": "Use the same dynamic template-key syntax as the existing roaming views. The complete bilingual resource names and audit rules are preserved.",
-      "verification": "The exact prior head reproduced the hosted assertion locally. The unmodified static audit passed all 1,377 bilingual entries and all four registered source files after the correction. Focused policy and credential lifecycle checks passed in Dubai and Los Angeles. Local Chromium is unavailable. Require exact-head hosted validation."
+      "verification": "The exact prior head reproduced the hosted assertion locally. The unmodified static audit passed all 1,377 bilingual entries and all four registered source files after the correction. Focused policy and credential lifecycle checks passed in Dubai and Los Angeles. Local Chromium is unavailable. Require exact-head hosted validation.",
+      "corrected_source": "6a5ed9c48d1eebc46aa3f7f19c6f789f91b1ab7a",
+      "corrected_platform_run": 52379357205
     }
   },
   "admin_role_history_scope_candidate": {
@@ -895,5 +897,16 @@
     "implementation": "Keep private role-history pagination on the submitted account and role. Reject wrong-page evidence and retire duplicate, detached and backgrounded controls. A hidden page clears role history and filters, aborts in-flight reads and requires an explicit Search to reopen.",
     "verification": "The prior staged source failed to abort a pending page read when hidden. The corrected renderer passed all nine focused role-history fixtures in Asia/Dubai and America/Los_Angeles. Coverage includes late responses, scoped pagination, focus and language changes, and an explicit fresh read. Syntax passed. The existing hosted web-session command runs the focused suite.",
     "next_action": "Require protected integration after corrected #916 and hosted Platform on this candidate. Original permission-administration acceptance remains open."
+  },
+  "private_history_and_case_evidence_next": {
+    "branch": "agent5/prepared-private-history-and-evidence-20261229",
+    "based_on_pr": 916,
+    "based_on_source": "6a5ed9c48d1eebc46aa3f7f19c6f789f91b1ab7a",
+    "prepared_components": {
+      "admin_role_history": "35507d8b9470b3fec0f5394c6e0597bb7b663bf6",
+      "case_evidence": "388a3ba2e61e00d17ea61b78832443934846ce97"
+    },
+    "verification": "Seven overlay paths verified against the corrected #916. Nine local Admin role-history fixtures passed in Dubai and Los Angeles. Private evidence denial, transient retry and scoped reopening passed in Dubai and Honolulu. The real disposable Laravel Super Admin disable/re-enable scenario is in the existing connected browser suite and remains unexecuted.",
+    "next_action": "Verify and integrate exact corrected #916 through the required protections. Reconcile this batch against the protected merge before opening the next PR. Require hosted Platform without marking full 2.10.5, 2.10.7 or 4.1.5 acceptance complete."
   }
 }
