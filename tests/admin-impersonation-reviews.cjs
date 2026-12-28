@@ -11,7 +11,12 @@ class Element {
     set textContent(value) { this._text=String(value); this.children=[]; }
     get textContent() { return this._text+this.children.map(n=>n.textContent).join(''); }
     setAttribute() {}
-    reset() {}
+    reset() {
+        for (const child of this.children) {
+            if (child.tag === 'input' || child.tag === 'textarea') child.value='';
+            else child.reset();
+        }
+    }
     matches() { return Object.hasOwn(this.dataset, 'en'); }
     querySelectorAll() {
         return this.children.flatMap(child => [...(child.matches() ? [child] : []), ...child.querySelectorAll()]);
@@ -41,12 +46,79 @@ function fixture() {
         const all=[];function walk(n){if(n.tag===tag&&n.textContent.includes(text))all.push(n);n.children.forEach(walk);}walk(root);return all;
     };
     return {root,find,locale:window.EvLocale,setActor:window.EvAdminImpersonationReviews.setActor,
+        visibility(hidden) {
+            document.hidden=hidden;
+            document.dispatchEvent(new Event('visibilitychange'));
+        },
+        pageEvent(name) {
+            window.dispatchEvent(Object.assign(new Event(name),{persisted:true}));
+        },
         async allowArabic(value) { enabled=value; revision++; await window.EvLocale.refreshLanguages(); }};
 }
 const row={id:9,requester_id:2,target_id:3,target_role:'customer',purpose:'support_diagnosis',
     state:'pending',expires_at:'2027-01-01T00:15:00Z',reviewer_id:null,reason_available:true,
     session_granted:false,target_identity_assumed:false,execution_available:false};
 const page=(data=[row])=>({data,current_page:1,last_page:1});
+test('backgrounding clears the draft and revealed reason without a private refresh',async()=>{
+    const ui=fixture(),calls=[];
+    const privateReason='Visible private support evidence';
+    ui.setActor({role:'admin',id:1},async(p,m)=>{
+        calls.push([p,m]);
+        return p.endsWith('/reason')?{id:9,reason:privateReason,session_granted:false,execution_available:false}:page();
+    });
+    const load=ui.find('button','Load review records')[0];
+    await load.onclick();
+    await ui.find('button','Read private reason')[0].onclick();
+    const decide=ui.find('button','Approve for review only')[0].onclick;
+    ui.find('textarea')[0].value='unsaved private support reason';
+    ui.find('input')[0].value='9';
+    await ui.allowArabic(true);
+    ui.locale.set('ar');
+    ui.visibility(true);
+    assert.equal(ui.find('textarea')[0].value,'');
+    assert.equal(ui.find('input')[0].value,'');
+    assert.equal(ui.find('article').length,0);
+    assert.doesNotMatch(ui.root.textContent,/Visible private support evidence/);
+    assert.match(ui.root.textContent,/تم مسح تفاصيل المراجعة الخاصة/);
+    await load.onclick();
+    ui.visibility(false);
+    await decide();
+    assert.equal(calls.length,2);
+    await ui.allowArabic(false);
+    assert.match(ui.root.textContent,/Private review details cleared/);
+    await load.onclick();
+    assert.equal(calls.length,3);
+    assert.equal(ui.find('article').length,1);
+    assert.doesNotMatch(ui.root.textContent,/Visible private support evidence/);
+});
+
+test('a private read started before BFCache pagehide stays sealed after restoration',async()=>{
+    const ui=fixture(),calls=[];
+    let completeReason, oldSignal;
+    ui.setActor({role:'admin',id:1},async(p,m,b,signal)=>{
+        calls.push([p,m]);
+        if(p.endsWith('/reason')){
+            oldSignal=signal;
+            return new Promise(resolve=>{completeReason=resolve;});
+        }
+        return page();
+    });
+    const load=ui.find('button','Load review records')[0];
+    await load.onclick();
+    const reading=ui.find('button','Read private reason')[0].onclick();
+    ui.pageEvent('pagehide');
+    assert.equal(oldSignal.aborted,true);
+    await load.onclick();
+    ui.pageEvent('pageshow');
+    completeReason({id:9,reason:'LATE PRIVATE REASON',session_granted:false,execution_available:false});
+    await reading;
+    assert.equal(ui.find('article').length,0);
+    assert.doesNotMatch(ui.root.textContent,/LATE PRIVATE REASON/);
+    assert.equal(calls.length,2);
+    await load.onclick();
+    assert.equal(calls.length,3);
+});
+
 test('mounted support review follows confirmed language without replacing private evidence or drafts',async()=>{
     const ui=fixture(),calls=[];
     const reason='<b>Private reason العربية</b>';

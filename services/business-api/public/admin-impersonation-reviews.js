@@ -5,6 +5,7 @@ window.EvAdminImpersonationReviews = (() => {
     const root = document.getElementById("admin-impersonation-reviews");
     let generation = 0, active = null, api = null, actor = null;
     let list = null, status = null, form = null, view = 0;
+    let pageInactive = false;
     const states = {
         pending: ["Pending", "قيد الانتظار"],
         expired: ["Expired", "منتهي الصلاحية"],
@@ -65,15 +66,36 @@ window.EvAdminImpersonationReviews = (() => {
             && row.session_granted === false && row.target_identity_assumed === false
             && row.execution_available === false;
     }
+    function canReadOrSubmit(epoch) {
+        return generation === epoch && api !== null && !document.hidden && !pageInactive;
+    }
     function current(epoch, controller) {
-        return generation === epoch && api !== null && active === controller && !controller.signal.aborted;
+        return canReadOrSubmit(epoch) && active === controller && !controller.signal.aborted;
     }
     function say(en, ar) { localized(status, en, ar); }
     function start(epoch) {
-        if (generation !== epoch || !api || active) return null;
+        if (!canReadOrSubmit(epoch) || active) return null;
         active = new AbortController();
         return active;
     }
+    function suspendReview() {
+        if (!api) return;
+        view++;
+        active?.abort();
+        active = null;
+        form.reset();
+        list.replaceChildren();
+        say("Private review details cleared. Load review records to check the current state before retrying.",
+            "تم مسح تفاصيل المراجعة الخاصة. حمّل سجلات المراجعة للتحقق من الحالة الحالية قبل إعادة المحاولة.");
+    }
+    document.addEventListener("visibilitychange", () => {
+        if (document.hidden) suspendReview();
+    });
+    window.addEventListener("pagehide", () => {
+        pageInactive = true;
+        suspendReview();
+    });
+    window.addEventListener("pageshow", () => { pageInactive = false; });
     function failure() {
         view++;
         list.replaceChildren();
@@ -187,7 +209,7 @@ window.EvAdminImpersonationReviews = (() => {
         list = node("div");
         form.onsubmit = event => {
             event.preventDefault();
-            if (generation !== epoch || !api || active) return;
+            if (!canReadOrSubmit(epoch) || active) return;
             const id = Number(target.value), explanation = reason.value.trim();
             if (!/^[1-9][0-9]{0,15}$/.test(target.value) || !safeId(id)
                 || id === actor || !Object.hasOwn(purposes, purpose.value)

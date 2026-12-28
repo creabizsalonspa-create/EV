@@ -494,6 +494,55 @@
       "cause": "The connected privacy-admin-e2e scenario timed out locating its old combined English/Arabic label. The focused localization and privacy steps passed.",
       "correction": "Update the existing connected default-English selector to match the verified localized control. Keep the actual transitions, encrypted note and customer isolation assertions. No production source changed.",
       "next_action": "Run the mandatory current-head Platform checks before protected integration."
+    },
+    "snapshot_followup": {
+      "original_requirement": "4.1.6",
+      "branch": "agent5/prepared-privacy-history-snapshot-20261228",
+      "prepared_parent_sha": "53988f9f7c9a2d1358b5c7cbcca897646a920c17",
+      "implementation": "Anchor case-scoped private review pages to the newest review ID present at the first read. Navigation and retries keep the cutoff and verify the expected total and case. The history button starts a fresh view. A new review cannot shift the visible sequence between pages.",
+      "verification": "The exact parent rendered a shifted page after a newer review. The patched source passed all 41 renderer cases in Asia/Dubai and America/Los_Angeles. Both targeted PHP files parsed on 8.4.28, and the changed JavaScript fixture parsed. The existing Laravel feature now asserts the cutoff, original case, scoped older row, invalid cutoff rejection, and private note exclusion. Connected Laravel and browser validation pending. Isolated PHP replay ran the actual controller with fixture services and proved 26 original rows remained stable after a concurrent insert, page two retained its original row, a new read picked up the insert, and case isolation, authorization and audit scope held.",
+      "next_action": "Run exact-head protected Platform validation when authorized. Original privacy and production acceptance remain open.",
+      "verified_parent_head": "70c6dcf02dfbcc328f5a609b41ed430b5429b187",
+      "connected_append_fixture": "Added Laravel coverage for 26 historical receipts, a new append, the old second page, and a fresh read that sees the new receipt. PHP 8.4.28 parsed the changed test. Hosted Laravel execution remains pending.",
+      "canonical_reconciliation": {
+        "requirements": [
+          "4.1.6",
+          "2.10.5",
+          "2.10.7"
+        ],
+        "canonical_sha": "85ba490c5dfad083c3c50b39a27391e134a53759",
+        "canonical_tree": "fdb99cfb17977a6d69fd85298a4c4d69a2a3f198",
+        "previous_prepared_sha": "b1bc0a56176e20de0161c7fef70a11fd68549795",
+        "branch": "agent5/prepared-privacy-history-snapshot-reconciled-20261228",
+        "implementation": "Reject a page whose first or last review ID overlaps the adjoining verified page even when case, cutoff and total match. An explicit read-only retry retains the same cutoff, requested page and boundary.",
+        "local_verification": "The earlier prepared renderer displayed an overlapping older-page note. All 41 privacy renderer tests now pass in Dubai and Los Angeles, including English default, Arabic activation, stable timestamps, overlap rejection in both directions, and exact retry GETs. Five existing language policy checks pass with the production Super Admin script. PHP syntax and isolated actual controller replay passed on PHP 8.4.28.",
+        "hosted_fixture": "Platform's synthetic privacy browser fixture supplies the cutoff and checks the English and Arabic labels. The canonical operational runner retains the exact English selector in its server-connected Admin privacy scenario. Local Chromium is missing its executable and full connected Laravel and browser execution is pending."
+      },
+      "protected_submission": {
+        "canonical_sha": "c4e77378a64c77aa83f7678847f4d32e302a6756",
+        "canonical_tree": "918cc9067ccd26735d7f381fcdb9934cc876dee5",
+        "reconciled_from": "6a93500629eb16354bcda270a210e555690dd987",
+        "branch": "agent5/prepared-privacy-history-snapshot-reconciled-20261228",
+        "prerequisite": {
+          "pr": 907,
+          "source_sha": "53ca8bce01e65b3a68a2facc9447f215e4d732c0",
+          "merge_sha": "c4e77378a64c77aa83f7678847f4d32e302a6756",
+          "platform_run": 52240437620,
+          "native_run": 52240437568,
+          "verification": "All six Platform and both Native jobs passed. Canonical merge tree and ordered parents matched the tested head."
+        },
+        "verification": "All 41 renderer cases passed again in Dubai and Los Angeles. The isolated PHP 8.4 controller replay confirmed stable pagination after an append. Five language-policy checks passed. Connected browser and Laravel verification await the new protected run.",
+        "next_action": "Confirm the canonical merge base and the exact-source Platform results. Keep original acceptance for 4.1.6, 2.10.5 and 2.10.7 open."
+      },
+      "protected_integration": {
+        "pr": 908,
+        "source_sha": "ab9e7dcd8853bd37bc528e8059c9dd235b5be90b",
+        "merge_sha": "ec5912a286b32149e67c11ce990484af3ba15ca4",
+        "merge_tree": "fc6d80e7942058b9af113da8280ee0539516dc13",
+        "platform_run": 52251349645,
+        "native_run": 52251349596,
+        "verification": "All six Platform and both Native jobs passed. The canonical merge tree and ordered parents matched the tested candidate. Full original scope for 4.1.6, 2.10.5 and 2.10.7 remains open."
+      }
     }
   },
   "admin_support_review_locale_candidate": {
@@ -502,6 +551,67 @@
     "branch": "agent5/prepared-support-review-language-20261228",
     "implementation": "Bind the independent review form, status, purpose, target role and action labels to the existing English default and confirmed Super Admin Arabic policy. Existing forms and private reasons stay mounted and literal through language changes, with no extra request or session activation. Display the reviewed expiry as a localized UTC timestamp with second precision. Withhold records and actions if the server expiry cannot be validated.",
     "verification": "The exact prior renderer failed to update the mounted Load action after confirmed Arabic. All eight focused tests passed in Dubai and Los Angeles with the canonical locale and language-policy runtime. The new test confirms English fallback, Arabic labels, live return to English, retained draft and literal private evidence, and exactly two explicit GETs. JavaScript syntax passed. All ten focused tests passed in both time zones after the expiry change. Coverage includes an offset timestamp, preserved seconds, live Arabic and English, no extra review requests, and suppression of actions on an impossible date. Node syntax passed. The focused suite now contains eleven cases, all passing in Dubai and Los Angeles. The added case proves that PostgreSQL timestamptz values with hour-only or hour-minute offsets and SQLite UTC strings resolve to the same deadline.",
-    "next_action": "Reconcile the Agent 5 checkpoint after any earlier protected Admin candidate. Run exact hosted Platform before integration. Original MFA and impersonation governance acceptance remains open."
+    "next_action": "Reconcile the Agent 5 checkpoint after any earlier protected Admin candidate. Run exact hosted Platform before integration. Original MFA and impersonation governance acceptance remains open.",
+    "prepared_source_sha": "aa045c7065dd38a7ed7b19d63f01954e72e1d8b0"
+  },
+  "current_prepared_candidates": {
+    "observed_capacity": "Four simultaneous execution slots including coordinator. All five workstreams advanced using the available slots.",
+    "charging": {
+      "source_sha": "65f679b275b802c399b00aff6c002bd740945463",
+      "branch": "agent1/prepared-repair-history-after-907-20261229",
+      "next_action": "Source incorporates #907. Focused repair and firmware checks passed in both zones. Connected verification pending."
+    },
+    "roaming": {
+      "source_sha": "12ac40b80a0fd5adc2849f1f9304235064282e9b",
+      "branch": "agent2/prepared-roaming-source-cancellation-20261228",
+      "next_action": "Sequence through protected verification. Connected Laravel checks and original 6.3.7 remain open.",
+      "next_candidate": {
+        "source_sha": "fe27d9c4fdaf6ed15f674a563580416ec7e1dcb6",
+        "branch": "agent2/prepared-ocpi-contract-history-pagination-20261228",
+        "next_action": "Focused English and Arabic paging and recovery passed. Connected verification pending."
+      }
+    },
+    "finance": {
+      "source_sha": "4ce9995029fc3b16f5fc92ca006eda7bb66c114b",
+      "branch": "agent3/prepared-partner-credit-interval-20261228",
+      "next_action": "Sequence through protected verification. Connected Laravel and original 7.3.7 remain open.",
+      "next_candidate": {
+        "source_sha": "d96588d6169ee634be6bfaf22062c0e2e5058a17",
+        "branch": "agent3/prepared-partner-billing-locale-20261228",
+        "next_action": "Six focused checks passed. Run connected browser language and export verification."
+      }
+    },
+    "applications": {
+      "source_sha": "d6ae41c725f5a90662aa23fe3012a80e3a9d067a",
+      "branch": "agent4/prepared-privacy-receipt-clocks-app37",
+      "next_action": "The reconciled candidate uses the exact #908 tree now present on canonical. All 42 focused cases passed in both zones. Connected verification pending."
+    }
+  },
+  "admin_language_open_editor_candidate": {
+    "requirements": [
+      "2.10.5"
+    ],
+    "prepared_against_pr": 908,
+    "prepared_base_sha": "ab9e7dcd8853bd37bc528e8059c9dd235b5be90b",
+    "branch": "agent5/prepared-admin-language-stale-editor-20261228",
+    "implementation": "Retire an open Super Admin language form when a newer server-confirmed policy revision arrives. Reject delayed authorized reads and save receipts from older revisions. An explicit Super Admin refresh reopens the editor when the authenticated settings match the current revision. A storage hint alone cannot retire the form or apply policy.",
+    "verification": "Exact #908 base reproduced the stale editable form. Six focused policy checks passed, including cross-tab public confirmation, English fallback, no obsolete write, a deliberate Admin read, and an in-flight stale save receipt. All three JS files passed Node syntax. The existing hosted two-tab Chromium fixture also exercises stale editor retirement and explicit reopening. Local Chromium is unavailable. Original full workflow localization acceptance remains open. Both Dubai and Los Angeles runs passed the six focused checks. A newer confirmed revision now retires the editor immediately even when two successive changes return Arabic to its earlier state and the follow-up public fetch is pending.",
+    "next_action": "Require exact-head hosted Platform and the connected cross-tab browser fixture before protected integration. Keep original requirement 2.10.5 open.",
+    "prepared_source_sha": "ff1b254ed4cfd99ae7accab5b53727ed5b0a2611",
+    "canonical_sha": "ec5912a286b32149e67c11ce990484af3ba15ca4",
+    "canonical_tree": "fc6d80e7942058b9af113da8280ee0539516dc13"
+  },
+  "admin_support_review_background_candidate": {
+    "requirements": [
+      "4.1.7",
+      "2.10.5"
+    ],
+    "branch": "agent5/prepared-support-review-background-20261228",
+    "prepared_parent_sha": "aa045c7065dd38a7ed7b19d63f01954e72e1d8b0",
+    "anticipated_integration_pr": 909,
+    "anticipated_base_sha": "a1e115ec05acb1b57dba3b1a3a0fc4ec9994eaa5",
+    "implementation": "Clear disclosed independent support review information and unsaved reason when the browser is hidden or pagehide fires. Cancel pending private requests and retire detached actions. The visible tab returns in the confirmed English or Arabic policy and needs an explicit reload. It does not assume any prior mutation succeeded.",
+    "verification": "The previous prepared source failed both added lifecycle regressions. Exact candidate passed all 13 focused cases in Dubai and Los Angeles on the #909 language runtime, including backgrounding, BFCache, late responses, no automatic private reads, and bilingual feedback. Node syntax passed. The existing test:web-session command includes these cases. Hosted validation and full original acceptance remain pending.",
+    "next_action": "After #909 passes and merges, match the canonical tree to its tested head, then sequence through protected integration."
   }
 }

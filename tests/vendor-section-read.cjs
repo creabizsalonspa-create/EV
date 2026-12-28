@@ -112,7 +112,8 @@ const assert = require("node:assert/strict");
                 };
               }
               if (firmware && path.endsWith("/firmware-operations?page=1"))
-                return { ...paged([]), can_manage: false, adapter_enabled: true };
+                return { ...paged([]), can_manage: false, adapter_enabled: true,
+                  physical_execution_verified: false };
               if (firmware && path.endsWith("/firmware-compatibility")) {
                 firmwareReads++;
                 if (firmwareReads === 2)
