@@ -832,5 +832,15 @@
     "tree": "006e242d5e542204e643fdcc906278c07f962c18",
     "platform_run": 52344742534,
     "verification": "All six Platform jobs passed. Exact tested merge tree verified. Original full partner acceptance remains open."
+  },
+  "admin_role_history_scope_candidate": {
+    "requirements": [
+      "4.1.5"
+    ],
+    "branch": "agent5/prepared-role-history-scope-20261228",
+    "anticipated_base_sha": "09380e7c850c1f23db58b326510266472c4deb21",
+    "implementation": "Pin private operator role history pagination and retries to the last submitted filters. Reject responses outside the requested account, role or descending cursor before showing additional private rows. Preserve draft filters and localized retry.",
+    "verification": "Exact previous code reproduced automatic use of unsubmitted filters. All seven focused tests pass in Dubai and Los Angeles, including wrong account, repeated cursor, English and Arabic retry and correct recovery. Existing web-session command now runs the focused suite. Full hosted acceptance pending.",
+    "next_action": "Reconcile after #915 and the prioritized credential locale batch. Require hosted Platform. Original full permission administration stays open."
   }
 }

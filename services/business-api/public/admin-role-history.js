@@ -13,6 +13,8 @@ window.EvAdminOperatorRoleHistory = (() => {
     let status = null;
     let cursor = null;
     let more = false;
+    let activeFilters = null;
+    const pageLimit = 25;
     const roleLabels = new Map([["customer", "Customer role"], ["vendor", "Vendor role"], ["admin", "Admin role"]]);
     function roleValue(role) {
         const key = roleLabels.get(role);
@@ -59,19 +61,45 @@ window.EvAdminOperatorRoleHistory = (() => {
         controller?.abort();
         controller = null;
         request = null;
+        activeFilters = null;
         root.replaceChildren();
     }
-    async function load(reset = true) {
+    function readFilters() {
+        const filters = {};
+        if (target.value.trim()) filters.target_user_id = target.value.trim();
+        if (role.value) filters.assigned_role = role.value;
+        return filters;
+    }
+    function pageEvents(data, filters, before) {
+        if (!Array.isArray(data?.events) || data.events.length > pageLimit ||
+            data.limit !== pageLimit || data.operator_identity_available !== false ||
+            typeof data.has_more !== "boolean") throw Error("Invalid role history page");
+        let upper = before;
+        for (const event of data.events) {
+            if (!Number.isSafeInteger(event?.id) || event.id <= 0 ||
+                (upper !== null && event.id >= upper) ||
+                !Number.isSafeInteger(event.target_user_id) || event.target_user_id <= 0 ||
+                (filters.target_user_id && event.target_user_id !== Number(filters.target_user_id)) ||
+                (filters.assigned_role && event.assigned_role !== filters.assigned_role))
+                throw Error("Role history is outside the requested page");
+            upper = event.id;
+        }
+        const next = data.has_more && data.events.length ? data.events.at(-1).id : null;
+        if (data.next_before_id !== next || (data.has_more && next === null))
+            throw Error("Invalid role history cursor");
+        return data.events;
+    }
+    async function load(reset = true, filters = reset ? readFilters() : activeFilters) {
         if (!request || (!reset && (!more || cursor === null))) return;
         controller?.abort();
         const active = new AbortController();
         controller = active;
         const epoch = generation;
-        const q = new URLSearchParams({limit: "25"});
-        if (target.value.trim()) q.set("target_user_id", target.value.trim());
-        if (role.value) q.set("assigned_role", role.value);
-        if (!reset) q.set("before_id", String(cursor));
+        const before = reset ? null : cursor;
+        const q = new URLSearchParams({limit: String(pageLimit), ...filters});
+        if (before !== null) q.set("before_id", String(before));
         if (reset) {
+            activeFilters = filters;
             cursor = null;
             more = false;
             if (removePageAction()) status.focus();
@@ -83,8 +111,8 @@ window.EvAdminOperatorRoleHistory = (() => {
                 "GET", undefined, active.signal);
             if (!current(epoch, active)) return;
 
+            const events = pageEvents(data, filters, before);
             const restoreFocus = removePageAction();
-            const events = Array.isArray(data.events) ? data.events : [];
             for (const event of events) {
                 const clock = window.EvStationTime.bindServerEventTime(node("time"), event.created_at);
                 const instant = window.EvStationTime.serverEventDateTime(event.created_at);
@@ -104,9 +132,8 @@ window.EvAdminOperatorRoleHistory = (() => {
                 item.append(title, assignment, provenance, clock);
                 rows.append(item);
             }
-            cursor = Number.isSafeInteger(data.next_before_id)
-                ? data.next_before_id : null;
-            more = data.has_more === true && cursor !== null;
+            cursor = data.next_before_id;
+            more = data.has_more;
             if (!more && !rows.children.length) rows.append(text("p", "No role changes match these filters."));
             window.EvLocale.bind(status, "{count} role changes loaded; shell operator identity must be verified from privileged host logs.",
                 {count: events.length});
@@ -115,7 +142,7 @@ window.EvAdminOperatorRoleHistory = (() => {
         } catch {
             if (current(epoch, active)) {
                 window.EvLocale.bind(status, "Role change history unavailable.");
-                showPageAction("Retry", () => load(reset), removePageAction());
+                showPageAction("Retry", () => load(reset, filters), removePageAction());
             }
         }
     }

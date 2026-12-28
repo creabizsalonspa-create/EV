@@ -131,7 +131,7 @@ test('role filter, account ID filter, and stable cursor do not write roles', asy
     ui.setActor({role:'admin'}, async (p, method) => {
         requests.push({p, method});
         if (p.includes('before_id=17'))
-            return page([{...event,id:13,previous_role:'vendor',assigned_role:'admin'}]);
+            return page([{...event,id:13,previous_role:'admin',assigned_role:'vendor'}]);
         return page([event], true, 17);
     });
     await tick();
@@ -150,6 +150,38 @@ test('role filter, account ID filter, and stable cursor do not write roles', asy
     assert.equal(requests.every(x => x.method === 'GET'), true);
     assert.equal(nodes(ui.root,'article').length,2);
     assert.equal(nodes(ui.root,'button').filter(x => x.textContent.includes('Load older role changes')).length,0);
+});
+
+test('paging stays on submitted filters and rejects another account or repeated cursor', async () => {
+    const ui = fixture(), requests = [];
+    let reply = page([event], true, 17);
+    ui.setActor({role:'admin'}, async (url,method) => {
+        requests.push([new URLSearchParams(url.split('?')[1]),method]);
+        return reply;
+    });
+    await tick();
+    const form = nodes(ui.root,'form')[0], input = nodes(form,'input')[0], role = nodes(form,'select')[0];
+    input.value='7'; role.value='vendor';
+    form.onsubmit({preventDefault(){}});
+    await tick();
+    input.value='8'; role.value='admin';
+    reply = page([{...event,id:13,target_user_id:8,assigned_role:'admin',target_name:'Out of scope'}]);
+    const action = () => nodes(ui.root,'button').find(b=>b.getAttribute('data-role-more')==='true');
+    await action().onclick();
+    assert.deepEqual([...requests.at(-1)[0]], [['limit','25'],['target_user_id','7'],['assigned_role','vendor'],['before_id','17']]);
+    assert.doesNotMatch(ui.root.textContent,/Out of scope/);
+    assert.equal(nodes(ui.root,'article').length,1);
+    reply = page([event],true,17);
+    ui.selectLanguage('ar');
+    await action().onclick();
+    assert.equal(nodes(ui.root,'article').length,1);
+    reply = page([{...event,id:13}]);
+    await action().onclick();
+    assert.equal(nodes(ui.root,'article').length,2);
+    assert.equal(action(),undefined);
+    assert.equal(input.value,'8');
+    assert.equal(role.value,'admin');
+    assert.ok(requests.every(([,method])=>method==='GET'));
 });
 
 test('operator identity is not invented and ticket remains text-only', async () => {
