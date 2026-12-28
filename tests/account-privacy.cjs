@@ -708,6 +708,46 @@ test("Admin can page private review history without retaining stale notes or con
   ]);
 });
 
+test("Customer and vendor privacy history localize receipt clocks without refreshing private data", async () => {
+  for (const role of ["customer", "vendor"]) {
+    const ui = fixture();
+    const requests = [];
+    const exactExpiry = "2026-11-17T04:00:00.123456+04:00";
+    ui.setSelfActor({id: 3, role}, async (path, method = "GET") => {
+      requests.push([path, method]);
+      return page([
+        {...record, kind: "access", copy: {status: "available", expires_at: exactExpiry}},
+        {...record, id: 23, created_at: "2026-02-30T10:00:00Z"},
+      ]);
+    });
+    await tick();
+    ui.locale.set("ar");
+    assert.equal(ui.locale.language, "en");
+    assert.match(ui.mine.textContent, /Privacy request created/);
+    assert.match(ui.mine.textContent, /Private account copy expires/);
+    assert.match(ui.mine.textContent, /Event time unavailable/);
+    assert.doesNotMatch(ui.mine.textContent, /2026-02-30/);
+    assert.equal(ui.mine.textContent.includes(exactExpiry), false);
+    const [creation, expiry] = nodes(ui.mine, "time");
+    assert.equal(nodes(ui.mine, "time").length, 2);
+    assert.equal(creation.dateTime, "2026-11-07T10:00:00.000Z");
+    assert.equal(expiry.dateTime, "2026-11-17T00:00:00.123Z");
+    const englishClock = expiry.textContent;
+    await ui.allowArabic(true);
+    ui.locale.set("ar");
+    assert.match(ui.mine.textContent, /تاريخ إنشاء طلب الخصوصية/);
+    assert.match(ui.mine.textContent, /انتهاء صلاحية نسخة الحساب الخاصة/);
+    assert.match(ui.mine.textContent, /وقت الحدث غير متاح/);
+    assert.notEqual(expiry.textContent, englishClock);
+    assert.equal(nodes(ui.mine, "time")[1], expiry);
+    assert.equal(expiry.dateTime, "2026-11-17T00:00:00.123Z");
+    await ui.allowArabic(false);
+    assert.equal(ui.direction, "ltr");
+    assert.equal(expiry.textContent, englishClock);
+    assert.deepEqual(requests, [["account/privacy-requests", "GET"]]);
+  }
+});
+
 test("Admin history follows confirmed language policy and preserves private evidence without further reads", async () => {
   const ui = fixture();
   const note = '<b>{from} $& $1</b> Private العربية';

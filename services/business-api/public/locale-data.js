@@ -3933,4 +3933,6 @@ window.EV_MESSAGES = {
     "External review required": { en: "External review required", ar: "بانتظار مراجعة خارجية" },
     "Review closed": { en: "Review closed", ar: "أُغلقت المراجعة" },
     "Withdrawn": { en: "Withdrawn", ar: "مسحوب" },
+    "Privacy request created": { en: "Privacy request created", ar: "تاريخ إنشاء طلب الخصوصية" },
+    "Private account copy expires": { en: "Private account copy expires", ar: "انتهاء صلاحية نسخة الحساب الخاصة" },
 };

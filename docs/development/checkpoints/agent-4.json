@@ -559,5 +559,15 @@
     },
     "current_base_compatibility": "Reconciled after #899. Confirmed the source, connected test and Agent 4 checkpoint have no overlap with the merged Admin role and audit history. Prepared renderer checks passed against the merged English/Arabic assets; hosted Platform proof pending.",
     "failed_view_read_recovery": "The exact prior candidate left a mounted form visible after a failed Back read but silently blocked subsequent upload. Only a validated replacement now retires the mounted view and switches its page. An authoritative denial clears private controls. The focused actual-renderer proof in Asia/Dubai and America/Los_Angeles verified localized failure, retained form and file, one explicitly attempted list read, the original scoped upload, and read-only confirmed receipt recovery. The connected fixture covers the Arabic failure path without adding production requests. JavaScript syntax and whitespace checks passed. Hosted Platform and browser validation remain pending."
+  },
+  "browser_privacy_receipt_clock_candidate": {
+    "requirements": [
+      "2.10.7"
+    ],
+    "branch": "agent4/prepared-privacy-receipt-clocks-app37",
+    "canonical_sha": "85ba490c5dfad083c3c50b39a27391e134a53759",
+    "implementation": "Apply shared English and Arabic UTC presentation to customer and vendor privacy request creation and private access-copy expiry. Keep validated machine-readable instants on time elements, fall back for malformed dates, and preserve existing visibility, credentials, private data and access checks.",
+    "verification": "Exact canonical regression reproduced raw timestamps and bilingual expiry text. All 42 focused privacy Node tests, syntax and whitespace passed. Three-way combined account-privacy.js and account-privacy.cjs with Agent 5 Admin history snapshot 6a93500629eb16354bcda270a210e555690dd987 without conflicts and reran all 42 focused tests successfully. Verified both locales, same mounted receipt, exact UTC metadata, malformed fallback, and no additional private reads.",
+    "next_action": "After the protected Admin privacy history snapshot integration, reconcile these independent customer/vendor presentation changes onto the verified canonical parent and run hosted Platform and connected browser verification. Keep full regional and production acceptance open."
   }
 }

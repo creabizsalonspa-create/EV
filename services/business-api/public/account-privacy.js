@@ -30,6 +30,18 @@ window.EvPrivacyRequests = (() => {
         if (text !== undefined) e.textContent = String(text);
         return e;
     }
+    function eventClock(value) {
+        const instant = window.EvStationTime.serverEventDateTime(value);
+        const clock = window.EvStationTime.bindServerEventTime(
+            el(instant ? "time" : "span"), value);
+        if (instant) clock.dateTime = instant;
+        return clock;
+    }
+    function clockLine(label, value) {
+        const line = el("p");
+        line.append(window.EvLocale.bind(el("span"), label), el("span", " · "), eventClock(value));
+        return line;
+    }
     function button(text, callback) {
         const b = el("button", text);
         b.type = "button";
@@ -212,10 +224,9 @@ window.EvPrivacyRequests = (() => {
                                 " · " +
                                 row.kind +
                                 " · " +
-                                row.status +
-                                " · " +
-                                row.created_at,
+                                row.status,
                         ),
+                        clockLine("Privacy request created", row.created_at),
                     );
                     if (row.copy?.status === "available") {
                         const password = el("input");
@@ -231,12 +242,7 @@ window.EvPrivacyRequests = (() => {
                         preview.style.whiteSpace = "pre-wrap";
                         preview.style.overflowWrap = "anywhere";
                         card.append(
-                            el(
-                                "p",
-                                "Private account copy expires: " +
-                                    row.copy.expires_at +
-                                    " / تنتهي صلاحية النسخة الخاصة",
-                            ),
+                            clockLine("Private account copy expires", row.copy.expires_at),
                             field(
                                 "Current password / كلمة المرور الحالية",
                                 password,
@@ -848,12 +854,8 @@ window.EvPrivacyRequests = (() => {
                             const list = el("ul");
                             for (const item of entries) {
                                 const row = el("li");
-                                const instant = window.EvStationTime.serverEventDateTime(item.created_at);
-                                const clock = window.EvStationTime.bindServerEventTime(
-                                    el(instant ? "time" : "span"), item.created_at);
-                                if (instant) clock.dateTime = instant;
                                 row.append(
-                                    clock,
+                                    eventClock(item.created_at),
                                     el("span", " · "),
                                     historyLabel("span", "From {from} to {to}", {
                                         from: {translate: reviewStatuses.get(item.from_status)},
