@@ -724,6 +724,16 @@
         "branch": "agent1/prepared-diagnostic-transfer-length-20261229",
         "source_sha": "6f76bea49e69b1257c0e96befb2471f5dbab86ba"
       }
+    },
+    "after_918": {
+      "finance": {
+        "branch": "agent3/prepared-finance-confirmed-receipt-20261228",
+        "source_sha": "4817c8a3100960ca44ec0b4ee2af38c624875cbe"
+      },
+      "charging": {
+        "branch": "agent1/prepared-diagnostic-stream-verification-20261229",
+        "source_sha": "c795530c7e8a625cfd56b81d9fa4a66d65c3414b"
+      }
     }
   },
   "admin_language_open_editor_candidate": {
@@ -987,5 +997,17 @@
     "next_action": "Require all protected hosted gates on the exact proposed source before merge. Keep original locale, regional rollout and partner acceptance open.",
     "canonical_merge": "732a55f76e7c149d297c59645fe6a7b860c11c6d",
     "prepared_source": "0450c9d6931da53771548ee42dc25eb40b251a48"
+  },
+  "language_navigation_and_privacy_candidate": {
+    "branch": "agent5/prepared-language-navigation-and-privacy-20261229",
+    "base_pr": 918,
+    "base_source": "a832044165f6dcf19c585f6af9aebe8f4bffaec1",
+    "base_platform_run": 52408965799,
+    "component_sources": {
+      "admin": "0f75724997254d0cfc1dfe4ca9fb6a962c8ccfb4",
+      "privacy": "da7bf0cd90945e92ab8ec4b3772ab64d453f2171"
+    },
+    "verification": "Combined candidate hashes match the tested files. The real settings and privacy policy fixtures passed in Dubai and Honolulu. All 44 focused privacy cases passed in each zone, and the existing static audit validated 1,394 bilingual resources. The existing language and privacy suites retain their hosted registrations. Chromium and full end-to-end original acceptance are pending.",
+    "next_action": "Wait for all required checks on exact #918 and integrate through branch protections. Reconcile against the verified canonical merge before opening the next PR. Keep original 2.10.5 and 4.6.5 open."
   }
 }

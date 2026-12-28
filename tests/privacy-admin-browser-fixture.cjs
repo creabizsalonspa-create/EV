@@ -14,9 +14,14 @@ const fs = require("node:fs"),
     });
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.name));
-    await page.setContent(
-      '<!doctype html><html><body><section id="account-privacy"></section><section id="admin-privacy"></section></body></html>',
-    );
+    // Serve the fixture on a synthetic loopback origin so the browser's
+    // real secure-context APIs are available to the private request form.
+    const fixtureUrl = "http://127.0.0.1:8000/privacy-renderer-fixture";
+    await page.route(fixtureUrl, (route) => route.fulfill({
+      contentType: "text/html",
+      body: '<!doctype html><html><body><section id="account-privacy"></section><section id="admin-privacy"></section></body></html>',
+    }));
+    await page.goto(fixtureUrl);
     await page.evaluate(() => {
       window.fixture = {
         releases: [], patches: 0, owner: 2, historyReads: 0, historyCase: 23,
@@ -143,9 +148,89 @@ const fs = require("node:fs"),
         .count(),
       0,
     );
+    await page.evaluate(() => {
+      const fixture = window.fixture;
+      fixture.selfPosts = [];
+      fixture.selfReads = 0;
+      let rows = [];
+      const selfApi = async (path, method = "GET", body) => {
+        if (method === "POST" && path === "account/privacy-requests") {
+          fixture.selfPosts.push(body);
+          rows = [{ id: 23, kind: body.kind, status: "pending",
+            details: body.details, created_at: "2026-11-07T12:00:00Z" }];
+          if (fixture.selfPosts.length === 1) throw Error("Synthetic lost acknowledgement");
+          return { id: 23 };
+        }
+        if (method !== "GET" || path !== "account/privacy-requests")
+          throw Error("Unexpected synthetic privacy action");
+        fixture.selfReads++;
+        return { data: rows, current_page: 1, last_page: 1, total: rows.length };
+      };
+      window.EvPrivacyRequests.setSelfActor({ id: 2, role: "vendor" }, selfApi);
+    });
+    const privacy = page.locator("#account-privacy");
+    const englishForm = privacy.getByRole("form", {
+      name: "Personal privacy rights request", exact: true,
+    });
+    const privateDraft = "Keep this private test draft during language updates.";
+    await englishForm.getByLabel("Request kind", { exact: true }).selectOption("correction");
+    const englishDetails = englishForm.getByLabel("Private request details", { exact: true });
+    await englishDetails.fill(privateDraft);
+    await englishForm.getByRole("button", { name: "Submit privacy request", exact: true }).click();
+    const englishNotice = privacy.getByText(
+      "Request could not be confirmed. Check history or retry the unchanged request safely.",
+      { exact: true },
+    );
+    await englishNotice.waitFor();
+    await englishDetails.focus();
+
+    async function setArabicPolicy(enabled, revision) {
+      await page.evaluate(async ({ enabled, revision }) => {
+        window.fixture.languagePolicy = {
+          default_language: "en",
+          enabled_languages: enabled ? ["en", "ar"] : ["en"],
+          revision,
+        };
+        await window.EvLocale.refreshLanguages();
+      }, { enabled, revision });
+    }
+    const arabicForm = privacy.getByRole("form", {
+      name: "طلب ممارسة حقوق الخصوصية الشخصية", exact: true,
+    });
+    const arabicDetails = arabicForm.getByLabel("تفاصيل الطلب الخاص", { exact: true });
+    const arabicNotice = privacy.getByText(
+      "تعذّر تأكيد الطلب. تحقّق من السجل أو أعد إرسال الطلب دون تغيير.",
+      { exact: true },
+    );
+    await setArabicPolicy(true, 4);
+    await arabicNotice.waitFor();
+    assert.equal(await arabicDetails.inputValue(), privateDraft);
+    assert(await arabicDetails.evaluate((field) => field === document.activeElement));
+    await setArabicPolicy(false, 5);
+    await englishNotice.waitFor();
+    assert.equal(await page.locator("html").getAttribute("dir"), "ltr");
+    assert(await englishDetails.evaluate((field) => field === document.activeElement));
+    await setArabicPolicy(true, 6);
+    await arabicNotice.waitFor();
+    assert.equal(await page.locator("html").getAttribute("dir"), "rtl");
+    assert.equal(await arabicDetails.inputValue(), privateDraft);
+    assert.equal(await arabicForm.getByLabel("نوع الطلب", { exact: true }).inputValue(), "correction");
+    assert.deepEqual(await page.evaluate(() => [window.fixture.selfReads, window.fixture.selfPosts.length]), [1, 1]);
+    await arabicForm.getByRole("button", { name: "إرسال طلب الخصوصية", exact: true }).click();
+    await privacy.getByText(
+      "سُجّل الطلب للمراجعة اليدوية. لم تُحذف أي بيانات تلقائيًا.",
+      { exact: true },
+    ).waitFor();
+    const posts = await page.evaluate(() => window.fixture.selfPosts);
+    assert.equal(posts.length, 2);
+    assert.deepEqual(posts[0], posts[1]);
+    assert.match(posts[0].idempotency_key, /^[0-9a-f-]{36}$/);
+    assert.equal(await privacy.locator("article").count(), 1);
+    assert.equal(await arabicDetails.inputValue(), "");
+
     assert.deepEqual(errors, []);
     console.log(
-      "PASS canonical private Admin fixture: text-only content, delayed receipt isolation and independent reviewer controls. Synthetic API only.",
+      "PASS private Admin and vendor fixtures: review authorization, bilingual draft focus, and same-key retry. Synthetic API only.",
     );
   } finally {
     await browser.close();

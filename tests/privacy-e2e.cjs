@@ -59,6 +59,24 @@ withPrivacyFixture(async (fixture) => {
         { exact: true },
       )
       .waitFor();
+    await page.locator("#language").click();
+    const arabicForm = root.getByRole("form", {
+      name: "طلب ممارسة حقوق الخصوصية الشخصية",
+    });
+    await arabicForm.getByRole("button", {
+      name: "إرسال طلب الخصوصية", exact: true,
+    }).waitFor();
+    await root.getByText(
+      "تعذّر تأكيد الطلب. تحقّق من السجل أو أعد إرسال الطلب دون تغيير.",
+      { exact: true },
+    ).waitFor();
+    assert.equal(await arabicForm.getByLabel("نوع الطلب", { exact: true }).inputValue(), "erasure");
+    assert.equal(
+      await arabicForm.getByLabel("تفاصيل الطلب الخاص", { exact: true }).inputValue(),
+      "Review my retained <b>personal</b> data.",
+    );
+    assert.equal(attempts, 1);
+    await page.locator("#language").click();
     await form.locator("button[type=submit]").click();
     await root
       .getByText(
