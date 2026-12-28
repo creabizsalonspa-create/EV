@@ -559,5 +559,42 @@
     },
     "current_base_compatibility": "Reconciled after #899. Confirmed the source, connected test and Agent 4 checkpoint have no overlap with the merged Admin role and audit history. Prepared renderer checks passed against the merged English/Arabic assets; hosted Platform proof pending.",
     "failed_view_read_recovery": "The exact prior candidate left a mounted form visible after a failed Back read but silently blocked subsequent upload. Only a validated replacement now retires the mounted view and switches its page. An authoritative denial clears private controls. The focused actual-renderer proof in Asia/Dubai and America/Los_Angeles verified localized failure, retained form and file, one explicitly attempted list read, the original scoped upload, and read-only confirmed receipt recovery. The connected fixture covers the Arabic failure path without adding production requests. JavaScript syntax and whitespace checks passed. Hosted Platform and browser validation remain pending."
+  },
+  "confirmed_private_evidence_clock_candidate": {
+    "requirement_ids": [
+      "2.10.7"
+    ],
+    "canonical_sha": "4dd19abcaf221533d59453b664de165139e959e6",
+    "branch": "agent4/prepared-confirmed-evidence-clock-20261227",
+    "previous_source_sha": "620732e8cee080b761ec189fbc6ee4175583a5d9",
+    "implementation": "Verify the private upload confirmation carries a valid source timestamp. Preserve its exact timestamp with the confirmed receipt identity until the scoped list returns matching metadata. Conflicting or missing timestamps keep the UI in read-only refresh rather than showing an incorrect event time or enabling another upload.",
+    "verification": "The production renderer fixture reproduced a conflicting clock in the canonical source, then passed with the current canonical locale, policy and time assets under Asia/Dubai and America/Los_Angeles. It exercised conflicting and missing timestamp metadata, exact source receipt recovery and English/Arabic switching after one explicit write. The connected Customer/Vendor browser fixture now covers a receipt with conflicting time and the original time on read-only recovery. JavaScript syntax and whitespace checked. Hosted Platform verification pending.",
+    "next_action": "Queue the prepared branch under serialized integration after verifying current-base compatibility. Cover both browser roles via hosted Platform. Broader original regional presentation remains open."
+  },
+  "private_evidence_keyboard_access_candidate": {
+    "requirement_id": "2.10.6",
+    "branch": "agent4/prepared-private-evidence-keyboard-focus-20261228",
+    "canonical_sha": "1dfa4836fd07e7c3aff8d027c490cb986cbd5284",
+    "prior_prepared_sha": "d1f494339747dde8def9a0fc9cc11a75b7e594cf",
+    "last_pushed_source_sha": "64d3c2da2c835eb7e0228e3a89fcb23ec654f810",
+    "completed_implementation": "Keep keyboard focus in the private dispute and evidence workflow after authorized reads. Move focus to the localized heading on successful navigation, return to the originating case on Back, preserve the initiating control on a transient error, and return to the launcher when access clears the private controls. Leave external focus in place. The previous receipt clock checks stay in the exact source.",
+    "remaining_implementation": "Hosted connected Playwright, device and assistive technology acceptance for the original accessibility requirement.",
+    "test_status": "The previous exact renderer lost focus to the document body in the DOM focus model. The prepared renderer passed navigation, pagination, transient failures, Back, denial and external focus with canonical English and Arabic locale assets in America/Los_Angeles and Asia/Dubai. The modeled sequence used seven scoped GETs and zero writes. Client multipart test, JavaScript syntax and whitespace checks passed. Added connected keyboard assertions. The local Chromium executable is absent, so connected Playwright and real-browser focus remain unverified.",
+    "pending_ci": [],
+    "pending_integration": true,
+    "blockers": [
+      "Connected browser and assistive technology verification pending."
+    ],
+    "next_action": "Run the existing hosted connected payment case evidence suite on the exact prepared source when authorized, then verify device and assistive technology acceptance before recording full requirement credit.",
+    "resume_status": "Prepared locally tested source retained on separate branch for protected verification."
+  },
+  "private_evidence_keyboard_refresh_candidate": {
+    "requirement_ids": ["2.10.6", "2.10.7"],
+    "branch": "agent4/prepared-private-evidence-keyboard-refresh-20261228",
+    "canonical_sha": "5b5b897ddd26c7eab87c9d3afe8bbd4041246f3c",
+    "previous_source_sha": "929372d3550f3447f7ab6b2a3e2c1ddcb46740f2",
+    "implementation": "Keep keyboard focus on the read-only refresh button while an authorized list response still lacks the confirmed upload receipt. Repeated Enter retries the scoped list until the exact receipt and source timestamp are present. Once present, focus moves to the localized evidence heading. Back returns focus to the case and an action that completes after the user moves outside the panel leaves external focus in place.",
+    "verification": "The prior candidate lost the refresh button after a successful list response omitted the receipt. The modeled DOM proof using the exact canonical locale, policy and clock assets passed in America/Los_Angeles and Asia/Dubai. It covered navigation, failed Back, read interruption, empty and conflicting list responses, one upload, the exact UTC receipt, and external focus. The connected browser test now checks the keyboard retry sequence. JavaScript syntax and whitespace checks passed. The local Chromium executable target is unavailable, so native browser focus and the connected Laravel suite remain unverified.",
+    "next_action": "Run the connected payment case evidence suite on this prepared head when authorized. Verify keyboard and assistive technology acceptance before claiming full accessibility or regional presentation credit."
   }
 }

@@ -54,13 +54,14 @@ execFileSync(process.execPath, ["tests/case-evidence-client.cjs"], {
           listRequests.push(request.method());
       };
       if (checkCaseLanguage) p.on("request", recordListRequest);
-      await panel
-        .getByRole("button", {
-          name: "Open internal dispute evidence",
-          exact: true,
-        })
-        .click();
+      const launcher = panel.getByRole("button", {
+        name: "Open internal dispute evidence",
+        exact: true,
+      });
+      await launcher.press("Enter");
       if (checkCaseLanguage) {
+        await panel.getByRole("heading", { name: "Internal disputes", exact: true })
+          .and(p.locator(":focus")).waitFor();
         const caseStatus = card.locator("[data-case-status]");
         const reason = card.getByText("Synthetic private evidence review", { exact: true });
         await caseStatus.filter({ hasText: /^Open internal case$/ }).waitFor();
@@ -79,7 +80,9 @@ execFileSync(process.execPath, ["tests/case-evidence-client.cjs"], {
           name: "Open private case evidence",
           exact: true,
         })
-        .click();
+        .press("Enter");
+      await panel.getByRole("heading", { name: `Private evidence for case #${f.case_id}`, exact: true })
+        .and(p.locator(":focus")).waitFor();
       await panel.locator("input[type=file]").waitFor();
       return panel;
     }
@@ -97,6 +100,7 @@ execFileSync(process.execPath, ["tests/case-evidence-client.cjs"], {
       failedConfirmedRefresh = false,
       hidConfirmedReceipt = false,
       contradictedConfirmedReceipt = false,
+      contradictedConfirmedTime = false,
       original;
     await customer.route((url) => url.pathname === path, async (route) => {
       const request = route.request();
@@ -118,6 +122,17 @@ execFileSync(process.execPath, ["tests/case-evidence-client.cjs"], {
         return route.fulfill({
           response,
           json: { ...page, data: [{ ...page.data[0], kind: "other" }] },
+        });
+      }
+      if (request.method() === "GET" && contradictedConfirmedReceipt && !contradictedConfirmedTime) {
+        contradictedConfirmedTime = true;
+        const response = await route.fetch();
+        const page = await response.json();
+        assert.equal(page.data[0].id, original);
+        assert.notEqual(page.data[0].created_at, "2000-01-01T00:00:00Z");
+        return route.fulfill({
+          response,
+          json: { ...page, data: [{ ...page.data[0], created_at: "2000-01-01T00:00:00Z" }] },
         });
       }
       if (request.method() !== "POST") return route.continue();
@@ -158,8 +173,10 @@ execFileSync(process.execPath, ["tests/case-evidence-client.cjs"], {
     };
     await customer.route(caseList, interruptCaseList);
     await customer.locator("#language").click();
-    await panel.getByRole("button", { name: "العودة إلى النزاعات", exact: true }).click();
+    const backInArabic = panel.getByRole("button", { name: "العودة إلى النزاعات", exact: true });
+    await backInArabic.press("Enter");
     await panel.getByRole("status").getByText("الطلب غير مؤكد أو غير متاح. حدّث قبل إعادة المحاولة.", { exact: true }).waitFor();
+    await backInArabic.and(customer.locator(":focus")).waitFor();
     await customer.unroute(caseList, interruptCaseList);
     assert.equal(interruptedListReads, 1);
     assert.equal(await panel.locator("input[type=checkbox]").isChecked(), true);
@@ -207,23 +224,36 @@ execFileSync(process.execPath, ["tests/case-evidence-client.cjs"], {
     assert.equal(uploadKeys.length, 1);
     await panel
       .getByRole("button", { name: "Upload private evidence", exact: true })
-      .click();
+      .press("Enter");
     await feedback.getByText("Upload confirmed. Refresh the evidence list to view the receipt.", { exact: true }).waitFor();
+    await panel.getByRole("button", { name: "Refresh evidence list", exact: true })
+      .and(customer.locator(":focus")).waitFor();
     assert.deepEqual(evidenceRequests, ["POST", "POST", "GET"]);
     await customer.locator("#language").click();
     await feedback.getByText("تم تأكيد الرفع. حدّث قائمة الأدلة لعرض الإيصال.", { exact: true }).waitFor();
     assert.deepEqual(evidenceRequests, ["POST", "POST", "GET"]);
-    await panel.getByRole("button", { name: "تحديث قائمة الأدلة", exact: true }).click();
+    const refreshInArabic = panel.getByRole("button", { name: "تحديث قائمة الأدلة", exact: true });
+    await refreshInArabic.press("Enter");
     await feedback.getByText("تم تأكيد الرفع. حدّث قائمة الأدلة لعرض الإيصال.", { exact: true }).waitFor();
+    await refreshInArabic.and(customer.locator(":focus")).waitFor();
     assert.equal(await panel.locator("input[type=file]").isDisabled(), true);
-    assert.equal(await panel.getByRole("button", { name: "رفع دليل خاص", exact: true }).count(), 0);
+    assert.equal(await panel.getByRole("button", { name: "رفع مستندات خاصة", exact: true }).count(), 0);
     assert.deepEqual(evidenceRequests, ["POST", "POST", "GET", "GET"]);
-    await panel.getByRole("button", { name: "تحديث قائمة الأدلة", exact: true }).click();
+    await customer.keyboard.press("Enter");
     await feedback.getByText("تم تأكيد الرفع. حدّث قائمة الأدلة لعرض الإيصال.", { exact: true }).waitFor();
+    await refreshInArabic.and(customer.locator(":focus")).waitFor();
     assert.equal(await panel.getByRole("button", { name: "تنزيل دليل خاص متحقق منه", exact: true }).count(), 0);
     assert.deepEqual(evidenceRequests, ["POST", "POST", "GET", "GET", "GET"]);
-    await panel.getByRole("button", { name: "تحديث قائمة الأدلة", exact: true }).click();
+    await customer.keyboard.press("Enter");
+    await feedback.getByText("تم تأكيد الرفع. حدّث قائمة الأدلة لعرض الإيصال.", { exact: true }).waitFor();
+    await refreshInArabic.and(customer.locator(":focus")).waitFor();
+    assert.equal(await panel.locator("[data-case-evidence-time]").count(), 0);
+    assert.equal(await panel.locator("input[type=file]").isDisabled(), true);
+    assert.deepEqual(evidenceRequests, ["POST", "POST", "GET", "GET", "GET", "GET"]);
+    await customer.keyboard.press("Enter");
     await panel.getByRole("button", { name: "تنزيل دليل خاص متحقق منه", exact: true }).waitFor();
+    await panel.getByRole("heading", { name: `الأدلة الخاصة للقضية #${f.case_id}`, exact: true })
+      .and(customer.locator(":focus")).waitFor();
     await customer.locator("#language").click();
     await panel
       .getByRole("button", {
@@ -231,7 +261,7 @@ execFileSync(process.execPath, ["tests/case-evidence-client.cjs"], {
         exact: true,
       })
       .waitFor();
-    assert.deepEqual(evidenceRequests, ["POST", "POST", "GET", "GET", "GET", "GET"]);
+    assert.deepEqual(evidenceRequests, ["POST", "POST", "GET", "GET", "GET", "GET", "GET"]);
     assert.deepEqual(uploadKeys, [uploadKeys[0], uploadKeys[0]]);
     const rows = await customer.evaluate(
       async (id) =>
@@ -281,6 +311,10 @@ execFileSync(process.execPath, ["tests/case-evidence-client.cjs"], {
       createHash("sha256").update(fs.readFileSync(saved)).digest("hex"),
       rows.data[0].sha256,
     );
+    await panel.getByRole("button", { name: "Back to disputes", exact: true }).press("Enter");
+    await panel.locator(`[data-case-id="${f.case_id}"]`)
+      .getByRole("button", { name: "Open private case evidence", exact: true })
+      .and(customer.locator(":focus")).waitFor();
     const vendor = await login("vendor"),
       vp = await open(vendor);
     await vp

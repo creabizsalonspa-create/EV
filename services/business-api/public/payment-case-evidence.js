@@ -4,7 +4,8 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
         controller = new AbortController();
     let epoch = 0,
         busy = false,
-        target = 1;
+        target = 1,
+        nextFocus;
     const drafts = new Map();
     const alive = () => container.isConnected && actor()?.id === owner;
     const observer = new MutationObserver(() => {
@@ -54,6 +55,9 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
     }
     async function perform(action) {
         if (busy || !alive()) return;
+        const previousFocus = document.activeElement;
+        const restoreFocus = previousFocus && container.contains(previousFocus);
+        nextFocus = undefined;
         busy = true;
         container.inert = true;
         container.setAttribute("aria-busy", "true");
@@ -83,8 +87,21 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
             if (alive()) {
                 container.inert = false;
                 container.removeAttribute("aria-busy");
+                const active = document.activeElement;
+                if (restoreFocus
+                    && (active === previousFocus || active === document.body)) {
+                    const destination = nextFocus ?? previousFocus;
+                    (destination.isConnected ? destination : launcher).focus();
+                }
             }
         }
+    }
+    function viewHeading(...label) {
+        const heading = document.createElement("h4");
+        heading.tabIndex = -1;
+        heading.append(...label);
+        content.append(heading);
+        nextFocus = heading;
     }
     const evidenceKinds = new Map([
         ["service_record", ["Service record", "سجل الخدمة"]],
@@ -114,7 +131,7 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
         Number.isSafeInteger(r.size_bytes) &&
         r.size_bytes > 0 &&
         r.size_bytes <= 4194304;
-    async function evidence(id, number = 1) {
+    async function evidence(id, number = 1, { focusRefresh = false } = {}) {
         const readEpoch = epoch;
         const page = await request(
             `commercial/cases/${id}/evidence?page=${number}`,
@@ -126,17 +143,24 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
         if (draft?.receiptId) {
             const matches = page.data.filter(r => r.id === draft.receiptId);
             if (matches.length) {
-                if (matches.length !== 1 || fields.some(key => matches[0][key] !== draft[key]))
+                if (
+                    matches.length !== 1 ||
+                    fields.some((key) => matches[0][key] !== draft[key]) ||
+                    matches[0].created_at !== draft.createdAt
+                )
                     throw new Error("Conflicting confirmed receipt metadata");
                 drafts.delete(id);
             }
         }
         const version = ++epoch;
         content.replaceChildren();
-        button(content, "Back to disputes", "العودة إلى النزاعات", () =>
-            load(target),
+        viewHeading(
+            t("span", "Private evidence for case", "الأدلة الخاصة للقضية"),
+            literal("span", ` #${id}`),
         );
-        content.append(literal("h4", `#${id}`));
+        button(content, "Back to disputes", "العودة إلى النزاعات", () =>
+            load(target, id),
+        );
         for (const r of page.data) {
             const card = document.createElement("div");
             card.className = "finance-row";
@@ -301,13 +325,14 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
         if (original?.receiptId) {
             selectConfirmedRefresh();
             confirmedNotice();
+            if (focusRefresh) nextFocus = submit;
         } else {
             submit.append(t("span", "Upload private evidence", "رفع دليل خاص"));
         }
         form.append(submit);
         async function refreshConfirmedEvidence() {
             try {
-                await evidence(id);
+                await evidence(id, 1, { focusRefresh: true });
             } catch (error) {
                 if (!alive() || [401, 403, 404, 419].includes(error.status)
                     || ["AbortError", "SessionChangedError"].includes(error.name)) {
@@ -378,10 +403,12 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
                 );
                 if (
                     !valid(result, id) ||
-                    fields.some((k) => result[k] !== intent[k])
+                    fields.some((k) => result[k] !== intent[k]) ||
+                    !window.EvStationTime.serverEventDateTime(result.created_at)
                 )
                     throw new Error("Invalid receipt");
                 intent.receiptId = result.id;
+                intent.createdAt = result.created_at;
                 selectConfirmedRefresh();
                 await refreshConfirmedEvidence();
             });
@@ -394,7 +421,7 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
         if (number < page.last_page)
             button(content, "Next", "التالي", () => evidence(id, number + 1));
     }
-    async function load(number = 1) {
+    async function load(number = 1, focusCaseId) {
         const readEpoch = epoch;
         const page = await request(`commercial/cases?page=${number}`);
         if (!alive() || readEpoch !== epoch) return;
@@ -405,6 +432,7 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
         epoch++;
         target = number;
         content.replaceChildren();
+        viewHeading(t("span", "Internal disputes", "النزاعات الداخلية"));
         for (const row of page.data) {
             const card = document.createElement("div");
             card.className = "finance-row";
@@ -420,12 +448,13 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
             caseStatus.dataset.caseStatus = "";
             heading.append(caseStatus);
             card.append(heading, literal("p", row.reason));
-            button(
+            const openEvidence = button(
                 card,
                 "Open private case evidence",
                 "فتح أدلة النزاع الخاصة",
                 () => evidence(row.id),
             );
+            if (row.id === focusCaseId) nextFocus = openEvidence;
             content.append(card);
         }
         if (!page.data.length)
@@ -435,7 +464,7 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
         if (number < page.last_page)
             button(content, "Next", "التالي", () => load(number + 1));
     }
-    button(
+    const launcher = button(
         container,
         "Open internal dispute evidence",
         "فتح أدلة النزاعات الداخلية",
