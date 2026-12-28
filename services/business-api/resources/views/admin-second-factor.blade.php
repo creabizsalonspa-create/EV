@@ -75,6 +75,7 @@
       <button type="submit" data-en="Reset authenticator and enroll a new device" data-ar="إعادة ضبط المصادقة وإعداد جهاز جديد">Reset authenticator and enroll a new device</button>
     </form>
     <button id="factor-signout" type="button"><span data-en="Sign out" data-ar="تسجيل الخروج">Sign out</span></button>
+    <button id="language" type="button" hidden>العربية</button>
   </section>
 </main>
 </body>

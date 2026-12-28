@@ -7,6 +7,9 @@ const vm = require('node:vm');
 const {chromium} = require('playwright');
 
 async function verifyFactorLocale() {
+    const markup = fs.readFileSync(path.join(__dirname,
+        '../services/business-api/resources/views/admin-second-factor.blade.php'), 'utf8');
+    assert.match(markup, /<button\b(?=[^>]*\bid="language")(?=[^>]*\bhidden\b)[^>]*>/);
     const values = new Map();
     const node = (id) => {
         if (!values.has(id)) values.set(id, {dataset: {}, textContent: '', hidden: true});
@@ -16,10 +19,11 @@ async function verifyFactorLocale() {
     node('factor-rotate').elements = {namedItem: name => inputs[name]};
     node('factor-rotate').reset = () => { inputs.password.value = inputs.code.value = ''; };
     node('factor-confirm').reset = () => {};
+    const selector = Object.assign(new EventTarget(), {hidden: true, querySelector: () => null});
     const window = Object.assign(new EventTarget(), {location: {search: '?manage=1'}});
     const document = Object.assign(new EventTarget(), {
         documentElement: {},
-        getElementById: id => id === 'language' ? null : node(id),
+        getElementById: id => id === 'language' ? selector : node(id),
         querySelector: selector => selector.includes('csrf-token') ? {content: 'synthetic-csrf'} : null,
         querySelectorAll: selector => selector === 'button,input' ? Object.values(inputs)
             : [node('factor-status')].filter(n => n.dataset.i18n !== undefined),
@@ -27,7 +31,8 @@ async function verifyFactorLocale() {
     const lang = {enabled: false, revision: 1};
     const calls = [];
     const reply = (json, status = 200) => ({ok: status < 400, status, json: async () => json});
-    const context = vm.createContext({window, document, Event, AbortSignal, URLSearchParams, Element: class Element {},
+    const context = vm.createContext({window, document, Event, AbortSignal, URLSearchParams,
+        Element: class Element {}, MutationObserver: class MutationObserver { observe() {} },
         fetch: async (url, options) => {
             if (url.startsWith('/api/regions?')) return reply({
                 default_language: 'en', enabled_languages: lang.enabled ? ['en', 'ar'] : ['en'],
@@ -45,16 +50,22 @@ async function verifyFactorLocale() {
         vm.runInContext(fs.readFileSync(path.join(__dirname, '../services/business-api/public', file), 'utf8'), context);
         if (file === 'language-activation.js') context.EvLanguages = window.EvLanguages;
     }
+    document.dispatchEvent(new Event('DOMContentLoaded'));
+    await window.EvLanguages.refresh();
     await new Promise(setImmediate);
     const status = () => node('factor-status').textContent;
     const english = status();
     assert.match(english, /replace all backup codes/);
-    window.EvLocale.set('ar');
+    assert.equal(selector.hidden, true);
+    selector.dispatchEvent(new Event('click'));
     assert.equal(status(), english);
     lang.enabled = true;
     lang.revision++;
     await window.EvLocale.refreshLanguages();
-    window.EvLocale.set('ar');
+    assert.equal(selector.hidden, false);
+    assert.equal(selector.textContent, 'العربية');
+    selector.dispatchEvent(new Event('click'));
+    assert.equal(selector.textContent, 'English');
     assert.match(status(), /لاستبدال جميع رموز الاسترداد/);
     assert.equal(document.documentElement.dir, 'rtl');
     assert.equal(inputs.password.value, 'synthetic-password');
@@ -67,6 +78,7 @@ async function verifyFactorLocale() {
     lang.enabled = false;
     lang.revision++;
     await window.EvLocale.refreshLanguages();
+    assert.equal(selector.hidden, true);
     assert.equal(status(), 'Could not verify. Check your details and try again.');
     assert.equal(document.documentElement.dir, 'ltr');
     assert.equal(calls.length, 2);
@@ -187,17 +199,20 @@ async function verifyFactorLocale() {
         await failed.page.locator('#factor-rotate:not([hidden])').waitFor();
         const englishRotate = failed.page.getByRole('button', {name: 'Replace all eight backup codes', exact: true});
         await englishRotate.waitFor();
-        await failed.page.evaluate(() => window.EvLocale.set('ar'));
+        const language = failed.page.locator('#language');
+        await language.waitFor({state: 'attached'});
+        assert.equal(await language.isVisible(), false);
         assert.equal(await englishRotate.count(), 1);
         await failed.page.locator('#factor-rotate input[name=password]').fill('private-password');
         await failed.page.locator('#factor-rotate input[name=code]').fill('654321');
         await failed.setArabicPolicy(true);
-        await failed.page.evaluate(() => window.EvLocale.set('ar'));
+        await language.click();
         assert.equal(await failed.page.locator('#factor-rotate input[name=code]').inputValue(), '654321');
         assert.equal(failed.calls.length, 0);
         await failed.page.getByRole('button', {name: 'استبدال جميع رموز الاسترداد الثمانية', exact: true}).click();
         await failed.page.getByText('تعذّر التحقق. راجع بياناتك وحاول مجدداً.', {exact: true}).waitFor();
         await failed.setArabicPolicy(false);
+        assert.equal(await language.isVisible(), false);
         await failed.page.getByText('Could not verify. Check your details and try again.').waitFor();
         assert.equal(failed.calls.length, 1);
         assert.equal(await failed.page.locator('#factor-recovery-list').textContent(), '');

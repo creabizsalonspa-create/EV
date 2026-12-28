@@ -79,11 +79,11 @@ withPrivacyFixture(async (f) => {
       .locator("article")
       .filter({ hasText: "Request #" + receipt.id + " ·" });
     await request
-      .getByLabel("Current password / كلمة المرور الحالية", { exact: true })
+      .getByLabel("Current password", { exact: true })
       .fill(f.accounts.customer.password);
     await request
       .getByRole("button", {
-        name: "View private account copy / عرض نسخة الحساب الخاصة",
+        name: "View private account copy",
         exact: true,
       })
       .click();
@@ -103,12 +103,12 @@ withPrivacyFixture(async (f) => {
     assert.equal(await request.locator("img").count(), 0);
     await request
       .getByRole("button", {
-        name: "Discard private copy / إتلاف النسخة الخاصة",
+        name: "Discard private copy",
         exact: true,
       })
       .click();
     await mine
-      .getByText("Private copy: revoked / حالة النسخة الخاصة", { exact: true })
+      .getByText("Private account copy discarded", { exact: true })
       .waitFor();
     assert.equal(await mine.locator("pre").count(), 0);
     assert.deepEqual(errors, []);

@@ -694,7 +694,15 @@
     "next_action": "Require exact-head Platform, connected customer and vendor privacy route checks, and Admin session cases before protected integration. Keep the original translation, regional presentation and privacy requirements open.",
     "prepared_source_sha": "ec8662d1ecd299ca32f30eb3347353dd73f5a34e",
     "canonical_sha": "77db9d42bb1f9647621f5bfdb0f1924283eb5a7b",
-    "canonical_tree": "b186df8bb420dd85797fc7ed9c813f5998259832"
+    "canonical_tree": "b186df8bb420dd85797fc7ed9c813f5998259832",
+    "hosted_fixture_correction": {
+      "previous_head": "25a41437b4dd44beab56dc8208e5d0eaf953111e",
+      "failed_platform_run": 52287538976,
+      "failed_job": 161702686621,
+      "failure": "The connected private access-copy fixture timed out on the superseded combined-language Current password label. The same fixture used three more superseded combined or raw-status labels.",
+      "resolution": "Updated all four selectors to the verified English-default resource strings. Owner reauthentication, private copy isolation, discard and redaction assertions are preserved. No production code, test timing or workflow gate changed.",
+      "verification": "Exact candidate language registry includes all four target labels. Node syntax passed. Hosted candidate-head validation must be rerun."
+    }
   },
   "admin_mfa_locale_candidate": {
     "requirements": [
@@ -703,9 +711,10 @@
     ],
     "branch": "agent5/prepared-admin-mfa-language-20261228",
     "anticipated_integration_pr": 911,
-    "anticipated_base_sha": "25a41437b4dd44beab56dc8208e5d0eaf953111e",
-    "implementation": "Localize the standalone Admin verification, setup, recovery and backup-code page through the confirmed language policy. Translate status, forms, feedback and accessible region names while keeping authenticator secrets and codes literal. Keep request errors to the pre-defined feedback resource set and preserve existing authentication operations.",
-    "verification": "Exact #911 JS reproduced the untranslated Admin rotation status in Arabic. The focused real policy, locale engine and Admin MFA script passed in Dubai and Los Angeles. Static checks validated 30 inline language pairs and all Admin MFA resources, and changed JavaScript and package files parsed. Extended the existing Playwright suite for confirmed Arabic, an unchanged draft, localized denial and English fallback, and registered it in Platform web-session. Local Chromium executable is absent. Connected browser tests and full original acceptance remain pending.",
-    "next_action": "Reconcile on current canonical after #911 and the prioritized OCPI candidate, preserving the shared locale registry. Require exact-head Platform and Admin challenge browser verification."
+    "anticipated_base_sha": "23223262fe2cc615d977fe41ad2a465af2d9c19f",
+    "implementation": "Localize the standalone Admin verification, setup, recovery and backup-code page through the confirmed language policy. Translate status, forms, feedback and accessible region names while keeping authenticator secrets and codes literal. Keep request errors to the pre-defined feedback resource set and preserve existing authentication operations. Add the shared language selector to the standalone MFA page. It is hidden by default and appears only when Arabic is confirmed enabled.",
+    "verification": "Exact #911 JS reproduced the untranslated Admin rotation status in Arabic. The focused real policy, locale engine and Admin MFA script passed in Dubai and Los Angeles. Static checks validated 30 inline language pairs and all Admin MFA resources, and changed JavaScript and package files parsed. Extended the existing Playwright suite for confirmed Arabic, an unchanged draft, localized denial and English fallback, and registered it in Platform web-session. Local Chromium executable is absent. Connected browser tests and full original acceptance remain pending. Exact preceding source failed the missing control assertion. The prepared page passed the shared language selector test in both zones, including the English-first state, explicit Arabic selection, protected credential draft, stable feedback and disabled fallback. Chromium remains unavailable locally.",
+    "next_action": "Confirm the corrected account merge and the OCPI batch, then run protected Platform with the scoped Admin browser tests.",
+    "prior_prepared_sha": "b9ed22ce59664f227179d798f2f331b3068e7315"
   }
 }
