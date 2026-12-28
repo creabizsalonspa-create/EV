@@ -7,32 +7,39 @@ const {test}=require('node:test');
 class Element{
     constructor(tag){
         this.tag=tag;this.children=[];this._text='';this.attributes={};
-        this.value='';this.disabled=false;
+        this.value='';this.disabled=false;this.dataset={};
     }
     get textContent(){return this._text+this.children.map(x=>x.textContent).join('');}
     set textContent(value){this._text=String(value);this.children=[];}
     append(...nodes){this.children.push(...nodes);}
     replaceChildren(...nodes){this._text='';this.children=nodes;}
     setAttribute(key,value){this.attributes[key]=String(value);}
+    matches(){return ['i18n','en','i18nAria'].some(key=>Object.hasOwn(this.dataset,key));}
+    querySelectorAll(){return this.children.flatMap(child=>[
+        ...(child.matches()?[child]:[]),...child.querySelectorAll()
+    ]);}
 }
 function fixture(){
-    const root=new Element('div'),assigned=[],window={
-        confirming:false,
-        confirm(){return this.confirming;},
-        location:{assign(value){assigned.push(value);}}
-    };
-    const document={
-        getElementById(key){
-            assert.equal(key,'account-session-security');
-            return root;
-        },
-        createElement(tag){return new Element(tag);}
-    };
-    vm.runInNewContext(fs.readFileSync(path.join(__dirname,
-        '../services/business-api/public/account-session-security.js'),'utf8'),{
-        window,document
+    const root=new Element('div'),window=new EventTarget();
+    const document=Object.assign(new EventTarget(),{
+        documentElement:{},
+        getElementById(key){return key==='account-session-security'?root:null;},
+        createElement(tag){return new Element(tag);},
+        querySelector(){return null;},
+        querySelectorAll(){return root.querySelectorAll();}
     });
-    return{root,assigned,window,...window.EvAccountSessions};
+    let arabic=false,revision=1;
+    const context=vm.createContext({window,document,Element,Event,AbortSignal,
+        fetch:async()=>({ok:true,json:async()=>({
+            default_language:'en',enabled_languages:arabic?['en','ar']:['en'],revision,
+        })}),
+    });
+    for(const file of ['locale-data.js','language-activation.js','locale.js','account-session-security.js']){
+        vm.runInContext(fs.readFileSync(path.join(__dirname,'../services/business-api/public',file),'utf8'),context);
+        if(file==='language-activation.js')context.EvLanguages=window.EvLanguages;
+    }
+    return{root,window,...window.EvAccountSessions,
+        async allowArabic(enabled){arabic=enabled;revision++;await window.EvLocale.refreshLanguages();}};
 }
 function find(root,tag){
     let result=[];
@@ -75,6 +82,36 @@ test('old completion cannot revoke a newly selected identity in the UI',async()=
  const pending=form.onsubmit({preventDefault(){}});
  ui.setActor({role:'customer'},async()=>{},()=>revoked++);
  finish();await pending;assert.equal(revoked,0);assert.equal(ui.root.hidden,false);
+});
+test('customer and vendor session controls follow the confirmed language without replacing credentials',async()=>{
+ for(const role of ['customer','vendor']){
+  const ui=fixture(),calls=[];
+  ui.setActor({role},async (...args)=>{calls.push(args);throw Error('private error');},()=>assert.fail('Unexpected revocation'));
+  const form=find(ui.root,'form')[0],input=find(form,'input')[0],button=find(form,'button')[0];
+  assert.equal(form.attributes['aria-label'],'Revoke all account sessions');
+  assert.equal(input.attributes['aria-label'],'Current account password');
+  assert.equal(button.textContent,'Sign out everywhere');
+  input.value='fixture-password';
+  ui.window.EvLocale.set('ar');
+  assert.equal(button.textContent,'Sign out everywhere');
+  await ui.allowArabic(true);
+  ui.window.EvLocale.set('ar');
+  assert.equal(form.attributes['aria-label'],'إلغاء جميع جلسات الحساب');
+  assert.equal(input.attributes['aria-label'],'كلمة مرور الحساب الحالية');
+  assert.equal(button.textContent,'تسجيل الخروج من جميع الأجهزة');
+  assert.equal(find(form,'input')[0],input);
+  assert.equal(input.value,'fixture-password');
+  assert.equal(calls.length,0);
+  await form.onsubmit({preventDefault(){}});
+  assert.equal(calls.length,1);
+  assert.equal(input.value,'');
+  assert.match(ui.root.textContent,/تعذّر إلغاء الجلسات/);
+  assert.doesNotMatch(ui.root.textContent,/private error/);
+  await ui.allowArabic(false);
+  assert.equal(button.textContent,'Sign out everywhere');
+  assert.match(ui.root.textContent,/Unable to revoke sessions/);
+  assert.equal(calls.length,1);
+ }
 });
 test('cross-tab signals carry no identity; receiver clears cached account before reload',()=>{
  const events={},stored=[],assigned=[];let cleared=0;

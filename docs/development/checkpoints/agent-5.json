@@ -577,6 +577,10 @@
       "combined_after_mfa": {
         "source_sha": "19ac5ced7c263075a8f04e14dec3c868e47d63d5",
         "branch": "agent1/prepared-vendor-history-after-913-20261229"
+      },
+      "combined_after_cpo": {
+        "source_sha": "188553e3dd890d808a87aca185177dcb3878ebb8",
+        "branch": "agent1/prepared-vendor-history-after-914-20261229"
       }
     },
     "roaming": {
@@ -602,6 +606,10 @@
         "source_sha": "f8dbd35db05617e8dd0c21be9e59e7963f7f0cf2",
         "branch": "agent2/prepared-cpo-publication-after-913-20261228",
         "next_action": "Require exact hosted Platform including connected CPO browser fixture."
+      },
+      "credentials_locale_candidate": {
+        "source_sha": "71fddfa1cc57bf4f62fc40fb975ddd29e7094b4c",
+        "branch": "agent2/prepared-ocpi-credentials-live-locale-20261228"
       }
     },
     "finance": {
@@ -622,6 +630,10 @@
         "source_sha": "6832f6dba44c79d654b5fa4d8af48b5858fa181e",
         "branch": "agent3/prepared-partner-finance-fixtures-20261228",
         "next_action": "Synthetic language policy added to two connected fixtures. Six locale and 53 isolated credit tests passed, plus the invoice VM regression. Reconcile for hosted checks."
+      },
+      "combined_after_cpo": {
+        "source_sha": "c57d1844383315083371426f369bca3f30ddf459",
+        "branch": "agent3/prepared-partner-finance-roaming-20261228"
       }
     },
     "applications": {
@@ -645,6 +657,10 @@
       "private_evidence_after_mfa": {
         "source_sha": "9a9505759a9d087078474dcf13ddd661d3afe934",
         "branch": "agent4/prepared-private-evidence-page-app45"
+      },
+      "private_evidence_after_cpo": {
+        "source_sha": "de8573220b9289c4ad65773ee4cf79460a2a53eb",
+        "branch": "agent4/prepared-private-evidence-page-app46"
       }
     }
   },
@@ -782,8 +798,39 @@
     }
   },
   "customer_vendor_session_locale_candidate": {
-    "head": "c0a1e68272c462375dbf299d900d5b0b2cdbf044",
+    "requirements": [
+      "2.10.5"
+    ],
     "branch": "agent5/prepared-customer-vendor-session-language-20261228",
-    "base": "81bed52377d97e9f744550fbe73d302f9f4768ed"
+    "anticipated_integration_pr": 914,
+    "anticipated_base_sha": "c549e42cefe5bb3dbf997f19d7a1aeadca66a214",
+    "implementation": "Localize the mounted customer and vendor session revocation form, accessible names and validation feedback through the shared English-default and confirmed Arabic policy. Preserve the same credential input, request scope, single submission and stale-session fencing.",
+    "verification": "Exact #913 predecessor reproduced a mixed-language action in default English. All six focused cases passed in Dubai and Los Angeles, including both roles, Arabic gated by policy, safe failure, no request on switching and English fallback. Node syntax passed. Existing web-session runs the exact test. Compared exact #914 paths and reviewed 16 connected session, auth and operational sources. No stale customer/vendor selectors found. Focused suite passed on exact unchanged runtime. Hosted validation remains pending.",
+    "next_action": "Confirm #914 merge tree. Reconcile verified related private-evidence candidate if compatible and run exact hosted checks.",
+    "prior_prepared_sha": "c0a1e68272c462375dbf299d900d5b0b2cdbf044",
+    "anticipated_base_tree": "006e242d5e542204e643fdcc906278c07f962c18"
+  },
+  "account_private_evidence_batch": {
+    "requirements": [
+      "2.10.5",
+      "2.10.7"
+    ],
+    "anticipated_base_sha": "c549e42cefe5bb3dbf997f19d7a1aeadca66a214",
+    "branch": "agent5/prepared-user-security-workflows-20261228",
+    "session_source_sha": "eded8297cbbeef4325e9f60927452b834b34b589",
+    "private_evidence_source_sha": "de8573220b9289c4ad65773ee4cf79460a2a53eb",
+    "verification": "Session regression passed all six tests against the exact shared locale data. Private evidence renderer proof passed in Dubai and Los Angeles after combining the locale bundle, including holding the draft on the wrong case page and requiring verified receipt recovery. Connected test syntax passed and the existing Financial browser workflows include it. Hosted checks pending. Original requirement ledger unchanged.",
+    "next_action": "Require exact-hosted Platform and connected payment-case-evidence fixture before protected merge.",
+    "canonical_sha": "140156f145fcb661f9e814c1c748f42eb9f0ceac",
+    "canonical_tree": "006e242d5e542204e643fdcc906278c07f962c18",
+    "prepared_source_sha": "1865844b657614e04a0efa894cf3407edbf9171d"
+  },
+  "cpo_publication_locale_integration": {
+    "pr": 914,
+    "source_sha": "c549e42cefe5bb3dbf997f19d7a1aeadca66a214",
+    "merge_sha": "140156f145fcb661f9e814c1c748f42eb9f0ceac",
+    "tree": "006e242d5e542204e643fdcc906278c07f962c18",
+    "platform_run": 52344742534,
+    "verification": "All six Platform jobs passed. Exact tested merge tree verified. Original full partner acceptance remains open."
   }
 }
