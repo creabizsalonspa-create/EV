@@ -1,0 +1,10 @@
+{
+  "agent": 1,
+  "requirement": "5.2.9",
+  "canonical_sha_prefix": "36d46bd0",
+  "prepared_parent": "22e9f4be9bc1d4544592e93c8f72549d34be33f5",
+  "prior_candidate": "34b2daeace288b64ad9a4585e7daeb971d6baabe",
+  "implementation": "Preserve combined vendor repair and diagnostic history. Corrected #912 modifies only the Agent 2 checkpoint and reservation test.",
+  "verification": "Exact prepared component and both fixture blobs retained. Focused localized repair handler passes Dubai and Los Angeles, diagnostics reject five malformed pages and accept two valid pages, both connected fixtures parse. Verified existing named repair history region and diagnostic failure selectors. Connected browser execution pending.",
+  "integration": "Keep #912 as exclusive hosted candidate and reconcile after protected merge."
+}
