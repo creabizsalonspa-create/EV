@@ -18,12 +18,16 @@ const { chromium } = require("playwright");
             }));
             await page.goto("https://platform.example/");
             await page.addScriptTag({ path: "services/business-api/public/locale-data.js" });
+            await page.evaluate(language => { window.EvLanguages = { language, updateSelector() {} }; }, language);
+            await page.addScriptTag({ path: "services/business-api/public/locale.js" });
             await page.addScriptTag({ path: "services/business-api/public/roaming.js" });
             const errors = [];
             page.on("pageerror", (error) => errors.push(error.message));
             await page.evaluate(async ({ arabic }) => {
+                window.dispatchEvent(new Event("ev:language-activation"));
                 window.viewer = { id: 7, role: "admin" };
                 window.writes = [];
+                window.publicationReads = 0;
                 const stamp = "2026-11-21T08:40:00.000000Z";
                 const row = { source_id: "9007199254740993", module: "locations", published_at: stamp, authority_current: true, withdrawn: false, delivery: null };
                 const cdr = { ...row, source_id: "11", module: "cdrs", delivery: "unknown" };
@@ -32,7 +36,10 @@ const { chromium } = require("playwright");
                 const api = async (path, method = "GET", body) => {
                     if (path === "ocpi/providers?page=1") return list([{ id: 42, name: "<img src=x onerror=alert(1)>", authorized: true, version: "2.2.1" }]);
                     if (path === "ocpi/connection-options" || path === "ocpi/owner-options?page=1" || path.startsWith("roaming/locations")) return list([]);
-                    if (path === `${base}?page=1`) return { configured: true, sources: { locations: [row.source_id], tariffs: ["3"] }, history: list(row.delivery === "reconciled" ? [row, cdr] : [row]), sandbox_push: true };
+                    if (path === `${base}?page=1`) {
+                        window.publicationReads++;
+                        return { configured: true, sources: { locations: [row.source_id], tariffs: ["3"] }, history: list(row.delivery === "reconciled" ? [row, cdr] : [row]), sandbox_push: true };
+                    }
                     window.writes.push({ path, method, body });
                     if (path.endsWith("/push")) {
                         row.delivery = "unknown";
@@ -65,8 +72,18 @@ const { chromium } = require("playwright");
             const send = panel.getByRole("button", { name: label("Send to sandbox receiver", "إرسال إلى المستلم التجريبي") });
             await send.waitFor();
             assert.equal(await page.locator("img").count(), 0);
-            page.once("dialog", (dialog) => dialog.dismiss());
-            await send.click();
+            const switchLanguage = language => page.evaluate(value => {
+                window.EvLanguages.language = value;
+                window.dispatchEvent(new Event("ev:language-activation"));
+            }, language);
+            await switchLanguage(arabic ? "en" : "ar");
+            assert.equal(await send.count(), 0);
+            let prompt;
+            page.once("dialog", async dialog => { prompt = dialog.message(); await dialog.dismiss(); });
+            await panel.getByRole("button", { name: label("إرسال إلى المستلم التجريبي", "Send to sandbox receiver"), exact: true }).click();
+            assert.equal(prompt, label("هل تريد إرسال المنشور إلى المستلم التجريبي المعتمد؟", "Send this publication to the approved sandbox receiver?"));
+            assert.equal(await page.evaluate(() => window.publicationReads), 1);
+            await switchLanguage(language);
             assert.equal(await page.evaluate(() => window.writes.length), 0);
             page.once("dialog", (dialog) => dialog.accept());
             await send.click();
@@ -87,6 +104,11 @@ const { chromium } = require("playwright");
             const cdr = panel.locator("article").filter({hasText: label("Charge detail record #11", "سجل تفاصيل الشحن #11")});
             await cdr.getByLabel(label("Peer-assigned CDR receipt ID", "معرّف إيصال تفاصيل الشحن من الشريك")).fill("peer-record");
             assert.equal(await cdr.getByRole("button", { name: label("Withdraw publication", "سحب المنشور") }).count(), 0);
+            const readsBeforeSwitch = await page.evaluate(() => window.publicationReads);
+            await switchLanguage(arabic ? "en" : "ar");
+            assert.equal(await panel.getByLabel(label("معرّف إيصال تفاصيل الشحن من الشريك", "Peer-assigned CDR receipt ID"), { exact: true }).inputValue(), "peer-record");
+            assert.equal(await page.evaluate(() => window.publicationReads), readsBeforeSwitch);
+            await switchLanguage(language);
             page.once("dialog", (dialog) => dialog.accept());
             await cdr.getByRole("button", { name: label("Reconcile sandbox delivery", "مطابقة الإرسال التجريبي") }).click();
             await cdr.getByText(label("Delivery confirmed by sandbox receiver read", "أُكّد الإرسال بقراءة المستلم التجريبي")).waitFor();
