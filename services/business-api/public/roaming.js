@@ -1000,10 +1000,10 @@ window.createRoamingWorkspace = ({
             }
             const form = document.createElement("form");
             const field = (label, name, control) => {
-                const wrapper = ui("label", label);
+                const wrapper = document.createElement("label");
                 control.name = name;
                 control.required = true;
-                wrapper.append(control);
+                wrapper.append(ui("span", label), control);
                 form.append(wrapper);
                 return control;
             };
@@ -1026,8 +1026,8 @@ window.createRoamingWorkspace = ({
             const ownerSearch = document.createElement("input");
             ownerSearch.name = "owner_search";
             ownerSearch.maxLength = 80;
-            const searchLabel = ui("label", "Search provider vendors");
-            searchLabel.append(ownerSearch);
+            const searchLabel = document.createElement("label");
+            searchLabel.append(ui("span", "Search provider vendors"), ownerSearch);
             form.append(searchLabel, ownerStatus);
             let ownerPage = 1,
                 ownerGeneration = 0;

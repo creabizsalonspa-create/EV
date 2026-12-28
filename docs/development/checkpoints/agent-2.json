@@ -292,5 +292,15 @@
     "implementation": "Bind the mounted partner credential view and submit path to its original visible workspace and actor identity. Pagehide/hidden state retires the private form. A detached or superseded form cannot confirm or write, including after a role change. A fresh explicit credential read reopens the view.",
     "verification": "Exact prior production renderer prompted for confirmation from the retired fixture after pagehide in both English and Arabic. Candidate passes both locales through the normal Admin workspace, preserves the locale-stable live draft, suppresses stale pagehide and in-place role change actions, and reopens a fresh blank review only after an explicit scoped GET. The existing Platform web-session browser suite now exercises the retirement and fresh read. Node syntax and Git whitespace passed. Full connected Chromium and mandatory Platform remain pending.",
     "next_action": "Keep the predecessor ready for protected integration. Reconcile this derived candidate with the then-current canonical tree and run exact-head Platform. No live credential approval or provider activation inferred."
+  },
+  "ocpi_enrollment_language_fallback_candidate": {
+    "requirement_id": "6.4.8",
+    "related_requirement": "6.4.7",
+    "dependency_pr": 916,
+    "dependency_head": "6a5ed9c48d1eebc46aa3f7f19c6f789f91b1ab7a",
+    "prepared_branch": "agent2/prepared-ocpi-enrollment-language-fallback-20261228",
+    "implementation": "Give provider enrollment captions their own locale binding nodes. Existing connection and vendor selections, provider name, and vendor search draft remain attached when English fallback or approved Arabic changes the effective language.",
+    "verification": "Exact prior production Admin workspace lost its mounted form controls when actual language policy changed. Candidate real policy and locale engine passed English default with saved Arabic, synthetic authorized Arabic availability, and disabling Arabic back to English. Enrollment and credential inputs retained identity and values, the saved preference survived, and locale changes added no workspace reads or writes. Existing Platform web-session fixture now exercises the real policy and preserved drafts. Node syntax and Git whitespace passed. Full hosted connected results pending.",
+    "next_action": "After protected #916 integration, verify exact dependency merge tree, reconcile current ancestor and run Platform. Preserve original requirement and live partner acceptance state."
   }
 }
