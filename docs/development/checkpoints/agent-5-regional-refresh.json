@@ -1,0 +1,12 @@
+{
+  "agent": 5,
+  "branch": "agent5/prepared-regional-review-refresh-20261229",
+  "parent": "6a5ed9c48d1eebc46aa3f7f19c6f789f91b1ab7a",
+  "requirements": [
+    "4.6.5",
+    "4.6.6"
+  ],
+  "implementation": "Keep regional settings and rollout review panels on the newest authorized refresh when language and regional configuration actions overlap. Discard earlier replies and errors without adding calls or exposing new activation controls.",
+  "verification": "The exact baseline failed the overlapping-refresh case. All seven rollout tests passed in Dubai and Los Angeles with the corrected production renderer. The new test checks stale success, stale error, current error, reviewed revision and request behavior. JavaScript syntax passed. The existing web-session script now runs the suite.",
+  "next_action": "Reconcile the additive package registration after the private-history candidate. Require hosted Platform and preserve outstanding original rollout and external evidence."
+}

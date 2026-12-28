@@ -27,6 +27,42 @@ const find = (node, tag) => [node, ...node.children.flatMap(child => find(child,
 const flush = () => new Promise(resolve => setImmediate(resolve));
 const source = fs.readFileSync('services/business-api/public/platform.js', 'utf8');
 const helper = source.slice(source.indexOf('function regionalRolloutReview('), source.indexOf('async function regions()'));
+const regions = source.slice(source.indexOf('async function regions()'), source.indexOf('// The server owns tenant scope'));
+
+test('regional settings stay on the latest review revision during overlapping refreshes', async () => {
+    const root = new Element('div');
+    const requests = [];
+    const sandbox = {
+        client: {sessionEpoch: 1}, user: {role: 'admin'}, regionalReadGeneration: 0,
+        el: () => root,
+        api: path => {
+            assert.equal(path, 'regions');
+            return new Promise((resolve, reject) => requests.push({resolve, reject}));
+        },
+        EvLanguages: {refresh: async () => {}},
+        ui: (tag, key, row) => new Element(tag, row.currency),
+        batteryNode: (tag, en) => new Element(tag, en),
+        regionalRolloutReview: (row) => new Element('article', String(row.configuration_revision)),
+    };
+    const refresh = vm.runInNewContext(regions + '\nregions', sandbox);
+    const old = refresh(), rejected = refresh(), current = refresh();
+    requests[2].resolve([{country:'AE',currency:'AED',configuration_revision:3,review_intake_enabled:true}]);
+    await current;
+    const [control] = find(root, 'button');
+    requests[0].resolve([{country:'AE',currency:'USD',configuration_revision:2,review_intake_enabled:false}]);
+    await old;
+    assert.equal(find(root, 'article')[0].textContent, '3');
+    assert.equal(find(root, 'p')[0].textContent, 'AED');
+    assert.equal(find(root, 'button')[0], control);
+    assert.match(find(root, 'button').at(-1).textContent, /Pause/);
+    requests[1].reject(Error('Superseded network error'));
+    await rejected;
+
+    const failure = refresh();
+    requests[3].reject(Error('Current network error'));
+    await assert.rejects(failure, /Current network error/);
+    assert.equal(find(root, 'button')[0], control);
+});
 
 function fixture(api) {
     const sandbox = {
