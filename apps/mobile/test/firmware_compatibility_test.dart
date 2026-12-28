@@ -118,7 +118,18 @@ void main() {
   testWidgets(
     'proven application block offers explicit cancellation without firmware resend',
     (tester) async {
-      final api = firmware.FirmwareApi()..blocked = true;
+      final api = firmware.FirmwareApi()
+        ..operationRows.add({
+          'id': 7,
+          'version': 'sim-v1',
+          'sha256': 'synthetic',
+          'status': 'not_dispatched',
+          'can_cancel': true,
+          'attempted_at': '2026-11-14T00:00:00Z',
+          'pre_dispatch_blocked_at': '2026-11-14T00:00:01Z',
+          'reviewed_at': null,
+          'created_at': '2026-11-14T00:00:00Z',
+        });
       await tester.pumpWidget(
         MaterialApp(
           home: ChargerFirmwareView(
@@ -148,8 +159,11 @@ void main() {
       );
       await tester.tap(find.text('Confirm'));
       await tester.pumpAndSettle();
-      expect(api.cancellations, [
-        {'note': 'Reviewed positive proof that firmware command was not sent'},
+      expect(api.operationActions, [
+        (
+          'vendor-ops/companies/1/chargers/2/firmware-operations/7/cancel',
+          {'note': 'Reviewed positive proof that firmware command was not sent'},
+        ),
       ]);
       expect(api.attempts, isEmpty);
     },
