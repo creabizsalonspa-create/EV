@@ -559,7 +559,12 @@
     "charging": {
       "source_sha": "65f679b275b802c399b00aff6c002bd740945463",
       "branch": "agent1/prepared-repair-history-after-907-20261229",
-      "next_action": "Source incorporates #907. Focused repair and firmware checks passed in both zones. Connected verification pending."
+      "next_action": "Source incorporates #907. Focused repair and firmware checks passed in both zones. Connected verification pending.",
+      "next_candidate": {
+        "source_sha": "1ea7f84f4374c9b4adc265fd3ff9fdcc6ccaaa7d",
+        "branch": "agent1/prepared-diagnostic-page-integrity-20261229",
+        "next_action": "Reconcile after #909. Five malformed history projections rejected in focused checks. Connected browser validation pending."
+      }
     },
     "roaming": {
       "source_sha": "12ac40b80a0fd5adc2849f1f9304235064282e9b",
@@ -569,6 +574,11 @@
         "source_sha": "fe27d9c4fdaf6ed15f674a563580416ec7e1dcb6",
         "branch": "agent2/prepared-ocpi-contract-history-pagination-20261228",
         "next_action": "Focused English and Arabic paging and recovery passed. Connected verification pending."
+      },
+      "polling_locale_candidate": {
+        "source_sha": "8c18505d14e644c8b39f98fdeb7f59419171e1e9",
+        "branch": "agent2/prepared-ocpi-polling-live-locale-20261228",
+        "next_action": "Both language directions passed the actual renderer checks and locale changes caused no read or write. Connected browser validation pending."
       }
     },
     "finance": {
@@ -579,12 +589,22 @@
         "source_sha": "d96588d6169ee634be6bfaf22062c0e2e5058a17",
         "branch": "agent3/prepared-partner-billing-locale-20261228",
         "next_action": "Six focused checks passed. Run connected browser language and export verification."
+      },
+      "test_invoice_recovery_candidate": {
+        "source_sha": "c7047cd7d8d36a735749509fd6f0e6091e713b50",
+        "branch": "agent3/prepared-ocpi-invoice-view-revision-20261228",
+        "next_action": "Delayed preview and issuance acknowledgments blocked in focused checks, with pending identities preserved. Connected validation pending."
       }
     },
     "applications": {
       "source_sha": "d6ae41c725f5a90662aa23fe3012a80e3a9d067a",
       "branch": "agent4/prepared-privacy-receipt-clocks-app37",
-      "next_action": "The reconciled candidate uses the exact #908 tree now present on canonical. All 42 focused cases passed in both zones. Connected verification pending."
+      "next_action": "The reconciled candidate uses the exact #908 tree now present on canonical. All 42 focused cases passed in both zones. Connected verification pending.",
+      "copy_locale_candidate": {
+        "source_sha": "eede41126acad63172369836a73b4199d4db72ff",
+        "branch": "agent4/prepared-privacy-copy-language-app39",
+        "next_action": "Reconcile after #909. All 43 focused privacy cases passed in both zones. Connected verification pending."
+      }
     }
   },
   "admin_language_open_editor_candidate": {
@@ -599,7 +619,15 @@
     "next_action": "Require exact-head hosted Platform and the connected cross-tab browser fixture before protected integration. Keep original requirement 2.10.5 open.",
     "prepared_source_sha": "ff1b254ed4cfd99ae7accab5b53727ed5b0a2611",
     "canonical_sha": "ec5912a286b32149e67c11ce990484af3ba15ca4",
-    "canonical_tree": "fc6d80e7942058b9af113da8280ee0539516dc13"
+    "canonical_tree": "fc6d80e7942058b9af113da8280ee0539516dc13",
+    "protected_integration": {
+      "pr": 909,
+      "source_sha": "a1e115ec05acb1b57dba3b1a3a0fc4ec9994eaa5",
+      "merge_sha": "9a671601d8008b5f81c5b9edffe8a4772e45ba3d",
+      "merge_tree": "94f7953063943ee28b09a7c2faed7e5a3c00c3ab",
+      "platform_run": 52262467287,
+      "verification": "All six exact-source Platform jobs passed, including the two-tab Super Admin language browser fixture. Canonical tree and ordered parents matched. Full original translation audit 2.10.5 remains open."
+    }
   },
   "admin_support_review_background_candidate": {
     "requirements": [
@@ -612,6 +640,9 @@
     "anticipated_base_sha": "a1e115ec05acb1b57dba3b1a3a0fc4ec9994eaa5",
     "implementation": "Clear disclosed independent support review information and unsaved reason when the browser is hidden or pagehide fires. Cancel pending private requests and retire detached actions. The visible tab returns in the confirmed English or Arabic policy and needs an explicit reload. It does not assume any prior mutation succeeded.",
     "verification": "The previous prepared source failed both added lifecycle regressions. Exact candidate passed all 13 focused cases in Dubai and Los Angeles on the #909 language runtime, including backgrounding, BFCache, late responses, no automatic private reads, and bilingual feedback. Node syntax passed. The existing test:web-session command includes these cases. Hosted validation and full original acceptance remain pending. All fourteen cases passed in both time zones after adding a regression for an ambiguous decision response. A late acknowledgment never reloads or retries a decision; an explicit read displays the actual server outcome.",
-    "next_action": "After #909 passes and merges, match the canonical tree to its tested head, then sequence through protected integration."
+    "next_action": "Require exact-head Platform checks for the reviewed support workflow. Keep original full receipt, access governance and whole-platform language acceptance open.",
+    "prepared_source_sha": "ebe8993be1f2967da0beac734c73a90344ceb2c8",
+    "canonical_sha": "9a671601d8008b5f81c5b9edffe8a4772e45ba3d",
+    "canonical_tree": "94f7953063943ee28b09a7c2faed7e5a3c00c3ab"
   }
 }
