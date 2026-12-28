@@ -1,0 +1,9 @@
+{
+  "agent": 1,
+  "requirement": "5.2.9",
+  "prepared_parent": "c549e42cefe5bb3dbf997f19d7a1aeadca66a214",
+  "prior_candidate": "19ac5ced7c263075a8f04e14dec3c868e47d63d5",
+  "implementation": "Retain verified vendor repair and diagnostic history behavior and connected fixtures on the current prepared integration source.",
+  "verification": "Exact preimages match prior base. Focused repair tests use the same localization payload as #914 and pass EN/AR loading and stale response suppression in Dubai and Los Angeles. Five malformed diagnostic pages reject and two valid pages pass. Connected fixture syntax and scoped selectors checked. Connected browser execution remains pending.",
+  "integration": "Keep #914 exclusive hosted and reconcile after protected merge."
+}
