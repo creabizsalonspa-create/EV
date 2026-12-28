@@ -95,6 +95,9 @@ const record = {
   status: "pending",
   created_at: "2026-11-07T10:00:00Z",
 };
+const historyPage = (data, overrides = {}) => ({
+  privacy_request_id: 22, current_page: 1, total: data.length, data, ...overrides,
+});
 const page = (data = [record]) => ({
   current_page: 1,
   last_page: 1,
@@ -409,10 +412,10 @@ test("malformed Admin decision history never appears as a successful empty timel
   ui.setAdminActor({id:4,role:"admin"},async(path)=>{
     if(path.endsWith("/reviews"))
       return broken
-        ? {data:[{id:1,from_status:"pending",to_status:"reviewing",
-                 note:{secret:"INVALID PRIVATE NOTE"},created_at:"2026-11-23"}]}
-        : {data:[{id:1,from_status:"pending",to_status:"reviewing",
-                 note:"Verified authorized decision",created_at:"2026-11-23"}]};
+        ? historyPage([{id:1,from_status:"pending",to_status:"reviewing",
+                 note:{secret:"INVALID PRIVATE NOTE"},created_at:"2026-11-23"}])
+        : historyPage([{id:1,from_status:"pending",to_status:"reviewing",
+                 note:"Verified authorized decision",created_at:"2026-11-23"}]);
     return page([valid]);
   });
   await tick();
@@ -537,8 +540,7 @@ test("Admin private decision history renders only after request and remains text
   ui.setAdminActor({ role: "admin", id: 4 }, async (p) => {
     calls.push(p);
     if (p.endsWith("/reviews"))
-      return {
-        data: [
+      return historyPage([
           {
             id: 5,
             from_status: "pending",
@@ -546,8 +548,7 @@ test("Admin private decision history renders only after request and remains text
             note: markup,
             created_at: "2026-11-07T12:00:00Z",
           },
-        ],
-      };
+        ]);
     return page([
       {
         ...record,
@@ -577,6 +578,45 @@ test("Admin private decision history renders only after request and remains text
   assert.match(ui.admin.textContent, /pending → reviewing/);
   assert.match(ui.admin.textContent, /<img src=x onerror=alert\(1\)>/);
   assert.equal(nodes(ui.admin, "img").length, 0);
+});
+
+test("Admin review history suppresses wrong-case, wrong-page and contradictory receipts", async () => {
+  const ui = fixture();
+  const row = {id: 5, from_status: "pending", to_status: "reviewing",
+    note: "Private history evidence", created_at: "2026-11-07T12:00:00Z"};
+  const valid = historyPage([row]);
+  const replies = [
+    valid,
+    historyPage([row], {privacy_request_id: 23}),
+    historyPage([row], {current_page: 2}),
+    historyPage([row, row]),
+    historyPage([{...row, id: 4}, row]),
+    historyPage([row], {total: 0}),
+    historyPage([], {total: 1}),
+    valid,
+  ];
+  const calls = [];
+  ui.setAdminActor({role: "admin", id: 4}, async (path, method) => {
+    calls.push([path, method]);
+    return path.endsWith("/reviews") ? replies.shift() : page([{
+      ...record, owner: {id: 3, name: "Private Customer", email: "private@example.test"},
+      details: "Request details retained for authorized review.",
+    }]);
+  });
+  await tick();
+  const read = nodes(ui.admin, "button").find(x => x.textContent.startsWith("Private review history"));
+  await read.onclick();
+  assert.match(ui.admin.textContent, /Private history evidence/);
+  for (let n = 0; n < 6; n++) {
+    await read.onclick();
+    assert.match(ui.admin.textContent, /Review history unavailable/);
+    assert.doesNotMatch(ui.admin.textContent, /Private history evidence/);
+  }
+  await read.onclick();
+  assert.match(ui.admin.textContent, /Private history evidence/);
+  assert.equal(calls.length, 9);
+  assert.ok(calls.slice(1).every(([path, method]) =>
+    path === "admin/privacy-requests/22/reviews" && method === "GET"));
 });
 
 test("delayed private privacy review history cannot reappear after logout", async () => {

@@ -811,11 +811,15 @@ window.EvPrivacyRequests = (() => {
                                 if (!active(state, generation, controller))
                                     return;
                                 const entries = response?.data;
-                                if (!Array.isArray(entries) ||
-                                    entries.length > 25 ||
-                                    entries.some((entry) =>
+                                if (response?.privacy_request_id !== caseId ||
+                                    response.current_page !== 1 ||
+                                    !Number.isSafeInteger(response.total) ||
+                                    !Array.isArray(entries) ||
+                                    entries.length !== Math.min(response.total, 25) ||
+                                    entries.some((entry, index) =>
                                         !entry || typeof entry !== "object" ||
                                         !Number.isSafeInteger(entry.id) || entry.id < 1 ||
+                                        (index > 0 && entries[index - 1].id <= entry.id) ||
                                         !["pending", "reviewing", "blocked_external",
                                           "closed_review", "withdrawn"].includes(entry.from_status) ||
                                         !["pending", "reviewing", "blocked_external",

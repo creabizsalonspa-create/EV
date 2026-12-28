@@ -354,5 +354,15 @@
     "next_action": "Run exact-head hosted Platform for the private Admin KYC locale changes. Preserve original acceptance and separate production authority.",
     "proposed_base_sha": "82404eea8a7aee5e5c3dcd868e48d285bb3de5bc",
     "prepared_source_sha": "7737c3f877be44e9ef4cd67f6b8ed8ec6e479bdf"
+  },
+  "admin_privacy_history_scope_candidate": {
+    "requirements": [
+      "4.1.6"
+    ],
+    "branch": "agent5/prepared-privacy-history-scope-20261228",
+    "canonical_sha": "5b5b897ddd26c7eab87c9d3afe8bbd4041246f3c",
+    "implementation": "Return the requested privacy case ID with its private review history. The browser rejects a different case or page, impossible counts, and duplicate or ascending receipt identities. It drops unverified private notes and permits an explicit scoped read retry.",
+    "verification": "The pre-fix renderer exposed a wrong-case receipt. All 39 focused browser-renderer tests passed after the change. PHP 8.4.28 parsing and Node syntax passed. Existing Laravel coverage now checks the case ID and page on empty and populated histories; connected verification remains pending.",
+    "next_action": "After PR #904 clears, reconcile the Agent 5 checkpoint and verify Platform with the exact candidate source. No original or production acceptance credit."
   }
 }

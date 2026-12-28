@@ -185,6 +185,8 @@ class AccountPrivacyRequestTest extends TestCase
 
         $this->getJson($history)->assertForbidden();
         $this->actingAs($admin)->getJson($history)->assertOk()
+            ->assertJsonPath('privacy_request_id', (int) $id)
+            ->assertJsonPath('current_page', 1)
             ->assertJsonPath('total', 0)
             ->assertHeader('Cache-Control', 'no-store, private');
 
@@ -216,6 +218,8 @@ class AccountPrivacyRequestTest extends TestCase
         );
 
         $this->getJson($history)->assertOk()->assertJsonPath('total', 2)
+            ->assertJsonPath('privacy_request_id', (int) $id)
+            ->assertJsonPath('current_page', 1)
             ->assertJsonPath('data.0.to_status', 'blocked_external')
             ->assertJsonPath('data.0.note', 'Pending third party retention and legal approval.')
             ->assertJsonPath('data.1.from_status', 'pending')

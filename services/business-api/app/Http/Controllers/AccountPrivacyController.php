@@ -242,7 +242,8 @@ class AccountPrivacyController extends Controller
                 'created_at' => now(),
             ]);
 
-            return response()->json($history)->header('Cache-Control', 'no-store, private');
+            return response()->json($history->toArray() + ['privacy_request_id' => (int) $privacyCase->id])
+                ->header('Cache-Control', 'no-store, private');
         });
     }
 
