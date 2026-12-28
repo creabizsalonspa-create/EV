@@ -48,6 +48,7 @@ const fs = require("node:fs"),
           window.fixture.historyReads++;
           return {
             privacy_request_id: window.fixture.historyCase,
+            through_review_id: 52,
             current_page: 1,
             last_page: 1,
             total: 1,
