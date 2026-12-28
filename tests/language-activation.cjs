@@ -231,6 +231,14 @@ async function verifyRevisionConflicts() {
     assert.equal(languages.language, "en", "An older response cannot undo fallback");
     await refresh(policy(4, ["en", "ar"]));
     assert.equal(languages.language, "ar", "A valid current response restores availability");
+    await refresh(null, policy(5, ["en", "ar"]));
+    assert.equal(languages.language, "ar", "A failed public read cannot undo an authoritative enable from this refresh");
+    await refresh(null);
+    assert.equal(languages.language, "en", "A later public-only failure still falls back to English");
+    await refresh(policy(6, ["en"]), policy(6, ["en", "ar"]));
+    assert.equal(languages.language, "en", "A conflicting public response still fails closed");
+    await refresh(null, policy(5, ["en", "ar"]));
+    assert.equal(languages.language, "en", "An older Admin receipt cannot restore Arabic");
 }
 
 async function verifyCrossTabLanguageRefresh() {
