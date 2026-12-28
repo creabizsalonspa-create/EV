@@ -1,0 +1,10 @@
+{
+  "agent": 1,
+  "requirement": "5.2.9",
+  "canonical_sha_prefix": "36d46bd0",
+  "prepared_parent": "bcf23973f027db429eae074e3caf2221e4becd69",
+  "prior_candidate": "9ee056566541bcb92f0cb796c42c9e1b9d8a1f1e",
+  "implementation": "Carry forward clean vendor repair and diagnostic history changes. The upcoming OcpiReservationTest-only correction touches none of these paths.",
+  "verification": "Repair handling passes production-handler tests with exact parent locale/clock blobs in Dubai and Los Angeles. Five malformed diagnostic pages reject, populated and empty pages pass, and both browser fixtures parse. Connected browser execution remains pending.",
+  "integration": "Keep #912 as the only active hosted candidate. Reconcile once Network CI and canonical integration finish."
+}

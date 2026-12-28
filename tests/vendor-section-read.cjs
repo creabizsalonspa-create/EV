@@ -106,7 +106,7 @@ const assert = require("node:assert/strict");
                   await pause;
                 }
                 return {
-                  ...paged(window.diagnosticRows ?? []), can_request: false, can_manage: false,
+                  ...paged(window.diagnosticRows ?? []), current_page: window.diagnosticPage ?? 1, can_request: false, can_manage: false,
                   evidence: "AUTHENTICATED_SOURCE", maximum_file_bytes: 524288,
                   charging_capacity_changed: false,
                 };
@@ -257,7 +257,22 @@ const assert = require("node:assert/strict");
     assert.equal(await diagnostics.getByRole("button", {
       name: "Download private diagnostic file", exact: true,
     }).count(), 0);
-    await diagnostics.evaluate(() => window.diagnosticRows.pop());
+    const noticesBeforeScopeChecks = await diagnostics.evaluate(() => notices.length);
+    await diagnostics.evaluate(() => {
+      window.diagnosticRows[1] = { ...window.diagnosticRows[0] };
+    });
+    await refresh.click();
+    await diagnostics.waitForFunction((count) => notices.length > count, noticesBeforeScopeChecks);
+    assert.equal(await source.count(), 0, "Duplicate diagnostic receipts are rejected");
+    const noticesBeforePageCheck = await diagnostics.evaluate(() => notices.length);
+    await diagnostics.evaluate(() => {
+      window.diagnosticRows.pop();
+      window.diagnosticPage = 2;
+    });
+    await refresh.click();
+    await diagnostics.waitForFunction((count) => notices.length > count, noticesBeforePageCheck);
+    assert.equal(await source.count(), 0, "A different diagnostic page cannot mount controls");
+    await diagnostics.evaluate(() => { window.diagnosticPage = 1; });
     await refresh.click();
     await source.waitFor();
     assert.equal(await diagnostics.getByRole("button", {
