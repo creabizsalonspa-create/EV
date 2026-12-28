@@ -1,0 +1,7 @@
+{
+  "agent": 1,
+  "requirement": "5.2.9",
+  "prepared_parent": "15a86e072a99bd2368560978abc2ca411084b372",
+  "implementation": "Reject any receipt whose repair order differs from the active scoped diagnostic history before rendering any evidence, controls or download actions.",
+  "verification": "Production guard test failed on prepared parent and passes wrong, missing, null and string repair identifiers, valid/empty scoped history and mixed unscoped history. Five existing diagnostic integrity negatives and two valid cases still pass. JS syntax clean. Hosted browser remains pending."
+}

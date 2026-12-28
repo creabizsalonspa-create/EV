@@ -2357,6 +2357,7 @@ window.createVendorWorkspace = ({
                 !row ||
                 !Number.isSafeInteger(row.id) ||
                 row.id <= 0 ||
+                (repairOrder !== null && row.repair_order_id !== repairOrder) ||
                 !["1.6", "2.0.1"].includes(row.protocol) ||
                 row.evidence !== result.evidence ||
                 row.physical_device_verified !== false ||
