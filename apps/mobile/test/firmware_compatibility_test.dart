@@ -159,12 +159,15 @@ void main() {
       );
       await tester.tap(find.text('Confirm'));
       await tester.pumpAndSettle();
-      expect(api.operationActions, [
-        (
-          'vendor-ops/companies/1/chargers/2/firmware-operations/7/cancel',
-          {'note': 'Reviewed positive proof that firmware command was not sent'},
-        ),
-      ]);
+      expect(api.operationActions, hasLength(1));
+      final (target, payload) = api.operationActions.single;
+      expect(
+        target,
+        'vendor-ops/companies/1/chargers/2/firmware-operations/7/cancel',
+      );
+      expect(payload, {
+        'note': 'Reviewed positive proof that firmware command was not sent',
+      });
       expect(api.attempts, isEmpty);
     },
   );

@@ -186,6 +186,14 @@
       "verification": "All six Platform checks passed and the canonical merge tree matches tested source."
     },
     "verification": "Candidate firmware paths have no overlap with PR #906. Six scoped production/test blobs preserved exactly. Prior focused Vendor renderer, syntax and 14 station-time tests passed in two timezones. The latest Native stale-control widget regression requires hosted verification because Flutter is unavailable locally.",
-    "next_action": "Run exact-head Platform and Native validation before protected integration. Keep separate physical acceptance open."
+    "next_action": "Run exact-head Platform and Native validation before protected integration. Keep separate physical acceptance open.",
+    "native_assertion_repair": {
+      "failed_head_sha": "9c6796236890a7b7157327417e4ea928b8ae1f28",
+      "failed_native_run": 52233976339,
+      "platform_run": 52233976326,
+      "failure": "Both Native fixtures captured the exact cancellation endpoint and note, yet Dart record equality compared independently allocated map fields.",
+      "implementation": "Assert the one captured request, its endpoint and its payload separately so the content matcher verifies the note. Preserve the no-firmware-resend assertion. No production source changed.",
+      "next_action": "Verify exact-head Platform and Native through protected integration."
+    }
   }
 }
