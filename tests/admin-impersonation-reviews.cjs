@@ -197,3 +197,20 @@ test('an impossible expiry cannot display an actionable review record',async()=>
     assert.equal(ui.find('button','Approve for review only').length,0);
     assert.match(ui.root.textContent,/Review unavailable/);
 });
+
+test('database timestamp encodings describe the same UTC review deadline',async()=>{
+    const ui=fixture();
+    const timestamps=[
+        '2027-01-01 04:15:23.001000+04',
+        '2027-01-01 05:45:23.001000+05:30',
+        '2027-01-01 00:15:23.001000',
+    ];
+    ui.setActor({role:'admin',id:1},async()=>page(timestamps.map((expires_at,index)=>({
+        ...row,id:row.id-index,expires_at,
+    }))));
+    await ui.find('button','Load review records')[0].onclick();
+    assert.deepEqual(ui.find('time').map(clock=>clock.dateTime),[
+        '2027-01-01T00:15:23.001Z','2027-01-01T00:15:23.001Z','2027-01-01T00:15:23.001Z',
+    ]);
+    assert.equal(ui.find('button','Approve for review only').length,3);
+});

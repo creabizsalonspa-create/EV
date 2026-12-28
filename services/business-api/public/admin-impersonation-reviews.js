@@ -45,12 +45,21 @@ window.EvAdminImpersonationReviews = (() => {
         result.onclick = callback;
         return result;
     }
+    function reviewExpiry(value) {
+        if (typeof value !== "string" || value.length > 64) return null;
+        // A PostgreSQL timestamptz projection uses a space and may omit zero offset minutes.
+        const source = value.replace(
+            /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?)([+-]\d{2})(:\d{2})?$/,
+            (_, date, time, hours, minutes) => date + "T" + time + hours + (minutes ?? ":00"),
+        );
+        return window.EvStationTime.serverEventDateTime(source);
+    }
     function validRow(row) {
         return row && safeId(row.id) && safeId(row.requester_id) && safeId(row.target_id)
             && ["customer", "vendor"].includes(row.target_role)
             && typeof row.purpose === "string" && Object.hasOwn(purposes, row.purpose)
             && typeof row.state === "string" && Object.hasOwn(states, row.state)
-            && window.EvStationTime.serverEventDateTime(row.expires_at) !== null
+            && reviewExpiry(row.expires_at) !== null
             && (row.reviewer_id === null || safeId(row.reviewer_id))
             && row.reason_available === true && !Object.hasOwn(row, "reason")
             && row.session_granted === false && row.target_identity_assumed === false
@@ -89,7 +98,7 @@ window.EvAdminImpersonationReviews = (() => {
                 const [purposeEn, purposeAr] = purposes[row.purpose];
                 const [stateEn, stateAr] = states[row.state];
                 const [roleEn, roleAr] = row.target_role === "customer" ? ["Customer", "عميل"] : ["Vendor", "مورّد"];
-                const expiry = new Date(window.EvStationTime.serverEventDateTime(row.expires_at));
+                const expiry = new Date(reviewExpiry(row.expires_at));
                 const clock = localized(node("time"),
                     expiryFormat["en-GB"].format(expiry) + " (UTC)",
                     expiryFormat.ar.format(expiry) + " (UTC)");
