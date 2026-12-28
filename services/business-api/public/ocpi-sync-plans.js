@@ -16,15 +16,25 @@ window.EvOcpiSyncPlans = {
     async open({host, providerId, api, current}) {
         const root = document.createElement('section'); host.replaceChildren(root);
         let sequence = 0, busy = false, needsRefresh = false;
-        const t = (en, ar) => document.documentElement.lang === 'ar' ? ar : en;
-        const node = (tag, value) => { const n = document.createElement(tag); if (value !== undefined) n.textContent = value; return n; };
+        const t = (en, ar) => ({en, ar});
+        const compose = (...parts) => Object.fromEntries(['en', 'ar'].map(language =>
+            [language, parts.map(part => typeof part === 'string' ? part : part[language]).join('')]));
+        const node = (tag, copy) => {
+            const n = document.createElement(tag);
+            if (copy) {
+                n.dataset.en = copy.en;
+                n.dataset.ar = copy.ar;
+                n.textContent = copy[document.documentElement.lang === 'ar' ? 'ar' : 'en'];
+            }
+            return n;
+        };
         const valid = n => root.isConnected && current() && !document.hidden && n === sequence;
         const base = `ocpi/providers/${providerId}/sync-plans`;
         const modules = () => ({locations:t('Stations','المحطات'),tariffs:t('Tariffs','التعرفات'),sessions:t('Partner sessions','جلسات الشريك'),cdrs:t('Charge detail records','سجلات تفاصيل الشحن')});
         const state = value => ({claimed:t('Reading partner','قراءة الشريك'),completed:t('Reports synchronized','تمت مزامنة التقارير'),failed:t('Read failed; review partner','فشلت القراءة؛ راجع الشريك'),cancelled:t('Cancelled after consent or authority changed','ألغي بعد تغيير الموافقة أو الصلاحية'),interrupted:t('Interrupted; review before enabling','انقطع؛ راجع قبل التفعيل')}[value] || t('Review required','تلزم المراجعة'));
         const stopped = value => ({operator_disabled:t('Disabled by an operator','عطله المشغّل'),consent_or_partner_changed:t('Approval or partner configuration changed. Review and renew consent.','تغيرت الموافقة أو إعدادات الشريك. راجع وجدد الموافقة.'),interrupted_poll:t('Interrupted poll. Review the earlier run before enabling.','انقطعت القراءة. راجع العملية السابقة قبل التفعيل.')}[value] || t('Review required','تلزم المراجعة'));
         const counts = value => {
-            if (value == null) return '';
+            if (value == null) return t('', '');
             try {
                 const c = typeof value === 'string' ? JSON.parse(value) : value;
                 const keys = ['created','updated','duplicate','stale'];
@@ -89,17 +99,19 @@ window.EvOcpiSyncPlans = {
             if (!data.configured) root.append(node('p', t('Background polling is disabled on this server.', 'القراءة الدورية معطلة على هذا الخادم.')));
             for (const plan of data.plans) {
                 const card = node('article'); root.append(card); card.append(node('h4', modules()[plan.module]), node('p', plan.consent_current ? t('Current consent', 'موافقة حالية') : t('No current consent', 'لا توجد موافقة حالية')));
-                if (plan.next_run_at) card.append(node('p', `${t('Next eligible poll (UTC)', 'موعد القراءة المتاحة التالي (UTC)')}: ${plan.next_run_at}`));
+                if (plan.next_run_at) card.append(node('p', compose(t('Next eligible poll (UTC)', 'موعد القراءة المتاحة التالي (UTC)'), ': ', String(plan.next_run_at))));
                 if (plan.running) card.append(node('p', t('Poll in progress; an interrupted run requires review.', 'قراءة قيد التنفيذ؛ الانقطاع يتطلب المراجعة.')));
-                if (plan.stopped_reason) card.append(node('p', `${t('Paused', 'متوقف')}: ${stopped(plan.stopped_reason)}`));
+                if (plan.stopped_reason) card.append(node('p', compose(t('Paused', 'متوقف'), ': ', stopped(plan.stopped_reason))));
                 if (plan.enabled) button(card, t('Disable module polling', 'تعطيل قراءة الوحدة'), async () => {
                     await api(`${base}/${plan.module}`, 'PUT', {enabled:false,interval_minutes:plan.interval_minutes,expected_revision:plan.revision}); if (valid(n)) await load(page);
                 });
                 if (data.configured && plan.negotiated && !plan.running) {
-                    const interval = node('select'); interval.setAttribute('aria-label', t('Polling interval in minutes', 'فاصل القراءة بالدقائق'));
-                    for (const minutes of data.intervals) { const option = node('option', `${minutes} ${t('minutes', 'دقيقة')}`); option.value = minutes; interval.append(option); }
-                    interval.value = String(plan.interval_minutes); card.append(interval);
-                    const consent = node('input'); consent.type = 'checkbox'; const label = node('label'); label.append(consent, document.createTextNode(t('I approve this module and polling interval.', 'أوافق على هذه الوحدة وفاصل القراءة.'))); card.append(label);
+                    const interval = node('select');
+                    const intervalLabel = node('label');
+                    intervalLabel.append(node('span', t('Polling interval in minutes', 'فاصل القراءة بالدقائق')), interval);
+                    for (const minutes of data.intervals) { const option = node('option', t(`${minutes} minutes`, `${minutes} دقيقة`)); option.value = minutes; interval.append(option); }
+                    interval.value = String(plan.interval_minutes); card.append(intervalLabel);
+                    const consent = node('input'); consent.type = 'checkbox'; const label = node('label'); label.append(consent, node('span', t('I approve this module and polling interval.', 'أوافق على هذه الوحدة وفاصل القراءة.'))); card.append(label);
                     let reviewedMinutes = null;
                     const approved = () => consent.checked && reviewedMinutes !== null && reviewedMinutes === Number(interval.value);
                     const resetConsent = () => { reviewedMinutes = null; consent.checked = false; save.disabled = true; };
@@ -118,7 +130,7 @@ window.EvOcpiSyncPlans = {
                 }
             }
             root.append(node('h4', t('Private polling history', 'سجل القراءة الخاص')));
-            for (const run of data.history.data) root.append(node('p', `${run.started_at} UTC · ${modules()[run.module] || ''} · ${state(run.state)} · ${counts(run.counts)}`));
+            for (const run of data.history.data) root.append(node('p', compose(String(run.started_at), ' UTC · ', modules()[run.module] || '', ' · ', state(run.state), ' · ', counts(run.counts))));
             window.EvOcpiSyncPlans.catalogHealth(root, data.catalog_health);
             if (page > 1) button(root, t('Previous', 'السابق'), () => load(page - 1));
             if (data.history.current_page < data.history.last_page) button(root, t('Next', 'التالي'), () => load(page + 1));
