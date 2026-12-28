@@ -2775,11 +2775,19 @@ window.createVendorWorkspace = ({
                 }
                 async function loadHistory(page = 1) {
                     const request = ++historyRequest;
+                    const pagination = history.querySelector(":scope > .pagination");
+                    const loading = ui("p", "Loading…");
+                    history.replaceChildren(loading);
+                    if (pagination) history.append(pagination);
                     let events;
                     try {
                         events = await api(`${path}/${row.id}/history?page=${page}`);
                     } catch (error) {
-                        if (!current() || request !== historyRequest || error.name === "AbortError") return;
+                        if (!current() || request !== historyRequest) return;
+                        if (error.name === "AbortError") {
+                            history.replaceChildren();
+                            return;
+                        }
                         if ([401, 419].includes(error.status)) {
                             history.replaceChildren();
                             expired();

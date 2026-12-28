@@ -1,0 +1,12 @@
+{
+  "agent": 1,
+  "requirement": "5.2.9",
+  "canonical_sha": "85ba490c5dfad083c3c50b39a27391e134a53759",
+  "prepared_blobs": {
+    "services/business-api/public/vendor-ops.js": "e2fb47d9d79d378c71bf482dc89491f173ce0868",
+    "tests/charger-diagnostics.cjs": "4d2792e850e4c7a93cebe1cada6b488493479eff"
+  },
+  "implementation": "Clear old repair receipts on a new GET, announce loading, retain navigation and ignore retired results.",
+  "verification": "Canonical handler reproduced stale evidence. Focused production-handler checks passed for the prepared handler in Dubai and Los Angeles. JavaScript syntax passed. Connected browser regression prepared; hosted execution pending.",
+  "integration": "Reconcile with #907 after the protected firmware batch. No requirement-stage credit."
+}
