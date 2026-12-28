@@ -53,17 +53,22 @@ const assert = require('node:assert/strict');
                             return paged([]);
                         if (path.includes('/contract-review')) {
                             if (method === 'GET') window.contractReadCount++;
-                            if (path.endsWith('/history')) {
+                            if (/\/history(?:\?|$)/.test(path)) {
+                                const requestedPage = Number(new URL(path, 'https://fixture.invalid').searchParams.get('page') || 1);
+                                const auditTotal = window.syntheticReview.revision;
+                                const auditRows = Array.from({ length: Math.min(25, auditTotal - (requestedPage - 1) * 25) },
+                                    (_, index) => auditTotal - (requestedPage - 1) * 25 - index);
                                 return {
                                     scope: 'private_ocpi_contract_review_history',
                                     current_revision: window.syntheticReview.revision,
                                     operational_enforcement_available: false,
                                     administrative_authorization_review_required: true,
                                     history: {
-                                        current_page: window.syntheticHistoryPage ?? 1,
-                                        total: window.syntheticReview.revision,
-                                        data: window.syntheticReview.revision ? [{
-                                            revision: window.syntheticHistoryRevision ?? window.syntheticReview.revision,
+                                        current_page: window.syntheticHistoryPage ?? requestedPage,
+                                        last_page: Math.max(1, Math.ceil(auditTotal / 25)),
+                                        total: auditTotal,
+                                        data: auditRows.map(revision => ({
+                                            revision: window.syntheticHistoryRevision ?? revision,
                                             decision: window.syntheticReview.state === 'revoked' ? 'revoke' : 'review',
                                             recorded_at: window.syntheticRecordedAt,
                                             ...(window.viewer?.role === 'admin' ? {
@@ -71,7 +76,7 @@ const assert = require('node:assert/strict');
                                                 reference_id: 'LEGAL-SYNTHETIC-CASE-001',
                                                 evidence_sha256: 'a'.repeat(64),
                                             } : {}),
-                                        }] : [],
+                                        })),
                                     },
                                     external_partner_acceptance_verified: false,
                                     contract_legally_executed_verified: false,
@@ -191,6 +196,31 @@ const assert = require('node:assert/strict');
             assert.equal(await feedback.count(), 0);
             assert.deepEqual(await page.evaluate(() => [window.contractReadCount, window.writeCount]), [priorReads + 4, 1]);
 
+            await page.evaluate(() => {
+                window.syntheticReview.revision = 26;
+                window.syntheticHistoryPage = null;
+            });
+            await page.getByRole('button', { name: arabic ? 'تحديث مراجعة العقد' : 'Refresh contract review' }).click();
+            await page.getByText('26', { exact: true }).waitFor();
+            const beforePaging = await page.evaluate(() => window.contractReadCount);
+            await readHistory.click();
+            await history.locator('article').first().waitFor();
+            assert.equal(await history.locator('article').count(), 25);
+            const previous = history.getByRole('button', { name: arabic ? 'السابق' : 'Previous', exact: true });
+            const next = history.getByRole('button', { name: arabic ? 'التالي' : 'Next', exact: true });
+            assert.equal(await previous.isDisabled(), true);
+            await next.click();
+            await history.getByText('#1 ·', { exact: true }).waitFor();
+            assert.equal(await history.locator('article').count(), 1);
+            assert.equal(await next.isDisabled(), true);
+            await switchLanguage(arabic ? 'en' : 'ar');
+            assert.equal(await history.getByRole('button', { name: arabic ? 'Previous' : 'السابق', exact: true }).count(), 1);
+            assert.equal(await page.evaluate(() => window.contractReadCount), beforePaging + 2);
+            await switchLanguage(language);
+            await previous.click();
+            await history.getByText('#26 ·', { exact: true }).waitFor();
+            assert.deepEqual(await page.evaluate(() => [window.contractReadCount, window.writeCount]), [beforePaging + 3, 1]);
+
             // BFCache/pagehide retires both displayed evidence and any detached action.
             await page.evaluate(() => {
                 window.detachedReview = document.querySelector('form[data-contract-review-action="review"]').onsubmit;
@@ -201,6 +231,7 @@ const assert = require('node:assert/strict');
             assert.equal(await page.evaluate(() => window.writeCount), 1);
             await page.evaluate(async () => {
                 window.viewer = { id: 27, role: 'vendor' };
+                window.syntheticReview.revision = 1;
                 window.syntheticRecordedAt = null;
                 await window.workspace.setActor();
             });
