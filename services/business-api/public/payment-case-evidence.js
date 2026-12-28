@@ -114,14 +114,18 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
         Number.isSafeInteger(r.size_bytes) &&
         r.size_bytes > 0 &&
         r.size_bytes <= 4194304;
+    const requestedPage = (page, number) =>
+        page?.current_page === number &&
+        Number.isSafeInteger(page.last_page) && page.last_page >= 1 &&
+        Array.isArray(page.data);
     async function evidence(id, number = 1) {
         const readEpoch = epoch;
         const page = await request(
             `commercial/cases/${id}/evidence?page=${number}`,
         );
         if (!alive() || readEpoch !== epoch) return;
-        if (!Array.isArray(page.data) || page.data.some((r) => !valid(r, id)))
-            throw new Error("Invalid private metadata");
+        if (!requestedPage(page, number) || page.data.some((r) => !valid(r, id)))
+            throw new Error("Invalid private evidence page");
         const draft = drafts.get(id);
         if (draft?.receiptId) {
             const matches = page.data.filter(r => r.id === draft.receiptId);
@@ -398,7 +402,7 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
         const readEpoch = epoch;
         const page = await request(`commercial/cases?page=${number}`);
         if (!alive() || readEpoch !== epoch) return;
-        if (!Array.isArray(page?.data) || page.data.some(row => !row ||
+        if (!requestedPage(page, number) || page.data.some(row => !row ||
             !Number.isSafeInteger(row.id) || row.id < 1)) {
             throw new Error("Invalid private case list");
         }

@@ -590,5 +590,46 @@
       "prepared_branch": "agent4/prepared-privacy-copy-language-app40",
       "verification": "All four prior candidate preimages and the connected browser fixture match between current canonical and the exact #910 merge preview. All 43 focused privacy tests passed separately in Dubai and Honolulu with the merged #909 language activation script from #910's exact tree. The connected browser fixture had exact selectors for the superseded bilingual refresh label. It now uses the English label during the default workflow and explicitly waits for the Arabic label after switching to RTL. JavaScript syntax and whitespace checks passed. Connected execution remains pending because this environment lacks the Laravel/PHP fixture runtime and the Chromium executable."
     }
+  },
+  "browser_private_evidence_page_candidate": {
+    "related_requirement": "2.10.7",
+    "prepared_branch": "agent4/prepared-private-evidence-page-app41",
+    "canonical_sha": "77db9d42bb1f9647621f5bfdb0f1924283eb5a7b",
+    "base_pr_source": "25a41437b4dd44beab56dc8208e5d0eaf953111e",
+    "expected_base_tree": "61cd2b8feaf1f8a9a837794d246d62ee5215007e",
+    "implementation": "Reject successful private evidence replies that declare a different page or invalid page count before validating or displaying their records. Preserve read-only retry and the localized confirmed-upload notice until the requested page returns the original receipt.",
+    "verification": "The exact #911 production renderer accepted a matching receipt on the wrong page, allowing upload controls to reopen. With the #911 language and clock assets, the fixed Node renderer fixture passed in Dubai and Honolulu, including mounted English and enabled Arabic feedback, one write, exact GET sequence and the verified UTC receipt. Connected browser coverage now injects the wrong-page response into the existing lost-response fixture. JavaScript syntax and whitespace passed. Connected Laravel and browser execution remains pending.",
+    "next_action": "After protected #911 settles, verify its final canonical tree before selecting this candidate. Keep broader original regional evidence open.",
+    "corrected_911_preflight": {
+      "source_sha": "23223262fe2cc615d977fe41ad2a465af2d9c19f",
+      "expected_merge_tree": "f4654aef5a81df191c430e5c5ebab8323f3221fa",
+      "prior_prepared_source": "7c9a92d396dcb31ca2db5164083f712c4bc4cb02",
+      "prepared_branch": "agent4/prepared-private-evidence-page-app42",
+      "verification": "Corrected #911 changes only the Agent 5 checkpoint and access-copy test relative to its prior head. All case-evidence source, fixture and runtime asset preimages match. The exact baseline reproduced receipt exposure on a wrong page. The unchanged candidate renderer passed the production-script fixture in Dubai and Honolulu, including malformed page count, Arabic read-only recovery, valid second-page navigation and the original receipt timestamp on an exact first page without another upload. The connected fixture confirms the English retry control before language-switching, uses the renderer's exact Arabic retry selector, waits for localized feedback after a mismatched reply and waits for the verified download on the subsequent valid page. Connected Laravel and browser execution remains pending."
+    },
+    "pr_912_preflight": {
+      "canonical_sha": "36d46bd06f8d0326cfeb99dcf86e8e4a218b9d40",
+      "source_sha": "bcf23973f027db429eae074e3caf2221e4becd69",
+      "expected_merge_tree": "8fcd3db10d288f6ffd8c24f900fc79d7c8767d1f",
+      "prior_prepared_source": "c1c8fa66b9ed0593deb06d83a3484801aa0f2099",
+      "prepared_branch": "agent4/prepared-private-evidence-page-app43",
+      "verification": "The exact #912 merge preview tree matches the #912 head. All private-evidence runtime, source, and fixture preimages match corrected #911. The prior prepared renderer and connected test are carried over byte for byte. The exact #912 baseline reproduced wrong-page receipt exposure. The focused renderer passed in Dubai and Honolulu with wrong-page rejection, malformed-count rejection, matching UTC receipt recovery, and a valid second page. Cross-checked connected English and Arabic labels, an explicit page-one and receipt-identity assertion before injecting page two, and successful verified download and hash checks after the valid response. Source syntax and whitespace passed. Connected Laravel and browser execution remains pending. Wait for protected #912 to settle and confirm the merged tree before selecting this candidate."
+    },
+    "corrected_pr_912_preflight": {
+      "source_sha": "22e9f4be9bc1d4544592e93c8f72549d34be33f5",
+      "expected_merge_tree": "ce250f9c7f8ad31d2b1e88eb81db50b59969ff84",
+      "prior_prepared_source": "5db1062bcd0d058bfe0008c457104cf72ba5896e",
+      "prepared_branch": "agent4/prepared-private-evidence-page-app44",
+      "verification": "Corrected #912 affects only the Agent 2 checkpoint and OCPI reservation test. Relevant private-evidence and locale base blobs, connected fixture, and workflow patterns match the preceding #912 head. The same renderer and connected regression carry forward byte for byte. Local Dubai and Honolulu runs reproduced the baseline bug and verified wrong or malformed page rejection, valid second-page navigation, bilingual read-only retry and exact UTC receipt recovery with one write. Static parity rechecked the English and Arabic action and feedback labels, the wrong-page injection, and the positive receipt hash. Connected Laravel and browser execution remains pending."
+    },
+    "pr_913_case_list_preflight": {
+      "canonical_sha": "5b406abc25bd88e77fc3851936775da710f863a0",
+      "source_sha": "81bed52377d97e9f744550fbe73d302f9f4768ed",
+      "expected_merge_tree": "5dee3e56a7aeb02660293315809aac211858dce8",
+      "prior_prepared_source": "75b8e2525a1870f4d277593fed295d93ce712ff2",
+      "prepared_branch": "agent4/prepared-private-evidence-page-app45",
+      "implementation": "Use the same requested-page check for evidence receipts and the parent case list. A successful wrong-page response to Back cannot replace the mounted evidence form or discard the selected attachment and consent.",
+      "verification": "Exact prior candidate replaced the form on a wrong page. With the exact #913 locale dictionary, the corrected production renderer fixture passed in Dubai and Honolulu. It verified preservation of the attachment and consent, bilingual mounted feedback without extra reads, one upload, exact receipt recovery, and a successful return on the requested case page. The connected fixture now injects both a transport failure and a wrong-page Back return before the existing lost-response upload. JavaScript syntax and whitespace passed. Connected Laravel and browser execution remains pending."
+    }
   }
 }
