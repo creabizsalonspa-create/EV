@@ -694,6 +694,14 @@
     "next_action": "Require exact-head Platform, connected customer and vendor privacy route checks, and Admin session cases before protected integration. Keep the original translation, regional presentation and privacy requirements open.",
     "prepared_source_sha": "ec8662d1ecd299ca32f30eb3347353dd73f5a34e",
     "canonical_sha": "77db9d42bb1f9647621f5bfdb0f1924283eb5a7b",
-    "canonical_tree": "b186df8bb420dd85797fc7ed9c813f5998259832"
+    "canonical_tree": "b186df8bb420dd85797fc7ed9c813f5998259832",
+    "hosted_fixture_correction": {
+      "previous_head": "25a41437b4dd44beab56dc8208e5d0eaf953111e",
+      "failed_platform_run": 52287538976,
+      "failed_job": 161702686621,
+      "failure": "The connected private access-copy fixture timed out on the superseded combined-language Current password label. The same fixture used three more superseded combined or raw-status labels.",
+      "resolution": "Updated all four selectors to the verified English-default resource strings. Owner reauthentication, private copy isolation, discard and redaction assertions are preserved. No production code, test timing or workflow gate changed.",
+      "verification": "Exact candidate language registry includes all four target labels. Node syntax passed. Hosted candidate-head validation must be rerun."
+    }
   }
 }

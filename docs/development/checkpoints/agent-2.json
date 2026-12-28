@@ -220,5 +220,15 @@
       "verification": "All seven changed path preimages match the original batch base on #911. The six implementation and regression blobs are unchanged. The exact #911 locale dictionary composes with the shared locale engine and both tools mounted through normal vendor workspace entry points. English and Arabic passed in-place consent and selection preservation, retired action fencing, UTC history rendering, and two-page navigation with only seven scoped reads per mode. Exact Playwright accessible-label helper matched interval, option and reviewed-consent controls in both languages. The PHP 8.4.28 reservation service passed 41 checks per timezone, and syntax passed. Connected Chromium and hosted Platform remain pending.",
       "next_action": "After #911 integrates, verify its protected merge tree matches this base or reconcile any intervening changes. Run exact-head Platform and verify protected integration. Keep original requirements and partner acceptance open."
     }
+  },
+  "ocpi_after_account_fixture_correction": {
+    "prepared_parent_sha": "0e7e007a7bcc0b67dbaf055548c738911f4bb5a5",
+    "corrected_account_head": "23223262fe2cc615d977fe41ad2a465af2d9c19f",
+    "corrected_account_tree": "f4654aef5a81df191c430e5c5ebab8323f3221fa",
+    "account_pr": 911,
+    "failed_account_head": "25a41437b4dd44beab56dc8208e5d0eaf953111e",
+    "implementation": "Reconciled the same six verified OCPI source and test blobs above the account candidate's connected access-copy selector correction. No production or OCPI entry point changed.",
+    "verification": "Exact ancestry and seven-file compare verified. Both account correction paths are disjoint from OCPI changes and the measured runtime and locale dictionary are byte-identical.",
+    "next_action": "Require successful exact-head Platform on #911, verify the canonical merge tree, then open this batch for protected Platform validation."
   }
 }
