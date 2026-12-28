@@ -54,6 +54,9 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
     }
     async function perform(action) {
         if (busy || !alive()) return;
+        const focusedControl = document.activeElement;
+        const hadEvidenceFocus = content.contains(focusedControl);
+        let recoveryFocus = null;
         busy = true;
         container.inert = true;
         container.setAttribute("aria-busy", "true");
@@ -77,12 +80,18 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
                         "الطلب غير مؤكد أو غير متاح. حدّث قبل إعادة المحاولة.",
                     );
                 status.replaceChildren(message);
+                if (hadEvidenceFocus) {
+                    recoveryFocus = content.contains(focusedControl)
+                        ? focusedControl : openCases;
+                }
             }
         } finally {
             busy = false;
             if (alive()) {
                 container.inert = false;
                 container.removeAttribute("aria-busy");
+                if (recoveryFocus && document.activeElement === document.body)
+                    recoveryFocus.focus({ preventScroll: true });
             }
         }
     }
@@ -444,7 +453,7 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
         if (number < page.last_page)
             button(content, "Next", "التالي", () => load(number + 1));
     }
-    button(
+    const openCases = button(
         container,
         "Open internal dispute evidence",
         "فتح أدلة النزاعات الداخلية",

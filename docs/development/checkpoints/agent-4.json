@@ -665,6 +665,13 @@
       "prepared_branch": "agent4/prepared-private-evidence-language-policy-app49",
       "connected_acceptance": "After the vendor receipt action receives an authoritative denial, the disposable connected fixture uses the existing Admin login and production settings UI to disable Arabic, confirms policy application through the vendor's public configuration refresh, then restores the seeded policy in a finally block. It checks English fallback, restored saved Arabic, and absence of private records or requests during both policy changes. Explicit authorized browsing verifies subsequent receipt recovery. The prior renderer and established four-login window are retained.",
       "verification": "The focused proof used exact #916 policy and dictionary scripts with synthetic revisioned configuration reads. It passed in Dubai and Honolulu, including receipt denial, existing retry and exact timestamp regression coverage, English fallback, Arabic restoration, no implicit private evidence reads, and explicit reopening. Syntax and whitespace passed. The real disposable Laravel and Playwright policy scenario remains unexecuted locally and awaits protected selection."
+    },
+    "download_failure_keyboard_recovery": {
+      "source_sha": "ceafaa20f95b9b56d483232042427d5905feef1e",
+      "base_tree": "fa8c2d38f4e922fa44fcd9711045f746b121cd09",
+      "prepared_branch": "agent4/prepared-private-evidence-download-focus-app50",
+      "implementation": "After a failed private evidence action, restore focus to the mounted action if focus fell to the document. If denial removed the focused control, move focus to the persistent case-browsing action. Preserve any focus the user moved outside the panel during the request.",
+      "verification": "Exact combined renderer reproduced the lost focused retry after a temporary download failure. Focused runtime proof passed in Dubai and Honolulu using exact combined language assets, covering English and Arabic, temporary retry, authoritative denial, scoped reopening, and preservation of deliberate outside focus. The connected vendor fixture uses keyboard Enter for temporary and definitive failure and checks focus in both callbacks. No added logins or private requests. Syntax and whitespace passed. Connected Laravel and browser acceptance awaits protected selection."
     }
   }
 }

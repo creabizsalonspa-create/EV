@@ -913,6 +913,10 @@
       "prepared_parent": "ceafaa20f95b9b56d483232042427d5905feef1e",
       "implementation": "An authoritative Admin role-history denial clears mounted private rows and retires cursor retries. Recoverable failures still allow retry. The existing Search starts a new authorized scope explicitly.",
       "verification": "The prior prepared renderer retained a private row after a definitive denial. Ten focused cases passed in Dubai and Los Angeles, including four denial statuses, recoverable 503, Arabic feedback, focus returned to status, retirement of the stale retry and a new scoped GET. Production platform API passes error status and the existing web-session command includes the test. Hosted validation and full original requirement acceptance remain pending."
+    },
+    "app_download_keyboard_recovery": {
+      "source": "4013a212fba087c1026b281c3f2210e2b4d048e8",
+      "verification": "The exact prior renderer lost keyboard focus after a temporary private download failure. The updated evidence view passed focused Dubai and Honolulu checks for transient retry, definitive denial, preserved outside focus, and explicit authorized recovery across the language policy. Connected Chromium and real Laravel are pending."
     }
   }
 }
