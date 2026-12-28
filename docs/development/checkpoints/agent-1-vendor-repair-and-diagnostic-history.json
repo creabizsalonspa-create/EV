@@ -1,0 +1,12 @@
+{
+  "agent": 1,
+  "requirement": "5.2.9",
+  "canonical_sha": "9a671601d8008b5f81c5b9edffe8a4772e45ba3d",
+  "prepared_parents": [
+    "65f679b275b802c399b00aff6c002bd740945463",
+    "1ea7f84f4374c9b4adc265fd3ff9fdcc6ccaaa7d"
+  ],
+  "implementation": "Consolidate disjoint repair history loading and diagnostic page integrity and preserve their connected regressions.",
+  "verification": "Production repair-handler regression passed in Dubai and Los Angeles. Diagnostic response checks rejected five previously accepted malformed pages and accepted populated and empty histories. Production and connected test syntax passed. Hosted browser validation pending.",
+  "integration": "Keep the active protected candidate separate. No requirement-stage credit."
+}
