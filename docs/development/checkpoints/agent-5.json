@@ -841,6 +841,13 @@
     "anticipated_base_sha": "09380e7c850c1f23db58b326510266472c4deb21",
     "implementation": "Pin private operator role history pagination and retries to the last submitted filters. Reject responses outside the requested account, role or descending cursor before showing additional private rows. Preserve draft filters and localized retry.",
     "verification": "Exact previous code reproduced automatic use of unsubmitted filters. All seven focused tests pass in Dubai and Los Angeles, including wrong account, repeated cursor, English and Arabic retry and correct recovery. Existing web-session command now runs the focused suite. Full hosted acceptance pending.",
-    "next_action": "Reconcile after #915 and the prioritized credential locale batch. Require hosted Platform. Original full permission administration stays open."
+    "next_action": "Reconcile after #915 and the prioritized credential locale batch. Require hosted Platform. Original full permission administration stays open.",
+    "control_lifetime": {
+      "branch": "agent5/prepared-role-history-controls-20261229",
+      "parent_sha": "4e45335c17df56b321ec8d66a9f76df5bed9634f",
+      "implementation": "Retire role history pagination, retry and search controls across Admin identity changes. Mark a pending page action unavailable and prevent repeated activation while keeping keyboard focus and bilingual feedback.",
+      "verification": "The targeted regression reproduced a third read from a double activation on the preceding source. The updated production script passed all eight focused tests in Asia/Dubai and America/Los_Angeles, including default English, Arabic switching, unchanged scoped GETs, keyboard focus and current-account isolation. JavaScript syntax passed.",
+      "next_action": "Reconcile after #915 and the prioritized credentials candidate, then require hosted Platform. Full original 4.1.5 acceptance stays open."
+    }
   }
 }

@@ -252,3 +252,40 @@ test('private API errors produce bounded retry UI without exposing exception det
     assert.equal(ui.root.textContent.includes('private-auth-key'),false);
     assert.ok(nodes(ui.root,'button').some(x => x.textContent.includes('Retry')));
 });
+
+test('retired Admin controls and repeated activation cannot initiate private reads', async () => {
+    const ui = fixture(), oldCalls = [], currentCalls = [];
+    let finish;
+    ui.setActor({role:'admin'}, async (url, method) => {
+        oldCalls.push({url, method});
+        if (oldCalls.length === 1) return page([event], true, 17);
+        return new Promise(resolve => { finish = resolve; });
+    });
+    await tick();
+    const oldForm = nodes(ui.root, 'form')[0];
+    const action = () => nodes(ui.root, 'button').find(b => b.getAttribute('data-role-more') === 'true');
+    const older = action();
+    const first = older.onclick();
+    assert.equal(older.getAttribute('aria-disabled'), 'true');
+    older.onclick();
+    assert.equal(oldCalls.length, 2);
+    finish(null);
+    await first;
+    const oldRetry = action();
+    assert.equal(oldRetry.textContent, 'Retry');
+    ui.setActor({role:'admin'}, async (url, method) => {
+        currentCalls.push({url, method});
+        return page([{...event, id:27, target_user_id:9, target_name:'Current Account'}], true, 27);
+    });
+    await tick();
+    const liveAction = action();
+    ui.selectLanguage('ar');
+    await older.onclick();
+    await oldRetry.onclick();
+    oldForm.onsubmit({preventDefault(){}});
+    await tick();
+    assert.equal(currentCalls.length, 1);
+    assert.equal(action(), liveAction);
+    assert.match(ui.root.textContent, /Current Account/);
+    assert.doesNotMatch(ui.root.textContent, /Synthetic Account/);
+});

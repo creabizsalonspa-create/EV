@@ -51,7 +51,13 @@ window.EvAdminOperatorRoleHistory = (() => {
         return focused;
     }
     function showPageAction(label, callback, restoreFocus) {
-        const action = button(label, callback);
+        const epoch = generation;
+        const action = button(label, () => {
+            if (epoch !== generation || !Array.from(rows.children).includes(action) ||
+                action.getAttribute("aria-disabled") === "true") return;
+            action.setAttribute("aria-disabled", "true");
+            return callback();
+        });
         action.setAttribute("data-role-more", "true");
         rows.append(action);
         if (restoreFocus) action.focus();
@@ -167,7 +173,11 @@ window.EvAdminOperatorRoleHistory = (() => {
         search.type = "submit";
         form.append(field("Account ID (optional)", target),
             field("Assigned role", role), search);
-        form.onsubmit = event => { event.preventDefault(); load(true); };
+        const epoch = generation;
+        form.onsubmit = event => {
+            event.preventDefault();
+            if (epoch === generation) load(true);
+        };
         status = text("p", "CLI role history is read-only. Ticket references are not operator identities.");
         status.setAttribute("role", "status");
         status.tabIndex = -1;
