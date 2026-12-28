@@ -18,6 +18,11 @@ window.EvAdminImpersonationReviews = (() => {
     };
     const safeId = value => Number.isSafeInteger(value) && value > 0;
     const tr = (en, ar) => document.documentElement?.lang === "ar" ? ar : en;
+    const expiryFormat = Object.fromEntries(["en-GB", "ar"].map(language => [
+        language, new Intl.DateTimeFormat(language, {
+            timeZone: "UTC", dateStyle: "medium", timeStyle: "medium", hourCycle: "h23",
+        }),
+    ]));
     function node(tag, value) {
         const element = document.createElement(tag);
         if (value !== undefined) element.textContent = String(value);
@@ -45,7 +50,7 @@ window.EvAdminImpersonationReviews = (() => {
             && ["customer", "vendor"].includes(row.target_role)
             && typeof row.purpose === "string" && Object.hasOwn(purposes, row.purpose)
             && typeof row.state === "string" && Object.hasOwn(states, row.state)
-            && typeof row.expires_at === "string" && row.expires_at.length <= 64
+            && window.EvStationTime.serverEventDateTime(row.expires_at) !== null
             && (row.reviewer_id === null || safeId(row.reviewer_id))
             && row.reason_available === true && !Object.hasOwn(row, "reason")
             && row.session_granted === false && row.target_identity_assumed === false
@@ -84,12 +89,19 @@ window.EvAdminImpersonationReviews = (() => {
                 const [purposeEn, purposeAr] = purposes[row.purpose];
                 const [stateEn, stateAr] = states[row.state];
                 const [roleEn, roleAr] = row.target_role === "customer" ? ["Customer", "عميل"] : ["Vendor", "مورّد"];
+                const expiry = new Date(window.EvStationTime.serverEventDateTime(row.expires_at));
+                const clock = localized(node("time"),
+                    expiryFormat["en-GB"].format(expiry) + " (UTC)",
+                    expiryFormat.ar.format(expiry) + " (UTC)");
+                clock.dateTime = expiry.toISOString();
+                const deadline = node("p");
+                deadline.append(localized(node("span"), "Expires: ", "ينتهي: "), clock);
                 article.append(localized(node("h4"), "Review #" + row.id, "مراجعة #" + row.id),
                     localized(node("p"),
                         "Requester: " + row.requester_id + " · Target: " + row.target_id + " (" + roleEn + ")",
                         "مقدم الطلب: " + row.requester_id + " · الحساب المستهدف: " + row.target_id + " (" + roleAr + ")"),
                     localized(node("p"), purposeEn + " · " + stateEn, purposeAr + " · " + stateAr),
-                    localized(node("p"), "Expires: " + row.expires_at, "ينتهي: " + row.expires_at),
+                    deadline,
                     button("Read private reason", "قراءة السبب الخاص", () => revision === view && readReason(epoch, row.id, reason)), reason);
                 if (row.state === "pending" && actor !== row.requester_id) {
                     article.append(button("Approve for review only", "موافقة للمراجعة فقط", () => revision === view && decide(epoch, row.id, "approve")),

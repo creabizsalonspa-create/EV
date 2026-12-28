@@ -33,7 +33,7 @@ function fixture() {
             default_language:'en', enabled_languages:enabled?['en','ar']:['en'], revision,
         })}),
     });
-    for(const script of ['language-activation.js','locale.js','admin-impersonation-reviews.js']){
+    for(const script of ['language-activation.js','locale.js','station-time.js','admin-impersonation-reviews.js']){
         vm.runInContext(fs.readFileSync(path.join(__dirname, '../services/business-api/public',script),'utf8'),context);
         if(script==='language-activation.js') context.EvLanguages=window.EvLanguages;
     }
@@ -161,4 +161,39 @@ test('independent reviewer cannot withdraw another requester review',async()=>{
     ui.setActor({role:'admin',id:1},async()=>page());
     await ui.find('button','Load review records')[0].onclick();
     assert.equal(ui.find('button','Withdraw my review request').length,0);
+});
+
+test('review expiry keeps the server instant and second precision across live locale changes',async()=>{
+    const ui=fixture();let calls=0;
+    ui.setActor({role:'admin',id:1},async()=>{
+        calls++;
+        return page([{...row,expires_at:'2027-01-01T04:15:23.001000+04:00'}]);
+    });
+    await ui.find('button','Load review records')[0].onclick();
+    const clock=ui.find('time')[0];
+    assert.equal(clock.dateTime,'2027-01-01T00:15:23.001Z');
+    assert.match(clock.textContent,/00:15:23 \(UTC\)$/);
+    const englishExpiry=clock.textContent;
+    await ui.allowArabic(true);
+    ui.locale.set('ar');
+    assert.equal(ui.find('time')[0],clock);
+    assert.notEqual(clock.textContent,englishExpiry);
+    assert.equal(clock.textContent,new Intl.DateTimeFormat('ar',{
+        timeZone:'UTC',dateStyle:'medium',timeStyle:'medium',hourCycle:'h23',
+    }).format(new Date(clock.dateTime))+' (UTC)');
+    assert.match(ui.root.textContent,/ينتهي:/);
+    await ui.allowArabic(false);
+    assert.equal(clock.textContent,englishExpiry);
+    assert.equal(calls,1);
+});
+
+test('an impossible expiry cannot display an actionable review record',async()=>{
+    const ui=fixture();
+    ui.setActor({role:'admin',id:1},async()=>page([
+        {...row,expires_at:'2027-02-30T00:15:23Z'},
+    ]));
+    await ui.find('button','Load review records')[0].onclick();
+    assert.equal(ui.find('time').length,0);
+    assert.equal(ui.find('button','Approve for review only').length,0);
+    assert.match(ui.root.textContent,/Review unavailable/);
 });
