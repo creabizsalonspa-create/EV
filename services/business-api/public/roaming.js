@@ -1908,9 +1908,9 @@ window.createRoamingWorkspace = ({
             const receipt = raw("p");
             receipt.append(
                 raw("span", `#${operation.id} · `),
-                ui("span", "Roaming credential action " + operation.action),
+                ui("span", `Roaming credential action ${operation.action}`),
                 raw("span", " · "),
-                ui("span", "Roaming credential state " + operation.state),
+                ui("span", `Roaming credential state ${operation.state}`),
                 raw("span", ` · ${operation.attempted_at || operation.created_at}`),
             );
             target.append(receipt);
