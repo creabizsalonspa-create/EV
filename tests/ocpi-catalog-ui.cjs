@@ -119,6 +119,18 @@ const assert = require('node:assert/strict');
         await switchAdminLocale('en');
         assert.equal(await note.inputValue(),'Synthetic approval note retained');
         assert.deepEqual(await admin.evaluate(()=>[window.credentialReads,window.credentialWrites]),[1,0]);
+        await admin.evaluate(async()=>{
+            const staleForm=document.querySelector('[data-roaming-detail] textarea').form;
+            window.credentialConfirmations=0;
+            window.confirm=()=>{window.credentialConfirmations++;return false;};
+            window.dispatchEvent(new Event('pagehide'));
+            await staleForm.onsubmit({preventDefault(){}});
+        });
+        assert.equal(await note.count(),0);
+        assert.deepEqual(await admin.evaluate(()=>[window.credentialReads,window.credentialWrites,window.credentialConfirmations]),[1,0,0]);
+        await admin.getByRole('button',{name:'Partner credentials',exact:true}).click();
+        assert.equal(await note.inputValue(),'');
+        assert.deepEqual(await admin.evaluate(()=>[window.credentialReads,window.credentialWrites]),[2,0]);
         await admin.close();
 
         const customer = await browser.newPage();

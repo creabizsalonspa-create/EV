@@ -1661,8 +1661,21 @@ window.createRoamingWorkspace = ({
         }
     }
     async function credentialWorkspace(provider, target, page = 1) {
+        const {id: viewerId, role: viewerRole} = actor() ?? {};
+        if (document.hidden || !target.isConnected || !["admin", "vendor"].includes(viewerRole)) return;
         const epoch = generation,
             version = ++details;
+        let retired = false;
+        const sameViewer = () => {
+            const active = actor();
+            return active?.id === viewerId && active?.role === viewerRole;
+        };
+        const current = () => epoch === generation && version === details && target.isConnected &&
+            !document.hidden && !retired && sameViewer();
+        contractReviewClear = () => {
+            retired = true;
+            if (epoch === generation && version === details) target.replaceChildren();
+        };
         target.replaceChildren(
             ui("h3", "Roaming credentials"),
             ui("p", "Loading…"),
@@ -1676,7 +1689,7 @@ window.createRoamingWorkspace = ({
                 privateRequest.signal,
             );
         } catch (e) {
-            if (epoch === generation && version === details) {
+            if (current()) {
                 target.replaceChildren(
                     ui("p", "Roaming credentials unavailable"),
                 );
@@ -1686,7 +1699,7 @@ window.createRoamingWorkspace = ({
             }
             return;
         }
-        if (epoch !== generation || version !== details) return;
+        if (!current()) return;
         target.replaceChildren(
             raw("h3", provider.name),
             ui("h4", "Roaming credentials"),
@@ -1836,7 +1849,7 @@ window.createRoamingWorkspace = ({
         button(target, "Refresh", () =>
             credentialWorkspace(provider, target, page),
         );
-        if (actor()?.role === "admin")
+        if (viewerRole === "admin")
             for (const action of result.available_actions) {
                 const form = document.createElement("form");
                 const label = document.createElement("label"),
@@ -1851,12 +1864,9 @@ window.createRoamingWorkspace = ({
                 target.append(form);
                 form.onsubmit = async (event) => {
                     event.preventDefault();
-                    if (!form.reportValidity() || form.dataset.attempted)
-                        return;
-                    if (
-                        !confirm(EvLocale.text("Roaming external confirmation"))
-                    )
-                        return;
+                    const canSubmit = () => current() && form.isConnected && !form.dataset.attempted;
+                    if (!canSubmit() || !form.reportValidity()) return;
+                    if (!confirm(EvLocale.text("Roaming external confirmation")) || !canSubmit()) return;
                     const body = {
                         action,
                         reason: note.value,
@@ -1873,16 +1883,16 @@ window.createRoamingWorkspace = ({
                             "POST",
                             body,
                         );
-                        if (epoch === generation && version === details) {
+                        if (current()) {
                             await providers();
                             const fresh = privateRoot.querySelector(
                                 "[data-roaming-detail]",
                             );
-                            if (fresh)
+                            if (fresh && !retired && sameViewer())
                                 await credentialWorkspace(provider, fresh);
                         }
                     } catch (e) {
-                        if (epoch === generation && version === details) {
+                        if (current()) {
                             target.replaceChildren(
                                 ui("p", "Roaming credentials uncertain"),
                             );

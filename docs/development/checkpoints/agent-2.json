@@ -283,5 +283,14 @@
       "verification": "All three original preimages match exact #915 and both source and connected fixture blobs remain unchanged. The hosted business-platform workflow runs npm run test:web-session, which executes node tests/ocpi-catalog-ui.cjs in its checked-in chain. Inspected 157 connected sources, including all 52 paced operational/financial suite entries. The two other consumers, ocpi-credentials and ocpi-incoming, retain the same Partner credentials button and textarea selectors. The real #915 locale engine and dictionary passed both mounted directions, preserving the original textarea, approval draft, enroll deadline and operation receipt while capability text updated, with zero new reads/writes. Playwright's installed accessible-name helper matched textbox and entry button in each locale. Node syntax passed. Full connected browser and hosted Platform remain pending.",
       "next_action": "After protected #915 integration, verify the merge tree, reconcile current ancestor and run exact-head Platform. No original requirement or partner acceptance change."
     }
+  },
+  "credential_view_lifecycle_candidate": {
+    "requirement_id": "6.4.6",
+    "related_requirement": "6.4.7",
+    "prior_prepared_source": "c5b8b7ba13337e499ba79d26e113c3ad828cacd7",
+    "prepared_branch": "agent2/prepared-ocpi-credential-view-lifecycle-20261228",
+    "implementation": "Bind the mounted partner credential view and submit path to its original visible workspace and actor identity. Pagehide/hidden state retires the private form. A detached or superseded form cannot confirm or write, including after a role change. A fresh explicit credential read reopens the view.",
+    "verification": "Exact prior production renderer prompted for confirmation from the retired fixture after pagehide in both English and Arabic. Candidate passes both locales through the normal Admin workspace, preserves the locale-stable live draft, suppresses stale pagehide and in-place role change actions, and reopens a fresh blank review only after an explicit scoped GET. The existing Platform web-session browser suite now exercises the retirement and fresh read. Node syntax and Git whitespace passed. Full connected Chromium and mandatory Platform remain pending.",
+    "next_action": "Keep the predecessor ready for protected integration. Reconcile this derived candidate with the then-current canonical tree and run exact-head Platform. No live credential approval or provider activation inferred."
   }
 }
