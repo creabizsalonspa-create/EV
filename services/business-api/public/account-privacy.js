@@ -109,41 +109,41 @@ window.EvPrivacyRequests = (() => {
         state.request = api;
         const viewGeneration = state.generation;
         const form = el("form");
-        form.setAttribute("aria-label", "Personal privacy rights request");
+        window.EvLocale.attribute(form, "aria-label", "Personal privacy rights request");
         const kind = select([
-            ["access", "Data access / الوصول إلى البيانات"],
-            ["correction", "Correction / تصحيح البيانات"],
-            ["erasure", "Deletion review / طلب مراجعة الحذف"],
+            ["access", "Data access"],
+            ["correction", "Correction"],
+            ["erasure", "Deletion review"],
         ]);
-        kind.setAttribute("aria-label", "Request kind");
+        for (const option of kind.children) window.EvLocale.bind(option, option.textContent);
+        window.EvLocale.attribute(kind, "aria-label", "Request kind");
         const details = el("textarea");
         details.required = true;
         details.minLength = 10;
         details.maxLength = 2000;
-        details.setAttribute("aria-label", "Private request details");
-        const submit = button("Submit privacy request / إرسال الطلب", () => {});
+        window.EvLocale.attribute(details, "aria-label", "Private request details");
+        const submit = localizedButton("Submit privacy request", () => {});
         submit.type = "submit";
         form.append(
-            field("Request type", kind),
-            field("Describe your request", details),
+            localizedField("Request type", kind),
+            localizedField("Describe your request", details),
             submit,
         );
-        const message = el(
-            "p",
-            "Submitting a request does not automatically erase account or charging records.",
-        );
+        const message = el("p");
+        const submissionStatus = key =>
+            message.replaceChildren(window.EvLocale.bind(el("span"), key));
+        submissionStatus("Submitting a request does not automatically erase account or charging records.");
         message.setAttribute("role", "status");
         const results = el("div");
-        const reset = button("Start different request / طلب مختلف", () => {
+        const reset = localizedButton("Start different request", () => {
             if (viewGeneration !== state.generation || !state.request || document.hidden) return;
             if (state.submitting) {
-                message.textContent = "Wait for the current request to settle before starting a different one. / انتظر اكتمال الطلب الحالي قبل بدء طلب مختلف.";
+                submissionStatus("Wait for the current request to settle before starting a different one.");
                 return;
             }
             state.pending = null;
             details.value = "";
-            message.textContent =
-                "A different request requires a new explicit submission.";
+            submissionStatus("A different request requires a new explicit submission.");
         });
         const reload = localizedButton("Refresh requests", () =>
             refresh(),
@@ -518,8 +518,7 @@ window.EvPrivacyRequests = (() => {
             if (!state.request || viewGeneration !== state.generation ||
                 state.submitting || document.hidden) return;
             if (details.value.trim().length < 10) {
-                message.textContent =
-                    "Please explain your request in at least 10 characters.";
+                submissionStatus("Please explain your request in at least 10 characters.");
                 return;
             }
             const generation = state.generation;
@@ -530,8 +529,7 @@ window.EvPrivacyRequests = (() => {
                 (state.pending.kind !== body.kind ||
                     state.pending.details !== body.details)
             ) {
-                message.textContent =
-                    "Retry the same request or explicitly start a different request.";
+                submissionStatus("Retry the same request or explicitly start a different request.");
                 return;
             }
             state.pending ||= Object.freeze({
@@ -556,13 +554,11 @@ window.EvPrivacyRequests = (() => {
                     throw Error("Request readback unavailable");
                 state.pending = null;
                 details.value = "";
-                message.textContent =
-                    "Request recorded for manual review. No data has been automatically deleted.";
+                submissionStatus("Request recorded for manual review. No data has been automatically deleted.");
             } catch {
                 if (generation === state.generation &&
                     visibilityVersion === state.visibilityVersion && !document.hidden) {
-                    message.textContent =
-                        "Request could not be confirmed. Check history or retry the unchanged request safely.";
+                    submissionStatus("Request could not be confirmed. Check history or retry the unchanged request safely.");
                 }
             } finally {
                 if (generation === state.generation) {

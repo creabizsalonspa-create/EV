@@ -166,6 +166,66 @@ test("hide clears existing customer history, withdrawal controls and the private
   assert(!ui.mine.textContent.includes("PRIVATE HISTORY THAT MUST DISAPPEAR"));
 });
 
+test("customer and vendor privacy draft and retry survive language policy changes", async () => {
+  for (const role of ["customer", "vendor"]) {
+    const ui = fixture();
+    const posts = [];
+    let reads = 0;
+    let committed = [];
+    ui.setSelfActor({ id: 3, role }, async (path, method = "GET", body) => {
+      if (method === "POST") {
+        posts.push(body);
+        committed = [{ ...record, kind: body.kind, details: body.details }];
+        if (posts.length === 1) throw Error("Synthetic lost acknowledgement");
+        return { id: record.id };
+      }
+      reads++;
+      return page(committed);
+    });
+    await tick();
+    const form = nodes(ui.mine, "form")[0];
+    const kind = nodes(form, "select")[0];
+    const details = nodes(form, "textarea")[0];
+    const submit = nodes(form, "button")[0];
+    assert.equal(submit.textContent, "Submit privacy request");
+    assert.equal(form.attributes["aria-label"], "Personal privacy rights request");
+    assert.equal(nodes(kind, "option")[2].textContent, "Deletion review");
+    kind.value = "erasure";
+    details.value = "Please review this private account request.";
+    await form.onsubmit({ preventDefault() {} });
+    assert.match(ui.mine.textContent, /Request could not be confirmed/);
+
+    await ui.allowArabic(true);
+    ui.locale.set("ar");
+    assert.equal(form.attributes["aria-label"], "طلب ممارسة حقوق الخصوصية الشخصية");
+    assert.equal(details.attributes["aria-label"], "تفاصيل الطلب الخاص");
+    assert.equal(submit.textContent, "إرسال طلب الخصوصية");
+    assert.equal(nodes(kind, "option")[2].textContent, "طلب مراجعة الحذف");
+    assert.match(ui.mine.textContent, /تعذّر تأكيد الطلب/);
+
+    await ui.allowArabic(false);
+    assert.equal(ui.direction, "ltr");
+    assert.equal(submit.textContent, "Submit privacy request");
+    assert.match(ui.mine.textContent, /Request could not be confirmed/);
+    await ui.allowArabic(true);
+    assert.equal(ui.direction, "rtl");
+    assert.equal(submit.textContent, "إرسال طلب الخصوصية");
+    assert.equal(nodes(ui.mine, "form")[0], form);
+    assert.equal(nodes(form, "textarea")[0], details);
+    assert.equal(kind.value, "erasure");
+    assert.equal(details.value, "Please review this private account request.");
+    assert.equal(posts.length, 1);
+    assert.equal(reads, 1);
+
+    await form.onsubmit({ preventDefault() {} });
+    assert.equal(posts.length, 2);
+    assert.equal(posts[0].idempotency_key, posts[1].idempotency_key);
+    assert.match(ui.mine.textContent, /سُجّل الطلب للمراجعة اليدوية/);
+    assert.equal(details.value, "");
+    assert.equal(reads, 2);
+  }
+});
+
 test("hidden submit completion preserves same request identity for deliberate retry", async () => {
   const ui = fixture(), posts = [];
   let release;

@@ -673,5 +673,15 @@
       "implementation": "After a failed private evidence action, restore focus to the mounted action if focus fell to the document. If denial removed the focused control, move focus to the persistent case-browsing action. Preserve any focus the user moved outside the panel during the request.",
       "verification": "Exact combined renderer reproduced the lost focused retry after a temporary download failure. Focused runtime proof passed in Dubai and Honolulu using exact combined language assets, covering English and Arabic, temporary retry, authoritative denial, scoped reopening, and preservation of deliberate outside focus. The connected vendor fixture uses keyboard Enter for temporary and definitive failure and checks focus in both callbacks. No added logins or private requests. Syntax and whitespace passed. Connected Laravel and browser acceptance awaits protected selection."
     }
+  },
+  "browser_privacy_submission_locale_candidate": {
+    "requirement_id": "2.10.5",
+    "branch": "agent4/prepared-privacy-submission-locales-app51",
+    "canonical_sha": "409b97fe2471fcc289548bc33db9eaa74700874a",
+    "source_sha": "3e030b4a9f7eb1846ab3171efb9106f1acbcc9d2",
+    "expected_merge_tree": "75ca1e447a6187daaef653288e7a4dcd33e259bd",
+    "implementation": "Localize customer and vendor privacy request form captions, accessible names, options, submit/reset controls and confirmation or retry feedback. Locale updates preserve mounted draft controls and the original idempotency key while English remains the default.",
+    "verification": "New customer/vendor fixture failed on exact #917 because the default submit label mixed English and Arabic. All 44 Node privacy cases passed in Dubai and Honolulu, covering English default, Arabic policy enablement and disablement, mounted form and draft, no extra reads, original retry key and one confirmed private record. All 1,394 translation resources passed static Arabic and placeholder checks with every existing value preserved. JavaScript syntax and whitespace passed. The connected customer test switches languages after a synthetic lost acknowledgement and verifies the same draft and retry identity.",
+    "next_action": "Run exact protected validation and the existing standalone npm run test:e2e:privacy entrypoint with the disposable Arabic-enabled SQLite browser fixture. Full Laravel and browser execution remains pending. Keep the original full workflow translation audit open."
   }
 }
