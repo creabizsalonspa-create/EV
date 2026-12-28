@@ -5,29 +5,75 @@ const vm = require('node:vm');
 const path = require('node:path');
 const {test} = require('node:test');
 class Element {
-    constructor(tag) { this.tag=tag; this.children=[]; this.value=''; this._text=''; }
+    constructor(tag) { this.tag=tag; this.children=[]; this.value=''; this.dataset={}; this._text=''; }
     append(...nodes) { this.children.push(...nodes); }
     replaceChildren(...nodes) { this.children=nodes; this._text=''; }
     set textContent(value) { this._text=String(value); this.children=[]; }
     get textContent() { return this._text+this.children.map(n=>n.textContent).join(''); }
     setAttribute() {}
     reset() {}
+    matches() { return Object.hasOwn(this.dataset, 'en'); }
+    querySelectorAll() {
+        return this.children.flatMap(child => [...(child.matches() ? [child] : []), ...child.querySelectorAll()]);
+    }
 }
 function fixture() {
-    const root=new Element('div'), window={};
-    vm.runInNewContext(fs.readFileSync(path.join(__dirname,
-        '../services/business-api/public/admin-impersonation-reviews.js'),'utf8'),{
-        window, document:{getElementById:()=>root, createElement:tag=>new Element(tag)}, AbortController,
+    const root=new Element('div'), window=new EventTarget();
+    const document=new EventTarget();
+    document.documentElement={};
+    document.getElementById=id=>id==='admin-impersonation-reviews'?root:null;
+    document.createElement=tag=>new Element(tag);
+    document.querySelector=()=>null;
+    document.querySelectorAll=()=>root.querySelectorAll();
+    window.EV_MESSAGES={};
+    let enabled=false, revision=0;
+    const context=vm.createContext({
+        window, document, Element, Event, AbortController, AbortSignal,
+        fetch:async()=>({ok:true,json:async()=>({
+            default_language:'en', enabled_languages:enabled?['en','ar']:['en'], revision,
+        })}),
     });
+    for(const script of ['language-activation.js','locale.js','admin-impersonation-reviews.js']){
+        vm.runInContext(fs.readFileSync(path.join(__dirname, '../services/business-api/public',script),'utf8'),context);
+        if(script==='language-activation.js') context.EvLanguages=window.EvLanguages;
+    }
     const find=(tag, text='')=>{
         const all=[];function walk(n){if(n.tag===tag&&n.textContent.includes(text))all.push(n);n.children.forEach(walk);}walk(root);return all;
     };
-    return {root,find,setActor:window.EvAdminImpersonationReviews.setActor};
+    return {root,find,locale:window.EvLocale,setActor:window.EvAdminImpersonationReviews.setActor,
+        async allowArabic(value) { enabled=value; revision++; await window.EvLocale.refreshLanguages(); }};
 }
 const row={id:9,requester_id:2,target_id:3,target_role:'customer',purpose:'support_diagnosis',
     state:'pending',expires_at:'2027-01-01T00:15:00Z',reviewer_id:null,reason_available:true,
     session_granted:false,target_identity_assumed:false,execution_available:false};
 const page=(data=[row])=>({data,current_page:1,last_page:1});
+test('mounted support review follows confirmed language without replacing private evidence or drafts',async()=>{
+    const ui=fixture(),calls=[];
+    const reason='<b>Private reason العربية</b>';
+    ui.setActor({role:'admin',id:1},async(p,m)=>{
+        calls.push([p,m]);
+        return p.endsWith('/reason')?{id:9,reason,session_granted:false,execution_available:false}:page();
+    });
+    const load=ui.find('button','Load review records')[0];
+    const draft=ui.find('textarea')[0];
+    draft.value='Untouched private draft';
+    await load.onclick();
+    await ui.find('button','Read private reason')[0].onclick();
+    ui.locale.set('ar');
+    assert.equal(load.textContent,'Load review records');
+    await ui.allowArabic(true);
+    ui.locale.set('ar');
+    assert.equal(load.textContent,'تحميل سجلات المراجعة');
+    assert.match(ui.root.textContent,/تشخيص الدعم · قيد الانتظار/);
+    assert.equal(ui.find('p',reason).length,1);
+    assert.equal(ui.find('textarea')[0],draft);
+    assert.equal(draft.value,'Untouched private draft');
+    await ui.allowArabic(false);
+    assert.equal(load.textContent,'Load review records');
+    assert.match(ui.root.textContent,/Support diagnosis · Pending/);
+    assert.equal(ui.find('p',reason).length,1);
+    assert.equal(calls.length,2);
+});
 test('no polling or bulk reason disclosure; explicit read remains text only',async()=>{
     const ui=fixture(),calls=[];
     ui.setActor({role:'admin',id:1},async(p,m)=>{
@@ -81,7 +127,7 @@ test('independent decision posts review-only intent and refreshes authoritative 
     assert.equal(calls[1].b.decision,'approve');
     assert.equal(calls.length,3);
     assert.equal(ui.find('button','Approve for review only').length,0);
-    assert.match(ui.root.textContent,/approved_for_review/);
+    assert.match(ui.root.textContent,/Support diagnosis · Approved for review only/);
 });
 
 test('detached controls from a replaced review page are inert',async()=>{
@@ -108,7 +154,7 @@ test('requester withdraws only pending own review without granting a session',as
     assert.equal(calls[1].b.decision,'withdraw');
     assert.equal(calls.length,3);
     assert.equal(ui.find('button','Withdraw my review request').length,0);
-    assert.match(ui.root.textContent,/withdrawn/);
+    assert.match(ui.root.textContent,/Support diagnosis · Withdrawn/);
 });
 test('independent reviewer cannot withdraw another requester review',async()=>{
     const ui=fixture();

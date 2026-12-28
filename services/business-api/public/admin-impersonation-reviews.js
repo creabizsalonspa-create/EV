@@ -5,8 +5,17 @@ window.EvAdminImpersonationReviews = (() => {
     const root = document.getElementById("admin-impersonation-reviews");
     let generation = 0, active = null, api = null, actor = null;
     let list = null, status = null, form = null, view = 0;
-    const states = ["pending", "expired", "approved_for_review", "denied", "withdrawn"];
-    const purposes = ["support_diagnosis", "account_issue_review"];
+    const states = {
+        pending: ["Pending", "قيد الانتظار"],
+        expired: ["Expired", "منتهي الصلاحية"],
+        approved_for_review: ["Approved for review only", "موافقة للمراجعة فقط"],
+        denied: ["Denied", "مرفوض"],
+        withdrawn: ["Withdrawn", "مسحوب"],
+    };
+    const purposes = {
+        support_diagnosis: ["Support diagnosis", "تشخيص الدعم"],
+        account_issue_review: ["Account issue review", "مراجعة مشكلة الحساب"],
+    };
     const safeId = value => Number.isSafeInteger(value) && value > 0;
     const tr = (en, ar) => document.documentElement?.lang === "ar" ? ar : en;
     function node(tag, value) {
@@ -14,13 +23,19 @@ window.EvAdminImpersonationReviews = (() => {
         if (value !== undefined) element.textContent = String(value);
         return element;
     }
+    function localized(element, en, ar) {
+        element.dataset.en = en;
+        element.dataset.ar = ar;
+        element.textContent = tr(en, ar);
+        return element;
+    }
     function label(en, ar, input) {
         const result = node("label");
-        result.append(node("span", tr(en, ar)), input);
+        result.append(localized(node("span"), en, ar), input);
         return result;
     }
     function button(en, ar, callback) {
-        const result = node("button", tr(en, ar));
+        const result = localized(node("button"), en, ar);
         result.type = "button";
         result.onclick = callback;
         return result;
@@ -28,7 +43,8 @@ window.EvAdminImpersonationReviews = (() => {
     function validRow(row) {
         return row && safeId(row.id) && safeId(row.requester_id) && safeId(row.target_id)
             && ["customer", "vendor"].includes(row.target_role)
-            && purposes.includes(row.purpose) && states.includes(row.state)
+            && typeof row.purpose === "string" && Object.hasOwn(purposes, row.purpose)
+            && typeof row.state === "string" && Object.hasOwn(states, row.state)
             && typeof row.expires_at === "string" && row.expires_at.length <= 64
             && (row.reviewer_id === null || safeId(row.reviewer_id))
             && row.reason_available === true && !Object.hasOwn(row, "reason")
@@ -38,7 +54,7 @@ window.EvAdminImpersonationReviews = (() => {
     function current(epoch, controller) {
         return generation === epoch && api !== null && active === controller && !controller.signal.aborted;
     }
-    function say(en, ar) { status.textContent = tr(en, ar); }
+    function say(en, ar) { localized(status, en, ar); }
     function start(epoch) {
         if (generation !== epoch || !api || active) return null;
         active = new AbortController();
@@ -65,11 +81,15 @@ window.EvAdminImpersonationReviews = (() => {
                 || result.data.some((row, i) => !validRow(row) || (i > 0 && result.data[i-1].id <= row.id))) throw Error("invalid page");
             for (const row of result.data) {
                 const article = node("article"), reason = node("p");
-                article.append(node("h4", tr("Review #", "مراجعة #") + row.id),
-                    node("p", tr("Requester: ", "مقدم الطلب: ") + row.requester_id
-                        + tr(" · Target: ", " · الحساب المستهدف: ") + row.target_id + " (" + row.target_role + ")"),
-                    node("p", row.purpose + " · " + row.state),
-                    node("p", tr("Expires: ", "ينتهي: ") + row.expires_at),
+                const [purposeEn, purposeAr] = purposes[row.purpose];
+                const [stateEn, stateAr] = states[row.state];
+                const [roleEn, roleAr] = row.target_role === "customer" ? ["Customer", "عميل"] : ["Vendor", "مورّد"];
+                article.append(localized(node("h4"), "Review #" + row.id, "مراجعة #" + row.id),
+                    localized(node("p"),
+                        "Requester: " + row.requester_id + " · Target: " + row.target_id + " (" + roleEn + ")",
+                        "مقدم الطلب: " + row.requester_id + " · الحساب المستهدف: " + row.target_id + " (" + roleAr + ")"),
+                    localized(node("p"), purposeEn + " · " + stateEn, purposeAr + " · " + stateAr),
+                    localized(node("p"), "Expires: " + row.expires_at, "ينتهي: " + row.expires_at),
                     button("Read private reason", "قراءة السبب الخاص", () => revision === view && readReason(epoch, row.id, reason)), reason);
                 if (row.state === "pending" && actor !== row.requester_id) {
                     article.append(button("Approve for review only", "موافقة للمراجعة فقط", () => revision === view && decide(epoch, row.id, "approve")),
@@ -134,8 +154,8 @@ window.EvAdminImpersonationReviews = (() => {
         form = node("form");
         const target = node("input"), purpose = node("select"), reason = node("textarea");
         target.type = "text"; target.inputMode = "numeric"; target.maxLength = 16; target.required = true;
-        for (const [value,en,ar] of [["support_diagnosis","Support diagnosis","تشخيص الدعم"],["account_issue_review","Account issue review","مراجعة مشكلة الحساب"]]) {
-            const option = node("option", tr(en,ar)); option.value = value; purpose.append(option);
+        for (const [value, [en, ar]] of Object.entries(purposes)) {
+            const option = localized(node("option"), en, ar); option.value = value; purpose.append(option);
         }
         reason.required = true; reason.minLength = 20; reason.maxLength = 1000;
         const submit = button("Request independent review", "طلب مراجعة مستقلة", () => {});
@@ -149,15 +169,15 @@ window.EvAdminImpersonationReviews = (() => {
             if (generation !== epoch || !api || active) return;
             const id = Number(target.value), explanation = reason.value.trim();
             if (!/^[1-9][0-9]{0,15}$/.test(target.value) || !safeId(id)
-                || id === actor || !purposes.includes(purpose.value)
+                || id === actor || !Object.hasOwn(purposes, purpose.value)
                 || explanation.length < 20 || explanation.length > 1000) {
                 say("Enter a valid account ID, purpose and private reason.", "أدخل معرف حساب وغرضاً وسبباً خاصاً صالحاً.");
                 return;
             }
             return mutate(epoch, "admin/impersonation-reviews", {target_id:id, purpose:purpose.value, reason:explanation}, "pending", null);
         };
-        root.append(node("p", tr("Fresh Admin MFA and independent review required. Approval never grants a target session.",
-            "يلزم تحقق حديث للمسؤول ومراجعة مستقلة. الموافقة لا تمنح جلسة للحساب المستهدف.")),
+        root.append(localized(node("p"), "Fresh Admin MFA and independent review required. Approval never grants a target session.",
+            "يلزم تحقق حديث للمسؤول ومراجعة مستقلة. الموافقة لا تمنح جلسة للحساب المستهدف."),
             form, button("Load review records", "تحميل سجلات المراجعة", () => load(epoch)), status, list);
     }
     return {setActor};
