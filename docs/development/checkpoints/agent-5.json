@@ -564,6 +564,11 @@
         "source_sha": "1ea7f84f4374c9b4adc265fd3ff9fdcc6ccaaa7d",
         "branch": "agent1/prepared-diagnostic-page-integrity-20261229",
         "next_action": "Reconcile after #909. Five malformed history projections rejected in focused checks. Connected browser validation pending."
+      },
+      "consolidated_candidate": {
+        "source_sha": "77e87c67d068918f709b025e3c95bbeb0911ad0d",
+        "branch": "agent1/prepared-vendor-repair-diagnostic-history-20261229",
+        "next_action": "Reconcile the combined repair and diagnostic history entry points for hosted verification."
       }
     },
     "roaming": {
@@ -579,6 +584,11 @@
         "source_sha": "8c18505d14e644c8b39f98fdeb7f59419171e1e9",
         "branch": "agent2/prepared-ocpi-polling-live-locale-20261228",
         "next_action": "Both language directions passed the actual renderer checks and locale changes caused no read or write. Connected browser validation pending."
+      },
+      "consolidated_candidate": {
+        "source_sha": "0b6c4e057375237858fa4502f91f5eca4d187c39",
+        "branch": "agent2/prepared-ocpi-workflow-batch-20261228",
+        "next_action": "Reconcile contract and polling locale plus safe reservation source closure as a single Platform batch."
       }
     },
     "finance": {
@@ -594,6 +604,11 @@
         "source_sha": "c7047cd7d8d36a735749509fd6f0e6091e713b50",
         "branch": "agent3/prepared-ocpi-invoice-view-revision-20261228",
         "next_action": "Delayed preview and issuance acknowledgments blocked in focused checks, with pending identities preserved. Connected validation pending."
+      },
+      "consolidated_candidate": {
+        "source_sha": "46957425cb4a881ec187502338516b33a7f0cdf9",
+        "branch": "agent3/prepared-partner-finance-reconciliation-20261228",
+        "next_action": "Reconcile partner billing locale, credit interval lineage and TEST invoice view recovery for hosted checks."
       }
     },
     "applications": {
@@ -601,9 +616,9 @@
       "branch": "agent4/prepared-privacy-receipt-clocks-app37",
       "next_action": "The reconciled candidate uses the exact #908 tree now present on canonical. All 42 focused cases passed in both zones. Connected verification pending.",
       "copy_locale_candidate": {
-        "source_sha": "eede41126acad63172369836a73b4199d4db72ff",
-        "branch": "agent4/prepared-privacy-copy-language-app39",
-        "next_action": "Reconcile after #909. All 43 focused privacy cases passed in both zones. Connected verification pending."
+        "source_sha": "9b9f79de5a6765bc71422f6e06413151327e37fd",
+        "branch": "agent4/prepared-privacy-copy-language-app40",
+        "next_action": "Exact reconciled localization and connected selector changes included in the combined account candidate. Hosted verification pending."
       }
     }
   },
@@ -643,7 +658,15 @@
     "next_action": "Require exact-head Platform checks for the reviewed support workflow. Keep original full receipt, access governance and whole-platform language acceptance open.",
     "prepared_source_sha": "ebe8993be1f2967da0beac734c73a90344ceb2c8",
     "canonical_sha": "9a671601d8008b5f81c5b9edffe8a4772e45ba3d",
-    "canonical_tree": "94f7953063943ee28b09a7c2faed7e5a3c00c3ab"
+    "canonical_tree": "94f7953063943ee28b09a7c2faed7e5a3c00c3ab",
+    "protected_integration": {
+      "pr": 910,
+      "source_sha": "758b6ff903571ab8e4895ae6ce55f02e8994d67e",
+      "merge_sha": "77db9d42bb1f9647621f5bfdb0f1924283eb5a7b",
+      "merge_tree": "b186df8bb420dd85797fc7ed9c813f5998259832",
+      "platform_run": 52275203728,
+      "verification": "All six exact-source Platform jobs passed, including the web-session regression suite. Canonical tree and ordered parents matched. Original full acceptance for 4.1.7 and 2.10.5 remains open."
+    }
   },
   "admin_session_revocation_locale_candidate": {
     "requirements": [
@@ -668,6 +691,9 @@
     "administrator_source": "4b454b5c30e54f141d368b3b3daa43f1efd7bef4",
     "customer_vendor_source": "9b9f79de5a6765bc71422f6e06413151327e37fd",
     "verification": "Both component branches compare cleanly against the exact #910 head. Only the shared language registry changes on both sides, with independent resource additions. All 50 focused privacy and Admin session cases passed together in Dubai and Los Angeles. The localization audit validated 1,352 resources and four canonical workspaces. Connected browser source syntax passed, with default-English and Arabic selectors updated. Hosted and full original acceptance remain pending.",
-    "next_action": "Confirm that #910 merged with the tested tree, then reconcile the combined account workflow branch for one protected Platform run."
+    "next_action": "Require exact-head Platform, connected customer and vendor privacy route checks, and Admin session cases before protected integration. Keep the original translation, regional presentation and privacy requirements open.",
+    "prepared_source_sha": "ec8662d1ecd299ca32f30eb3347353dd73f5a34e",
+    "canonical_sha": "77db9d42bb1f9647621f5bfdb0f1924283eb5a7b",
+    "canonical_tree": "b186df8bb420dd85797fc7ed9c813f5998259832"
   }
 }
