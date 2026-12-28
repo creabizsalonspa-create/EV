@@ -156,5 +156,43 @@
       "correction": "Assert the complete formatted timestamp and unavailable fallback inside the history receipt card. Assert the valid-until label independently and preserve the private text, revision and no-write checks. No application code changed.",
       "next_action": "Verify Platform and both Native jobs on the corrected current head before protected integration. Production and partner acceptance remain open."
     }
+  },
+  "reservation_deactivation_clock_candidate": {
+    "requirement_id": "6.3.7",
+    "historical_pr": 489,
+    "canonical_sha": "4dd19abcaf221533d59453b664de165139e959e6",
+    "prepared_branch": "agent2/prepared-reservation-deactivation-chronology-20261227",
+    "implementation": "Reservation closure requires stored local revocation, partner token-deactivation dispatch, and acknowledgment clocks to form one strict UTC chronology. Earlier dispatch, earlier acknowledgment, invalid storage and future evidence retain the existing capacity lock. Valid closure still requires fresh selected-connector availability after the confirmed deactivation.",
+    "test_status": "The isolated PHP 8.4 fixture executed the actual review method. Exact canonical reproduced six failures, including premature capacity release for a dispatch earlier than local revocation and error responses for malformed clocks. All 12 cases passed in Asia/Dubai and America/Los_Angeles after the change. PHP syntax and Git whitespace passed. Existing connected Laravel coverage was extended for missing or contradictory clocks and valid recovery. Hosted Platform and live partner acceptance remain pending.",
+    "next_action": "After the active functional candidates clear, reconcile the exact source to canonical and verify hosted Platform before protected integration. The original reservation requirement remains incomplete."
+  },
+  "reservation_expiry_proof_candidate": {
+    "requirement_id": "6.3.7",
+    "historical_pr": 489,
+    "canonical_sha": "1dfa4836fd07e7c3aff8d027c490cb986cbd5284",
+    "prior_prepared_source_sha": "60485ad453a0bf3587246289c87cf1699d4b0199",
+    "prepared_branch": "agent2/prepared-reservation-expiry-proof-20261227",
+    "implementation": "Carry forward ordered token deactivation. Release a roaming reservation by expiry only when its strict UTC deadline matches the intact, attempted RESERVE_NOW command for the same driver, request and reservation. Keep the capacity hold for missing, inconsistent or damaged evidence and require later selected-connector availability.",
+    "test_status": "An isolated PHP 8.4.28 fixture exercised the actual review method for 22 cases each in Asia/Dubai and America/Los_Angeles. The candidate passed all 44 observations. Twelve expiry cases per zone failed on the prior prepared source. Exact canonical additionally failed two deactivation cases per zone. PHP syntax and Git whitespace passed. A Laravel feature regression covers unchanged capacity on shortened local expiry, missing dispatch and damaged intent, then successful recovery. The connected feature suite and Pint were unavailable in this local run.",
+    "next_action": "Apply the local candidate diff to the verified canonical tree and run connected Platform validation before protected integration. Original software acceptance and authorized live partner acceptance remain open."
+  },
+  "reservation_dispatch_deadline_candidate": {
+    "requirement_id": "6.3.7",
+    "historical_pr": 489,
+    "canonical_sha": "320effcb06ed029fc44de418de6219b8054592c5",
+    "prior_prepared_source_sha": "c5654193215698080835780398c12029771a18c6",
+    "prepared_branch": "agent2/prepared-reservation-dispatch-deadline-20261228",
+    "implementation": "Carry forward the token deactivation chronology and the proof of the dispatched deadline. A reservation command that expires at the final dispatch claim follows the existing confirmed-unsent path. A stored attempt at or after its deadline cannot release a hold through expiry. Valid expiry still requires acknowledged deactivation and newer availability for the selected connector.",
+    "test_status": "Isolated PHP 8.4.28 executed the actual reserve and review methods against synthetic dependencies. All 40 observations passed in Asia/Dubai and America/Los_Angeles, including one microsecond before and after the deadline. Exact canonical failed 13 of 20 per zone. The prior prepared source failed 5 of 20 per zone. PHP parse and Git whitespace passed. Connected Laravel regressions cover blocked final dispatch, contradictory expiry attempts, preserved capacity and valid recovery. Full Laravel and Pint verification remains pending.",
+    "next_action": "Run the connected OcpiReservationTest suite and required hosted Platform verification on the prepared branch before protected integration. Original software and authorized partner acceptance remain open."
+  },
+  "reservation_dispatch_state_candidate": {
+    "requirement_id": "6.3.7",
+    "canonical_sha": "861aff0bfba1ceacf4dfd392b060f7599476761f",
+    "prior_prepared_source_sha": "2c5bbb26856db9126e91993af320a527780f7f9b",
+    "prepared_branch": "agent2/prepared-reservation-dispatch-state-20261228",
+    "implementation": "Preserve the reservation capacity hold when a prepared or confirmed-unsent RESERVE_NOW claim has a contradictory attempt timestamp. Admissible dispatch states still require the intact deadline, ordered token deactivation and newer selected-connector availability.",
+    "test_status": "PHP 8.4.28 isolated execution passed 25 cases each in Asia/Dubai and America/Los_Angeles. The exact prior candidate failed both contradictory-state cases in each zone. PHP syntax and Git whitespace passed. The connected Laravel regression includes both states and valid recovery. Connected Laravel and Pint remain pending.",
+    "next_action": "Run connected Laravel and required hosted Platform verification before protected integration. Requirement acceptance and authorized partner interoperability remain open."
   }
 }
