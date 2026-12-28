@@ -30,6 +30,18 @@ window.EvPrivacyRequests = (() => {
         if (text !== undefined) e.textContent = String(text);
         return e;
     }
+    function eventClock(value) {
+        const instant = window.EvStationTime.serverEventDateTime(value);
+        const clock = window.EvStationTime.bindServerEventTime(
+            el(instant ? "time" : "span"), value);
+        if (instant) clock.dateTime = instant;
+        return clock;
+    }
+    function clockLine(label, value) {
+        const line = el("p");
+        line.append(window.EvLocale.bind(el("span"), label), el("span", " · "), eventClock(value));
+        return line;
+    }
     function button(text, callback) {
         const b = el("button", text);
         b.type = "button";
@@ -39,6 +51,14 @@ window.EvPrivacyRequests = (() => {
     function field(text, control) {
         const label = el("label");
         label.append(el("span", text), control);
+        return label;
+    }
+    function localizedButton(key, callback) {
+        return window.EvLocale.bind(button(key, callback), key);
+    }
+    function localizedField(key, control) {
+        const label = el("label");
+        label.append(window.EvLocale.bind(el("span"), key), control);
         return label;
     }
     function select(options) {
@@ -125,7 +145,7 @@ window.EvPrivacyRequests = (() => {
             message.textContent =
                 "A different request requires a new explicit submission.";
         });
-        const reload = button("Refresh requests / تحديث الطلبات", () =>
+        const reload = localizedButton("Refresh requests", () =>
             refresh(),
         );
         state.root.append(form, reset, reload, message, results);
@@ -212,10 +232,9 @@ window.EvPrivacyRequests = (() => {
                                 " · " +
                                 row.kind +
                                 " · " +
-                                row.status +
-                                " · " +
-                                row.created_at,
+                                row.status,
                         ),
+                        clockLine("Privacy request created", row.created_at),
                     );
                     if (row.copy?.status === "available") {
                         const password = el("input");
@@ -231,23 +250,12 @@ window.EvPrivacyRequests = (() => {
                         preview.style.whiteSpace = "pre-wrap";
                         preview.style.overflowWrap = "anywhere";
                         card.append(
-                            el(
-                                "p",
-                                "Private account copy expires: " +
-                                    row.copy.expires_at +
-                                    " / تنتهي صلاحية النسخة الخاصة",
-                            ),
-                            field(
-                                "Current password / كلمة المرور الحالية",
-                                password,
-                            ),
-                            field(
-                                "Authenticator/recovery code if enabled / رمز المصادقة إن فُعّل",
-                                factor,
-                            ),
+                            clockLine("Private account copy expires", row.copy.expires_at),
+                            localizedField("Current password", password),
+                            localizedField("Authenticator or recovery code if enabled", factor),
                         );
-                        const view = button(
-                            "View private account copy / عرض نسخة الحساب الخاصة",
+                        const view = localizedButton(
+                            "View private account copy",
                             async () => {
                                 if (!active(state, generation, controller) ||
                                     document.hidden) return;
@@ -287,8 +295,8 @@ window.EvPrivacyRequests = (() => {
                                     );
                                 } catch {
                                     if (active(state, generation, controller))
-                                        message.textContent =
-                                            "Copy unavailable. Check password/new authenticator code or refresh expiry. / النسخة غير متاحة؛ تحقق من المصادقة والصلاحية.";
+                                        message.replaceChildren(window.EvLocale.bind(el("span"),
+                                            "Copy unavailable. Check your password and use a fresh authentication code if required, or refresh requests to verify expiry."));
                                 } finally {
                                     view.disabled = false;
                                 }
@@ -296,8 +304,8 @@ window.EvPrivacyRequests = (() => {
                         );
                         card.append(
                             view,
-                            button(
-                                "Discard private copy / إتلاف النسخة الخاصة",
+                            localizedButton(
+                                "Discard private copy",
                                 async () => {
                                     if (!active(state, generation, controller))
                                         return;
@@ -326,8 +334,8 @@ window.EvPrivacyRequests = (() => {
                                                 controller,
                                             )
                                         )
-                                            message.textContent =
-                                                "Discard could not be confirmed. Refresh before retrying. / لم يتأكد الإتلاف؛ حدّث قبل المحاولة.";
+                                            message.replaceChildren(window.EvLocale.bind(el("span"),
+                                                "Discard could not be confirmed. Refresh before retrying."));
                                     }
                                 },
                             ),
@@ -335,12 +343,9 @@ window.EvPrivacyRequests = (() => {
                         );
                     } else if (row.copy)
                         card.append(
-                            el(
-                                "p",
-                                "Private copy: " +
-                                    row.copy.status +
-                                    " / حالة النسخة الخاصة",
-                            ),
+                            window.EvLocale.bind(el("p"), row.copy.status === "expired"
+                                ? "Private account copy expired"
+                                : "Private account copy discarded"),
                         );
                     if (typeof row.details === "string")
                         card.append(el("p", row.details));
@@ -860,12 +865,8 @@ window.EvPrivacyRequests = (() => {
                             const list = el("ul");
                             for (const item of entries) {
                                 const row = el("li");
-                                const instant = window.EvStationTime.serverEventDateTime(item.created_at);
-                                const clock = window.EvStationTime.bindServerEventTime(
-                                    el(instant ? "time" : "span"), item.created_at);
-                                if (instant) clock.dateTime = instant;
                                 row.append(
-                                    clock,
+                                    eventClock(item.created_at),
                                     el("span", " · "),
                                     historyLabel("span", "From {from} to {to}", {
                                         from: {translate: reviewStatuses.get(item.from_status)},

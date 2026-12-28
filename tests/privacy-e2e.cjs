@@ -85,18 +85,17 @@ withPrivacyFixture(async (fixture) => {
       });
     };
     await page.route("**/api/account/privacy-requests*", failHistory);
-    await root.getByRole("button", {
-      name: "Refresh requests / تحديث الطلبات", exact: true,
-    }).click();
+    const refresh = root.getByRole("button", {
+      name: "Refresh requests", exact: true,
+    });
+    await refresh.click();
     await root.getByText(/Could not load your request history/).waitFor();
     assert.equal(await root.getByRole("button", {
       name: "Withdraw request / سحب الطلب", exact: true,
     }).count(), 0);
     assert.equal(await root.locator("article").count(), 0);
     await page.unroute("**/api/account/privacy-requests*", failHistory);
-    await root.getByRole("button", {
-      name: "Refresh requests / تحديث الطلبات", exact: true,
-    }).click();
+    await refresh.click();
     await card.getByRole("button", {
       name: "Withdraw request / سحب الطلب", exact: true,
     }).waitFor();
@@ -120,6 +119,10 @@ withPrivacyFixture(async (fixture) => {
     assert.equal(me.status(), 200);
     await page.locator("#language").click();
     assert.equal(await page.locator("html").getAttribute("dir"), "rtl");
+    await root.getByRole("button", {
+      name: "تحديث الطلبات", exact: true,
+    }).waitFor();
+    assert.equal(await refresh.count(), 0);
     await page.locator("#logout").click();
     await page.locator("#account").waitFor({ state: "visible" });
     assert.equal(await root.innerText(), "");
