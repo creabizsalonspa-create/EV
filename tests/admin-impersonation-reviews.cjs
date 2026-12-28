@@ -119,6 +119,36 @@ test('a private read started before BFCache pagehide stays sealed after restorat
     assert.equal(calls.length,3);
 });
 
+test('returning after an in-flight decision requires an explicit read of the actual outcome',async()=>{
+    const ui=fixture(),calls=[];
+    let acknowledge, writeSignal, serverRow=row;
+    ui.setActor({role:'admin',id:1},async(p,m,b,signal)=>{
+        calls.push([p,m]);
+        if(m==='POST'){
+            writeSignal=signal;
+            return new Promise(resolve=>{acknowledge=resolve;});
+        }
+        return page([serverRow]);
+    });
+    const load=ui.find('button','Load review records')[0];
+    await load.onclick();
+    const approve=ui.find('button','Approve for review only')[0].onclick;
+    const saving=approve();
+    ui.visibility(true);
+    ui.visibility(false);
+    serverRow={...row,state:'approved_for_review',reviewer_id:1};
+    acknowledge(serverRow);
+    await saving;
+    await approve();
+    assert.equal(writeSignal.aborted,true);
+    assert.equal(calls.length,2);
+    assert.equal(ui.find('article').length,0);
+    assert.match(ui.root.textContent,/check the current state before retrying/);
+    await load.onclick();
+    assert.deepEqual(calls.map(([,method])=>method),['GET','POST','GET']);
+    assert.match(ui.root.textContent,/Support diagnosis · Approved for review only/);
+});
+
 test('mounted support review follows confirmed language without replacing private evidence or drafts',async()=>{
     const ui=fixture(),calls=[];
     const reason='<b>Private reason العربية</b>';

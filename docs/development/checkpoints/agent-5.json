@@ -611,7 +611,7 @@
     "anticipated_integration_pr": 909,
     "anticipated_base_sha": "a1e115ec05acb1b57dba3b1a3a0fc4ec9994eaa5",
     "implementation": "Clear disclosed independent support review information and unsaved reason when the browser is hidden or pagehide fires. Cancel pending private requests and retire detached actions. The visible tab returns in the confirmed English or Arabic policy and needs an explicit reload. It does not assume any prior mutation succeeded.",
-    "verification": "The previous prepared source failed both added lifecycle regressions. Exact candidate passed all 13 focused cases in Dubai and Los Angeles on the #909 language runtime, including backgrounding, BFCache, late responses, no automatic private reads, and bilingual feedback. Node syntax passed. The existing test:web-session command includes these cases. Hosted validation and full original acceptance remain pending.",
+    "verification": "The previous prepared source failed both added lifecycle regressions. Exact candidate passed all 13 focused cases in Dubai and Los Angeles on the #909 language runtime, including backgrounding, BFCache, late responses, no automatic private reads, and bilingual feedback. Node syntax passed. The existing test:web-session command includes these cases. Hosted validation and full original acceptance remain pending. All fourteen cases passed in both time zones after adding a regression for an ambiguous decision response. A late acknowledgment never reloads or retries a decision; an explicit read displays the actual server outcome.",
     "next_action": "After #909 passes and merges, match the canonical tree to its tested head, then sequence through protected integration."
   }
 }
