@@ -351,8 +351,84 @@
     "canonical_sha": "4dd19abcaf221533d59453b664de165139e959e6",
     "implementation": "Keep the existing private Admin KYC queue in the active English or Arabic language, including filters, opened evidence captions, status and decision controls. Render private company, owner, document and review values literally. Preserve the mounted form, draft review reason, proposed filter values, API requests and established authority rules.",
     "verification": "The previous source reproduced mixed Arabic and English in English-default filters. All ten exact-source focused Admin KYC tests passed using the production locale renderer. The new test verifies live Arabic and English switch, retained filter/form values and draft review reason, read-only transitions, literal evidence, and exact explicit query parameters. JavaScript syntax and Git whitespace passed, and all inherited locale resources and placeholder signatures were preserved. Hosted validation remains pending. Independent review matched every candidate blob, reran all ten focused tests, and found no obsolete captions in 152 connected test files. Included the KYC suite in the existing Platform web-session command so hosted validation exercises the exact regression. All five overlay preimages and the locale runtime match the verified integration branch, proposed PR #901, and original candidate base. The four functional/test blobs are unchanged from the prepared source. Reran all ten focused tests against the reconciled files; hosted validation and production acceptance remain pending.",
-    "next_action": "Run exact-head hosted Platform for the private Admin KYC locale changes. Preserve original acceptance and separate production authority.",
+    "next_action": "Retain hosted and merge evidence for the original requirements. Production approval and acceptance remain separate.",
     "proposed_base_sha": "82404eea8a7aee5e5c3dcd868e48d285bb3de5bc",
-    "prepared_source_sha": "7737c3f877be44e9ef4cd67f6b8ed8ec6e479bdf"
+    "prepared_source_sha": "7737c3f877be44e9ef4cd67f6b8ed8ec6e479bdf",
+    "protected_integration": {
+      "pr": 902,
+      "source_sha": "a5431ed78c6882b220f18050f95bf5f655abefeb",
+      "platform_run": 52167107496,
+      "merge_sha": "1dfa4836fd07e7c3aff8d027c490cb986cbd5284",
+      "merge_tree": "355afedc1e301a51c999b9fe7028ccd04c9f1a54",
+      "validation": "Six hosted jobs passed at the exact source, and the protected canonical merge tree and parents were verified.",
+      "post_merge_platform": {
+        "run": 52175856764,
+        "head": "1dfa4836fd07e7c3aff8d027c490cb986cbd5284",
+        "conclusion": "success"
+      }
+    }
+  },
+  "admin_directory_filter_candidate": {
+    "requirement_ids": [
+      "4.1.4",
+      "4.1.6"
+    ],
+    "canonical_sha": "1dfa4836fd07e7c3aff8d027c490cb986cbd5284",
+    "branch": "agent5/prepared-admin-directory-filter-receipts-20261227",
+    "implementation": "Bind private directory rows to the requested role, verification state, account status and same-company country and KYC status. Clear mismatched private rows and moderation controls, and use the existing localized read-only retry to recover under the same scope.",
+    "verification": "A focused regression reproduced private customer evidence on a filtered Vendor page on the exact base. All 25 Admin directory renderer tests and JavaScript syntax passed after the change. Hosted Platform and original acceptance remain pending. The existing Platform web-session command now includes the focused Admin directory suite.",
+    "next_action": "After the active integration candidates clear, synchronize the prepared branch and run exact-head protected Platform validation.",
+    "last_prepared_sha": "ea9a261c3e8ed43365ed64c0a0667c0247abb056",
+    "queue_status": "Prepared while OCPI contract review PR #903 awaits exact hosted validation."
+  },
+  "admin_moderation_history_provenance": {
+    "requirement_ids": [
+      "4.1.6"
+    ],
+    "branch": "agent5/prepared-admin-moderation-history-provenance-20261228",
+    "canonical_sha": "1dfa4836fd07e7c3aff8d027c490cb986cbd5284",
+    "prepared_parent_sha": "c3bdd60fdd950420e6f869da4fa905cb10c0e934",
+    "source_sha": "570de6240ffe406d5b66a665098385e4429ea790",
+    "source_tree": "8e9e0b2daa149bb1aee86e3717bbcb272528f677",
+    "implementation": "Display the moderator account ID supplied by the existing audited, Admin-only history endpoint alongside each transition, timestamp and reason. Reject the entire history page when an entry has an invalid moderator ID. Preserve the displayed evidence and update the label in English or Arabic without another request.",
+    "verification": "Both reviewer regressions failed on the exact prepared parent. The source passed all 26 Admin directory and all 10 KYC Node component tests, JavaScript syntax and Git whitespace checks. All 1291 inherited bilingual resources were preserved and the new entry has matching placeholders.",
+    "pending_ci": [],
+    "pending_integration": true,
+    "next_action": "When authorized, submit the prepared branch through protected exact-head Platform validation and independent review.",
+    "remaining_acceptance": "Original moderation, privacy and deletion acceptance, plus production acceptance, remain open.",
+    "resume_status": "Prepared from current canonical with the exact existing directory candidate and the verified reviewer-history follow-up.",
+    "clock_projection": {
+      "original_requirement": "4.1.6",
+      "implementation": "Use the same UTC event-time renderer as Admin audit and staff authorization history. Produce a machine-readable time when the receipt is valid, and localized unavailable text for an invalid clock without discarding the actor or literal reason.",
+      "verification": "The previous prepared renderer exposed an unformatted database timestamp and failed the updated UTC assertion. The reconciled source passed all 36 directory and KYC Node tests with the exact prepared OCPI plus Admin locale dictionary in Asia/Dubai and America/Los_Angeles. The test confirms the same ISO time through a language switch, rejects an impossible date, preserves the reason and reviewer, and makes no additional read. JavaScript syntax passed.",
+      "next_action": "Preserve the exact renderer and test blobs when anchoring after PR #903. Verify current hosted Platform and broader acceptance."
+    },
+    "retired_page_protection": {
+      "original_requirement": "4.1.6",
+      "implementation": "Clear private directory and moderation evidence on pagehide, including browser back/forward cache. Abort the retired request, restore filter control availability, and require a new scoped directory search. Late read and mutation responses cannot restore private rows or trigger a repeat action.",
+      "verification": "The pre-fix regression reproduced an un-aborted private history read on pagehide. The corrected source passed all 38 directory and KYC tests with the reconciled OCPI and Admin locale resources in Dubai and Los Angeles. Regressions cover late history, detached controls, bilingual state, and a late decision receipt whose result is reconciled through a new GET only."
+    },
+    "connected_receipt_regression": {
+      "source_base_sha": "1dfa4836fd07e7c3aff8d027c490cb986cbd5284",
+      "implementation": "Extend the existing isolated Admin current-authority browser workflow with real seeded moderation history read, stable UTC time and bilingual reviewer details, and removal of the reason and directory on pagehide. The fixture adds one private GET under the existing authenticated runner.",
+      "verification": "PHP 8.4 parser and JavaScript syntax passed. Full connected Chromium is pending in hosted Platform validation."
+    }
+  },
+  "admin_moderation_post_ocpi_preflight": {
+    "pending_pr": 903,
+    "pending_source_sha": "90493d0a480b24601a2e666a998b7e4a0892dc2c",
+    "canonical_sha": "5b5b897ddd26c7eab87c9d3afe8bbd4041246f3c",
+    "prepared_source_sha": "809572794acded78224377a72c09c465ee5e3a37",
+    "reconciled_dictionary_blob": "620290af59b6980a0bd9e6c050df94362e742b1e",
+    "verification": "The locale dictionary was the sole shared file. The combined dictionary preserves all 1,325 exact English and Arabic values with reviewer placeholder parity. All 38 Admin directory and KYC renderer tests passed against the reconciled dictionary in Asia/Dubai and America/Los_Angeles. The existing connected browser scenario was extended and awaits hosted verification.",
+    "next_action": "Verify exact-head hosted Platform validation, required repository protections and the resulting canonical tree before assigning any completion evidence.",
+    "prerequisite": {
+      "pr": 903,
+      "source_sha": "90493d0a480b24601a2e666a998b7e4a0892dc2c",
+      "merge_sha": "5b5b897ddd26c7eab87c9d3afe8bbd4041246f3c",
+      "platform_run": 52182016882,
+      "native_run": 52182016877,
+      "verification": "All six Platform and both Native jobs passed. Canonical merge parent order and tree were verified."
+    }
   }
 }

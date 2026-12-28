@@ -3713,6 +3713,7 @@ window.EV_MESSAGES = {
     "Search to apply the filters.": { en: "Search to apply the filters.", ar: "ابحث لتطبيق عوامل التصفية." },
     "{count} matching accounts. Admin review actions are audited.": { en: "{count} matching accounts. Admin review actions are audited.", ar: "عدد الحسابات المطابقة {count}. تخضع إجراءات المراجعة الإدارية للتدقيق." },
     "Page {page} / {last}": { en: "Page {page} / {last}", ar: "الصفحة {page} من {last}" },
+    "Reviewed by Admin account #{id}": { en: "Reviewed by Admin account #{id}", ar: "راجعه حساب المسؤول رقم {id}" },
     "From {from} to {to}": { en: "From {from} to {to}", ar: "من {from} إلى {to}" },
     "Role history account": { en: "Account", ar: "الحساب" },
     "Unknown account": { en: "Unknown account", ar: "حساب غير معروف" },
