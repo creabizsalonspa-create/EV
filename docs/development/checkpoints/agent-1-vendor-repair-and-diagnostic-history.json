@@ -1,0 +1,9 @@
+{
+  "agent": 1,
+  "requirement": "5.2.9",
+  "prepared_parent": "81bed52377d97e9f744550fbe73d302f9f4768ed",
+  "prior_candidate": "3fd041b9cba7d1440755f857b4728dd105db8c6d",
+  "implementation": "Preserve vendor repair and diagnostic history guards and connected regressions on #913 source.",
+  "verification": "Exact parent clock, locale and dictionary artifacts used. Repair handler passes localized loading, evidence removal and stale-response cases in two timezones. Diagnostic handler rejects five malformed responses and accepts valid empty/populated data. Both connected fixtures parse. Browser execution pending.",
+  "integration": "Keep #913 exclusive hosted; reconcile after protected merge."
+}
