@@ -566,9 +566,13 @@
         "next_action": "Reconcile after #909. Five malformed history projections rejected in focused checks. Connected browser validation pending."
       },
       "consolidated_candidate": {
-        "source_sha": "77e87c67d068918f709b025e3c95bbeb0911ad0d",
-        "branch": "agent1/prepared-vendor-repair-diagnostic-history-20261229",
-        "next_action": "Reconcile the combined repair and diagnostic history entry points for hosted verification."
+        "source_sha": "9ee056566541bcb92f0cb796c42c9e1b9d8a1f1e",
+        "branch": "agent1/prepared-vendor-history-corrected-911-20261229",
+        "next_action": "Held-read English and Arabic loading control fixture expanded and checked. Reconcile for hosted verification."
+      },
+      "combined_after_ocpi": {
+        "source_sha": "34b2daeace288b64ad9a4585e7daeb971d6baabe",
+        "branch": "agent1/prepared-vendor-history-after-912-20261229"
       }
     },
     "roaming": {
@@ -586,9 +590,9 @@
         "next_action": "Both language directions passed the actual renderer checks and locale changes caused no read or write. Connected browser validation pending."
       },
       "consolidated_candidate": {
-        "source_sha": "0b6c4e057375237858fa4502f91f5eca4d187c39",
-        "branch": "agent2/prepared-ocpi-workflow-batch-20261228",
-        "next_action": "Reconcile contract and polling locale plus safe reservation source closure as a single Platform batch."
+        "source_sha": "8fe1e9e1cb4f92dd3384201d31eaa22ffbf43054",
+        "branch": "agent2/prepared-ocpi-workflow-after-911-20261228",
+        "next_action": "Require protected Platform on the exact next candidate. Audit covered 201 test sources including all paced operational and finance suites. 82 isolated PHP cases, four catalog tests, and live locale and accessibility simulations passed."
       }
     },
     "finance": {
@@ -606,9 +610,9 @@
         "next_action": "Delayed preview and issuance acknowledgments blocked in focused checks, with pending identities preserved. Connected validation pending."
       },
       "consolidated_candidate": {
-        "source_sha": "46957425cb4a881ec187502338516b33a7f0cdf9",
-        "branch": "agent3/prepared-partner-finance-reconciliation-20261228",
-        "next_action": "Reconcile partner billing locale, credit interval lineage and TEST invoice view recovery for hosted checks."
+        "source_sha": "6832f6dba44c79d654b5fa4d8af48b5858fa181e",
+        "branch": "agent3/prepared-partner-finance-fixtures-20261228",
+        "next_action": "Synthetic language policy added to two connected fixtures. Six locale and 53 isolated credit tests passed, plus the invoice VM regression. Reconcile for hosted checks."
       }
     },
     "applications": {
@@ -619,6 +623,15 @@
         "source_sha": "9b9f79de5a6765bc71422f6e06413151327e37fd",
         "branch": "agent4/prepared-privacy-copy-language-app40",
         "next_action": "Exact reconciled localization and connected selector changes included in the combined account candidate. Hosted verification pending."
+      },
+      "private_evidence_page_candidate": {
+        "source_sha": "c1c8fa66b9ed0593deb06d83a3484801aa0f2099",
+        "branch": "agent4/prepared-private-evidence-page-app42",
+        "next_action": "Wrong-page receipt remains read-only with a translated retry, then verified exact receipt unlocks once. Two time zones passed. Reconcile for hosted checks."
+      },
+      "private_evidence_after_ocpi": {
+        "source_sha": "5db1062bcd0d058bfe0008c457104cf72ba5896e",
+        "branch": "agent4/prepared-private-evidence-page-app43"
       }
     }
   },
@@ -702,7 +715,20 @@
       "failure": "The connected private access-copy fixture timed out on the superseded combined-language Current password label. The same fixture used three more superseded combined or raw-status labels.",
       "resolution": "Updated all four selectors to the verified English-default resource strings. Owner reauthentication, private copy isolation, discard and redaction assertions are preserved. No production code, test timing or workflow gate changed.",
       "verification": "Exact candidate language registry includes all four target labels. Node syntax passed. Hosted candidate-head validation must be rerun."
+    },
+    "protected_integration": {
+      "pr": 911,
+      "source_sha": "23223262fe2cc615d977fe41ad2a465af2d9c19f",
+      "merge_sha": "36d46bd06f8d0326cfeb99dcf86e8e4a218b9d40",
+      "merge_tree": "f4654aef5a81df191c430e5c5ebab8323f3221fa",
+      "platform_run": 52298413530,
+      "verification": "All six exact-source Platform jobs passed, including the corrected connected private-copy fixture, privacy, language-activation and web-session. Canonical tree and ordered parents matched. Original full acceptance for 2.10.5, 2.10.7 and 4.1.6 remains open."
     }
+  },
+  "next_admin_language_candidate": {
+    "source_sha": "c41ea2749235f65c541289fedd0990d5e035a4e4",
+    "branch": "agent5/prepared-admin-mfa-language-20261228",
+    "next_action": "After OCPI, reconcile standalone MFA localization and configured Arabic language switch. Focused production policy checks in two zones passed. Chromium and Platform pending."
   },
   "admin_mfa_locale_candidate": {
     "requirements": [
@@ -710,11 +736,19 @@
       "4.1.7"
     ],
     "branch": "agent5/prepared-admin-mfa-language-20261228",
-    "anticipated_integration_pr": 911,
-    "anticipated_base_sha": "23223262fe2cc615d977fe41ad2a465af2d9c19f",
+    "anticipated_integration_pr": 912,
+    "anticipated_base_sha": "22e9f4be9bc1d4544592e93c8f72549d34be33f5",
     "implementation": "Localize the standalone Admin verification, setup, recovery and backup-code page through the confirmed language policy. Translate status, forms, feedback and accessible region names while keeping authenticator secrets and codes literal. Keep request errors to the pre-defined feedback resource set and preserve existing authentication operations. Add the shared language selector to the standalone MFA page. It is hidden by default and appears only when Arabic is confirmed enabled.",
-    "verification": "Exact #911 JS reproduced the untranslated Admin rotation status in Arabic. The focused real policy, locale engine and Admin MFA script passed in Dubai and Los Angeles. Static checks validated 30 inline language pairs and all Admin MFA resources, and changed JavaScript and package files parsed. Extended the existing Playwright suite for confirmed Arabic, an unchanged draft, localized denial and English fallback, and registered it in Platform web-session. Local Chromium executable is absent. Connected browser tests and full original acceptance remain pending. Exact preceding source failed the missing control assertion. The prepared page passed the shared language selector test in both zones, including the English-first state, explicit Arabic selection, protected credential draft, stable feedback and disabled fallback. Chromium remains unavailable locally.",
-    "next_action": "Confirm the corrected account merge and the OCPI batch, then run protected Platform with the scoped Admin browser tests.",
-    "prior_prepared_sha": "b9ed22ce59664f227179d798f2f331b3068e7315"
+    "verification": "Exact #911 JS reproduced the untranslated Admin rotation status in Arabic. The focused real policy, locale engine and Admin MFA script passed in Dubai and Los Angeles. Static checks validated 30 inline language pairs and all Admin MFA resources, and changed JavaScript and package files parsed. Extended the existing Playwright suite for confirmed Arabic, an unchanged draft, localized denial and English fallback, and registered it in Platform web-session. Local Chromium executable is absent. Connected browser tests and full original acceptance remain pending. Exact preceding source failed the missing control assertion. The prepared page passed the shared language selector test in both zones, including the English-first state, explicit Arabic selection, protected credential draft, stable feedback and disabled fallback. Chromium remains unavailable locally. Reran focused policy cases in Dubai and Los Angeles. Reconciled exact code and test blobs without overlap with corrected #912.",
+    "next_action": "After corrected #912 passes and merges, confirm the canonical tree and start protected Platform including the existing Admin recovery browser fixture. Original full acceptance remains open.",
+    "prior_prepared_sha": "c41ea2749235f65c541289fedd0990d5e035a4e4",
+    "anticipated_base_tree": "ce250f9c7f8ad31d2b1e88eb81db50b59969ff84"
+  },
+  "ocpi_fixture_followup": {
+    "pr": 912,
+    "failed_head": "bcf23973f027db429eae074e3caf2221e4becd69",
+    "failed_run": 52311735127,
+    "corrected_head": "22e9f4be9bc1d4544592e93c8f72549d34be33f5",
+    "verification": "Same fixture error on SQLite and PostgreSQL. Reused Laravel query state discarded expected row fields. Fresh scoped order and dispatch query builders resolved the local regression with original assertions preserved. No production changes. Hosted validation pending."
   }
 }
