@@ -222,6 +222,20 @@ class OcpiReservationTest extends TestCase
                 'reservation_cancelled_at' => $original->reservation_cancelled_at,
             ]);
         }
+        $claim = DB::table('ocpi_roaming_commands')->where('id', $attempt->id);
+        foreach ([
+            ['request_key' => (string) Str::uuid()],
+            ['state' => 'not_dispatched'],
+            ['intent_hash' => str_repeat('a', 64)],
+            ['attempted_at' => CarbonImmutable::parse($original->created_at, 'UTC')->subSecond()],
+        ] as $corruption) {
+            $claim->update($corruption);
+            $this->postJson($url.'/reconcile')->assertOk()->assertJsonPath('reservation_closed', false);
+            $held = DB::table('ocpi_roaming_orders')->find($order->id);
+            $this->assertSame($original->active_target_key, $held->active_target_key);
+            $this->assertNull($held->reservation_closed_at);
+            $claim->update(array_intersect_key((array) $attempt, $corruption));
+        }
         $this->postJson($url.'/reconcile')->assertOk()->assertJsonPath('reservation_closed', true);
         $this->assertCount(2, $this->writes);
         $this->assertDatabaseCount('finance_invoices', 0);

@@ -194,5 +194,14 @@
     "implementation": "Preserve the reservation capacity hold when a prepared or confirmed-unsent RESERVE_NOW claim has a contradictory attempt timestamp. Admissible dispatch states still require the intact deadline, ordered token deactivation and newer selected-connector availability.",
     "test_status": "PHP 8.4.28 isolated execution passed 25 cases each in Asia/Dubai and America/Los_Angeles. The exact prior candidate failed both contradictory-state cases in each zone. PHP syntax and Git whitespace passed. The connected Laravel regression includes both states and valid recovery. Connected Laravel and Pint remain pending.",
     "next_action": "Run connected Laravel and required hosted Platform verification before protected integration. Requirement acceptance and authorized partner interoperability remain open."
+  },
+  "reservation_source_cancellation_candidate": {
+    "requirement_id": "6.3.7",
+    "canonical_sha": "861aff0bfba1ceacf4dfd392b060f7599476761f",
+    "prior_prepared_source_sha": "8fe5898f00a014cdf77513eaa6760306e1b6489f",
+    "prepared_branch": "agent2/prepared-roaming-source-cancellation-20261228",
+    "implementation": "Partner-initiated cancellation and reservation expiry now share verification of the intact dispatch intent for the same customer, request and reservation. Unsent or damaged records and attempts outside the dispatch window retain the reservation hold. Valid source cancellation still requires acknowledged token deactivation and later availability for the selected connector.",
+    "test_status": "Isolated PHP 8.4.28 executed the real reservation service against synthetic dependencies. The prior source released capacity incorrectly in seven cases per timezone. The candidate passed all 34 cases each in Asia/Dubai and America/Los_Angeles, including valid notice and expiry recovery. PHP parse and Git whitespace checks passed. The existing connected Laravel regression now checks retained capacity and recovery after restoring the dispatch record. Laravel and Pint remain pending.",
+    "next_action": "Run the connected OcpiReservationTest suite and required hosted Platform verification before protected integration. Original software acceptance and authorized partner interoperability remain open."
   }
 }
