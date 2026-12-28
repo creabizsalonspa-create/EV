@@ -227,6 +227,18 @@ window.mountFinancialDocuments = ({
         }
         parent.append(row);
     }
+    function syncDocumentLanguage() {
+        if (!owned()) {
+            window.removeEventListener("ev:locale", syncDocumentLanguage);
+            return;
+        }
+        const control = content.querySelector('select[name="locale"]');
+        if (control) {
+            const { EvLanguages } = window;
+            EvLanguages.updateSelector(control, control.dataset.preferredLocale || EvLanguages.language);
+        }
+    }
+    window.addEventListener("ev:locale", syncDocumentLanguage);
     async function load(page = 1) {
         const seq = ++generation;
         state.replaceChildren(
@@ -290,7 +302,7 @@ window.mountFinancialDocuments = ({
                     "locale",
                     "Document language",
                     "لغة المستند",
-                    document.documentElement.lang === "ar" ? "ar" : "en",
+                    "en",
                     [
                         ["en", "English"],
                         ["ar", "العربية"],
@@ -304,7 +316,8 @@ window.mountFinancialDocuments = ({
                 const body = {...v, source_kind: sourceKind ?? v.source_kind,
                     source_id: Number(sourceId ?? v.source_id)};
                 if (!validId(body.source_id) || !kinds.has(body.source_kind) ||
-                    !["en", "ar"].includes(body.locale) || !inScope(body))
+                    (body.locale !== "en" && (body.locale !== "ar" || !window.EvLanguages.arabicEnabled)) ||
+                    !inScope(body))
                     throw new Error("Invalid source");
                 const d = await api("financial/documents", "POST", body);
                 if (!alive() || attempt !== lifecycle) return;
@@ -315,6 +328,9 @@ window.mountFinancialDocuments = ({
                 if (alive() && attempt === lifecycle) state.textContent = d.number;
             },
         );
+        const language = content.querySelector('select[name="locale"]');
+        language.onchange = () => { language.dataset.preferredLocale = language.value; };
+        syncDocumentLanguage();
         if (sourceKind != null) content.querySelector('[name="source_kind"]').disabled = true;
         if (sourceId != null) content.querySelector('[name="source_id"]').readOnly = true;
         if (!data.data.length)
