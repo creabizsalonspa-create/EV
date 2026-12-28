@@ -1,0 +1,8 @@
+{
+  "agent": 1,
+  "requirement": "5.2.9",
+  "prepared_parent": "3c8200632a01969299cd1546c64080e87320f1e6",
+  "preceding_candidate": "00f6e9dcf1f76ebe2dc9542ab4abf777daddd222",
+  "implementation": "Bind diagnostics submitted from a repair card to the active repair. Keep optional repair selection at the charger-wide entry point and reject cross-repair history receipts.",
+  "verification": "Two focused tests execute production diagnostic guards and form callback with matching, forged and missing repair IDs. Five malformed page cases and valid histories pass. JavaScript syntax and both connected fixture syntax checks pass. Hosted browser remains pending."
+}

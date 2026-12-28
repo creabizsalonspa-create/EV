@@ -2342,7 +2342,13 @@ window.createVendorWorkspace = ({
                 ) ||
                 result.maximum_file_bytes !== 524288 ||
                 result.charging_capacity_changed !== false ||
-                !Array.isArray(result.data)
+                !Array.isArray(result.data) ||
+                result.current_page !== page ||
+                !Number.isSafeInteger(result.last_page) ||
+                result.last_page < page ||
+                !Number.isSafeInteger(result.total) ||
+                result.total < result.data.length ||
+                result.data.length > 25
             )
                 throw Error("Unexpected diagnostic capability.");
             // Reject an inconsistent page before mounting any receipt or
@@ -2351,11 +2357,12 @@ window.createVendorWorkspace = ({
                 !row ||
                 !Number.isSafeInteger(row.id) ||
                 row.id <= 0 ||
+                (repairOrder !== null && row.repair_order_id !== repairOrder) ||
                 !["1.6", "2.0.1"].includes(row.protocol) ||
                 row.evidence !== result.evidence ||
                 row.physical_device_verified !== false ||
                 typeof row.can_download !== "boolean"
-            ))
+            ) || new Set(result.data.map((row) => row.id)).size !== result.data.length)
                 throw Error("Unexpected diagnostic receipt.");
             history.append(
                 ui(
@@ -2400,26 +2407,23 @@ window.createVendorWorkspace = ({
                             label: "Diagnostic reason",
                             max: 500,
                         },
-                        {
+                        ...(repairOrder === null ? [{
                             name: "repair_order_id",
                             label: "Repair work order (optional)",
                             type: "number",
                             optional: true,
-                            value: repairOrder ? String(repairOrder) : "",
-                        },
+                        }] : []),
                     ],
                     async (values) => {
                         if (values.reason.trim().length < 10) return;
                         await send({
                             request_key: crypto.randomUUID(),
                             reason: values.reason.trim(),
-                            ...(values.repair_order_id
-                                ? {
-                                      repair_order_id: Number(
-                                          values.repair_order_id,
-                                      ),
-                                  }
-                                : {}),
+                            ...(repairOrder !== null
+                                ? { repair_order_id: repairOrder }
+                                : values.repair_order_id
+                                  ? { repair_order_id: Number(values.repair_order_id) }
+                                  : {}),
                         });
                     },
                 );
@@ -2770,11 +2774,19 @@ window.createVendorWorkspace = ({
                 }
                 async function loadHistory(page = 1) {
                     const request = ++historyRequest;
+                    const pagination = history.querySelector(":scope > .pagination");
+                    const loading = ui("p", "Loading…");
+                    history.replaceChildren(loading);
+                    if (pagination) history.append(pagination);
                     let events;
                     try {
                         events = await api(`${path}/${row.id}/history?page=${page}`);
                     } catch (error) {
-                        if (!current() || request !== historyRequest || error.name === "AbortError") return;
+                        if (!current() || request !== historyRequest) return;
+                        if (error.name === "AbortError") {
+                            history.replaceChildren();
+                            return;
+                        }
                         if ([401, 419].includes(error.status)) {
                             history.replaceChildren();
                             expired();
