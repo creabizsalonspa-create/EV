@@ -487,13 +487,23 @@
       "verification": "All 41 tests passed with the actual English and Arabic locale assets in Asia/Dubai and America/Los_Angeles. All 1,325 prior translation records and eight additions verified. Connected browser fixture syntax passed; hosted execution pending.",
       "next_action": "Run protected exact-head Platform for pagination and language switching. Original privacy acceptance remains open."
     },
+    "hosted_selector_followup": {
+      "failed_head_sha": "53988f9f7c9a2d1358b5c7cbcca897646a920c17",
+      "platform_run": 52212667831,
+      "failed_job": 161459961713,
+      "cause": "The connected privacy-admin-e2e scenario timed out locating its old combined English/Arabic label. The focused localization and privacy steps passed.",
+      "correction": "Update the existing connected default-English selector to match the verified localized control. Keep the actual transitions, encrypted note and customer isolation assertions. No production source changed.",
+      "next_action": "Run the mandatory current-head Platform checks before protected integration."
+    },
     "snapshot_followup": {
       "original_requirement": "4.1.6",
       "branch": "agent5/prepared-privacy-history-snapshot-20261228",
       "prepared_parent_sha": "53988f9f7c9a2d1358b5c7cbcca897646a920c17",
       "implementation": "Anchor case-scoped private review pages to the newest review ID present at the first read. Navigation and retries keep the cutoff and verify the expected total and case. The history button starts a fresh view. A new review cannot shift the visible sequence between pages.",
       "verification": "The exact parent rendered a shifted page after a newer review. The patched source passed all 41 renderer cases in Asia/Dubai and America/Los_Angeles. Both targeted PHP files parsed on 8.4.28, and the changed JavaScript fixture parsed. The existing Laravel feature now asserts the cutoff, original case, scoped older row, invalid cutoff rejection, and private note exclusion. Connected Laravel and browser validation pending. Isolated PHP replay ran the actual controller with fixture services and proved 26 original rows remained stable after a concurrent insert, page two retained its original row, a new read picked up the insert, and case isolation, authorization and audit scope held.",
-      "next_action": "After protected #906 integration, re-anchor and run exact hosted Platform and any applicable Native checks."
+      "next_action": "After protected #906 integration, re-anchor and run exact hosted Platform and any applicable Native checks.",
+      "verified_parent_head": "70c6dcf02dfbcc328f5a609b41ed430b5429b187",
+      "connected_append_fixture": "Added Laravel coverage for 26 historical receipts, a new append, the old second page, and a fresh read that sees the new receipt. PHP 8.4.28 parsed the changed test. Hosted Laravel execution remains pending."
     }
   }
 }

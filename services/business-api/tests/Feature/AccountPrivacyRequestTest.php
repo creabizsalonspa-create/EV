@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\User;
 use Illuminate\Foundation\Http\Middleware\TrimStrings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
@@ -240,6 +241,52 @@ class AccountPrivacyRequestTest extends TestCase
         $this->getJson('/api/account/privacy-requests')->assertOk()
             ->assertJsonPath('data.0.status', 'blocked_external')
             ->assertDontSee('Pending third party retention');
+    }
+
+    public function test_admin_history_pages_keep_their_review_cutoff_after_an_append(): void
+    {
+        $customer = User::factory()->create(['role' => 'customer']);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $this->actingAs($customer)->postJson(
+            '/api/account/privacy-requests', $this->submit()
+        )->assertCreated();
+        $caseId = (int) DB::table('account_privacy_requests')->value('id');
+        $history = "/api/admin/privacy-requests/{$caseId}/reviews";
+        $review = [
+            'privacy_request_id' => $caseId,
+            'reviewer_id' => $admin->id,
+            'from_status' => 'pending',
+            'to_status' => 'reviewing',
+            'note_encrypted' => Crypt::encryptString('Synthetic historical decision.'),
+            'created_at' => now(),
+        ];
+        $firstId = (int) DB::table('account_privacy_request_reviews')->insertGetId($review);
+        DB::table('account_privacy_request_reviews')->insert(array_fill(0, 25, $review));
+
+        $first = $this->actingAs($admin)->getJson($history)->assertOk()
+            ->assertJsonPath('privacy_request_id', $caseId)
+            ->assertJsonPath('total', 26)
+            ->assertJsonCount(25, 'data');
+        $cutoff = $first->json('through_review_id');
+        $first->assertJsonPath('data.0.id', $cutoff);
+
+        $newId = (int) DB::table('account_privacy_request_reviews')->insertGetId(array_replace(
+            $review, ['note_encrypted' => Crypt::encryptString('New independently recorded decision.')]
+        ));
+
+        $this->getJson($history.'?page=2&through_review_id='.$cutoff)->assertOk()
+            ->assertJsonPath('through_review_id', $cutoff)
+            ->assertJsonPath('current_page', 2)
+            ->assertJsonPath('total', 26)
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $firstId)
+            ->assertDontSee('New independently recorded decision.');
+
+        $this->getJson($history)->assertOk()
+            ->assertJsonPath('through_review_id', $newId)
+            ->assertJsonPath('total', 27)
+            ->assertJsonPath('data.0.id', $newId)
+            ->assertJsonPath('data.0.note', 'New independently recorded decision.');
     }
 
     public function test_failed_review_does_not_append_a_private_history_record(): void

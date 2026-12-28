@@ -77,7 +77,7 @@ withPrivacyFixture(async (fixture) => {
       });
     await card
       .getByRole("button", {
-        name: "Private review history / سجل المراجعة",
+        name: "Private review history",
         exact: true,
       })
       .click();
