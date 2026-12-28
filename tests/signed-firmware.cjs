@@ -168,13 +168,64 @@ async function waitForBaselineFirmware({ identity, initial_version }) {
       await o.ops
         .getByRole("button", { name: "Open chargers", exact: true })
         .click();
+      const path = `vendor-ops/companies/${f.company_id}/chargers/${f.charger_id}/firmware-operations`;
+      const pane = o.ops.locator("[data-firmware-operations]");
+      const refresh = pane.getByRole("button", { name: "Refresh", exact: true });
+      const unavailable = pane.getByText("Section data unavailable. Refresh to retry.", { exact: true });
+      await o.p.route((url) => url.pathname === `/api/${path}` &&
+        url.searchParams.get("page") === "1", async (route) => {
+        const reply = await route.fetch();
+        assert.equal(reply.status(), 200);
+        const page = await reply.json();
+        await route.fulfill({ response: reply, json: { ...page, current_page: 2, last_page: 2,
+          data: [{ id: 991741, status: "requested", version: "wrong-page", sha256: f.sha256 }] } });
+      }, { times: 1 });
       await o.ops
         .getByRole("button", {
           name: "Signed firmware operations",
           exact: true,
         })
         .click();
-      const pane = o.ops.locator("[data-firmware-operations]");
+      await unavailable.waitFor();
+      assert.equal(await pane.locator("[data-firmware-operation], form").count(), 0);
+      await o.p.route((url) => url.pathname === `/api/vendor-ops/companies/${f.company_id}/firmware-releases` &&
+        url.searchParams.get("active") === "true" && url.searchParams.get("page") === "1", async (route) => {
+        const reply = await route.fetch();
+        assert.equal(reply.status(), 200);
+        const page = await reply.json();
+        assert(page.data.length > 0);
+        await route.fulfill({ response: reply, json: { ...page, current_page: 2, last_page: 2 } });
+      }, { times: 1 });
+      await refresh.click();
+      await unavailable.waitFor();
+      assert.equal(await pane.locator("form").count(), 0);
+      await o.p.locator("#language").click();
+      await pane.getByText("بيانات القسم غير متاحة. حدّث للمحاولة مجددًا.", { exact: true }).waitFor();
+      assert.equal(await pane.getByRole("status").count(), 1);
+      await o.p.locator("#language").click();
+      await o.p.route((url) => url.pathname === `/api/${path}` &&
+        url.searchParams.get("page") === "1", async (route) => {
+        const reply = await route.fetch();
+        assert.equal(reply.status(), 200);
+        const page = await reply.json();
+        const operation = { version: "synthetic", sha256: f.sha256, reviewed_at: null };
+        await route.fulfill({ response: reply, json: { ...page, data: [
+          { ...operation, id: 991746, status: "requested", can_cancel: false, attempted_at: null },
+          { ...operation, id: 991745, status: "not_dispatched", can_cancel: true, attempted_at: null },
+          { ...operation, id: 991744, status: "outcome_unknown", can_cancel: false, attempted_at: null },
+          { ...operation, id: 991743, status: "transport_submitted", can_cancel: false, attempted_at: "2026-12-28T00:00:00Z" },
+          { ...operation, id: 991742, status: "cancelled_unsent", can_cancel: false, attempted_at: null },
+        ] } });
+      }, { times: 1 });
+      await refresh.click();
+      const operationRow = (id) => pane.locator(`[data-firmware-operation="${id}"]`);
+      await operationRow(991746).waitFor();
+      for (const id of [991746, 991744, 991742])
+        assert.equal(await operationRow(id).locator("form").count(), 0);
+      await operationRow(991745).getByRole("heading", { name: "Cancel firmware before dispatch" }).waitFor();
+      await operationRow(991743).getByRole("heading", { name: "Review firmware source evidence" }).waitFor();
+      assert.equal(charger.commands.filter(c => ["SignedUpdateFirmware", "UpdateFirmware"].includes(c.action)).length, 0);
+      await refresh.click();
       const form = pane.locator("form").first();
       await form
         .locator("[name=reason]")
@@ -183,7 +234,6 @@ async function waitForBaselineFirmware({ identity, initial_version }) {
       const releaseId = Number(
         await form.locator("[name=release_id]").inputValue(),
       );
-      const path = `vendor-ops/companies/${f.company_id}/chargers/${f.charger_id}/firmware-operations`;
       // A read-only signed compatibility matrix must not infer firmware
       // compatibility from a BootNotification without a typed source version.
       const check = pane.getByRole("button", {

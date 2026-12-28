@@ -1166,6 +1166,8 @@ window.createVendorWorkspace = ({
         page = 1,
         releasePage = 1,
     ) {
+        const viewer = actor();
+        if (!viewer || !valid(epoch) || !parent.isConnected) return;
         parent.querySelector("[data-firmware-operations]")?.remove();
         const pane = document.createElement("section");
         pane.dataset.firmwareOperations = "";
@@ -1173,27 +1175,55 @@ window.createVendorWorkspace = ({
         const path =
             base +
             `companies/${company.id}/chargers/${charger.id}/firmware-operations`;
-        const result = await api(
-            path + `?page=${page}`,
-            "GET",
-            undefined,
-            controller?.signal,
-        );
-        if (!valid(epoch) || !pane.isConnected) return;
+        const current = () => valid(epoch) && actor() === viewer && pane.isConnected;
         pane.append(
             ui("h3", "Signed firmware operations"),
             ui("p", "Signed firmware disclaimer"),
         );
-        const refresh = () =>
-            firmwareOperations(
-                company,
-                charger,
-                parent,
-                epoch,
-                page,
-                releasePage,
-            );
-        button(pane, "Refresh", refresh);
+        const refresh = (nextPage = page, nextReleasePage = releasePage) => {
+            if (current()) {
+                return firmwareOperations(company, charger, parent, epoch, nextPage, nextReleasePage);
+            }
+        };
+        button(pane, "Refresh", () => refresh());
+        const unavailable = () => {
+            const status = ui("p", "Section data unavailable. Refresh to retry.");
+            status.setAttribute("role", "status");
+            pane.append(status);
+        };
+        const readPage = async (url, expectedPage, validRow) => {
+            try {
+                const data = await api(url, "GET", undefined, controller?.signal);
+                if (!current()) return null;
+                if (data?.current_page === expectedPage &&
+                    Number.isSafeInteger(data.last_page) && data.last_page >= 1 &&
+                    Array.isArray(data.data) && data.data.length <= 25 &&
+                    (expectedPage <= data.last_page || data.data.length === 0) &&
+                    data.data.every((row) => row && Number.isSafeInteger(row.id) &&
+                        row.id > 0 && typeof row.version === "string" && validRow(row)) &&
+                    new Set(data.data.map((row) => row.id)).size === data.data.length) {
+                    return data;
+                }
+                unavailable();
+            } catch (error) {
+                if (!current() || error.name === "AbortError") return null;
+                if ([401, 419].includes(error.status)) {
+                    expired();
+                    return null;
+                }
+                unavailable();
+            }
+            return null;
+        };
+        const result = await readPage(path + `?page=${page}`, page, (operation) =>
+            typeof operation.status === "string" && typeof operation.sha256 === "string",
+        );
+        if (!current() || !result) return;
+        if (result.physical_execution_verified !== false ||
+            typeof result.can_manage !== "boolean" || typeof result.adapter_enabled !== "boolean") {
+            unavailable();
+            return;
+        }
         if (result.adapter_enabled) {
             button(pane, "Check live source firmware compatibility", async () => {
                 // Capture this authenticated viewer. An in-flight private
@@ -1261,7 +1291,7 @@ window.createVendorWorkspace = ({
             });
         }
         if (result.can_manage && result.adapter_enabled) {
-            const releases = await api(
+            const releases = await readPage(
                 base +
                     `companies/${company.id}/firmware-releases?` +
                     new URLSearchParams({
@@ -1270,40 +1300,16 @@ window.createVendorWorkspace = ({
                         model: charger.model,
                         active: "true",
                     }),
-                "GET",
-                undefined,
-                controller?.signal,
+                releasePage,
+                (release) => release.revoked_at === null &&
+                    release.manufacturer === charger.manufacturer && release.model === charger.model,
             );
-            if (!valid(epoch) || !pane.isConnected) return;
-            const compatible = releases.data.filter(
-                (v) =>
-                    !v.revoked_at &&
-                    v.manufacturer === charger.manufacturer &&
-                    v.model === charger.model,
-            );
-            if (releases.current_page > 1)
-                button(pane, "Previous", () =>
-                    firmwareOperations(
-                        company,
-                        charger,
-                        parent,
-                        epoch,
-                        page,
-                        releasePage - 1,
-                    ),
-                );
-            if (releases.current_page < releases.last_page)
-                button(pane, "Next", () =>
-                    firmwareOperations(
-                        company,
-                        charger,
-                        parent,
-                        epoch,
-                        page,
-                        releasePage + 1,
-                    ),
-                );
-            if (compatible.length)
+            if (!current()) return;
+            if (releases?.current_page > 1)
+                button(pane, "Previous", () => refresh(page, releasePage - 1));
+            if (releases && releases.current_page < releases.last_page)
+                button(pane, "Next", () => refresh(page, releasePage + 1));
+            if (releases?.data.length)
                 form(
                     pane,
                     "Request signed firmware",
@@ -1312,7 +1318,7 @@ window.createVendorWorkspace = ({
                             name: "release_id",
                             label: "Approved signed release",
                             choices: Object.fromEntries(
-                                compatible.map((v) => [v.id, v.version]),
+                                releases.data.map((v) => [v.id, v.version]),
                             ),
                         },
                         {
@@ -1322,16 +1328,17 @@ window.createVendorWorkspace = ({
                         },
                     ],
                     async (body) => {
+                        if (!current()) return;
                         await api(
                             path,
                             "POST",
                             { ...body, release_id: Number(body.release_id) },
                             controller?.signal,
                         );
-                        if (valid(epoch) && pane.isConnected) await refresh();
+                        if (current()) await refresh();
                     },
                 );
-            else pane.append(ui("p", "No compatible signed firmware"));
+            else if (releases) pane.append(ui("p", "No compatible signed firmware"));
         }
         for (const operation of result.data) {
             const row = document.createElement("article");
@@ -1342,14 +1349,17 @@ window.createVendorWorkspace = ({
                 raw("p", operation.sha256),
                 eventClock(operation.created_at),
             );
-            if (
-                !operation.reviewed_at &&
-                result.can_manage &&
-                result.adapter_enabled
-            )
+            const canCancel = operation.can_cancel === true &&
+                (operation.status === "requested" || operation.status === "not_dispatched");
+            const canReview = operation.can_cancel === false &&
+                ["transport_submitted", "outcome_unknown", "dispatching"]
+                .includes(operation.status) && typeof operation.attempted_at === "string" &&
+                operation.attempted_at.length > 0;
+            const action = canCancel ? "cancel" : canReview ? "review" : null;
+            if (!operation.reviewed_at && result.can_manage && result.adapter_enabled && action)
                 form(
                     row,
-                    (operation.can_cancel === true || (operation.status === "requested" && operation.attempted_at == null))
+                    action === "cancel"
                         ? "Cancel firmware before dispatch"
                         : "Review firmware source evidence",
                     [
@@ -1360,40 +1370,22 @@ window.createVendorWorkspace = ({
                         },
                     ],
                     async (body) => {
+                        if (!current()) return;
                         await api(
-                            path +
-                                `/${operation.id}/${(operation.can_cancel === true || (operation.status === "requested" && operation.attempted_at == null)) ? "cancel" : "review"}`,
+                            path + `/${operation.id}/${action}`,
                             "POST",
                             { note: body.note },
                             controller?.signal,
                         );
-                        if (valid(epoch) && pane.isConnected) await refresh();
+                        if (current()) await refresh();
                     },
                 );
             pane.append(row);
         }
         if (result.current_page > 1)
-            button(pane, "Previous", () =>
-                firmwareOperations(
-                    company,
-                    charger,
-                    parent,
-                    epoch,
-                    page - 1,
-                    releasePage,
-                ),
-            );
+            button(pane, "Previous", () => refresh(page - 1));
         if (result.current_page < result.last_page)
-            button(pane, "Next", () =>
-                firmwareOperations(
-                    company,
-                    charger,
-                    parent,
-                    epoch,
-                    page + 1,
-                    releasePage,
-                ),
-            );
+            button(pane, "Next", () => refresh(page + 1));
     }
     async function availabilityOperations(company, charger, parent, epoch, page = 1) {
         if (!valid(epoch) || !parent.isConnected) return;
