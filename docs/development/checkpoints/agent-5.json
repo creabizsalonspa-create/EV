@@ -363,6 +363,7 @@
     "canonical_sha": "5b5b897ddd26c7eab87c9d3afe8bbd4041246f3c",
     "implementation": "Return the requested privacy case ID with its private review history. The browser rejects a different case or page, impossible counts, and duplicate or ascending receipt identities. It drops unverified private notes and permits an explicit scoped read retry.",
     "verification": "The pre-fix renderer exposed a wrong-case receipt. All 39 focused browser-renderer tests passed after the change. PHP 8.4.28 parsing and Node syntax passed. Existing Laravel coverage now checks the case ID and page on empty and populated histories; connected verification remains pending.",
-    "next_action": "After PR #904 clears, reconcile the Agent 5 checkpoint and verify Platform with the exact candidate source. No original or production acceptance credit."
+    "next_action": "After PR #904 clears, reconcile the Agent 5 checkpoint and verify Platform with the exact candidate source. No original or production acceptance credit.",
+    "connected_fixture": "The existing hosted synthetic Chromium fixture checks wrong-case suppression and one explicit read-only recovery. JavaScript syntax passed. Local Chromium launcher could not find its browser binary, so runtime coverage is pending in hosted Platform."
   }
 }
