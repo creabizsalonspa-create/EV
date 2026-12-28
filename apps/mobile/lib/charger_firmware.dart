@@ -8,6 +8,78 @@ String firmwareTitle(BuildContext c) =>
     ? 'البرامج الثابتة الموقعة'
     : 'Signed firmware';
 
+enum _FirmwareAction { cancel, review }
+
+_FirmwareAction? _firmwareAction(Map<String, dynamic> operation) {
+  final id = operation['id'];
+  if (id is! int ||
+      id <= 0 ||
+      !operation.containsKey('reviewed_at') ||
+      operation['reviewed_at'] != null) {
+    return null;
+  }
+
+  final status = operation['status'];
+  final canCancel = operation['can_cancel'];
+  final attemptedAt = operation['attempted_at'];
+  final blockedAt = operation['pre_dispatch_blocked_at'];
+  if (canCancel == true &&
+      ((status == 'requested' &&
+              operation.containsKey('attempted_at') &&
+              attemptedAt == null) ||
+          (status == 'not_dispatched' &&
+              blockedAt is String &&
+              blockedAt.trim().isNotEmpty))) {
+    return _FirmwareAction.cancel;
+  }
+
+  if (canCancel == false &&
+      const ['transport_submitted', 'outcome_unknown', 'dispatching']
+          .contains(status) &&
+      attemptedAt is String &&
+      attemptedAt.trim().isNotEmpty) {
+    return _FirmwareAction.review;
+  }
+  return null;
+}
+
+ApiPage<Map<String, dynamic>> _firmwarePage(
+  Map<String, dynamic> response,
+  int requestedPage,
+  bool Function(Map<String, dynamic>) validRow,
+) {
+  final rows = response['data'];
+  const invalid = FormatException('Unverified firmware page.');
+  if (response['current_page'] != requestedPage ||
+      response['current_page'] is! int ||
+      response['last_page'] is! int ||
+      response['total'] is! int ||
+      rows is! List ||
+      rows.length > 25) {
+    throw invalid;
+  }
+  final last = response['last_page'] as int;
+  final total = response['total'] as int;
+  if (last < 1 ||
+      total < rows.length ||
+      (requestedPage > last && rows.isNotEmpty)) {
+    throw invalid;
+  }
+  final ids = <int>{};
+  for (final row in rows) {
+    if (row is! Map<String, dynamic>) throw invalid;
+    final id = row['id'];
+    if (id is! int ||
+        id <= 0 ||
+        !ids.add(id) ||
+        row['version'] is! String ||
+        !validRow(row)) {
+      throw invalid;
+    }
+  }
+  return ApiPage<Map<String, dynamic>>.fromJson(response, (row) => row);
+}
+
 class ChargerFirmwareView extends StatefulWidget {
   final EvApi api;
   final int companyId, chargerId;
@@ -35,6 +107,7 @@ class _FirmwareState extends State<ChargerFirmwareView>
   Object? compatibilityError;
   Object? error;
   int generation = 0;
+  int requestedOperationsPage = 1, requestedReleasesPage = 1;
   bool foreground = true, prompting = false;
   late bool Function() authorized;
   bool current(int epoch) =>
@@ -53,6 +126,8 @@ class _FirmwareState extends State<ChargerFirmwareView>
     operations = null;
     releases = null;
     selected = null;
+    requestedOperationsPage = 1;
+    requestedReleasesPage = 1;
   }
 
   @override
@@ -81,6 +156,16 @@ class _FirmwareState extends State<ChargerFirmwareView>
   Map<String, dynamic>? pending;
   String t(String en, String ar) =>
       Localizations.localeOf(context).languageCode == 'ar' ? ar : en;
+  String operationActionLabel(_FirmwareAction action) => switch (action) {
+    _FirmwareAction.cancel => t(
+      'Cancel firmware before dispatch',
+      'إلغاء البرنامج الثابت قبل الإرسال',
+    ),
+    _FirmwareAction.review => t(
+      'Review firmware source evidence',
+      'مراجعة دليل مصدر البرنامج الثابت',
+    ),
+  };
   String get base => 'vendor-ops/companies/${widget.companyId}';
   String get path => '$base/chargers/${widget.chargerId}/firmware-operations';
   @override
@@ -107,6 +192,10 @@ class _FirmwareState extends State<ChargerFirmwareView>
   Future<void> load({int? page, int? releasePage}) async {
     if (!foreground || !authorized()) return;
     final epoch = ++generation;
+    final operationsPage = page ?? requestedOperationsPage;
+    final releasesPage = releasePage ?? requestedReleasesPage;
+    requestedOperationsPage = operationsPage;
+    requestedReleasesPage = releasesPage;
     setState(() {
       busy = true;
       error = null;
@@ -120,35 +209,62 @@ class _FirmwareState extends State<ChargerFirmwareView>
       final values = await Future.wait([
         widget.api.request(
           path,
-          query: {'page': '${page ?? operations?.current ?? 1}'},
+          query: {'page': '$operationsPage'},
         ),
         widget.api.request(
           '$base/firmware-releases',
           query: {
-            'page': '${releasePage ?? releases?.current ?? 1}',
+            'page': '$releasesPage',
             'manufacturer': widget.manufacturer,
             'model': widget.model,
             'active': 'true',
           },
         ),
       ]);
-      if (current(epoch))
-        setState(() {
-          operations = ApiPage<Map<String, dynamic>>.fromJson(
-            values[0],
-            (v) => v,
-          );
-          releases = ApiPage<Map<String, dynamic>>.fromJson(
-            values[1],
-            (v) => v,
-          );
-          manager = values[0]['can_manage'] == true;
-          enabled = values[0]['adapter_enabled'] == true;
-          if (!releases!.items.any((v) => v['id'] == selected))
-            selected = releases!.items.isEmpty
-                ? null
-                : releases!.items.first['id'] as int;
-        });
+      if (!current(epoch)) return;
+      final operationResponse = values[0];
+      if (operationResponse is! Map<String, dynamic> ||
+          operationResponse['can_manage'] is! bool ||
+          operationResponse['adapter_enabled'] is! bool ||
+          operationResponse['physical_execution_verified'] != false) {
+        throw const FormatException('Unverified firmware operation grants.');
+      }
+      final verifiedOperations = _firmwarePage(
+        operationResponse,
+        operationsPage,
+        (row) => row['status'] is String && row['sha256'] is String,
+      );
+      ApiPage<Map<String, dynamic>>? verifiedReleases;
+      Object? releaseError;
+      try {
+        final releaseResponse = values[1];
+        if (releaseResponse is! Map<String, dynamic>) {
+          throw const FormatException('Unverified firmware release page.');
+        }
+        verifiedReleases = _firmwarePage(
+          releaseResponse,
+          releasesPage,
+          (row) =>
+              row['manufacturer'] == widget.manufacturer &&
+              row['model'] == widget.model &&
+              row.containsKey('revoked_at') &&
+              row['revoked_at'] == null,
+        );
+      } on FormatException catch (e) {
+        releaseError = e;
+      }
+      final releaseRows =
+          verifiedReleases?.items ?? const <Map<String, dynamic>>[];
+      setState(() {
+        operations = verifiedOperations;
+        releases = verifiedReleases;
+        manager = operationResponse['can_manage'] == true;
+        enabled = operationResponse['adapter_enabled'] == true;
+        error = releaseError;
+        if (!releaseRows.any((row) => row['id'] == selected)) {
+          selected = releaseRows.isEmpty ? null : releaseRows.first['id'] as int;
+        }
+      });
     } catch (e) {
       if (current(epoch)) {
         setState(() {
@@ -225,7 +341,15 @@ class _FirmwareState extends State<ChargerFirmwareView>
   }
 
   Future<void> deploy() async {
-    if (!foreground || !authorized() || busy || checkingCompatibility || !manager || !enabled) return;
+    if (!foreground ||
+        !authorized() ||
+        busy ||
+        checkingCompatibility ||
+        !manager ||
+        !enabled ||
+        releases == null) {
+      return;
+    }
     final epoch = ++generation;
     final target = path;
     final api = widget.api;
@@ -268,7 +392,7 @@ class _FirmwareState extends State<ChargerFirmwareView>
     }
   }
 
-  Future<void> review(int id, {bool cancel = false}) async {
+  Future<void> performOperationAction(int id, _FirmwareAction action) async {
     if (!foreground || !authorized() || busy || checkingCompatibility || !manager || !enabled) return;
     final epoch = ++generation;
     final target = path;
@@ -280,21 +404,10 @@ class _FirmwareState extends State<ChargerFirmwareView>
       compatibilityError = null;
     });
     try {
-      final value = await note(
-        cancel
-            ? t(
-                'Cancel firmware before dispatch',
-                'إلغاء البرنامج الثابت قبل الإرسال',
-              )
-            : t(
-                'Review firmware source evidence',
-                'مراجعة دليل مصدر البرنامج الثابت',
-              ),
-        epoch,
-      );
+      final value = await note(operationActionLabel(action), epoch);
       if (!current(epoch) || value == null) return;
       await api.request(
-        '$target/$id/${cancel ? 'cancel' : 'review'}',
+        '$target/$id/${action.name}',
         method: 'POST',
         body: {'note': value},
       );
@@ -304,6 +417,34 @@ class _FirmwareState extends State<ChargerFirmwareView>
     } finally {
       if (current(epoch)) setState(() => busy = false);
     }
+  }
+
+  Widget operationCard(Map<String, dynamic> operation) {
+    final action = manager && enabled ? _firmwareAction(operation) : null;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('#${operation['id']} · ${operation['version']}'),
+            Text(state(operation['status'])),
+            Text('${operation['sha256']}', textDirection: TextDirection.ltr),
+            Text(serverEventTime(context, operation['created_at'])),
+            if (action != null)
+              TextButton(
+                onPressed: busy || checkingCompatibility
+                    ? null
+                    : () => performOperationAction(
+                        operation['id'] as int,
+                        action,
+                      ),
+                child: Text(operationActionLabel(action)),
+              ),
+          ],
+        ),
+      ),
+    );
   }
 
   String state(dynamic value) => switch (value) {
@@ -484,7 +625,7 @@ class _FirmwareState extends State<ChargerFirmwareView>
                         : () => load(releasePage: releases!.current + 1),
                     child: Text(t('More releases', 'المزيد من الإصدارات')),
                   ),
-                if (selected != null || pending != null)
+                if (releases != null && (selected != null || pending != null))
                   FilledButton(
                     onPressed: busy || checkingCompatibility ? null : deploy,
                     child: Text(
@@ -495,49 +636,7 @@ class _FirmwareState extends State<ChargerFirmwareView>
                   ),
               ],
               for (final op in operations?.items ?? <Map<String, dynamic>>[])
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('#${op['id']} · ${op['version']}'),
-                        Text(state(op['status'])),
-                        Text(
-                          '${op['sha256']}',
-                          textDirection: TextDirection.ltr,
-                        ),
-                        Text(serverEventTime(context, op['created_at'])),
-                        if (op['reviewed_at'] == null && manager && enabled)
-                          TextButton(
-                            onPressed: busy || checkingCompatibility
-                                ? null
-                                : () => review(
-                                    op['id'] as int,
-                                    cancel:
-                                        op['can_cancel'] == true ||
-                                        (op['status'] == 'requested' &&
-                                            op['attempted_at'] == null),
-                                  ),
-                            child: Text(
-                              t(
-                                (op['can_cancel'] == true ||
-                                        (op['status'] == 'requested' &&
-                                            op['attempted_at'] == null))
-                                    ? 'Cancel firmware before dispatch'
-                                    : 'Review firmware source evidence',
-                                (op['can_cancel'] == true ||
-                                        (op['status'] == 'requested' &&
-                                            op['attempted_at'] == null))
-                                    ? 'إلغاء البرنامج الثابت قبل الإرسال'
-                                    : 'مراجعة دليل مصدر البرنامج الثابت',
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
+                operationCard(op),
               if ((operations?.current ?? 1) > 1)
                 TextButton(
                   onPressed: busy

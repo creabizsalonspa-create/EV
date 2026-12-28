@@ -151,7 +151,7 @@ async function waitForBaselineFirmware({ identity, initial_version }) {
         .getByRole("button", { name: "Signed firmware releases", exact: true })
         .click();
       const releases = a.ops.locator("[data-firmware-releases]");
-      const approval = releases.locator("form").first();
+      const approval = releases.locator('[data-vendor-form="Approve configured firmware"]');
       await approval.locator("[name=catalog_key]").selectOption(f.catalog_key);
       await approval
         .locator("[name=note]")
@@ -168,14 +168,75 @@ async function waitForBaselineFirmware({ identity, initial_version }) {
       await o.ops
         .getByRole("button", { name: "Open chargers", exact: true })
         .click();
+      const path = `vendor-ops/companies/${f.company_id}/chargers/${f.charger_id}/firmware-operations`;
+      const pane = o.ops.locator("[data-firmware-operations]");
+      const refresh = pane.getByRole("button", { name: "Refresh", exact: true });
+      const unavailable = pane.getByText("Section data unavailable. Refresh to retry.", { exact: true });
+      await o.p.route((url) => url.pathname === `/api/${path}` &&
+        url.searchParams.get("page") === "1", async (route) => {
+        const reply = await route.fetch();
+        assert.equal(reply.status(), 200);
+        const page = await reply.json();
+        await route.fulfill({ response: reply, json: { ...page, current_page: 2, last_page: 2,
+          data: [{ id: 991741, status: "requested", version: "wrong-page", sha256: f.sha256 }] } });
+      }, { times: 1 });
       await o.ops
         .getByRole("button", {
           name: "Signed firmware operations",
           exact: true,
         })
         .click();
-      const pane = o.ops.locator("[data-firmware-operations]");
-      const form = pane.locator("form").first();
+      await unavailable.waitFor();
+      assert.equal(await pane.locator("[data-firmware-operation], form").count(), 0);
+      await o.p.route((url) => url.pathname === `/api/vendor-ops/companies/${f.company_id}/firmware-releases` &&
+        url.searchParams.get("active") === "true" && url.searchParams.get("page") === "1", async (route) => {
+        const reply = await route.fetch();
+        assert.equal(reply.status(), 200);
+        const page = await reply.json();
+        assert(page.data.length > 0);
+        await route.fulfill({ response: reply, json: { ...page, current_page: 2, last_page: 2 } });
+      }, { times: 1 });
+      await refresh.click();
+      await unavailable.waitFor();
+      assert.equal(await pane.locator("form").count(), 0);
+      await o.p.locator("#language").click();
+      await pane.getByText("بيانات القسم غير متاحة. حدّث للمحاولة مجددًا.", { exact: true }).waitFor();
+      assert.equal(await pane.getByRole("status").count(), 1);
+      await o.p.locator("#language").click();
+      await o.p.route((url) => url.pathname === `/api/${path}` &&
+        url.searchParams.get("page") === "1", async (route) => {
+        const reply = await route.fetch();
+        assert.equal(reply.status(), 200);
+        const page = await reply.json();
+        const unknownReview = { version: "synthetic", sha256: f.sha256 };
+        const operation = { ...unknownReview, reviewed_at: null };
+        const data = [
+          { ...operation, id: 991746, status: "requested", can_cancel: false, attempted_at: null },
+          { ...operation, id: 991745, status: "not_dispatched", can_cancel: true, attempted_at: null, pre_dispatch_blocked_at: "2026-12-28T00:00:00Z" },
+          { ...operation, id: 991744, status: "outcome_unknown", can_cancel: false, attempted_at: null },
+          { ...operation, id: 991743, status: "transport_submitted", can_cancel: false, attempted_at: "2026-12-28T00:00:00Z" },
+          { ...operation, id: 991742, status: "cancelled_unsent", can_cancel: false, attempted_at: null },
+          { ...operation, id: 991741, status: "requested", can_cancel: true, attempted_at: "2026-12-28T00:00:00Z" },
+          { ...operation, id: 991740, status: "not_dispatched", can_cancel: true, attempted_at: null },
+          { ...unknownReview, id: 991739, status: "requested", can_cancel: true, attempted_at: null },
+          { ...operation, id: 991738, status: "requested", can_cancel: true, attempted_at: null, reviewed_at: false },
+          { ...operation, id: 991737, status: "dispatching", can_cancel: false, attempted_at: " \t " },
+          { ...unknownReview, id: 991736, status: "transport_submitted", can_cancel: false, attempted_at: "2026-12-28T00:00:00Z" },
+        ];
+        await route.fulfill({ response: reply, json: { ...page, data, total: data.length } });
+      }, { times: 1 });
+      await refresh.click();
+      const operationRow = (id) => pane.locator(`[data-firmware-operation="${id}"]`);
+      await operationRow(991746).waitFor();
+      for (const id of [991746, 991744, 991742, 991741, 991740, 991739, 991738, 991737, 991736]) {
+        await operationRow(id).waitFor();
+        assert.equal(await operationRow(id).locator("form").count(), 0);
+      }
+      await operationRow(991745).getByRole("heading", { name: "Cancel firmware before dispatch" }).waitFor();
+      await operationRow(991743).getByRole("heading", { name: "Review firmware source evidence" }).waitFor();
+      assert.equal(charger.commands.filter(c => ["SignedUpdateFirmware", "UpdateFirmware"].includes(c.action)).length, 0);
+      await refresh.click();
+      const form = pane.locator('[data-vendor-form="Request signed firmware"]');
       await form
         .locator("[name=reason]")
         .fill("Signed synthetic firmware demonstration only");
@@ -183,7 +244,6 @@ async function waitForBaselineFirmware({ identity, initial_version }) {
       const releaseId = Number(
         await form.locator("[name=release_id]").inputValue(),
       );
-      const path = `vendor-ops/companies/${f.company_id}/chargers/${f.charger_id}/firmware-operations`;
       // A read-only signed compatibility matrix must not infer firmware
       // compatibility from a BootNotification without a typed source version.
       const check = pane.getByRole("button", {
@@ -242,8 +302,11 @@ async function waitForBaselineFirmware({ identity, initial_version }) {
       assert.equal(charger.commands.filter(c=>["SignedUpdateFirmware","UpdateFirmware"].includes(c.action)).length,0);
       const submittedReply=o.p.waitForResponse(r=>new URL(r.url()).pathname==='/api/'+path&&r.request().method()==='POST');
       const [submitted]=await Promise.all([submittedReply,form.getByRole("button", { name: "Save", exact: true }).click()]);
-      assert.equal(submitted.status(),201);assert.equal((await submitted.json()).status,'transport_submitted');
-      await pane.getByText("transport_submitted", { exact: true }).waitFor();
+      assert.equal(submitted.status(), 201);
+      const operation = await submitted.json();
+      assert.equal(operation.status, "transport_submitted");
+      const submittedRow = operationRow(operation.id);
+      await submittedRow.getByText("transport_submitted", { exact: true }).waitFor();
       await owner.request(path, "POST", {
         release_id: releaseId,
         reason: "Signed synthetic firmware demonstration only",
@@ -265,15 +328,12 @@ async function waitForBaselineFirmware({ identity, initial_version }) {
         ).length,
         1,
       );
-      await pane
-        .locator("[name=note]")
-        .fill("Reviewed correlated installation and idle source");
-      await pane
-        .locator("form")
-        .last()
+      const review = submittedRow.locator('[data-vendor-form="Review firmware source evidence"]');
+      await review.locator("[name=note]").fill("Reviewed correlated installation and idle source");
+      await review
         .getByRole("button", { name: "Save", exact: true })
         .click();
-      await pane.getByText("source_installed", { exact: true }).waitFor();
+      await submittedRow.getByText("source_installed", { exact: true }).waitFor();
       assert.equal(
         (await fetch(location)).status,
         404,

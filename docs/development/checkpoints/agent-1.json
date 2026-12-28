@@ -83,5 +83,88 @@
     },
     "current_base_compatibility": "All seven original repair preimages match verified canonical 1713d742 and exact proposed PR #900 source 620732e8. The prospective overlay retains all six implementation and test blobs from the durable repair candidate. The exact proposed locale runtime and all dictionary resources are inherited. The production history fixture passed in Asia/Dubai and America/Los_Angeles with bilingual stable-region keyboard focus, no focus theft, scoped read-only retry and paging, transport or malformed response recovery, elapsed-session clearing, and unchanged request count. All 14 station-time tests, JavaScript syntax and Git whitespace passed. Connected Playwright and Native remain unverified in the local runtime.",
     "post_evidence_integration": "Reconciled after verified PR #900. The new canonical source matches the #900 proposal used for focused repair validation. The six repair source/test blobs remain byte-identical. Full hosted Platform and Native validation remain pending."
+  },
+  "firmware_operation_page_candidate": {
+    "requirement_id": "5.2.10",
+    "historical_candidate": 224,
+    "canonical_sha": "4dd19abcaf221533d59453b664de165139e959e6",
+    "prepared_branch": "agent1/prepared-firmware-operation-page-20261228",
+    "implementation": "The Vendor web signed firmware panel requires the requested operation or filtered release page and validates its rows before exposing controls. Retired login results are ignored. Invalid reads offer a scoped retry in the active language, and an invalid release picker leaves independently verified operation history available.",
+    "verification": "The exact preceding web handler exposed request and cancel controls for a wrong operation page. The fixed production handler passed focused offline checks in Asia/Dubai and America/Los_Angeles for both wrong pages, invalid or duplicate rows, release scope, deliberate GET retry, live English and Arabic, a retired login, and an expired session. All 14 station-time tests, JavaScript syntax and Git whitespace checks passed. The existing synthetic browser suite now injects both wrong pages and verifies the controls only appear after read recovery. Hosted connected verification is pending.",
+    "next_action": "Verify the exact scoped tree atop canonical and, when the serialized integration lane is available, run hosted Platform including signed-firmware on both synthetic OCPP protocols. Keep original 5.2.10 and physical firmware acceptance open."
+  },
+  "firmware_operation_action_candidate": {
+    "requirement_id": "5.2.10",
+    "canonical_sha": "1dfa4836fd07e7c3aff8d027c490cb986cbd5284",
+    "branch": "agent1/prepared-firmware-action-eligibility-20261228",
+    "prepared_parent_sha": "3d10674267b06b92fd18dd654c930c2b23cc661e",
+    "implementation": "Keep operation rows visible and gate cancellation and review controls on explicitly compatible recorded states. Ineligible and contradictory rows are read-only.",
+    "verification": "The exact previous renderer reproduced ineligible actions. Thirteen fixture rows passed in both Dubai and Los Angeles using the production renderer with two GETs and no writes. JavaScript syntax passed. The existing synthetic signed-firmware fixture covers eligible and ineligible action states, and vendor-section-read now supplies the existing explicit physical verification field. Hosted Platform and physical acceptance remain pending.",
+    "next_action": "Queue after the active protected batch. Run exact hosted Platform, including both connected firmware fixtures."
+  },
+  "firmware_native_operation_action_candidate": {
+    "requirement_id": "5.2.10",
+    "canonical_sha": "1dfa4836fd07e7c3aff8d027c490cb986cbd5284",
+    "prepared_parent_sha": "5d25af78b41f1ee28435e3a998551c0dfc0bd8a8",
+    "branch": "agent1/prepared-firmware-native-eligibility-20261228",
+    "implementation": "Vendor Flutter firmware history keeps every row visible and offers cancellation or source review only for an eligible recorded operation. Cancellation requires explicit server permission and a compatible status. Review requires an eligible dispatch status, explicit cancellation denial and a recorded attempt. Manager, adapter, session and busy checks still apply.",
+    "verification": "Both Flutter preimages match the exact canonical and Vendor prepared parent blobs. A source-derived offline predicate check reproduced 10 false actions in the previous Flutter rule, matched the exact prepared Vendor browser rule across 16 state cases, and passed five invalid ID and three widget/POST wiring checks. Git whitespace checks passed. The added Flutter widget fixture checks displayed actions, both scoped POSTs and read-only history; the local environment lacks the Flutter SDK.",
+    "next_action": "Keep the current protected integration order. After the preceding Vendor candidate and active batch, reconcile with canonical, then run exact hosted Native and Platform verification. Keep original 5.2.10 and physical firmware acceptance open."
+  },
+  "firmware_response_scope_candidate": {
+    "agent": 1,
+    "requirement_ids": [
+      "5.2.10"
+    ],
+    "canonical_sha": "5b5b897ddd26c7eab87c9d3afe8bbd4041246f3c",
+    "branch": "agent1/prepared-firmware-response-scope-20261228",
+    "last_prepared_source_sha": "5f1ec12054777c9517ed22d6e24592e35d42c233",
+    "previous_candidate_sha": "d4d0fbc5af22d5e02bcfea61b2f99693ac7df040",
+    "completed_implementation": "Reconcile the verified web and Native firmware candidate with canonical. Native validates the requested operation page, explicit operation grants, and filtered active releases before presenting actions. Invalid operation data clears action grants. Invalid release data removes deployment controls while preserving verified operation history. Refresh repeats the same requested page. Restore shared Flutter cancellation fixture compatibility with the exact scoped POST.",
+    "local_verification": "All six exact scoped preimages matched canonical. The preceding canonical Vendor renderer exposed wrong-page rows and dispatch controls. The prepared production renderer passed isolated offline DOM checks in Asia/Dubai and America/Los_Angeles for wrong operation and release pages, out-of-scope release models, duplicate IDs, Arabic feedback, retry, valid action selection, expired and retired session replies, and ten GETs with zero writes in each run. All 14 station-time checks passed in both timezones. JavaScript syntax and Git whitespace checks passed. Source inspection reproduced the old sibling fixture's unresolved blocked and cancellations members and verified that the replacement uses the existing operationActions contract.",
+    "pending_ci": "Run hosted Platform including signed-firmware and vendor-section-read for synthetic OCPP 1.6 and 2.0.1, and Native including charger_firmware_test.dart and firmware_compatibility_test.dart. The local launcher has no Chromium binary and the local runtime has no Flutter SDK.",
+    "pending_integration": true,
+    "remaining_implementation": "Keep the original 5.2.10 stage open until connected validation and protected integration. Keep authorized physical firmware installation and source evidence pending separately.",
+    "next_action": "Recheck the exact branch against current canonical after the active protected batch, then schedule Platform and Native through Agent 5 when the serialized lane is available.",
+    "resume_status": "Prepared and available for the next authorized development execution.",
+    "post_904_reconciliation": {
+      "canonical_sha": "320effcb06ed029fc44de418de6219b8054592c5",
+      "previous_checkpoint_sha": "9ed220cbc6966d121b342bf467f2a108022c0526",
+      "prepared_branch": "agent1/prepared-firmware-response-scope-post904-20261228",
+      "scope": "All seven original candidate preimages match canonical. Web and Native cancellation now require an explicit null attempt for requested operations. Contradictory rows stay visible with no action.",
+      "local_verification": "Verified the earlier production web blob reproduced Cancel on requested rows with contradictory or missing attempt evidence. The corrected production renderer passed the offline retry and action fixture in Asia/Dubai and America/Los_Angeles with ten GETs and no writes per run. All 14 station-time tests passed in each timezone, and JavaScript syntax and Git whitespace checks passed. The connected browser and Flutter fixtures cover the contradictory row and are pending execution with Platform and Native.",
+      "acceptance": "5.2.10 remains open. Physical firmware installation and source evidence require separate authorized acceptance."
+    }
+  },
+  "firmware_precancel_block_evidence": {
+    "original_requirement": "5.2.10",
+    "prepared_parent_sha": "cf0c0d1f023c87e0eb0c71f70cc27751f04f2359",
+    "implementation": "Require a nonempty recorded pre-dispatch block before exposing cancellation for a not_dispatched firmware operation on Vendor web or Flutter. The existing server authorization, explicit requested-state cancellation and source-review action are preserved.",
+    "verification": "The exact preceding Vendor production function showed cancellation when the block timestamp was missing, null or mistyped. Six receipt states passed against the corrected actual Vendor renderer in Asia/Dubai and America/Los_Angeles. Each run performed two fixture GETs and zero writes. JavaScript syntax passed. Updated the existing connected browser and Flutter regressions; Flutter SDK and Chromium engine are absent locally, so hosted execution is pending.",
+    "next_action": "After PR #905 clears, reconcile on the verified canonical merge and run exact-head hosted Platform and Native. Original firmware and physical acceptance remain open."
+  },
+  "firmware_post_905_reconciliation": {
+    "requirement_ids": [
+      "5.2.10"
+    ],
+    "canonical_sha": "861aff0bfba1ceacf4dfd392b060f7599476761f",
+    "previous_candidate_sha": "1b8b1e3927e3d96c1cca0b307726a0750fdf922d",
+    "branch": "agent1/prepared-firmware-post905-20261228",
+    "status": "Prepared for protected integration",
+    "implementation": "Carry forward six exact firmware source and fixture blobs for requested-page and active-release validation, scoped operation actions, and recorded pre-dispatch block evidence.",
+    "local_verification": "All seven path preimages match the exact canonical merge. Executed the production Vendor renderer in Asia/Dubai and America/Los_Angeles against wrong operation and release pages, wrong models, duplicate IDs, English and Arabic retry, valid restoration, expired and retired replies, and eleven action rows. Each run made ten fixture GETs and zero writes. All fourteen station-time tests passed in each timezone. JavaScript syntax and Git whitespace checks passed. Reviewed both connected browser fixtures and the Flutter firmware action and compatibility fixtures against the canonical API and mobile request contracts.",
+    "pending_verification": "Run protected Platform, including signed-firmware for synthetic OCPP 1.6 and 2.0.1 and vendor-section-read, and Native, including charger_firmware_test.dart and firmware_compatibility_test.dart. The local Chromium executable and Flutter SDK were unavailable.",
+    "next_action": "Agent 5 can open the next protected pull request from this branch when the serialized lane is available. Firmware requirement 5.2.10 and physical firmware acceptance remain open."
+  },
+  "firmware_explicit_review_state": {
+    "requirement_ids": [
+      "5.2.10"
+    ],
+    "canonical_sha": "861aff0bfba1ceacf4dfd392b060f7599476761f",
+    "previous_candidate_sha": "00f83969244f88afc57a1bc3b06ed0ba83a904f8",
+    "branch": "agent1/prepared-firmware-explicit-review-state-20261228",
+    "implementation": "Vendor web and Flutter require an explicit null review timestamp before offering cancellation or source review. Source review also requires nonblank attempt evidence. The connected browser fixture selects forms by action and binds the real review to the operation ID returned by submission.",
+    "local_verification": "The prior production renderer exposed actions for four synthetic records with absent or invalid review state or blank attempt evidence. The corrected renderer kept those records read-only and preserved valid cancellation and review, page and model validation, bilingual retry and restoration, and session fences in Asia/Dubai and America/Los_Angeles. The renderer made ten fixture GETs and no writes per run. All fourteen station-time tests, JavaScript syntax, and Git whitespace checks passed. Reviewed the browser and Flutter consumers against the candidate and controller response contract.",
+    "pending_verification": "Exact-head Platform and Native remain pending. Chromium has no runnable local engine and Flutter is unavailable. Keep requirement 5.2.10 and authorized physical firmware acceptance open."
   }
 }
