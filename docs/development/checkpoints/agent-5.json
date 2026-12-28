@@ -733,6 +733,10 @@
       "charging": {
         "branch": "agent1/prepared-diagnostic-stream-verification-20261229",
         "source_sha": "c795530c7e8a625cfd56b81d9fa4a66d65c3414b"
+      },
+      "roaming": {
+        "branch": "agent2/prepared-ocpi-tariff-language-fallback-20261228",
+        "source_sha": "4d743f7b8bd14c0245889878c48e2b65033cd96f"
       }
     }
   },
@@ -1008,6 +1012,7 @@
       "privacy": "da7bf0cd90945e92ab8ec4b3772ab64d453f2171"
     },
     "verification": "Combined candidate hashes match the tested files. The real settings and privacy policy fixtures passed in Dubai and Honolulu. All 44 focused privacy cases passed in each zone, and the existing static audit validated 1,394 bilingual resources. The existing language and privacy suites retain their hosted registrations. Chromium and full end-to-end original acceptance are pending.",
-    "next_action": "Wait for all required checks on exact #918 and integrate through branch protections. Reconcile against the verified canonical merge before opening the next PR. Keep original 2.10.5 and 4.6.5 open."
+    "next_action": "Wait for all required checks on exact #918 and integrate through branch protections. Reconcile against the verified canonical merge before opening the next PR. Keep original 2.10.5 and 4.6.5 open.",
+    "related_local_verification": "The 19 existing role-history and regional-review tests also passed against the combined dictionary in Dubai and Honolulu."
   }
 }
