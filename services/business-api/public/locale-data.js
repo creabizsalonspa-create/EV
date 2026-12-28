@@ -1,4 +1,12 @@
 window.EV_MESSAGES = {
+    "Admin session revocation form": {en: "Revoke all Administrator sessions", ar: "إلغاء جميع جلسات المسؤول"},
+    "Admin session confirm password": {en: "Confirm current password", ar: "أكّد كلمة المرور الحالية"},
+    "Admin session current password": {en: "Current Admin password", ar: "كلمة مرور المسؤول الحالية"},
+    "Admin session sign out everywhere": {en: "Sign out everywhere", ar: "تسجيل الخروج من جميع الأجهزة"},
+    "Admin session revocation explanation": {en: "Revokes your Admin browser sessions, remember-me credentials and mobile tokens. You must sign in again on every device.", ar: "يُلغي هذا الإجراء جلسات المسؤول في المتصفح وبيانات تذكّر تسجيل الدخول ورموز التطبيق. يجب تسجيل الدخول مجدداً على كل جهاز."},
+    "Admin session password required": {en: "Enter your current account password.", ar: "أدخل كلمة مرور حسابك الحالية."},
+    "Admin session revocation confirmation": {en: "Sign out all your devices and revoke existing Admin credentials?", ar: "هل تريد تسجيل الخروج من جميع أجهزتك وإلغاء بيانات اعتماد المسؤول الحالية؟"},
+    "Admin session revocation unavailable": {en: "Unable to revoke sessions. Confirm your current password or refresh your account status.", ar: "تعذّر إلغاء الجلسات. تأكّد من كلمة المرور الحالية أو حدّث حالة حسابك."},
     "Read recorded charging sessions": {en: "Read recorded charging sessions", ar: "قراءة جلسات الشحن المسجلة"},
     "Recorded charging sessions": {en: "Recorded charging sessions", ar: "جلسات الشحن المسجلة"},
     "Sandbox reservation": {"en": "Sandbox reservation", "ar": "حجز تجريبي"},

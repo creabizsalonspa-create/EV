@@ -644,5 +644,16 @@
     "prepared_source_sha": "ebe8993be1f2967da0beac734c73a90344ceb2c8",
     "canonical_sha": "9a671601d8008b5f81c5b9edffe8a4772e45ba3d",
     "canonical_tree": "94f7953063943ee28b09a7c2faed7e5a3c00c3ab"
+  },
+  "admin_session_revocation_locale_candidate": {
+    "requirements": [
+      "2.10.5"
+    ],
+    "branch": "agent5/prepared-admin-session-language-20261228",
+    "anticipated_integration_pr": 910,
+    "anticipated_base_sha": "758b6ff903571ab8e4895ae6ce55f02e8994d67e",
+    "implementation": "Localize the Admin sign-out-everywhere form, password labels, confirmation and feedback through the confirmed language policy. Preserve the mounted input through ordinary language changes. While revocation is pending, disable both controls and prevent repeated submits.",
+    "verification": "Exact #910 source reproduced mixed labels and duplicate POST. All seven focused cases pass in Dubai and Los Angeles using real locale assets, including no action when Arabic is disabled, controlled Arabic enablement and English fallback, canceled confirmation, retained draft, single POST, failed feedback and stale response after logout. JavaScript and package syntax passed. The localization audit validated 1,341 resources and four canonical workspaces. Existing web-session workflow now includes the focused cases. Hosted and full requirement acceptance remain pending.",
+    "next_action": "After #910, sequence with the customer/vendor privacy localization candidate. Locale registry additions are at the top of the file and disjoint from the privacy candidate's additions at the end. Verify reconciled exact source and run protected Platform."
   }
 }
