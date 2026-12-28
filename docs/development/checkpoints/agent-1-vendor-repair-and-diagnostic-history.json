@@ -1,0 +1,9 @@
+{
+  "agent": 1,
+  "requirement": "5.2.9",
+  "canonical_sha": "77db9d42bb1f9647621f5bfdb0f1924283eb5a7b",
+  "prepared_parent": "25a41437b4dd44beab56dc8208e5d0eaf953111e",
+  "prior_candidate": "77e87c67d068918f709b025e3c95bbeb0911ad0d",
+  "verification": "Combined implementation and connected fixtures retain their exact blobs. Focused repair tests verified pending English and Arabic display, exact clock rendering and retired response handling in Dubai and Los Angeles using the #911 locale bundle. Five malformed diagnostic responses are rejected and valid populated and empty pages pass. Connected fixture syntax passes.",
+  "integration": "Prepared against #911 source for future reconciliation after its protected integration. Hosted browser remains pending and no requirement credit is claimed."
+}
