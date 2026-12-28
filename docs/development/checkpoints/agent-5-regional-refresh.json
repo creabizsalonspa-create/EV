@@ -16,5 +16,10 @@
     "frozen_source": "3e030b4a9f7eb1846ab3171efb9106f1acbcc9d2",
     "implementation": "Keep the rollout decision as a mounted translated child in private history. The evidence reference, reviewed ID and exact server timestamp remain literal across language changes.",
     "verification": "The old staged source kept an English decision after confirmed Arabic enablement. The corrected production renderer with the exact policy and locale engine passed all eight rollout checks in Dubai and Los Angeles. The fixture covers English by default, Arabic enablement, English fallback and only two explicit private reads. Syntax passed. Both Admin role history and rollout suites are registered in the existing hosted web-session command. No original acceptance credit assigned."
+  },
+  "definitive_rollout_denial": {
+    "prepared_parent": "e8a9b4af8838fe12977bcb7c8d76449e33136ebc",
+    "implementation": "Retire all private rollout drafts and history after an authoritative denial, including denials received while paging history. A recoverable failure keeps the forms available. A new explicit authorized read opens a clean review.",
+    "verification": "The baseline retained all five forms after denial. The corrected actual renderer passed nine tests in Dubai and Los Angeles. Covered temporary failure, retired history and submit controls, filtered legal history, and explicit recovery without an extra write. JavaScript syntax passed. Hosted validation remains pending."
   }
 }

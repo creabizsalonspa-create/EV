@@ -227,6 +227,37 @@ test('stale configuration and cross-domain history are not displayed', async () 
     }
 });
 
+test('a definitive denial retires every rollout draft and history action', async () => {
+    const calls = [];
+    let historyFailure = 503;
+    const {panel} = fixture(async (url, method) => {
+        calls.push([url, method]);
+        if (url.includes('/history?')) throw Object.assign(Error('Private reply'), {status:historyFailure});
+        return report();
+    });
+    const open = find(panel, 'button')[0];
+    await open.onclick();
+    const [legal, payment] = find(panel, 'form');
+    const draft = find(payment, 'input')[0];
+    draft.value = 'PAYMENT-DRAFT';
+    draft.oninput();
+    const readHistory = find(panel, 'button').find(button => button.textContent === 'Review history');
+    await readHistory.onclick();
+    assert.equal(find(panel, 'form').length, 5);
+    assert.equal(draft.value, 'PAYMENT-DRAFT');
+    historyFailure = 403;
+    await readHistory.onclick();
+    assert.equal(find(panel, 'form').length, 0);
+    assert.doesNotMatch(panel.textContent, /PAYMENT-DRAFT|Private reply/);
+    await readHistory.onclick();
+    legal.onsubmit({preventDefault(){}});
+    assert.equal(calls.length, 3);
+    await open.onclick();
+    assert.equal(find(find(panel, 'form')[1], 'input')[0].value, '');
+    assert.equal(calls.length, 4);
+    assert.ok(calls.every(([, method]) => method === 'GET'));
+});
+
 test('refresh invalidates in-flight private history even within the same account', async () => {
     let finish;
     const {panel} = fixture(url => url.includes('/history?')

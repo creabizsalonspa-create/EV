@@ -1572,6 +1572,14 @@ function regionalRolloutReview(region, epoch) {
     let busy = false;
     let renderGeneration = 0;
 
+    function retireOnDenial(error) {
+        if (![401, 403, 404, 419].includes(error?.status)) return false;
+        renderGeneration++;
+        drafts.clear();
+        checks.replaceChildren();
+        return true;
+    }
+
     function validate(report) {
         if (report?.country !== region.country || report.configuration_revision !== region.configuration_revision ||
             report.external_evidence_verified !== false || report.rollout_authorized !== false ||
@@ -1643,8 +1651,11 @@ function regionalRolloutReview(region, epoch) {
                     next.onclick = () => { if (next.isConnected && valid()) return load(data.next_before_id); };
                     output.append(next);
                 }
-            } catch {
-                if (valid()) output.replaceChildren(node("p", ["History unavailable. Refresh regional settings.", "السجل غير متاح. حدّث إعدادات المنطقة."]));
+            } catch (error) {
+                if (!valid()) return;
+                const message = node("p", ["History unavailable. Refresh regional settings.", "السجل غير متاح. حدّث إعدادات المنطقة."]);
+                if (retireOnDenial(error)) status.replaceChildren(message);
+                else output.replaceChildren(message);
             } finally {
                 pending = false;
                 toggle.disabled = false;
@@ -1722,8 +1733,10 @@ function regionalRolloutReview(region, epoch) {
                 };
                 checks.append(form, historyControl(check.domain, generation));
             }
-        } catch {
-            if (current()) status.replaceChildren(node("span", ["Review could not be confirmed. Refresh regional settings before trying again.", "تعذر تأكيد المراجعة. حدّث إعدادات المنطقة قبل المحاولة مرة أخرى."]));
+        } catch (error) {
+            if (!current()) return;
+            retireOnDenial(error);
+            status.replaceChildren(node("span", ["Review could not be confirmed. Refresh regional settings before trying again.", "تعذر تأكيد المراجعة. حدّث إعدادات المنطقة قبل المحاولة مرة أخرى."]));
         } finally {
             busy = false;
             open.disabled = false;
