@@ -62,6 +62,16 @@ withSource(async (f) => {
     const page = await context.newPage(),
       errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
+    let arabicEnabled = false;
+    await page.route(/\/api\/regions\?include=languages$/, (route) =>
+      route.fulfill({
+        json: {
+          default_language: "en",
+          enabled_languages: arabicEnabled ? ["en", "ar"] : ["en"],
+          revision: arabicEnabled ? 2 : 1,
+        },
+      }),
+    );
     await page.goto(f.base + "#roaming-operations");
     const ops = page.locator("#roaming-operations");
     await ops
@@ -70,7 +80,7 @@ withSource(async (f) => {
         exact: true,
       })
       .click();
-    let panel = ops.locator("[data-partner-billing]");
+    const panel = ops.locator("[data-partner-billing]");
     await panel.getByText(f.invoice.number, { exact: true }).first().waitFor();
     assert(
       (await panel.textContent()).includes("Credited without cash collection"),
@@ -109,16 +119,35 @@ withSource(async (f) => {
         assert.equal(csv.trim().split("\n").length, 2);
       }
     }
-    await page.locator("#language").click();
-    await ops
-      .getByRole("button", { name: "مطابقة فوترة الشريك", exact: true })
-      .click();
-    panel = ops.locator("[data-partner-billing]");
+    let repeatedReads = 0;
+    page.on("request", (request) => {
+      if (new URL(request.url()).pathname.endsWith("/billing-reconciliation"))
+        repeatedReads++;
+    });
+    const currency = panel.locator("input[name=currency]");
+    await currency.fill("AED");
+    const language = page.locator("#language");
+    await language.waitFor({ state: "attached" });
+    assert.equal(await language.isHidden(), true);
+    assert.equal(await page.locator("html").getAttribute("lang"), "en");
+    arabicEnabled = true;
+    await page.evaluate(() => window.EvLanguages.refresh({ force: true }));
+    await language.waitFor({ state: "visible" });
+    // Activate without moving browser focus off the edited control.
+    await language.evaluate((control) => control.click());
     await panel
       .getByText("تمت التسوية دون تحصيل نقدي", { exact: true })
       .first()
       .waitFor();
     assert.equal(await page.locator("html").getAttribute("dir"), "rtl");
+    assert.equal(await currency.inputValue(), "AED");
+    assert.equal(await currency.evaluate((node) => node === document.activeElement), true);
+    const arabicCsv = await panel.getByRole("link", { name: "تنزيل CSV المرشح", exact: true }).getAttribute("href");
+    const exportParams = new URL(arabicCsv, f.base).searchParams;
+    assert.equal(exportParams.get("locale"), "ar");
+    assert.equal(exportParams.get("kind"), "credits");
+    assert.equal(exportParams.has("currency"), false);
+    assert.equal(repeatedReads, 0);
     await page.evaluate(() => {
       Object.defineProperty(document, "hidden", {
         value: true,

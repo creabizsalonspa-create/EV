@@ -17,7 +17,8 @@ class Node {
     get textContent() { return this.value + this.children.map((child) => child.textContent).join(''); }
     append(...children) { this.children.push(...children); }
     replaceChildren(...children) { this.children = children; }
-    setAttribute() {}
+    setAttribute(name, value) { this.attributes ||= {}; this.attributes[name] = value; }
+    querySelectorAll() { return this.children.flatMap(child => [child, ...child.querySelectorAll()]); }
 }
 
 const source = fs.readFileSync('services/business-api/public/partner-billing.js', 'utf8');
@@ -59,18 +60,48 @@ function page(data) {
     };
 }
 
-async function render(report, language = 'en') {
+async function render(report, language = 'en', arabicEnabled = language === 'ar') {
     const root = new Node('section');
     const mounts = [];
     const calls = [];
-    const window = { mountFinancialDocuments: ({ sourceId }) => mounts.push(sourceId) };
+    const window = new EventTarget();
+    window.mountFinancialDocuments = ({ sourceId }) => mounts.push(sourceId);
+    const preferences = new Map([['creabiz.locale', language]]);
+    const localStorage = {
+        getItem: (key) => preferences.get(key) ?? null,
+        setItem: (key, value) => preferences.set(key, value),
+    };
+    let revision = 1;
+    const fetch = async () => ({
+        ok: true,
+        json: async () => ({ default_language: 'en', enabled_languages: arabicEnabled ? ['en', 'ar'] : ['en'], revision }),
+    });
     const document = {
         documentElement: { lang: language }, hidden: false,
         createElement: (tag) => new Node(tag),
         createTextNode: (text) => new Node('#text', text),
         addEventListener() {},
+        querySelectorAll: () => root.querySelectorAll(),
+        getElementById: () => null,
+        querySelector: () => null,
     };
-    vm.runInNewContext(source, { window, document, URLSearchParams, EvMoney: { format: (n) => String(n) } });
+    const context = vm.createContext({
+        window, document, Event, Element: Node, URLSearchParams, AbortSignal, localStorage, fetch,
+        EvMoney: { format: (n) => String(n) },
+    });
+    const loadScript = (name) => vm.runInContext(fs.readFileSync(`services/business-api/public/${name}`, 'utf8'), context);
+    loadScript('locale-data.js');
+    loadScript('language-activation.js');
+    const EvLanguages = window.EvLanguages;
+    context.EvLanguages = EvLanguages;
+    loadScript('locale.js');
+    await EvLanguages.refresh();
+    const applyArabicPolicy = (enabled) => {
+        arabicEnabled = enabled;
+        revision += 1;
+        return EvLanguages.refresh({ force: true });
+    };
+    vm.runInContext(source, context);
     window.mountPartnerBilling({
         root, provider, valid: () => true, actor: () => ({ id: 2, role: 'vendor' }),
         signal: new AbortController().signal,
@@ -78,7 +109,7 @@ async function render(report, language = 'en') {
     });
     await new Promise((resolve) => setImmediate(resolve));
     assert.deepEqual(calls, [{ path: 'ocpi/providers/9/billing-reconciliation?page=1', method: 'GET' }]);
-    return { root, mounts };
+    return { root, mounts, calls, applyArabicPolicy, document, preferences };
 }
 
 for (const language of ['en', 'ar']) {
@@ -112,4 +143,32 @@ test('invalid page counts, unexpected source fields and unlinked invoices never 
         assert.doesNotMatch(root.textContent, /PRIVATE-|CSV/);
         assert.match(root.textContent, /Report unavailable/);
     }
+});
+
+test('mounted billing report follows language activation without a private reload', async () => {
+    const {root, mounts, calls, applyArabicPolicy, document, preferences} = await render(page([cdr(1, invoice(7))]), 'ar', false);
+    const input = root.querySelectorAll().find(node => node.name === 'currency');
+    const kind = root.querySelectorAll().find(node => node.name === 'kind');
+    const link = root.querySelectorAll().find(node => node.tag === 'a');
+    input.value = 'KWD';
+    assert.match(root.textContent, /Canonical TEST invoice linked/);
+    assert.equal(new URLSearchParams(link.href.split('?')[1]).get('locale'), 'en');
+
+    assert.equal(document.documentElement.dir, 'ltr');
+    await applyArabicPolicy(true);
+    assert.equal(document.documentElement.dir, 'rtl');
+    assert.match(root.textContent, /تم ربط فاتورة الاختبار الأصلية/);
+    assert.equal(kind.attributes['aria-label'], 'نوع سجل الشحن');
+    assert.equal(new URLSearchParams(link.href.split('?')[1]).get('locale'), 'ar');
+    assert.equal(root.querySelectorAll().find(node => node.name === 'currency'), input);
+    assert.equal(input.value, 'KWD');
+    assert.match(root.textContent, /PRIVATE-TEST-7/);
+
+    await applyArabicPolicy(false);
+    assert.equal(document.documentElement.dir, 'ltr');
+    assert.equal(preferences.get('creabiz.locale'), 'ar');
+    assert.match(root.textContent, /Canonical TEST invoice linked/);
+    assert.equal(new URLSearchParams(link.href.split('?')[1]).get('locale'), 'en');
+    assert.equal(calls.length, 1);
+    assert.deepEqual(mounts, [7]);
 });
