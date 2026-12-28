@@ -480,5 +480,15 @@
     "verification": "The canonical adapter blob matches the original PR base exactly and the added test is absent at both refs. Canonical call sites conform to the candidate contract. Prior exact Finance 50222360083 and all six Platform jobs 50222360074 passed.",
     "next_action": "Verify hosted Finance and Platform on the exact candidate and integrate through protections. Preserve the original acceptance status and test-only provider scope.",
     "prepared_source_sha": "816b59b49fae3083d80e0c0b3d04ff47ea85875b"
+  },
+  "ocpi_invoice_view_revision_candidate": {
+    "requirements": [
+      "7.3.7"
+    ],
+    "prepared_branch": "agent3/prepared-ocpi-invoice-view-revision-20261228",
+    "canonical_sha": "ec5912a286b32149e67c11ce990484af3ba15ca4",
+    "implementation": "Fence the simulated OCPI invoice preview and result to the current view revision. Hiding the tab retires the active revision and leaves the private workspace paused until explicit refresh. A late result cannot display private invoice details or discard a pending request identity. Detached consent cannot submit a new request.",
+    "verification": "Focused Node VM reproduced stale preview and stale committed response on exact canonical production JS. Candidate blocked both while preserving pending identity and exposing explicit saved-request resolution. Existing connected Playwright fixture now checks locale switching retains the consent form and that detached consent after hide/resume cannot submit or restore it. Node syntax check passed; hosted validation pending.",
+    "next_action": "Refresh exact source onto current protected integration when selected and verify hosted Platform. Keep original requirement open."
   }
 }
