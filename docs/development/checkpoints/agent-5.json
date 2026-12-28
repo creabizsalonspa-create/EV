@@ -688,6 +688,24 @@
         "prepared_base": "09380e7c850c1f23db58b326510266472c4deb21",
         "verification": "Protected hosted validation pending."
       }
+    ],
+    "after_916": [
+      {
+        "branch": "agent2/prepared-ocpi-enrollment-language-fallback-20261228",
+        "source_sha": "cab854664fd0346c5450b80730ff1854ff839237"
+      },
+      {
+        "branch": "agent3/prepared-receipt-draft-continuity-20261228",
+        "source_sha": "3ac5da7e9e34b2e66690fb8868ca1e183da1a341"
+      },
+      {
+        "branch": "agent1/prepared-diagnostic-download-evidence-20261229",
+        "source_sha": "bd2c6b7fe60940c30ff96dcde967fb2b5f6ae70a"
+      },
+      {
+        "branch": "agent5/prepared-regional-review-refresh-20261229",
+        "source_sha": "093eb753825ab9d729eb2a65d4cc23183344d29e"
+      }
     ]
   },
   "admin_language_open_editor_candidate": {
@@ -887,6 +905,14 @@
       "verification": "The exact prior head reproduced the hosted assertion locally. The unmodified static audit passed all 1,377 bilingual entries and all four registered source files after the correction. Focused policy and credential lifecycle checks passed in Dubai and Los Angeles. Local Chromium is unavailable. Require exact-head hosted validation.",
       "corrected_source": "6a5ed9c48d1eebc46aa3f7f19c6f789f91b1ab7a",
       "corrected_platform_run": 52379357205
+    },
+    "protected_integration": {
+      "pr": 916,
+      "source_sha": "6a5ed9c48d1eebc46aa3f7f19c6f789f91b1ab7a",
+      "merge_sha": "409b97fe2471fcc289548bc33db9eaa74700874a",
+      "tree": "8e11e1b5046ddfc4449cf3c78ce88055b17cecb2",
+      "platform_run": 52379357205,
+      "verification": "All six required hosted jobs passed at exact corrected source. The localization, language activation, web-session and financial browser suites passed. Canonical merge tree and parents match verified source. Keep full original requirements and production acceptance open."
     }
   },
   "admin_role_history_scope_candidate": {
@@ -907,7 +933,7 @@
       "case_evidence": "388a3ba2e61e00d17ea61b78832443934846ce97"
     },
     "verification": "Seven overlay paths verified against the corrected #916. Nine local Admin role-history fixtures passed in Dubai and Los Angeles. Private evidence denial, transient retry and scoped reopening passed in Dubai and Honolulu. The real disposable Laravel Super Admin disable/re-enable scenario is in the existing connected browser suite and remains unexecuted.",
-    "next_action": "Verify and integrate exact corrected #916 through the required protections. Reconcile this batch against the protected merge before opening the next PR. Require hosted Platform without marking full 2.10.5, 2.10.7 or 4.1.5 acceptance complete.",
+    "next_action": "Require hosted Platform on exact combined source and keep full original translation, regional presentation and permission administration acceptance open.",
     "admin_authoritative_denial": {
       "original_requirement": "4.1.5",
       "prepared_parent": "ceafaa20f95b9b56d483232042427d5905feef1e",
@@ -917,6 +943,8 @@
     "app_download_keyboard_recovery": {
       "source": "4013a212fba087c1026b281c3f2210e2b4d048e8",
       "verification": "The exact prior renderer lost keyboard focus after a temporary private download failure. The updated evidence view passed focused Dubai and Honolulu checks for transient retry, definitive denial, preserved outside focus, and explicit authorized recovery across the language policy. Connected Chromium and real Laravel are pending."
-    }
+    },
+    "canonical_merge_sha": "409b97fe2471fcc289548bc33db9eaa74700874a",
+    "prepared_source_sha": "f50ff5359f26bf2696b1d074854fa53507764a89"
   }
 }
