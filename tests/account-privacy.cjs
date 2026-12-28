@@ -11,6 +11,7 @@ class Element {
     this.children = [];
     this.value = "";
     this.attributes = {};
+    this.dataset = {};
     this.style = {};
     this._text = "";
     this.disabled = false;
@@ -35,48 +36,85 @@ class Element {
   removeAttribute(k) {
     delete this.attributes[k];
   }
+  matches() {
+    return ["i18n", "en", "i18nAria", "i18nPlaceholder"]
+      .some(key => Object.hasOwn(this.dataset, key));
+  }
+  querySelectorAll() {
+    return this.children.flatMap(child =>
+      [...(child.matches() ? [child] : []), ...child.querySelectorAll()]);
+  }
 }
 function fixture() {
   const mine = new Element("div"),
     admin = new Element("div");
   const listeners = new Map();
+  function listen(event, handler) {
+    if (!listeners.has(event)) listeners.set(event, []);
+    listeners.get(event).push(handler);
+  }
+  function dispatch(event) {
+    for (const handler of listeners.get(event) ?? []) handler();
+  }
   const window = {
     addEventListener(event, handler) {
-      listeners.set("window:" + event, handler);
+      listen("window:" + event, handler);
     },
+    dispatchEvent(event) { dispatch("window:" + event.type); },
   };
   const document = {
     hidden: false,
-    addEventListener(event, handler) { listeners.set(event, handler); },
+    documentElement: {},
+    addEventListener: listen,
     getElementById(id) {
       if (id === "account-privacy") return mine;
       if (id === "admin-privacy") return admin;
+      if (id === "language") return null;
       throw Error("Unrecognized privacy root: " + id);
+    },
+    querySelector() { return null; },
+    querySelectorAll() {
+      return [...mine.querySelectorAll(), ...admin.querySelectorAll()];
     },
     createElement(tag) {
       return new Element(tag);
     },
   };
-  vm.runInNewContext(
-    fs.readFileSync(
-      path.join(
-        __dirname,
-        "../services/business-api/public/account-privacy.js",
-      ),
-      "utf8",
-    ),
-    {
+  let revision = 0;
+  let arabicEnabled = false;
+  const context = vm.createContext({
       window,
       document,
+      Element,
+      Event,
       AbortController,
+      AbortSignal,
       URLSearchParams,
       crypto: { randomUUID: require("node:crypto").randomUUID },
-    },
-  );
+      fetch: async (url) => {
+        assert.equal(url, "/api/regions?include=languages");
+        return {ok: true, json: async () => ({
+          default_language: "en", enabled_languages: arabicEnabled ? ["en", "ar"] : ["en"], revision,
+        })};
+      },
+  });
+  for (const script of ["locale-data.js", "language-activation.js", "locale.js",
+    "station-time.js", "account-privacy.js"]) {
+    vm.runInContext(fs.readFileSync(
+      path.join(__dirname, "../services/business-api/public", script), "utf8"), context);
+    if (script === "language-activation.js") context.EvLanguages = window.EvLanguages;
+  }
   return { mine, admin, ...window.EvPrivacyRequests,
-    hide() { document.hidden = true; listeners.get("visibilitychange")?.(); },
-    show() { document.hidden = false; listeners.get("visibilitychange")?.(); },
-    pagehide() { listeners.get("window:pagehide")?.(); },
+    hide() { document.hidden = true; dispatch("visibilitychange"); },
+    show() { document.hidden = false; dispatch("visibilitychange"); },
+    pagehide() { dispatch("window:pagehide"); },
+    locale: window.EvLocale,
+    get direction() { return document.documentElement.dir; },
+    async allowArabic(enabled) {
+      arabicEnabled = enabled;
+      revision++;
+      await window.EvLocale.refreshLanguages();
+    },
   };
 }
 function nodes(root, tag) {
@@ -575,7 +613,7 @@ test("Admin private decision history renders only after request and remains text
   await history.onclick();
   assert.equal(calls.length, 2);
   assert.equal(calls[1], "admin/privacy-requests/22/reviews");
-  assert.match(ui.admin.textContent, /pending → reviewing/);
+  assert.match(ui.admin.textContent, /From Pending to Reviewing/);
   assert.match(ui.admin.textContent, /<img src=x onerror=alert\(1\)>/);
   assert.equal(nodes(ui.admin, "img").length, 0);
 });
@@ -638,10 +676,19 @@ test("Admin can page private review history without retaining stale notes or con
   });
   await tick();
   const button = (label) => nodes(ui.admin, "button").find(node => node.textContent === label);
-  await button("Private review history / سجل المراجعة").onclick();
+  await button("Private review history").onclick();
   assert.match(ui.admin.textContent, /First-page private note/);
   const next = button("Next");
   assert.ok(next);
+  await ui.allowArabic(true);
+  ui.locale.set("ar");
+  assert.equal(next, button("التالي"));
+  assert.equal(button("السابق").disabled, true);
+  assert.match(ui.admin.textContent, /الصفحة 1 من 2/);
+  ui.locale.set("en");
+  assert.equal(next, button("Next"));
+  assert.match(ui.admin.textContent, /Page 1 \/ 2/);
+  assert.equal(calls.length, 2);
   await next.onclick();
   assert.match(ui.admin.textContent, /Review history unavailable/);
   assert.doesNotMatch(ui.admin.textContent, /First-page private note/);
@@ -659,6 +706,81 @@ test("Admin can page private review history without retaining stale notes or con
     ["admin/privacy-requests/22/reviews?page=2", "GET"],
     ["admin/privacy-requests/22/reviews", "GET"],
   ]);
+});
+
+test("Admin history follows confirmed language policy and preserves private evidence without further reads", async () => {
+  const ui = fixture();
+  const note = '<b>{from} $& $1</b> Private العربية';
+  const first = historyPage([
+    {id: 5, from_status: "pending", to_status: "reviewing",
+      note, created_at: "2026-11-07 12:00:00.123456"},
+    {id: 4, from_status: "blocked_external", to_status: "closed_review",
+      note: "Invalid clock evidence", created_at: "2026-02-30T12:00:00Z"},
+    {id: 3, from_status: "reviewing", to_status: "withdrawn",
+      note: "Withdrawn evidence", created_at: "2026-11-07T15:00:00+03:00"},
+  ]);
+  const replies = [first, {...first, privacy_request_id: 23}, historyPage([])];
+  const calls = [];
+  ui.setAdminActor({role: "admin", id: 4}, async (path, method) => {
+    calls.push([path, method]);
+    if (path.endsWith("/reviews")) return replies.shift();
+    return page([{...record, owner: {id: 3, name: "Private Customer", email: "private@example.test"},
+      details: "Request details retained for authorized review."}]);
+  });
+  await tick();
+  ui.locale.set("ar");
+  assert.equal(ui.locale.language, "en");
+  const open = nodes(ui.admin, "button").find(node => node.textContent === "Private review history");
+  assert.ok(open);
+  await open.onclick();
+  assert.match(ui.admin.textContent, /From Pending to Reviewing/);
+  assert.match(ui.admin.textContent, /From External review required to Review closed/);
+  assert.match(ui.admin.textContent, /From Reviewing to Withdrawn/);
+  assert.match(ui.admin.textContent, /Event time unavailable/);
+  assert.doesNotMatch(ui.admin.textContent, /2026-02-30/);
+  const [clock, offsetClock] = nodes(ui.admin, "time");
+  assert.equal(clock.dateTime, "2026-11-07T12:00:00.123Z");
+  assert.equal(offsetClock.dateTime, "2026-11-07T12:00:00.000Z");
+  assert.match(clock.textContent, /12:00.*\(UTC\)/);
+  const englishClock = clock.textContent;
+  const [privateNote] = nodes(ui.admin, "bdi");
+  assert.equal(privateNote.textContent, note);
+  assert.equal(nodes(ui.admin, "b").length, 0);
+  await ui.allowArabic(true);
+  ui.locale.set("ar");
+  assert.equal(ui.direction, "rtl");
+  assert.equal(open.textContent, "سجل المراجعة الخاص");
+  assert.match(ui.admin.textContent, /أسباب المراجعة الخاصة متاحة للمسؤولين فقط/);
+  assert.match(ui.admin.textContent, /من قيد الانتظار إلى قيد المراجعة/);
+  assert.match(ui.admin.textContent, /من بانتظار مراجعة خارجية إلى أُغلقت المراجعة/);
+  assert.match(ui.admin.textContent, /من قيد المراجعة إلى مسحوب/);
+  assert.match(ui.admin.textContent, /وقت الحدث غير متاح/);
+  assert.equal(nodes(ui.admin, "time")[0], clock);
+  assert.equal(clock.dateTime, "2026-11-07T12:00:00.123Z");
+  assert.notEqual(clock.textContent, englishClock);
+  assert.match(clock.textContent, /\(UTC\)/);
+  assert.equal(nodes(ui.admin, "bdi")[0], privateNote);
+  assert.equal(privateNote.textContent, note);
+  assert.equal(calls.length, 2);
+
+  await open.onclick();
+  assert.match(ui.admin.textContent, /سجل المراجعة غير متاح/);
+  assert.doesNotMatch(ui.admin.textContent, /Invalid clock evidence|Private العربية/);
+  const retry = nodes(ui.admin, "button").find(node => node.textContent === "إعادة المحاولة");
+  assert.ok(retry);
+  await ui.allowArabic(false);
+  assert.equal(ui.direction, "ltr");
+  assert.equal(open.textContent, "Private review history");
+  assert.equal(retry.textContent, "Retry");
+  assert.match(ui.admin.textContent, /Review history unavailable/);
+  assert.equal(calls.length, 3);
+  await retry.onclick();
+  assert.match(ui.admin.textContent, /No recorded review decisions/);
+  await ui.allowArabic(true);
+  assert.equal(ui.locale.language, "ar");
+  assert.match(ui.admin.textContent, /لا توجد قرارات مراجعة مسجّلة/);
+  assert.deepEqual(calls.slice(1), Array.from({length: 3}, () =>
+    ["admin/privacy-requests/22/reviews", "GET"]));
 });
 
 test("delayed private privacy review history cannot reappear after logout", async () => {

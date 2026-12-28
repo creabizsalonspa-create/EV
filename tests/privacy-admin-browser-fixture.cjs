@@ -17,14 +17,24 @@ const fs = require("node:fs"),
     await page.setContent(
       '<!doctype html><html><body><section id="account-privacy"></section><section id="admin-privacy"></section></body></html>',
     );
-    await page.addScriptTag({
-      content: fs.readFileSync(
-        "services/business-api/public/account-privacy.js",
-        "utf8",
-      ),
-    });
     await page.evaluate(() => {
-      window.fixture = { releases: [], patches: 0, owner: 2, historyReads: 0, historyCase: 23 };
+      window.fixture = {
+        releases: [], patches: 0, owner: 2, historyReads: 0, historyCase: 23,
+        languagePolicy: {default_language: "en", enabled_languages: ["en"], revision: 1},
+      };
+      window.fetch = async (path) => {
+        if (path !== "/api/regions?include=languages") throw Error("Unexpected fixture request");
+        return new Response(JSON.stringify(window.fixture.languagePolicy));
+      };
+    });
+    for (const script of ["locale-data.js", "language-activation.js", "locale.js",
+      "station-time.js", "account-privacy.js"]) {
+      await page.addScriptTag({
+        content: fs.readFileSync("services/business-api/public/" + script, "utf8"),
+      });
+    }
+    await page.evaluate(async () => {
+      await window.EvLocale.refreshLanguages();
       const api = async (path, method = "GET", body) => {
         if (method === "PATCH") {
           window.fixture.patches++;
@@ -74,13 +84,37 @@ const fs = require("node:fs"),
       })
       .waitFor();
     assert.equal(await root.locator("img").count(), 0);
-    const history = root.getByRole("button", { name: "Private review history / سجل المراجعة", exact: true });
+    const history = root.getByRole("button", { name: "Private review history", exact: true });
     await history.click();
     await root.getByText("Review history unavailable.", { exact: true }).waitFor();
     assert.equal(await root.getByText("Synthetic private review note", { exact: false }).count(), 0);
     await page.evaluate(() => { window.fixture.historyCase = 22; });
-    await history.click();
-    await root.getByText("Synthetic private review note", { exact: false }).waitFor();
+    await root.getByRole("button", {name: "Retry", exact: true}).click();
+    const historyNote = root.getByText("Synthetic private review note", { exact: true });
+    await historyNote.waitFor();
+    await root.getByText("From Pending to Reviewing", { exact: true }).waitFor();
+    const clock = root.locator("time");
+    assert.equal(await clock.getAttribute("datetime"), "2026-11-07T12:00:00.000Z");
+    const englishClock = await clock.innerText();
+    await page.evaluate(async () => {
+      window.fixture.languagePolicy = {default_language: "en", enabled_languages: ["en", "ar"], revision: 2};
+      await window.EvLocale.refreshLanguages();
+      window.EvLocale.set("ar");
+    });
+    await root.getByRole("button", {name: "سجل المراجعة الخاص", exact: true}).waitFor();
+    await root.getByText("من قيد الانتظار إلى قيد المراجعة", { exact: true }).waitFor();
+    assert.equal(await page.locator("html").getAttribute("dir"), "rtl");
+    assert.equal(await historyNote.innerText(), "Synthetic private review note");
+    assert.equal(await clock.getAttribute("datetime"), "2026-11-07T12:00:00.000Z");
+    assert.notEqual(await clock.innerText(), englishClock);
+    await page.evaluate(async () => {
+      window.fixture.languagePolicy = {default_language: "en", enabled_languages: ["en"], revision: 3};
+      await window.EvLocale.refreshLanguages();
+    });
+    await history.waitFor();
+    assert.equal(await page.locator("html").getAttribute("dir"), "ltr");
+    assert.equal(await historyNote.innerText(), "Synthetic private review note");
+    assert.equal(await clock.innerText(), englishClock);
     assert.equal(await page.evaluate(() => window.fixture.historyReads), 2);
     assert.equal(await page.evaluate(() => window.fixture.patches), 0);
     const form = root.getByRole("form", { name: "Privacy review decision 22" });

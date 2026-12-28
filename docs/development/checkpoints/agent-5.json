@@ -457,6 +457,16 @@
       "implementation": "Expose older private review decisions through explicit scoped page navigation. Verify requested case, page, last page and row count before showing any private notes. Retire old controls and notes during a new read, and retry a failed page without repeating a write. New paging actions use existing English and Arabic labels and the platform policy.",
       "verification": "The exact parent renderer failed the added case because no next-page action was available. All 40 local renderer tests passed with the change. The regression covers 26 reviews, a wrong-page reply, cleared private content, detached-control rejection, exact-page retry and a return to page one. Both JavaScript files parsed. Connected browser and Laravel checks remain pending.",
       "next_action": "Wait for exact protected PR #905 validation and integration, then reconcile the follow-up independently."
+    },
+    "localization_followup": {
+      "requirement_ids": ["4.1.6", "2.10.5", "2.10.7"],
+      "branch": "agent5/prepared-privacy-history-locale-20261228",
+      "prepared_parent_sha": "7ecf0f3081dcc0ac870b485ad52c795902d7fca7",
+      "implementation": "Use the existing language policy for the scoped Admin history button, transition labels, paging and retry controls, and empty or unavailable feedback. Show valid source clocks as localized UTC times with their canonical datetime, and invalid clocks as neutral unavailable text. Retain the literal, directionally isolated review notes and mounted history without an additional private read when the language changes.",
+      "verification": "The exact prepared parent failed the English-default history control assertion. All 41 privacy renderer tests passed in Asia/Dubai and America/Los_Angeles using the production language policy, locale data and clock renderer. Tests verify Arabic activation and fallback, page and retry labels, stable datetime, malformed clock handling, literal notes and exact private GET counts. JavaScript syntax and bilingual resource validation passed. The expanded synthetic Chromium fixture is pending because the local Chromium executor lacks its browser binary.",
+      "pending_ci": [],
+      "pending_integration": true,
+      "next_action": "After protected integration of #905, reconcile pagination and localization and run required exact-head Platform and connected privacy verification. Broader workflow translation, regional presentation, privacy and production acceptance remain open."
     }
   }
 }

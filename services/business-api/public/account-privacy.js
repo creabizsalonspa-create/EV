@@ -577,13 +577,14 @@ window.EvPrivacyRequests = (() => {
         state.request = api;
         const filters = el("form");
         filters.setAttribute("aria-label", "Admin privacy request filters");
-        const status = select([
+        const reviewStatuses = new Map([
             ["pending", "Pending"],
             ["reviewing", "Reviewing"],
             ["blocked_external", "External review required"],
             ["closed_review", "Review closed"],
             ["withdrawn", "Withdrawn"],
         ]);
+        const status = select([...reviewStatuses]);
         const kind = select([
             ["", "All types"],
             ["access", "Data access"],
@@ -794,8 +795,13 @@ window.EvPrivacyRequests = (() => {
                         card.append(inspect, assessmentHost);
                     }
                     const historyHost = el("div");
+                    const historyLabel = (tag, label, values) =>
+                        window.EvLocale.bind(el(tag), label, values);
                     let historyVersion = 0;
-                    const history = button("Private review history / سجل المراجعة", () => readHistory(1));
+                    const history = window.EvLocale.bind(
+                        button("Private review history", () => readHistory(1)),
+                        "Private review history",
+                    );
                     async function readHistory(target) {
                         if (!Number.isSafeInteger(target) || target < 1 || target > 100000) return;
                         if (!active(state, generation, controller) || history.disabled) return;
@@ -804,8 +810,7 @@ window.EvPrivacyRequests = (() => {
                             const node = button(label, () => {
                                 if (version === historyVersion) return readHistory(target);
                             });
-                            window.EvLocale?.bind(node, label);
-                            return node;
+                            return window.EvLocale.bind(node, label);
                         };
                         historyHost.replaceChildren();
                         history.disabled = true;
@@ -832,10 +837,8 @@ window.EvPrivacyRequests = (() => {
                                     !entry || typeof entry !== "object" ||
                                     !Number.isSafeInteger(entry.id) || entry.id < 1 ||
                                     (index > 0 && entries[index - 1].id <= entry.id) ||
-                                    !["pending", "reviewing", "blocked_external",
-                                      "closed_review", "withdrawn"].includes(entry.from_status) ||
-                                    !["pending", "reviewing", "blocked_external",
-                                      "closed_review", "withdrawn"].includes(entry.to_status) ||
+                                    !reviewStatuses.has(entry.from_status) ||
+                                    !reviewStatuses.has(entry.to_status) ||
                                     typeof entry.note !== "string" ||
                                     entry.note.length > 2000 ||
                                     typeof entry.created_at !== "string" ||
@@ -844,32 +847,28 @@ window.EvPrivacyRequests = (() => {
                             }
                             const list = el("ul");
                             for (const item of entries) {
-                                list.append(
-                                    el(
-                                        "li",
-                                        item.created_at +
-                                            " · " +
-                                            item.from_status +
-                                            " → " +
-                                            item.to_status +
-                                            " · " +
-                                            item.note,
-                                    ),
+                                const row = el("li");
+                                const instant = window.EvStationTime.serverEventDateTime(item.created_at);
+                                const clock = window.EvStationTime.bindServerEventTime(
+                                    el(instant ? "time" : "span"), item.created_at);
+                                if (instant) clock.dateTime = instant;
+                                row.append(
+                                    clock,
+                                    el("span", " · "),
+                                    historyLabel("span", "From {from} to {to}", {
+                                        from: {translate: reviewStatuses.get(item.from_status)},
+                                        to: {translate: reviewStatuses.get(item.to_status)},
+                                    }),
+                                    el("span", " · "),
+                                    el("bdi", item.note),
                                 );
+                                list.append(row);
                             }
                             if (!entries.length) {
-                                list.append(
-                                    el(
-                                        "li",
-                                        "No recorded review decisions.",
-                                    ),
-                                );
+                                list.append(historyLabel("li", "No recorded review decisions."));
                             }
                             historyHost.replaceChildren(
-                                el(
-                                    "p",
-                                    "Private review reasons are visible to Admin only.",
-                                ),
+                                historyLabel("p", "Private review reasons are visible to Admin only."),
                                 list,
                             );
                             if (response.last_page > 1) {
@@ -878,8 +877,7 @@ window.EvPrivacyRequests = (() => {
                                 previous.disabled = target === 1;
                                 const next = control("Next", target + 1);
                                 next.disabled = target >= Math.min(response.last_page, 100000);
-                                const label = el("span", "Page " + target + " / " + response.last_page);
-                                window.EvLocale?.bind(label, "Page {page} / {last}",
+                                const label = historyLabel("span", "Page {page} / {last}",
                                     {page: target, last: response.last_page});
                                 nav.append(previous, label, next);
                                 historyHost.append(nav);
@@ -887,7 +885,7 @@ window.EvPrivacyRequests = (() => {
                         } catch {
                             if (active(state, generation, controller)) {
                                 historyHost.replaceChildren(
-                                    el("p", "Review history unavailable."),
+                                    historyLabel("p", "Review history unavailable."),
                                     control("Retry", target),
                                 );
                             }
