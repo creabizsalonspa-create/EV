@@ -1,0 +1,8 @@
+{
+  "agent": 1,
+  "requirement": "5.2.9",
+  "canonical_sha": "ec5912a286b32149e67c11ce990484af3ba15ca4",
+  "implementation": "Bind requested diagnostic page and bounded pagination metadata to the response. Reject duplicate receipt identifiers before rendering or presenting actions.",
+  "verification": "Five malformed pages accepted on canonical are rejected on prepared source. Valid populated and empty pages pass. JavaScript syntax passes; connected browser checks remain pending.",
+  "integration": "Reconcile with the preceding ready repair history and active #909 if touched. No requirement credit."
+}

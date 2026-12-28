@@ -2342,7 +2342,13 @@ window.createVendorWorkspace = ({
                 ) ||
                 result.maximum_file_bytes !== 524288 ||
                 result.charging_capacity_changed !== false ||
-                !Array.isArray(result.data)
+                !Array.isArray(result.data) ||
+                result.current_page !== page ||
+                !Number.isSafeInteger(result.last_page) ||
+                result.last_page < page ||
+                !Number.isSafeInteger(result.total) ||
+                result.total < result.data.length ||
+                result.data.length > 25
             )
                 throw Error("Unexpected diagnostic capability.");
             // Reject an inconsistent page before mounting any receipt or
@@ -2355,7 +2361,7 @@ window.createVendorWorkspace = ({
                 row.evidence !== result.evidence ||
                 row.physical_device_verified !== false ||
                 typeof row.can_download !== "boolean"
-            ))
+            ) || new Set(result.data.map((row) => row.id)).size !== result.data.length)
                 throw Error("Unexpected diagnostic receipt.");
             history.append(
                 ui(
