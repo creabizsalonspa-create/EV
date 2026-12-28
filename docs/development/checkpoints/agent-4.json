@@ -559,5 +559,29 @@
     },
     "current_base_compatibility": "Reconciled after #899. Confirmed the source, connected test and Agent 4 checkpoint have no overlap with the merged Admin role and audit history. Prepared renderer checks passed against the merged English/Arabic assets; hosted Platform proof pending.",
     "failed_view_read_recovery": "The exact prior candidate left a mounted form visible after a failed Back read but silently blocked subsequent upload. Only a validated replacement now retires the mounted view and switches its page. An authoritative denial clears private controls. The focused actual-renderer proof in Asia/Dubai and America/Los_Angeles verified localized failure, retained form and file, one explicitly attempted list read, the original scoped upload, and read-only confirmed receipt recovery. The connected fixture covers the Arabic failure path without adding production requests. JavaScript syntax and whitespace checks passed. Hosted Platform and browser validation remain pending."
+  },
+  "browser_privacy_receipt_clock_candidate": {
+    "requirements": [
+      "2.10.7"
+    ],
+    "branch": "agent4/prepared-privacy-receipt-clocks-app37",
+    "canonical_sha": "c4e77378a64c77aa83f7678847f4d32e302a6756",
+    "implementation": "Apply shared English and Arabic UTC presentation to customer and vendor privacy request creation and private access-copy expiry. Keep validated machine-readable instants on time elements, fall back for malformed dates, and preserve existing visibility, credentials, private data and access checks.",
+    "verification": "Exact canonical regression reproduced raw timestamps and bilingual expiry text. All 42 focused privacy Node tests, syntax and whitespace passed. Three-way combined account-privacy.js and account-privacy.cjs with Agent 5 Admin history snapshot 6a93500629eb16354bcda270a210e555690dd987 without conflicts and reran all 42 focused tests successfully. Verified both locales, same mounted receipt, exact UTC metadata, malformed fallback, and no additional private reads. Reconciled all three touched source/test files without conflicts against exact #908 head ab9e7dcd and its identical merge-preview tree. All 42 local privacy tests passed in Los Angeles and Dubai device time zones. These are local fixtures; hosted acceptance is pending.",
+    "next_action": "Wait for protected #908 integration and verify its canonical merge tree equals the pinned #908 tree. Then verify this isolated customer/vendor presentation delta and run hosted Platform and the connected privacy browser workflow. Preserve full regional and production acceptance as open.",
+    "prepared_against_pr": 908,
+    "prepared_against_source_sha": "ab9e7dcd8853bd37bc528e8059c9dd235b5be90b",
+    "prepared_against_tree_sha": "fc6d80e7942058b9af113da8280ee0539516dc13"
+  },
+  "browser_private_copy_language_candidate": {
+    "requirements": [
+      "2.10.7"
+    ],
+    "branch": "agent4/prepared-privacy-copy-language-app39",
+    "canonical_sha": "ec5912a286b32149e67c11ce990484af3ba15ca4",
+    "preceding_receipt_candidate_sha": "d6ae41c725f5a90662aa23fe3012a80e3a9d067a",
+    "implementation": "Translate customer and vendor private copy credentials, view and discard actions, recovery messages, refresh and expired or discarded states. Apply enabled Arabic in place and return to English when Super Admin disables Arabic. Preserve controls and entered credentials during language switches, existing request authority and private copy visibility cleanup.",
+    "verification": "The same regression fixture failed against the preceding receipt candidate. The 43 production-script privacy fixtures passed in Asia/Dubai and Pacific/Honolulu. They cover both roles, English defaults, Arabic enablement and disablement, mounted inputs, no locale-induced requests, translated failures and terminal outcomes, and removal of cleared status messages. All touched preimages and runtime dependencies matched exact #908 on canonical after merge. JavaScript syntax and whitespace checks passed.",
+    "next_action": "Keep protected PR #909 exclusive. Reconcile its final canonical tree, then run hosted Platform and the connected browser privacy workflow for the sequenced Agent 4 candidate. Keep full regional and production acceptance open."
   }
 }
