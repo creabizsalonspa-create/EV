@@ -230,5 +230,17 @@
     "implementation": "Reconciled the same six verified OCPI source and test blobs above the account candidate's connected access-copy selector correction. No production or OCPI entry point changed.",
     "verification": "Exact ancestry and seven-file compare verified. Both account correction paths are disjoint from OCPI changes and the measured runtime and locale dictionary are byte-identical.",
     "next_action": "Require successful exact-head Platform on #911, verify the canonical merge tree, then open this batch for protected Platform validation."
+  },
+  "ocpi_912_expiry_fixture_correction": {
+    "pr": 912,
+    "prior_head": "bcf23973f027db429eae074e3caf2221e4becd69",
+    "prepared_branch": "agent2/prepared-ocpi-expiry-fixture-912-20261228",
+    "platform_run": 52311735127,
+    "business_job": 161783775200,
+    "connector_postgres_job": 161783775213,
+    "failure": "Both jobs stopped on the same undefined active_target_key property from a reused test Query Builder after public reconciliation correctly indicated reservation_closed=false.",
+    "correction": "Instantiate fresh owner-row and reserve-command queries for every fixture read and update. The fixture retains all original assertions; production source-validation code is unchanged.",
+    "verification": "Pinned Laravel 12.77.0 BuildsQueries::first leaves LIMIT 1, and exact SQLite/PostgreSQL update grammar branches select rowid/ctid on the same builder. The local PHP 8.4 fixture reproduced this selection mutation in both grammars and verified new builders retain the required field. PHP parse, exact assertion preservation and Git whitespace checks passed. Hosted connected Laravel and Platform pending.",
+    "next_action": "Apply the test-only correction to PR #912 through the coordinator and verify exact-head Platform and applicable Native checks."
   }
 }

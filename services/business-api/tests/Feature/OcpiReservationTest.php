@@ -275,18 +275,19 @@ class OcpiReservationTest extends TestCase
         $f = $this->setupReservation();
         [$order] = $this->reserve($f);
         $url = '/api/roaming/sandbox-orders/'.$order->id;
-        $orders = DB::table('ocpi_roaming_orders')->where('id', $order->id);
-        $reserve = DB::table('ocpi_roaming_commands')->where('order_id', $order->id)->where('action', 'RESERVE_NOW');
-        $claim = $reserve->first();
+        // first() leaves a limit on its builder. Use a new query for each fixture operation.
+        $orders = fn () => DB::table('ocpi_roaming_orders')->where('id', $order->id);
+        $reserve = fn () => DB::table('ocpi_roaming_commands')->where('order_id', $order->id)->where('action', 'RESERVE_NOW');
+        $claim = $reserve()->first();
         $expiry = CarbonImmutable::parse($order->reservation_expires_at, 'UTC');
 
         $this->travelTo($expiry->subMinutes(2));
         $this->deleteJson($url.'/authority')->assertOk();
         $this->freshAvailable($f);
-        $orders->update(['reservation_expires_at' => $expiry->subMinutes(3)]);
+        $orders()->update(['reservation_expires_at' => $expiry->subMinutes(3)]);
         $this->postJson($url.'/reconcile')->assertOk()->assertJsonPath('reservation_closed', false);
-        $this->assertSame($order->active_target_key, $orders->first()->active_target_key);
-        $orders->update(['reservation_expires_at' => $order->reservation_expires_at]);
+        $this->assertSame($order->active_target_key, $orders()->first()->active_target_key);
+        $orders()->update(['reservation_expires_at' => $order->reservation_expires_at]);
 
         $this->travelTo($expiry);
         $this->freshAvailable($f);
@@ -298,14 +299,14 @@ class OcpiReservationTest extends TestCase
             ['state' => 'not_dispatched'],
             ['intent_hash' => str_repeat('a', 64)],
         ] as $invalid) {
-            $reserve->update($invalid);
+            $reserve()->update($invalid);
             $this->postJson($url.'/reconcile')->assertOk()->assertJsonPath('reservation_closed', false);
-            $this->assertSame($order->active_target_key, $orders->first()->active_target_key);
-            $this->assertNull($orders->first()->reservation_closed_at);
-            $reserve->update(['attempted_at' => $claim->attempted_at, 'state' => $claim->state, 'intent_hash' => $claim->intent_hash]);
+            $this->assertSame($order->active_target_key, $orders()->first()->active_target_key);
+            $this->assertNull($orders()->first()->reservation_closed_at);
+            $reserve()->update(['attempted_at' => $claim->attempted_at, 'state' => $claim->state, 'intent_hash' => $claim->intent_hash]);
         }
         $this->postJson($url.'/reconcile')->assertOk()->assertJsonPath('reservation_closed', true);
-        $this->assertNull($orders->first()->active_target_key);
+        $this->assertNull($orders()->first()->active_target_key);
         $this->assertCount(2, $this->writes);
         $this->assertDatabaseCount('finance_invoices', 0);
     }
