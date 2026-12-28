@@ -639,6 +639,14 @@
       "prepared_branch": "agent4/prepared-private-evidence-page-app46",
       "verification": "Exact #914 merge-preview tree equals its head tree. Renderer and connected suite carry forward byte for byte. The exact runtime proved that wrong case pages preserve the mounted file and consent and wrong receipt pages keep read-only retry. Dubai and Honolulu fixtures passed with matching English and Arabic selectors and valid receipt recovery. Nine orchestration tests, multipart transport, syntax, and whitespace checks passed.",
       "connected_test_path": "Platform validation, business-platform, Financial browser workflows runs tests/financial-connected.cjs after enabling Arabic in the disposable environment. The suite runs tests/payment-case-evidence.cjs in its existing independent four-login window and writes artifacts/finance-commercial/payment-case-evidence.txt. No change to login budget, workflow triggers or external approval. Full Laravel and browser execution awaits protected selection."
+    },
+    "pr_915_receipt_clock_preflight": {
+      "canonical_sha": "140156f145fcb661f9e814c1c748f42eb9f0ceac",
+      "source_sha": "09380e7c850c1f23db58b326510266472c4deb21",
+      "expected_merge_tree": "a8f07dfe132a3867555846cab3ea6273ba7c1ff4",
+      "prepared_branch": "agent4/prepared-private-evidence-receipt-clock-app47",
+      "implementation": "When retrieving the confirmed private upload, require the exact stored creation timestamp reported by the upload response in addition to matching the existing receipt identity and file metadata. Both API paths use the same persisted value. A contradictory clock keeps the bilingual workflow read-only until the original receipt is verified.",
+      "verification": "The exact #915 renderer accepted a receipt with a replaced timestamp and displayed it. The corrected renderer passed in Dubai and Honolulu using exact #915 locale assets and the existing wrong-page cases. Verified no receipt or download appears on a contradictory clock, a subsequent GET recovers the exact UTC receipt, and the sequence writes once. The connected regression injects one additional synthetic GET in the existing four-login workflow and checks the Arabic recovery selector, preserved read-only state and verified final receipt. Syntax and whitespace passed. Connected Laravel and browser execution awaits protected selection."
     }
   }
 }
