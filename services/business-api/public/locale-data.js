@@ -3925,4 +3925,12 @@ window.EV_MESSAGES = {
     "Secure operation identity unavailable.": { en: "Secure operation identity unavailable.", ar: "معرّف العملية الآمن غير متاح." },
     "Contract review outcome uncertain. Refresh before any further decision.": { en: "Contract review outcome uncertain. Refresh before any further decision.", ar: "نتيجة مراجعة العقد غير مؤكدة. حدّث قبل اتخاذ أي قرار آخر." },
     "Revoke provider authorization before withdrawing the review.": { en: "Revoke provider authorization before withdrawing the review.", ar: "ألغِ تفويض مقدم الخدمة قبل سحب المراجعة." },
+    "Private review history": { en: "Private review history", ar: "سجل المراجعة الخاص" },
+    "Private review reasons are visible to Admin only.": { en: "Private review reasons are visible to Admin only.", ar: "أسباب المراجعة الخاصة متاحة للمسؤولين فقط." },
+    "No recorded review decisions.": { en: "No recorded review decisions.", ar: "لا توجد قرارات مراجعة مسجّلة." },
+    "Review history unavailable.": { en: "Review history unavailable.", ar: "سجل المراجعة غير متاح." },
+    "Reviewing": { en: "Reviewing", ar: "قيد المراجعة" },
+    "External review required": { en: "External review required", ar: "بانتظار مراجعة خارجية" },
+    "Review closed": { en: "Review closed", ar: "أُغلقت المراجعة" },
+    "Withdrawn": { en: "Withdrawn", ar: "مسحوب" },
 };
