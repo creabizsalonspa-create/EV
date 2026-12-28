@@ -390,7 +390,69 @@ async function verifyOpenAdminFormTracksNewPolicy() {
     }
 }
 
+async function verifyAdminLanguageNavigation() {
+    const window = new EventTarget();
+    const toggle = {checked:false}, save = {}, refresh = {};
+    const form = {elements:{arabic_enabled:toggle}, reset(){toggle.checked=false;}, querySelector:()=>save};
+    const status = {dataset:{}};
+    const root = {querySelector:()=>form};
+    const document = {documentElement:{lang:"en"}, getElementById:id=>({
+        "admin-settings":root, "admin-language-refresh":refresh, "admin-language-status":status,
+    })[id]};
+    const policy = (revision, enabled) => ({
+        default_language:"en", revision, arabic_enabled:enabled,
+        enabled_languages:enabled ? ["en","ar"] : ["en"],
+    });
+    const reads = [], writes = [], confirmed = [];
+    let finishRead, finishSave;
+    window.EvLocale = {refreshLanguages:async settings => { confirmed.push(settings); }};
+    runInNewContext(readFileSync("services/business-api/public/admin-language-settings.js","utf8"), {window, document});
+    const submit = () => form.onsubmit({preventDefault(){}});
+    const nextPage = name => window.dispatchEvent(new Event(name));
+    const first = window.EvAdminLanguageSettings.setActor({role:"admin"}, (_, method, body) => {
+        if (method === "PUT") {
+            writes.push(body);
+            return new Promise(resolve => { finishSave=resolve; });
+        }
+        reads.push(method);
+        return new Promise(resolve => { finishRead=resolve; });
+    });
+    nextPage("pagehide");
+    finishRead(policy(4,false));
+    await first;
+    assert.equal(form.hidden,true);
+    assert.deepEqual(confirmed,[]);
+    await refresh.onclick();
+    assert.equal(reads.length,1);
+    nextPage("pageshow");
+    assert.equal(reads.length,1);
+    const reopened = refresh.onclick();
+    finishRead(policy(4,false));
+    await reopened;
+    assert.equal(form.hidden,false);
+    toggle.checked = true;
+    const pendingSave = submit();
+    nextPage("pagehide");
+    assert.equal(save.disabled,true);
+    assert.equal(toggle.checked,false);
+    finishSave(policy(5,true));
+    await pendingSave;
+    await submit();
+    assert.equal(form.hidden,true);
+    assert.equal(writes.length,1);
+    assert.deepEqual(confirmed,[policy(4,false)]);
+    nextPage("pageshow");
+    const explicit = refresh.onclick();
+    finishRead(policy(5,true));
+    await explicit;
+    assert.equal(toggle.checked,true);
+    assert.equal(save.disabled,false);
+    assert.deepEqual(confirmed,[policy(4,false),policy(5,true)]);
+}
+
 (async () => {
+    await verifyAdminLanguageNavigation();
+    console.log("PASS retired Super Admin views cannot apply late language settings receipts.");
     await verifyCrossTabLanguageRefresh();
     console.log("PASS cross-tab changes refresh authoritative settings.");
     await verifyRevisionConflicts();

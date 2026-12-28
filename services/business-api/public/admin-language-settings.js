@@ -13,6 +13,7 @@ window.EvAdminLanguageSettings = (() => {
     let revision = null;
     let confirmedRevision = 0;
     let confirmedArabicEnabled = false;
+    let pageAvailable = true;
 
     function isBehindPolicy(settingsRevision) {
         return settingsRevision < (window.EvLanguages?.policyRevision ?? 0);
@@ -71,7 +72,7 @@ window.EvAdminLanguageSettings = (() => {
     }
 
     async function load() {
-        if (!request || refresh.disabled) return;
+        if (!pageAvailable || !request || refresh.disabled) return;
         const epoch = generation;
         revision = null;
         form.hidden = true;
@@ -100,12 +101,25 @@ window.EvAdminLanguageSettings = (() => {
     }
 
     refresh.onclick = load;
+    window.addEventListener("pagehide", () => {
+        pageAvailable = false;
+        if (!request) return;
+        generation++;
+        revision = null;
+        form.hidden = true;
+        form.reset();
+        save.disabled = true;
+        toggle.disabled = true;
+        refresh.disabled = false;
+        showStatus("Refresh to check current language settings.", "حدّث الصفحة للتحقق من إعدادات اللغة الحالية.");
+    });
+    window.addEventListener("pageshow", () => { pageAvailable = true; });
     window.addEventListener("ev:language-activation", () => {
         if (request && revision !== null && isBehindPolicy(revision)) retireStaleForm();
     });
     form.onsubmit = async event => {
         event.preventDefault();
-        if (!request || revision === null || save.disabled) return;
+        if (!pageAvailable || !request || revision === null || save.disabled) return;
         if (isBehindPolicy(revision)) {
             retireStaleForm();
             return;
