@@ -4,6 +4,7 @@ namespace App\Services\Ocpi;
 
 use App\Models\OcpiProvider;
 use App\Models\OcpiRecord;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -11,6 +12,8 @@ use InvalidArgumentException;
 final class CdrSessionClaims
 {
     public const BACKFILL_LIMIT = 100;
+
+    private const MAX_COMPETING_CLAIMS = 1000;
 
     public function __construct(private StoredSourceIntegrity $integrity) {}
 
@@ -41,8 +44,7 @@ final class CdrSessionClaims
 
     public function findings(OcpiRecord $cdr, string $sessionId): array
     {
-        $scope = OcpiRecord::query()->where('ocpi_provider_id', $cdr->ocpi_provider_id)->whereRaw("module = 'cdrs'")
-            ->where('country_code', $cdr->country_code)->where('party_id', $cdr->party_id);
+        $scope = $this->scope($cdr);
         $hasUnindexed = (clone $scope)->where(fn ($query) => $query->whereNull('cdr_session_claim_key')
             ->orWhereNull('cdr_session_claim_source_hash')->orWhereColumn('cdr_session_claim_source_hash', '<>', 'content_hash'))->exists();
         if ($hasUnindexed) {
@@ -76,8 +78,7 @@ final class CdrSessionClaims
         }
         // Use either independent lookup: a wrong key cannot hide a matching
         // projection, and a wrong projection cannot hide a matching key.
-        $candidates = (clone $scope)->where(fn ($query) => $query->where('cdr_session_claim_key', $claimKey)
-            ->orWhereRaw("($projection) = ?", [$sessionId]))->orderBy('id')->limit(2)->get();
+        $candidates = $this->sessionClaims(clone $scope, $claimKey, $projection, $sessionId)->limit(2)->get();
         if ($candidates->count() > 1) {
             $findings[] = 'multiple_cdrs_for_session';
         }
@@ -88,6 +89,33 @@ final class CdrSessionClaims
         }
 
         return $findings;
+    }
+
+    public function hasCompetingCharge(OcpiRecord $charge, string $sessionId): bool
+    {
+        $projection = self::projectionExpression($charge->getConnection()->getDriverName());
+        $claimKey = self::key($sessionId);
+        $claims = $this->sessionClaims($this->scope($charge), $claimKey, $projection, $sessionId)
+            ->where('id', '<>', $charge->id)->limit(self::MAX_COMPETING_CLAIMS + 1)->get();
+
+        // An accepted credit can share the original charging session. Verify
+        // its stored source before allowing it to count as a separate credit.
+        return $claims->count() > self::MAX_COMPETING_CLAIMS
+            || $claims->contains(fn (OcpiRecord $claim) => ! $this->integrity->consistent($claim)
+                || ($claim->normalized['session_id'] ?? null) !== $sessionId
+                || ($claim->normalized['credit'] ?? false) !== true);
+    }
+
+    private function scope(OcpiRecord $cdr): Builder
+    {
+        return OcpiRecord::query()->where('ocpi_provider_id', $cdr->ocpi_provider_id)->whereRaw("module = 'cdrs'")
+            ->where('country_code', $cdr->country_code)->where('party_id', $cdr->party_id);
+    }
+
+    private function sessionClaims(Builder $scope, string $claimKey, string $projection, string $sessionId): Builder
+    {
+        return $scope->where(fn ($query) => $query->where('cdr_session_claim_key', $claimKey)
+            ->orWhereRaw("($projection) = ?", [$sessionId]))->orderBy('id');
     }
 
     public function backfill(int $providerId, int $after, int $limit): array
