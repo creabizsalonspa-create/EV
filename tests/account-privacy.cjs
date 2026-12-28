@@ -134,7 +134,8 @@ const record = {
   created_at: "2026-11-07T10:00:00Z",
 };
 const historyPage = (data, overrides = {}) => ({
-  privacy_request_id: 22, current_page: 1, last_page: 1, total: data.length, data, ...overrides,
+  privacy_request_id: 22, through_review_id: data[0]?.id ?? 0,
+  current_page: 1, last_page: 1, total: data.length, data, ...overrides,
 });
 const page = (data = [record]) => ({
   current_page: 1,
@@ -664,13 +665,18 @@ test("Admin can page private review history without retaining stale notes or con
     ...row, id: 30 - i, note: "First-page private note",
   })), {last_page: 2, total: 26});
   const second = historyPage([{...row, id: 5, note: "Earlier private note"}],
-    {current_page: 2, last_page: 2, total: 26});
+    {current_page: 2, last_page: 2, total: 26, through_review_id: 30});
+  const shifted = historyPage([
+    {...row, id: 6, note: "Shifted private note"}, second.data[0],
+  ], {current_page: 2, last_page: 2, total: 27, through_review_id: 31});
   const calls = [];
   let badPage = true;
   ui.setAdminActor({role: "admin", id: 4}, async (path, method) => {
     calls.push([path, method]);
     if (path.endsWith("/reviews")) return first;
-    if (path.endsWith("/reviews?page=2")) return badPage ? first : second;
+    if (path.endsWith("/reviews?through_review_id=30")) return first;
+    if (path.endsWith("/reviews?page=2")) return shifted;
+    if (path.endsWith("/reviews?page=2&through_review_id=30")) return badPage ? shifted : second;
     return page([{...record, owner: {id: 3, name: "Private Customer", email: "private@example.test"},
       details: "Request details retained for authorized review."}]);
   });
@@ -692,6 +698,7 @@ test("Admin can page private review history without retaining stale notes or con
   await next.onclick();
   assert.match(ui.admin.textContent, /Review history unavailable/);
   assert.doesNotMatch(ui.admin.textContent, /First-page private note/);
+  assert.doesNotMatch(ui.admin.textContent, /Shifted private note/);
   await next.onclick();
   badPage = false;
   await button("Retry").onclick();
@@ -702,9 +709,9 @@ test("Admin can page private review history without retaining stale notes or con
   assert.doesNotMatch(ui.admin.textContent, /Earlier private note/);
   assert.deepEqual(calls.slice(1), [
     ["admin/privacy-requests/22/reviews", "GET"],
-    ["admin/privacy-requests/22/reviews?page=2", "GET"],
-    ["admin/privacy-requests/22/reviews?page=2", "GET"],
-    ["admin/privacy-requests/22/reviews", "GET"],
+    ["admin/privacy-requests/22/reviews?page=2&through_review_id=30", "GET"],
+    ["admin/privacy-requests/22/reviews?page=2&through_review_id=30", "GET"],
+    ["admin/privacy-requests/22/reviews?through_review_id=30", "GET"],
   ]);
 });
 

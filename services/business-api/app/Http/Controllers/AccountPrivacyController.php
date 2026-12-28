@@ -217,15 +217,21 @@ class AccountPrivacyController extends Controller
 
     public function adminHistory(Request $request, AccountPrivacyRequest $privacyCase)
     {
-        $request->validate(['page' => 'sometimes|integer|min:1|max:100000']);
+        $input = $request->validate([
+            'page' => 'sometimes|integer|min:1|max:100000',
+            'through_review_id' => 'sometimes|required|integer|min:0|max:9007199254740991',
+        ]);
 
-        return DB::transaction(function () use ($request, $privacyCase) {
+        return DB::transaction(function () use ($input, $request, $privacyCase) {
             $actor = AdminTransactionAuthority::requireCurrent($this->admin($request));
 
-            $page = DB::table('account_privacy_request_reviews')
-                ->where('privacy_request_id', $privacyCase->id)
+            $reviews = DB::table('account_privacy_request_reviews')
+                ->where('privacy_request_id', $privacyCase->id);
+            $throughReviewId = (int) ($input['through_review_id'] ?? $reviews->max('id'));
+            $page = $reviews->where('id', '<=', $throughReviewId)
                 ->orderByDesc('id')
-                ->paginate(25);
+                ->paginate(25)
+                ->appends(['through_review_id' => $throughReviewId]);
 
             $history = $page->through(fn ($event) => [
                 'id' => (int) $event->id,
@@ -242,7 +248,10 @@ class AccountPrivacyController extends Controller
                 'created_at' => now(),
             ]);
 
-            return response()->json($history->toArray() + ['privacy_request_id' => (int) $privacyCase->id])
+            return response()->json($history->toArray() + [
+                'privacy_request_id' => (int) $privacyCase->id,
+                'through_review_id' => $throughReviewId,
+            ])
                 ->header('Cache-Control', 'no-store, private');
         });
     }
