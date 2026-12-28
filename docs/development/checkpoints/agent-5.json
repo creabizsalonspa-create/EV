@@ -793,5 +793,17 @@
     "next_action": "Confirm #914 merge tree. Reconcile verified related private-evidence candidate if compatible and run exact hosted checks.",
     "prior_prepared_sha": "c0a1e68272c462375dbf299d900d5b0b2cdbf044",
     "anticipated_base_tree": "006e242d5e542204e643fdcc906278c07f962c18"
+  },
+  "account_private_evidence_batch": {
+    "requirements": [
+      "2.10.5",
+      "4.2.4"
+    ],
+    "anticipated_base_sha": "c549e42cefe5bb3dbf997f19d7a1aeadca66a214",
+    "branch": "agent5/prepared-user-security-workflows-20261228",
+    "session_source_sha": "eded8297cbbeef4325e9f60927452b834b34b589",
+    "private_evidence_source_sha": "de8573220b9289c4ad65773ee4cf79460a2a53eb",
+    "verification": "Session regression passed all six tests against the exact shared locale data. Private evidence renderer proof passed in Dubai and Los Angeles after combining the locale bundle, including holding the draft on the wrong case page and requiring verified receipt recovery. Connected test syntax passed and the existing Financial browser workflows include it. Hosted checks pending. Original requirement ledger unchanged.",
+    "next_action": "Confirm canonical #914 integration tree, then open the scoped combined candidate for protected checks."
   }
 }

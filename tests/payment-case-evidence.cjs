@@ -97,6 +97,7 @@ execFileSync(process.execPath, ["tests/case-evidence-client.cjs"], {
       failedConfirmedRefresh = false,
       hidConfirmedReceipt = false,
       contradictedConfirmedReceipt = false,
+      mismatchedConfirmedPage = false,
       original;
     await customer.route((url) => url.pathname === path, async (route) => {
       const request = route.request();
@@ -119,6 +120,14 @@ execFileSync(process.execPath, ["tests/case-evidence-client.cjs"], {
           response,
           json: { ...page, data: [{ ...page.data[0], kind: "other" }] },
         });
+      }
+      if (request.method() === "GET" && contradictedConfirmedReceipt && !mismatchedConfirmedPage) {
+        mismatchedConfirmedPage = true;
+        const response = await route.fetch();
+        const page = await response.json();
+        assert.equal(page.current_page, 1);
+        assert.equal(page.data[0].id, original);
+        return route.fulfill({ response, json: { ...page, current_page: 2, last_page: 2 } });
       }
       if (request.method() !== "POST") return route.continue();
       const submitted = await new Request(request.url(), {
@@ -151,17 +160,26 @@ execFileSync(process.execPath, ["tests/case-evidence-client.cjs"], {
     await panel.locator("input[type=checkbox]").check();
     const caseList = (url) => url.pathname === "/api/commercial/cases" && url.search === "?page=1";
     let interruptedListReads = 0;
-    const interruptCaseList = (route) => {
+    const interruptCaseList = async (route) => {
       assert.equal(route.request().method(), "GET");
       interruptedListReads++;
-      return route.abort("connectionfailed");
+      if (interruptedListReads === 1) return route.abort("connectionfailed");
+      const response = await route.fetch();
+      const page = await response.json();
+      assert.equal(page.current_page, 1);
+      return route.fulfill({
+        response,
+        json: { ...page, current_page: 2, last_page: 2 },
+      });
     };
     await customer.route(caseList, interruptCaseList);
     await customer.locator("#language").click();
     await panel.getByRole("button", { name: "العودة إلى النزاعات", exact: true }).click();
     await panel.getByRole("status").getByText("الطلب غير مؤكد أو غير متاح. حدّث قبل إعادة المحاولة.", { exact: true }).waitFor();
+    await panel.getByRole("button", { name: "العودة إلى النزاعات", exact: true }).click();
+    await panel.getByRole("status").getByText("الطلب غير مؤكد أو غير متاح. حدّث قبل إعادة المحاولة.", { exact: true }).waitFor();
     await customer.unroute(caseList, interruptCaseList);
-    assert.equal(interruptedListReads, 1);
+    assert.equal(interruptedListReads, 2);
     assert.equal(await panel.locator("input[type=checkbox]").isChecked(), true);
     assert.equal(await panel.locator("input[type=file]").evaluate((input) => input.files[0]?.name), "private.pdf");
     await customer.locator("#language").click();
@@ -209,6 +227,8 @@ execFileSync(process.execPath, ["tests/case-evidence-client.cjs"], {
       .getByRole("button", { name: "Upload private evidence", exact: true })
       .click();
     await feedback.getByText("Upload confirmed. Refresh the evidence list to view the receipt.", { exact: true }).waitFor();
+    await panel.getByRole("button", { name: "Refresh evidence list", exact: true }).waitFor();
+    assert.equal(await panel.locator("input[name=document]").isDisabled(), true);
     assert.deepEqual(evidenceRequests, ["POST", "POST", "GET"]);
     await customer.locator("#language").click();
     await feedback.getByText("تم تأكيد الرفع. حدّث قائمة الأدلة لعرض الإيصال.", { exact: true }).waitFor();
@@ -223,6 +243,12 @@ execFileSync(process.execPath, ["tests/case-evidence-client.cjs"], {
     assert.equal(await panel.getByRole("button", { name: "تنزيل دليل خاص متحقق منه", exact: true }).count(), 0);
     assert.deepEqual(evidenceRequests, ["POST", "POST", "GET", "GET", "GET"]);
     await panel.getByRole("button", { name: "تحديث قائمة الأدلة", exact: true }).click();
+    await feedback.getByText("تم تأكيد الرفع. حدّث قائمة الأدلة لعرض الإيصال.", { exact: true }).waitFor();
+    assert.equal(mismatchedConfirmedPage, true);
+    assert.equal(await panel.getByRole("button", { name: "تنزيل دليل خاص متحقق منه", exact: true }).count(), 0);
+    assert.equal(await panel.locator("input[type=file]").isDisabled(), true);
+    assert.deepEqual(evidenceRequests, ["POST", "POST", "GET", "GET", "GET", "GET"]);
+    await panel.getByRole("button", { name: "تحديث قائمة الأدلة", exact: true }).click();
     await panel.getByRole("button", { name: "تنزيل دليل خاص متحقق منه", exact: true }).waitFor();
     await customer.locator("#language").click();
     await panel
@@ -231,7 +257,7 @@ execFileSync(process.execPath, ["tests/case-evidence-client.cjs"], {
         exact: true,
       })
       .waitFor();
-    assert.deepEqual(evidenceRequests, ["POST", "POST", "GET", "GET", "GET", "GET"]);
+    assert.deepEqual(evidenceRequests, ["POST", "POST", "GET", "GET", "GET", "GET", "GET"]);
     assert.deepEqual(uploadKeys, [uploadKeys[0], uploadKeys[0]]);
     const rows = await customer.evaluate(
       async (id) =>
