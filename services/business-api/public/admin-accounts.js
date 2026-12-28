@@ -79,6 +79,33 @@ window.EvAdminAccounts = (() => {
         return revision === expected && !signal.aborted && request !== null;
     }
 
+    function retireResults() {
+        currentRequest?.abort();
+        currentRequest = null;
+        output.replaceChildren();
+        setState("Search to apply the filters.");
+    }
+
+    window.addEventListener("pagehide", () => {
+        if (!request) return;
+        for (const control of filters) control.disabled = false;
+        retireResults();
+    });
+
+    function matchesStructuredFilters(account, params) {
+        const roleFilter = params.get("role");
+        const verifiedFilter = params.get("verified");
+        const statusFilter = params.get("account_status");
+        const countryFilter = params.get("company_country");
+        const companyStatusFilter = params.get("company_status");
+        return (!roleFilter || account.role === roleFilter) &&
+            (!verifiedFilter || account.email_verified === (verifiedFilter === "yes")) &&
+            (!statusFilter || account.account_status === statusFilter) &&
+            ((!countryFilter && !companyStatusFilter) || account.companies.some(company =>
+                (!countryFilter || company.country === countryFilter) &&
+                (!companyStatusFilter || company.status === companyStatusFilter)));
+    }
+
     async function load(page = 1, notice = "") {
         if (!request || !Number.isSafeInteger(page) || page < 1 || page > 100000) return;
         currentRequest?.abort();
@@ -117,6 +144,7 @@ window.EvAdminAccounts = (() => {
                     typeof account.email_verified === 'boolean' && Array.isArray(account.companies) &&
                     account.companies.every(company => typeof company?.legal_name === 'string' &&
                         typeof company.country === 'string' && typeof company.status === 'string') &&
+                    matchesStructuredFilters(account, params) &&
                     (account.role === 'admin' ? account.moderation_revision === null : validGeneration(account.moderation_revision)))) throw Error('Invalid account directory');
             if (page > response.last_page) {
                 if (response.data.length) throw Error('Invalid account directory page');
@@ -234,19 +262,28 @@ window.EvAdminAccounts = (() => {
                                 !Number.isSafeInteger(response.last_page) || response.last_page < historyPage || response.last_page > 100000 ||
                                 new Set(response.data.map(event => event?.id)).size !== response.data.length ||
                                 response.data.some((event, i) => i > 0 && response.data[i - 1]?.id <= event?.id) ||
-                                !response.data.every(event => event && Number.isSafeInteger(event.id) && event.id > 0 && ["active","suspended"].includes(event.from_status) &&
+                                !response.data.every(event => event && Number.isSafeInteger(event.id) && event.id > 0 &&
+                                    Number.isSafeInteger(event.actor_user_id) && event.actor_user_id > 0 &&
+                                    ["active","suspended"].includes(event.from_status) &&
                                     ["active","suspended"].includes(event.to_status) && event.from_status !== event.to_status &&
                                     typeof event.created_at === "string" && typeof event.reason === "string" && event.reason.length <= 2000))
                                 throw Error("Unexpected private history");
                             const list = element("ul");
                             for (const event of response.data) {
                                 const item = element("li");
+                                const clock = window.EvStationTime.bindServerEventTime(element("time"), event.created_at);
+                                const instant = window.EvStationTime.serverEventDateTime(event.created_at);
+                                if (instant) clock.dateTime = instant;
                                 item.append(
                                     localized("span", "From {from} to {to}", {
                                         from: {translate: event.from_status === "active" ? "Active" : "Suspended"},
                                         to: {translate: event.to_status === "active" ? "Active" : "Suspended"},
                                     }),
-                                    element("span", " · " + event.created_at + " · " + event.reason),
+                                    element("span", " · "),
+                                    localized("span", "Reviewed by Admin account #{id}", {id: event.actor_user_id}),
+                                    element("span", " · "),
+                                    clock,
+                                    element("span", " · " + event.reason),
                                 );
                                 list.append(item);
                             }
@@ -347,10 +384,7 @@ window.EvAdminAccounts = (() => {
         filters = [search, role, verified, accountStatus, companySearch, companyCountry, companyStatus, submit];
         form.oninput = () => {
             if (revision !== actorRevision || submit.disabled) return;
-            currentRequest?.abort();
-            currentRequest = null;
-            output.replaceChildren();
-            setState("Search to apply the filters.");
+            retireResults();
         };
         form.onsubmit = event => {
             event.preventDefault();

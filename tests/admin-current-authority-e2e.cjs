@@ -82,6 +82,27 @@ if(require.main===module) {
    await observation.getByText(language==='ar'?/لا يثبت اختراقاً/:/does not prove compromise/).waitFor();
    assert.equal((await observation.textContent()).includes(f.private_marker),false);
   }
+  stage='private-moderation-receipt';
+  const moderationPath = `/api/admin/accounts/${f.owner_id}/moderations`;
+  const moderationRow = accounts.getByRole('row').filter({hasText:f.owner_name});
+  const [moderationReply] = await Promise.all([
+   page.waitForResponse(r=>new URL(r.url()).pathname===moderationPath&&r.request().method()==='GET'),
+   moderationRow.getByRole('button',{name:'سجل المراجعة',exact:true}).click(),
+  ]);
+  assert.equal(moderationReply.status(),200);
+  await moderationRow.getByText(`راجعه حساب المسؤول رقم ${f.admin_id}`,{exact:true}).waitFor();
+  const clock = moderationRow.locator('time');
+  assert.equal(await clock.getAttribute('datetime'),'2026-12-20T10:15:00.000Z');
+  assert.equal(await clock.textContent(),await clock.getAttribute('data-ar'));
+  assert.ok((await moderationRow.textContent()).includes(f.moderation_reason));
+  await page.locator('#language').click();
+  await moderationRow.getByText(`Reviewed by Admin account #${f.admin_id}`,{exact:true}).waitFor();
+  assert.equal(await clock.textContent(),await clock.getAttribute('data-en'));
+  assert.equal(await clock.getAttribute('datetime'),'2026-12-20T10:15:00.000Z');
+  await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
+  await accounts.getByText('Search to apply the filters.',{exact:true}).waitFor();
+  assert.equal(await accounts.locator('table').count(),0);
+  assert.equal((await accounts.textContent()).includes(f.moderation_reason),false);
   stage='late-reply-revocation';await reveal(accounts);
   await page.evaluate(()=>{window.holdAdminDirectory=true;});
   await accounts.locator('form').first().locator('button[type=submit]').click();
