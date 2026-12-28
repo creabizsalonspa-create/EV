@@ -120,8 +120,10 @@ window.mountPaymentCaseEvidence = ({ container, api, ui, actor }) => {
             `commercial/cases/${id}/evidence?page=${number}`,
         );
         if (!alive() || readEpoch !== epoch) return;
-        if (!Array.isArray(page.data) || page.data.some((r) => !valid(r, id)))
-            throw new Error("Invalid private metadata");
+        if (page?.current_page !== number ||
+            !Number.isSafeInteger(page.last_page) || page.last_page < 1 ||
+            !Array.isArray(page.data) || page.data.some((r) => !valid(r, id)))
+            throw new Error("Invalid private evidence page");
         const draft = drafts.get(id);
         if (draft?.receiptId) {
             const matches = page.data.filter(r => r.id === draft.receiptId);

@@ -590,5 +590,15 @@
       "prepared_branch": "agent4/prepared-privacy-copy-language-app40",
       "verification": "All four prior candidate preimages and the connected browser fixture match between current canonical and the exact #910 merge preview. All 43 focused privacy tests passed separately in Dubai and Honolulu with the merged #909 language activation script from #910's exact tree. The connected browser fixture had exact selectors for the superseded bilingual refresh label. It now uses the English label during the default workflow and explicitly waits for the Arabic label after switching to RTL. JavaScript syntax and whitespace checks passed. Connected execution remains pending because this environment lacks the Laravel/PHP fixture runtime and the Chromium executable."
     }
+  },
+  "browser_private_evidence_page_candidate": {
+    "related_requirement": "2.10.7",
+    "prepared_branch": "agent4/prepared-private-evidence-page-app41",
+    "canonical_sha": "77db9d42bb1f9647621f5bfdb0f1924283eb5a7b",
+    "base_pr_source": "25a41437b4dd44beab56dc8208e5d0eaf953111e",
+    "expected_base_tree": "61cd2b8feaf1f8a9a837794d246d62ee5215007e",
+    "implementation": "Reject successful private evidence replies that declare a different page or invalid page count before validating or displaying their records. Preserve read-only retry and the localized confirmed-upload notice until the requested page returns the original receipt.",
+    "verification": "The exact #911 production renderer accepted a matching receipt on the wrong page, allowing upload controls to reopen. With the #911 language and clock assets, the fixed Node renderer fixture passed in Dubai and Honolulu, including mounted English and enabled Arabic feedback, one write, exact GET sequence and the verified UTC receipt. Connected browser coverage now injects the wrong-page response into the existing lost-response fixture. JavaScript syntax and whitespace passed. Connected Laravel and browser execution remains pending.",
+    "next_action": "After protected #911 settles, verify its final canonical tree before selecting this candidate. Keep broader original regional evidence open."
   }
 }
