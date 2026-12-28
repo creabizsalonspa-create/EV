@@ -669,5 +669,18 @@
     "fixture_audit": "The policy interception applies to the local language configuration endpoint only. Separate SQLite fixtures and normal login are preserved. Existing BusinessClient applies a bounded Retry-After wait to a single explicit 429 and avoids replay on unknown outcomes. No login delay or retry behavior was added.",
     "local_proof": "Six component tests using the exact #915 locale assets, the simulated invoice VM regression, 53 isolated PHP 8.4.28 and SQLite lineage cases, four PHP parses, and connected JavaScript syntax checks passed.",
     "pending": "Full connected finance browser and Laravel checks still await the coordinator-selected protected slot."
+  },
+  "enterprise_pager_locale_candidate": {
+    "branch": "agent3/prepared-enterprise-pager-locale-20261228",
+    "canonical_at_preparation": "140156f145fcb661f9e814c1c748f42eb9f0ceac",
+    "prepared_finance_parent": "27133aac2fa2f47dcb073ccfa6f6a61017cf3eb2",
+    "scope": "Apply the shared locale accessor to the corporate billing pager's accessible name. The mounted pager moves between English and Arabic with the policy and keeps the current data and navigation node intact.",
+    "original_requirements": {
+      "2.10.5": "MERGED_PENDING_EVIDENCE",
+      "7.1.7": "READY",
+      "8.1.6": "READY"
+    },
+    "local_proof": "The new corporate billing component test reproduced the baseline English/Arabic mixed accessible name. With the candidate and exact prepared locale assets it passed English default, Arabic activation, English fallback, unchanged navigation node, and a single fleet request. JavaScript syntax passed and npm exposed the case through test:corporate.",
+    "pending": "Full connected corporate browser and protected validation remain pending."
   }
 }

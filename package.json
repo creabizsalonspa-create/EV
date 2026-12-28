@@ -22,7 +22,7 @@
     "test:favorites": "node tests/station-favorites.cjs",
     "test:maps": "node tests/map-assets.cjs && node tests/discovery-map.cjs && node tests/partner-nearby.cjs && node tests/open-charge-map-ui.cjs",
     "test:payout-documents": "node tests/payout-documents.cjs",
-    "test:corporate": "node tests/corporate-billing.cjs",
+    "test:corporate": "node --test tests/corporate-billing-locale.cjs && node tests/corporate-billing.cjs",
     "test:external-disputes": "node tests/external-disputes.cjs && node tests/external-disputes-ui.cjs",
     "test:loyalty": "node tests/loyalty.cjs",
     "test:discovery-routing": "node tests/discovery-routing.cjs",
