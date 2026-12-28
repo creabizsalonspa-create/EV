@@ -480,5 +480,16 @@
     "verification": "The canonical adapter blob matches the original PR base exactly and the added test is absent at both refs. Canonical call sites conform to the candidate contract. Prior exact Finance 50222360083 and all six Platform jobs 50222360074 passed.",
     "next_action": "Verify hosted Finance and Platform on the exact candidate and integrate through protections. Preserve the original acceptance status and test-only provider scope.",
     "prepared_source_sha": "816b59b49fae3083d80e0c0b3d04ff47ea85875b"
+  },
+  "partner_billing_live_locale_candidate": {
+    "requirements": [
+      "2.10.5",
+      "7.3.7"
+    ],
+    "prepared_branch": "agent3/prepared-partner-billing-locale-20261228",
+    "canonical_sha": "c4e77378a64c77aa83f7678847f4d32e302a6756",
+    "implementation": "Apply the existing live English and Arabic policy to the mounted partner billing report, including status labels, filters, accessible control names, exact monetary captions, and export links. Preserve focused controls, draft inputs, applied export filters, and private invoice record identity without additional reads.",
+    "verification": "Exact canonical production source failed the new mounted language-switch regression. All six focused Node tests passed with the production locale engine. Added connected browser assertions for Arabic activation, focus, draft/applied filters, export locale, and no repeated partner billing requests. Node syntax checks passed. Hosted browser verification remains pending.",
+    "next_action": "Reconcile when scheduled and verify existing hosted Platform checks. Original requirements remain open."
   }
 }
