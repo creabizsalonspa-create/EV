@@ -1,0 +1,11 @@
+{
+  "agent": 5,
+  "branch": "agent5/prepared-language-receipt-recovery-20261229",
+  "source_parent": "09380e7c850c1f23db58b326510266472c4deb21",
+  "requirements": [
+    "2.10.5"
+  ],
+  "implementation": "Keep the verified Super Admin language setting in effect when the companion public read fails during the same refresh. A later unavailable public-only read still falls back to English; same-revision contradictions and older Admin receipts cannot enable Arabic.",
+  "verification": "Exact #915 production source reproduced English fallback despite a verified enable receipt. The corrected script passed all seven focused production-reader and settings fixture groups in Asia/Dubai and America/Los_Angeles. JavaScript syntax passed. Existing test:language-activation suite includes the regression; its Chromium section remains pending.",
+  "next_action": "Reconcile above the next verified canonical merge and run protected exact-head Platform with the existing language-activation suite. Original language acceptance remains open."
+}

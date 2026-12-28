@@ -31,10 +31,10 @@
             (languages.length === 1 || (languages.length === 2 && languages[1] === "ar"));
         if (!valid) {
             arabicEnabled = false;
-            return;
+            return false;
         }
         // An older valid response cannot replace a newer confirmed decision.
-        if (policy.revision < revision) return;
+        if (policy.revision < revision) return false;
         const enabled = languages.length === 2;
         if (policy.revision > revision) {
             revision = policy.revision;
@@ -44,10 +44,12 @@
             revisionAllowsArabic = false;
         }
         arabicEnabled = revisionAllowsArabic;
+        return true;
     }
     function refresh({ force = false, confirmedPolicy } = {}) {
         if (pending && !force) return pending;
         const generation = ++request;
+        let confirmedPolicyApplied = false;
         const current = Promise.resolve().then(async () => {
             let policy;
             try {
@@ -59,7 +61,8 @@
                 if (response.ok) policy = await response.json();
             } catch {}
             if (generation !== request) return;
-            applyPolicy(policy);
+            // A failed public read does not invalidate this refresh's confirmed Admin receipt.
+            if (policy !== undefined || !confirmedPolicyApplied) applyPolicy(policy);
             pending = undefined;
             notify();
         });
@@ -67,7 +70,7 @@
         if (confirmedPolicy) {
             const wasArabicEnabled = arabicEnabled;
             const previousRevision = revision;
-            applyPolicy(confirmedPolicy);
+            confirmedPolicyApplied = applyPolicy(confirmedPolicy);
             if (arabicEnabled !== wasArabicEnabled || revision !== previousRevision) notify();
         }
         return current;

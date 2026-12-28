@@ -265,5 +265,32 @@
       "verification": "All three original preimages match #913. The implementation and connected fixture exactly match the previous candidate. The exact #913 locale dictionary and engine passed both directions through the Admin roaming workspace normal entry point, preserving source selection and the draft peer receipt. Dialog copy followed the effective language and each scenario used only the four normal bootstrap reads and one explicit publication read. The Playwright accessible-name matcher confirmed the exact receipt, send and row heading selectors in both languages; 136 connected and scheduled test sources including 52 paced suites were checked for affected call sites. Node syntax passed. The local browser binary was unavailable, so hosted Chromium and Platform remain pending.",
       "next_action": "After #913 integrates, verify the protected merge tree matches the dependency tree or reconcile any changes. Run exact-head Platform and use protected integration. No external activation or requirement completion credit."
     }
+  },
+  "credential_capability_live_locale_candidate": {
+    "requirement_id": "6.4.7",
+    "related_requirement": "6.4.6",
+    "dependency_pr": 914,
+    "dependency_head": "c549e42cefe5bb3dbf997f19d7a1aeadca66a214",
+    "prepared_branch": "agent2/prepared-ocpi-credentials-live-locale-20261228",
+    "implementation": "Apply effective English/Arabic changes to mounted receiver and capability evidence and lifecycle operation descriptions. Bind editable approval and literal expiry separately so locale refresh keeps the textarea and original timestamps intact.",
+    "verification": "The exact prior component with the production locale engine detached the approval note and kept capability captions stale in both directions. The candidate passed both directions through the normal Admin provider and credential buttons. It retained the exact textarea and note, expiry and operation clock, updated policy and module evidence, and made only the original scoped reads. Node syntax and Git whitespace passed. Existing connected fixture gained exact active-language draft and enrollment checks. Full Playwright/Platform remain pending.",
+    "next_action": "Reconcile the prepared successor with the protected #914 merge tree and run exact-head Platform. Preserve original requirement and authorized partner acceptance state.",
+    "successor_preflight": {
+      "branch": "agent2/prepared-ocpi-credentials-after-915-20261228",
+      "dependency_pr": 915,
+      "dependency_head": "09380e7c850c1f23db58b326510266472c4deb21",
+      "prior_prepared_source": "71fddfa1cc57bf4f62fc40fb975ddd29e7094b4c",
+      "verification": "All three original preimages match exact #915 and both source and connected fixture blobs remain unchanged. The hosted business-platform workflow runs npm run test:web-session, which executes node tests/ocpi-catalog-ui.cjs in its checked-in chain. Inspected 157 connected sources, including all 52 paced operational/financial suite entries. The two other consumers, ocpi-credentials and ocpi-incoming, retain the same Partner credentials button and textarea selectors. The real #915 locale engine and dictionary passed both mounted directions, preserving the original textarea, approval draft, enroll deadline and operation receipt while capability text updated, with zero new reads/writes. Playwright's installed accessible-name helper matched textbox and entry button in each locale. Node syntax passed. Full connected browser and hosted Platform remain pending.",
+      "next_action": "After protected #915 integration, verify the merge tree, reconcile current ancestor and run exact-head Platform. No original requirement or partner acceptance change."
+    }
+  },
+  "credential_view_lifecycle_candidate": {
+    "requirement_id": "6.4.6",
+    "related_requirement": "6.4.7",
+    "prior_prepared_source": "c5b8b7ba13337e499ba79d26e113c3ad828cacd7",
+    "prepared_branch": "agent2/prepared-ocpi-credential-view-lifecycle-20261228",
+    "implementation": "Bind the mounted partner credential view and submit path to its original visible workspace and actor identity. Pagehide/hidden state retires the private form. A detached or superseded form cannot confirm or write, including after a role change. A fresh explicit credential read reopens the view.",
+    "verification": "Exact prior production renderer prompted for confirmation from the retired fixture after pagehide in both English and Arabic. Candidate passes both locales through the normal Admin workspace, preserves the locale-stable live draft, suppresses stale pagehide and in-place role change actions, and reopens a fresh blank review only after an explicit scoped GET. The existing Platform web-session browser suite now exercises the retirement and fresh read. Node syntax and Git whitespace passed. Full connected Chromium and mandatory Platform remain pending.",
+    "next_action": "Keep the predecessor ready for protected integration. Reconcile this derived candidate with the then-current canonical tree and run exact-head Platform. No live credential approval or provider activation inferred."
   }
 }
