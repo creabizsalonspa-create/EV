@@ -573,6 +573,10 @@
       "combined_after_ocpi": {
         "source_sha": "3fd041b9cba7d1440755f857b4728dd105db8c6d",
         "branch": "agent1/prepared-vendor-history-corrected-912-20261229"
+      },
+      "combined_after_mfa": {
+        "source_sha": "19ac5ced7c263075a8f04e14dec3c868e47d63d5",
+        "branch": "agent1/prepared-vendor-history-after-913-20261229"
       }
     },
     "roaming": {
@@ -595,9 +599,9 @@
         "next_action": "Require protected Platform on the exact next candidate. Audit covered 201 test sources including all paced operational and finance suites. 82 isolated PHP cases, four catalog tests, and live locale and accessibility simulations passed."
       },
       "cpo_locale_candidate": {
-        "source_sha": "ecd3fbc5b2b82a8e9fee93a25b4532a614ada101",
-        "branch": "agent2/prepared-ocpi-cpo-publication-locale-20261228",
-        "next_action": "Mounted bilingual publication proof passed. Connected validation pending."
+        "source_sha": "f8dbd35db05617e8dd0c21be9e59e7963f7f0cf2",
+        "branch": "agent2/prepared-cpo-publication-after-913-20261228",
+        "next_action": "Require exact hosted Platform including connected CPO browser fixture."
       }
     },
     "finance": {
@@ -637,6 +641,10 @@
       "private_evidence_after_ocpi": {
         "source_sha": "75b8e2525a1870f4d277593fed295d93ce712ff2",
         "branch": "agent4/prepared-private-evidence-page-app44"
+      },
+      "private_evidence_after_mfa": {
+        "source_sha": "9a9505759a9d087078474dcf13ddd661d3afe934",
+        "branch": "agent4/prepared-private-evidence-page-app45"
       }
     }
   },
@@ -750,7 +758,15 @@
     "anticipated_base_tree": "ce250f9c7f8ad31d2b1e88eb81db50b59969ff84",
     "canonical_sha": "5b406abc25bd88e77fc3851936775da710f863a0",
     "canonical_tree": "ce250f9c7f8ad31d2b1e88eb81db50b59969ff84",
-    "prepared_source_sha": "8378c383161182fe86bd236302ab7f0dc82552ef"
+    "prepared_source_sha": "8378c383161182fe86bd236302ab7f0dc82552ef",
+    "protected_integration": {
+      "pr": 913,
+      "source_sha": "81bed52377d97e9f744550fbe73d302f9f4768ed",
+      "merge_sha": "565bb6cbbd8c072487f57fd3e118da29fd23f9f2",
+      "tree": "5dee3e56a7aeb02660293315809aac211858dce8",
+      "platform_run": 52330682488,
+      "verification": "All six Platform jobs passed including the Admin browser fixture in web-session. Original full open requirements and production acceptance remain separate."
+    }
   },
   "ocpi_fixture_followup": {
     "pr": 912,
@@ -764,5 +780,10 @@
       "native_run": 52316874481,
       "verification": "All six Platform and both Native jobs passed on the corrected head. Canonical tree and ordered parents matched. Original 6.3.7, 6.4.7 and 6.4.8 acceptance remains open."
     }
+  },
+  "customer_vendor_session_locale_candidate": {
+    "head": "c0a1e68272c462375dbf299d900d5b0b2cdbf044",
+    "branch": "agent5/prepared-customer-vendor-session-language-20261228",
+    "base": "81bed52377d97e9f744550fbe73d302f9f4768ed"
   }
 }
