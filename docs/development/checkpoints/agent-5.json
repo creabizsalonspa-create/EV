@@ -494,6 +494,26 @@
       "cause": "The connected privacy-admin-e2e scenario timed out locating its old combined English/Arabic label. The focused localization and privacy steps passed.",
       "correction": "Update the existing connected default-English selector to match the verified localized control. Keep the actual transitions, encrypted note and customer isolation assertions. No production source changed.",
       "next_action": "Run the mandatory current-head Platform checks before protected integration."
+    },
+    "snapshot_followup": {
+      "original_requirement": "4.1.6",
+      "branch": "agent5/prepared-privacy-history-snapshot-20261228",
+      "prepared_parent_sha": "53988f9f7c9a2d1358b5c7cbcca897646a920c17",
+      "implementation": "Anchor case-scoped private review pages to the newest review ID present at the first read. Navigation and retries keep the cutoff and verify the expected total and case. The history button starts a fresh view. A new review cannot shift the visible sequence between pages.",
+      "verification": "The exact parent rendered a shifted page after a newer review. The patched source passed all 41 renderer cases in Asia/Dubai and America/Los_Angeles. Both targeted PHP files parsed on 8.4.28, and the changed JavaScript fixture parsed. The existing Laravel feature now asserts the cutoff, original case, scoped older row, invalid cutoff rejection, and private note exclusion. Connected Laravel and browser validation pending. Isolated PHP replay ran the actual controller with fixture services and proved 26 original rows remained stable after a concurrent insert, page two retained its original row, a new read picked up the insert, and case isolation, authorization and audit scope held.",
+      "next_action": "Run exact-head protected Platform validation when authorized. Original privacy and production acceptance remain open.",
+      "verified_parent_head": "70c6dcf02dfbcc328f5a609b41ed430b5429b187",
+      "connected_append_fixture": "Added Laravel coverage for 26 historical receipts, a new append, the old second page, and a fresh read that sees the new receipt. PHP 8.4.28 parsed the changed test. Hosted Laravel execution remains pending.",
+      "canonical_reconciliation": {
+        "requirements": ["4.1.6", "2.10.5", "2.10.7"],
+        "canonical_sha": "85ba490c5dfad083c3c50b39a27391e134a53759",
+        "canonical_tree": "fdb99cfb17977a6d69fd85298a4c4d69a2a3f198",
+        "previous_prepared_sha": "b1bc0a56176e20de0161c7fef70a11fd68549795",
+        "branch": "agent5/prepared-privacy-history-snapshot-reconciled-20261228",
+        "implementation": "Reject a page whose first or last review ID overlaps the adjoining verified page even when case, cutoff and total match. An explicit read-only retry retains the same cutoff, requested page and boundary.",
+        "local_verification": "The earlier prepared renderer displayed an overlapping older-page note. All 41 privacy renderer tests now pass in Dubai and Los Angeles, including English default, Arabic activation, stable timestamps, overlap rejection in both directions, and exact retry GETs. Five existing language policy checks pass with the production Super Admin script. PHP syntax and isolated actual controller replay passed on PHP 8.4.28.",
+        "hosted_fixture": "Platform's synthetic privacy browser fixture supplies the cutoff and checks the English and Arabic labels. The canonical operational runner retains the exact English selector in its server-connected Admin privacy scenario. Local Chromium is missing its executable and full connected Laravel and browser execution is pending."
+      }
     }
   }
 }
