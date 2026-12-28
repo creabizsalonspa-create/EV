@@ -98,6 +98,7 @@ execFileSync(process.execPath, ["tests/case-evidence-client.cjs"], {
       hidConfirmedReceipt = false,
       contradictedConfirmedReceipt = false,
       mismatchedConfirmedPage = false,
+      mismatchedReceiptClock = false,
       original;
     await customer.route((url) => url.pathname === path, async (route) => {
       const request = route.request();
@@ -128,6 +129,18 @@ execFileSync(process.execPath, ["tests/case-evidence-client.cjs"], {
         assert.equal(page.current_page, 1);
         assert.equal(page.data[0].id, original);
         return route.fulfill({ response, json: { ...page, current_page: 2, last_page: 2 } });
+      }
+      if (request.method() === "GET" && mismatchedConfirmedPage && !mismatchedReceiptClock) {
+        mismatchedReceiptClock = true;
+        const response = await route.fetch();
+        const page = await response.json();
+        assert.equal(page.current_page, 1);
+        assert.equal(page.data[0].id, original);
+        assert.notEqual(page.data[0].created_at, "2000-01-01 00:00:00");
+        return route.fulfill({
+          response,
+          json: { ...page, data: [{ ...page.data[0], created_at: "2000-01-01 00:00:00" }] },
+        });
       }
       if (request.method() !== "POST") return route.continue();
       const submitted = await new Request(request.url(), {
@@ -249,6 +262,12 @@ execFileSync(process.execPath, ["tests/case-evidence-client.cjs"], {
     assert.equal(await panel.locator("input[type=file]").isDisabled(), true);
     assert.deepEqual(evidenceRequests, ["POST", "POST", "GET", "GET", "GET", "GET"]);
     await panel.getByRole("button", { name: "تحديث قائمة الأدلة", exact: true }).click();
+    await feedback.getByText("تم تأكيد الرفع. حدّث قائمة الأدلة لعرض الإيصال.", { exact: true }).waitFor();
+    assert.equal(mismatchedReceiptClock, true);
+    assert.equal(await panel.locator("[data-case-evidence-time]").count(), 0);
+    assert.equal(await panel.locator("input[type=file]").isDisabled(), true);
+    assert.deepEqual(evidenceRequests, ["POST", "POST", "GET", "GET", "GET", "GET", "GET"]);
+    await panel.getByRole("button", { name: "تحديث قائمة الأدلة", exact: true }).click();
     await panel.getByRole("button", { name: "تنزيل دليل خاص متحقق منه", exact: true }).waitFor();
     await customer.locator("#language").click();
     await panel
@@ -257,7 +276,7 @@ execFileSync(process.execPath, ["tests/case-evidence-client.cjs"], {
         exact: true,
       })
       .waitFor();
-    assert.deepEqual(evidenceRequests, ["POST", "POST", "GET", "GET", "GET", "GET", "GET"]);
+    assert.deepEqual(evidenceRequests, ["POST", "POST", "GET", "GET", "GET", "GET", "GET", "GET"]);
     assert.deepEqual(uploadKeys, [uploadKeys[0], uploadKeys[0]]);
     const rows = await customer.evaluate(
       async (id) =>
@@ -340,6 +359,37 @@ execFileSync(process.execPath, ["tests/case-evidence-client.cjs"], {
       ),
       true,
     );
+    const vendorDownloadPath = path + "/" + rows.data[0].id;
+    const downloadFailures = [503, 404];
+    const failVendorDownload = (route) => {
+      assert.equal(route.request().method(), "GET");
+      const status = downloadFailures.shift();
+      assert([503, 404].includes(status));
+      return route.fulfill({ status });
+    };
+    const vendorDownload = (url) => url.pathname === vendorDownloadPath;
+    await vendor.route(vendorDownload, failVendorDownload);
+    const arabicDownload = vp.getByRole("button", {
+      name: "تنزيل دليل خاص متحقق منه", exact: true,
+    });
+    const vendorStatus = vp.getByRole("status");
+    await arabicDownload.click();
+    await vendorStatus.getByText(arabicWarning, { exact: true }).waitFor();
+    assert.equal(await vp.locator("[data-case-evidence-time]").count(), 1);
+    await arabicDownload.click();
+    await vendorStatus.getByText(arabicWarning, { exact: true }).waitFor();
+    assert.equal(await vp.locator("[data-case-evidence-time]").count(), 0);
+    assert.equal(await arabicDownload.count(), 0);
+    assert.equal(await vp.locator("input[type=file]").count(), 0);
+    assert.deepEqual(downloadFailures, []);
+    await vendor.unroute(vendorDownload, failVendorDownload);
+    await vendor.locator("#language").click();
+    await vendorStatus.getByText(englishWarning, { exact: true }).waitFor();
+    await open(vendor);
+    await vp.getByRole("button", {
+      name: "Download verified private evidence", exact: true,
+    }).waitFor();
+    await assertEvidenceTime(vendor, rows.data[0], "en");
     const admin = await login("maker"),
       ap = await open(admin);
     await ap
