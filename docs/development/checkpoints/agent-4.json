@@ -565,9 +565,12 @@
       "2.10.7"
     ],
     "branch": "agent4/prepared-privacy-receipt-clocks-app37",
-    "canonical_sha": "85ba490c5dfad083c3c50b39a27391e134a53759",
+    "canonical_sha": "c4e77378a64c77aa83f7678847f4d32e302a6756",
     "implementation": "Apply shared English and Arabic UTC presentation to customer and vendor privacy request creation and private access-copy expiry. Keep validated machine-readable instants on time elements, fall back for malformed dates, and preserve existing visibility, credentials, private data and access checks.",
-    "verification": "Exact canonical regression reproduced raw timestamps and bilingual expiry text. All 42 focused privacy Node tests, syntax and whitespace passed. Three-way combined account-privacy.js and account-privacy.cjs with Agent 5 Admin history snapshot 6a93500629eb16354bcda270a210e555690dd987 without conflicts and reran all 42 focused tests successfully. Verified both locales, same mounted receipt, exact UTC metadata, malformed fallback, and no additional private reads.",
-    "next_action": "After the protected Admin privacy history snapshot integration, reconcile these independent customer/vendor presentation changes onto the verified canonical parent and run hosted Platform and connected browser verification. Keep full regional and production acceptance open."
+    "verification": "Exact canonical regression reproduced raw timestamps and bilingual expiry text. All 42 focused privacy Node tests, syntax and whitespace passed. Three-way combined account-privacy.js and account-privacy.cjs with Agent 5 Admin history snapshot 6a93500629eb16354bcda270a210e555690dd987 without conflicts and reran all 42 focused tests successfully. Verified both locales, same mounted receipt, exact UTC metadata, malformed fallback, and no additional private reads. Reconciled all three touched source/test files without conflicts against exact #908 head ab9e7dcd and its identical merge-preview tree. All 42 local privacy tests passed in Los Angeles and Dubai device time zones. These are local fixtures; hosted acceptance is pending.",
+    "next_action": "Wait for protected #908 integration and verify its canonical merge tree equals the pinned #908 tree. Then verify this isolated customer/vendor presentation delta and run hosted Platform and the connected privacy browser workflow. Preserve full regional and production acceptance as open.",
+    "prepared_against_pr": 908,
+    "prepared_against_source_sha": "ab9e7dcd8853bd37bc528e8059c9dd235b5be90b",
+    "prepared_against_tree_sha": "fc6d80e7942058b9af113da8280ee0539516dc13"
   }
 }

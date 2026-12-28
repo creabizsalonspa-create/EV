@@ -808,23 +808,26 @@ window.EvPrivacyRequests = (() => {
                         button("Private review history", () => readHistory(1)),
                         "Private review history",
                     );
-                    async function readHistory(target) {
+                    async function readHistory(target, snapshot) {
                         if (!Number.isSafeInteger(target) || target < 1 || target > 100000) return;
                         if (!active(state, generation, controller) || history.disabled) return;
                         const version = ++historyVersion;
-                        const control = (label, target) => {
+                        const control = (label, target, bound = snapshot) => {
                             const node = button(label, () => {
-                                if (version === historyVersion) return readHistory(target);
+                                if (version === historyVersion) return readHistory(target, bound);
                             });
                             return window.EvLocale.bind(node, label);
                         };
                         historyHost.replaceChildren();
                         history.disabled = true;
                         try {
+                            const query = new URLSearchParams();
+                            if (target !== 1) query.set("page", String(target));
+                            if (snapshot) query.set("through_review_id", String(snapshot.throughReviewId));
                             const response = await state.request(
                                 "admin/privacy-requests/" +
                                     caseId +
-                                    "/reviews" + (target === 1 ? "" : "?page=" + target),
+                                    "/reviews" + (query.size ? "?" + query.toString() : ""),
                                 "GET",
                                 undefined,
                                 controller.signal,
@@ -834,6 +837,10 @@ window.EvPrivacyRequests = (() => {
                             const entries = response?.data;
                             if (response?.privacy_request_id !== caseId ||
                                 response.current_page !== target ||
+                                !Number.isSafeInteger(response.through_review_id) ||
+                                response.through_review_id < 0 ||
+                                (snapshot && (response.through_review_id !== snapshot.throughReviewId ||
+                                    response.total !== snapshot.total)) ||
                                 !Number.isSafeInteger(response.total) || response.total < 0 ||
                                 response.last_page !== Math.max(1, Math.ceil(response.total / 25)) ||
                                 target > response.last_page ||
@@ -842,13 +849,18 @@ window.EvPrivacyRequests = (() => {
                                 entries.some((entry, index) =>
                                     !entry || typeof entry !== "object" ||
                                     !Number.isSafeInteger(entry.id) || entry.id < 1 ||
+                                    entry.id > response.through_review_id ||
                                     (index > 0 && entries[index - 1].id <= entry.id) ||
                                     !reviewStatuses.has(entry.from_status) ||
                                     !reviewStatuses.has(entry.to_status) ||
                                     typeof entry.note !== "string" ||
                                     entry.note.length > 2000 ||
                                     typeof entry.created_at !== "string" ||
-                                    entry.created_at.length > 80)) {
+                                    entry.created_at.length > 80) ||
+                                (target === 1 && entries.length > 0 &&
+                                    entries[0].id !== response.through_review_id) ||
+                                (snapshot?.olderThan !== undefined && entries[0].id >= snapshot.olderThan) ||
+                                (snapshot?.newerThan !== undefined && entries.at(-1).id <= snapshot.newerThan)) {
                                 throw Error("Unverified Admin decision history");
                             }
                             const list = el("ul");
@@ -875,9 +887,17 @@ window.EvPrivacyRequests = (() => {
                             );
                             if (response.last_page > 1) {
                                 const nav = el("div");
-                                const previous = control("Previous", target - 1);
+                                const bound = {
+                                    throughReviewId: response.through_review_id,
+                                    total: response.total,
+                                };
+                                const previous = control("Previous", target - 1, {
+                                    ...bound, newerThan: entries[0].id,
+                                });
                                 previous.disabled = target === 1;
-                                const next = control("Next", target + 1);
+                                const next = control("Next", target + 1, {
+                                    ...bound, olderThan: entries.at(-1).id,
+                                });
                                 next.disabled = target >= Math.min(response.last_page, 100000);
                                 const label = historyLabel("span", "Page {page} / {last}",
                                     {page: target, last: response.last_page});
