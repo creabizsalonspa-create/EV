@@ -1,0 +1,8 @@
+{
+  "agent": 1,
+  "requirement": "5.2.9",
+  "prepared_parent": "a832044165f6dcf19c585f6af9aebe8f4bffaec1",
+  "prior_candidate": "6f76bea49e69b1257c0e96befb2471f5dbab86ba",
+  "implementation": "Always release the diagnostic stream reader, including cancellation failures, and preserve the original integrity error.",
+  "verification": "Five focused tests pass. Actual Web Crypto validates multi-byte synthetic content, rejects wrong checksum and oversized bodies, and suppresses a retired download. Cancellation errors preserve the original rejection and release the reader. History regression cases and JavaScript syntax pass. Hosted browser remains pending."
+}
