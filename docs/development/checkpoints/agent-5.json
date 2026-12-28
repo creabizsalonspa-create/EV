@@ -429,6 +429,26 @@
       "platform_run": 52182016882,
       "native_run": 52182016877,
       "verification": "All six Platform and both Native jobs passed. Canonical merge parent order and tree were verified."
+    },
+    "protected_integration": {
+      "pr": 904,
+      "source_sha": "a7ac48a49879764f1127cbd1f27508272a9c160c",
+      "merge_sha": "320effcb06ed029fc44de418de6219b8054592c5",
+      "merge_tree": "ef7870b43d0b88096b5ba2702b0a5a2d82817475",
+      "platform_run": 52190741424,
+      "verification": "All six exact-head Platform jobs completed successfully and the protected canonical merge tree and parents match the tested source."
     }
+  },
+  "admin_privacy_history_scope_candidate": {
+    "requirements": [
+      "4.1.6"
+    ],
+    "branch": "agent5/prepared-privacy-history-scope-20261228",
+    "canonical_sha": "320effcb06ed029fc44de418de6219b8054592c5",
+    "implementation": "Return the requested privacy case ID with its private review history. The browser rejects a different case or page, impossible counts, and duplicate or ascending receipt identities. It drops unverified private notes and permits an explicit scoped read retry.",
+    "verification": "The pre-fix renderer exposed a wrong-case receipt. All 39 focused browser-renderer tests passed after the change. PHP 8.4.28 parsing and Node syntax passed. Existing Laravel coverage now checks the case ID and page on empty and populated histories; connected verification remains pending. Isolated PHP 8.4.28 replay ran the actual controller with fixture services and verified scoped populated and empty projections, no-store response, note allowlisting, denial of non-Admin and retired authority, and case-bound audit entries.",
+    "next_action": "Verify exact-head Platform and connected Admin privacy before protected merge. Keep original moderation, privacy and deletion acceptance open.",
+    "connected_fixture": "The existing hosted synthetic Chromium fixture checks wrong-case suppression and one explicit read-only recovery. JavaScript syntax passed. Local Chromium launcher could not find its browser binary, so runtime coverage is pending in hosted Platform.",
+    "prepared_source_sha": "009a62c4e6a64e0e39816b74bd82ceec87e97b16"
   }
 }

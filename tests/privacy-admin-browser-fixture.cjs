@@ -24,7 +24,7 @@ const fs = require("node:fs"),
       ),
     });
     await page.evaluate(() => {
-      window.fixture = { releases: [], patches: 0, owner: 2 };
+      window.fixture = { releases: [], patches: 0, owner: 2, historyReads: 0, historyCase: 23 };
       const api = async (path, method = "GET", body) => {
         if (method === "PATCH") {
           window.fixture.patches++;
@@ -33,6 +33,16 @@ const fs = require("node:fs"),
               resolve({ id: 22, status: body.status }),
             ),
           );
+        }
+        if (path === "admin/privacy-requests/22/reviews") {
+          window.fixture.historyReads++;
+          return {
+            privacy_request_id: window.fixture.historyCase,
+            current_page: 1,
+            total: 1,
+            data: [{ id: 52, from_status: "pending", to_status: "reviewing",
+              note: "Synthetic private review note", created_at: "2026-11-07T12:00:00Z" }],
+          };
         }
         return {
           data: [
@@ -63,6 +73,15 @@ const fs = require("node:fs"),
       })
       .waitFor();
     assert.equal(await root.locator("img").count(), 0);
+    const history = root.getByRole("button", { name: "Private review history / سجل المراجعة", exact: true });
+    await history.click();
+    await root.getByText("Review history unavailable.", { exact: true }).waitFor();
+    assert.equal(await root.getByText("Synthetic private review note", { exact: false }).count(), 0);
+    await page.evaluate(() => { window.fixture.historyCase = 22; });
+    await history.click();
+    await root.getByText("Synthetic private review note", { exact: false }).waitFor();
+    assert.equal(await page.evaluate(() => window.fixture.historyReads), 2);
+    assert.equal(await page.evaluate(() => window.fixture.patches), 0);
     const form = root.getByRole("form", { name: "Privacy review decision 22" });
     await form
       .locator("textarea")
