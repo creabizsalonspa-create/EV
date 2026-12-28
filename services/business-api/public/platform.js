@@ -11,6 +11,7 @@ let invitationPage = 1, invitationGeneration = 0,
 let fleetDetailGeneration = 0, fleetDetailRequest = null;
 let fleetCreatePending = false;
 let regionalConfigBusy = false;
+let regionalReadGeneration = 0;
 // Startup's pending-logout branch can clear identity before lower sections
 // initialize. Every mutation lock read by clearPrivateViews must exist now.
 let vehicleCreatePending = false,
@@ -1627,8 +1628,11 @@ function regionalRolloutReview(region, epoch) {
                 const list = document.createElement("ul");
                 for (const entry of data.entries) {
                     const row = document.createElement("li");
-                    row.textContent = "#" + entry.review_id + " · " + node("span", decisions[entry.decision]).textContent +
-                        " · " + entry.evidence_reference + " · " + entry.recorded_at;
+                    row.append(
+                        "#" + entry.review_id + " · ",
+                        node("span", decisions[entry.decision]),
+                        " · " + entry.evidence_reference + " · " + entry.recorded_at,
+                    );
                     list.append(row);
                 }
                 if (!data.entries.length) list.append(node("li", ["No review history", "لا يوجد سجل مراجعة"]));
@@ -1730,8 +1734,16 @@ function regionalRolloutReview(region, epoch) {
 }
 async function regions() {
     const epoch = client.sessionEpoch;
-    const [rows] = await Promise.all([api("regions"), EvLanguages.refresh()]);
-    if (epoch !== client.sessionEpoch) return;
+    const generation = ++regionalReadGeneration;
+    const isCurrent = () => generation === regionalReadGeneration && epoch === client.sessionEpoch;
+    let rows;
+    try {
+        [rows] = await Promise.all([api("regions"), EvLanguages.refresh()]);
+    } catch (error) {
+        if (isCurrent()) throw error;
+        return;
+    }
+    if (!isCurrent()) return;
     const root = el("region-list");
     root.replaceChildren();
     for (const region of rows) {

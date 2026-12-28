@@ -1,0 +1,20 @@
+{
+  "agent": 5,
+  "branch": "agent5/prepared-regional-review-refresh-20261229",
+  "parent": "6a5ed9c48d1eebc46aa3f7f19c6f789f91b1ab7a",
+  "requirements": [
+    "4.6.5",
+    "4.6.6"
+  ],
+  "implementation": "Keep regional settings and rollout review panels on the newest authorized refresh when language and regional configuration actions overlap. Discard earlier replies and errors without adding calls or exposing new activation controls.",
+  "verification": "The exact baseline failed the overlapping-refresh case. All seven rollout tests passed in Dubai and Los Angeles with the corrected production renderer. The new test checks stale success, stale error, current error, reviewed revision and request behavior. JavaScript syntax passed. The existing web-session script now runs the suite.",
+  "next_action": "Reconcile the additive package registration after the private-history candidate. Require hosted Platform and preserve outstanding original rollout and external evidence.",
+  "live_history_locale": {
+    "branch": "agent5/prepared-regional-history-language-20261229",
+    "based_on_implementation": "093eb753825ab9d729eb2a65d4cc23183344d29e",
+    "frozen_pr": 917,
+    "frozen_source": "3e030b4a9f7eb1846ab3171efb9106f1acbcc9d2",
+    "implementation": "Keep the rollout decision as a mounted translated child in private history. The evidence reference, reviewed ID and exact server timestamp remain literal across language changes.",
+    "verification": "The old staged source kept an English decision after confirmed Arabic enablement. The corrected production renderer with the exact policy and locale engine passed all eight rollout checks in Dubai and Los Angeles. The fixture covers English by default, Arabic enablement, English fallback and only two explicit private reads. Syntax passed. Both Admin role history and rollout suites are registered in the existing hosted web-session command. No original acceptance credit assigned."
+  }
+}
