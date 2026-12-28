@@ -1,0 +1,9 @@
+{
+  "agent": 1,
+  "requirement": "5.2.9",
+  "prepared_parent": "09380e7c850c1f23db58b326510266472c4deb21",
+  "prior_candidate": "188553e3dd890d808a87aca185177dcb3878ebb8",
+  "implementation": "Preserve verified vendor repair and diagnostic history behavior and connected fixtures on #915.",
+  "verification": "Exact updated #915 dictionary checked. Focused repair EN/AR loading, stale-reply suppression, and receipt clocks pass in Dubai and Los Angeles. Five malformed diagnostic pages reject and both valid cases pass. Both connected fixtures and vendor script parse. Connected browser execution remains pending.",
+  "integration": "Keep #915 exclusive hosted; reconcile after protected integration."
+}
