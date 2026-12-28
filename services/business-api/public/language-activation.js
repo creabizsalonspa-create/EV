@@ -66,8 +66,9 @@
         pending = current;
         if (confirmedPolicy) {
             const wasArabicEnabled = arabicEnabled;
+            const previousRevision = revision;
             applyPolicy(confirmedPolicy);
-            if (arabicEnabled !== wasArabicEnabled) notify();
+            if (arabicEnabled !== wasArabicEnabled || revision !== previousRevision) notify();
         }
         return current;
     }
@@ -92,6 +93,7 @@
         select, refresh, updateSelector, announceRevision,
         get arabicEnabled() { return arabicEnabled; },
         get language() { return effective(); },
+        get policyRevision() { return revision; },
     };
     window.addEventListener("storage", event => {
         if (event.key === policyRevisionKey) {

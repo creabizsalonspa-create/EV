@@ -14,6 +14,19 @@ window.EvAdminLanguageSettings = (() => {
     let confirmedRevision = 0;
     let confirmedArabicEnabled = false;
 
+    function isBehindPolicy(settingsRevision) {
+        return settingsRevision < (window.EvLanguages?.policyRevision ?? 0);
+    }
+
+    function retireStaleForm() {
+        revision = null;
+        form.hidden = true;
+        save.disabled = true;
+        toggle.disabled = true;
+        showStatus("Language settings changed since this form was loaded. Refresh to continue.",
+            "تغيّرت إعدادات اللغة منذ فتح هذا النموذج. حدّث الإعدادات للمتابعة.");
+    }
+
     function clear() {
         generation++;
         request = null;
@@ -45,7 +58,7 @@ window.EvAdminLanguageSettings = (() => {
             || (settings.arabic_enabled && settings.enabled_languages[1] !== "ar")) {
             throw Error("Invalid language settings.");
         }
-        if (settings.revision < confirmedRevision ||
+        if (isBehindPolicy(settings.revision) || settings.revision < confirmedRevision ||
             (settings.revision === confirmedRevision &&
                 settings.arabic_enabled !== confirmedArabicEnabled)) {
             throw Error("Stale or conflicting language settings.");
@@ -87,9 +100,16 @@ window.EvAdminLanguageSettings = (() => {
     }
 
     refresh.onclick = load;
+    window.addEventListener("ev:language-activation", () => {
+        if (request && revision !== null && isBehindPolicy(revision)) retireStaleForm();
+    });
     form.onsubmit = async event => {
         event.preventDefault();
         if (!request || revision === null || save.disabled) return;
+        if (isBehindPolicy(revision)) {
+            retireStaleForm();
+            return;
+        }
         const epoch = generation;
         save.disabled = true;
         toggle.disabled = true;
