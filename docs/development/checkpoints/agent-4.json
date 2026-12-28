@@ -639,6 +639,32 @@
       "prepared_branch": "agent4/prepared-private-evidence-page-app46",
       "verification": "Exact #914 merge-preview tree equals its head tree. Renderer and connected suite carry forward byte for byte. The exact runtime proved that wrong case pages preserve the mounted file and consent and wrong receipt pages keep read-only retry. Dubai and Honolulu fixtures passed with matching English and Arabic selectors and valid receipt recovery. Nine orchestration tests, multipart transport, syntax, and whitespace checks passed.",
       "connected_test_path": "Platform validation, business-platform, Financial browser workflows runs tests/financial-connected.cjs after enabling Arabic in the disposable environment. The suite runs tests/payment-case-evidence.cjs in its existing independent four-login window and writes artifacts/finance-commercial/payment-case-evidence.txt. No change to login budget, workflow triggers or external approval. Full Laravel and browser execution awaits protected selection."
+    },
+    "pr_915_receipt_clock_preflight": {
+      "canonical_sha": "140156f145fcb661f9e814c1c748f42eb9f0ceac",
+      "source_sha": "09380e7c850c1f23db58b326510266472c4deb21",
+      "expected_merge_tree": "a8f07dfe132a3867555846cab3ea6273ba7c1ff4",
+      "prepared_branch": "agent4/prepared-private-evidence-receipt-clock-app47",
+      "implementation": "When retrieving the confirmed private upload, require the exact stored creation timestamp reported by the upload response in addition to matching the existing receipt identity and file metadata. Both API paths use the same persisted value. A contradictory clock keeps the bilingual workflow read-only until the original receipt is verified.",
+      "verification": "The exact #915 renderer accepted a receipt with a replaced timestamp and displayed it. The corrected renderer passed in Dubai and Honolulu using exact #915 locale assets and the existing wrong-page cases. Verified no receipt or download appears on a contradictory clock, a subsequent GET recovers the exact UTC receipt, and the sequence writes once. The connected regression injects one additional synthetic GET in the existing four-login workflow and checks the Arabic recovery selector, preserved read-only state and verified final receipt. Syntax and whitespace passed. Connected Laravel and browser execution awaits protected selection."
+    },
+    "pr_915_download_denial_preflight": {
+      "canonical_sha": "140156f145fcb661f9e814c1c748f42eb9f0ceac",
+      "source_sha": "09380e7c850c1f23db58b326510266472c4deb21",
+      "expected_merge_tree": "a8f07dfe132a3867555846cab3ea6273ba7c1ff4",
+      "prior_prepared_source": "5e44cc304380a5364bbc5747eaee6dee3ca89dd1",
+      "prepared_branch": "agent4/prepared-private-evidence-download-denial-app48",
+      "implementation": "Preserve the download response status through existing private view error handling. A temporary failure keeps the evidence action available; authoritative denial retires the mounted private controls and metadata until a fresh authorized read.",
+      "verification": "The exact prepared receipt-clock renderer left private controls mounted after a 404. The corrected focused production-script proof passed in Dubai and Honolulu using the exact #915 locale assets, after existing page and clock recovery. It verified 503 retry, 403 and 404 retirement, bilingual feedback and scoped reopening, with only one upload. The connected vendor fixture injects temporary and definitive failures, verifies Arabic feedback and retirement, then switches to English and reopens via authorized GETs within the existing login window. Syntax and whitespace passed. Connected Laravel and browser execution awaits protected selection."
+    },
+    "pr_916_connected_language_policy_preflight": {
+      "canonical_sha": "fa5e0e73815aaecdfe76fcbb56ef4cc0f5078b81",
+      "source_sha": "3c8200632a01969299cd1546c64080e87320f1e6",
+      "expected_merge_tree": "9043de9dc2f83b129774b9cbba8752f6b6de5f6b",
+      "prior_prepared_source": "ebf598362101682366de93e01d84d8ae2f07da79",
+      "prepared_branch": "agent4/prepared-private-evidence-language-policy-app49",
+      "connected_acceptance": "After the vendor receipt action receives an authoritative denial, the disposable connected fixture uses the existing Admin login and production settings UI to disable Arabic, confirms policy application through the vendor's public configuration refresh, then restores the seeded policy in a finally block. It checks English fallback, restored saved Arabic, and absence of private records or requests during both policy changes. Explicit authorized browsing verifies subsequent receipt recovery. The prior renderer and established four-login window are retained.",
+      "verification": "The focused proof used exact #916 policy and dictionary scripts with synthetic revisioned configuration reads. It passed in Dubai and Honolulu, including receipt denial, existing retry and exact timestamp regression coverage, English fallback, Arabic restoration, no implicit private evidence reads, and explicit reopening. Syntax and whitespace passed. The real disposable Laravel and Playwright policy scenario remains unexecuted locally and awaits protected selection."
     }
   }
 }
