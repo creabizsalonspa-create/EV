@@ -330,3 +330,37 @@ test('backgrounding clears private role history and reopening requires an explic
     assert.equal(action(), undefined);
     assert.ok(requests.every(x => x.method === 'GET'));
 });
+
+test('definitive access denial clears mounted private history and requires a new search', async () => {
+    for (const code of [401, 403, 404, 419]) {
+        const ui = fixture(), requests = [];
+        const deny = Object.assign(Error('Undisclosed details'), {status:code});
+        ui.setActor({role:'admin'}, async (url, method) => {
+            requests.push({url, method});
+            if (requests.length === 2) throw Object.assign(Error('Temporary error'), {status:503});
+            if (requests.length === 3) throw deny;
+            return page([event], true, 17);
+        });
+        await tick();
+        const form = nodes(ui.root, 'form')[0];
+        const action = () => nodes(ui.root, 'button').find(b => b.getAttribute('data-role-more') === 'true');
+        await action().onclick();
+        assert.match(ui.root.textContent, /Synthetic Account/);
+        assert.equal(action().textContent, 'Retry');
+        ui.selectLanguage('ar');
+        const retry = action();
+        retry.focus();
+        await retry.onclick();
+        assert.equal(nodes(ui.root, 'article').length, 0);
+        assert.equal(action(), undefined);
+        assert.doesNotMatch(ui.root.textContent, /Synthetic Account|Undisclosed details/);
+        assert.equal(ui.document.activeElement.getAttribute('role'), 'status');
+        await retry.onclick();
+        assert.equal(requests.length, 3);
+        form.onsubmit({preventDefault(){}});
+        await tick();
+        assert.deepEqual(requests.map(x => new URLSearchParams(x.url.split('?')[1]).get('before_id')), [null,'17','17',null]);
+        assert.ok(requests.every(x => x.method === 'GET'));
+        assert.equal(nodes(ui.root, 'article').length, 1);
+    }
+});

@@ -162,11 +162,17 @@ window.EvAdminOperatorRoleHistory = (() => {
                 {count: events.length});
             if (more) showPageAction("Load older role changes", () => load(false), restoreFocus);
             else if (restoreFocus) status.focus();
-        } catch {
-            if (current(epoch, active)) {
+        } catch (error) {
+            if (!current(epoch, active)) return;
+            const restoreFocus = removePageAction();
+            if ([401, 403, 404, 419].includes(error?.status)) {
+                retireHistory();
                 window.EvLocale.bind(status, "Role change history unavailable.");
-                showPageAction("Retry", () => load(reset, filters), removePageAction());
+                if (restoreFocus) status.focus();
+                return;
             }
+            window.EvLocale.bind(status, "Role change history unavailable.");
+            showPageAction("Retry", () => load(reset, filters), restoreFocus);
         }
     }
     function setActor(user, api) {

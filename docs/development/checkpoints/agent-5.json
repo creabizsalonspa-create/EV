@@ -907,6 +907,12 @@
       "case_evidence": "388a3ba2e61e00d17ea61b78832443934846ce97"
     },
     "verification": "Seven overlay paths verified against the corrected #916. Nine local Admin role-history fixtures passed in Dubai and Los Angeles. Private evidence denial, transient retry and scoped reopening passed in Dubai and Honolulu. The real disposable Laravel Super Admin disable/re-enable scenario is in the existing connected browser suite and remains unexecuted.",
-    "next_action": "Verify and integrate exact corrected #916 through the required protections. Reconcile this batch against the protected merge before opening the next PR. Require hosted Platform without marking full 2.10.5, 2.10.7 or 4.1.5 acceptance complete."
+    "next_action": "Verify and integrate exact corrected #916 through the required protections. Reconcile this batch against the protected merge before opening the next PR. Require hosted Platform without marking full 2.10.5, 2.10.7 or 4.1.5 acceptance complete.",
+    "admin_authoritative_denial": {
+      "original_requirement": "4.1.5",
+      "prepared_parent": "ceafaa20f95b9b56d483232042427d5905feef1e",
+      "implementation": "An authoritative Admin role-history denial clears mounted private rows and retires cursor retries. Recoverable failures still allow retry. The existing Search starts a new authorized scope explicitly.",
+      "verification": "The prior prepared renderer retained a private row after a definitive denial. Ten focused cases passed in Dubai and Los Angeles, including four denial statuses, recoverable 503, Arabic feedback, focus returned to status, retirement of the stale retry and a new scoped GET. Production platform API passes error status and the existing web-session command includes the test. Hosted validation and full original requirement acceptance remain pending."
+    }
   }
 }
