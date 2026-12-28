@@ -135,5 +135,12 @@
       "local_verification": "Verified the earlier production web blob reproduced Cancel on requested rows with contradictory or missing attempt evidence. The corrected production renderer passed the offline retry and action fixture in Asia/Dubai and America/Los_Angeles with ten GETs and no writes per run. All 14 station-time tests passed in each timezone, and JavaScript syntax and Git whitespace checks passed. The connected browser and Flutter fixtures cover the contradictory row and are pending execution with Platform and Native.",
       "acceptance": "5.2.10 remains open. Physical firmware installation and source evidence require separate authorized acceptance."
     }
+  },
+  "firmware_precancel_block_evidence": {
+    "original_requirement": "5.2.10",
+    "prepared_parent_sha": "cf0c0d1f023c87e0eb0c71f70cc27751f04f2359",
+    "implementation": "Require a nonempty recorded pre-dispatch block before exposing cancellation for a not_dispatched firmware operation on Vendor web or Flutter. The existing server authorization, explicit requested-state cancellation and source-review action are preserved.",
+    "verification": "The exact preceding Vendor production function showed cancellation when the block timestamp was missing, null or mistyped. Six receipt states passed against the corrected actual Vendor renderer in Asia/Dubai and America/Los_Angeles. Each run performed two fixture GETs and zero writes. JavaScript syntax passed. Updated the existing connected browser and Flutter regressions; Flutter SDK and Chromium engine are absent locally, so hosted execution is pending.",
+    "next_action": "After PR #905 clears, reconcile on the verified canonical merge and run exact-head hosted Platform and Native. Original firmware and physical acceptance remain open."
   }
 }

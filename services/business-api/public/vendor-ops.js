@@ -1349,9 +1349,11 @@ window.createVendorWorkspace = ({
                 raw("p", operation.sha256),
                 eventClock(operation.created_at),
             );
+            const blockedAt = operation.pre_dispatch_blocked_at;
             const canCancel = operation.can_cancel === true &&
                 ((operation.status === "requested" && operation.attempted_at === null) ||
-                    operation.status === "not_dispatched");
+                    (operation.status === "not_dispatched" &&
+                        typeof blockedAt === "string" && blockedAt.trim().length > 0));
             const canReview = operation.can_cancel === false &&
                 ["transport_submitted", "outcome_unknown", "dispatching"]
                 .includes(operation.status) && typeof operation.attempted_at === "string" &&

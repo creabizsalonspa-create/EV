@@ -17,11 +17,14 @@ _FirmwareAction? _firmwareAction(Map<String, dynamic> operation) {
   final status = operation['status'];
   final canCancel = operation['can_cancel'];
   final attemptedAt = operation['attempted_at'];
+  final blockedAt = operation['pre_dispatch_blocked_at'];
   if (canCancel == true &&
       ((status == 'requested' &&
               operation.containsKey('attempted_at') &&
               attemptedAt == null) ||
-          status == 'not_dispatched')) {
+          (status == 'not_dispatched' &&
+              blockedAt is String &&
+              blockedAt.trim().isNotEmpty))) {
     return _FirmwareAction.cancel;
   }
 

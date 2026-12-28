@@ -211,17 +211,18 @@ async function waitForBaselineFirmware({ identity, initial_version }) {
         const operation = { version: "synthetic", sha256: f.sha256, reviewed_at: null };
         await route.fulfill({ response: reply, json: { ...page, data: [
           { ...operation, id: 991746, status: "requested", can_cancel: false, attempted_at: null },
-          { ...operation, id: 991745, status: "not_dispatched", can_cancel: true, attempted_at: null },
+          { ...operation, id: 991745, status: "not_dispatched", can_cancel: true, attempted_at: null, pre_dispatch_blocked_at: "2026-12-28T00:00:00Z" },
           { ...operation, id: 991744, status: "outcome_unknown", can_cancel: false, attempted_at: null },
           { ...operation, id: 991743, status: "transport_submitted", can_cancel: false, attempted_at: "2026-12-28T00:00:00Z" },
           { ...operation, id: 991742, status: "cancelled_unsent", can_cancel: false, attempted_at: null },
           { ...operation, id: 991741, status: "requested", can_cancel: true, attempted_at: "2026-12-28T00:00:00Z" },
+          { ...operation, id: 991740, status: "not_dispatched", can_cancel: true, attempted_at: null },
         ] } });
       }, { times: 1 });
       await refresh.click();
       const operationRow = (id) => pane.locator(`[data-firmware-operation="${id}"]`);
       await operationRow(991746).waitFor();
-      for (const id of [991746, 991744, 991742, 991741])
+      for (const id of [991746, 991744, 991742, 991741, 991740])
         assert.equal(await operationRow(id).locator("form").count(), 0);
       await operationRow(991745).getByRole("heading", { name: "Cancel firmware before dispatch" }).waitFor();
       await operationRow(991743).getByRole("heading", { name: "Review firmware source evidence" }).waitFor();

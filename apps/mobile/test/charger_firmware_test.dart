@@ -149,10 +149,11 @@ void main() {
       ('source_failed', false, attempted, null, null),
       ('cancelled_unsent', false, null, null, null),
       ('future_status', false, attempted, null, null),
+      ('not_dispatched', true, attempted, null, null),
     ];
     final api = FirmwareApi();
     for (final (index, row) in cases.indexed) {
-      final (status, canCancel, attemptedAt, reviewedAt, _) = row;
+      final (status, canCancel, attemptedAt, reviewedAt, expected) = row;
       api.operationRows.add({
         'id': index + 1,
         'version': 'sim-v1',
@@ -160,6 +161,8 @@ void main() {
         'status': status,
         if (canCancel != null) 'can_cancel': canCancel,
         'attempted_at': attemptedAt,
+        if (status == 'not_dispatched' && expected == cancel)
+          'pre_dispatch_blocked_at': attempted,
         'reviewed_at': reviewedAt,
         'created_at': attempted,
       });
