@@ -14,8 +14,10 @@ window.createRoamingWorkspace = ({
         details = 0;
     let catalogFilters = {};
     let contractReviewClear = () => {};
-    document.addEventListener('visibilitychange', () => { if (document.hidden) contractReviewClear(); });
-    window.addEventListener('pagehide', () => contractReviewClear());
+    let registrationClear = () => {};
+    const retirePrivateViews = () => { contractReviewClear(); registrationClear(); };
+    document.addEventListener('visibilitychange', () => { if (document.hidden) retirePrivateViews(); });
+    window.addEventListener('pagehide', retirePrivateViews);
     const meterViews = new Map();
     const clearMeterViews = () => { for (const clear of meterViews.values()) clear(); };
     document.addEventListener('visibilitychange', () => { if (document.hidden) clearMeterViews(); });
@@ -973,7 +975,16 @@ window.createRoamingWorkspace = ({
             .forEach((node) => node.remove());
     }
     async function registration(parent, epoch, signal) {
+        const viewerId = actor()?.id;
+        if (document.hidden || !parent.isConnected || actor()?.role !== "admin") return;
         const box = document.createElement("section");
+        let retired = false;
+        const current = () => epoch === generation && box.isConnected &&
+            !document.hidden && !retired && actor()?.id === viewerId && actor()?.role === "admin";
+        registrationClear = () => {
+            retired = true;
+            if (box.isConnected) box.replaceChildren();
+        };
         box.dataset.ocpiRegistration = "";
         parent.append(box);
         box.append(
@@ -986,7 +997,7 @@ window.createRoamingWorkspace = ({
                 api("ocpi/connection-options", "GET", undefined, signal),
                 api("ocpi/owner-options?page=1", "GET", undefined, signal),
             ]);
-            if (epoch !== generation || !box.isConnected) return;
+            if (!current()) return;
             box.replaceChildren(
                 ui("h3", "Register roaming provider"),
                 ui("p", "Roaming registration disclaimer"),
@@ -1000,10 +1011,10 @@ window.createRoamingWorkspace = ({
             }
             const form = document.createElement("form");
             const field = (label, name, control) => {
-                const wrapper = ui("label", label);
+                const wrapper = document.createElement("label");
                 control.name = name;
                 control.required = true;
-                wrapper.append(control);
+                wrapper.append(ui("span", label), control);
                 form.append(wrapper);
                 return control;
             };
@@ -1026,8 +1037,8 @@ window.createRoamingWorkspace = ({
             const ownerSearch = document.createElement("input");
             ownerSearch.name = "owner_search";
             ownerSearch.maxLength = 80;
-            const searchLabel = ui("label", "Search provider vendors");
-            searchLabel.append(ownerSearch);
+            const searchLabel = document.createElement("label");
+            searchLabel.append(ui("span", "Search provider vendors"), ownerSearch);
             form.append(searchLabel, ownerStatus);
             let ownerPage = 1,
                 ownerGeneration = 0;
@@ -1048,6 +1059,7 @@ window.createRoamingWorkspace = ({
                 });
             }
             async function loadOwners() {
+                if (!current()) return;
                 const version = ++ownerGeneration;
                 owner.disabled = true;
                 save.disabled = true;
@@ -1059,19 +1071,10 @@ window.createRoamingWorkspace = ({
                         undefined,
                         signal,
                     );
-                    if (
-                        epoch !== generation ||
-                        version !== ownerGeneration ||
-                        !box.isConnected
-                    )
-                        return;
+                    if (!current() || version !== ownerGeneration) return;
                     await showOwners(result);
                 } catch (e) {
-                    if (
-                        epoch === generation &&
-                        version === ownerGeneration &&
-                        box.isConnected
-                    ) {
+                    if (current() && version === ownerGeneration) {
                         owner.replaceChildren();
                         ownerStatus.replaceChildren(
                             ui("p", "Roaming load failed"),
@@ -1079,11 +1082,7 @@ window.createRoamingWorkspace = ({
                         button(ownerStatus, "Retry", loadOwners);
                     }
                 } finally {
-                    if (
-                        epoch === generation &&
-                        version === ownerGeneration &&
-                        box.isConnected
-                    )
+                    if (current() && version === ownerGeneration)
                         save.disabled = !owner.value;
                 }
             }
@@ -1102,14 +1101,9 @@ window.createRoamingWorkspace = ({
             form.append(save);
             form.onsubmit = async (event) => {
                 event.preventDefault();
-                if (
-                    owner.disabled ||
-                    save.disabled ||
-                    !form.reportValidity() ||
-                    !owner.value ||
-                    !confirm(EvLocale.text("Roaming registration confirmation"))
-                )
-                    return;
+                const canSubmit = () => current() && form.isConnected && !owner.disabled && !save.disabled && !!owner.value;
+                if (!canSubmit() || !form.reportValidity()) return;
+                if (!confirm(EvLocale.text("Roaming registration confirmation")) || !canSubmit()) return;
                 for (const control of form.elements) control.disabled = true;
                 try {
                     await api("ocpi/providers", "POST", {
@@ -1118,9 +1112,9 @@ window.createRoamingWorkspace = ({
                         connection_key: connection.value,
                         authorized: false,
                     });
-                    if (epoch === generation) await providers();
+                    if (current()) await providers();
                 } catch (e) {
-                    if (epoch === generation && box.isConnected) {
+                    if (current()) {
                         box.replaceChildren(
                             ui("h3", "Register roaming provider"),
                             ui("p", "Roaming registration uncertain"),
@@ -1134,7 +1128,7 @@ window.createRoamingWorkspace = ({
             await showOwners(owners);
             save.disabled = !owner.value;
         } catch (e) {
-            if (epoch === generation && box.isConnected) {
+            if (current()) {
                 box.replaceChildren(
                     ui("p", "Roaming registration unavailable"),
                 );
