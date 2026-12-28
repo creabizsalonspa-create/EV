@@ -156,5 +156,91 @@
       "correction": "Assert the complete formatted timestamp and unavailable fallback inside the history receipt card. Assert the valid-until label independently and preserve the private text, revision and no-write checks. No application code changed.",
       "next_action": "Verify Platform and both Native jobs on the corrected current head before protected integration. Production and partner acceptance remain open."
     }
+  },
+  "polling_live_locale_candidate": {
+    "requirement_id": "6.4.7",
+    "prior_integrated_pr": 872,
+    "canonical_sha": "ec5912a286b32149e67c11ce990484af3ba15ca4",
+    "prepared_branch": "agent2/prepared-ocpi-polling-live-locale-20261228",
+    "implementation": "Bind mounted scheduled polling captions, status, history, accessible interval label, options and consent controls to the shared effective page locale. The mounted selection and interval-bound consent survive language changes without another read or write.",
+    "verification": "Exact canonical renderer left mounted captions stale. The candidate production renderer and canonical locale engine passed both English-to-Arabic and Arabic-to-English transitions, preserved the selected and consented interval, localized the history and uncertain-response status, blocked selection changes without renewed consent, and produced only the exact synthetic consent update when clicked. JavaScript syntax and Git whitespace passed. Existing Playwright fixture now includes locale transitions and exact scoped reads. The browser binary was missing locally; hosted Platform remains pending.",
+    "next_action": "Run exact-head Platform and verify protected integration when the serialized CI slot frees. External activation and original requirement acceptance remain open."
+  },
+  "contract_review_history_paging_candidate": {
+    "requirement_id": "6.4.8",
+    "prior_integrated_pr": 903,
+    "canonical_sha": "c4e77378a64c77aa83f7678847f4d32e302a6756",
+    "prepared_branch": "agent2/prepared-ocpi-contract-history-pagination-20261228",
+    "implementation": "Expose all private partner contract audit pages on web using the existing localized pager and revision-bound backend contract. Bound navigation and reject inconsistent page, last-page, total and row counts. Detached controls cannot issue new requests. No authority or mutation changes.",
+    "verification": "Canonical lacked page navigation in English and Arabic. The exact candidate renderer passed two-way navigation, detached control suppression, wrong-page rejection, localized recovery and one scoped read per explicit action in both locales. Node syntax and Git whitespace passed. The connected Playwright fixture now models 26 decisions, verifies both directions, and checks that an in-place locale change preserves paging without another read. Hosted Platform and connected Chromium remain pending.",
+    "next_action": "Run exact-head Platform and protected integration after the active candidate. Preserve original requirement 6.4.8 and partner acceptance as open."
+  },
+  "reservation_source_cancellation_candidate": {
+    "requirement_id": "6.3.7",
+    "canonical_sha": "861aff0bfba1ceacf4dfd392b060f7599476761f",
+    "prior_prepared_source_sha": "8fe5898f00a014cdf77513eaa6760306e1b6489f",
+    "prepared_branch": "agent2/prepared-roaming-source-cancellation-20261228",
+    "implementation": "Partner-initiated cancellation and reservation expiry now share verification of the intact dispatch intent for the same customer, request and reservation. Unsent or damaged records and attempts outside the dispatch window retain the reservation hold. Valid source cancellation still requires acknowledged token deactivation and later availability for the selected connector.",
+    "test_status": "Isolated PHP 8.4.28 executed the real reservation service against synthetic dependencies. The prior source released capacity incorrectly in seven cases per timezone. The candidate passed all 34 cases each in Asia/Dubai and America/Los_Angeles, including valid notice and expiry recovery. PHP parse and Git whitespace checks passed. The existing connected Laravel regression now checks retained capacity and recovery after restoring the dispatch record. Laravel and Pint remain pending.",
+    "next_action": "Run the connected OcpiReservationTest suite and required hosted Platform verification before protected integration. Original software acceptance and authorized partner interoperability remain open.",
+    "callback_closure_followup": {
+      "verified_canonical_sha": "85ba490c5dfad083c3c50b39a27391e134a53759",
+      "prior_prepared_source_sha": "017b8bdfbf50ddf1f4f2b15474e621c4821e9aeb",
+      "implementation": "Require the intact original RESERVE_NOW dispatch for every hold closure, including explicit cancellation callbacks. Reject callback closure when the cancellation attempt predates the original reservation attempt. Same-instant valid receipts, independent source cancellation, and expired reservations retain their existing verified pathways.",
+      "verification": "Isolated PHP 8.4.28 exercised the actual reservation service with synthetic dependencies. Prior source closed five invalid callback cases per timezone. Candidate passed 41 of 41 in Asia/Dubai and 41 of 41 in America/Los_Angeles, including valid same-instant callback and existing expiry and source-notice cases. PHP parse and Git whitespace passed. Connected Laravel regression now covers a damaged reserve intent and reversed attempt chronology before capacity release. Hosted Laravel, Pint and partner acceptance remain pending."
+    }
+  },
+  "ocpi_workflow_batch_preflight": {
+    "canonical_sha": "9a671601d8008b5f81c5b9edffe8a4772e45ba3d",
+    "branch": "agent2/prepared-ocpi-workflow-batch-20261228",
+    "candidates": [
+      {
+        "requirement_id": "6.4.7",
+        "source_sha": "8c18505d14e644c8b39f98fdeb7f59419171e1e9",
+        "scope": "Mounted scheduled polling language and interval consent"
+      },
+      {
+        "requirement_id": "6.4.8",
+        "source_sha": "fe27d9c4fdaf6ed15f674a563580416ec7e1dcb6",
+        "scope": "Bilingual private contract review history pagination"
+      },
+      {
+        "requirement_id": "6.3.7",
+        "source_sha": "12ac40b80a0fd5adc2849f1f9304235064282e9b",
+        "scope": "Reservation hold release bound to original dispatch"
+      }
+    ],
+    "verification": "All six source and test preimages and the shared checkpoint matched the branch points byte-for-byte. The consolidated browser VM mounted both tools through the production vendor partner workspace. English and Arabic transitions preserved polling consent and contract paging, retired the detached polling control and made only seven scoped GETs per language. Isolated PHP 8.4.28 ran 41 cases in each of Asia/Dubai and America/Los_Angeles. JavaScript and PHP syntax passed.",
+    "next_action": "After the active protected candidate, run exact-head Platform to verify connected Laravel and browser coverage, then use protected integration. Unmerged individual branches remain available. Original requirement credit, external activation and partner acceptance remain open.",
+    "successor_preflight": {
+      "branch": "agent2/prepared-ocpi-workflow-after-911-20261228",
+      "dependency_pr": 911,
+      "dependency_head": "25a41437b4dd44beab56dc8208e5d0eaf953111e",
+      "prior_prepared_source": "0b6c4e057375237858fa4502f91f5eca4d187c39",
+      "verification": "All seven changed path preimages match the original batch base on #911. The six implementation and regression blobs are unchanged. The exact #911 locale dictionary composes with the shared locale engine and both tools mounted through normal vendor workspace entry points. English and Arabic passed in-place consent and selection preservation, retired action fencing, UTC history rendering, and two-page navigation with only seven scoped reads per mode. Exact Playwright accessible-label helper matched interval, option and reviewed-consent controls in both languages. The PHP 8.4.28 reservation service passed 41 checks per timezone, and syntax passed. Connected Chromium and hosted Platform remain pending.",
+      "next_action": "After #911 integrates, verify its protected merge tree matches this base or reconcile any intervening changes. Run exact-head Platform and verify protected integration. Keep original requirements and partner acceptance open."
+    }
+  },
+  "ocpi_after_account_fixture_correction": {
+    "prepared_parent_sha": "0e7e007a7bcc0b67dbaf055548c738911f4bb5a5",
+    "corrected_account_head": "23223262fe2cc615d977fe41ad2a465af2d9c19f",
+    "corrected_account_tree": "f4654aef5a81df191c430e5c5ebab8323f3221fa",
+    "account_pr": 911,
+    "failed_account_head": "25a41437b4dd44beab56dc8208e5d0eaf953111e",
+    "implementation": "Reconciled the same six verified OCPI source and test blobs above the account candidate's connected access-copy selector correction. No production or OCPI entry point changed.",
+    "verification": "Exact ancestry and seven-file compare verified. Both account correction paths are disjoint from OCPI changes and the measured runtime and locale dictionary are byte-identical.",
+    "next_action": "Require successful exact-head Platform on #911, verify the canonical merge tree, then open this batch for protected Platform validation."
+  },
+  "ocpi_912_expiry_fixture_correction": {
+    "pr": 912,
+    "prior_head": "bcf23973f027db429eae074e3caf2221e4becd69",
+    "prepared_branch": "agent2/prepared-ocpi-expiry-fixture-912-20261228",
+    "platform_run": 52311735127,
+    "business_job": 161783775200,
+    "connector_postgres_job": 161783775213,
+    "failure": "Both jobs stopped on the same undefined active_target_key property from a reused test Query Builder after public reconciliation correctly indicated reservation_closed=false.",
+    "correction": "Instantiate fresh owner-row and reserve-command queries for every fixture read and update. The fixture retains all original assertions; production source-validation code is unchanged.",
+    "verification": "Pinned Laravel 12.77.0 BuildsQueries::first leaves LIMIT 1, and exact SQLite/PostgreSQL update grammar branches select rowid/ctid on the same builder. The local PHP 8.4 fixture reproduced this selection mutation in both grammars and verified new builders retain the required field. PHP parse, exact assertion preservation and Git whitespace checks passed. Hosted connected Laravel and Platform pending.",
+    "next_action": "Apply the test-only correction to PR #912 through the coordinator and verify exact-head Platform and applicable Native checks."
   }
 }

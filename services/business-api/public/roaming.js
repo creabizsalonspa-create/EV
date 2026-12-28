@@ -1215,12 +1215,12 @@ window.createRoamingWorkspace = ({
             feedback.setAttribute('role', 'status');
             historyOutput.replaceChildren(feedback);
         };
-        button(host, 'Read contract review history', async () => {
-            if (!current() || busy || historyReadPending) return;
+        async function loadHistory(page = 1) {
+            if (!current() || busy || historyReadPending || !Number.isSafeInteger(page) || page < 1 || page > 100000) return;
             historyReadPending = true;
             let audit;
             try {
-                audit = await api(path + '/history', 'GET', undefined, privateRequest?.signal);
+                audit = await api(path + '/history' + (page === 1 ? '' : '?page=' + page), 'GET', undefined, privateRequest?.signal);
             } catch (error) {
                 if (current() && !busy) historyNotice('Private contract review history unavailable.');
                 return;
@@ -1228,17 +1228,20 @@ window.createRoamingWorkspace = ({
                 historyReadPending = false;
             }
             if (!current() || busy) return;
+            const records = audit?.history;
             const valid = audit && audit.scope === 'private_ocpi_contract_review_history' &&
                 audit.external_partner_acceptance_verified === false &&
                 audit.contract_legally_executed_verified === false &&
                 audit.live_roaming_enabled === false && audit.payment_authority === false &&
-                audit.history && audit.history.current_page === 1 && Array.isArray(audit.history.data) &&
-                audit.history.data.length <= 25 &&
-                Number.isSafeInteger(audit.history.total) && audit.history.total >= audit.history.data.length &&
+                records && records.current_page === page && Array.isArray(records.data) &&
+                Number.isSafeInteger(records.total) && records.total >= 0 &&
+                Number.isSafeInteger(records.last_page) && records.last_page <= 100000 && page <= records.last_page &&
+                records.last_page === Math.max(1, Math.ceil(records.total / 25)) &&
+                records.data.length === Math.min(25, Math.max(0, records.total - (page - 1) * 25)) &&
                 audit.operational_enforcement_available === false &&
                 audit.administrative_authorization_review_required === result.administrative_authorization_review_required &&
                 audit.current_revision === result.revision &&
-                audit.history.data.every((row, index, rows) => Number.isSafeInteger(row?.revision) &&
+                records.data.every((row, index, rows) => Number.isSafeInteger(row?.revision) &&
                     row.revision >= 1 && row.revision <= audit.current_revision &&
                     (index === 0 || row.revision < rows[index - 1].revision) &&
                     ['review', 'revoke'].includes(row.decision) &&
@@ -1250,9 +1253,9 @@ window.createRoamingWorkspace = ({
             const section = document.createElement('section');
             section.dataset.contractReviewHistory = '';
             section.append(copy('h4', 'Stored internal review decisions'));
-            if (!audit.history.data.length)
+            if (!records.data.length)
                 section.append(copy('p', 'No reviews for this owner.'));
-            for (const row of audit.history.data) {
+            for (const row of records.data) {
                 const item = document.createElement('article');
                 const receipt = raw('p');
                 const clock = window.EvStationTime.bindServerEventTime(raw('time'), row.recorded_at);
@@ -1269,8 +1272,14 @@ window.createRoamingWorkspace = ({
                 }
                 section.append(item);
             }
+            if (records.last_page > 1) {
+                pager(section, records, target => {
+                    if (historyOutput.firstChild === section) return loadHistory(target);
+                });
+            }
             historyOutput.replaceChildren(section);
-        });
+        }
+        button(host, 'Read contract review history', () => loadHistory());
         host.append(historyOutput);
         if (viewer?.role !== 'admin') return;
 
