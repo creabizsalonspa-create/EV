@@ -173,5 +173,19 @@
     "implementation": "Before showing a Native confirmation for a firmware operation, require the operation ID and action to still be eligible in the current verified operation page. A callback retained from a retired row cannot open a confirmation or dispatch a request.",
     "verification": "Extended the existing paired action widget regression with a previously permitted Cancel callback followed by a new reviewed receipt and a no-dialog/no-request assertion. Source and exact diff checked. Flutter SDK is unavailable locally, so hosted Native runtime verification is pending.",
     "next_action": "After exact #906 integration, carry the scoped firmware branch into Platform and Native validation. Physical acceptance remains open."
+  },
+  "firmware_post906_integration": {
+    "original_requirement": "5.2.10",
+    "canonical_sha": "85ba490c5dfad083c3c50b39a27391e134a53759",
+    "prepared_source_sha": "24205213ab6be5f23763ee04f275e5a7073c0995",
+    "prerequisite": {
+      "pr": 906,
+      "source_sha": "70c6dcf02dfbcc328f5a609b41ed430b5429b187",
+      "merge_sha": "85ba490c5dfad083c3c50b39a27391e134a53759",
+      "platform_run": 52224155917,
+      "verification": "All six Platform checks passed and the canonical merge tree matches tested source."
+    },
+    "verification": "Candidate firmware paths have no overlap with PR #906. Six scoped production/test blobs preserved exactly. Prior focused Vendor renderer, syntax and 14 station-time tests passed in two timezones. The latest Native stale-control widget regression requires hosted verification because Flutter is unavailable locally.",
+    "next_action": "Run exact-head Platform and Native validation before protected integration. Keep separate physical acceptance open."
   }
 }
