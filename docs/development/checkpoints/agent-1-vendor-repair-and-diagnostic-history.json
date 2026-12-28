@@ -1,0 +1,9 @@
+{
+  "agent": 1,
+  "requirement": "5.2.9",
+  "canonical_sha": "77db9d42bb1f9647621f5bfdb0f1924283eb5a7b",
+  "prepared_parent": "23223262fe2cc615d977fe41ad2a465af2d9c19f",
+  "previous_candidate": "1ccc29df83d9139d3e87cd9dc57963b84db6bf32",
+  "implementation": "Preserve the combined vendor history changes and cover live Arabic and English loading feedback while the existing held history request stays pending.",
+  "verification": "Exact corrected #911 locale artifacts verified. Focused repair tests pass in Dubai and Los Angeles, five malformed diagnostic pages reject and both valid pages pass, connected fixture syntax passes. Hosted browser execution remains pending."
+}
