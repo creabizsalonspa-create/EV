@@ -242,5 +242,20 @@
     "correction": "Instantiate fresh owner-row and reserve-command queries for every fixture read and update. The fixture retains all original assertions; production source-validation code is unchanged.",
     "verification": "Pinned Laravel 12.77.0 BuildsQueries::first leaves LIMIT 1, and exact SQLite/PostgreSQL update grammar branches select rowid/ctid on the same builder. The local PHP 8.4 fixture reproduced this selection mutation in both grammars and verified new builders retain the required field. PHP parse, exact assertion preservation and Git whitespace checks passed. Hosted connected Laravel and Platform pending.",
     "next_action": "Apply the test-only correction to PR #912 through the coordinator and verify exact-head Platform and applicable Native checks."
+  },
+  "cpo_publication_live_locale_candidate": {
+    "requirement_id": "6.4.7",
+    "related_requirement": "6.4.8",
+    "current_candidate_dependency": 912,
+    "dependency_head": "22e9f4be9bc1d4544592e93c8f72549d34be33f5",
+    "prepared_branch": "agent2/prepared-ocpi-cpo-publication-locale-20261228",
+    "implementation": "Apply the shared live language policy to the existing CPO catalog publication workspace, including publication and delivery status, confirmations and the sandbox CDR receipt input. Locale changes preserve existing inputs and scope without any request.",
+    "verification": "Production renderer with the exact locale engine reproduced stale captions in both canonical directions and passed both candidate transitions, intact source and CDR inputs, current-locale confirmation and a single scoped synthetic GET with no writes. Node syntax and Git whitespace passed. Connected Playwright now covers mounted locale switching, dismissal and exact confirmation copy, and preservation of the private receipt draft.",
+    "remaining_original_scope": {
+      "6.3.7": "The preparation and closure tests are explicitly sandbox-only; real authorized counterparts and interoperability evidence remain pending.",
+      "6.4.7": "Generic allowlisted approvals, sandbox publication, and polling are implemented. Any network-specific adapter still requires an approved provider contract/API and source capability profile plus conformance evidence.",
+      "6.4.8": "Current onboarding records an internal manual digest, owner binding and review policy. Executed bilateral agreement and verified partner onboarding/signoff remain outside this evidence. Native audit response ordering hardening remains independently implementable."
+    },
+    "next_action": "After the active protected candidate integrates, reconcile changed paths and run exact-head Platform before protected integration. No requirement credit or activation changes."
   }
 }

@@ -1366,10 +1366,16 @@ window.createRoamingWorkspace = ({
         const viewer = actor(), epoch = generation, version = ++details;
         const current = () => epoch === generation && version === details && host.isConnected
             && !document.hidden && !retired && actor()?.id === viewer?.id && actor()?.role === "admin";
-        const t = (en, ar) => document.documentElement.lang === "ar" ? ar : en;
+        const language = () => document.documentElement.lang === "ar" ? "ar" : "en";
+        const t = (en, ar) => ({en, ar});
         const node = (tag, text) => {
             const element = document.createElement(tag);
-            if (text !== undefined) element.textContent = text;
+            if (typeof text === "string") element.textContent = text;
+            else if (text) {
+                element.dataset.en = text.en;
+                element.dataset.ar = text.ar;
+                element.textContent = text[language()];
+            }
             return element;
         };
         const root = node("section");
@@ -1389,7 +1395,7 @@ window.createRoamingWorkspace = ({
             control.type = "button";
             parent.append(control);
             control.onclick = async () => {
-                if (busy || !current() || !control.isConnected || (uncertain && confirmText) || (confirmText && !confirm(confirmText))) return;
+                if (busy || !current() || !control.isConnected || (uncertain && confirmText) || (confirmText && !confirm(confirmText[language()]))) return;
                 busy = true;
                 control.disabled = true;
                 try { await work(); }
@@ -1431,7 +1437,7 @@ window.createRoamingWorkspace = ({
             if (!newPublication) root.append(node('p', t('Current internal contract review required for new publication and delivery. Existing withdrawal and reconciliation remain available.', 'المراجعة الداخلية الحالية للعقد مطلوبة للنشر والإرسال الجديد. يبقى السحب والمطابقة متاحين.')));
             root.append(node("p", t("Publish approved tariffs before locations that refer to them. Published EVSE availability is unknown.", "انشر التعرفات المعتمدة قبل المواقع المرتبطة بها. حالة توفّر وحدات الشحن المنشورة غير معروفة.")));
             if (newPublication) for (const module of ["tariffs", "locations", "sessions", "cdrs"]) {
-                const label = node("label", moduleName(module));
+                const label = node("label");
                 const source = node("select");
                 for (const id of result.sources[module] ?? []) {
                     if (!/^[1-9][0-9]{0,17}$/.test(id)) continue;
@@ -1440,16 +1446,19 @@ window.createRoamingWorkspace = ({
                     source.append(option);
                 }
                 if (source.options.length === 0) continue;
-                label.append(source);
+                label.append(node("span", moduleName(module)), source);
                 root.append(label);
                 action(root, t("Publish approved source", "نشر المصدر المعتمد"), () => change(module, source.value, "publish"),
                     t("Make this source visible to the approved roaming partner?", "هل تريد إتاحة هذا المصدر لشريك التجوال المعتمد؟"));
             }
             for (const row of result.history.data) {
                 const item = node("article");
-                const scope = `${moduleName(row.module)} #${row.source_id}`;
+                const scope = moduleName(row.module) || t("Source", "المصدر");
                 const state = row.withdrawn ? t("Withdrawn", "مسحوب") : t("Published", "منشور");
-                item.append(node("h4", scope), node("p", `${state} · ${row.published_at}`));
+                item.append(
+                    node("h4", t(`${scope.en} #${row.source_id}`, `${scope.ar} #${row.source_id}`)),
+                    node("p", t(`${state.en} · ${row.published_at}`, `${state.ar} · ${row.published_at}`)),
+                );
                 if (!row.authority_current) item.append(node("p", t("Earlier authorization. Review and publish under the current contract.", "تفويض سابق. راجع وانشر بموجب العقد الحالي.")));
                 if (newPublication && (!row.withdrawn || row.module === "locations")) action(item, t("Publish current source", "نشر المصدر الحالي"),
                     () => change(row.module, row.source_id, "publish", row.published_at),
@@ -1471,9 +1480,9 @@ window.createRoamingWorkspace = ({
                 if (result.sandbox_push && row.authority_current && ["unknown", "dispatching"].includes(row.delivery)) {
                     const receipt = row.module === "cdrs" ? node("input") : null;
                     if (receipt) {
-                        const label = node("label", t("Peer-assigned CDR receipt ID", "معرّف إيصال تفاصيل الشحن من الشريك"));
+                        const label = node("label");
                         receipt.maxLength = 36;
-                        label.append(receipt);
+                        label.append(node("span", t("Peer-assigned CDR receipt ID", "معرّف إيصال تفاصيل الشحن من الشريك")), receipt);
                         item.append(label);
                     }
                     action(item, t("Reconcile sandbox delivery", "مطابقة الإرسال التجريبي"), async () => {
