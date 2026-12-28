@@ -764,5 +764,16 @@
       "native_run": 52316874481,
       "verification": "All six Platform and both Native jobs passed on the corrected head. Canonical tree and ordered parents matched. Original 6.3.7, 6.4.7 and 6.4.8 acceptance remains open."
     }
+  },
+  "customer_vendor_session_locale_candidate": {
+    "requirements": [
+      "2.10.5"
+    ],
+    "branch": "agent5/prepared-customer-vendor-session-language-20261228",
+    "anticipated_integration_pr": 913,
+    "anticipated_base_sha": "81bed52377d97e9f744550fbe73d302f9f4768ed",
+    "implementation": "Localize the mounted customer and vendor session revocation form, accessible names and validation feedback through the shared English-default and confirmed Arabic policy. Preserve the same credential input, request scope, single submission and stale-session fencing.",
+    "verification": "Exact #913 predecessor reproduced a mixed-language action in default English. All six focused cases passed in Dubai and Los Angeles, including both roles, Arabic gated by policy, safe failure, no request on switching and English fallback. Node syntax passed. Existing web-session runs the exact test.",
+    "next_action": "Reconcile after #913 and the prioritized CPO candidate. Require exact hosted Platform. Original full translation acceptance stays open."
   }
 }

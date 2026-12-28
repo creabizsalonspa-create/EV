@@ -1,4 +1,11 @@
 window.EV_MESSAGES = {
+    "Account session revocation form": {en: "Revoke all account sessions", ar: "إلغاء جميع جلسات الحساب"},
+    "Account session confirm password": {en: "Confirm current password", ar: "أكّد كلمة المرور الحالية"},
+    "Account session current password": {en: "Current account password", ar: "كلمة مرور الحساب الحالية"},
+    "Account session sign out everywhere": {en: "Sign out everywhere", ar: "تسجيل الخروج من جميع الأجهزة"},
+    "Account session revocation explanation": {en: "Revokes your browser sessions, remember-me credentials and mobile tokens. You must sign in again on every device.", ar: "يُلغي هذا الإجراء جلسات المتصفح وبيانات تذكّر تسجيل الدخول ورموز التطبيق. يجب تسجيل الدخول مجدداً على كل جهاز."},
+    "Account session password required": {en: "Enter your current account password.", ar: "أدخل كلمة مرور حسابك الحالية."},
+    "Account session revocation unavailable": {en: "Unable to revoke sessions. Confirm your current password or refresh your account status.", ar: "تعذّر إلغاء الجلسات. تأكّد من كلمة المرور الحالية أو حدّث حالة حسابك."},
     "Admin factor setup region": {en: "Authenticator setup secret", ar: "مفتاح إعداد تطبيق المصادقة"},
     "Admin factor recovery region": {en: "Private recovery codes", ar: "رموز الاسترداد الخاصة"},
     "Admin factor recovery code list": {en: "Your one-time recovery codes", ar: "رموز الاسترداد الخاصة بك للاستخدام مرة واحدة"},
