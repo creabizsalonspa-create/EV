@@ -492,7 +492,7 @@
       "branch": "agent5/prepared-privacy-history-snapshot-20261228",
       "prepared_parent_sha": "53988f9f7c9a2d1358b5c7cbcca897646a920c17",
       "implementation": "Anchor case-scoped private review pages to the newest review ID present at the first read. Navigation and retries keep the cutoff and verify the expected total and case. The history button starts a fresh view. A new review cannot shift the visible sequence between pages.",
-      "verification": "The exact parent rendered a shifted page after a newer review. The patched source passed all 41 renderer cases in Asia/Dubai and America/Los_Angeles. Both targeted PHP files parsed on 8.4.28, and the changed JavaScript fixture parsed. The existing Laravel feature now asserts the cutoff, original case, scoped older row, invalid cutoff rejection, and private note exclusion. Connected Laravel and browser validation pending.",
+      "verification": "The exact parent rendered a shifted page after a newer review. The patched source passed all 41 renderer cases in Asia/Dubai and America/Los_Angeles. Both targeted PHP files parsed on 8.4.28, and the changed JavaScript fixture parsed. The existing Laravel feature now asserts the cutoff, original case, scoped older row, invalid cutoff rejection, and private note exclusion. Connected Laravel and browser validation pending. Isolated PHP replay ran the actual controller with fixture services and proved 26 original rows remained stable after a concurrent insert, page two retained its original row, a new read picked up the insert, and case isolation, authorization and audit scope held.",
       "next_action": "After protected #906 integration, re-anchor and run exact hosted Platform and any applicable Native checks."
     }
   }
