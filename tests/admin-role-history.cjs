@@ -43,8 +43,9 @@ class Element {
 function fixture(language = 'en') {
     const root = new Element('div');
     const window = new EventTarget();
-    const document = {
+    const document = Object.assign(new EventTarget(), {
         documentElement: {lang: language},
+        hidden: false,
         getElementById(id) { return id === 'admin-role-history' ? root : null; },
         createElement(tag) {
             const element = new Element(tag);
@@ -60,8 +61,7 @@ function fixture(language = 'en') {
                 nodes(root, 'form'), nodes(root, 'input'), nodes(root, 'select'),
                 nodes(root, 'option'), nodes(root, 'button'));
         },
-        addEventListener() {},
-    };
+    });
     const policy = {language, updateSelector() {}};
     const context = vm.createContext({window, document, Element, Event, EvLanguages:policy, AbortController, URLSearchParams});
     for (const script of ['locale-data.js', 'locale.js', 'station-time.js', 'admin-role-history.js']) {
@@ -72,7 +72,7 @@ function fixture(language = 'en') {
         window.dispatchEvent(new Event('ev:language-activation'));
     }
     selectLanguage(language);
-    return {root, document, selectLanguage, ...window.EvAdminOperatorRoleHistory};
+    return {root, document, window, selectLanguage, ...window.EvAdminOperatorRoleHistory};
 }
 function nodes(root, tag) {
     const result = [];
@@ -131,7 +131,7 @@ test('role filter, account ID filter, and stable cursor do not write roles', asy
     ui.setActor({role:'admin'}, async (p, method) => {
         requests.push({p, method});
         if (p.includes('before_id=17'))
-            return page([{...event,id:13,previous_role:'vendor',assigned_role:'admin'}]);
+            return page([{...event,id:13,previous_role:'admin',assigned_role:'vendor'}]);
         return page([event], true, 17);
     });
     await tick();
@@ -150,6 +150,38 @@ test('role filter, account ID filter, and stable cursor do not write roles', asy
     assert.equal(requests.every(x => x.method === 'GET'), true);
     assert.equal(nodes(ui.root,'article').length,2);
     assert.equal(nodes(ui.root,'button').filter(x => x.textContent.includes('Load older role changes')).length,0);
+});
+
+test('paging stays on submitted filters and rejects another account or repeated cursor', async () => {
+    const ui = fixture(), requests = [];
+    let reply = page([event], true, 17);
+    ui.setActor({role:'admin'}, async (url,method) => {
+        requests.push([new URLSearchParams(url.split('?')[1]),method]);
+        return reply;
+    });
+    await tick();
+    const form = nodes(ui.root,'form')[0], input = nodes(form,'input')[0], role = nodes(form,'select')[0];
+    input.value='7'; role.value='vendor';
+    form.onsubmit({preventDefault(){}});
+    await tick();
+    input.value='8'; role.value='admin';
+    reply = page([{...event,id:13,target_user_id:8,assigned_role:'admin',target_name:'Out of scope'}]);
+    const action = () => nodes(ui.root,'button').find(b=>b.getAttribute('data-role-more')==='true');
+    await action().onclick();
+    assert.deepEqual([...requests.at(-1)[0]], [['limit','25'],['target_user_id','7'],['assigned_role','vendor'],['before_id','17']]);
+    assert.doesNotMatch(ui.root.textContent,/Out of scope/);
+    assert.equal(nodes(ui.root,'article').length,1);
+    reply = page([event],true,17);
+    ui.selectLanguage('ar');
+    await action().onclick();
+    assert.equal(nodes(ui.root,'article').length,1);
+    reply = page([{...event,id:13}]);
+    await action().onclick();
+    assert.equal(nodes(ui.root,'article').length,2);
+    assert.equal(action(),undefined);
+    assert.equal(input.value,'8');
+    assert.equal(role.value,'admin');
+    assert.ok(requests.every(([,method])=>method==='GET'));
 });
 
 test('operator identity is not invented and ticket remains text-only', async () => {
@@ -219,4 +251,82 @@ test('private API errors produce bounded retry UI without exposing exception det
     assert.match(ui.root.textContent,/Role change history unavailable/);
     assert.equal(ui.root.textContent.includes('private-auth-key'),false);
     assert.ok(nodes(ui.root,'button').some(x => x.textContent.includes('Retry')));
+});
+
+test('retired Admin controls and repeated activation cannot initiate private reads', async () => {
+    const ui = fixture(), oldCalls = [], currentCalls = [];
+    let finish;
+    ui.setActor({role:'admin'}, async (url, method) => {
+        oldCalls.push({url, method});
+        if (oldCalls.length === 1) return page([event], true, 17);
+        return new Promise(resolve => { finish = resolve; });
+    });
+    await tick();
+    const oldForm = nodes(ui.root, 'form')[0];
+    const action = () => nodes(ui.root, 'button').find(b => b.getAttribute('data-role-more') === 'true');
+    const older = action();
+    const first = older.onclick();
+    assert.equal(older.getAttribute('aria-disabled'), 'true');
+    older.onclick();
+    assert.equal(oldCalls.length, 2);
+    finish(null);
+    await first;
+    const oldRetry = action();
+    assert.equal(oldRetry.textContent, 'Retry');
+    ui.setActor({role:'admin'}, async (url, method) => {
+        currentCalls.push({url, method});
+        return page([{...event, id:27, target_user_id:9, target_name:'Current Account'}], true, 27);
+    });
+    await tick();
+    const liveAction = action();
+    ui.selectLanguage('ar');
+    await older.onclick();
+    await oldRetry.onclick();
+    oldForm.onsubmit({preventDefault(){}});
+    await tick();
+    assert.equal(currentCalls.length, 1);
+    assert.equal(action(), liveAction);
+    assert.match(ui.root.textContent, /Current Account/);
+    assert.doesNotMatch(ui.root.textContent, /Synthetic Account/);
+});
+
+test('backgrounding clears private role history and reopening requires an explicit read', async () => {
+    const ui = fixture(), requests = [];
+    let release;
+    ui.setActor({role:'admin'}, async (url, method, body, signal) => {
+        requests.push({url, method, signal});
+        if (requests.length === 2) return new Promise(resolve => { release = resolve; });
+        return page([event], true, 17);
+    });
+    await tick();
+    const form = nodes(ui.root, 'form')[0];
+    const input = nodes(form, 'input')[0];
+    const action = () => nodes(ui.root, 'button').find(b => b.getAttribute('data-role-more') === 'true');
+    input.value = '7';
+    const oldPage = action();
+    const pending = oldPage.onclick();
+    ui.document.hidden = true;
+    ui.document.dispatchEvent(new Event('visibilitychange'));
+    assert.equal(requests[1].signal.aborted, true);
+    assert.equal(action(), undefined);
+    assert.equal(input.value, '');
+    assert.doesNotMatch(ui.root.textContent, /Synthetic Account/);
+    release(page([{...event, id:13, target_name:'Delayed private account'}]));
+    await pending;
+    form.onsubmit({preventDefault(){}});
+    assert.equal(requests.length, 2);
+    ui.document.hidden = false;
+    ui.document.dispatchEvent(new Event('visibilitychange'));
+    ui.selectLanguage('ar');
+    await oldPage.onclick();
+    assert.equal(requests.length, 2);
+    assert.equal(nodes(ui.root, 'article').length, 0);
+    form.onsubmit({preventDefault(){}});
+    await tick();
+    assert.equal(requests.length, 3);
+    assert.match(ui.root.textContent, /Synthetic Account/);
+    ui.window.dispatchEvent(new Event('pagehide'));
+    assert.equal(nodes(ui.root, 'article').length, 0);
+    assert.equal(action(), undefined);
+    assert.ok(requests.every(x => x.method === 'GET'));
 });
