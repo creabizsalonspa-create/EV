@@ -807,7 +807,7 @@ class OcpiReservationTest extends TestCase
         $this->assertDatabaseCount('finance_invoices', 0);
     }
 
-    public function test_closure_rejects_changed_cancellation_or_deactivation_intent_hash(): void
+    public function test_closure_rejects_changed_reserve_cancellation_or_deactivation_intent_hash(): void
     {
         $f = $this->setupReservation();
         [$order] = $this->reserve($f);
@@ -815,13 +815,23 @@ class OcpiReservationTest extends TestCase
         $this->postJson($url.'/cancel-reservation', ['request_key' => (string) Str::uuid(), 'consent' => true])->assertOk();
         $this->partnerCallback($order, 'CANCEL_RESERVATION', 'ACCEPTED');
         $this->freshAvailable($f);
-        foreach (['CANCEL_RESERVATION', 'TOKEN_REVOKE'] as $action) {
+        foreach (['RESERVE_NOW', 'CANCEL_RESERVATION', 'TOKEN_REVOKE'] as $action) {
             $claim = DB::table('ocpi_roaming_commands')->where('order_id', $order->id)->where('action', $action)->first();
             DB::table('ocpi_roaming_commands')->where('id', $claim->id)->update(['intent_hash' => str_repeat('a', 64)]);
             $this->postJson($url.'/reconcile')->assertOk()->assertJsonPath('reservation_closed', false);
             $this->assertNotNull(DB::table('ocpi_roaming_orders')->find($order->id)->active_target_key);
             DB::table('ocpi_roaming_commands')->where('id', $claim->id)->update(['intent_hash' => $claim->intent_hash]);
         }
+        $reserveAttempt = DB::table('ocpi_roaming_commands')->where('order_id', $order->id)
+            ->where('action', 'RESERVE_NOW')->value('attempted_at');
+        $cancel = DB::table('ocpi_roaming_commands')->where('order_id', $order->id)
+            ->where('action', 'CANCEL_RESERVATION')->first();
+        DB::table('ocpi_roaming_commands')->where('id', $cancel->id)->update([
+            'attempted_at' => CarbonImmutable::parse($reserveAttempt, 'UTC')->subSecond(),
+        ]);
+        $this->postJson($url.'/reconcile')->assertOk()->assertJsonPath('reservation_closed', false);
+        $this->assertNotNull(DB::table('ocpi_roaming_orders')->find($order->id)->active_target_key);
+        DB::table('ocpi_roaming_commands')->where('id', $cancel->id)->update(['attempted_at' => $cancel->attempted_at]);
         $this->postJson($url.'/reconcile')->assertOk()->assertJsonPath('reservation_closed', true);
         $this->assertCount(3, $this->writes);
         $this->assertDatabaseCount('finance_invoices', 0);

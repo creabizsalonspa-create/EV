@@ -202,6 +202,12 @@
     "prepared_branch": "agent2/prepared-roaming-source-cancellation-20261228",
     "implementation": "Partner-initiated cancellation and reservation expiry now share verification of the intact dispatch intent for the same customer, request and reservation. Unsent or damaged records and attempts outside the dispatch window retain the reservation hold. Valid source cancellation still requires acknowledged token deactivation and later availability for the selected connector.",
     "test_status": "Isolated PHP 8.4.28 executed the real reservation service against synthetic dependencies. The prior source released capacity incorrectly in seven cases per timezone. The candidate passed all 34 cases each in Asia/Dubai and America/Los_Angeles, including valid notice and expiry recovery. PHP parse and Git whitespace checks passed. The existing connected Laravel regression now checks retained capacity and recovery after restoring the dispatch record. Laravel and Pint remain pending.",
-    "next_action": "Run the connected OcpiReservationTest suite and required hosted Platform verification before protected integration. Original software acceptance and authorized partner interoperability remain open."
+    "next_action": "Run the connected OcpiReservationTest suite and required hosted Platform verification before protected integration. Original software acceptance and authorized partner interoperability remain open.",
+    "callback_closure_followup": {
+      "verified_canonical_sha": "85ba490c5dfad083c3c50b39a27391e134a53759",
+      "prior_prepared_source_sha": "017b8bdfbf50ddf1f4f2b15474e621c4821e9aeb",
+      "implementation": "Require the intact original RESERVE_NOW dispatch for every hold closure, including explicit cancellation callbacks. Reject callback closure when the cancellation attempt predates the original reservation attempt. Same-instant valid receipts, independent source cancellation, and expired reservations retain their existing verified pathways.",
+      "verification": "Isolated PHP 8.4.28 exercised the actual reservation service with synthetic dependencies. Prior source closed five invalid callback cases per timezone. Candidate passed 41 of 41 in Asia/Dubai and 41 of 41 in America/Los_Angeles, including valid same-instant callback and existing expiry and source-notice cases. PHP parse and Git whitespace passed. Connected Laravel regression now covers a damaged reserve intent and reversed attempt chronology before capacity release. Hosted Laravel, Pint and partner acceptance remain pending."
+    }
   }
 }

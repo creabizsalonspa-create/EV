@@ -385,7 +385,7 @@ final class ReservationRoaming
     }
 
     /** A partial or impossible source cancellation receipt cannot release capacity. */
-    private function validSourceCancellation(object $row, DateTimeInterface $now): bool
+    private function validSourceCancellation(object $row, string $reserveAttemptedAt, DateTimeInterface $now): bool
     {
         if ($row->reservation_cancelled_at === null && $row->reservation_cancel_hash === null) {
             return true;
@@ -395,10 +395,7 @@ final class ReservationRoaming
             return false;
         }
 
-        $dispatch = $this->reservationDispatch($row);
-
-        return $dispatch !== null
-            && StoredSourceTimestamp::within($row->reservation_cancelled_at, $dispatch['attempted_at'], $now);
+        return StoredSourceTimestamp::within($row->reservation_cancelled_at, $reserveAttemptedAt, $now);
     }
 
     /** @return array{attempted_at: string, expiry: CarbonImmutable}|null */
@@ -427,17 +424,6 @@ final class ReservationRoaming
         return ['attempted_at' => $reserve->attempted_at, 'expiry' => $expiry];
     }
 
-    private function expiredReservationCutoff(object $row, DateTimeInterface $now): ?CarbonImmutable
-    {
-        $dispatch = $this->reservationDispatch($row);
-        if ($dispatch === null || $dispatch['expiry']->gt($now)
-            || ! StoredSourceTimestamp::matches($row->reservation_expires_at, $dispatch['expiry']->toISOString())) {
-            return null;
-        }
-
-        return $dispatch['expiry'];
-    }
-
     public function review(object $order): object
     {
         if (($order->intent_kind ?? 'start') !== 'reservation') {
@@ -450,7 +436,11 @@ final class ReservationRoaming
             $service = app(SandboxRoaming::class);
             [, , $local] = $service->current($row);
             $now = now();
-            if ($row->active_target_key === null || $row->token_revoked_at === null || ! $this->validSourceCancellation($row, $now)) {
+            if ($row->active_target_key === null || $row->token_revoked_at === null) {
+                return $row;
+            }
+            $dispatch = $this->reservationDispatch($row);
+            if ($dispatch === null || ! $this->validSourceCancellation($row, $dispatch['attempted_at'], $now)) {
                 return $row;
             }
             $cancel = DB::table('ocpi_roaming_commands')->where('order_id', $row->id)
@@ -462,17 +452,17 @@ final class ReservationRoaming
             if ($cancel && ($cancel->transport_result !== 'ACCEPTED' && $cancel->transport_result !== null
                 || ! in_array($cancel->state, ['dispatching', 'transport_accepted', 'outcome_unknown'], true)
                 || ! is_string($cancel->callback_hash) || preg_match('/^[a-f0-9]{64}$/D', $cancel->callback_hash) !== 1
+                || ! StoredSourceTimestamp::within($cancel->attempted_at, $dispatch['attempted_at'], $now)
                 || ! StoredSourceTimestamp::within($cancel->callback_at, $cancel->attempted_at, $now)
                 || ! $this->receiptPayload($row, $cancel, 'CANCEL_RESERVATION', $this->payload($row, 'CANCEL_RESERVATION', $cancel->callback_key, $local, $service)))) {
                 $cancel = null;
             }
             $cancellation = $cancel?->callback_at ?? $row->reservation_cancelled_at;
-            $cutoff = $cancellation === null
-                ? $this->expiredReservationCutoff($row, $now)
-                : CarbonImmutable::parse($cancellation, 'UTC');
-            if ($cutoff === null) {
+            if ($cancellation === null && ($dispatch['expiry']->gt($now)
+                || ! StoredSourceTimestamp::matches($row->reservation_expires_at, $dispatch['expiry']->toISOString()))) {
                 return $row;
             }
+            $cutoff = $cancellation === null ? $dispatch['expiry'] : CarbonImmutable::parse($cancellation, 'UTC');
             $deactivation = DB::table('ocpi_roaming_commands')->where('order_id', $row->id)
                 ->where('actor_id', $row->user_id)->where('action', 'TOKEN_REVOKE')
                 ->where('state', 'transport_accepted')->whereNotNull('attempted_at')

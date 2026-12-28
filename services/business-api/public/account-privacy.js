@@ -577,13 +577,14 @@ window.EvPrivacyRequests = (() => {
         state.request = api;
         const filters = el("form");
         filters.setAttribute("aria-label", "Admin privacy request filters");
-        const status = select([
+        const reviewStatuses = new Map([
             ["pending", "Pending"],
             ["reviewing", "Reviewing"],
             ["blocked_external", "External review required"],
             ["closed_review", "Review closed"],
             ["withdrawn", "Withdrawn"],
         ]);
+        const status = select([...reviewStatuses]);
         const kind = select([
             ["", "All types"],
             ["access", "Data access"],
@@ -794,83 +795,104 @@ window.EvPrivacyRequests = (() => {
                         card.append(inspect, assessmentHost);
                     }
                     const historyHost = el("div");
-                    const history = button(
-                        "Private review history / سجل المراجعة",
-                        async () => {
-                            if (!active(state, generation, controller)) return;
-                            history.disabled = true;
-                            try {
-                                const response = await state.request(
-                                    "admin/privacy-requests/" +
-                                        caseId +
-                                        "/reviews",
-                                    "GET",
-                                    undefined,
-                                    controller.signal,
-                                );
-                                if (!active(state, generation, controller))
-                                    return;
-                                const entries = response?.data;
-                                if (response?.privacy_request_id !== caseId ||
-                                    response.current_page !== 1 ||
-                                    !Number.isSafeInteger(response.total) ||
-                                    !Array.isArray(entries) ||
-                                    entries.length !== Math.min(response.total, 25) ||
-                                    entries.some((entry, index) =>
-                                        !entry || typeof entry !== "object" ||
-                                        !Number.isSafeInteger(entry.id) || entry.id < 1 ||
-                                        (index > 0 && entries[index - 1].id <= entry.id) ||
-                                        !["pending", "reviewing", "blocked_external",
-                                          "closed_review", "withdrawn"].includes(entry.from_status) ||
-                                        !["pending", "reviewing", "blocked_external",
-                                          "closed_review", "withdrawn"].includes(entry.to_status) ||
-                                        typeof entry.note !== "string" ||
-                                        entry.note.length > 2000 ||
-                                        typeof entry.created_at !== "string" ||
-                                        entry.created_at.length > 80)) {
-                                    throw Error("Unverified Admin decision history");
-                                }
-                                const list = el("ul");
-                                for (const item of entries) {
-                                    list.append(
-                                        el(
-                                            "li",
-                                            item.created_at +
-                                                " · " +
-                                                item.from_status +
-                                                " → " +
-                                                item.to_status +
-                                                " · " +
-                                                item.note,
-                                        ),
-                                    );
-                                }
-                                if (!entries.length) {
-                                    list.append(
-                                        el(
-                                            "li",
-                                            "No recorded review decisions.",
-                                        ),
-                                    );
-                                }
-                                historyHost.replaceChildren(
-                                    el(
-                                        "p",
-                                        "Private review reasons are visible to Admin only.",
-                                    ),
-                                    list,
-                                );
-                            } catch {
-                                if (active(state, generation, controller)) {
-                                    historyHost.replaceChildren(
-                                        el("p", "Review history unavailable."),
-                                    );
-                                }
-                            } finally {
-                                history.disabled = false;
-                            }
-                        },
+                    const historyLabel = (tag, label, values) =>
+                        window.EvLocale.bind(el(tag), label, values);
+                    let historyVersion = 0;
+                    const history = window.EvLocale.bind(
+                        button("Private review history", () => readHistory(1)),
+                        "Private review history",
                     );
+                    async function readHistory(target) {
+                        if (!Number.isSafeInteger(target) || target < 1 || target > 100000) return;
+                        if (!active(state, generation, controller) || history.disabled) return;
+                        const version = ++historyVersion;
+                        const control = (label, target) => {
+                            const node = button(label, () => {
+                                if (version === historyVersion) return readHistory(target);
+                            });
+                            return window.EvLocale.bind(node, label);
+                        };
+                        historyHost.replaceChildren();
+                        history.disabled = true;
+                        try {
+                            const response = await state.request(
+                                "admin/privacy-requests/" +
+                                    caseId +
+                                    "/reviews" + (target === 1 ? "" : "?page=" + target),
+                                "GET",
+                                undefined,
+                                controller.signal,
+                            );
+                            if (!active(state, generation, controller))
+                                return;
+                            const entries = response?.data;
+                            if (response?.privacy_request_id !== caseId ||
+                                response.current_page !== target ||
+                                !Number.isSafeInteger(response.total) || response.total < 0 ||
+                                response.last_page !== Math.max(1, Math.ceil(response.total / 25)) ||
+                                target > response.last_page ||
+                                !Array.isArray(entries) ||
+                                entries.length !== Math.min(response.total - (target - 1) * 25, 25) ||
+                                entries.some((entry, index) =>
+                                    !entry || typeof entry !== "object" ||
+                                    !Number.isSafeInteger(entry.id) || entry.id < 1 ||
+                                    (index > 0 && entries[index - 1].id <= entry.id) ||
+                                    !reviewStatuses.has(entry.from_status) ||
+                                    !reviewStatuses.has(entry.to_status) ||
+                                    typeof entry.note !== "string" ||
+                                    entry.note.length > 2000 ||
+                                    typeof entry.created_at !== "string" ||
+                                    entry.created_at.length > 80)) {
+                                throw Error("Unverified Admin decision history");
+                            }
+                            const list = el("ul");
+                            for (const item of entries) {
+                                const row = el("li");
+                                const instant = window.EvStationTime.serverEventDateTime(item.created_at);
+                                const clock = window.EvStationTime.bindServerEventTime(
+                                    el(instant ? "time" : "span"), item.created_at);
+                                if (instant) clock.dateTime = instant;
+                                row.append(
+                                    clock,
+                                    el("span", " · "),
+                                    historyLabel("span", "From {from} to {to}", {
+                                        from: {translate: reviewStatuses.get(item.from_status)},
+                                        to: {translate: reviewStatuses.get(item.to_status)},
+                                    }),
+                                    el("span", " · "),
+                                    el("bdi", item.note),
+                                );
+                                list.append(row);
+                            }
+                            if (!entries.length) {
+                                list.append(historyLabel("li", "No recorded review decisions."));
+                            }
+                            historyHost.replaceChildren(
+                                historyLabel("p", "Private review reasons are visible to Admin only."),
+                                list,
+                            );
+                            if (response.last_page > 1) {
+                                const nav = el("div");
+                                const previous = control("Previous", target - 1);
+                                previous.disabled = target === 1;
+                                const next = control("Next", target + 1);
+                                next.disabled = target >= Math.min(response.last_page, 100000);
+                                const label = historyLabel("span", "Page {page} / {last}",
+                                    {page: target, last: response.last_page});
+                                nav.append(previous, label, next);
+                                historyHost.append(nav);
+                            }
+                        } catch {
+                            if (active(state, generation, controller)) {
+                                historyHost.replaceChildren(
+                                    historyLabel("p", "Review history unavailable."),
+                                    control("Retry", target),
+                                );
+                            }
+                        } finally {
+                            history.disabled = false;
+                        }
+                    }
                     card.append(history, historyHost);
                     if (record.kind === "erasure" && record.status === "reviewing" &&
                         record.owner?.id && record.owner.id !== user.id) {
