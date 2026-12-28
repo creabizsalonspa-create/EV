@@ -1701,11 +1701,18 @@ window.createRoamingWorkspace = ({
             ),
             ui("p", `Roaming credential state ${result.state}`),
         );
+        const summary = format => {
+            const node = raw("p");
+            node.dataset.en = format(false);
+            node.dataset.ar = format(true);
+            node.textContent = node.dataset[document.documentElement.lang === "ar" ? "ar" : "en"];
+            return node;
+        };
         for (const [key, en, ar] of [
             ['configured_receiver_modules', 'Configured partner reception', 'استقبال الشريك المهيأ'],
             ['active_receiver_modules', 'Active credential reception', 'استقبال التفويض النشط']
         ]) {
-            if (Array.isArray(result[key])) target.append(raw('p', `${document.documentElement.lang === 'ar' ? ar : en}: ${result[key].filter(x => ['locations', 'tariffs', 'sessions', 'cdrs'].includes(x)).join(', ') || '—'}`));
+            if (Array.isArray(result[key])) target.append(summary(arabic => `${arabic ? ar : en}: ${result[key].filter(x => ['locations', 'tariffs', 'sessions', 'cdrs'].includes(x)).join(', ') || '—'}`));
         }
         const matrix = result.capability_matrix;
         if (result.charging_commands_enabled !== false || result.billing_eligible !== false) {
@@ -1779,53 +1786,52 @@ window.createRoamingWorkspace = ({
             // Never expose lifecycle actions or historical private operations
             // after contradictory module evidence. Explicit refresh only.
             target.replaceChildren(ui("p", "Roaming credentials unavailable"),
-                raw("p", document.documentElement.lang === "ar"
+                summary(ar => ar
                     ? "بيانات قدرات الشريك غير متسقة؛ أعد التحديث للمراجعة."
                     : "Partner capability evidence is inconsistent; refresh to review."));
             button(target, "Refresh", () => credentialWorkspace(provider, target, page));
             return;
         }
         if (matrix) {
-            const ar = document.documentElement.lang === "ar";
-            target.append(raw("p", ar
+            const yesNo = (value, ar) => value ? (ar ? "نعم" : "yes") : (ar ? "لا" : "no");
+            target.append(summary(ar => ar
                 ? "وحدات الشريك المُهيأة أو المتفاوض عليها فقط؛ لا تمثل موافقة للتجوال الفعلي أو صلاحية للشحن."
                 : "Configured or negotiated modules only — not live roaming approval or charging authority."));
             if (typeof matrix.sandbox_command_policy_ready === "boolean") {
-                const yesNo = value => value ? (ar ? "نعم" : "yes") : (ar ? "لا" : "no");
-                target.append(raw("p", `${ar ? "سياسة أوامر الاختبار" : "Sandbox command policy"}: ${yesNo(matrix.sandbox_command_policy_ready)} · ${ar ? "سياسة الحجز التجريبي" : "Sandbox reservation policy"}: ${yesNo(matrix.sandbox_reservation_policy_ready)}`));
+                target.append(summary(ar => `${ar ? "سياسة أوامر الاختبار" : "Sandbox command policy"}: ${yesNo(matrix.sandbox_command_policy_ready, ar)} · ${ar ? "سياسة الحجز التجريبي" : "Sandbox reservation policy"}: ${yesNo(matrix.sandbox_reservation_policy_ready, ar)}`));
             }
             if (extendedMatrix) {
-                const yesNo = value => value ? (ar ? "نعم" : "yes") : (ar ? "لا" : "no");
-                target.append(raw("p", (ar ? "الدور المحلي: " : "Local role: ") + (matrix.local_role || "—") +
-                    " · " + (ar ? "مراجعة العقد للعمل الجديد: " : "Contract review permits new work: ") + yesNo(matrix.contract_review_permits_new_work)));
-                target.append(raw("p", (ar ? "مرسل رموز الاختبار مهيأ: " : "Sandbox token sender configured: ") + yesNo(matrix.local_token_sender_configured) +
-                    " · " + (ar ? "جاهزية بيانات اعتماد مرسل الرموز: " : "Token sender credential readiness: ") + yesNo(matrix.local_token_sender_credential_ready) +
-                    " · " + (ar ? "مستقبل الرموز المتفاوض عليه: " : "Peer token receiver negotiated: ") + yesNo(matrix.partner_token_receiver_negotiated) +
-                    " · " + (ar ? "مستقبل الأوامر المتفاوض عليه: " : "Peer command receiver negotiated: ") + yesNo(matrix.partner_command_receiver_negotiated)));
+                target.append(summary(ar => (ar ? "الدور المحلي: " : "Local role: ") + (matrix.local_role || "—") +
+                    " · " + (ar ? "مراجعة العقد للعمل الجديد: " : "Contract review permits new work: ") + yesNo(matrix.contract_review_permits_new_work, ar)));
+                target.append(summary(ar => (ar ? "مرسل رموز الاختبار مهيأ: " : "Sandbox token sender configured: ") + yesNo(matrix.local_token_sender_configured, ar) +
+                    " · " + (ar ? "جاهزية بيانات اعتماد مرسل الرموز: " : "Token sender credential readiness: ") + yesNo(matrix.local_token_sender_credential_ready, ar) +
+                    " · " + (ar ? "مستقبل الرموز المتفاوض عليه: " : "Peer token receiver negotiated: ") + yesNo(matrix.partner_token_receiver_negotiated, ar) +
+                    " · " + (ar ? "مستقبل الأوامر المتفاوض عليه: " : "Peer command receiver negotiated: ") + yesNo(matrix.partner_command_receiver_negotiated, ar)));
                 if (typeof matrix.local_token_sender_request_ready === "boolean")
-                    target.append(raw("p", (ar ? "جاهزية بروتوكول الرموز التجريبي: " : "Sandbox token protocol readiness: ") + yesNo(matrix.local_token_sender_request_ready)));
+                    target.append(summary(ar => (ar ? "جاهزية بروتوكول الرموز التجريبي: " : "Sandbox token protocol readiness: ") + yesNo(matrix.local_token_sender_request_ready, ar)));
             }
             for (const capability of matrix.modules) {
                 if (!["locations", "tariffs", "sessions", "cdrs"].includes(capability.module)) continue;
-                const labels = [
-                    ["partner_sender_negotiated", ar ? "قراءة الشريك" : "Partner read"],
-                    ...(extendedMatrix ? [["partner_read_request_ready", ar ? "جاهزية طلب القراءة" : "Read request ready"]] : []),
-                    ["local_receiver_active", ar ? "استقبال محلي" : "Local receive"],
-                    ...(typeof capability.local_receiver_request_ready === "boolean" ? [["local_receiver_request_ready", ar ? "جاهزية طلب الاستقبال" : "Receive requests ready"]] : []),
-                    ["local_sender_active", ar ? "إرسال محلي" : "Local send"],
-                    ...(typeof capability.partner_receiver_negotiated === "boolean" ? [["partner_receiver_negotiated", ar ? "مستقبل الشريك المتفاوض عليه" : "Peer receiver negotiated"]] : []),
-                    ["sandbox_delivery_software_enabled", ar ? "إرسال تجريبي" : "Sandbox delivery"],
-                ];
-                target.append(raw("p", `${capability.module}: ${labels.map(([key, label]) =>
-                    `${label} ${capability[key] === true ? (ar ? "نعم" : "yes") : (ar ? "لا" : "no")}`).join(" · ")}`));
+                target.append(summary(ar => {
+                    const labels = [
+                        ["partner_sender_negotiated", ar ? "قراءة الشريك" : "Partner read"],
+                        ...(extendedMatrix ? [["partner_read_request_ready", ar ? "جاهزية طلب القراءة" : "Read request ready"]] : []),
+                        ["local_receiver_active", ar ? "استقبال محلي" : "Local receive"],
+                        ...(typeof capability.local_receiver_request_ready === "boolean" ? [["local_receiver_request_ready", ar ? "جاهزية طلب الاستقبال" : "Receive requests ready"]] : []),
+                        ["local_sender_active", ar ? "إرسال محلي" : "Local send"],
+                        ...(typeof capability.partner_receiver_negotiated === "boolean" ? [["partner_receiver_negotiated", ar ? "مستقبل الشريك المتفاوض عليه" : "Peer receiver negotiated"]] : []),
+                        ["sandbox_delivery_software_enabled", ar ? "إرسال تجريبي" : "Sandbox delivery"],
+                    ];
+                    return `${capability.module}: ${labels.map(([key, label]) =>
+                        `${label} ${yesNo(capability[key] === true, ar)}`).join(" · ")}`;
+                }));
             }
         }
-        if (result.bootstrap_expires_at)
-            line(
-                target,
-                "Roaming enrollment expires",
-                result.bootstrap_expires_at,
-            );
+        if (result.bootstrap_expires_at) {
+            const expiry = raw("p");
+            expiry.append(ui("span", "Roaming enrollment expires"), raw("span", " " + result.bootstrap_expires_at));
+            target.append(expiry);
+        }
         if (result.exchanged_at) target.append(raw("p", result.exchanged_at));
         button(target, "Refresh", () =>
             credentialWorkspace(provider, target, page),
@@ -1833,12 +1839,12 @@ window.createRoamingWorkspace = ({
         if (actor()?.role === "admin")
             for (const action of result.available_actions) {
                 const form = document.createElement("form");
-                const label = ui("label", "Roaming credentials reason"),
+                const label = document.createElement("label"),
                     note = document.createElement("textarea");
                 note.required = true;
                 note.minLength = 10;
                 note.maxLength = 2000;
-                label.append(note);
+                label.append(ui("span", "Roaming credentials reason"), note);
                 const submit = ui("button", `Roaming credentials ${action}`);
                 submit.type = "submit";
                 form.append(label, submit);
@@ -1888,13 +1894,17 @@ window.createRoamingWorkspace = ({
                     }
                 };
             }
-        for (const operation of result.operations.data)
-            target.append(
-                raw(
-                    "p",
-                    `#${operation.id} · ${EvLocale.text("Roaming credential action " + operation.action)} · ${EvLocale.text("Roaming credential state " + operation.state)} · ${operation.attempted_at || operation.created_at}`,
-                ),
+        for (const operation of result.operations.data) {
+            const receipt = raw("p");
+            receipt.append(
+                raw("span", `#${operation.id} · `),
+                ui("span", "Roaming credential action " + operation.action),
+                raw("span", " · "),
+                ui("span", "Roaming credential state " + operation.state),
+                raw("span", ` · ${operation.attempted_at || operation.created_at}`),
             );
+            target.append(receipt);
+        }
         pager(target, result.operations, (p) =>
             credentialWorkspace(provider, target, p),
         );

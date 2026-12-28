@@ -77,6 +77,50 @@ const assert = require('node:assert/strict');
             assert.equal(await page.getByText('retired-1',{exact:true}).count(),0);
             await page.close();
         }
+        const admin = await browser.newPage();
+        await admin.setContent('<section id="public"></section><section id="private"></section>');
+        await admin.evaluate(() => { window.EvLanguages = {language:'en',updateSelector(){}}; });
+        for(const file of ['locale-data','locale','roaming']) await admin.addScriptTag({path:`services/business-api/public/${file}.js`});
+        await admin.evaluate(async () => {
+            window.credentialReads = 0;
+            window.credentialWrites = 0;
+            const paged = data => ({data,current_page:1,last_page:1,total:data.length});
+            window.workspace = window.createRoamingWorkspace({
+                publicRoot:document.querySelector('#public'),privateRoot:document.querySelector('#private'),
+                actor:()=>({id:3,role:'admin'}),notice:error=>{throw error;},
+                ui:(tag,key,values)=>window.EvLocale.bind(document.createElement(tag),key,values),
+                api:async(path,method='GET')=>{
+                    if(method!=='GET') { window.credentialWrites++; throw Error('Unexpected credential action'); }
+                    if(path.endsWith('/credentials?page=1')) {
+                        window.credentialReads++;
+                        return {configured:true,state:'active',charging_commands_enabled:false,billing_eligible:false,
+                            configured_receiver_modules:['locations'],active_receiver_modules:[],available_actions:['rotate'],
+                            bootstrap_expires_at:'2026-12-29T09:00:00Z',operations:paged([])};
+                    }
+                    if(path==='ocpi/providers?page=1') return paged([{id:7,name:'Approved fixture partner',authorized:true,version:'2.2.1'}]);
+                    return paged([]);
+                }
+            });
+            await window.workspace.setActor();
+        });
+        await admin.getByRole('button',{name:'Partner credentials',exact:true}).click();
+        const note=admin.getByRole('textbox',{name:'Operator approval note',exact:true});
+        await note.fill('Synthetic approval note retained');
+        const originalNote=await note.elementHandle();
+        const switchAdminLocale=language=>admin.evaluate(value=>{
+            window.EvLanguages.language=value;
+            window.dispatchEvent(new Event('ev:language-activation'));
+        },language);
+        await switchAdminLocale('ar');
+        await admin.getByText('استقبال الشريك المهيأ: locations',{exact:true}).waitFor();
+        await admin.getByText('تنتهي مهلة التسجيل (UTC) 2026-12-29T09:00:00Z',{exact:true}).waitFor();
+        assert.equal(await admin.getByRole('textbox',{name:'ملاحظة اعتماد المشغّل',exact:true}).inputValue(),'Synthetic approval note retained');
+        assert.equal(await originalNote.evaluate(node=>node.isConnected),true);
+        await switchAdminLocale('en');
+        assert.equal(await note.inputValue(),'Synthetic approval note retained');
+        assert.deepEqual(await admin.evaluate(()=>[window.credentialReads,window.credentialWrites]),[1,0]);
+        await admin.close();
+
         const customer = await browser.newPage();
         await customer.setContent('<section id="public"></section><section id="private"></section>');
         await customer.addScriptTag({path:'services/business-api/public/roaming.js'});
