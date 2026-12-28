@@ -1,0 +1,8 @@
+{
+  "agent": 1,
+  "requirement": "5.2.9",
+  "prepared_parent": "3e030b4a9f7eb1846ab3171efb9106f1acbcc9d2",
+  "prior_candidate": "bd2c6b7fe60940c30ff96dcde967fb2b5f6ae70a",
+  "implementation": "Stop an unencoded diagnostic download before consuming a body if its declared length contradicts the verified receipt. Preserve streamed length and checksum verification for absent length or encoded transport.",
+  "verification": "Four focused production-code tests pass. Verified early stream cancellation, canonical length, absent length and encoded transport handling. Five malformed histories and two valid histories pass. JavaScript syntax passes. Hosted browser pending."
+}
