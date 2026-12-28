@@ -374,14 +374,20 @@ execFileSync(process.execPath, ["tests/case-evidence-client.cjs"], {
       name: "تنزيل دليل خاص متحقق منه", exact: true,
     });
     const vendorStatus = vp.getByRole("status");
-    await arabicDownload.click();
+    await arabicDownload.focus();
+    await vendor.keyboard.press("Enter");
     await vendorStatus.getByText(arabicWarning, { exact: true }).waitFor();
     assert.equal(await vp.locator("[data-case-evidence-time]").count(), 1);
-    await arabicDownload.click();
+    assert(await arabicDownload.evaluate((button) => button === document.activeElement));
+    await vendor.keyboard.press("Enter");
     await vendorStatus.getByText(arabicWarning, { exact: true }).waitFor();
     assert.equal(await vp.locator("[data-case-evidence-time]").count(), 0);
     assert.equal(await arabicDownload.count(), 0);
     assert.equal(await vp.locator("input[type=file]").count(), 0);
+    const openCases = vp.getByRole("button", {
+      name: "فتح أدلة النزاعات الداخلية", exact: true,
+    });
+    assert(await openCases.evaluate((button) => button === document.activeElement));
     assert.deepEqual(downloadFailures, []);
     await vendor.unroute(vendorDownload, failVendorDownload);
 
