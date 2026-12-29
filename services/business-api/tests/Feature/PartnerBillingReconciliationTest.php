@@ -638,6 +638,7 @@ class PartnerBillingReconciliationTest extends TestCase
             'energy_wh' => $invoice->energy_wh + 1,
             'currency' => 'EUR',
             'total_minor' => $invoice->total_minor,
+            'rate_minor_per_kwh' => $original->rate_minor_per_kwh + 1,
         ] as $field => $contradictory) {
             $session->update([$field => $contradictory]);
             try {
@@ -677,6 +678,8 @@ class PartnerBillingReconciliationTest extends TestCase
             Crypt::encryptString(json_encode(array_replace($snapshot, ['source_session_record_id' => $snapshot['source_session_record_id'] + 1]), JSON_THROW_ON_ERROR)),
             Crypt::encryptString(json_encode(array_replace($snapshot, ['commission_bps' => $differentCommission]), JSON_THROW_ON_ERROR)),
             Crypt::encryptString(json_encode(array_replace($snapshot, ['commission_bps' => (string) $snapshot['commission_bps']]), JSON_THROW_ON_ERROR)),
+            Crypt::encryptString(json_encode(array_replace($snapshot, ['rate_minor_per_kwh' => $snapshot['rate_minor_per_kwh'] + 1]), JSON_THROW_ON_ERROR)),
+            Crypt::encryptString(json_encode(array_replace($snapshot, ['rate_minor_per_kwh' => (string) $snapshot['rate_minor_per_kwh']]), JSON_THROW_ON_ERROR)),
             'unreadable snapshot',
         ];
         $journalCount = DB::table('finance_journals')->count();

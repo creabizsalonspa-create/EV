@@ -1116,6 +1116,11 @@
         "archive/20261229-privacy-erasure-30cad22",
         "archive/20261229-charging-diagnostics-020d82d"
       ]
+    },
+    "cdr_finalized_rate_candidate": {
+      "source": "f18ed3e0138c8e47c481a73f722a9a0a16d41e3a",
+      "requirement": "7.3.7",
+      "verification": "Six negatives failed on the preceding PHP readback. All 59 isolated PHP cases passed with exact source, including charge and credit, contradictory finalized rates and valid PDO integer-string projection. The connected Laravel JSON and CSV tests remain pending."
     }
   }
 }
