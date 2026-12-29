@@ -831,5 +831,14 @@
     "scope": "Verify the canonical TEST charging transaction start and stop clocks against the source times recorded in the approved TEST receipt, using the trusted UTC parser at the local database precision. Contradictions stop disclosure of the linked invoice in credit and charge reconciliation before accessing the ledger.",
     "verification": "PHP 8.4.27 syntax passed for both changed files. The isolated exact-source billing harness reproduced twelve charge and credit lineage failures on canonical and all 35 cases passed on the candidate in Dubai and Los Angeles, with no ledger audit reads for contradictory clocks. The focused Laravel test checks JSON/CSV and original journal, payment and refund counts.",
     "next_action": "Reconcile with the next compatible protected candidate and run the connected Laravel and hosted checks. The full original requirement and production partner acceptance remain open."
+  },
+  "partner_cdr_immutable_quote_scope": {
+    "base": "e162da059caff8abf0aab49175b9dd28d0f229d1",
+    "original_requirements": {
+      "7.3.7": "READY"
+    },
+    "scope": "Before exposing TEST invoice lineage, resolve its immutable session quote in the same charging and roaming order query. The quote must belong to that transaction, receipt payer and invoice vendor.",
+    "verification": "PHP 8.4.27 lint passed for both changed files. The exact prepared interval source accepted eight contradictory charge and credit quote cases in the isolated harness. All 43 cases passed after the fix in Dubai and Los Angeles, including zero ledger audit reads for wrong quote, charging session, payer or vendor. The connected JSON and CSV regression remains unexecuted locally.",
+    "next_action": "Advance together with the prepared interval proof through protected CI. Run the connected Laravel reconciliation tests and Pint on the combined source before integration. Full software and live partner acceptance remain open."
   }
 }

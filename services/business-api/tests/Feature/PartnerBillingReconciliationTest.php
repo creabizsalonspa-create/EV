@@ -490,6 +490,45 @@ class PartnerBillingReconciliationTest extends TestCase
         $this->assertDatabaseCount('finance_refunds', 0);
     }
 
+    public function test_partner_billing_requires_the_invoice_quote_to_match_the_charging_scope(): void
+    {
+        [$owner, , , $invoice, , , , $provider] = $this->scenario();
+        $path = '/api/ocpi/providers/'.$provider->id.'/billing-reconciliation';
+        $before = DB::table('finance_journals')->count();
+        $missingQuoteId = (int) DB::table('finance_session_quotes')->max('id') + 1;
+        $projection = [];
+
+        // Exercise a contradictory read while keeping the immutable records untouched.
+        Invoice::retrieved(static function (Invoice $read) use ($invoice, &$projection): void {
+            if ($read->id === $invoice->id && $projection !== []) {
+                $read->setRawAttributes(array_replace($read->getAttributes(), $projection), true);
+            }
+        });
+
+        $this->actingAs($owner)->getJson($path.'?kind=charges')->assertOk()
+            ->assertJsonPath('data.0.billing.invoice.id', $invoice->id);
+        $projection = ['quote_id' => $missingQuoteId];
+
+        try {
+            foreach (['charges', 'credits'] as $kind) {
+                $this->getJson($path.'?kind='.$kind)->assertOk()
+                    ->assertJsonPath('data.0.billing.status', 'scope_requires_review')
+                    ->assertJsonMissingPath('data.0.billing.invoice');
+                $this->get($path.'/csv?kind='.$kind)->assertOk()
+                    ->assertSee('scope_requires_review')->assertDontSee($invoice->number);
+            }
+        } finally {
+            $projection = [];
+        }
+
+        $this->getJson($path.'?kind=credits')->assertOk()
+            ->assertJsonPath('data.0.billing.invoice.id', $invoice->id);
+        $this->assertDatabaseHas('finance_invoices', ['id' => $invoice->id, 'quote_id' => $invoice->quote_id]);
+        $this->assertDatabaseCount('finance_journals', $before);
+        $this->assertDatabaseCount('finance_payments', 0);
+        $this->assertDatabaseCount('finance_refunds', 0);
+    }
+
     public function test_partner_billing_withholds_invoice_when_order_source_and_receipt_disagree(): void
     {
         [$owner, , , $invoice, , , $original, $provider] = $this->scenario();
