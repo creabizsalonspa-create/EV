@@ -65,7 +65,7 @@ const assert = require('node:assert/strict');
         await admin.evaluate(() => EvLocale.refreshLanguages());
         await admin.evaluate(async () => {
             window.decisions = []; window.reads = 0; window.revision = 1;
-            window.version = {id:'v1',country:'AE',revision:1,sha256:'sha1',title_en:'Terms',body_en:'Synthetic terms'};
+            window.version = {id:'v1',country:'AE',revision:1,sha256:'sha1',title_en:'Terms',title_ar:'الشروط',body_en:'Synthetic terms',body_ar:'<img src=x> نص معتمد تجريبي'};
             await window.EvVendorAgreements.open({host:document.querySelector('#host'),company:{id:1},current:()=>true,notice:()=>{},api:async (path,method='GET',body) => {
                 if (method === 'POST') {
                     window.decisions.push({path,body}); window.revision++;
@@ -84,6 +84,9 @@ const assert = require('node:assert/strict');
             EvLocale.set('ar');
         });
         assert.equal(await admin.locator('html').getAttribute('dir'),'rtl');
+        assert.equal(await admin.getByRole('heading',{name:'الشروط',exact:true}).count(),1);
+        assert.equal(await admin.locator('pre').textContent(),'<img src=x> نص معتمد تجريبي');
+        assert.equal(await admin.locator('img').count(),0);
         const arabicBody = admin.getByRole('textbox',{name:'الاتفاقية العربية',exact:true});
         assert.equal(await arabicBody.count(),1);
         assert.equal(await arabicBody.inputValue(),'شروط تجريبية تمت مراجعتها لاختبار الواجهة فقط.');
@@ -98,6 +101,7 @@ const assert = require('node:assert/strict');
             await EvLocale.refreshLanguages();
         });
         assert.equal(await admin.locator('html').getAttribute('lang'),'en');
+        assert.equal(await admin.locator('pre').textContent(),'Synthetic terms');
         assert.equal(await admin.getByRole('textbox',{name:'English title',exact:true}).inputValue(),'New reviewed terms');
         assert.deepEqual(await admin.evaluate(() => [window.reads,window.decisions.length]),[1,0]);
         await admin.getByRole('button',{name:'Publish new version',exact:true}).click();

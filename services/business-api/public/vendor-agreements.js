@@ -48,13 +48,14 @@ window.EvVendorAgreements = {
             return b;
         }
         function version(v) {
-            root.append(node('h4', ar() ? v.title_ar : v.title_en), node('p', `${v.country} · ${v.revision} · ${v.sha256}`));
-            const body = node('pre', ar() ? v.body_ar : v.body_en); body.style.whiteSpace = 'pre-wrap'; root.append(body);
+            const englishTitle = v.title_en ?? '', englishBody = v.body_en ?? '';
+            root.append(translated('h4', englishTitle, v.title_ar ?? englishTitle), node('p', `${v.country} · ${v.revision} · ${v.sha256}`));
+            const body = translated('pre', englishBody, v.body_ar ?? englishBody); body.style.whiteSpace = 'pre-wrap'; root.append(body);
         }
         async function load(page = 1) {
             if (!active()) return;
             const epoch = ++generation;
-            root.replaceChildren(node('h3', t('Vendor agreement', 'اتفاقية الشركة')));
+            root.replaceChildren(translated('h3', 'Vendor agreement', 'اتفاقية الشركة'));
             let data;
             try { data = await api(`${base}?page=${page}`); }
             catch (e) { if (valid(epoch)) { recover(); notice(e); } return; }
@@ -72,7 +73,7 @@ window.EvVendorAgreements = {
                 }
                 if (data.can_accept) {
                     const label = node('label'), consent = node('input'); consent.type = 'checkbox';
-                    label.append(consent, document.createTextNode(t('I reviewed this exact version and am authorized to accept for this company.', 'راجعت هذه النسخة بالتحديد وأنا مخول بالموافقة عن هذه الشركة.')));
+                    label.append(consent, translated('span', 'I reviewed this exact version and am authorized to accept for this company.', 'راجعت هذه النسخة بالتحديد وأنا مخول بالموافقة عن هذه الشركة.'));
                     root.append(label);
                     const accept = button('Accept reviewed agreement', 'الموافقة على الاتفاقية المراجعة', async () => {
                         if (!consent.checked || !valid(epoch)) return;
@@ -83,7 +84,7 @@ window.EvVendorAgreements = {
                     consent.onchange = () => accept.disabled = !consent.checked || busy;
                 }
             } else root.append(node('p', t('No agreement is published for this country. Contact the administrator.', 'لا توجد اتفاقية منشورة لهذا البلد. تواصل مع المسؤول.')));
-            root.append(node('h4', t('Acceptance history', 'سجل الموافقات')));
+            root.append(translated('h4', 'Acceptance history', 'سجل الموافقات'));
             for (const record of data.history.data) {
                 root.append(receiptSummary(
                     [node('bdi', `${record.country} · ${record.revision}`), ' · '],
@@ -94,7 +95,7 @@ window.EvVendorAgreements = {
                     const receipt = await api(`${base}/receipts/${record.id}`);
                     if (!valid(epoch)) return;
                     generation++;
-                    root.replaceChildren(node('h3', t('Agreement receipt', 'إيصال الاتفاقية')));
+                    root.replaceChildren(translated('h3', 'Agreement receipt', 'إيصال الاتفاقية'));
                     version(receipt.version);
                     root.append(receiptSummary(
                         [node('bdi', receipt.receipt.id), ' · '],
