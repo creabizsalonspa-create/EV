@@ -808,5 +808,19 @@
     "implementation": "Synchronize browser invoice acceptance with full sandbox history visibility retirement. The fixture rejects detached consent without any request, explicitly reopens sandbox history and then requests a fresh invoice preview. No production path changed.",
     "verification": "Node fixture syntax passed. The exact EN/AR roaming and invoice scripts reproduced removal of the old card refresh and verified zero automatic reads or writes on hide/return, followed by two explicit scoped reads and a fresh consent form in Dubai and Los Angeles. Connected Playwright/Laravel remains pending.",
     "next_action": "Overlay this test and checkpoint onto the regional/finance candidate via protected integration without awarding full requirement or production acceptance."
+  },
+  "payout_document_policy_fixture": {
+    "branch": "agent3/prepared-payout-document-locale-fixture-20261229",
+    "base": "d95c060fa1974081678428b50fe69f7c9c977199",
+    "pr": 921,
+    "platform_run": 52452181494,
+    "failed_job": 162260732272,
+    "scope": "Load the production language activation dependency in the isolated payout-document contract fixture and assert the English default and disabled Arabic before a confirmed policy. Retain the exact source filter and zero stale-actor submissions.",
+    "verification": "The exact frozen fixture callback reproduced the missing form and null onsubmit. With the production asset loaded, the candidate callback passed in Dubai and Los Angeles with one scoped GET and no stale-actor POST. JavaScript syntax passed. The connected Laravel and Chromium suite awaits protected validation.",
+    "original_requirements": {
+      "2.10.5": "MERGED_PENDING_EVIDENCE",
+      "4.3.8": "TESTING",
+      "7.2.7": "READY"
+    }
   }
 }
