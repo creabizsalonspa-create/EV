@@ -337,7 +337,7 @@ test("guest context never fetches and both private views clear on signout", asyn
   });
   await tick();
   assert.equal(calls.length, 2);
-  assert.match(ui.mine.textContent, /erasure/);
+  assert.match(ui.mine.textContent, /Request #22 · Deletion review · Pending/);
   ui.setSelfActor(null, async () => {
     throw Error("must not fetch");
   });
@@ -1001,6 +1001,54 @@ test("detached previous-account form cannot dispatch private details using a new
   assert(!ui.mine.textContent.includes("confidential"));
 });
 
+test("customer and vendor history and withdrawal follow the active language", async () => {
+  for (const role of ["customer", "vendor"]) {
+    const ui = fixture();
+    const calls = [];
+    let status = "pending";
+    let withdrawalAttempts = 0;
+    const details = "Private literal {kind} / محتوى خاص";
+    ui.setSelfActor({ id: 3, role }, async (path, method = "GET") => {
+      calls.push([path, method]);
+      if (method === "POST") {
+        if (++withdrawalAttempts === 1) throw Error("Synthetic lost acknowledgement");
+        status = "withdrawn";
+        return { id: record.id };
+      }
+      return page([{ ...record, kind: "correction", status, details }]);
+    });
+    await tick();
+    const card = nodes(ui.mine, "article")[0];
+    const withdraw = nodes(card, "button")[0];
+    assert.equal(withdraw.textContent, "Withdraw request");
+    assert.match(card.textContent, /Request #22 · Correction · Pending/);
+    await withdraw.onclick();
+    assert.match(ui.mine.textContent, /Withdrawal could not be confirmed/);
+
+    await ui.allowArabic(true);
+    ui.locale.set("ar");
+    assert.equal(nodes(ui.mine, "article")[0], card);
+    assert.equal(withdraw.textContent, "سحب الطلب");
+    assert.match(card.textContent, /الطلب رقم 22 · تصحيح البيانات · قيد الانتظار/);
+    assert.match(ui.mine.textContent, /تعذّر تأكيد سحب الطلب/);
+    assert(nodes(card, "p").some(node => node.textContent === details));
+    await ui.allowArabic(false);
+    assert.equal(withdraw.textContent, "Withdraw request");
+    await ui.allowArabic(true);
+    assert.equal(withdraw.textContent, "سحب الطلب");
+    assert.deepEqual(calls, [["account/privacy-requests", "GET"],
+      ["account/privacy-requests/22/withdraw", "POST"]]);
+
+    await withdraw.onclick();
+    const closed = nodes(ui.mine, "article")[0];
+    assert.match(closed.textContent, /الطلب رقم 22 · تصحيح البيانات · مسحوب/);
+    assert.equal(nodes(closed, "button").length, 0);
+    await ui.allowArabic(false);
+    assert.match(closed.textContent, /Request #22 · Correction · Withdrawn/);
+    assert.equal(calls.length, 4);
+  }
+});
+
 test("owner withdrawal is explicit and removes active controls after refreshed status", async () => {
   const ui = fixture(),
     posted = [];
@@ -1020,7 +1068,7 @@ test("owner withdrawal is explicit and removes active controls after refreshed s
   await withdraw.onclick();
   await tick();
   assert.deepEqual(posted, ["account/privacy-requests/22/withdraw"]);
-  assert.match(ui.mine.textContent, /withdrawn/);
+  assert.match(ui.mine.textContent, /Withdrawn/);
   assert(
     !nodes(ui.mine, "button").some((x) =>
       x.textContent.startsWith("Withdraw request"),

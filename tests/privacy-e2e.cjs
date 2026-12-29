@@ -109,25 +109,25 @@ withPrivacyFixture(async (fixture) => {
     await refresh.click();
     await root.getByText(/Could not load your request history/).waitFor();
     assert.equal(await root.getByRole("button", {
-      name: "Withdraw request / سحب الطلب", exact: true,
+      name: "Withdraw request", exact: true,
     }).count(), 0);
     assert.equal(await root.locator("article").count(), 0);
     await page.unroute("**/api/account/privacy-requests*", failHistory);
     await refresh.click();
     await card.getByRole("button", {
-      name: "Withdraw request / سحب الطلب", exact: true,
+      name: "Withdraw request", exact: true,
     }).waitFor();
     await card
       .getByRole("button", {
-        name: "Withdraw request / سحب الطلب",
+        name: "Withdraw request",
         exact: true,
       })
       .click();
-    await card.getByText(new RegExp("withdrawn")).waitFor();
+    await card.getByText(/Withdrawn/).waitFor();
     assert.equal(
       await root
         .getByRole("button", {
-          name: "Withdraw request / سحب الطلب",
+          name: "Withdraw request",
           exact: true,
         })
         .count(),
@@ -141,6 +141,9 @@ withPrivacyFixture(async (fixture) => {
       name: "تحديث الطلبات", exact: true,
     }).waitFor();
     assert.equal(await refresh.count(), 0);
+    await root.getByText(`الطلب رقم ${firstId} · طلب مراجعة الحذف · مسحوب`, {
+      exact: true,
+    }).waitFor();
     await page.locator("#logout").click();
     await page.locator("#account").waitFor({ state: "visible" });
     assert.equal(await root.innerText(), "");
