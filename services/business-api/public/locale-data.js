@@ -4003,4 +4003,9 @@ window.EV_MESSAGES = {
     "Refreshing your private request history…": { en: "Refreshing your private request history…", ar: "جارٍ تحديث سجل طلبات الخصوصية…" },
     "Withdrawal could not be confirmed. Refresh or retry safely.": { en: "Withdrawal could not be confirmed. Refresh or retry safely.", ar: "تعذّر تأكيد سحب الطلب. حدّث السجل أو أعد المحاولة." },
     "Could not load your request history. Refresh to verify access-copy and withdrawal status.": { en: "Could not load your request history. Refresh to verify access-copy and withdrawal status.", ar: "تعذّر تحميل سجل طلباتك. حدّث السجل للتحقّق من نسخ البيانات وحالة سحب الطلبات." },
+    "Source identity or connection requires review": { en: "Source identity or connection requires review", ar: "تتطلب هوية المصدر أو الاتصال مراجعة" },
+    "Service credentials require review": { en: "Service credentials require review", ar: "تتطلب بيانات اعتماد الخدمة مراجعة" },
+    "Source changed before dispatch; inspect registration and connection": { en: "Source changed before dispatch; inspect registration and connection", ar: "تغير المصدر قبل الإرسال؛ افحص التسجيل والاتصال" },
+    "Current local authorization or request requires review": { en: "Current local authorization or request requires review", ar: "يتطلب التفويض المحلي أو الطلب الحالي مراجعة" },
+    "Transport outcome unconfirmed; inspect the original request before any new request": { en: "Transport outcome unconfirmed; inspect the original request before any new request", ar: "نتيجة النقل غير مؤكدة؛ افحص الطلب الأصلي قبل أي طلب جديد" },
 };
