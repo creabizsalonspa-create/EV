@@ -1178,5 +1178,16 @@
         "verification": "Regenerated exactly four package version declarations from the authenticated lock while preserving all licenses, package count and no-approval marker. All 15 offline inventory tests and the source-match generator passed on an exact input checkout. A fresh protected run is required."
       }
     }
+  },
+  "admin_language_background_visibility_candidate": {
+    "requirements": [
+      "2.10.5",
+      "4.6.5"
+    ],
+    "canonical_parent": "02b595af6be5412616274f88151ca5d473d28b9d",
+    "candidate_branch": "agent5/prepared-admin-language-visibility-20261229",
+    "implementation": "A hidden Super Admin tab retires the displayed language form and ignores outstanding reads and write receipts. Hidden actor initialization defers the privileged read. Returning to the tab requires an explicit current Admin read before editing.",
+    "verification": "The existing language activation suite passed in Asia/Dubai and America/Los_Angeles using the exact browser assets and Chromium. It covered hidden initialization, delayed reads and saves, visible-only reopening, English default, Arabic RTL, and saved preferences. The added retirement coverage failed on the previous implementation.",
+    "next_action": "Reconcile the three prepared paths after PR 923 completes. Confirm fresh exact-source Platform verification and merge through the protected integration branch. Keep both original requirements partial pending their broader acceptance evidence."
   }
 }

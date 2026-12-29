@@ -75,7 +75,7 @@ window.EvAdminLanguageSettings = (() => {
     }
 
     async function load() {
-        if (!pageAvailable || !request || refresh.disabled) return;
+        if (!pageAvailable || document.hidden || !request || refresh.disabled) return;
         const epoch = generation;
         revision = null;
         form.hidden = true;
@@ -104,8 +104,7 @@ window.EvAdminLanguageSettings = (() => {
     }
 
     refresh.onclick = load;
-    window.addEventListener("pagehide", () => {
-        pageAvailable = false;
+    function retirePage() {
         if (!request) return;
         generation++;
         revision = null;
@@ -115,6 +114,13 @@ window.EvAdminLanguageSettings = (() => {
         toggle.disabled = true;
         refresh.disabled = false;
         showStatus("Refresh to check current language settings.", "حدّث الصفحة للتحقق من إعدادات اللغة الحالية.");
+    }
+    window.addEventListener("pagehide", () => {
+        pageAvailable = false;
+        retirePage();
+    });
+    window.addEventListener("visibilitychange", () => {
+        if (document.hidden) retirePage();
     });
     window.addEventListener("pageshow", () => { pageAvailable = true; });
     window.addEventListener("ev:language-activation", () => {
@@ -122,7 +128,7 @@ window.EvAdminLanguageSettings = (() => {
     });
     form.onsubmit = async event => {
         event.preventDefault();
-        if (!pageAvailable || !request || revision === null || save.disabled) return;
+        if (!pageAvailable || document.hidden || !request || revision === null || save.disabled) return;
         if (conflictsWithPolicy(revision, confirmedArabicEnabled)) {
             retireStaleForm();
             return;
@@ -168,6 +174,10 @@ window.EvAdminLanguageSettings = (() => {
             if (actor?.role !== "admin") return;
             request = api;
             root.hidden = false;
+            if (!pageAvailable || document.hidden) {
+                retirePage();
+                return;
+            }
             return load();
         },
     };
