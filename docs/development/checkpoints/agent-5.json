@@ -724,6 +724,20 @@
         "branch": "agent1/prepared-diagnostic-transfer-length-20261229",
         "source_sha": "6f76bea49e69b1257c0e96befb2471f5dbab86ba"
       }
+    },
+    "after_918": {
+      "finance": {
+        "branch": "agent3/prepared-receipt-render-continuity-20261228",
+        "source_sha": "9e57aafaee2826ef7756ace6ffd0e17ee3a594cd"
+      },
+      "charging": {
+        "branch": "agent1/prepared-diagnostic-browser-transfer-20261229",
+        "source_sha": "265e12bbdcb04331b3795ebbb2f9ef33c4eba16b"
+      },
+      "roaming": {
+        "branch": "agent2/prepared-ocpi-sandbox-offer-view-lifecycle-20261228",
+        "source_sha": "bc907804231eb9e36312b825851145d72526cc89"
+      }
     }
   },
   "admin_language_open_editor_candidate": {
@@ -986,6 +1000,39 @@
     "verification": "Exact source preimages and package registrations verified. The actual OCPI workspace and policy tests passed in Dubai and Los Angeles. The workflow preserves selections and drafts on language changes and retires a hidden enrollment form. Nine regional rollout cases passed in both time zones, proving English default, allowed Arabic, English fallback, latest revision and authorized recovery. The existing localization audit passed all 1,377 bilingual resources. Hosted connected acceptance is pending.",
     "next_action": "Require all protected hosted gates on the exact proposed source before merge. Keep original locale, regional rollout and partner acceptance open.",
     "canonical_merge": "732a55f76e7c149d297c59645fe6a7b860c11c6d",
-    "prepared_source": "0450c9d6931da53771548ee42dc25eb40b251a48"
+    "prepared_source": "0450c9d6931da53771548ee42dc25eb40b251a48",
+    "protected_integration": {
+      "pr": 918,
+      "source_sha": "a832044165f6dcf19c585f6af9aebe8f4bffaec1",
+      "merge_sha": "a5676e01f2b33922d25ec550986dd4b114dd070a",
+      "tree": "d61c4623b7ea780fe36b5cc5332b799eee68896b",
+      "platform_run": 52408965799,
+      "verification": "All six required hosted jobs passed and exact canonical merge parents and tree matched the verified source. Original locale, rollout and partner acceptance are open."
+    }
+  },
+  "language_navigation_and_privacy_candidate": {
+    "branch": "agent5/prepared-language-navigation-and-privacy-20261229",
+    "base_pr": 918,
+    "base_source": "a832044165f6dcf19c585f6af9aebe8f4bffaec1",
+    "base_platform_run": 52408965799,
+    "component_sources": {
+      "admin": "0f75724997254d0cfc1dfe4ca9fb6a962c8ccfb4",
+      "privacy": "da7bf0cd90945e92ab8ec4b3772ab64d453f2171"
+    },
+    "verification": "Exact combined hashes matched tested source. All seven focused policy groups, 45 privacy cases and 19 additional Admin cases passed in Dubai and Honolulu. The static audit passed all 1,403 bilingual resources. Both previously registered hosted Chromium scenarios and standalone privacy browser checks remain pending.",
+    "next_action": "Require exact-head protected Platform validation for the navigation, policy conflicts and bilingual privacy suites before merge. Preserve original acceptance scope.",
+    "related_local_verification": "The 19 existing role-history and regional-review tests also passed against the combined dictionary in Dubai and Honolulu.",
+    "conflicting_revision": {
+      "tested_parent": "14b3cd384e63f4073f633c6beec896094d154f48",
+      "original_requirements": [
+        "2.10.5",
+        "4.6.5"
+      ],
+      "implementation": "Retire an English/Arabic settings form when a valid public response contradicts an enabling Admin receipt at the same revision. Distinguish a failed public refresh from an affirmative disabling decision. A newer confirmed revision can reopen the editor.",
+      "verification": "The added production policy fixture reproduced a still-writable enabling form after a conflicting revision. Exact focused policy cases and all 44 privacy plus 19 Admin history/rollout tests passed in Dubai and Honolulu. Confirmed fallback, no stale writes, no false retirement on unavailable public data and later authorized refresh. Connected Chromium remains pending."
+    },
+    "privacy_history_source": "4900220e1145ea3676018f0aab7331925be5270d",
+    "canonical_merge": "a5676e01f2b33922d25ec550986dd4b114dd070a",
+    "prepared_source": "b6cdd9cba3a295de1a5249cba21394b88c73478e"
   }
 }

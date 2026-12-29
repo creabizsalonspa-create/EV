@@ -1,0 +1,12 @@
+{
+  "agent": 5,
+  "branch": "agent5/prepared-admin-language-navigation-20261229",
+  "base_pr": 918,
+  "base_source": "a832044165f6dcf19c585f6af9aebe8f4bffaec1",
+  "requirements": [
+    "2.10.5",
+    "4.6.5"
+  ],
+  "implementation": "Retire a Super Admin language settings form during navigation. Ignore delayed settings reads and saves from the old view. Restoration requires an explicit fresh read from the authorized settings endpoint.",
+  "verification": "The exact previous form reopened after its page was left. The corrected form passes focused language policy fixtures in Dubai and Los Angeles. The new fixture checks pending reads, a synthetic pending save, retired callbacks, restored page, and a fresh GET using current settings. The existing connected Chromium suite is pending because its executable is absent locally. No production acceptance is claimed."
+}

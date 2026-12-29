@@ -166,6 +166,66 @@ test("hide clears existing customer history, withdrawal controls and the private
   assert(!ui.mine.textContent.includes("PRIVATE HISTORY THAT MUST DISAPPEAR"));
 });
 
+test("customer and vendor privacy draft and retry survive language policy changes", async () => {
+  for (const role of ["customer", "vendor"]) {
+    const ui = fixture();
+    const posts = [];
+    let reads = 0;
+    let committed = [];
+    ui.setSelfActor({ id: 3, role }, async (path, method = "GET", body) => {
+      if (method === "POST") {
+        posts.push(body);
+        committed = [{ ...record, kind: body.kind, details: body.details }];
+        if (posts.length === 1) throw Error("Synthetic lost acknowledgement");
+        return { id: record.id };
+      }
+      reads++;
+      return page(committed);
+    });
+    await tick();
+    const form = nodes(ui.mine, "form")[0];
+    const kind = nodes(form, "select")[0];
+    const details = nodes(form, "textarea")[0];
+    const submit = nodes(form, "button")[0];
+    assert.equal(submit.textContent, "Submit privacy request");
+    assert.equal(form.attributes["aria-label"], "Personal privacy rights request");
+    assert.equal(nodes(kind, "option")[2].textContent, "Deletion review");
+    kind.value = "erasure";
+    details.value = "Please review this private account request.";
+    await form.onsubmit({ preventDefault() {} });
+    assert.match(ui.mine.textContent, /Request could not be confirmed/);
+
+    await ui.allowArabic(true);
+    ui.locale.set("ar");
+    assert.equal(form.attributes["aria-label"], "طلب ممارسة حقوق الخصوصية الشخصية");
+    assert.equal(details.attributes["aria-label"], "تفاصيل الطلب الخاص");
+    assert.equal(submit.textContent, "إرسال طلب الخصوصية");
+    assert.equal(nodes(kind, "option")[2].textContent, "طلب مراجعة الحذف");
+    assert.match(ui.mine.textContent, /تعذّر تأكيد الطلب/);
+
+    await ui.allowArabic(false);
+    assert.equal(ui.direction, "ltr");
+    assert.equal(submit.textContent, "Submit privacy request");
+    assert.match(ui.mine.textContent, /Request could not be confirmed/);
+    await ui.allowArabic(true);
+    assert.equal(ui.direction, "rtl");
+    assert.equal(submit.textContent, "إرسال طلب الخصوصية");
+    assert.equal(nodes(ui.mine, "form")[0], form);
+    assert.equal(nodes(form, "textarea")[0], details);
+    assert.equal(kind.value, "erasure");
+    assert.equal(details.value, "Please review this private account request.");
+    assert.equal(posts.length, 1);
+    assert.equal(reads, 1);
+
+    await form.onsubmit({ preventDefault() {} });
+    assert.equal(posts.length, 2);
+    assert.equal(posts[0].idempotency_key, posts[1].idempotency_key);
+    assert.match(ui.mine.textContent, /سُجّل الطلب للمراجعة اليدوية/);
+    assert.equal(details.value, "");
+    assert.equal(reads, 2);
+  }
+});
+
 test("hidden submit completion preserves same request identity for deliberate retry", async () => {
   const ui = fixture(), posts = [];
   let release;
@@ -277,7 +337,7 @@ test("guest context never fetches and both private views clear on signout", asyn
   });
   await tick();
   assert.equal(calls.length, 2);
-  assert.match(ui.mine.textContent, /erasure/);
+  assert.match(ui.mine.textContent, /Request #22 · Deletion review · Pending/);
   ui.setSelfActor(null, async () => {
     throw Error("must not fetch");
   });
@@ -941,6 +1001,54 @@ test("detached previous-account form cannot dispatch private details using a new
   assert(!ui.mine.textContent.includes("confidential"));
 });
 
+test("customer and vendor history and withdrawal follow the active language", async () => {
+  for (const role of ["customer", "vendor"]) {
+    const ui = fixture();
+    const calls = [];
+    let status = "pending";
+    let withdrawalAttempts = 0;
+    const details = "Private literal {kind} / محتوى خاص";
+    ui.setSelfActor({ id: 3, role }, async (path, method = "GET") => {
+      calls.push([path, method]);
+      if (method === "POST") {
+        if (++withdrawalAttempts === 1) throw Error("Synthetic lost acknowledgement");
+        status = "withdrawn";
+        return { id: record.id };
+      }
+      return page([{ ...record, kind: "correction", status, details }]);
+    });
+    await tick();
+    const card = nodes(ui.mine, "article")[0];
+    const withdraw = nodes(card, "button")[0];
+    assert.equal(withdraw.textContent, "Withdraw request");
+    assert.match(card.textContent, /Request #22 · Correction · Pending/);
+    await withdraw.onclick();
+    assert.match(ui.mine.textContent, /Withdrawal could not be confirmed/);
+
+    await ui.allowArabic(true);
+    ui.locale.set("ar");
+    assert.equal(nodes(ui.mine, "article")[0], card);
+    assert.equal(withdraw.textContent, "سحب الطلب");
+    assert.match(card.textContent, /الطلب رقم 22 · تصحيح البيانات · قيد الانتظار/);
+    assert.match(ui.mine.textContent, /تعذّر تأكيد سحب الطلب/);
+    assert(nodes(card, "p").some(node => node.textContent === details));
+    await ui.allowArabic(false);
+    assert.equal(withdraw.textContent, "Withdraw request");
+    await ui.allowArabic(true);
+    assert.equal(withdraw.textContent, "سحب الطلب");
+    assert.deepEqual(calls, [["account/privacy-requests", "GET"],
+      ["account/privacy-requests/22/withdraw", "POST"]]);
+
+    await withdraw.onclick();
+    const closed = nodes(ui.mine, "article")[0];
+    assert.match(closed.textContent, /الطلب رقم 22 · تصحيح البيانات · مسحوب/);
+    assert.equal(nodes(closed, "button").length, 0);
+    await ui.allowArabic(false);
+    assert.match(closed.textContent, /Request #22 · Correction · Withdrawn/);
+    assert.equal(calls.length, 4);
+  }
+});
+
 test("owner withdrawal is explicit and removes active controls after refreshed status", async () => {
   const ui = fixture(),
     posted = [];
@@ -960,7 +1068,7 @@ test("owner withdrawal is explicit and removes active controls after refreshed s
   await withdraw.onclick();
   await tick();
   assert.deepEqual(posted, ["account/privacy-requests/22/withdraw"]);
-  assert.match(ui.mine.textContent, /withdrawn/);
+  assert.match(ui.mine.textContent, /Withdrawn/);
   assert(
     !nodes(ui.mine, "button").some((x) =>
       x.textContent.startsWith("Withdraw request"),

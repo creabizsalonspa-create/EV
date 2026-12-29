@@ -97,6 +97,7 @@
         get arabicEnabled() { return arabicEnabled; },
         get language() { return effective(); },
         get policyRevision() { return revision; },
+        get policyAllowsArabic() { return revisionAllowsArabic; },
     };
     window.addEventListener("storage", event => {
         if (event.key === policyRevisionKey) {

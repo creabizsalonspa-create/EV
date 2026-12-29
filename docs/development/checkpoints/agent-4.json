@@ -673,5 +673,32 @@
       "implementation": "After a failed private evidence action, restore focus to the mounted action if focus fell to the document. If denial removed the focused control, move focus to the persistent case-browsing action. Preserve any focus the user moved outside the panel during the request.",
       "verification": "Exact combined renderer reproduced the lost focused retry after a temporary download failure. Focused runtime proof passed in Dubai and Honolulu using exact combined language assets, covering English and Arabic, temporary retry, authoritative denial, scoped reopening, and preservation of deliberate outside focus. The connected vendor fixture uses keyboard Enter for temporary and definitive failure and checks focus in both callbacks. No added logins or private requests. Syntax and whitespace passed. Connected Laravel and browser acceptance awaits protected selection."
     }
+  },
+  "browser_privacy_submission_locale_candidate": {
+    "requirement_id": "2.10.5",
+    "branch": "agent4/prepared-privacy-submission-locales-app51",
+    "canonical_sha": "409b97fe2471fcc289548bc33db9eaa74700874a",
+    "source_sha": "3e030b4a9f7eb1846ab3171efb9106f1acbcc9d2",
+    "expected_merge_tree": "75ca1e447a6187daaef653288e7a4dcd33e259bd",
+    "implementation": "Localize customer and vendor privacy request form captions, accessible names, options, submit/reset controls and confirmation or retry feedback. Locale updates preserve mounted draft controls and the original idempotency key while English remains the default.",
+    "verification": "New customer/vendor fixture failed on exact #917 because the default submit label mixed English and Arabic. All 44 Node privacy cases passed in Dubai and Honolulu, covering English default, Arabic policy enablement and disablement, mounted form and draft, no extra reads, original retry key and one confirmed private record. All 1,394 translation resources passed static Arabic and placeholder checks with every existing value preserved. JavaScript syntax and whitespace passed. The connected customer test switches languages after a synthetic lost acknowledgement and verifies the same draft and retry identity.",
+    "next_action": "Run exact protected validation and the existing standalone npm run test:e2e:privacy entrypoint with the disposable Arabic-enabled SQLite browser fixture. Full Laravel and browser execution remains pending. Keep the original full workflow translation audit open.",
+    "pr_918_platform_registration": {
+      "canonical_sha": "732a55f76e7c149d297c59645fe6a7b860c11c6d",
+      "source_sha": "a832044165f6dcf19c585f6af9aebe8f4bffaec1",
+      "expected_merge_tree": "d61c4623b7ea780fe36b5cc5332b799eee68896b",
+      "prior_prepared_source": "92e66b957bd93f18e539d288ed299fd4ff0cf353",
+      "prepared_branch": "agent4/prepared-privacy-submission-locales-app52",
+      "verification": "Exact #918 input and policy blobs match the preceding prepared workflow. All 44 Node privacy cases passed in Dubai and Honolulu. The existing Platform business-platform step invokes npm run test:privacy, which includes the Node cases through tests/privacy-requests.cjs and the Chromium synthetic fixture directly. Extended that Chromium fixture to cover a vendor request, focused mounted draft after Arabic enablement, English fallback on disablement, saved Arabic restoration, zero extra private reads, original retry identity and one rendered record. The synthetic loopback document preserves the browser secure context without network requests. JavaScript syntax and whitespace passed. The browser fixture could not launch locally because Chromium is absent. Standalone connected Laravel and browser execution also remains pending."
+    }
+  },
+  "browser_privacy_history_locale_candidate": {
+    "requirement_id": "2.10.5",
+    "branch": "agent4/prepared-privacy-history-locales-app53",
+    "base_source_sha": "14b3cd384e63f4073f633c6beec896094d154f48",
+    "base_tree_sha": "9cd801e0ec71a3d62930a059237632534f0197e4",
+    "implementation": "Localize customer and vendor privacy history records, known kinds and statuses, paging, withdrawal actions, empty states, and read or withdrawal feedback. Preserve case IDs, private literal request text, and existing authority and request scope through an active language change.",
+    "verification": "The exact combined source failed the new English-default fixture on its fixed bilingual withdrawal label. All 45 privacy cases passed through the existing Platform Node wrapper in Dubai and Honolulu, including both roles, mounted rows and retry messages, policy disable and re-enable, literal detail preservation, no extra locale-induced reads, and terminal withdrawal readback. Nine bilingual registry entries have matching placeholders and all previous entries are exact. Updated the registered Chromium synthetic fixture and standalone customer workflow expectations, including the Arabic terminal record. Syntax and whitespace passed. Browser and Laravel executions remain pending.",
+    "next_action": "After the combined candidate settles, confirm its integrated tree and verify protected Platform and the standalone connected customer privacy workflow. Original full workflow translation acceptance remains open."
   }
 }
