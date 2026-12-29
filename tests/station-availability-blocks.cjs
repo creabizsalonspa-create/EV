@@ -188,3 +188,82 @@ for (const action of ['publish', 'cancel']) {
   assert.equal(writes,1);
  });
 }
+
+test('station block fields and draft survive live Admin language policy changes', async () => {
+ const {chromium} = require('playwright');
+ const browser = await chromium.launch({
+  executablePath: process.env.EV_CHROMIUM_PATH || undefined,
+  args: ['--no-sandbox'],
+ });
+ try {
+  const page = await browser.newPage();
+  const scripts = ['locale-data.js', 'language-activation.js', 'locale.js', 'station-time.js', 'station-availability-blocks.js'];
+  let languagePolicy = {default_language:'en', enabled_languages:['en'], revision:1};
+  await page.route('https://station-policy.example.test/**', route => {
+   const path = new URL(route.request().url()).pathname;
+   if (path === '/api/regions') return route.fulfill({json:languagePolicy});
+   if (scripts.includes(path.slice(1))) {
+    return route.fulfill({contentType:'text/javascript', body:fs.readFileSync('services/business-api/public' + path, 'utf8')});
+   }
+   return route.fulfill({
+    contentType:'text/html',
+    body:'<!doctype html><html lang="en"><head><meta charset="utf-8">' +
+      scripts.map(script => '<script defer src="/' + script + '"></script>').join('') +
+      '</head><body><section id="blocks"></section></body></html>',
+   });
+  });
+  await page.addInitScript(() => localStorage.setItem('creabiz.locale', 'ar'));
+  await page.goto('https://station-policy.example.test/');
+  await page.evaluate(async () => {
+   await EvLocale.refreshLanguages();
+   window.blockCalls = [];
+   EvStationBlocks.mount(document.querySelector('#blocks'), {
+    stationId:7, current:() => true, initialRows:[],
+    api:async (path, method, body) => {
+     window.blockCalls.push({path, method, body});
+     if (!method) return {station_id:7, data:[]};
+     return {
+      ...body, station_id:7, id:'11111111-1111-4111-8111-111111111111',
+      revision:1, scope:'STATION_WIDE_OPERATOR_POLICY', cancelled:false,
+      physical_availability_verified:false,
+     };
+    },
+   });
+  });
+  const fields = [
+   ['Start (UTC, YYYY-MM-DDTHH:mm:ssZ)', 'البداية (UTC، YYYY-MM-DDTHH:mm:ssZ)', 'starts_at', '2026-11-24T09:00:00Z'],
+   ['End (UTC, YYYY-MM-DDTHH:mm:ssZ)', 'النهاية (UTC، YYYY-MM-DDTHH:mm:ssZ)', 'ends_at', '2026-11-24T10:00:00Z'],
+   ['Public reason (English)', 'السبب المنشور (بالإنجليزية)', 'reason_en', 'Scheduled maintenance'],
+   ['Public reason (Arabic)', 'السبب المنشور (بالعربية)', 'reason_ar', 'صيانة مجدولة'],
+  ];
+  assert.equal(await page.locator('html').getAttribute('lang'), 'en');
+  for (const [en,,, value] of fields) await page.getByLabel(en, {exact:true}).fill(value);
+
+  languagePolicy = {default_language:'en', enabled_languages:['en','ar'], revision:2};
+  await page.evaluate(() => EvLocale.refreshLanguages());
+  assert.equal(await page.locator('html').getAttribute('dir'), 'rtl');
+  for (const [,ar,, value] of fields) {
+   const field = page.getByLabel(ar, {exact:true});
+   assert.equal(await field.count(), 1, 'Arabic activation keeps the associated input');
+   assert.equal(await field.inputValue(), value);
+  }
+
+  languagePolicy = {default_language:'en', enabled_languages:['en'], revision:3};
+  await page.evaluate(() => EvLocale.refreshLanguages());
+  assert.equal(await page.locator('html').getAttribute('dir'), 'ltr');
+  for (const [en,,, value] of fields) assert.equal(await page.getByLabel(en, {exact:true}).inputValue(), value);
+  assert.deepEqual(await page.evaluate(() => window.blockCalls), []);
+
+  await page.getByRole('button', {name:'Publish station block', exact:true}).click();
+  await page.getByRole('status').filter({hasText:'Station block published.'}).waitFor();
+  const [write, read] = await page.evaluate(() => window.blockCalls);
+  assert.equal(write.path, 'stations/7/availability-blocks');
+  assert.equal(write.method, 'POST');
+  assert.match(write.body.idempotency_key, /^[0-9a-f-]{36}$/);
+  for (const [,, key, value] of fields) assert.equal(write.body[key], value);
+  assert.deepEqual(read, {path:write.path, method:undefined, body:undefined});
+  assert.equal(await page.evaluate(() => window.blockCalls.length), 2);
+ } finally {
+  await browser.close();
+ }
+});

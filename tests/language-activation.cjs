@@ -464,13 +464,13 @@ async function verifyOpenAdminFormTracksNewPolicy() {
     }
 }
 
-async function verifyAdminLanguageNavigation() {
+async function verifyAdminLanguageNavigation(eventName) {
     const window = new EventTarget();
     const toggle = {checked:false}, save = {}, refresh = {};
     const form = {elements:{arabic_enabled:toggle}, reset(){toggle.checked=false;}, querySelector:()=>save};
     const status = {dataset:{}};
     const root = {querySelector:()=>form};
-    const document = {documentElement:{lang:"en"}, getElementById:id=>({
+    const document = {hidden:false, documentElement:{lang:"en"}, getElementById:id=>({
         "admin-settings":root, "admin-language-refresh":refresh, "admin-language-status":status,
     })[id]};
     const policy = (revision, enabled) => ({
@@ -482,7 +482,14 @@ async function verifyAdminLanguageNavigation() {
     window.EvLocale = {refreshLanguages:async settings => { confirmed.push(settings); }};
     runInNewContext(readFileSync("services/business-api/public/admin-language-settings.js","utf8"), {window, document});
     const submit = () => form.onsubmit({preventDefault(){}});
-    const nextPage = name => window.dispatchEvent(new Event(name));
+    const setVisible = visible => {
+        if (eventName === "visibilitychange") {
+            document.hidden = !visible;
+            window.dispatchEvent(new Event(eventName));
+        } else {
+            window.dispatchEvent(new Event(visible ? "pageshow" : "pagehide"));
+        }
+    };
     const first = window.EvAdminLanguageSettings.setActor({role:"admin"}, (_, method, body) => {
         if (method === "PUT") {
             writes.push(body);
@@ -491,14 +498,14 @@ async function verifyAdminLanguageNavigation() {
         reads.push(method);
         return new Promise(resolve => { finishRead=resolve; });
     });
-    nextPage("pagehide");
+    setVisible(false);
     finishRead(policy(4,false));
     await first;
     assert.equal(form.hidden,true);
     assert.deepEqual(confirmed,[]);
     await refresh.onclick();
     assert.equal(reads.length,1);
-    nextPage("pageshow");
+    setVisible(true);
     assert.equal(reads.length,1);
     const reopened = refresh.onclick();
     finishRead(policy(4,false));
@@ -506,28 +513,41 @@ async function verifyAdminLanguageNavigation() {
     assert.equal(form.hidden,false);
     toggle.checked = true;
     const pendingSave = submit();
-    nextPage("pagehide");
+    setVisible(false);
     assert.equal(save.disabled,true);
     assert.equal(toggle.checked,false);
+    setVisible(true);
+    assert.equal(refresh.disabled,true);
+    await refresh.onclick();
+    assert.equal(reads.length,2,"A retired save must settle before history can be read");
     finishSave(policy(5,true));
     await pendingSave;
     await submit();
     assert.equal(form.hidden,true);
+    assert.equal(refresh.disabled,false);
     assert.equal(writes.length,1);
     assert.deepEqual(confirmed,[policy(4,false)]);
-    nextPage("pageshow");
     const explicit = refresh.onclick();
     finishRead(policy(5,true));
     await explicit;
     assert.equal(toggle.checked,true);
     assert.equal(save.disabled,false);
     assert.deepEqual(confirmed,[policy(4,false),policy(5,true)]);
+    setVisible(false);
+    window.EvAdminLanguageSettings.setActor({role:"admin"}, () => {
+        assert.fail("A hidden page cannot issue its initial read");
+    });
+    assert.equal(form.hidden,true);
+    assert.match(status.textContent,/Refresh to check/);
+    await refresh.onclick();
+    await submit();
 }
 
 (async () => {
     await verifyFirstAdminReadUpdatesOpenTab();
     console.log("PASS the first verified Admin read refreshes stale tabs following the same policy.");
-    await verifyAdminLanguageNavigation();
+    await verifyAdminLanguageNavigation("pagehide");
+    await verifyAdminLanguageNavigation("visibilitychange");
     console.log("PASS retired Super Admin views cannot apply late language settings receipts.");
     await verifyCrossTabLanguageRefresh();
     console.log("PASS cross-tab changes refresh authoritative settings.");
@@ -642,6 +662,20 @@ async function verifyAdminLanguageNavigation() {
                 };
             });
         });
+        const adminForm = page.locator("#admin-settings form");
+        await page.evaluate(() => {
+            Object.defineProperty(document, "hidden", { configurable: true, value: true });
+            document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+        });
+        await adminForm.waitFor({ state: "hidden" });
+        assert.equal(await adminForm.locator("button").isDisabled(), true);
+        await page.evaluate(() => {
+            delete document.hidden;
+            document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+        });
+        assert.equal(await adminForm.isHidden(), true, "Returning to the tab requires an explicit Admin read");
+        await page.locator("#admin-language-refresh").click();
+        await adminForm.waitFor({ state: "visible" });
         await page.locator('#admin-settings [name="arabic_enabled"]').uncheck();
         await page.locator('#admin-settings [type="submit"]').click();
         await page.waitForFunction(() => !document.getElementById("admin-language-refresh").disabled);

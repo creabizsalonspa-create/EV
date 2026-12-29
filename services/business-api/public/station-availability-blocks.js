@@ -89,8 +89,9 @@ window.EvStationBlocks = (() => {
             }
             const form = document.createElement('form'), fields = {};
             for (const [key,en,ar] of [['starts_at','Start (UTC, YYYY-MM-DDTHH:mm:ssZ)','البداية (UTC، YYYY-MM-DDTHH:mm:ssZ)'],['ends_at','End (UTC, YYYY-MM-DDTHH:mm:ssZ)','النهاية (UTC، YYYY-MM-DDTHH:mm:ssZ)'],['reason_en','Public reason (English)','السبب المنشور (بالإنجليزية)'],['reason_ar','Public reason (Arabic)','السبب المنشور (بالعربية)']]) {
-                const label = text('label', en, ar), input = document.createElement('input'); input.name = key; input.required = true; input.maxLength = key.startsWith('reason') ? 300 : 20;
-                input.value = pending?.[key] || ''; input.disabled = pending !== null; label.append(input); form.append(label); fields[key] = input;
+                const label = document.createElement('label'), input = document.createElement('input'); input.name = key; input.required = true; input.maxLength = key.startsWith('reason') ? 300 : 20;
+                input.value = pending?.[key] || ''; input.disabled = pending !== null;
+                label.append(text('span', en, ar), input); form.append(label); fields[key] = input;
             }
             const submit = text('button', pending ? 'Retry same block request' : 'Publish station block', pending ? 'إعادة محاولة طلب الحجب نفسه' : 'نشر حجب المحطة'); submit.type = 'submit'; form.append(submit);
             form.onsubmit = event => { event.preventDefault(); if (busy || !current() || view !== renderVersion) return;

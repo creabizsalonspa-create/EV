@@ -3,6 +3,47 @@ const{chromium}=require('playwright'),assert=require('node:assert/strict');
  const page=await browser.newPage();await page.setContent(`<html lang="${ar?'ar':'en'}"><body><section id="host"></section></body></html>`);await page.addScriptTag({path:'services/business-api/public/partner-catalog-observations.js'});
  await page.evaluate(()=>{window.reads=[];window.alive=true;window.ages=label=>Object.fromEntries(['within_1_hour','within_24_hours','within_7_days','older_than_7_days','unknown','clock_ahead'].map(k=>[k,k===label?1:0]));window.report=module=>({scope:'stored_partner_catalog_observations',as_of:'2026-11-15T10:00:00Z',record_limit:10000,module_filter:module,provider:{id:7,name:'<img src=x> private operator',authorized:false},modules:{...(module!=='tariffs'?{locations:{total:1,reported_age:ages('clock_ahead'),receipt_age:ages('within_1_hour'),stored_publish_true:1,stored_publish_false:0,stored_publish_unknown:0,coordinates_usable:1,coordinates_unknown_or_invalid:0,connector_list_present:1,connector_list_empty:0,connector_list_unknown:0,published_by_reported_market:{AE:1,US:0,CA:0,other_or_unknown:0},published_with_usable_coordinates_by_reported_market:{AE:1,US:0,CA:0,other_or_unknown:0}}}:{}),...(module!=='locations'?{tariffs:{total:1,reported_age:ages('older_than_7_days'),receipt_age:ages('within_1_hour'),current_version_retired:1}}:{})},market_classification:'PARTNER_REPORTED_LOCATION_COUNTRY_ONLY',coverage_exhaustive:false,receipt_refreshes_source_age:false,live_availability_verified:false,physical_charging_verified:false,remote_control:false,billing_authority:false});window.api=async path=>{reads.push(path);return report(new URL(path,'https://example.test').searchParams.get('module'));};EvPartnerCatalogObservations.open({host:document.querySelector('#host'),providerId:7,api,current:()=>alive});});
  const read=page.getByRole('button',{name:ar?'قراءة ملاحظات الكتالوج المخزنة':'Read stored catalog observations',exact:true});assert.equal(await page.evaluate(()=>reads.length),0);await read.click();await page.locator('article').nth(1).waitFor();assert.equal(await page.locator('img').count(),0);assert((await page.locator('#host').textContent()).includes(ar?'الساعة متقدمة':'Clock ahead'));assert((await page.locator('#host').textContent()).includes(ar?'تصريح الشريك ملغى':'Partner authorization is revoked'));assert((await page.locator('#host').textContent()).includes(ar?'كندا (موقع مبلّغ عنه من الشريك)':'Canada (partner-reported location)'));assert((await page.locator('#host').textContent()).includes(ar?'ليست تغطية الشبكة كاملة':'not full network coverage'));
+ await page.evaluate(() => {
+  window.publicLanguagePolicy={default_language:'en',enabled_languages:['en'],revision:1};
+  window.fetch=async()=>new Response(JSON.stringify(publicLanguagePolicy),{headers:{'content-type':'application/json'}});
+ });
+ for(const script of ['locale-data.js','language-activation.js','locale.js']){
+  await page.addScriptTag({path:'services/business-api/public/'+script});
+ }
+ await page.evaluate(async()=>{
+  document.dispatchEvent(new Event('DOMContentLoaded'));
+  await EvLocale.refreshLanguages();
+ });
+ const moduleSelector=page.getByRole('combobox',{name:'Catalog module',exact:true});
+ assert.equal(await moduleSelector.count(),1,'English default retains the associated module selector');
+ assert.equal(await moduleSelector.inputValue(),'all');
+ assert.equal(await page.getByText('Clock ahead of snapshot: 1',{exact:true}).count(),1);
+ assert.equal(await page.getByText('UAE (partner-reported location): 1',{exact:true}).count(),2);
+ await page.evaluate(async()=>{
+  publicLanguagePolicy={default_language:'en',enabled_languages:['en','ar'],revision:2};
+  await EvLocale.refreshLanguages();
+  EvLocale.set('ar');
+ });
+ const arabicSelector=page.getByRole('combobox',{name:'وحدة الكتالوج',exact:true});
+ assert.equal(await page.locator('html').getAttribute('dir'),'rtl');
+ assert.equal(await arabicSelector.inputValue(),'all');
+ assert.equal(await page.getByText('الساعة متقدمة على اللقطة: 1',{exact:true}).count(),1);
+ assert.equal(await page.getByText('الإمارات (موقع مبلّغ عنه من الشريك): 1',{exact:true}).count(),2);
+ await page.evaluate(async()=>{
+  publicLanguagePolicy={default_language:'en',enabled_languages:['en'],revision:3};
+  await EvLocale.refreshLanguages();
+ });
+ assert.equal(await page.locator('html').getAttribute('lang'),'en');
+ assert.equal(await page.getByText('Clock ahead of snapshot: 1',{exact:true}).count(),1);
+ assert.equal(await moduleSelector.inputValue(),'all');
+ assert.deepEqual(await page.evaluate(()=>reads),['ocpi/providers/7/catalog-observations?module=all']);
+ if(ar){
+  await page.evaluate(async()=>{
+   publicLanguagePolicy={default_language:'en',enabled_languages:['en','ar'],revision:4};
+   await EvLocale.refreshLanguages();
+   EvLocale.set('ar');
+  });
+ }
  await page.locator('select').selectOption('tariffs');assert.equal(await page.locator('article').count(),0);await read.click();assert.equal(await page.locator('article').count(),1);assert.deepEqual(await page.evaluate(()=>reads),['ocpi/providers/7/catalog-observations?module=all','ocpi/providers/7/catalog-observations?module=tariffs']);
  await page.evaluate(()=>{const quality={scope:'stored_partner_catalog_quality_history',provider:{id:7,name:'<img src=x> source quality',authorized:true},period:'hour_utc',sample_limit:30,retention_hours:168,count:1,samples:[{observed_hour:'2026-11-23T10:00:00.000000Z',sampled_at:'2026-11-23T10:30:00.000000Z',state:'attention',max_age_seconds:3600,published_count:3,within_policy_count:1,stale_count:1,unknown_age_count:1,future_clock_count:0}],evidence:'STORED_PARTNER_CATALOG_TIMESTAMPS_ONLY',sample_completeness:'STORED_SYNC_AND_OPTIONAL_PERIODIC_SNAPSHOTS',source_covers_whole_network:false,live_availability_verified:false,physical_charging_verified:false,remote_control:false,billing_authority:false};window.qualityFixture=quality;EvPartnerCatalogObservations.open({host:document.querySelector('#host'),providerId:7,api:async path=>path.includes('catalog-quality-history')?quality:report('all'),current:()=>alive});});
  const qualityButton=page.getByRole('button',{name:ar?'قراءة سجل جودة المصدر':'Read source quality history',exact:true});await qualityButton.click();await page.locator('article').first().waitFor();assert((await page.locator('#host').textContent()).includes(ar?'ليس توفراً حياً':'not live availability'));assert((await page.locator('#host').textContent()).includes(ar?'التقارير المنشورة: 3':'Stored published: 3'));assert.equal(await page.locator('img').count(),0);

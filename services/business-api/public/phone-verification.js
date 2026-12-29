@@ -60,10 +60,10 @@ window.EvPhoneVerification = (() => {
         root.append(refresh);
     }
     function field(form, name, en, ar, type, max) {
-        const label = text('label', en, ar), input = document.createElement('input');
+        const label = document.createElement('label'), input = document.createElement('input');
         input.name = name; input.type = type; input.required = true; input.maxLength = max;
         input.autocomplete = type === 'password' ? 'current-password' : name === 'phone' ? 'tel' : 'one-time-code';
-        label.append(input); form.append(label); return input;
+        label.append(text('span', en, ar), input); form.append(label); return input;
     }
     function render() {
         if (!visible() || !current) { showClosed(); return; }
@@ -72,7 +72,7 @@ window.EvPhoneVerification = (() => {
         root.append(text('p', 'Phone verification confirms contact ownership. It does not enable SMS sign-in or two-factor authentication.',
             'يؤكد التحقق ملكية رقم الاتصال. ولا يفعّل تسجيل الدخول بالرسائل أو المصادقة الثنائية.'));
         if (current.verified) root.append(text('p', 'Verified phone: ' + current.phone_mask, 'رقم مؤكد: ' + current.phone_mask));
-        const notice = text('p', '', ''); notice.setAttribute('role', 'status'); notice.setAttribute('aria-live', 'polite');
+        const notice = document.createElement('p'); notice.setAttribute('role', 'status'); notice.setAttribute('aria-live', 'polite');
         root.append(notice);
         const version = generation;
         async function act(operation) {
@@ -83,7 +83,7 @@ window.EvPhoneVerification = (() => {
                 await operation();
             } catch {
                 if (version === generation) {
-                    const message = text('p', 'Request was not confirmed. Refresh status before retrying. Check your credentials, code and request limits.',
+                    const message = text('span', 'Request was not confirmed. Refresh status before retrying. Check your credentials, code and request limits.',
                         'لم يتأكد الطلب. حدّث الحالة قبل إعادة المحاولة وتحقق من بياناتك والرمز وحدود الطلبات.');
                     notice.replaceChildren(message);
                 }
@@ -118,15 +118,16 @@ window.EvPhoneVerification = (() => {
             const phone = field(form, 'phone', 'Phone in international format (+country code)', 'رقم الهاتف بالصيغة الدولية (+رمز الدولة)', 'tel', 16);
             phone.pattern = '[+][1-9][0-9]{7,14}'; phone.dir = 'ltr';
             const password = field(form, 'password', 'Current password', 'كلمة المرور الحالية', 'password', 128);
-            const consentLabel = text('label', 'I request a verification SMS to this number.', 'أطلب إرسال رسالة تحقق إلى هذا الرقم.');
+            const consentLabel = document.createElement('label');
             const consent = document.createElement('input'); consent.type = 'checkbox'; consent.required = true;
-            consentLabel.prepend(consent); form.append(consentLabel);
+            consentLabel.append(consent, text('span', 'I request a verification SMS to this number.',
+                'أطلب إرسال رسالة تحقق إلى هذا الرقم.')); form.append(consentLabel);
             const send = text('button', 'Request verification SMS', 'طلب رسالة تحقق'); send.type = 'submit'; form.append(send);
             form.onsubmit = event => {
                 event.preventDefault();
                 if (!consent.checked) return;
                 const value = phone.value.trim(), credential = password.value; password.value = '';
-                if (intent && intent.phone !== value) { notice.replaceChildren(text('p', 'Refresh the page before changing an uncertain request.', 'حدّث الصفحة قبل تغيير طلب غير مؤكد.')); return; }
+                if (intent && intent.phone !== value) { notice.replaceChildren(text('span', 'Refresh the page before changing an uncertain request.', 'حدّث الصفحة قبل تغيير طلب غير مؤكد.')); return; }
                 intent ||= {phone: value, key: crypto.randomUUID()};
                 act(async () => {
                     const data = await request('account/phone/challenges', 'POST', {phone: intent.phone, password: credential, consent: true,
@@ -149,7 +150,7 @@ window.EvPhoneVerification = (() => {
                     const reply = await request('account/phone/challenges/' + encodeURIComponent(id) + '/confirm', 'POST', {code: value});
                     if (version !== generation) return;
                     if (reply.verified) { const updated = await request('account/phone'); if (version !== generation) return; current = verifiedStatus(updated); challenge = null; render(); }
-                    else { challenge = {...challenge, status: reply.status}; notice.replaceChildren(text('p', 'Phone has not been verified. Check the code or refresh status.', 'لم يتم تأكيد الرقم. تحقق من الرمز أو حدّث الحالة.')); }
+                    else { challenge = {...challenge, status: reply.status}; notice.replaceChildren(text('span', 'Phone has not been verified. Check the code or refresh status.', 'لم يتم تأكيد الرقم. تحقق من الرمز أو حدّث الحالة.')); }
                 });
             }; root.append(form);
         }
