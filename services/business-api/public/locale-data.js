@@ -4003,4 +4003,11 @@ window.EV_MESSAGES = {
     "Refreshing your private request history…": { en: "Refreshing your private request history…", ar: "جارٍ تحديث سجل طلبات الخصوصية…" },
     "Withdrawal could not be confirmed. Refresh or retry safely.": { en: "Withdrawal could not be confirmed. Refresh or retry safely.", ar: "تعذّر تأكيد سحب الطلب. حدّث السجل أو أعد المحاولة." },
     "Could not load your request history. Refresh to verify access-copy and withdrawal status.": { en: "Could not load your request history. Refresh to verify access-copy and withdrawal status.", ar: "تعذّر تحميل سجل طلباتك. حدّث السجل للتحقّق من نسخ البيانات وحالة سحب الطلبات." },
+    "Remove optional phone data": { en: "Remove optional phone data", ar: "إزالة بيانات الهاتف الاختيارية" },
+    "Optional contact minimization": { en: "Optional contact minimization", ar: "تقليل بيانات الاتصال الاختيارية" },
+    "Confirm optional phone removal": { en: "Confirm optional phone removal", ar: "تأكيد إزالة الهاتف الاختياري" },
+    "Remove the optional phone and cancel its live verification challenges. Historical receipts, private copies, external records and your account are not deleted by this action.": { en: "Remove the optional phone and cancel its live verification challenges. Historical receipts, private copies, external records and your account are not deleted by this action.", ar: "تزيل هذه الخطوة رقم الهاتف الاختياري وتلغي محاولات التحقق النشطة المرتبطة به. لا تحذف الإيصالات السابقة أو النسخ الخاصة أو السجلات الخارجية أو حسابك." },
+    "I agree to remove optional phone data": { en: "I agree to remove optional phone data", ar: "أوافق على إزالة بيانات الهاتف الاختيارية" },
+    "Optional phone removal recorded. External deletion is not verified; your erasure request remains under review.": { en: "Optional phone removal recorded. External deletion is not verified; your erasure request remains under review.", ar: "سُجّلت إزالة الهاتف الاختياري. لم يُتحقق من الحذف الخارجي، ولا يزال طلب الحذف قيد المراجعة." },
+    "Phone removal unconfirmed. Refresh before another decision.": { en: "Phone removal unconfirmed. Refresh before another decision.", ar: "تعذّر تأكيد إزالة الهاتف. حدّث السجل قبل اتخاذ إجراء آخر." },
 };

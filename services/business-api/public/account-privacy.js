@@ -388,23 +388,23 @@ window.EvPrivacyRequests = (() => {
                         card.append(withdraw);
                         if (row.kind === "erasure" && ["customer", "vendor"].includes(user.role)) {
                             const host = el("div");
-                            const open = button("Remove optional phone data / إزالة بيانات الهاتف الاختيارية", () => {
+                            const open = localizedButton("Remove optional phone data", () => {
                                 if (!active(state, generation, controller) || open.disabled) return;
                                 open.disabled = true;
                                 const form = el("form");
-                                form.setAttribute("aria-label", "Optional contact minimization");
+                                window.EvLocale.attribute(form, "aria-label", "Optional contact minimization");
                                 const password = el("input");
                                 password.type = "password"; password.autocomplete = "current-password"; password.required = true;
                                 const factor = el("input");
                                 factor.autocomplete = "one-time-code"; factor.maxLength = 64;
                                 const consent = el("input"); consent.type = "checkbox"; consent.required = true;
                                 state.secrets.add(password); state.secrets.add(factor);
-                                const submit = button("Confirm optional phone removal / تأكيد إزالة الهاتف الاختياري", () => {});
+                                const submit = localizedButton("Confirm optional phone removal", () => {});
                                 submit.type = "submit";
-                                form.append(el("p", "Remove the optional phone and cancel its live verification challenges. Historical receipts, private copies, external records and your account are not deleted by this action. / إزالة الهاتف الاختياري وإلغاء تحديات التحقق النشطة؛ لا يحذف هذا الإجراء السجلات التاريخية أو النسخ الخاصة أو السجلات الخارجية أو الحساب."),
-                                    field("Current password / كلمة المرور الحالية", password),
-                                    field("Authenticator or recovery code if enabled / رمز المصادقة أو الاسترداد إن فُعّل", factor),
-                                    field("I agree to remove optional phone data / أوافق على إزالة بيانات الهاتف الاختيارية", consent), submit);
+                                form.append(window.EvLocale.bind(el("p"), "Remove the optional phone and cancel its live verification challenges. Historical receipts, private copies, external records and your account are not deleted by this action."),
+                                    localizedField("Current password", password),
+                                    localizedField("Authenticator or recovery code if enabled", factor),
+                                    localizedField("I agree to remove optional phone data", consent), submit);
                                 form.onsubmit = async event => {
                                     event.preventDefault();
                                     if (!active(state, generation, controller) || submit.disabled || !consent.checked || !password.value) return;
@@ -421,10 +421,10 @@ window.EvPrivacyRequests = (() => {
                                             receipt.verification_receipts_retained !== true || receipt.external_deletion_verified !== false ||
                                             receipt.account_deleted !== false || receipt.automated_erasure_performed !== false ||
                                             receipt.manual_processing_required !== true) throw Error("Unverified minimization receipt");
-                                        host.replaceChildren(el("p", "Optional phone removal recorded. External deletion is not verified; your erasure request remains under review. / سُجلت إزالة الهاتف الاختياري؛ لم يُتحقق من الحذف الخارجي ولا يزال طلب الحذف قيد المراجعة."));
+                                        host.replaceChildren(window.EvLocale.bind(el("p"), "Optional phone removal recorded. External deletion is not verified; your erasure request remains under review."));
                                     } catch {
                                         if (active(state, generation, controller))
-                                            host.replaceChildren(el("p", "Phone removal unconfirmed. Refresh before another decision. / لم تتأكد إزالة الهاتف؛ حدّث قبل قرار آخر."));
+                                            host.replaceChildren(window.EvLocale.bind(el("p"), "Phone removal unconfirmed. Refresh before another decision."));
                                     }
                                 };
                                 host.replaceChildren(form);

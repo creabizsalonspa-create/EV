@@ -232,6 +232,41 @@ const fs = require("node:fs"),
     await privacy.getByRole("button", { name: "سحب الطلب", exact: true }).waitFor();
     assert.equal(await arabicDetails.inputValue(), "");
 
+    await page.evaluate(() => {
+      window.fixture.contactReads = 0;
+      window.EvPrivacyRequests.setSelfActor({ id: 2, role: "vendor" }, async (path, method) => {
+        if (path !== "account/privacy-requests" || method !== "GET")
+          throw Error("Language changes must not remove contact data");
+        window.fixture.contactReads++;
+        return { current_page: 1, last_page: 1, total: 1, data: [{
+          id: 24, kind: "erasure", status: "reviewing", created_at: "2026-11-07T12:00:00Z",
+        }] };
+      });
+    });
+    await privacy.getByRole("button", {
+      name: "إزالة بيانات الهاتف الاختيارية", exact: true,
+    }).click();
+    const arabicContact = privacy.getByRole("form", {
+      name: "تقليل بيانات الاتصال الاختيارية", exact: true,
+    });
+    const arabicPassword = arabicContact.getByLabel("كلمة المرور الحالية", { exact: true });
+    await arabicPassword.fill("synthetic focus fixture");
+    const arabicConsent = arabicContact.getByLabel("أوافق على إزالة بيانات الهاتف الاختيارية", { exact: true });
+    await arabicConsent.check();
+    await arabicPassword.focus();
+    await setArabicPolicy(false, 7);
+    const englishContact = privacy.getByRole("form", {
+      name: "Optional contact minimization", exact: true,
+    });
+    const englishPassword = englishContact.getByLabel("Current password", { exact: true });
+    assert(await englishPassword.evaluate((field) => field === document.activeElement));
+    assert.equal(await englishPassword.inputValue(), "synthetic focus fixture");
+    assert.equal(await englishContact.getByLabel("I agree to remove optional phone data", { exact: true }).isChecked(), true);
+    await setArabicPolicy(true, 8);
+    assert(await arabicPassword.evaluate((field) => field === document.activeElement));
+    assert.equal(await arabicConsent.isChecked(), true);
+    assert.equal(await page.evaluate(() => window.fixture.contactReads), 1);
+
     assert.deepEqual(errors, []);
     console.log(
       "PASS private Admin and vendor fixtures: review authorization, bilingual draft focus, and same-key retry. Synthetic API only.",
