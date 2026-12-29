@@ -486,10 +486,15 @@ const { SimulatedCharger, poll } = require("./helpers/csms-local.cjs");
         assert.equal(await englishHistory.evaluate((element) => element === document.activeElement), true);
         let visibilityReads = 0;
         let releaseHiddenHistory;
+        let releaseFreshHistory;
         const hiddenHistoryRelease = new Promise(resolve => { releaseHiddenHistory = resolve; });
+        const freshHistoryRelease = new Promise(resolve => { releaseFreshHistory = resolve; });
         await page.route(scopedHistory, async (route) => {
           if (route.request().method() !== "GET") return route.continue();
-          if (++visibilityReads !== 1) return route.fulfill({json: history});
+          if (++visibilityReads !== 1) {
+            await freshHistoryRelease;
+            return route.fulfill({json: history});
+          }
           await hiddenHistoryRelease;
           return route.fulfill({json: {...history, data: [{...closure, note: "Late private repair history"}]}});
         });
@@ -508,16 +513,25 @@ const { SimulatedCharger, poll } = require("./helpers/csms-local.cjs");
               document.dispatchEvent(new Event("visibilitychange"));
             }
           });
-          releaseHiddenHistory();
-          await poll(() => historyButton.isEnabled(), "hidden repair history request settled");
           assert.equal(await englishHistory.textContent(), "");
           assert.equal(visibilityReads, 1);
           await historyButton.click();
+          await poll(() => visibilityReads === 2, "explicit repair history reopening starts a new read");
+          await poll(() => historyButton.isDisabled(), "the replacement repair history read owns the button");
+          const retiredReply = page.waitForResponse(response =>
+            response.request().method() === "GET" && scopedHistory(new URL(response.url())));
+          releaseHiddenHistory();
+          assert.match(await (await retiredReply).text(), /Late private repair history/);
+          assert.equal(await englishHistory.getByText("Late private repair history", {exact: true}).count(), 0);
+          assert.equal(await historyButton.isDisabled(), true);
+          releaseFreshHistory();
           await englishHistory.getByText("Historical source recovery recorded", {exact: true}).waitFor();
+          await poll(() => historyButton.isEnabled(), "the replacement repair history read settled");
           assert.equal(await evidenceClocks.count(), 3);
           assert.equal(visibilityReads, 2);
         } finally {
           releaseHiddenHistory();
+          releaseFreshHistory();
           await page.unroute(scopedHistory);
         }
         assert.equal(

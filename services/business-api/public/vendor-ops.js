@@ -2594,12 +2594,15 @@ window.createVendorWorkspace = ({
         pane.dataset.repairOrders = "";
         parent.append(pane);
         const current = () => valid(epoch) && pane.isConnected;
-        const histories = new Set();
+        const histories = new Map();
         const historyLifetime = new AbortController();
         let historyEpoch = 0;
         const retireHistories = () => {
             historyEpoch++;
-            for (const history of histories) history.replaceChildren();
+            for (const [history, opener] of histories) {
+                history.replaceChildren();
+                opener.disabled = false;
+            }
         };
         controller.signal.addEventListener("abort", () => historyLifetime.abort(), {
             once: true,
@@ -2778,7 +2781,6 @@ window.createVendorWorkspace = ({
                 history.setAttribute("aria-live", "polite");
                 history.tabIndex = -1;
                 window.EvLocale.attribute(history, "aria-label", "Repair history");
-                histories.add(history);
                 // Keep focus on the stable region before the action disables
                 // and replaces the focused pagination or retry button.
                 history.addEventListener("click", (event) => {
@@ -2902,8 +2904,20 @@ window.createVendorWorkspace = ({
                         row.id,
                     ),
                 );
-                button(card, "Repair history", () => loadHistory());
-                card.append(history);
+                const opener = ui("button", "Repair history");
+                opener.type = "button";
+                opener.onclick = async () => {
+                    if (!current() || document.hidden || opener.disabled) return;
+                    const view = historyEpoch;
+                    opener.disabled = true;
+                    try {
+                        await run(() => loadHistory());
+                    } finally {
+                        if (current() && view === historyEpoch) opener.disabled = false;
+                    }
+                };
+                histories.set(history, opener);
+                card.append(opener, history);
                 if (data.can_manage && !pending) {
                     const transitions = {
                         open: [["Begin repair", "in_progress"]],
