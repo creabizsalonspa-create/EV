@@ -1638,10 +1638,16 @@ function regionalRolloutReview(region, epoch) {
                 const list = document.createElement("ul");
                 for (const entry of data.entries) {
                     const row = document.createElement("li");
+                    const dateTime = window.EvStationTime.serverEventDateTime(entry.recorded_at);
+                    const clock = window.EvStationTime.bindServerEventTime(
+                        document.createElement(dateTime ? "time" : "span"), entry.recorded_at,
+                    );
+                    if (dateTime) clock.setAttribute("datetime", dateTime);
                     row.append(
                         "#" + entry.review_id + " · ",
                         node("span", decisions[entry.decision]),
-                        " · " + entry.evidence_reference + " · " + entry.recorded_at,
+                        " · " + entry.evidence_reference + " · ",
+                        clock,
                     );
                     list.append(row);
                 }
