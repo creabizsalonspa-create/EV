@@ -247,6 +247,41 @@ class _PrivacyRequestsState extends State<PrivacyRequestsView>
     }
   }
 
+  Future<void> openCopy(int id) async {
+    if (rejectStale() || sending || loading) return;
+    final ticket = generation, historyPage = page;
+    final api = widget.api, onExpired = widget.onExpired;
+    Future<void>? discard;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => PrivacyCopyPage(
+          api: api,
+          requestId: id,
+          onExpired: onExpired,
+          onDiscardStarted: (finished) {
+            discard = finished;
+          },
+        ),
+      ),
+    );
+    final pendingDiscard = discard;
+    if (pendingDiscard == null ||
+        !mounted ||
+        ticket != generation ||
+        rejectStale()) {
+      return;
+    }
+    // Reopening a copy must use history read after the discard has settled.
+    setState(() {
+      items.clear();
+      historyLoaded = false;
+      loading = true;
+    });
+    await pendingDiscard;
+    if (!mounted || ticket != generation || rejectStale()) return;
+    await refresh(historyPage);
+  }
+
   String createIdentity() {
     final rng = Random.secure();
     return List.generate(
@@ -671,15 +706,7 @@ class _PrivacyRequestsState extends State<PrivacyRequestsView>
                             TextButton(
                               onPressed: sending || loading
                                   ? null
-                                  : () => Navigator.of(context).push(
-                                      MaterialPageRoute<void>(
-                                        builder: (_) => PrivacyCopyPage(
-                                          api: widget.api,
-                                          requestId: row['id'] as int,
-                                          onExpired: widget.onExpired,
-                                        ),
-                                      ),
-                                    ),
+                                  : () => openCopy(row['id'] as int),
                               child: Text(
                                 t(
                                   'View private account copy',

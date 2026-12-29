@@ -120,12 +120,13 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
-  for (final verified in [true, false]) {
-    testWidgets('discard feedback verifies its request and follows language ($verified)', (
+  for (final receiptId in <num>[7, 8, 7.0]) {
+    testWidgets('discard feedback verifies its request and follows language ($receiptId)', (
       tester,
     ) async {
+      final verified = receiptId is int && receiptId == 7;
       final api = CopyApi();
-      if (!verified) api.discardReceipt = {'request_id': 8, 'discarded': true};
+      api.discardReceipt = {'request_id': receiptId, 'discarded': true};
       final locale = ValueNotifier(const Locale('en'));
       addTearDown(api.close);
       addTearDown(locale.dispose);
