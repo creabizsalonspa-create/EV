@@ -20,5 +20,25 @@
     "requirement": "5.2.9",
     "implementation": "Retire private repair notes and closure evidence when the tab is hidden or the page is left. Ignore pre-hide responses and permit a fresh history read only by explicit current work-order action.",
     "verification": "Exact preceding renderer left a private note mounted on pagehide. All six focused diagnostic tests pass in Dubai and Los Angeles. The registered connected test exercises held responses, tab return, and a fresh explicit read using intercepted GETs. JavaScript syntax passed; hosted Chromium and hardware acceptance remain pending."
+  },
+  "private_history_read_reopen": {
+    "requirement": "5.2.9",
+    "predecessor_pr": 922,
+    "predecessor": "40ae62e4c52b68926c4e2835edca3e931c3282cb",
+    "implementation": "Permit explicit repair history reads after visibility retirement while fencing the previous read and its button lifecycle. Reopening issues only the same scoped GET.",
+    "verification": "Baseline failed with the real wrapper because the retired read kept the opener disabled. All six focused Node cases passed in Dubai and Los Angeles. Syntax passed. The connected fixture holds both responses and checks the stale one cannot reveal data or unlock the replacement. Hosted connected execution remains pending.",
+    "browser_preflight": "Checksum-verified Chromium executed the exact vendor repair renderer with held synthetic scoped GETs. Explicit reopening worked before the retired read finished, which neither exposed the retired reply nor enabled the still-loading replacement control. Full connected charger workflow remains pending.",
+    "predecessor_workflows": [
+      {
+        "name": "Platform validation",
+        "id": 52520828310
+      },
+      {
+        "name": "Native client validation",
+        "id": 52520828379
+      }
+    ],
+    "predecessor_status": "PR #922 passed all eight Platform and Native jobs. Protected merge parents and exact tree were verified. The six repair cases were rerun in Dubai and Los Angeles against exact source. This narrower follow-on awaits its own hosted validation.",
+    "predecessor_merge": "02b595af6be5412616274f88151ca5d473d28b9d"
   }
 }

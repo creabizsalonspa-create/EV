@@ -166,7 +166,10 @@ test("private repair history retires when hidden and requires an explicit fresh 
     path.join(__dirname, "../services/business-api/public/vendor-ops.js"), "utf8");
   const start = source.indexOf("    async function repairOrders(");
   const end = source.indexOf("    async function diagnostics(", start);
+  const runStart = source.indexOf("    async function run(action, button)");
+  const runEnd = source.indexOf("    function form(", runStart);
   assert.ok(start >= 0 && end > start);
+  assert.ok(runStart >= 0 && runEnd > runStart);
 
   class Element extends EventTarget {
     constructor(text = "") {
@@ -180,6 +183,10 @@ test("private repair history retires when hidden and requires an explicit fresh 
     replaceChildren(...nodes) { this.children = nodes; }
     querySelector() { return null; }
     setAttribute() {}
+    find(label) {
+      if (this.textContent === label) return this;
+      return this.children.map(child => child.find(label)).find(Boolean);
+    }
     get text() { return this.textContent + this.children.map(child => child.text).join(""); }
   }
   const parent = new Element();
@@ -190,29 +197,32 @@ test("private repair history retires when hidden and requires an explicit fresh 
     hidden: false,
     createElement: () => new Element(),
   });
-  let readHistory, historyReads = 0, finish;
+  let historyReads = 0;
+  const heldReads = [];
   const result = (note) => ({
     current_page: 1, last_page: 1, total: 1,
     data: [{state: "open", note, created_at: null}],
   });
   const context = vm.createContext({
-    parent, root: parent, controller: owner, document, window, Element, AbortController,
+    parent, root: parent, controller: owner, document, window, Element, AbortController, generation: 1,
     MutationObserver: class {observe() {} disconnect() {}},
     base: "vendor-ops/", valid: () => true, notice: (error) => { throw error; },
     ui: (_tag, text) => new Element(text), raw: (_tag, text) => new Element(text),
     eventClock: () => new Element(), pager() {},
-    button: (_node, label, action) => { if (label === "Repair history") readHistory = action; },
     api: async (request) => {
       if (!request.includes("/history?")) return {
         commands_sent: false, capacity_changed: false, physical_repair_verified: false,
         can_manage: false, data: [{id: 3, alert_id: 2, state: "open"}],
       };
-      if (++historyReads === 2) return new Promise(resolve => { finish = resolve; });
-      return result(historyReads === 1 ? "Private earlier repair note" : "Fresh private repair note");
+      if (++historyReads >= 2) return new Promise(resolve => heldReads.push(resolve));
+      return result("Private earlier repair note");
     },
   });
-  vm.runInContext(source.slice(start, end), context);
+  vm.runInContext(source.slice(runStart, runEnd) + source.slice(start, end), context);
   await context.repairOrders({id: 1}, {id: 2}, parent, 1);
+  const opener = parent.find("Repair history");
+  assert(opener);
+  const readHistory = () => { if (!opener.disabled) return opener.onclick(); };
   await readHistory();
   assert.match(parent.text, /Private earlier repair note/);
   window.dispatchEvent(new Event("pagehide"));
@@ -226,10 +236,16 @@ test("private repair history retires when hidden and requires an explicit fresh 
   document.hidden = false;
   document.dispatchEvent(new Event("visibilitychange"));
   assert.equal(historyReads, 2);
-  await readHistory();
-  finish(result("Late private repair note"));
-  await pending;
+  assert.equal(opener.disabled, false);
+  const fresh = readHistory();
   assert.equal(historyReads, 3);
+  assert.equal(opener.disabled, true);
+  heldReads[0](result("Late private repair note"));
+  await pending;
+  assert.equal(opener.disabled, true);
   assert.doesNotMatch(parent.text, /Late private repair note/);
+  heldReads[1](result("Fresh private repair note"));
+  await fresh;
+  assert.equal(opener.disabled, false);
   assert.match(parent.text, /Fresh private repair note/);
 });
