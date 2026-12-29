@@ -7,7 +7,11 @@ use App\Models\OcpiProvider;
 use App\Models\OcpiRecord;
 use App\Services\Finance\FinanceService;
 use App\Services\Finance\InvoiceReconciliationAudit;
+use App\Services\Finance\Money;
+use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use JsonException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /** Read-only lineage into the canonical ledger; no partner settlement authority. */
@@ -43,12 +47,14 @@ class PartnerBillingReconciliation
 
     private function row(OcpiProvider $provider, OcpiRecord $cdr): array
     {
+        $reconciler = new CdrReconciler;
+
         return ['id' => $cdr->id, 'external_id' => $cdr->external_id, 'country_code' => $cdr->country_code, 'party_id' => $cdr->party_id,
             'currency' => $cdr->normalized['currency'] ?? null, 'credit' => ($cdr->normalized['credit'] ?? false) === true,
-            'received_at' => $cdr->received_at, 'source' => (new CdrReconciler)->inspect($provider, $cdr), 'billing' => $this->lineage($provider, $cdr)];
+            'received_at' => $cdr->received_at, 'source' => $reconciler->inspect($provider, $cdr), 'billing' => $this->lineage($provider, $cdr, $reconciler)];
     }
 
-    private function lineage(OcpiProvider $provider, OcpiRecord $cdr): array
+    private function lineage(OcpiProvider $provider, OcpiRecord $cdr, CdrReconciler $reconciler): array
     {
         $integrity = app(StoredSourceIntegrity::class);
         if ($cdr->module !== 'cdrs' || $cdr->ocpi_provider_id !== $provider->id || ! $integrity->consistent($cdr)) {
@@ -64,7 +70,7 @@ class PartnerBillingReconciliation
             }
         }
         if ($credit && (! $integrity->consistent($original)
-            || ($original->normalized['currency'] ?? null) !== ($cdr->normalized['currency'] ?? null))) {
+            || ! $reconciler->matchesCreditIdentity($original, $cdr))) {
             return ['status' => 'source_requires_review'];
         }
         $receipt = DB::table('ocpi_test_invoice_receipts')->where('source_cdr_record_id', $original->id)->first();
@@ -72,15 +78,73 @@ class PartnerBillingReconciliation
             return ['status' => 'not_invoiced'];
         }
         $invoice = Invoice::find($receipt->invoice_id);
+        // The receipt must still identify the original local session and payer.
         // A provider reassignment never grants access to its previous owner's invoices.
-        if (! $invoice || $invoice->vendor_id !== $provider->owner_id) {
+        if (! $invoice || $invoice->vendor_id !== $provider->owner_id
+            || $invoice->charging_session_id !== (int) $receipt->charging_session_id
+            || $invoice->user_id !== (int) $receipt->actor_id) {
             return ['status' => 'scope_requires_review'];
+        }
+        if ($invoice->evidence !== 'SIMULATED' || $invoice->currency !== ($original->normalized['currency'] ?? null)) {
+            return ['status' => 'source_requires_review'];
+        }
+        // The invoice and receipt must both refer to this provider's recorded roaming order.
+        $linkedOrder = DB::table('charging_sessions as charging')
+            ->join('ocpi_roaming_orders as roaming', 'roaming.id', '=', 'charging.roaming_order_id')
+            ->where('charging.id', $receipt->charging_session_id)
+            ->where('roaming.id', $receipt->order_id)
+            ->where('roaming.user_id', $receipt->actor_id)
+            ->where('roaming.provider_id', $provider->id)
+            ->where('roaming.provider_owner_id', $invoice->vendor_id)
+            ->first([
+                'charging.status as charging_status',
+                'charging.stopped_at as charging_stopped_at',
+                'charging.energy_wh as charging_energy_wh',
+                'charging.currency as charging_currency',
+                'charging.total_minor as charging_subtotal_minor',
+                'charging.rate_minor_per_kwh as charging_rate_minor_per_kwh',
+                'roaming.state',
+                'roaming.source_status',
+                'roaming.reconciliation_state',
+                'roaming.energy_wh',
+                'roaming.source_session_record_id',
+                'roaming.source_cdr_record_id',
+                'roaming.source_session_hash',
+                'roaming.source_cdr_hash',
+            ]);
+        if (! $linkedOrder) {
+            return ['status' => 'scope_requires_review'];
+        }
+        // The canonical charging transaction records the finalized amount before tax.
+        if ($linkedOrder->charging_status !== 'stopped'
+            || $linkedOrder->charging_stopped_at === null
+            || (string) $linkedOrder->charging_energy_wh !== (string) $invoice->energy_wh
+            || $linkedOrder->charging_currency !== $invoice->currency
+            || (string) $linkedOrder->charging_subtotal_minor !== (string) $invoice->subtotal_minor) {
+            return ['status' => 'source_requires_review'];
+        }
+        // The original authorization only supports the exact source evidence
+        // recorded by the completed order and its TEST invoice receipt.
+        if ($linkedOrder->state !== 'source_completed'
+            || $linkedOrder->source_status !== 'COMPLETED'
+            || $linkedOrder->reconciliation_state !== 'source_consistent'
+            || (! is_int($linkedOrder->energy_wh) && ! is_string($linkedOrder->energy_wh))
+            || (string) $linkedOrder->energy_wh !== (string) $invoice->energy_wh
+            || (int) $linkedOrder->source_session_record_id !== (int) $receipt->source_session_record_id
+            || (int) $linkedOrder->source_cdr_record_id !== (int) $receipt->source_cdr_record_id
+            || $linkedOrder->source_session_hash !== $receipt->source_session_hash
+            || $linkedOrder->source_cdr_hash !== $receipt->source_cdr_hash
+            || ! $this->matchesConsentSnapshot($receipt, $provider, $invoice, $linkedOrder->charging_rate_minor_per_kwh)) {
+            return ['status' => 'source_requires_review'];
         }
         $session = OcpiRecord::find($receipt->source_session_record_id);
         $normalizer = app(RecordNormalizer::class);
+        // The original charge may omit evidence supplied by both the credit and session.
         try {
             $verified = $session && $session->module === 'sessions' && $integrity->consistent($session) && $session->ocpi_provider_id === $provider->id && $original->ocpi_provider_id === $provider->id
                 && $session->country_code === $original->country_code && $session->party_id === $original->party_id
+                && $reconciler->matchesChargingIdentity($original, $session, $session->external_id)
+                && (! $credit || $reconciler->matchesChargingIdentity($cdr, $session, $session->external_id))
                 && hash_equals($receipt->source_cdr_hash, $original->content_hash) && hash_equals($receipt->source_session_hash, $session->content_hash)
                 && hash_equals($receipt->source_cdr_hash, $normalizer->hash($original->payload)) && hash_equals($receipt->source_session_hash, $normalizer->hash($session->payload))
                 && hash_equals($cdr->content_hash, $normalizer->hash($cdr->payload));
@@ -88,6 +152,11 @@ class PartnerBillingReconciliation
             $verified = false;
         }
         if (! $verified) {
+            return ['status' => 'source_requires_review'];
+        }
+        // A competing charge can arrive after TEST invoice consent. Both the
+        // original charge and its credits depend on a single current claim.
+        if (app(CdrSessionClaims::class)->hasCompetingCharge($original, $session->external_id)) {
             return ['status' => 'source_requires_review'];
         }
         // A balanced aggregate is not sufficient: a capture posted to the
@@ -114,5 +183,62 @@ class PartnerBillingReconciliation
         return ['status' => 'test_invoice_linked', 'invoice' => ['id' => $invoice->id, 'number' => $invoice->number, 'currency' => $invoice->currency, 'minor_units' => $invoice->minor_units, 'total_minor' => $invoice->total_minor, 'evidence' => $invoice->evidence],
             'state' => $summary['state'], 'paid_minor' => $summary['paid_minor'], 'refunded_minor' => $summary['refunded_minor'], 'unpaid_credited_minor' => $summary['unpaid_credited_minor'], 'due_minor' => $summary['amount_due_minor'], 'ledger_balanced' => $summary['ledger_balanced'],
             'refund_review_count' => $reviews->count(), 'refund_reviews' => $reviews->orderByDesc('id')->limit(5)->get(['id', 'status', 'amount_minor'])->all(), 'noncash_credit_count' => $notes->count()];
+    }
+
+    private function matchesConsentSnapshot(object $receipt, OcpiProvider $provider, Invoice $invoice, mixed $chargingRate): bool
+    {
+        try {
+            $snapshot = json_decode(Crypt::decryptString($receipt->snapshot_ciphertext), true, flags: JSON_THROW_ON_ERROR);
+        } catch (DecryptException|JsonException) {
+            return false;
+        }
+        if (! is_array($snapshot)) {
+            return false;
+        }
+
+        // The snapshot records the completed source and amounts the customer
+        // approved. Ledger balance alone cannot establish that agreement.
+        $expected = [
+            'order_id' => (int) $receipt->order_id,
+            'provider_id' => $provider->id,
+            'vendor_id' => $invoice->vendor_id,
+            'country' => $invoice->country,
+            'currency' => $invoice->currency,
+            'minor_units' => $invoice->minor_units,
+            'energy_wh' => $invoice->energy_wh,
+            'subtotal_minor' => $invoice->subtotal_minor,
+            'tax_minor' => $invoice->tax_minor,
+            'total_minor' => $invoice->total_minor,
+            'policy_hash' => $receipt->policy_hash,
+            'source_session_record_id' => (int) $receipt->source_session_record_id,
+            'source_cdr_record_id' => (int) $receipt->source_cdr_record_id,
+            'source_session_hash' => $receipt->source_session_hash,
+            'source_cdr_hash' => $receipt->source_cdr_hash,
+        ];
+        foreach ($expected as $field => $expectedValue) {
+            if (($snapshot[$field] ?? null) !== $expectedValue) {
+                return false;
+            }
+        }
+
+        $approvedRate = $snapshot['rate_minor_per_kwh'] ?? null;
+        if (! is_int($approvedRate) || $approvedRate < 1
+            || (! is_int($chargingRate) && ! is_string($chargingRate))
+            || (string) $chargingRate !== (string) $approvedRate) {
+            return false;
+        }
+
+        // An internally balanced journal can still split the subtotal using
+        // different commercial terms from the approved TEST invoice.
+        $commissionBps = $snapshot['commission_bps'] ?? null;
+        $subtotal = $invoice->subtotal_minor;
+        if (! is_int($commissionBps) || $commissionBps < 0 || $commissionBps > 10_000
+            || $subtotal <= 0 || $subtotal > 2_000_000_000) {
+            return false;
+        }
+        $commission = Money::multiplyDivide($subtotal, $commissionBps, 10_000);
+
+        return $invoice->commission_minor === $commission
+            && $invoice->vendor_minor === $subtotal - $commission;
     }
 }

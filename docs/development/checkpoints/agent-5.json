@@ -1085,6 +1085,98 @@
       "native_result": "Both hosted matrix jobs passed on the superseded source.",
       "repair": "The EN/AR meter history browser fixture now requires that the meter control disappears on backgrounding and stays absent on foregrounding. It explicitly opens sandbox history before reading again and checks that reopening causes no automatic meter reads. Unsafe report and late actor assertions remain in place.",
       "verification": "JavaScript syntax and the exact production workspace lifecycle proof passed locally in Dubai and Los Angeles. Fresh protected Platform and Native results are pending."
+    },
+    "protected_integration": {
+      "pr": 920,
+      "source": "5b33bde8144a81b2a91d4710d2e69829c1e3301c",
+      "merge": "71ecfadfc2b20939d70d27d6badfded053d4f2f5",
+      "tree": "864ebc832a81d6d7b5bb251e95fabce992d5b0af",
+      "platform": 52442199224,
+      "native": 52442199234,
+      "result": "All eight hosted jobs passed at exact source. Canonical merge parents and tree verified. No original requirement status or production acceptance is inferred."
+    }
+  },
+  "regional_and_finance_receipts_candidate": {
+    "branch": "agent5/prepared-regional-and-finance-receipts-20261229",
+    "base_pr": 920,
+    "base_source": "5b33bde8144a81b2a91d4710d2e69829c1e3301c",
+    "base_checks": {
+      "platform": 52442199224,
+      "native": 52442199234,
+      "status": "Pending exact-head results. A null run ID means the run was not yet visible at checkpoint time."
+    },
+    "component_sources": {
+      "finance": "032586ab342b0eecaf1296d75f208785decef011",
+      "regional_receipt": "4f5847e8c6dd53dd05471c7b9639efb80425827e"
+    },
+    "verification": "Component paths and source hashes matched the exact #920 tree. Ten localized regional tests passed in Dubai and Los Angeles. Nine finance component cases, the simulated invoice lifecycle, and 53 isolated PHP/SQLite cases passed. All four changed PHP files parsed, and the exact package retains regional, role history, roaming, invoices and corporate commands. Browser, connected Laravel and protected verification remain pending.",
+    "next_action": "Require successful exact-head Platform and both Native jobs on #920. Verify protected merge parents and tree, reconcile prepared source, and open the next protected PR. Preserve full original finance, rollout and legal acceptance.",
+    "supersedes_prepared_source": "5583b43e588ae75047d3a7433519e463f25f2478",
+    "followup": {
+      "base_source": "da18d7b27362a20640d5293c6876b279c26c701c",
+      "regional_review_clock": "ff80ad6266ad5854239de0e69fe11a001321c281",
+      "invoice_preview_consistency": "a28159c5dd7f34b303a4a84c2435b57d24c469d5",
+      "verification": "Eleven regional cases passed in Dubai and Los Angeles. The finance source proof passed in Dubai and Honolulu, preserving explicit consent and rejecting inconsistent monetary totals. The connected preview fixture is registered under test:roaming. Hosted verification remains pending."
+    },
+    "prepared_branch_history_preservation": {
+      "note": "Three unpublished candidate refs were advanced with a checked force update in error. The exact previous commits were preserved under separate archive refs. Subsequent preparation uses fresh refs or fast-forward updates.",
+      "archive_refs": [
+        "archive/20261229-regional-finance-receipts-5583b43",
+        "archive/20261229-privacy-erasure-30cad22",
+        "archive/20261229-charging-diagnostics-020d82d"
+      ]
+    },
+    "cdr_finalized_rate_candidate": {
+      "source": "f18ed3e0138c8e47c481a73f722a9a0a16d41e3a",
+      "requirement": "7.3.7",
+      "verification": "Six negatives failed on the preceding PHP readback. All 59 isolated PHP cases passed with exact source, including charge and credit, contradictory finalized rates and valid PDO integer-string projection. The connected Laravel JSON and CSV tests remain pending."
+    },
+    "connected_fixture_preflight": {
+      "source": "2622c6ade0829548d8667fba61e41dcee7281367",
+      "verification": "The invoice browser fixture now explicitly reopens history and preview after visibility retirement. It checks no implicit private reads or writes. Exact English and Arabic renderer proof passed in Dubai and Los Angeles. All 11 regional cases, nine finance component cases, and 59 isolated PHP reconciliation cases passed. Hosted connected validation is pending."
+    },
+    "follow_on": {
+      "source": "2677a3c906c8801feb6d6f9b68a1b407ac97eb47",
+      "verification": "Exact nine deployed and test blobs checked. The 13 regional, six diagnostics, and 46 privacy cases passed in Dubai and Los Angeles. The synthetic sandbox reservation proof passed in both time zones. New Native widget and connected browser validation remain pending."
+    },
+    "protected_gate_recovery": {
+      "pr": 921,
+      "superseded_source": "d95c060fa1974081678428b50fe69f7c9c977199",
+      "checked_base": "71ecfadfc2b20939d70d27d6badfded053d4f2f5",
+      "prior_runs": {
+        "platform": {
+          "id": 52452181494,
+          "failed_job": 162260732272,
+          "result": "Financial browser workflows failed in payout-documents: the isolated DOM had not loaded the production language activation asset."
+        },
+        "finance": {
+          "id": 52452181466,
+          "failed_job": 162260731599,
+          "result": "Lock audit reported seven advisories affecting four dependencies."
+        },
+        "native": {
+          "id": 52452181445,
+          "result": "Both jobs passed at the superseded source only."
+        }
+      },
+      "corrections": {
+        "payout_fixture": "e23eea03c0526f6a6d586e0b802eb227c2548a9b",
+        "composer_lock": "d96868751115e1cad65a85a75c386960949aceea",
+        "versions": {
+          "egulias/email-validator": "4.0.7",
+          "league/commonmark": "2.12.1",
+          "nesbot/carbon": "3.17.0",
+          "nette/utils": "v4.1.7"
+        }
+      },
+      "verification": "The exact payout fixture callback passed in Dubai and Los Angeles, covering English default, unavailable Arabic without confirmation, exact scoped GET and no stale actor POST. Strict Composer validation, locked audit with zero advisories, platform checks, all 93 runtime installs, and five runtime smoke tests passed. Fresh hosted Platform, Finance and Native validation is required before protected integration.",
+      "declaration_snapshot": {
+        "superseded_source": "6483bdc52471cf41ba346d6c2604f3ba333a6c44",
+        "platform_run": 52457396675,
+        "job": 162277830610,
+        "result": "Platform's exact source inventory gate detected the four refreshed Composer package versions had not yet been mirrored into the declaration snapshot. The unchanged Composer lock passed the Finance hosted audit at this source.",
+        "verification": "Regenerated exactly four package version declarations from the authenticated lock while preserving all licenses, package count and no-approval marker. All 15 offline inventory tests and the source-match generator passed on an exact input checkout. A fresh protected run is required."
+      }
     }
   }
 }

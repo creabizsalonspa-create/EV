@@ -40,7 +40,37 @@ withSource(async (f) => {
         } else await route.continue();
       },
     );
+    await page.route(/\/api\/regions\?include=languages$/, (route) =>
+      route.fulfill({
+        json: {
+          default_language: "en",
+          enabled_languages: ["en", "ar"],
+          revision: 1,
+        },
+      }),
+    );
+    const previewPath = `**/api/roaming/sandbox-orders/${f.order_id}/test-invoice-preview`;
+    let previewReads = 0;
+    page.on("request", (request) => {
+      if (new URL(request.url()).pathname.endsWith("/test-invoice-preview"))
+        previewReads++;
+    });
+    let inconsistentPreviewReads = 0;
+    const inconsistentPreview = async (route) => {
+      assert.equal(route.request().method(), "GET");
+      inconsistentPreviewReads++;
+      const response = await route.fetch();
+      assert.equal(response.status(), 200);
+      const preview = await response.json();
+      assert.equal(preview.subtotal_minor + preview.tax_minor, preview.total_minor);
+      await route.fulfill({
+        response, json: { ...preview, tax_minor: preview.tax_minor + 1 },
+      });
+    };
+    await page.route(previewPath, inconsistentPreview);
     await page.goto(f.base);
+    const language = page.locator("#language");
+    await language.waitFor({ state: "visible" });
     const discover = page.locator("#roaming-discovery");
     const history = () =>
       discover
@@ -48,21 +78,62 @@ withSource(async (f) => {
         .first()
         .click();
     await history();
-    let card = discover.locator(`[data-sandbox-order="${f.order_id}"]`);
-    await card
-      .getByRole("button", {
-        name: "Review simulated roaming invoice",
-        exact: true,
-      })
-      .click();
-    let form = card.locator("[data-ocpi-invoice-consent]");
+    const card = discover.locator(`[data-sandbox-order="${f.order_id}"]`);
+    const reviewInvoice = () =>
+      card
+        .getByRole("button", {
+          name: "Review simulated roaming invoice",
+          exact: true,
+        })
+        .click();
+    await reviewInvoice();
+    const form = card.locator("[data-ocpi-invoice-consent]");
+    await card.getByText(
+      "Approved test invoice preview unavailable. No invoice was created.",
+      { exact: true },
+    ).waitFor();
+    assert.equal(await form.count(), 0);
+    assert.equal(inconsistentPreviewReads, 1);
+    assert.equal(attempts, 0);
+    await page.unroute(previewPath, inconsistentPreview);
+    await card.getByRole("button", { name: "Refresh invoice preview", exact: true }).click();
     await form.waitFor();
-    await page.locator("#language").click();
+    await form.evaluate((node) => {
+      window.savedInvoiceConsent = node;
+      document.querySelector("#language").click();
+    });
+    await form.getByRole("button", { name: "إنشاء فاتورة تجريبية", exact: true }).waitFor();
+    const previewsBeforeHide = previewReads;
+    await form.evaluate((node) => {
+      if (node !== window.savedInvoiceConsent) throw Error("Consent form was replaced");
+      Object.defineProperty(document, "hidden", { value: true, configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+      Object.defineProperty(document, "hidden", { value: false, configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+      const previous = window.savedInvoiceConsent;
+      previous.querySelector("input").checked = true;
+      previous.dispatchEvent(new Event("submit", { cancelable: true }));
+      delete window.savedInvoiceConsent;
+      document.querySelector("#language").click();
+    });
+    assert.equal(await card.count(), 0);
+    assert.equal(await form.count(), 0);
+    assert.equal(original, null);
+    assert.equal(attempts, 0);
+    assert.equal(previewReads, previewsBeforeHide);
+    await history();
+    await card.waitFor();
+    assert.equal(await form.count(), 0);
+    assert.equal(previewReads, previewsBeforeHide);
+    await reviewInvoice();
+    await form.waitFor();
+    assert.equal(previewReads, previewsBeforeHide + 1);
+    await language.click();
     await form
       .getByRole("button", { name: "إنشاء فاتورة تجريبية", exact: true })
       .waitFor();
     assert.equal(await form.locator("input[type=checkbox]").count(), 1);
-    await page.locator("#language").click();
+    await language.click();
     await form.getByRole("checkbox").check();
     await form
       .getByRole("button", { name: "Create simulated invoice", exact: true })
@@ -92,7 +163,6 @@ withSource(async (f) => {
     await card
       .getByRole("button", { name: "Refresh invoice preview", exact: true })
       .click();
-    form = card.locator("[data-ocpi-invoice-consent]");
     await form.waitFor();
     await form.getByRole("checkbox").check();
     await form
@@ -114,13 +184,7 @@ withSource(async (f) => {
     assert.equal(identities[0][1], second.request_key);
     await page.reload();
     await history();
-    card = discover.locator(`[data-sandbox-order="${f.order_id}"]`);
-    await card
-      .getByRole("button", {
-        name: "Review simulated roaming invoice",
-        exact: true,
-      })
-      .click();
+    await reviewInvoice();
     await resolve().waitFor();
     assert.equal(
       await card
@@ -176,7 +240,7 @@ withSource(async (f) => {
       kwh: "2.0",
     };
     await f.peer("sessions/NL/ABC/" + amended.id, "PUT", amended, 409);
-    await page.locator("#language").click();
+    await language.click();
     assert.equal(
       await page.evaluate(
         () => document.documentElement.scrollWidth > innerWidth + 1,

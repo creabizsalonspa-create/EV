@@ -45,7 +45,7 @@
             ]
         },
         "egulias/email-validator": {
-            "version": "4.0.4",
+            "version": "4.0.7",
             "license": [
                 "MIT"
             ]
@@ -153,7 +153,7 @@
             ]
         },
         "league/commonmark": {
-            "version": "2.11.1",
+            "version": "2.12.1",
             "license": [
                 "BSD-3-Clause"
             ]
@@ -213,7 +213,7 @@
             ]
         },
         "nesbot/carbon": {
-            "version": "3.15.2",
+            "version": "3.17.0",
             "license": [
                 "MIT"
             ]
@@ -227,7 +227,7 @@
             ]
         },
         "nette/utils": {
-            "version": "v4.1.6",
+            "version": "v4.1.7",
             "license": [
                 "BSD-3-Clause",
                 "GPL-2.0-only",

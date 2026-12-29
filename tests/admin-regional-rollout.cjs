@@ -33,6 +33,7 @@ const flush = () => new Promise(resolve => setImmediate(resolve));
 const source = fs.readFileSync('services/business-api/public/platform.js', 'utf8');
 const helper = source.slice(source.indexOf('function regionalRolloutReview('), source.indexOf('async function regions()'));
 const regions = source.slice(source.indexOf('async function regions()'), source.indexOf('// The server owns tenant scope'));
+const stationTime = fs.readFileSync('services/business-api/public/station-time.js', 'utf8');
 
 test('regional settings stay on the latest review revision during overlapping refreshes', async () => {
     const root = new Element('div');
@@ -71,11 +72,11 @@ test('regional settings stay on the latest review revision during overlapping re
 
 function fixture(api) {
     const sandbox = {
-        document: {createElement: tag => new Element(tag)},
+        window: {}, document: {documentElement: {lang: 'en'}, createElement: tag => new Element(tag)},
         batteryNode: (tag, en) => new Element(tag, en), api,
         client: {sessionEpoch: 1}, user: {role: 'admin'}, URLSearchParams,
     };
-    const panel = vm.runInNewContext(helper + '\nregionalRolloutReview({country: "AE", configuration_revision: 1}, 1)', sandbox);
+    const panel = vm.runInNewContext(stationTime + helper + '\nregionalRolloutReview({country: "AE", configuration_revision: 1}, 1)', sandbox);
     return {panel, sandbox};
 }
 
@@ -158,6 +159,44 @@ function history(changes = {}) {
         ], next_before_id: null, external_evidence_verified: false, rollout_authorized: false, ...changes};
 }
 
+test('regional review receipts preserve identity for retries and advance for changed evidence', async () => {
+    const original = report();
+    original.checks[0] = {domain:'legal', review_id:7, decision:'reviewed', evidence_reference:'LEGAL-AE-007'};
+    let receiptId = 7;
+    const {panel} = fixture(async (_, method, values) => {
+        if (method !== 'POST') return original;
+        const receipt = report();
+        receipt.checks[0] = {domain:'legal', review_id:receiptId, decision:values.decision,
+            evidence_reference:values.evidence_reference};
+        return receipt;
+    });
+    const open = find(panel, 'button')[0];
+    const submit = async () => {
+        find(panel, 'form')[0].onsubmit({preventDefault(){}});
+        await flush();
+    };
+    await open.onclick();
+    await submit();
+    assert.match(panel.textContent, /Rollout reviews loaded/);
+    let legal = find(panel, 'form')[0];
+    find(legal, 'input')[0].value = 'LEGAL-AE-NEW';
+    find(legal, 'select')[0].value = 'blocked';
+    await submit();
+    assert.match(panel.textContent, /could not be confirmed/);
+    await open.onclick();
+    legal = find(panel, 'form')[0];
+    assert.equal(find(legal, 'input')[0].value, 'LEGAL-AE-NEW');
+    assert.equal(find(legal, 'select')[0].value, 'blocked');
+    receiptId = 6;
+    await submit();
+    assert.match(panel.textContent, /could not be confirmed/);
+    await open.onclick();
+    receiptId = 8;
+    await submit();
+    assert.match(panel.textContent, /Rollout reviews loaded/);
+    assert.equal(find(find(panel, 'form')[0], 'input')[0].value, 'LEGAL-AE-NEW');
+});
+
 test('private review history is scoped to the exact country, revision and domain', async () => {
     const calls = [];
     const {panel} = fixture(async (url) => {
@@ -196,7 +235,7 @@ test('mounted review history follows the confirmed language with literal evidenc
         client:{sessionEpoch:1}, user:{role:'admin'},
         api:async url => { requests.push(url); return url.includes('/history?') ? history() : report(); },
     });
-    for (const file of ['locale-data', 'language-activation', 'locale']) {
+    for (const file of ['locale-data', 'language-activation', 'locale', 'station-time']) {
         vm.runInContext(fs.readFileSync(`services/business-api/public/${file}.js`, 'utf8'), sandbox);
         sandbox.EvLanguages = window.EvLanguages;
     }
@@ -210,18 +249,37 @@ test('mounted review history follows the confirmed language with literal evidenc
     await open.onclick();
     await find(panel, 'button').find(button => button.textContent === 'Review history').onclick();
     const [row] = find(panel, 'li');
-    assert.equal(row.textContent, '#7 · Reviewed · LEGAL-AE-007 · 2026-11-29T00:00:00Z');
+    const [clock] = find(row, 'time');
+    const expectedDateTime = '2026-11-29T00:00:00.000Z';
+    const englishClock = new Intl.DateTimeFormat('en-GB', {timeZone:'UTC', dateStyle:'medium',
+        timeStyle:'short', hourCycle:'h23'}).format(new Date(expectedDateTime)) + ' (UTC)';
+    const arabicClock = new Intl.DateTimeFormat('ar', {timeZone:'UTC', dateStyle:'medium',
+        timeStyle:'short', hourCycle:'h23'}).format(new Date(expectedDateTime)) + ' (UTC)';
+    assert.equal(clock?.attributes.get('datetime'), expectedDateTime);
+    assert.equal(row.textContent, '#7 · Reviewed · LEGAL-AE-007 · ' + englishClock);
     revision++; enabled = true;
     await window.EvLocale.refreshLanguages(policy());
-    assert.equal(row.textContent, '#7 · تمت المراجعة · LEGAL-AE-007 · 2026-11-29T00:00:00Z');
+    assert.equal(row.textContent, '#7 · تمت المراجعة · LEGAL-AE-007 · ' + arabicClock);
     assert.equal(accessibleName(), 'مراجعة الإطلاق في البلد · AE');
     revision++; enabled = false;
     await window.EvLocale.refreshLanguages(policy());
-    assert.equal(row.textContent, '#7 · Reviewed · LEGAL-AE-007 · 2026-11-29T00:00:00Z');
+    assert.equal(row.textContent, '#7 · Reviewed · LEGAL-AE-007 · ' + englishClock);
     assert.equal(accessibleName(), 'Review country rollout · AE');
     assert.equal(find(panel, 'button')[0], open);
     assert.equal(find(panel, 'li')[0], row);
+    assert.equal(find(row, 'time')[0], clock);
+    assert.equal(clock.attributes.get('datetime'), expectedDateTime);
     assert.equal(requests.length, 2);
+});
+
+test('an invalid source review clock has no machine-readable time or raw source text', async () => {
+    const entry = {...history().entries[0], recorded_at:'2026-02-30T00:00:00Z'};
+    const {panel} = fixture(async url => url.includes('/history?') ? history({entries:[entry]}) : report());
+    await find(panel, 'button')[0].onclick();
+    await find(panel, 'button').find(button => button.textContent === 'Review history').onclick();
+    const [row] = find(panel, 'li');
+    assert.equal(find(row, 'time').length, 0);
+    assert.equal(row.textContent, '#7 · Reviewed · LEGAL-AE-007 · Event time unavailable');
 });
 
 test('stale configuration and cross-domain history are not displayed', async () => {
