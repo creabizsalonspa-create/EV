@@ -162,6 +162,65 @@ const assert = require('node:assert/strict');
         assert.deepEqual(await admin.evaluate(()=>[window.credentialReads,window.credentialWrites]),[2,0]);
         await admin.close();
 
+        const offerPage = await browser.newPage();
+        let offerPolicy={default_language:'en',enabled_languages:['en','ar'],revision:1};
+        await offerPage.route('https://offer-language.example.test/**',route=>{
+            if(new URL(route.request().url()).pathname==='/api/regions')return route.fulfill({json:offerPolicy});
+            return route.fulfill({contentType:'text/html',body:'<section id="public"></section><section id="private"></section>'});
+        });
+        await offerPage.goto('https://offer-language.example.test/');
+        await offerPage.evaluate(()=>localStorage.setItem('creabiz.locale','ar'));
+        for(const file of ['locale-data','language-activation','locale','roaming'])
+            await offerPage.addScriptTag({path:`services/business-api/public/${file}.js`});
+        await offerPage.evaluate(async()=>{
+            await window.EvLanguages.refresh();
+            window.offerReads=0;
+            const paged=data=>({data,current_page:1,last_page:1,total:data.length});
+            const ui=(tag,key,values)=>{
+                const el=document.createElement(tag);
+                if(tag==='p'||tag==='label')el.append(window.EvLocale.bind(document.createElement('span'),key,values));
+                else window.EvLocale.bind(el,key,values);
+                return el;
+            };
+            await window.createRoamingWorkspace({
+                publicRoot:document.querySelector('#public'),privateRoot:document.querySelector('#private'),
+                ui,actor:()=>({id:3,role:'customer'}),notice:error=>{throw error;},
+                api:async(path,method='GET')=>{
+                    if(path==='roaming/favorites/status')return {favorite_record_ids:[]};
+                    if(method!=='GET')throw Error('Unexpected offer action');
+                    if(path==='roaming/locations?page=1')return paged([{id:7,evidence:'PARTNER_REPORTED_UNVERIFIED',
+                        availability:'unknown',remote_control:false,reservable:false,location:{name:'Synthetic OCPI tariff',id:'7'}}]);
+                    if(path==='roaming/locations/7/sandbox-offers'){
+                        window.offerReads++;
+                        return {evidence:'SANDBOX_PARTNER_UNVERIFIED',live_commands_enabled:false,billing_eligible:false,provider_name:'Synthetic provider',
+                            offers:[{evse_uid:'E1',connector_id:'1',tariff_id:'T1',tariff:{currency:'AED',elements:[{price_components:[
+                                {type:'TIME',price:'1.25',step_size:60,vat:null},{type:'FLAT',price:'2.00',step_size:1,vat:'5.0'}
+                            ]}]}}]};
+                    }
+                    throw Error('Unexpected offer route');
+                }
+            }).setActor();
+        });
+        await offerPage.getByRole('button',{name:'عرض عروض التجوال التجريبي',exact:true}).click();
+        const tariff=offerPage.locator('[data-sandbox-offer]');
+        await tariff.getByText('لكل ساعة شحن',{exact:true}).waitFor();
+        const offerIdentity=await tariff.elementHandle();
+        offerPolicy={...offerPolicy,enabled_languages:['en'],revision:2};
+        await offerPage.evaluate(()=>window.EvLanguages.refresh({force:true}));
+        assert.equal(await offerPage.locator('html').getAttribute('lang'),'en');
+        for(const unit of ['per charging hour','seconds','session','Not reported'])
+            assert.equal(await tariff.getByText(unit,{exact:true}).count(),1);
+        assert.match(await tariff.textContent(),/1\.25 AED/);
+        assert.equal(await offerIdentity.evaluate(node=>node.isConnected),true);
+        assert.equal(await offerPage.evaluate(()=>window.offerReads),1);
+        await offerPage.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
+        assert.equal(await tariff.count(),0);
+        assert.equal(await offerIdentity.evaluate(node=>node.isConnected),false);
+        await offerPage.getByRole('button',{name:'View sandbox offers',exact:true}).click();
+        await tariff.getByText('per charging hour',{exact:true}).waitFor();
+        assert.equal(await offerPage.evaluate(()=>window.offerReads),2);
+        await offerPage.close();
+
         const customer = await browser.newPage();
         await customer.setContent('<section id="public"></section><section id="private"></section>');
         await customer.addScriptTag({path:'services/business-api/public/roaming.js'});
