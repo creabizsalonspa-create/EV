@@ -134,5 +134,14 @@
     "prior_native": 52501241214,
     "root_cause": "The fixture continued using its raw diagnostic resource key after switching to the real bilingual renderer. Later transfer and history waits must use the production English label with the physical-verification qualifier.",
     "verification": "All five phases of exact vendor-section-read passed in Chromium in Dubai and Los Angeles, including retained English and Arabic captions, private transfer retirement and explicit firmware preview reopening. Native passed at the prior source. New exact hosted runs are required."
+  },
+  "reservation_session_fixture_recovery": {
+    "pr": 922,
+    "prior_source": "1a41ef7573c58759d57e80aa131532a9b74f4ea6",
+    "platform_run": 52512203815,
+    "failed_job": 162460497240,
+    "native_run": 52512203830,
+    "root_cause": "The reservation VM consumed unrelated browser startup listeners while slicing the simulations function. The fixture now ends at the next function boundary. Production listeners, live policy and authority are unchanged.",
+    "verification": "The frozen fixture reproduced the same sole failure. All 34 exact-asset reservation, station-time and regional Admin cases passed in Dubai and Los Angeles, including retired session authority and regional page visibility. An audit of 103 directly registered test files found no second unintended listener consumer. New protected checks remain required."
   }
 }
