@@ -290,6 +290,37 @@ const assert = require("node:assert/strict");
     const download = diagnostics.getByRole("button", {
       name: "Download private diagnostic file", exact: true,
     });
+    await diagnostics.evaluate(async () => {
+      const bytes = Uint8Array.of(1, 2, 3);
+      const digest = await crypto.subtle.digest("SHA-256", bytes);
+      window.diagnosticRows[0].file_sha256 = [...new Uint8Array(digest)]
+        .map((byte) => byte.toString(16).padStart(2, "0")).join("");
+      window.downloadReceipts = [];
+      const click = HTMLAnchorElement.prototype.click;
+      HTMLAnchorElement.prototype.click = function () {
+        if (this.download.startsWith("charger-log-")) {
+          window.downloadReceipts.push(this.download);
+          return;
+        }
+        return click.call(this);
+      };
+      window.diagnosticTransferLength = "5";
+      window.fetch = async () => new Response(bytes, { headers: {
+        "content-type": "application/octet-stream",
+        "content-length": window.diagnosticTransferLength,
+      } });
+    });
+    await refresh.click();
+    await source.waitFor();
+    const noticesBeforeTransfer = await diagnostics.evaluate(() => notices.length);
+    await download.click();
+    await diagnostics.waitForFunction((count) => notices.length > count, noticesBeforeTransfer);
+    assert.deepEqual(await diagnostics.evaluate(() => downloadReceipts), []);
+    await diagnostics.evaluate(() => { window.diagnosticTransferLength = "3"; });
+    await download.click();
+    await diagnostics.waitForFunction(() => downloadReceipts.length === 1);
+    assert.deepEqual(await diagnostics.evaluate(() => downloadReceipts), ["charger-log-12.bin"]);
+
     await diagnostics.evaluate(() => {
       window.transfers = [];
       window.fetch = (_, { signal }) => new Promise((resolve, reject) => {

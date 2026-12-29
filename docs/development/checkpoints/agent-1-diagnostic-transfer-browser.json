@@ -1,0 +1,8 @@
+{
+  "agent": 1,
+  "requirement": "5.2.9",
+  "prepared_parent": "c795530c7e8a625cfd56b81d9fa4a66d65c3414b",
+  "frozen_base": "a832044165f6dcf19c585f6af9aebe8f4bffaec1",
+  "implementation": "Extend the existing connected diagnostic fixture to reject contradictory response length and publish exactly one correctly verified download through the production control.",
+  "verification": "Five synthetic production-code tests pass and connected fixture parses. The connected browser fixture could not run locally: Chromium launcher points to a missing executable. Hosted validation remains pending."
+}
