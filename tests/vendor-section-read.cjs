@@ -106,7 +106,7 @@ const assert = require("node:assert/strict");
                   await pause;
                 }
                 return {
-                  ...paged(window.diagnosticRows ?? []), can_request: false, can_manage: false,
+                  ...paged(window.diagnosticRows ?? []), current_page: window.diagnosticPage ?? 1, can_request: false, can_manage: false,
                   evidence: "AUTHENTICATED_SOURCE", maximum_file_bytes: 524288,
                   charging_capacity_changed: false,
                 };
@@ -257,7 +257,22 @@ const assert = require("node:assert/strict");
     assert.equal(await diagnostics.getByRole("button", {
       name: "Download private diagnostic file", exact: true,
     }).count(), 0);
-    await diagnostics.evaluate(() => window.diagnosticRows.pop());
+    const noticesBeforeScopeChecks = await diagnostics.evaluate(() => notices.length);
+    await diagnostics.evaluate(() => {
+      window.diagnosticRows[1] = { ...window.diagnosticRows[0] };
+    });
+    await refresh.click();
+    await diagnostics.waitForFunction((count) => notices.length > count, noticesBeforeScopeChecks);
+    assert.equal(await source.count(), 0, "Duplicate diagnostic receipts are rejected");
+    const noticesBeforePageCheck = await diagnostics.evaluate(() => notices.length);
+    await diagnostics.evaluate(() => {
+      window.diagnosticRows.pop();
+      window.diagnosticPage = 2;
+    });
+    await refresh.click();
+    await diagnostics.waitForFunction((count) => notices.length > count, noticesBeforePageCheck);
+    assert.equal(await source.count(), 0, "A different diagnostic page cannot mount controls");
+    await diagnostics.evaluate(() => { window.diagnosticPage = 1; });
     await refresh.click();
     await source.waitFor();
     assert.equal(await diagnostics.getByRole("button", {
@@ -275,6 +290,56 @@ const assert = require("node:assert/strict");
     const download = diagnostics.getByRole("button", {
       name: "Download private diagnostic file", exact: true,
     });
+    await diagnostics.evaluate(async () => {
+      const bytes = Uint8Array.of(1, 2, 3);
+      const digest = await crypto.subtle.digest("SHA-256", bytes);
+      window.diagnosticRows[0].file_sha256 = [...new Uint8Array(digest)]
+        .map((byte) => byte.toString(16).padStart(2, "0")).join("");
+      window.downloadReceipts = [];
+      const click = HTMLAnchorElement.prototype.click;
+      HTMLAnchorElement.prototype.click = function () {
+        if (this.download.startsWith("charger-log-")) {
+          window.downloadReceipts.push(this.download);
+          return;
+        }
+        return click.call(this);
+      };
+      window.diagnosticTransferLength = "5";
+      window.diagnosticDownloads = [];
+      window.fetch = async (url, { credentials, redirect, signal }) => {
+        window.diagnosticDownloads.push({ url, credentials, redirect, hasSignal: signal instanceof AbortSignal });
+        return new Response(
+          window.diagnosticTransferCorrupt ? Uint8Array.of(3, 2, 1) : bytes,
+          { headers: {
+            "content-type": "application/octet-stream",
+            "content-length": window.diagnosticTransferLength,
+          } },
+        );
+      };
+    });
+    await refresh.click();
+    await source.waitFor();
+    const noticesBeforeTransfer = await diagnostics.evaluate(() => notices.length);
+    await download.click();
+    await diagnostics.waitForFunction((count) => notices.length > count, noticesBeforeTransfer);
+    assert.deepEqual(await diagnostics.evaluate(() => downloadReceipts), []);
+    const noticesBeforeChecksum = await diagnostics.evaluate(() => notices.length);
+    await diagnostics.evaluate(() => {
+      window.diagnosticTransferLength = "3";
+      window.diagnosticTransferCorrupt = true;
+    });
+    await download.click();
+    await diagnostics.waitForFunction((count) => notices.length > count, noticesBeforeChecksum);
+    assert.deepEqual(await diagnostics.evaluate(() => downloadReceipts), []);
+    await diagnostics.evaluate(() => { window.diagnosticTransferCorrupt = false; });
+    await download.click();
+    await diagnostics.waitForFunction(() => downloadReceipts.length === 1);
+    assert.deepEqual(await diagnostics.evaluate(() => downloadReceipts), ["charger-log-12.bin"]);
+    assert.deepEqual(await diagnostics.evaluate(() => diagnosticDownloads), Array.from({ length: 3 }, () => ({
+      url: "/api/vendor-ops/companies/1/chargers/3/diagnostic-logs/12/download",
+      credentials: "same-origin", redirect: "error", hasSignal: true,
+    })));
+
     await diagnostics.evaluate(() => {
       window.transfers = [];
       window.fetch = (_, { signal }) => new Promise((resolve, reject) => {

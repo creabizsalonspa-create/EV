@@ -1,0 +1,8 @@
+{
+  "agent": 1,
+  "requirement": "5.2.9",
+  "prepared_parent": "eb2f47d28994ea848e603b6bc4b10eae57879e2e",
+  "prior_candidate": "265e12bbdcb04331b3795ebbb2f9ef33c4eba16b",
+  "implementation": "Carry prepared diagnostic scope and transfer behavior forward. Connected fixture verifies contradictory length, same-size corrupt bytes and valid checksum, with exact same-origin abortable private request identity.",
+  "verification": "Five focused production-code cases pass, repair history passes with exact #919 locale payload in Dubai and Los Angeles, and connected fixture parses. Connected browser still blocked by missing local Chromium executable."
+}
