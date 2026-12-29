@@ -158,6 +158,44 @@ function history(changes = {}) {
         ], next_before_id: null, external_evidence_verified: false, rollout_authorized: false, ...changes};
 }
 
+test('regional review receipts preserve identity for retries and advance for changed evidence', async () => {
+    const original = report();
+    original.checks[0] = {domain:'legal', review_id:7, decision:'reviewed', evidence_reference:'LEGAL-AE-007'};
+    let receiptId = 7;
+    const {panel} = fixture(async (_, method, values) => {
+        if (method !== 'POST') return original;
+        const receipt = report();
+        receipt.checks[0] = {domain:'legal', review_id:receiptId, decision:values.decision,
+            evidence_reference:values.evidence_reference};
+        return receipt;
+    });
+    const open = find(panel, 'button')[0];
+    const submit = async () => {
+        find(panel, 'form')[0].onsubmit({preventDefault(){}});
+        await flush();
+    };
+    await open.onclick();
+    await submit();
+    assert.match(panel.textContent, /Rollout reviews loaded/);
+    let legal = find(panel, 'form')[0];
+    find(legal, 'input')[0].value = 'LEGAL-AE-NEW';
+    find(legal, 'select')[0].value = 'blocked';
+    await submit();
+    assert.match(panel.textContent, /could not be confirmed/);
+    await open.onclick();
+    legal = find(panel, 'form')[0];
+    assert.equal(find(legal, 'input')[0].value, 'LEGAL-AE-NEW');
+    assert.equal(find(legal, 'select')[0].value, 'blocked');
+    receiptId = 6;
+    await submit();
+    assert.match(panel.textContent, /could not be confirmed/);
+    await open.onclick();
+    receiptId = 8;
+    await submit();
+    assert.match(panel.textContent, /Rollout reviews loaded/);
+    assert.equal(find(find(panel, 'form')[0], 'input')[0].value, 'LEGAL-AE-NEW');
+});
+
 test('private review history is scoped to the exact country, revision and domain', async () => {
     const calls = [];
     const {panel} = fixture(async (url) => {
