@@ -529,6 +529,7 @@ window.createRoamingWorkspace = ({
     // This private workspace never changes the public discovery capability contract.
     let roamingPending = null,
         roamingVersion = 0;
+    const roamingAttempts = new WeakMap();
     function sandboxContract(row) {
         if (
             row.evidence !== "SANDBOX_PARTNER_UNVERIFIED" ||
@@ -608,21 +609,34 @@ window.createRoamingWorkspace = ({
         };
         const pendingControls = () => {
             if (!ownsRequest(roamingPending)) return;
+            const frozen = roamingPending;
             panel.append(ui("p", "Sandbox response uncertain"));
-            button(panel, "Retry same sandbox request", retryPending);
+            const retry = button(panel, "Retry same sandbox request", retryPending);
+            const attempt = roamingAttempts.get(frozen);
+            if (attempt) {
+                retry.disabled = true;
+                const enable = () => {
+                    if (current() && retry.isConnected && roamingPending === frozen)
+                        retry.disabled = false;
+                };
+                void attempt.then(enable, enable);
+            }
         };
         const retryPending = async () => {
             const frozen = roamingPending;
-            if (!current() || !ownsRequest(frozen)) return;
+            if (!current() || !ownsRequest(frozen) || roamingAttempts.has(frozen)) return;
             panel
                 .querySelectorAll("button")
                 .forEach((n) => (n.disabled = true));
             try {
-                const row = await request(
+                // The view can retire while the original write is still in transport.
+                const attempt = request(
                     frozen.path,
                     frozen.method,
                     frozen.body,
                 );
+                roamingAttempts.set(frozen, attempt);
+                const row = await attempt.finally(() => roamingAttempts.delete(frozen));
                 if (!row) return;
                 sandboxContract(row);
                 if (roamingPending === frozen) roamingPending = null;

@@ -352,5 +352,13 @@
     "implementation": "Localize both partner source age and platform receipt age values in public OCPI discovery using a shared live locale message. Preserve separate source values, explicit unverified availability wording, English selectors and existing source clock/freshness handling.",
     "verification": "Exact frozen #920 normal route reproduced raw English metric units and safety wording under confirmed Arabic. Candidate normal-workspace synthetic proof using exact production locale policy, engine and dictionary verifies distinct 120-minute source and zero-minute receipt age in Arabic and English, existing mounted card and offer through forced Arabic disable, zero repeated catalog reads, and existing offer/order visibility and meter read behavior. Node syntax and Git whitespace checks passed. Static audit of 22 relevant suites confirms the English exact selectors are preserved. Browser fixture extends existing test:web-session coverage. Local Chromium wrapper lacks browser binary; hosted confirmation is pending.",
     "next_action": "Reconcile separately after #920 protected integration and coordinator approval. One independent locale-data key allows later reconciliation with other localization candidates. Original network-adapter status and external conformance acceptance remain open."
+  },
+  "reservation_single_transport_candidate": {
+    "requirement_id": "6.3.7",
+    "prepared_branch": "agent2/prepared-ocpi-reservation-single-attempt-20261228",
+    "prepared_parent": "3cfe196e608bb8e77582390257b0efdc372fd739",
+    "implementation": "Serialize browser HTTP transports for a frozen sandbox reservation request across private-panel retirement and reopening. Keep retry disabled during the original attempt, then retain explicit replay of the original exact frozen consent, request key, offer and duration after uncertainty. Server and original conformance scope are unchanged.",
+    "verification": "Exact base snapshot reproduced two overlapping synthetic reservation POSTs through the normal customer offer and history controls after pagehide. Candidate held one POST, dispatched nothing at settlement, allowed exactly one manual identical retry after failure, and retained the 10-minute duration, target offer and explicit consent. The normal production locale and sandbox lifecycle/meter proofs still pass. Node syntax and whitespace passed. The existing test:web-session Chromium fixture covers the synthetic reservation. Hosted Chromium remains pending.",
+    "next_action": "Reconcile after predecessor integration and queue permission. Retain independent sandbox evidence and approval-gated original acceptance."
   }
 }
