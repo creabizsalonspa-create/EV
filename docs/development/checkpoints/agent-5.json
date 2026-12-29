@@ -1047,7 +1047,15 @@
     },
     "privacy_history_source": "4900220e1145ea3676018f0aab7331925be5270d",
     "canonical_merge": "a5676e01f2b33922d25ec550986dd4b114dd070a",
-    "prepared_source": "b6cdd9cba3a295de1a5249cba21394b88c73478e"
+    "prepared_source": "b6cdd9cba3a295de1a5249cba21394b88c73478e",
+    "protected_integration": {
+      "pr": 919,
+      "source_sha": "eb2f47d28994ea848e603b6bc4b10eae57879e2e",
+      "merge_sha": "a3b90cf5932ec2071a169fc809e0f6bebefd3217",
+      "tree": "184736ecfa18451f66a51849ddde1eed9fe10e3a",
+      "platform_run": 52419936082,
+      "verification": "All six required hosted jobs passed at the exact source, including policy, privacy and connected browser scenarios. The canonical merge has the verified source tree and ordered parents. Full original acceptance remains open."
+    }
   },
   "sandbox_and_regional_language_candidate": {
     "branch": "agent5/prepared-sandbox-and-regional-language-20261229",
@@ -1065,6 +1073,8 @@
       "6.4.7"
     ],
     "verification": "Both component overlays and all local test blobs matched the frozen #919 tree. Nine regional tests and the exact-policy sandbox proof passed in Dubai and Los Angeles. The proof covers active language labels, English fallback with preserved tariff amounts, visibility retirement, late results, explicit scoped history reads, and retained STOP after authorized reopening. Static localization audit passed all 1,403 resources. Hosted connected browser and paced sandbox scenarios are pending.",
-    "next_action": "Require exact #919 hosted acceptance and protected merge before reconciling and opening this candidate. Preserve full original locale and partner acceptance scope."
+    "next_action": "Require exact-head Platform validation. Preserve original locale, regional and interoperability acceptance until full scope is verified.",
+    "canonical_merge": "a3b90cf5932ec2071a169fc809e0f6bebefd3217",
+    "prepared_source": "7f46dc82c7c936e3364bada5acc8f62b64808f2c"
   }
 }
