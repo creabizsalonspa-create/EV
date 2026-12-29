@@ -311,5 +311,38 @@
       "verification": "All three prior changed preimages match #917. With the exact production language activation, locale dictionary and engine, the normal Admin workspace started English with saved Arabic, switched to approved Arabic, and fell back to English without detaching enrollment or credential drafts or adding workspace reads or writes. The prior enrollment form remained able to confirm after pagehide. The candidate clears it and suppresses that stale callback while the current form still prompts normally. Existing connected fixture expanded. Node syntax and Git whitespace passed. Hosted Platform remains pending.",
       "next_action": "Confirm protected #917 merge and compare the current ancestor before exact-head Platform. Keep earlier prepared refs available and original requirement acceptance open."
     }
+  },
+  "sandbox_tariff_language_fallback_candidate": {
+    "requirement_ids": [
+      "6.3.7",
+      "6.4.7"
+    ],
+    "dependency_pr": 918,
+    "dependency_head": "a832044165f6dcf19c585f6af9aebe8f4bffaec1",
+    "prepared_branch": "agent2/prepared-ocpi-tariff-language-fallback-20261228",
+    "implementation": "Bind displayed sandbox tariff rate units, billing step units and missing VAT separately from exact provider source values so live Arabic/English policy changes do not leave a mixed-language offer. Preserve mounted consent and all command boundaries.",
+    "verification": "Exact production customer workspace and language-activation/locale engines reproduced stale Arabic tariff units after English fallback. Candidate passed with localized rate and billing units and missing VAT, preserved exact amounts and the mounted offer, and made one explicit sandbox offer read with no repeated or mutation requests. Existing hosted web-session browser fixture now contains the same controlled flow. Node syntax and Git whitespace passed. Hosted Chromium and mandatory Platform remain pending.",
+    "next_action": "Verify #918 protected merge tree, reconcile the current ancestor and run exact-head Platform. No live availability, reservation or financial acceptance inferred."
+  },
+  "sandbox_offer_view_lifecycle_candidate": {
+    "requirement_id": "6.3.7",
+    "related_requirement": "6.4.7",
+    "prior_prepared_source": "4d743f7b8bd14c0245889878c48e2b65033cd96f",
+    "prepared_branch": "agent2/prepared-ocpi-sandbox-offer-view-lifecycle-20261228",
+    "implementation": "Retire private sandbox offers and history on pagehide or visibility loss. Scope subsequent view and frozen request identity to original viewer and role. Keep exact localized tariff evidence and consent controls stable on permitted locale changes.",
+    "verification": "Actual normal customer workspace and language-activation/locale engine reproduced the exact prior mounted offer surviving pagehide. Candidate preserves valid English fallback and tariff source values, removes the retired offer without IO, suppresses delayed fixture read rendering and reopens only on a fresh explicit scoped read. Existing hosted web-session fixture extends its synthetic offer scenario to verify retirement and explicit fresh read. Node syntax and Git whitespace passed. Hosted Chromium and Platform pending.",
+    "next_action": "After predecessor integration, reconcile exact canonical ancestor and verify hosted Platform. Original sandbox and approved partner acceptance scopes remain open."
+  },
+  "ocpi_sandbox_after_919": {
+    "frozen_integration_candidate": "eb2f47d28994ea848e603b6bc4b10eae57879e2e",
+    "previous_prepared_source": "bc907804231eb9e36312b825851145d72526cc89",
+    "branch": "agent2/prepared-ocpi-sandbox-after-919-20261228",
+    "requirement_ids": [
+      "6.3.7",
+      "6.4.7"
+    ],
+    "scope": "Reconciles sandbox tariff English fallback and private offer/order lifecycle. Extends connected sandbox-roaming to explicitly re-open active order and its source meter history after tab hiding, preserving the existing source evidence, STOP, settlement, revocation, privacy and localized view assertions.",
+    "verification": "All three predecessor path preimages at the old merge base match frozen #919. Verified exact #919 locale dictionary, policy and engine using synthetic normal workspace controls. Arabic offer falls back to English with exact AED rates and preserved units before panel retirement. Backgrounding preserves zero automatic reads, drops late responses and retires offers and active order. Order and meter history open only via separate explicit scoped reads and the STOP control remains available. Both test files and production script pass Node syntax. Static audit of 159 hosted test sources including 52 paced suites found one connected expectation updated here. Chromium launcher binary and PHP are unavailable in local runtime. Hosted Chromium, synthetic connected backend and Platform remain pending.",
+    "next_action": "When #919 has protected integration, verify canonical tree and queue permission before requesting the next single hosted candidate. Sandbox software evidence remains distinct from approved live partner conformance, physical charging and billing."
   }
 }

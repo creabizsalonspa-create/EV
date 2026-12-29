@@ -738,6 +738,20 @@
         "branch": "agent2/prepared-ocpi-sandbox-offer-view-lifecycle-20261228",
         "source_sha": "bc907804231eb9e36312b825851145d72526cc89"
       }
+    },
+    "after_919": {
+      "finance": {
+        "branch": "agent3/prepared-finance-consent-locale-20261228",
+        "source_sha": "f5d85e4454ce3cd4d73204ca45e940431fd180d4"
+      },
+      "privacy": {
+        "branch": "agent4/prepared-privacy-optional-contact-locales-app54",
+        "source_sha": "8a6bc1f8c937febaa73037a91e929e8ae63c0831"
+      },
+      "charging": {
+        "branch": "agent1/prepared-diagnostic-browser-checksum-20261229",
+        "source_sha": "f0b9ba6c859109d78f9aff7f13d41bebae15d4d5"
+      }
     }
   },
   "admin_language_open_editor_candidate": {
@@ -1033,6 +1047,44 @@
     },
     "privacy_history_source": "4900220e1145ea3676018f0aab7331925be5270d",
     "canonical_merge": "a5676e01f2b33922d25ec550986dd4b114dd070a",
-    "prepared_source": "b6cdd9cba3a295de1a5249cba21394b88c73478e"
+    "prepared_source": "b6cdd9cba3a295de1a5249cba21394b88c73478e",
+    "protected_integration": {
+      "pr": 919,
+      "source_sha": "eb2f47d28994ea848e603b6bc4b10eae57879e2e",
+      "merge_sha": "a3b90cf5932ec2071a169fc809e0f6bebefd3217",
+      "tree": "184736ecfa18451f66a51849ddde1eed9fe10e3a",
+      "platform_run": 52419936082,
+      "verification": "All six required hosted jobs passed at the exact source, including policy, privacy and connected browser scenarios. The canonical merge has the verified source tree and ordered parents. Full original acceptance remains open."
+    }
+  },
+  "sandbox_and_regional_language_candidate": {
+    "branch": "agent5/prepared-sandbox-and-regional-language-20261229",
+    "base_pr": 919,
+    "base_source": "eb2f47d28994ea848e603b6bc4b10eae57879e2e",
+    "base_platform_run": 52419936082,
+    "components": {
+      "sandbox": "dde0c612925e33bebe776609eb240bd440ff9207",
+      "regional_controls": "e2a79f408fd456e2714900efabcdf79cb148dc12"
+    },
+    "original_requirements": [
+      "2.10.5",
+      "4.6.5",
+      "6.3.7",
+      "6.4.7"
+    ],
+    "verification": "Both component overlays and all local test blobs matched the frozen #919 tree. Nine regional tests and the exact-policy sandbox proof passed in Dubai and Los Angeles. The proof covers active language labels, English fallback with preserved tariff amounts, visibility retirement, late results, explicit scoped history reads, and retained STOP after authorized reopening. Static localization audit passed all 1,403 resources. Hosted connected browser and paced sandbox scenarios are pending.",
+    "next_action": "Require exact-head Platform validation. Preserve original locale, regional and interoperability acceptance until full scope is verified.",
+    "canonical_merge": "a3b90cf5932ec2071a169fc809e0f6bebefd3217",
+    "prepared_source": "7f46dc82c7c936e3364bada5acc8f62b64808f2c",
+    "hosted_fixture_repair": {
+      "pr": 920,
+      "failed_source": "7161a63256c405588c402c9de00837074fa731c2",
+      "platform_run": 52434081505,
+      "business_platform_job": 162200618945,
+      "native_run": 52434081623,
+      "native_result": "Both hosted matrix jobs passed on the superseded source.",
+      "repair": "The EN/AR meter history browser fixture now requires that the meter control disappears on backgrounding and stays absent on foregrounding. It explicitly opens sandbox history before reading again and checks that reopening causes no automatic meter reads. Unsafe report and late actor assertions remain in place.",
+      "verification": "JavaScript syntax and the exact production workspace lifecycle proof passed locally in Dubai and Los Angeles. Fresh protected Platform and Native results are pending."
+    }
   }
 }

@@ -10,6 +10,7 @@ class Element {
         this.tag = tag;
         this.label = textContent;
         this.dataset = {};
+        this.attributes = new Map();
         this.children = [];
         this.isConnected = true;
     }
@@ -23,7 +24,7 @@ class Element {
         for (const child of this.children) child.isConnected = false;
         this.children = nodes;
     }
-    setAttribute() {}
+    setAttribute(name, value) { this.attributes.set(name, value); }
 }
 
 const find = (node, tag) => [node, ...node.children.flatMap(child => find(child, tag))]
@@ -203,16 +204,22 @@ test('mounted review history follows the confirmed language with literal evidenc
     const battery = source.slice(source.indexOf('function batteryText('), source.indexOf('function batteryNotification('));
     const panel = vm.runInContext(battery + helper + '\nregionalRolloutReview({country: "AE", configuration_revision: 1}, 1)', sandbox);
     await window.EvLanguages.refresh();
-    await find(panel, 'button')[0].onclick();
+    const [open] = find(panel, 'button');
+    const accessibleName = () => open.attributes.get('aria-label') ?? open.textContent;
+    assert.equal(accessibleName(), 'Review country rollout · AE');
+    await open.onclick();
     await find(panel, 'button').find(button => button.textContent === 'Review history').onclick();
     const [row] = find(panel, 'li');
     assert.equal(row.textContent, '#7 · Reviewed · LEGAL-AE-007 · 2026-11-29T00:00:00Z');
     revision++; enabled = true;
     await window.EvLocale.refreshLanguages(policy());
     assert.equal(row.textContent, '#7 · تمت المراجعة · LEGAL-AE-007 · 2026-11-29T00:00:00Z');
+    assert.equal(accessibleName(), 'مراجعة الإطلاق في البلد · AE');
     revision++; enabled = false;
     await window.EvLocale.refreshLanguages(policy());
     assert.equal(row.textContent, '#7 · Reviewed · LEGAL-AE-007 · 2026-11-29T00:00:00Z');
+    assert.equal(accessibleName(), 'Review country rollout · AE');
+    assert.equal(find(panel, 'button')[0], open);
     assert.equal(find(panel, 'li')[0], row);
     assert.equal(requests.length, 2);
 });

@@ -176,8 +176,11 @@ withCredentialsFixture(
       await panel.getByRole('button', {name:'Recorded source meter history',exact:true}).click();
       await panel.getByText('ACTIVE · 0.01 kWh',{exact:true}).waitFor();
       await page.evaluate(() => { Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange')); });
-      assert.equal(await panel.getByText('ACTIVE · 0.01 kWh',{exact:true}).count(),0);
+      assert.equal(await panel.count(), 0);
       await page.evaluate(() => { Object.defineProperty(document,'hidden',{configurable:true,value:false});document.dispatchEvent(new Event('visibilitychange')); });
+      assert.equal(await panel.count(), 0);
+      await pub.getByRole("button", { name: "Review sandbox history", exact: true }).click();
+      await panel.locator("[data-sandbox-order]").waitFor();
       assert.equal(await panel.getByText('ACTIVE · 0.01 kWh',{exact:true}).count(),0);
       await panel.getByRole('button', {name:'Recorded source meter history',exact:true}).click();
       await panel.getByText('ACTIVE · 0.01 kWh',{exact:true}).waitFor();
