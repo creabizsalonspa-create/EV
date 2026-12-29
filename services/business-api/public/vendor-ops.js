@@ -2449,27 +2449,12 @@ window.createVendorWorkspace = ({
                 device_rejected: "Diagnostic device rejected",
             };
             const failureLabels = {
-    "source_preflight": [
-        "Source identity or connection requires review",
-        "تتطلب هوية المصدر أو الاتصال مراجعة"
-    ],
-    "service_credentials": [
-        "Service credentials require review",
-        "تتطلب بيانات اعتماد الخدمة مراجعة"
-    ],
-    "source_recheck": [
-        "Source changed before dispatch; inspect registration and connection",
-        "تغير المصدر قبل الإرسال؛ افحص التسجيل والاتصال"
-    ],
-    "local_consent": [
-        "Current local authorization or request requires review",
-        "يتطلب التفويض المحلي أو الطلب الحالي مراجعة"
-    ],
-    "transport_unconfirmed": [
-        "Transport outcome unconfirmed; inspect the original request before any new request",
-        "نتيجة النقل غير مؤكدة؛ افحص الطلب الأصلي قبل أي طلب جديد"
-    ]
-};
+                source_preflight: "Source identity or connection requires review",
+                service_credentials: "Service credentials require review",
+                source_recheck: "Source changed before dispatch; inspect registration and connection",
+                local_consent: "Current local authorization or request requires review",
+                transport_unconfirmed: "Transport outcome unconfirmed; inspect the original request before any new request",
+            };
             const statusLabels = {
                 Uploading: "Diagnostic device uploading",
                 Uploaded: "Diagnostic source uploaded",
@@ -2500,8 +2485,7 @@ window.createVendorWorkspace = ({
                     diagnosticClock("expires_at", row.expires_at),
                 );
                 if (Object.hasOwn(failureLabels, row.dispatch_failure_stage)) {
-                    const label = failureLabels[row.dispatch_failure_stage];
-                    card.append(raw("p", label[document.documentElement.lang === "ar" ? 1 : 0]));
+                    card.append(ui("p", failureLabels[row.dispatch_failure_stage]));
                 }
                 if (row.repair_order_id)
                     card.append(
