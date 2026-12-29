@@ -8,13 +8,17 @@ const vm = require('node:vm');
 class Element {
     constructor(tag, textContent = '') {
         this.tag = tag;
-        this.textContent = textContent;
+        this.label = textContent;
         this.dataset = {};
         this.children = [];
         this.isConnected = true;
     }
 
-    append(...nodes) { this.children.push(...nodes); }
+    append(...nodes) {
+        this.children.push(...nodes.map(node => typeof node === 'string' ? new Element('#text', node) : node));
+    }
+    get textContent() { return this.label + this.children.map(node => node.textContent).join(''); }
+    set textContent(value) { this.label = value; this.replaceChildren(); }
     replaceChildren(...nodes) {
         for (const child of this.children) child.isConnected = false;
         this.children = nodes;
@@ -27,6 +31,42 @@ const find = (node, tag) => [node, ...node.children.flatMap(child => find(child,
 const flush = () => new Promise(resolve => setImmediate(resolve));
 const source = fs.readFileSync('services/business-api/public/platform.js', 'utf8');
 const helper = source.slice(source.indexOf('function regionalRolloutReview('), source.indexOf('async function regions()'));
+const regions = source.slice(source.indexOf('async function regions()'), source.indexOf('// The server owns tenant scope'));
+
+test('regional settings stay on the latest review revision during overlapping refreshes', async () => {
+    const root = new Element('div');
+    const requests = [];
+    const sandbox = {
+        client: {sessionEpoch: 1}, user: {role: 'admin'}, regionalReadGeneration: 0,
+        el: () => root,
+        api: path => {
+            assert.equal(path, 'regions');
+            return new Promise((resolve, reject) => requests.push({resolve, reject}));
+        },
+        EvLanguages: {refresh: async () => {}},
+        ui: (tag, key, row) => new Element(tag, row.currency),
+        batteryNode: (tag, en) => new Element(tag, en),
+        regionalRolloutReview: (row) => new Element('article', String(row.configuration_revision)),
+    };
+    const refresh = vm.runInNewContext(regions + '\nregions', sandbox);
+    const old = refresh(), rejected = refresh(), current = refresh();
+    requests[2].resolve([{country:'AE',currency:'AED',configuration_revision:3,review_intake_enabled:true}]);
+    await current;
+    const [control] = find(root, 'button');
+    requests[0].resolve([{country:'AE',currency:'USD',configuration_revision:2,review_intake_enabled:false}]);
+    await old;
+    assert.equal(find(root, 'article')[0].textContent, '3');
+    assert.equal(find(root, 'p')[0].textContent, 'AED');
+    assert.equal(find(root, 'button')[0], control);
+    assert.match(find(root, 'button').at(-1).textContent, /Pause/);
+    requests[1].reject(Error('Superseded network error'));
+    await rejected;
+
+    const failure = refresh();
+    requests[3].reject(Error('Current network error'));
+    await assert.rejects(failure, /Current network error/);
+    assert.equal(find(root, 'button')[0], control);
+});
 
 function fixture(api) {
     const sandbox = {
@@ -129,6 +169,54 @@ test('private review history is scoped to the exact country, revision and domain
     assert.match(find(panel, 'li')[0].textContent, /LEGAL-AE-007/);
 });
 
+test('mounted review history follows the confirmed language with literal evidence intact', async () => {
+    const requests = [];
+    const window = new EventTarget();
+    const document = Object.assign(new EventTarget(), {
+        documentElement: {lang: 'en'},
+        createElement: tag => new Element(tag),
+        getElementById: () => null,
+        querySelector: () => null,
+        querySelectorAll: () => {
+            const labels = root => [
+                ...(root.dataset.en !== undefined ? [root] : []),
+                ...root.children.flatMap(labels),
+            ];
+            return labels(panel);
+        },
+    });
+    let revision = 1, enabled = false;
+    const policy = () => ({default_language:'en', revision, enabled_languages:enabled ? ['en', 'ar'] : ['en']});
+    const sandbox = vm.createContext({
+        window, document, Element, Event, AbortSignal, URLSearchParams,
+        localStorage:{getItem:key => key === 'creabiz.locale' ? 'ar' : null},
+        fetch:async () => ({ok:true, json:async () => policy()}),
+        node:(tag, value) => new Element(tag, value),
+        client:{sessionEpoch:1}, user:{role:'admin'},
+        api:async url => { requests.push(url); return url.includes('/history?') ? history() : report(); },
+    });
+    for (const file of ['locale-data', 'language-activation', 'locale']) {
+        vm.runInContext(fs.readFileSync(`services/business-api/public/${file}.js`, 'utf8'), sandbox);
+        sandbox.EvLanguages = window.EvLanguages;
+    }
+    sandbox.EvLocale = window.EvLocale;
+    const battery = source.slice(source.indexOf('function batteryText('), source.indexOf('function batteryNotification('));
+    const panel = vm.runInContext(battery + helper + '\nregionalRolloutReview({country: "AE", configuration_revision: 1}, 1)', sandbox);
+    await window.EvLanguages.refresh();
+    await find(panel, 'button')[0].onclick();
+    await find(panel, 'button').find(button => button.textContent === 'Review history').onclick();
+    const [row] = find(panel, 'li');
+    assert.equal(row.textContent, '#7 · Reviewed · LEGAL-AE-007 · 2026-11-29T00:00:00Z');
+    revision++; enabled = true;
+    await window.EvLocale.refreshLanguages(policy());
+    assert.equal(row.textContent, '#7 · تمت المراجعة · LEGAL-AE-007 · 2026-11-29T00:00:00Z');
+    revision++; enabled = false;
+    await window.EvLocale.refreshLanguages(policy());
+    assert.equal(row.textContent, '#7 · Reviewed · LEGAL-AE-007 · 2026-11-29T00:00:00Z');
+    assert.equal(find(panel, 'li')[0], row);
+    assert.equal(requests.length, 2);
+});
+
 test('stale configuration and cross-domain history are not displayed', async () => {
     for (const changes of [{current_configuration_revision: 2}, {domain: 'payments'}]) {
         const {panel} = fixture(async url => url.includes('/history?') ? history(changes) : report());
@@ -137,6 +225,37 @@ test('stale configuration and cross-domain history are not displayed', async () 
         assert.equal(find(panel, 'li').length, 0);
         assert.ok(find(panel, 'p').some(p => /History unavailable/.test(p.textContent)));
     }
+});
+
+test('a definitive denial retires every rollout draft and history action', async () => {
+    const calls = [];
+    let historyFailure = 503;
+    const {panel} = fixture(async (url, method) => {
+        calls.push([url, method]);
+        if (url.includes('/history?')) throw Object.assign(Error('Private reply'), {status:historyFailure});
+        return report();
+    });
+    const open = find(panel, 'button')[0];
+    await open.onclick();
+    const [legal, payment] = find(panel, 'form');
+    const draft = find(payment, 'input')[0];
+    draft.value = 'PAYMENT-DRAFT';
+    draft.oninput();
+    const readHistory = find(panel, 'button').find(button => button.textContent === 'Review history');
+    await readHistory.onclick();
+    assert.equal(find(panel, 'form').length, 5);
+    assert.equal(draft.value, 'PAYMENT-DRAFT');
+    historyFailure = 403;
+    await readHistory.onclick();
+    assert.equal(find(panel, 'form').length, 0);
+    assert.doesNotMatch(panel.textContent, /PAYMENT-DRAFT|Private reply/);
+    await readHistory.onclick();
+    legal.onsubmit({preventDefault(){}});
+    assert.equal(calls.length, 3);
+    await open.onclick();
+    assert.equal(find(find(panel, 'form')[1], 'input')[0].value, '');
+    assert.equal(calls.length, 4);
+    assert.ok(calls.every(([, method]) => method === 'GET'));
 });
 
 test('refresh invalidates in-flight private history even within the same account', async () => {

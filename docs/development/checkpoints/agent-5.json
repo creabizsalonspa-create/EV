@@ -706,7 +706,25 @@
         "branch": "agent5/prepared-regional-review-refresh-20261229",
         "source_sha": "093eb753825ab9d729eb2a65d4cc23183344d29e"
       }
-    ]
+    ],
+    "after_917": {
+      "finance": {
+        "branch": "agent3/prepared-finance-receipt-recovery-20261228",
+        "source_sha": "240eb0e1a35d3b3a1c18709c69f68b0e03e46d99"
+      },
+      "privacy": {
+        "branch": "agent4/prepared-privacy-submission-locales-app51",
+        "source_sha": "92e66b957bd93f18e539d288ed299fd4ff0cf353"
+      },
+      "regional_and_enrollment": {
+        "branch": "agent5/prepared-enrollment-and-regional-language-20261229",
+        "source_sha": "4707b5d046f4679225dfa17b699afdd96b58796b"
+      },
+      "charging": {
+        "branch": "agent1/prepared-diagnostic-transfer-length-20261229",
+        "source_sha": "6f76bea49e69b1257c0e96befb2471f5dbab86ba"
+      }
+    }
   },
   "admin_language_open_editor_candidate": {
     "requirements": [
@@ -945,6 +963,29 @@
       "verification": "The exact prior renderer lost keyboard focus after a temporary private download failure. The updated evidence view passed focused Dubai and Honolulu checks for transient retry, definitive denial, preserved outside focus, and explicit authorized recovery across the language policy. Connected Chromium and real Laravel are pending."
     },
     "canonical_merge_sha": "409b97fe2471fcc289548bc33db9eaa74700874a",
-    "prepared_source_sha": "f50ff5359f26bf2696b1d074854fa53507764a89"
+    "prepared_source_sha": "f50ff5359f26bf2696b1d074854fa53507764a89",
+    "protected_integration": {
+      "pr": 917,
+      "source_sha": "3e030b4a9f7eb1846ab3171efb9106f1acbcc9d2",
+      "merge_sha": "732a55f76e7c149d297c59645fe6a7b860c11c6d",
+      "tree": "75ca1e447a6187daaef653288e7a4dcd33e259bd",
+      "platform_run": 52392784151,
+      "verification": "All six required hosted jobs passed at the exact source. Localization, language activation, web-session and connected financial browser checks passed. The canonical merge tree and parents were verified. Original workflow acceptance remains open."
+    }
+  },
+  "enrollment_and_regional_language_candidate": {
+    "base_pr": 917,
+    "base_source": "3e030b4a9f7eb1846ab3171efb9106f1acbcc9d2",
+    "base_platform_run": 52392784151,
+    "branch": "agent5/prepared-enrollment-and-regional-language-20261229",
+    "prepared_components": {
+      "ocpi": "85380293557301514b917d0d191c4cba5800aace",
+      "regional_initial": "5c57314fc3bf6851a7d1b368ed7e921c89b90173",
+      "combined_source": "4707b5d046f4679225dfa17b699afdd96b58796b"
+    },
+    "verification": "Exact source preimages and package registrations verified. The actual OCPI workspace and policy tests passed in Dubai and Los Angeles. The workflow preserves selections and drafts on language changes and retires a hidden enrollment form. Nine regional rollout cases passed in both time zones, proving English default, allowed Arabic, English fallback, latest revision and authorized recovery. The existing localization audit passed all 1,377 bilingual resources. Hosted connected acceptance is pending.",
+    "next_action": "Require all protected hosted gates on the exact proposed source before merge. Keep original locale, regional rollout and partner acceptance open.",
+    "canonical_merge": "732a55f76e7c149d297c59645fe6a7b860c11c6d",
+    "prepared_source": "0450c9d6931da53771548ee42dc25eb40b251a48"
   }
 }

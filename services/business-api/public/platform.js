@@ -11,6 +11,7 @@ let invitationPage = 1, invitationGeneration = 0,
 let fleetDetailGeneration = 0, fleetDetailRequest = null;
 let fleetCreatePending = false;
 let regionalConfigBusy = false;
+let regionalReadGeneration = 0;
 // Startup's pending-logout branch can clear identity before lower sections
 // initialize. Every mutation lock read by clearPrivateViews must exist now.
 let vehicleCreatePending = false,
@@ -1571,6 +1572,14 @@ function regionalRolloutReview(region, epoch) {
     let busy = false;
     let renderGeneration = 0;
 
+    function retireOnDenial(error) {
+        if (![401, 403, 404, 419].includes(error?.status)) return false;
+        renderGeneration++;
+        drafts.clear();
+        checks.replaceChildren();
+        return true;
+    }
+
     function validate(report) {
         if (report?.country !== region.country || report.configuration_revision !== region.configuration_revision ||
             report.external_evidence_verified !== false || report.rollout_authorized !== false ||
@@ -1627,8 +1636,11 @@ function regionalRolloutReview(region, epoch) {
                 const list = document.createElement("ul");
                 for (const entry of data.entries) {
                     const row = document.createElement("li");
-                    row.textContent = "#" + entry.review_id + " · " + node("span", decisions[entry.decision]).textContent +
-                        " · " + entry.evidence_reference + " · " + entry.recorded_at;
+                    row.append(
+                        "#" + entry.review_id + " · ",
+                        node("span", decisions[entry.decision]),
+                        " · " + entry.evidence_reference + " · " + entry.recorded_at,
+                    );
                     list.append(row);
                 }
                 if (!data.entries.length) list.append(node("li", ["No review history", "لا يوجد سجل مراجعة"]));
@@ -1639,8 +1651,11 @@ function regionalRolloutReview(region, epoch) {
                     next.onclick = () => { if (next.isConnected && valid()) return load(data.next_before_id); };
                     output.append(next);
                 }
-            } catch {
-                if (valid()) output.replaceChildren(node("p", ["History unavailable. Refresh regional settings.", "السجل غير متاح. حدّث إعدادات المنطقة."]));
+            } catch (error) {
+                if (!valid()) return;
+                const message = node("p", ["History unavailable. Refresh regional settings.", "السجل غير متاح. حدّث إعدادات المنطقة."]);
+                if (retireOnDenial(error)) status.replaceChildren(message);
+                else output.replaceChildren(message);
             } finally {
                 pending = false;
                 toggle.disabled = false;
@@ -1718,8 +1733,10 @@ function regionalRolloutReview(region, epoch) {
                 };
                 checks.append(form, historyControl(check.domain, generation));
             }
-        } catch {
-            if (current()) status.replaceChildren(node("span", ["Review could not be confirmed. Refresh regional settings before trying again.", "تعذر تأكيد المراجعة. حدّث إعدادات المنطقة قبل المحاولة مرة أخرى."]));
+        } catch (error) {
+            if (!current()) return;
+            retireOnDenial(error);
+            status.replaceChildren(node("span", ["Review could not be confirmed. Refresh regional settings before trying again.", "تعذر تأكيد المراجعة. حدّث إعدادات المنطقة قبل المحاولة مرة أخرى."]));
         } finally {
             busy = false;
             open.disabled = false;
@@ -1730,8 +1747,16 @@ function regionalRolloutReview(region, epoch) {
 }
 async function regions() {
     const epoch = client.sessionEpoch;
-    const [rows] = await Promise.all([api("regions"), EvLanguages.refresh()]);
-    if (epoch !== client.sessionEpoch) return;
+    const generation = ++regionalReadGeneration;
+    const isCurrent = () => generation === regionalReadGeneration && epoch === client.sessionEpoch;
+    let rows;
+    try {
+        [rows] = await Promise.all([api("regions"), EvLanguages.refresh()]);
+    } catch (error) {
+        if (isCurrent()) throw error;
+        return;
+    }
+    if (!isCurrent()) return;
     const root = el("region-list");
     root.replaceChildren();
     for (const region of rows) {

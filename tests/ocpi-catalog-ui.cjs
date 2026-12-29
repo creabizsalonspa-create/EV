@@ -78,10 +78,18 @@ const assert = require('node:assert/strict');
             await page.close();
         }
         const admin = await browser.newPage();
-        await admin.setContent('<section id="public"></section><section id="private"></section>');
-        await admin.evaluate(() => { window.EvLanguages = {language:'en',updateSelector(){}}; });
-        for(const file of ['locale-data','locale','roaming']) await admin.addScriptTag({path:`services/business-api/public/${file}.js`});
+        let policy = {default_language:'en',enabled_languages:['en'],revision:1};
+        await admin.route('https://language-policy.example.test/**',route=>{
+            const path=new URL(route.request().url()).pathname;
+            if(path==='/api/regions')return route.fulfill({json:policy});
+            return route.fulfill({contentType:'text/html',body:'<section id="public"></section><section id="private"></section>'});
+        });
+        await admin.goto('https://language-policy.example.test/');
+        await admin.evaluate(() => { localStorage.setItem('creabiz.locale','ar'); });
+        for(const file of ['locale-data','language-activation','locale','roaming']) await admin.addScriptTag({path:`services/business-api/public/${file}.js`});
         await admin.evaluate(async () => {
+            await window.EvLanguages.refresh();
+            window.enrollmentReads = 0;
             window.credentialReads = 0;
             window.credentialWrites = 0;
             const paged = data => ({data,current_page:1,last_page:1,total:data.length});
@@ -98,35 +106,56 @@ const assert = require('node:assert/strict');
                             bootstrap_expires_at:'2026-12-29T09:00:00Z',operations:paged([])};
                     }
                     if(path==='ocpi/providers?page=1') return paged([{id:7,name:'Approved fixture partner',authorized:true,version:'2.2.1'}]);
+                    if(path==='ocpi/connection-options') { window.enrollmentReads++; return paged([{key:'approved-fixture',configuration_valid:true,assigned:false}]); }
+                    if(path==='ocpi/owner-options?page=1') { window.enrollmentReads++; return paged([{id:4,name:'Fixture vendor'}]); }
                     return paged([]);
                 }
             });
             await window.workspace.setActor();
         });
+        assert.equal(await admin.locator('html').getAttribute('lang'),'en');
+        const enrollment=admin.locator('[data-ocpi-registration]');
+        await enrollment.locator('[name=name]').fill('Synthetic provider enrollment draft');
+        await enrollment.locator('[name=owner_search]').fill('Fixture vendor');
+        const assertEnrollment=async()=>{
+            assert.equal(await enrollment.locator('[name=name]').inputValue(),'Synthetic provider enrollment draft');
+            assert.equal(await enrollment.locator('[name=owner_search]').inputValue(),'Fixture vendor');
+            assert.equal(await enrollment.locator('[name=connection_key]').inputValue(),'approved-fixture');
+            assert.equal(await enrollment.locator('[name=owner_id]').inputValue(),'4');
+            assert.equal(await admin.evaluate(()=>window.enrollmentReads),2);
+        };
         await admin.getByRole('button',{name:'Partner credentials',exact:true}).click();
         const note=admin.getByRole('textbox',{name:'Operator approval note',exact:true});
         await note.fill('Synthetic approval note retained');
         const originalNote=await note.elementHandle();
-        const switchAdminLocale=language=>admin.evaluate(value=>{
-            window.EvLanguages.language=value;
-            window.dispatchEvent(new Event('ev:language-activation'));
-        },language);
-        await switchAdminLocale('ar');
+        const setArabicAvailable=async enabled=>{
+            policy={...policy,enabled_languages:enabled?['en','ar']:['en'],revision:policy.revision+1};
+            await admin.evaluate(()=>window.EvLanguages.refresh({force:true}));
+        };
+        await setArabicAvailable(true);
+        assert.equal(await admin.locator('html').getAttribute('lang'),'ar');
+        await assertEnrollment();
         await admin.getByText('استقبال الشريك المهيأ: locations',{exact:true}).waitFor();
         await admin.getByText('تنتهي مهلة التسجيل (UTC) 2026-12-29T09:00:00Z',{exact:true}).waitFor();
         assert.equal(await admin.getByRole('textbox',{name:'ملاحظة اعتماد المشغّل',exact:true}).inputValue(),'Synthetic approval note retained');
         assert.equal(await originalNote.evaluate(node=>node.isConnected),true);
-        await switchAdminLocale('en');
+        await setArabicAvailable(false);
+        assert.equal(await admin.locator('html').getAttribute('lang'),'en');
+        assert.equal(await admin.evaluate(()=>localStorage.getItem('creabiz.locale')),'ar');
+        await assertEnrollment();
         assert.equal(await note.inputValue(),'Synthetic approval note retained');
         assert.deepEqual(await admin.evaluate(()=>[window.credentialReads,window.credentialWrites]),[1,0]);
         await admin.evaluate(async()=>{
             const staleForm=document.querySelector('[data-roaming-detail] textarea').form;
+            const staleEnrollment=document.querySelector('[data-ocpi-registration] form');
             window.credentialConfirmations=0;
             window.confirm=()=>{window.credentialConfirmations++;return false;};
             window.dispatchEvent(new Event('pagehide'));
             await staleForm.onsubmit({preventDefault(){}});
+            await staleEnrollment.onsubmit({preventDefault(){}});
         });
         assert.equal(await note.count(),0);
+        assert.equal(await enrollment.locator('form').count(),0);
         assert.deepEqual(await admin.evaluate(()=>[window.credentialReads,window.credentialWrites,window.credentialConfirmations]),[1,0,0]);
         await admin.getByRole('button',{name:'Partner credentials',exact:true}).click();
         assert.equal(await note.inputValue(),'');
