@@ -3,7 +3,8 @@
   "requirements": [
     "2.10.5",
     "5.2.9",
-    "6.4.7"
+    "6.4.7",
+    "4.6.5"
   ],
   "branch": "agent5/prepared-localized-private-and-source-workflows-20261229",
   "prepared_parent": "82e7d93e3665bcf193d4b15132dfa28460382339",
@@ -20,5 +21,10 @@
   },
   "implementation": "Combine the tested private account copy preview, source and receipt age language, and repair-scoped diagnostic readback and failure-language updates. English follows the default and mounted labels follow confirmed Arabic policy.",
   "verification": "All 46 privacy cases passed with the combined dictionary in Dubai and Honolulu. Exact OCPI renderer proof passed in Dubai and Los Angeles. The charging component verified all five localized dispatch failures and five repair-scoped diagnostic tests. Static validation preserved 1,403 original resources and verified 21 additive bilingual entries with consistent placeholders. The combined connected browser suites await protected verification.",
-  "next_action": "After the regional and finance receipt candidate passes protected integration, verify the canonical parents and tree, reconcile these exact sources and use one protected localization candidate. Keep broader original acceptance open."
+  "next_action": "After the regional and finance receipt candidate passes protected integration, verify the canonical parents and tree, reconcile these exact sources and use one protected localization candidate. Keep broader original acceptance open.",
+  "regional_history_retry": {
+    "parent": "3cfe196e608bb8e77582390257b0efdc372fd739",
+    "implementation": "Offer a bilingual explicit retry for temporary regional review history read failures. Preserve the exact older-page cursor and authenticated review scope. Definitive denials retire the panel, and malformed or out-of-scope replies require regional settings refresh.",
+    "verification": "The preceding candidate failed to offer same-cursor recovery. All twelve registered regional tests passed in Dubai and Los Angeles. Covered transient older-page retry, no duplicate after a detached control, denial, stale revision and cross-domain response. Protected hosted acceptance remains pending."
+  }
 }

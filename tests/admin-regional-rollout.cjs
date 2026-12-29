@@ -282,6 +282,35 @@ test('an invalid source review clock has no machine-readable time or raw source 
     assert.equal(row.textContent, '#7 · Reviewed · LEGAL-AE-007 · Event time unavailable');
 });
 
+test('a transient older-page failure can retry only the same private history cursor', async () => {
+    const entry = history().entries[0];
+    const entries = Array.from({length:25}, (_,index) => ({...entry, review_id:50-index}));
+    const calls = [];
+    let olderReads = 0;
+    const {panel} = fixture(async url => {
+        if (!url.includes('/history?')) return report();
+        const cursor = new URL(url, 'https://example.test').searchParams.get('before_id');
+        calls.push(cursor);
+        if (cursor === null) return history({entries,next_before_id:26});
+        if (++olderReads === 1) throw Object.assign(Error('Temporary outage'), {status:503});
+        return history({before_id:26,entries:[entry]});
+    });
+    await find(panel, 'button')[0].onclick();
+    const button = label => find(panel, 'button').find(element => element.textContent === label);
+    await button('Review history').onclick();
+    await button('Older reviews').onclick();
+    assert.deepEqual(calls, [null,'26']);
+    assert.equal(find(panel, 'li').length, 0);
+    const retry = button('Retry this history page');
+    assert.ok(retry);
+    await retry.onclick();
+    assert.deepEqual(calls, [null,'26','26']);
+    assert.match(find(panel, 'li')[0].textContent, /^#7 · Reviewed/);
+    assert.equal(button('Retry this history page'), undefined);
+    await retry.onclick();
+    assert.deepEqual(calls, [null,'26','26']);
+});
+
 test('stale configuration and cross-domain history are not displayed', async () => {
     for (const changes of [{current_configuration_revision: 2}, {domain: 'payments'}]) {
         const {panel} = fixture(async url => url.includes('/history?') ? history(changes) : report());
@@ -289,6 +318,7 @@ test('stale configuration and cross-domain history are not displayed', async () 
         await find(panel, 'button').find(button => button.textContent === 'Review history').onclick();
         assert.equal(find(panel, 'li').length, 0);
         assert.ok(find(panel, 'p').some(p => /History unavailable/.test(p.textContent)));
+        assert.ok(!find(panel, 'button').some(button => button.textContent === 'Retry this history page'));
     }
 });
 
@@ -310,11 +340,14 @@ test('a definitive denial retires every rollout draft and history action', async
     await readHistory.onclick();
     assert.equal(find(panel, 'form').length, 5);
     assert.equal(draft.value, 'PAYMENT-DRAFT');
+    const retry = find(panel, 'button').find(button => button.textContent === 'Retry this history page');
+    assert.ok(retry);
     historyFailure = 403;
-    await readHistory.onclick();
+    await retry.onclick();
     assert.equal(find(panel, 'form').length, 0);
     assert.doesNotMatch(panel.textContent, /PAYMENT-DRAFT|Private reply/);
     await readHistory.onclick();
+    await retry.onclick();
     legal.onsubmit({preventDefault(){}});
     assert.equal(calls.length, 3);
     await open.onclick();

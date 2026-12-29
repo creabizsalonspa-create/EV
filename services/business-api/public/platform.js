@@ -1618,8 +1618,10 @@ function regionalRolloutReview(region, epoch) {
             const valid = () => active() && sequence === own;
             const query = new URLSearchParams({configuration_revision: String(region.configuration_revision), domain});
             if (before !== null) query.set("before_id", String(before));
+            let replyReceived = false;
             try {
                 const data = await api(path + "/history?" + query.toString(), "GET");
+                replyReceived = true;
                 if (!valid()) return;
                 if (data?.country !== region.country || data.configuration_revision !== region.configuration_revision ||
                     data.current_configuration_revision !== region.configuration_revision || data.domain !== domain ||
@@ -1661,6 +1663,17 @@ function regionalRolloutReview(region, epoch) {
                 }
             } catch (error) {
                 if (!valid()) return;
+                const code = error?.status;
+                if (!replyReceived && (code == null || code === 408 || code === 429 || (code >= 500 && code <= 599))) {
+                    const retry = node("button", ["Retry this history page", "أعد تحميل صفحة السجل هذه"]);
+                    retry.type = "button";
+                    retry.onclick = () => { if (retry.isConnected && valid()) return load(before); };
+                    output.replaceChildren(
+                        node("p", ["History page could not be loaded.", "تعذّر تحميل صفحة السجل."]),
+                        retry,
+                    );
+                    return;
+                }
                 const message = node("p", ["History unavailable. Refresh regional settings.", "السجل غير متاح. حدّث إعدادات المنطقة."]);
                 if (retireOnDenial(error)) status.replaceChildren(message);
                 else output.replaceChildren(message);
