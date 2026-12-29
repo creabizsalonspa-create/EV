@@ -274,8 +274,9 @@
                 ])
                     if (!Number.isSafeInteger(p[key]) || p[key] < 0)
                         throw Error("Inexact preview");
-                if (p.total_minor < 1 || p.total_minor > 2000000000)
-                    throw Error("Invalid total");
+                if (p.subtotal_minor < 1 || p.total_minor > 2000000000 ||
+                    p.total_minor !== p.subtotal_minor + p.tax_minor)
+                    throw Error("Inconsistent preview total");
                 container.append(
                     raw("p", p.provider_name + " · " + p.location_name),
                 );

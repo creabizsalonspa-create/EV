@@ -775,5 +775,16 @@
     },
     "local_proof": "The baseline opened a linked invoice from an order response with a mismatched order ID. The candidate rejects mismatched order, string invoice ID and contradictory linked marker without preview or POST and opens a correctly linked TEST invoice. Nine component cases, simulated invoice lifecycle VM, 53 isolated PHP/SQLite cases and four PHP parses passed. Both connected scripts passed syntax, exact #920 locale runtime and dictionaries were verified, and additive finance, role-history and regional-rollout registrations are preserved.",
     "pending": "Protected integration and full connected browser/Laravel verification remain pending. Original acceptance remains open."
+  },
+  "ocpi_invoice_preview_amount_consistency": {
+    "branch": "agent3/prepared-finance-invoice-preview-consistency-20261228",
+    "base_source": "da18d7b27362a20640d5293c6876b279c26c701c",
+    "base_tree": "95e2d2f2df3be1763e04f6657ee7494644dec6c2",
+    "original_requirements": {
+      "7.3.7": "READY"
+    },
+    "scope": "Before offering explicit simulated invoice consent, require a positive subtotal and an exact total equal to the displayed subtotal plus tax. The server already applies these checks to source facts. An inconsistent response offers localized preview refresh without enabling consent or issuing a write.",
+    "local_proof": "The exact prepared renderer accepted a contradictory subtotal and tax. Focused production scripts and exact policy and dictionary proved rejection in Dubai and Honolulu, a second zero-subtotal rejection, English and Arabic fallback, explicit valid refresh, preserved consent across language change and one deliberate simulated write with the exact total. The registered connected invoice fixture now injects inconsistent tax into the isolated preview, confirms no consent or POST, then retries against the valid server response. Both JavaScript files passed syntax and whitespace checks.",
+    "pending": "The connected Laravel and browser scenario is registered in Platform via npm run test:roaming and remains unexecuted here. Protected selection and original reconciliation acceptance remain open."
   }
 }
