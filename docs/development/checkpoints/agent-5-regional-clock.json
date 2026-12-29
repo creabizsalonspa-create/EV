@@ -1,0 +1,18 @@
+{
+  "agent": 5,
+  "requirements": [
+    "2.10.5",
+    "4.6.5"
+  ],
+  "branch": "agent5/prepared-regional-review-clock-20261229",
+  "protected_pr": {
+    "number": 920,
+    "source": "5b33bde8144a81b2a91d4710d2e69829c1e3301c",
+    "platform_run": 52442199224,
+    "native_run": 52442199234
+  },
+  "prepared_parent": "da18d7b27362a20640d5293c6876b279c26c701c",
+  "implementation": "Show regional review history timestamps in the confirmed English or Arabic locale using the existing UTC event-time formatter. Preserve the machine-readable UTC instant for valid evidence and show a localized unavailable label for impossible times. Revision, evidence reference, and review identity remain intact.",
+  "verification": "The baseline failed the semantic time and malformed timestamp checks. All eleven registered regional rollout tests pass in Dubai and Los Angeles. The production language policy fixture verifies an in-place switch and fallback on the same row and same time element with no additional private reads. Source and fixture pass JavaScript syntax. Browser and protected validation remain pending.",
+  "next_action": "Verify the active protected candidate and preceding receipt changes before reconciling this prepared candidate against the integrated tree. Keep original full translation and regional administration requirements open."
+}

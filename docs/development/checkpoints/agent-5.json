@@ -1102,6 +1102,20 @@
     },
     "verification": "Component paths and source hashes matched the exact #920 tree. Ten localized regional tests passed in Dubai and Los Angeles. Nine finance component cases, the simulated invoice lifecycle, and 53 isolated PHP/SQLite cases passed. All four changed PHP files parsed, and the exact package retains regional, role history, roaming, invoices and corporate commands. Browser, connected Laravel and protected verification remain pending.",
     "next_action": "Require successful exact-head Platform and both Native jobs on #920. Verify protected merge parents and tree, reconcile prepared source, and open the next protected PR. Preserve full original finance, rollout and legal acceptance.",
-    "supersedes_prepared_source": "5583b43e588ae75047d3a7433519e463f25f2478"
+    "supersedes_prepared_source": "5583b43e588ae75047d3a7433519e463f25f2478",
+    "followup": {
+      "base_source": "da18d7b27362a20640d5293c6876b279c26c701c",
+      "regional_review_clock": "ff80ad6266ad5854239de0e69fe11a001321c281",
+      "invoice_preview_consistency": "a28159c5dd7f34b303a4a84c2435b57d24c469d5",
+      "verification": "Eleven regional cases passed in Dubai and Los Angeles. The finance source proof passed in Dubai and Honolulu, preserving explicit consent and rejecting inconsistent monetary totals. The connected preview fixture is registered under test:roaming. Hosted verification remains pending."
+    },
+    "prepared_branch_history_preservation": {
+      "note": "Three unpublished candidate refs were advanced with a checked force update in error. The exact previous commits were preserved under separate archive refs. Subsequent preparation uses fresh refs or fast-forward updates.",
+      "archive_refs": [
+        "archive/20261229-regional-finance-receipts-5583b43",
+        "archive/20261229-privacy-erasure-30cad22",
+        "archive/20261229-charging-diagnostics-020d82d"
+      ]
+    }
   }
 }

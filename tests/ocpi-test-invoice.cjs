@@ -49,6 +49,20 @@ withSource(async (f) => {
         },
       }),
     );
+    const previewPath = `**/api/roaming/sandbox-orders/${f.order_id}/test-invoice-preview`;
+    let inconsistentPreviewReads = 0;
+    const inconsistentPreview = async (route) => {
+      assert.equal(route.request().method(), "GET");
+      inconsistentPreviewReads++;
+      const response = await route.fetch();
+      assert.equal(response.status(), 200);
+      const preview = await response.json();
+      assert.equal(preview.subtotal_minor + preview.tax_minor, preview.total_minor);
+      await route.fulfill({
+        response, json: { ...preview, tax_minor: preview.tax_minor + 1 },
+      });
+    };
+    await page.route(previewPath, inconsistentPreview);
     await page.goto(f.base);
     const language = page.locator("#language");
     await language.waitFor({ state: "visible" });
@@ -67,6 +81,15 @@ withSource(async (f) => {
       })
       .click();
     let form = card.locator("[data-ocpi-invoice-consent]");
+    await card.getByText(
+      "Approved test invoice preview unavailable. No invoice was created.",
+      { exact: true },
+    ).waitFor();
+    assert.equal(await form.count(), 0);
+    assert.equal(inconsistentPreviewReads, 1);
+    assert.equal(attempts, 0);
+    await page.unroute(previewPath, inconsistentPreview);
+    await card.getByRole("button", { name: "Refresh invoice preview", exact: true }).click();
     await form.waitFor();
     await form.evaluate((node) => {
       window.savedInvoiceConsent = node;
