@@ -189,7 +189,8 @@ const assert = require('node:assert/strict');
                     if(path==='roaming/favorites/status')return {favorite_record_ids:[]};
                     if(method!=='GET')throw Error('Unexpected offer action');
                     if(path==='roaming/locations?page=1')return paged([{id:7,evidence:'PARTNER_REPORTED_UNVERIFIED',
-                        availability:'unknown',remote_control:false,reservable:false,location:{name:'Synthetic OCPI tariff',id:'7'}}]);
+                        availability:'unknown',remote_control:false,reservable:false,reported_source_age_minutes:120,
+                        received_age_minutes:0,location:{name:'Synthetic OCPI tariff',id:'7'}}]);
                     if(path==='roaming/locations/7/sandbox-offers'){
                         window.offerReads++;
                         return {evidence:'SANDBOX_PARTNER_UNVERIFIED',live_commands_enabled:false,billing_eligible:false,provider_name:'Synthetic provider',
@@ -201,6 +202,10 @@ const assert = require('node:assert/strict');
                 }
             }).setActor();
         });
+        const catalogCard=offerPage.locator('[data-partner-location-id="7"]');
+        await catalogCard.getByText('120 دقيقة · ليس توافراً مباشراً',{exact:true}).waitFor();
+        assert.equal(await catalogCard.getByText('0 دقيقة · ليس توافراً مباشراً',{exact:true}).count(),1);
+        const catalogIdentity=await catalogCard.elementHandle();
         await offerPage.getByRole('button',{name:'عرض عروض التجوال التجريبي',exact:true}).click();
         const tariff=offerPage.locator('[data-sandbox-offer]');
         await tariff.getByText('لكل ساعة شحن',{exact:true}).waitFor();
@@ -208,6 +213,9 @@ const assert = require('node:assert/strict');
         offerPolicy={...offerPolicy,enabled_languages:['en'],revision:2};
         await offerPage.evaluate(()=>window.EvLanguages.refresh({force:true}));
         assert.equal(await offerPage.locator('html').getAttribute('lang'),'en');
+        assert.equal(await catalogIdentity.evaluate(node=>node.isConnected),true);
+        assert.equal(await catalogCard.getByText('120 min · not live availability',{exact:true}).count(),1);
+        assert.equal(await catalogCard.getByText('0 min · not live availability',{exact:true}).count(),1);
         for(const unit of ['per charging hour','seconds','session','Not reported'])
             assert.equal(await tariff.getByText(unit,{exact:true}).count(),1);
         assert.match(await tariff.textContent(),/1\.25 AED/);

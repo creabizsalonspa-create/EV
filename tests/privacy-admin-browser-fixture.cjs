@@ -232,6 +232,97 @@ const fs = require("node:fs"),
     await privacy.getByRole("button", { name: "سحب الطلب", exact: true }).waitFor();
     assert.equal(await arabicDetails.inputValue(), "");
 
+    await page.evaluate(() => {
+      window.fixture.contactActions = [];
+      window.EvPrivacyRequests.setSelfActor({ id: 2, role: "vendor" }, async (path, method) => {
+        window.fixture.contactActions.push([path, method]);
+        if (path !== "account/privacy-requests" || method !== "GET")
+          throw Error("Language changes must not send private mutations");
+        return { current_page: 1, last_page: 1, total: 1, data: [{
+          id: 24, kind: "erasure", status: "reviewing", created_at: "2026-11-07T12:00:00Z",
+        }] };
+      }, () => { throw Error("The synthetic draft must keep its session"); });
+    });
+    await privacy.getByRole("button", {
+      name: "إزالة بيانات الهاتف الاختيارية", exact: true,
+    }).click();
+    const arabicContact = privacy.getByRole("form", {
+      name: "تقليل بيانات الاتصال الاختيارية", exact: true,
+    });
+    const arabicPassword = arabicContact.getByLabel("كلمة المرور الحالية", { exact: true });
+    await arabicPassword.fill("synthetic focus fixture");
+    const arabicConsent = arabicContact.getByLabel("أوافق على إزالة بيانات الهاتف الاختيارية", { exact: true });
+    await arabicConsent.check();
+    await arabicPassword.focus();
+    await setArabicPolicy(false, 7);
+    const englishContact = privacy.getByRole("form", {
+      name: "Optional contact minimization", exact: true,
+    });
+    const englishPassword = englishContact.getByLabel("Current password", { exact: true });
+    assert(await englishPassword.evaluate((field) => field === document.activeElement));
+    assert.equal(await englishPassword.inputValue(), "synthetic focus fixture");
+    assert.equal(await englishContact.getByLabel("I agree to remove optional phone data", { exact: true }).isChecked(), true);
+    await setArabicPolicy(true, 8);
+    assert(await arabicPassword.evaluate((field) => field === document.activeElement));
+    assert.equal(await arabicConsent.isChecked(), true);
+    await privacy.getByRole("button", { name: "تأمين الحساب قبل الحذف", exact: true }).click();
+    const arabicSecurity = privacy.getByRole("form", {
+      name: "خطوة أمان اختيارية قبل الحذف", exact: true,
+    });
+    const arabicSecurityPassword = arabicSecurity.getByLabel("كلمة المرور الحالية", { exact: true });
+    await arabicSecurityPassword.fill("synthetic security focus fixture");
+    const arabicSecurityConsent = arabicSecurity.getByLabel("أوافق على إتلاف النسخ وإلغاء الجلسات", { exact: true });
+    await arabicSecurityConsent.check();
+    await arabicSecurityPassword.focus();
+    await setArabicPolicy(false, 9);
+    const englishSecurity = privacy.getByRole("form", {
+      name: "Optional erasure security preparation", exact: true,
+    });
+    const englishSecurityPassword = englishSecurity.getByLabel("Current password", { exact: true });
+    assert(await englishSecurityPassword.evaluate((field) => field === document.activeElement));
+    assert.equal(await englishSecurityPassword.inputValue(), "synthetic security focus fixture");
+    assert.equal(await englishSecurity.getByLabel("I agree to discard copies and revoke sessions", { exact: true }).isChecked(), true);
+    await setArabicPolicy(true, 10);
+    assert(await arabicSecurityPassword.evaluate((field) => field === document.activeElement));
+    assert.equal(await arabicSecurityConsent.isChecked(), true);
+    assert.deepEqual(await page.evaluate(() => window.fixture.contactActions), [
+      ["account/privacy-requests", "GET"],
+    ]);
+
+    await page.evaluate(() => {
+      window.fixture.copyActions = [];
+      window.EvPrivacyRequests.setSelfActor({ id: 2, role: "vendor" }, async (path, method) => {
+        window.fixture.copyActions.push([path, method]);
+        if (path === "account/privacy-requests" && method === "GET")
+          return { current_page: 1, last_page: 1, total: 1, data: [{
+            id: 25, kind: "access", status: "closed_review", created_at: "2026-11-07T12:00:00Z",
+            copy: { status: "available", expires_at: "2026-11-08T12:00:00Z" },
+          }] };
+        if (path === "account/privacy-requests/25/access-copy" && method === "POST")
+          return { schema_version: 1, owner_id: 2, request_id: 25,
+            scope: "self_service_account_copy", profile: { name: "Literal private الاسم" } };
+        throw Error("Unexpected private copy request");
+      });
+    });
+    const arabicPreview = privacy.getByRole("region", { name: "معاينة نسخة الحساب الخاصة", exact: true });
+    const openCopy = privacy.getByRole("button", { name: "عرض نسخة الحساب الخاصة", exact: true });
+    await openCopy.waitFor();
+    assert.equal(await arabicPreview.count(), 0);
+    await privacy.getByLabel("كلمة المرور الحالية", { exact: true }).fill("synthetic copy password");
+    await openCopy.click();
+    await arabicPreview.waitFor();
+    await arabicPreview.focus();
+    const verifiedCopy = await arabicPreview.textContent();
+    assert.match(verifiedCopy, /Literal private الاسم/);
+    await setArabicPolicy(false, 11);
+    const englishPreview = privacy.getByRole("region", { name: "Private account copy preview", exact: true });
+    assert(await englishPreview.evaluate((preview) => preview === document.activeElement));
+    assert.equal(await englishPreview.textContent(), verifiedCopy);
+    assert.equal(await privacy.getByRole("status").textContent(), "Your verified private account copy is ready to read.");
+    assert.deepEqual(await page.evaluate(() => window.fixture.copyActions), [
+      ["account/privacy-requests", "GET"], ["account/privacy-requests/25/access-copy", "POST"],
+    ]);
+
     assert.deepEqual(errors, []);
     console.log(
       "PASS private Admin and vendor fixtures: review authorization, bilingual draft focus, and same-key retry. Synthetic API only.",

@@ -1310,6 +1310,44 @@ test("customer and vendor private copy actions follow Super Admin language polic
   }
 });
 
+test("verified private copy preview and status follow policy, retaining exact private text", async () => {
+  for (const role of ["customer", "vendor"]) {
+    const ui = fixture(), calls = [];
+    const copy = {schema_version:1, owner_id:3, request_id:22,
+      scope:"self_service_account_copy", profile:{name:"Literal private الاسم", email:"private@example.test"}};
+    ui.setSelfActor({id:3,role}, async (path, method = "GET") => {
+      calls.push([path, method]);
+      if (method === "POST") return copy;
+      return page([{...record,kind:"access",copy:{status:"available",expires_at:"2026-11-20T00:00:00Z"}}]);
+    });
+    await tick();
+    const preview = nodes(ui.mine, "pre")[0];
+    const status = nodes(ui.mine, "p").find(element => element.attributes.role === "status");
+    assert.equal(preview.hidden, true);
+    assert.equal(preview.tabIndex, 0);
+    assert.equal(preview.attributes["aria-label"], "Private account copy preview");
+    ui.locale.set("ar");
+    assert.equal(preview.attributes["aria-label"], "Private account copy preview");
+    await nodes(ui.mine, "button").find(button => button.textContent === "View private account copy").onclick();
+    assert.equal(preview.hidden, false);
+    assert.equal(preview.textContent, JSON.stringify(copy, null, 2));
+    assert.equal(status.textContent, "Your verified private account copy is ready to read.");
+    await ui.allowArabic(true);
+    ui.locale.set("ar");
+    assert.equal(preview.attributes["aria-label"], "معاينة نسخة الحساب الخاصة");
+    assert.equal(status.textContent, "نسخة حسابك الخاصة جاهزة للقراءة بعد التحقّق.");
+    assert.equal(preview.textContent, JSON.stringify(copy, null, 2));
+    await ui.allowArabic(false);
+    assert.equal(preview.attributes["aria-label"], "Private account copy preview");
+    assert.equal(status.textContent, "Your verified private account copy is ready to read.");
+    assert.deepEqual(calls, [["account/privacy-requests", "GET"], ["account/privacy-requests/22/access-copy", "POST"]]);
+    ui.hide();
+    assert.equal(preview.hidden, true);
+    assert.equal(preview.textContent, "");
+    assert.doesNotMatch(status.textContent, /ready to read/);
+  }
+});
+
 test("hidden browser tab wipes revealed private account copy and password inputs",async()=>{
   const ui=fixture();
   const accountCopy={schema_version:1,owner_id:3,request_id:22,
@@ -1445,15 +1483,33 @@ test("contact minimization requires explicit consent and validates the exact pri
     return page([record]);
   });
   await tick();
-  nodes(ui.mine,"button").find(b=>b.textContent.startsWith("Remove optional phone data")).onclick();
+  const open=nodes(ui.mine,"button").find(b=>b.textContent==="Remove optional phone data");
+  assert(open);
+  open.onclick();
   const form=nodes(ui.mine,"form").find(f=>f.attributes["aria-label"]==="Optional contact minimization");
   const [password,factor,consent]=nodes(form,"input");
   password.value="password";factor.value="123456";
   await form.onsubmit({preventDefault(){}});assert.equal(calls.length,1);
-  consent.checked=true;await form.onsubmit({preventDefault(){}});
+  consent.checked=true;
+  await ui.allowArabic(true);
+  ui.locale.set("ar");
+  assert.equal(form.attributes["aria-label"], "تقليل بيانات الاتصال الاختيارية");
+  assert.match(form.textContent, /لا تحذف الإيصالات السابقة/);
+  assert.equal(nodes(form,"button")[0].textContent, "تأكيد إزالة الهاتف الاختياري");
+  await ui.allowArabic(false);
+  assert.equal(nodes(form,"button")[0].textContent, "Confirm optional phone removal");
+  await ui.allowArabic(true);
+  assert.equal(nodes(form,"input")[0], password);
+  assert.equal(password.value,"password");
+  assert.equal(factor.value,"123456");
+  assert.equal(consent.checked,true);
+  assert.equal(calls.length,1);
+  await form.onsubmit({preventDefault(){}});
   assert.equal(calls.length,2);assert.equal(calls[1].path,"account/privacy-requests/22/minimize-contact");
   assert.equal(calls[1].body.confirmation,"remove_optional_phone");
   assert.equal(password.value,"");assert.equal(factor.value,"");
+  assert.match(ui.mine.textContent,/سُجّلت إزالة الهاتف الاختياري/);
+  await ui.allowArabic(false);
   assert.match(ui.mine.textContent,/Optional phone removal recorded/);
   await form.onsubmit({preventDefault(){}});assert.equal(calls.length,2);
 });
@@ -1466,11 +1522,15 @@ test("contact minimization rejects false external deletion and does not retry",a
     return page([record]);
   });
   await tick();
-  nodes(ui.mine,"button").find(b=>b.textContent.startsWith("Remove optional phone data")).onclick();
+  const open=nodes(ui.mine,"button").find(b=>b.textContent==="Remove optional phone data");
+  assert(open);
+  open.onclick();
   const form=nodes(ui.mine,"form").find(f=>f.attributes["aria-label"]==="Optional contact minimization");
   const [password,,consent]=nodes(form,"input");password.value="password";consent.checked=true;
   await form.onsubmit({preventDefault(){}});assert.match(ui.mine.textContent,/Phone removal unconfirmed/);
   assert(!ui.mine.textContent.includes("Optional phone removal recorded"));
+  await ui.allowArabic(true); ui.locale.set("ar");
+  assert.match(ui.mine.textContent,/تعذّر تأكيد إزالة الهاتف/);
   await form.onsubmit({preventDefault(){}});assert.equal(posts,1);
 });
 test("contact minimization clears secrets and ignores detached responses after backgrounding",async()=>{
@@ -1501,13 +1561,28 @@ test("optional erasure security step explicitly confirms scoped copy discard and
     return page([record]);
   },()=>ended++);
   await tick();
-  nodes(ui.mine,"button").find(b=>b.textContent.startsWith("Secure account before erasure")).onclick();
+  const open=nodes(ui.mine,"button").find(b=>b.textContent==="Secure account before erasure");
+  assert(open);
+  open.onclick();
   const form=nodes(ui.mine,"form").find(f=>f.attributes["aria-label"]==="Optional erasure security preparation");
   const [password,factor,consent]=nodes(form,"input");
   password.value="password";factor.value="123456";
   await form.onsubmit({preventDefault(){}});
   assert.equal(calls.length,1);
   consent.checked=true;
+  await ui.allowArabic(true);
+  ui.locale.set("ar");
+  assert.equal(form.attributes["aria-label"],"خطوة أمان اختيارية قبل الحذف");
+  assert.match(form.textContent,/يلزم تسجيل الدخول مجددًا/);
+  await ui.allowArabic(false);
+  assert.equal(nodes(form,"button")[0].textContent,"Confirm security step");
+  await ui.allowArabic(true);
+  assert.equal(nodes(form,"button")[0].textContent,"تأكيد خطوة الأمان");
+  assert.equal(nodes(form,"input")[0],password);
+  assert.equal(password.value,"password");
+  assert.equal(factor.value,"123456");
+  assert.equal(consent.checked,true);
+  assert.equal(calls.length,1);
   await form.onsubmit({preventDefault(){}});
   assert.equal(calls.length,2);assert.equal(calls[1].path,"account/privacy-requests/22/secure-account");
   assert.equal(calls[1].body.confirmation,"discard_copies_and_revoke_sessions");
@@ -1522,11 +1597,17 @@ test("unverified erasure security receipt never reports success or retries",asyn
     return page([record]);
   },()=>ended++);
   await tick();
-  nodes(ui.mine,"button").find(b=>b.textContent.startsWith("Secure account before erasure")).onclick();
+  const open=nodes(ui.mine,"button").find(b=>b.textContent==="Secure account before erasure");
+  assert(open);
+  open.onclick();
   const form=nodes(ui.mine,"form").find(f=>f.attributes["aria-label"]==="Optional erasure security preparation");
   const [password,,consent]=nodes(form,"input");password.value="password";consent.checked=true;
   await form.onsubmit({preventDefault(){}});
   assert.match(ui.mine.textContent,/Security step unconfirmed/);assert.equal(ended,0);
+  await ui.allowArabic(true); ui.locale.set("ar");
+  assert.match(ui.mine.textContent,/لا تكرّر الخطوة تلقائيًا/);
+  await ui.allowArabic(false);
+  assert.match(ui.mine.textContent,/do not automatically repeat/);
   await form.onsubmit({preventDefault(){}});assert.equal(posts,1);
 });
 

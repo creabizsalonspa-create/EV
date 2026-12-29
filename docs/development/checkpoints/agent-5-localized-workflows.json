@@ -1,0 +1,24 @@
+{
+  "agent": 5,
+  "requirements": [
+    "2.10.5",
+    "5.2.9",
+    "6.4.7"
+  ],
+  "branch": "agent5/prepared-localized-private-and-source-workflows-20261229",
+  "prepared_parent": "82e7d93e3665bcf193d4b15132dfa28460382339",
+  "blocked_by_protected_pr": {
+    "number": 920,
+    "head": "5b33bde8144a81b2a91d4710d2e69829c1e3301c",
+    "platform": 52442199224,
+    "native": 52442199234
+  },
+  "sources": {
+    "privacy": "0755b18706e15771427821d25eae32217d5d2300",
+    "ocpi": "1646c19d2b629fdbd6b9f6e3edb52e2d7eaa38e8",
+    "diagnostics": "2d5a3ac3b94544a8c170a4d11b4b83afb7ae7485"
+  },
+  "implementation": "Combine the tested private account copy preview, source and receipt age language, and repair-scoped diagnostic readback and failure-language updates. English follows the default and mounted labels follow confirmed Arabic policy.",
+  "verification": "All 46 privacy cases passed with the combined dictionary in Dubai and Honolulu. Exact OCPI renderer proof passed in Dubai and Los Angeles. The charging component verified all five localized dispatch failures and five repair-scoped diagnostic tests. Static validation preserved 1,403 original resources and verified 21 additive bilingual entries with consistent placeholders. The combined connected browser suites await protected verification.",
+  "next_action": "After the regional and finance receipt candidate passes protected integration, verify the canonical parents and tree, reconcile these exact sources and use one protected localization candidate. Keep broader original acceptance open."
+}
