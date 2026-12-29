@@ -40,7 +40,18 @@ withSource(async (f) => {
         } else await route.continue();
       },
     );
+    await page.route(/\/api\/regions\?include=languages$/, (route) =>
+      route.fulfill({
+        json: {
+          default_language: "en",
+          enabled_languages: ["en", "ar"],
+          revision: 1,
+        },
+      }),
+    );
     await page.goto(f.base);
+    const language = page.locator("#language");
+    await language.waitFor({ state: "visible" });
     const discover = page.locator("#roaming-discovery");
     const history = () =>
       discover
@@ -57,12 +68,34 @@ withSource(async (f) => {
       .click();
     let form = card.locator("[data-ocpi-invoice-consent]");
     await form.waitFor();
-    await page.locator("#language").click();
+    await form.evaluate((node) => {
+      window.savedInvoiceConsent = node;
+      document.querySelector("#language").click();
+    });
+    await form.getByRole("button", { name: "إنشاء فاتورة تجريبية", exact: true }).waitFor();
+    await form.evaluate((node) => {
+      if (node !== window.savedInvoiceConsent) throw Error("Consent form was replaced");
+      Object.defineProperty(document, "hidden", { value: true, configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+      Object.defineProperty(document, "hidden", { value: false, configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+      const previous = window.savedInvoiceConsent;
+      previous.querySelector("input").checked = true;
+      previous.dispatchEvent(new Event("submit", { cancelable: true }));
+      delete window.savedInvoiceConsent;
+      document.querySelector("#language").click();
+    });
+    assert.equal(await form.count(), 0);
+    assert.equal(original, null);
+    assert.equal(attempts, 0);
+    await card.getByRole("button", { name: "Refresh invoice preview", exact: true }).click();
+    await form.waitFor();
+    await language.click();
     await form
       .getByRole("button", { name: "إنشاء فاتورة تجريبية", exact: true })
       .waitFor();
     assert.equal(await form.locator("input[type=checkbox]").count(), 1);
-    await page.locator("#language").click();
+    await language.click();
     await form.getByRole("checkbox").check();
     await form
       .getByRole("button", { name: "Create simulated invoice", exact: true })
@@ -176,7 +209,7 @@ withSource(async (f) => {
       kwh: "2.0",
     };
     await f.peer("sessions/NL/ABC/" + amended.id, "PUT", amended, 409);
-    await page.locator("#language").click();
+    await language.click();
     assert.equal(
       await page.evaluate(
         () => document.documentElement.scrollWidth > innerWidth + 1,

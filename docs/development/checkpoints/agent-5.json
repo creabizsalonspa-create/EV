@@ -1086,5 +1086,22 @@
       "repair": "The EN/AR meter history browser fixture now requires that the meter control disappears on backgrounding and stays absent on foregrounding. It explicitly opens sandbox history before reading again and checks that reopening causes no automatic meter reads. Unsafe report and late actor assertions remain in place.",
       "verification": "JavaScript syntax and the exact production workspace lifecycle proof passed locally in Dubai and Los Angeles. Fresh protected Platform and Native results are pending."
     }
+  },
+  "regional_and_finance_receipts_candidate": {
+    "branch": "agent5/prepared-regional-and-finance-receipts-20261229",
+    "base_pr": 920,
+    "base_source": "5b33bde8144a81b2a91d4710d2e69829c1e3301c",
+    "base_checks": {
+      "platform": 52442199224,
+      "native": 52442199234,
+      "status": "Pending exact-head results. A null run ID means the run was not yet visible at checkpoint time."
+    },
+    "component_sources": {
+      "finance": "032586ab342b0eecaf1296d75f208785decef011",
+      "regional_receipt": "4f5847e8c6dd53dd05471c7b9639efb80425827e"
+    },
+    "verification": "Component paths and source hashes matched the exact #920 tree. Ten localized regional tests passed in Dubai and Los Angeles. Nine finance component cases, the simulated invoice lifecycle, and 53 isolated PHP/SQLite cases passed. All four changed PHP files parsed, and the exact package retains regional, role history, roaming, invoices and corporate commands. Browser, connected Laravel and protected verification remain pending.",
+    "next_action": "Require successful exact-head Platform and both Native jobs on #920. Verify protected merge parents and tree, reconcile prepared source, and open the next protected PR. Preserve full original finance, rollout and legal acceptance.",
+    "supersedes_prepared_source": "5583b43e588ae75047d3a7433519e463f25f2478"
   }
 }

@@ -1,0 +1,12 @@
+{
+  "agent": 5,
+  "branch": "agent5/prepared-regional-receipt-identity-20261229",
+  "base_pr": 920,
+  "base_source": "7161a63256c405588c402c9de00837074fa731c2",
+  "original_requirements": [
+    "4.6.5",
+    "4.6.6"
+  ],
+  "implementation": "Require a changed country rollout review to return a newer immutable review record. Keep unchanged idempotent responses and preserve the draft if a receipt carries an unchanged or regressed ID for changed evidence.",
+  "verification": "The frozen renderer accepted changed evidence under the prior record ID. The corrected exact source passed all ten rollout tests in Dubai and Los Angeles, including same-ID unchanged retry, same-ID changed evidence rejection, older receipt rejection, fresh ID acceptance and preserved ambiguous draft. Syntax passed. The existing hosted web-session registration remains unchanged. No external rollout approval is inferred."
+}
