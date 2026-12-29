@@ -24,20 +24,20 @@
   "private_history_read_reopen": {
     "requirement": "5.2.9",
     "predecessor_pr": 922,
-    "predecessor": "1a41ef7573c58759d57e80aa131532a9b74f4ea6",
+    "predecessor": "40ae62e4c52b68926c4e2835edca3e931c3282cb",
     "implementation": "Permit explicit repair history reads after visibility retirement while fencing the previous read and its button lifecycle. Reopening issues only the same scoped GET.",
     "verification": "Baseline failed with the real wrapper because the retired read kept the opener disabled. All six focused Node cases passed in Dubai and Los Angeles. Syntax passed. The connected fixture holds both responses and checks the stale one cannot reveal data or unlock the replacement. Hosted connected execution remains pending.",
     "browser_preflight": "Checksum-verified Chromium executed the exact vendor repair renderer with held synthetic scoped GETs. Explicit reopening worked before the retired read finished, which neither exposed the retired reply nor enabled the still-loading replacement control. Full connected charger workflow remains pending.",
     "predecessor_workflows": [
       {
         "name": "Platform validation",
-        "id": 52512203815
+        "id": 52520828310
       },
       {
         "name": "Native client validation",
-        "id": 52512203830
+        "id": 52520828379
       }
     ],
-    "predecessor_status": "The corrected fixture verifies the exact production English source caption in Chromium. Protected Platform and Native verification for PR #922 remains pending."
+    "predecessor_status": "The scoped reservation VM fixture and Admin lifecycle tests passed all 34 cases in both tested time zones. Exact hosted PR #922 validation is pending before this follow-on can advance."
   }
 }
