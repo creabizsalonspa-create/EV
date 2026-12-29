@@ -126,7 +126,9 @@
         if (text !== undefined) n.textContent = text;
         return n;
     };
+    let statusKey = null;
     const status = (key) => {
+        statusKey = key;
         $("status").textContent = t(key);
     };
     function clearPrivate() {
@@ -646,7 +648,9 @@
     window.addEventListener("ev:language-activation", () => {
         const previous = lang;
         applyLanguage();
-        if (previous !== lang && !busy && !document.hidden) load();
+        if (previous === lang) return;
+        if (!busy && !document.hidden) load();
+        else if (statusKey !== null) status(statusKey);
     });
     document.addEventListener("visibilitychange", () => {
         if (document.hidden) clearPrivate();

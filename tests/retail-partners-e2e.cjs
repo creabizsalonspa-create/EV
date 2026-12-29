@@ -85,6 +85,62 @@ function verifyCustomerRewardPageParser() {
   console.log("PASS customer reward page: 3 valid and "+(bad.length+2)+" rejected cases");
 }
 
+async function verifyRetailStatusLanguage(browser) {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  let receiveSave, finishSave;
+  const saveStarted = new Promise(resolve => { receiveSave = resolve; });
+  const saveResponse = new Promise(resolve => { finishSave = resolve; });
+  let privateReads = 0;
+  try {
+    await page.route("https://retail-language.example.test/**", async route => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === "/language-activation.js" || path === "/retail-partners.js") {
+        return route.fulfill({contentType: "text/javascript",
+          body: fs.readFileSync("services/business-api/public" + path, "utf8")});
+      }
+      if (path === "/api/regions") {
+        return route.fulfill({json: {default_language: "en", revision: 2, enabled_languages: ["en", "ar"]}});
+      }
+      if (path === "/api/me") {
+        privateReads++;
+        return route.fulfill({json: {id: 8, role: "admin", auth_epoch: 1}});
+      }
+      if (path === "/api/admin/retail-partners") {
+        if (route.request().method() === "POST") {
+          receiveSave();
+          await saveResponse;
+          return route.fulfill({status: 409, json: {}});
+        }
+        privateReads++;
+        return route.fulfill({json: {current_page: 1, last_page: 1, data: []}});
+      }
+      if (path !== "/") return route.fulfill({status: 404});
+      return route.fulfill({contentType: "text/html",
+        body: fs.readFileSync("services/business-api/resources/views/retail-partners.blade.php", "utf8")});
+    });
+    await page.goto("https://retail-language.example.test/");
+    const status = page.locator("#status");
+    await status.filter({hasText: "Current records loaded."}).waitFor();
+    await page.waitForFunction(() => !document.querySelector("#language option[value=ar]").disabled);
+    await page.locator("#partner-form").evaluate(form => {
+      form.dispatchEvent(new Event("submit", {bubbles: true, cancelable: true}));
+    });
+    await saveStarted;
+    await page.evaluate(() => EvLanguages.select("ar"));
+    assert.equal(await status.textContent(), "تم تحميل السجلات الحالية.");
+    assert.equal(await page.locator("html").getAttribute("dir"), "rtl");
+    await page.evaluate(() => EvLanguages.select("en"));
+    assert.equal(await status.textContent(), "Current records loaded.");
+    assert.equal(privateReads, 2, "A locale switch during a pending save leaves private reads alone");
+    finishSave();
+    await status.filter({hasText: "Record or request changed."}).waitFor();
+  } finally {
+    finishSave();
+    await context.close();
+  }
+}
+
 (async () => {
   verifyRewardHistoryParser();
   verifyCustomerRewardPageParser();
@@ -108,6 +164,7 @@ function verifyCustomerRewardPageParser() {
   const errors = [];
   let checks = 0;
   try {
+    await verifyRetailStatusLanguage(browser);
     async function login(role) {
       const context = await browser.newContext();
       const page = await context.newPage();

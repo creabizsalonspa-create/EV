@@ -1,0 +1,8 @@
+{
+  "requirement_ids": ["2.10.5", "4.4.6"],
+  "prepared_on": "5d48e11f32a887f654359b2abc3972dc204384ba",
+  "workflow": "Retail partner administration",
+  "change": "Translate visible status through a confirmed language switch while an existing save prevents reloading the private workspace. Keep permission and private reload behavior.",
+  "verified": "The Chromium fixture failed against the exact starting source. It passed in Dubai and Los Angeles with English and Arabic, right-to-left direction, one held synthetic save, and no extra private reads during the switch. JavaScript syntax and Git whitespace checks passed.",
+  "pending": "Run hosted Platform on this exact change, including the existing connected retail suite. Original requirement evidence is unchanged."
+}
