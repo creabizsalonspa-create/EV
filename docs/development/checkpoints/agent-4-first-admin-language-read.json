@@ -1,0 +1,12 @@
+{
+  "agent": 4,
+  "requirements": [
+    "2.10.5",
+    "4.6.5"
+  ],
+  "branch": "agent4/prepared-first-admin-language-read-20261229",
+  "parent": "938916ea0a3aa849e702918d14bf2680f4ea596c",
+  "implementation": "Announce the first verified Admin settings revision so open customer, vendor and Admin tabs refresh the authoritative language policy. Apply the existing same-revision and unsupported-language fences. A read has no settings-write side effect, and the local Arabic preference remains available when a later authorized revision enables Arabic.",
+  "verification": "Reproduced stale Arabic on the exact parent with linked browser-policy runtimes. All eight registered VM cases passed in Dubai and Los Angeles, including the first Admin read, no duplicate read at the same revision, fail-closed conflicts and unchanged save receipt rules. JavaScript syntax passed. Added connected Chromium coverage to the existing Platform suite. Chromium engine is unavailable locally, so the connected browser awaits protected validation.",
+  "next_action": "Overlay these exact files on the serialized follow-on candidate and only integrate through the mandatory hosted checks. Keep original translation and regional administration acceptance open."
+}
