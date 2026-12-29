@@ -63,10 +63,10 @@ window.createRoamingWorkspace = ({
         cost_excl_vat_mismatch: "Session and CDR net costs differ",
         cost_incl_vat_mismatch: "Session and CDR gross costs differ",
     };
-    const line = (parent, label, value, translatedValue) => {
+    const line = (parent, label, value, translatedValue, translatedArgs) => {
         const p = ui("p", label);
         p.append(raw("span", ` ${value ?? "—"}`));
-        if (translatedValue) p.append(ui("span", translatedValue));
+        if (translatedValue) p.append(ui("span", translatedValue, translatedArgs));
         parent.append(p);
     };
     const button = (parent, label, action) => {
@@ -163,7 +163,9 @@ window.createRoamingWorkspace = ({
         if (metadata?.distance_basis === "great_circle" && Number.isFinite(Number(metadata.distance_km)))
             line(card, "Roaming straight-line distance", `${Number(metadata.distance_km).toFixed(2)} km`);
         if (Number.isSafeInteger(metadata?.reported_source_age_minutes) && metadata.reported_source_age_minutes >= 0)
-            line(card, "Roaming partner source age", `${metadata.reported_source_age_minutes} min · not live availability`);
+            line(card, "Roaming partner source age", "", "Roaming non-live age minutes", {
+                minutes: metadata.reported_source_age_minutes,
+            });
         if (metadata?.source_clock_evidence === "PARTNER_CLOCK_AHEAD")
             card.append(ui("p", "Roaming partner clock ahead warning"));
         else if (metadata?.source_clock_evidence === "SOURCE_TIMESTAMP_UNKNOWN")
@@ -171,7 +173,9 @@ window.createRoamingWorkspace = ({
         else if (Number.isSafeInteger(metadata?.reported_source_age_minutes) && metadata.reported_source_age_minutes >= 1440)
             card.append(ui("p", "Roaming stale partner source warning"));
         if (Number.isSafeInteger(metadata?.received_age_minutes) && metadata.received_age_minutes >= 0)
-            line(card, "Roaming receipt age", String(metadata.received_age_minutes) + " min · not live availability");
+            line(card, "Roaming receipt age", "", "Roaming non-live age minutes", {
+                minutes: metadata.received_age_minutes,
+            });
         const policy = raw('p', window.EvPartnerCatalogPolicy?.text(metadata?.catalog_age_policy, document.documentElement.lang === 'ar') || 'Catalog-age policy unavailable.');
         policy.dataset.en = window.EvPartnerCatalogPolicy?.text(metadata?.catalog_age_policy, false) || 'Catalog-age policy unavailable.';
         policy.dataset.ar = window.EvPartnerCatalogPolicy?.text(metadata?.catalog_age_policy, true) || 'سياسة عمر الكتالوج غير متاحة.';
@@ -525,6 +529,7 @@ window.createRoamingWorkspace = ({
     // This private workspace never changes the public discovery capability contract.
     let roamingPending = null,
         roamingVersion = 0;
+    const roamingAttempts = new WeakMap();
     function sandboxContract(row) {
         if (
             row.evidence !== "SANDBOX_PARTNER_UNVERIFIED" ||
@@ -567,13 +572,13 @@ window.createRoamingWorkspace = ({
             .querySelectorAll("[data-roaming-sandbox]")
             .forEach((n) => n.remove());
         target.append(panel);
-        const current = () => {
+        const sameViewer = () => {
             const active = actor();
             return epoch === generation &&
-                version === roamingVersion &&
-                active?.id === viewerId && active?.role === viewerRole &&
-                !document.hidden && panel.isConnected;
+                active?.id === viewerId && active?.role === viewerRole;
         };
+        const current = () => sameViewer() && version === roamingVersion &&
+            !document.hidden && panel.isConnected;
         sandboxClear = () => { if (panel.isConnected) panel.remove(); };
         const ownsRequest = pending => pending?.actorId === viewerId && pending?.actorRole === viewerRole;
         const title = () => {
@@ -604,24 +609,54 @@ window.createRoamingWorkspace = ({
         };
         const pendingControls = () => {
             if (!ownsRequest(roamingPending)) return;
-            panel.append(ui("p", "Sandbox response uncertain"));
-            button(panel, "Retry same sandbox request", retryPending);
+            const frozen = roamingPending;
+            const uncertainty = ui("p", "Sandbox response uncertain");
+            panel.append(uncertainty);
+            const retry = button(panel, "Retry same sandbox request", retryPending);
+            const attempt = roamingAttempts.get(frozen);
+            if (attempt) {
+                retry.disabled = true;
+                const enable = () => {
+                    if (current() && retry.isConnected && roamingPending === frozen)
+                        retry.disabled = false;
+                };
+                void attempt.then(acknowledged => {
+                    if (!acknowledged) return enable();
+                    if (current() && retry.isConnected) {
+                        uncertainty.remove();
+                        retry.remove();
+                    }
+                }, enable);
+            }
         };
         const retryPending = async () => {
             const frozen = roamingPending;
-            if (!current() || !ownsRequest(frozen)) return;
+            if (!current() || !ownsRequest(frozen) || roamingAttempts.has(frozen)) return;
             panel
                 .querySelectorAll("button")
                 .forEach((n) => (n.disabled = true));
             try {
-                const row = await request(
+                // A retired view may settle its own reservation without rendering its receipt.
+                const attempt = Promise.resolve(api(
                     frozen.path,
                     frozen.method,
                     frozen.body,
-                );
-                if (!row) return;
-                sandboxContract(row);
-                if (roamingPending === frozen) roamingPending = null;
+                )).then(row => {
+                    if (!sameViewer() || roamingPending !== frozen) return false;
+                    if (!current() && !(frozen.path.endsWith("/sandbox-reservations") &&
+                        row?.intent_kind === "reservation" &&
+                        Number.isSafeInteger(row.id) && row.id > 0 &&
+                        row.evse_uid === frozen.body.evse_uid &&
+                        row.connector_id === frozen.body.connector_id &&
+                        row.reservation_billing_supported === false &&
+                        row.real_payment_processed === false)) return false;
+                    sandboxContract(row);
+                    roamingPending = null;
+                    return true;
+                }).finally(() => roamingAttempts.delete(frozen));
+                roamingAttempts.set(frozen, attempt);
+                const acknowledged = await attempt;
+                if (!acknowledged || !current()) return;
                 await sandboxWorkspace(null, providerId);
             } catch (e) {
                 if (!current()) return;

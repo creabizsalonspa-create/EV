@@ -187,7 +187,7 @@ test('rendered reservation mutation authority survives neither account replaceme
 
 test('session controls share reservation authority and cannot dispatch or publish after retirement',async()=>{
  const source=fs.readFileSync('services/business-api/public/platform.js','utf8');
- const begin=source.indexOf('async function simulations('),end=source.indexOf('\nasync function ',begin+1);
+ const begin=source.indexOf('async function simulations('),end=source.indexOf('\nfunction regionalRolloutReview(',begin+1);
  assert.ok(begin>=0 && end>begin);
  class Row extends Element{
   constructor(tag){super(tag);this.isConnected=true;this.disabled=false;}

@@ -393,6 +393,17 @@ const { SimulatedCharger, poll } = require("./helpers/csms-local.cjs");
             ),
             historyButton.click(),
           ]);
+          const historyRegion = repairCard.locator('section[aria-live="polite"]');
+          await historyRegion.getByText("Loading…", { exact: true }).waitFor();
+          await page.locator("#language").click();
+          await page.waitForFunction(() => document.documentElement.dir === "rtl");
+          await repairCard.getByRole("region", { name: "سجل الإصلاح", exact: true })
+            .getByText("جارٍ التحميل…", { exact: true }).waitFor();
+          await page.locator("#language").click();
+          await page.waitForFunction(() => document.documentElement.dir === "ltr");
+          await historyRegion.getByText("Loading…", { exact: true }).waitFor();
+          assert.equal(await historyRegion.locator("[data-repair-evidence-clock]").count(), 0);
+          assert.equal(await fallback.count(), 0);
           await repairCard.getByRole("button", { name: "Next", exact: true }).click();
           await newestHistory.waitFor();
         } finally {
@@ -473,6 +484,42 @@ const { SimulatedCharger, poll } = require("./helpers/csms-local.cjs");
         assert.equal(await evidenceClocks.count(), 3);
         const englishHistory = repairCard.getByRole("region", { name: "Repair history", exact: true });
         assert.equal(await englishHistory.evaluate((element) => element === document.activeElement), true);
+        let visibilityReads = 0;
+        let releaseHiddenHistory;
+        const hiddenHistoryRelease = new Promise(resolve => { releaseHiddenHistory = resolve; });
+        await page.route(scopedHistory, async (route) => {
+          if (route.request().method() !== "GET") return route.continue();
+          if (++visibilityReads !== 1) return route.fulfill({json: history});
+          await hiddenHistoryRelease;
+          return route.fulfill({json: {...history, data: [{...closure, note: "Late private repair history"}]}});
+        });
+        try {
+          await page.evaluate(() => dispatchEvent(new Event("pagehide")));
+          assert.equal(await evidenceClocks.count(), 0);
+          assert.equal(visibilityReads, 0);
+          await Promise.all([
+            page.waitForRequest(request =>
+              request.method() === "GET" && scopedHistory(new URL(request.url()))),
+            historyButton.click(),
+          ]);
+          await page.evaluate(() => {
+            for (const hidden of [true, false]) {
+              Object.defineProperty(document, "hidden", {configurable: true, value: hidden});
+              document.dispatchEvent(new Event("visibilitychange"));
+            }
+          });
+          releaseHiddenHistory();
+          await poll(() => historyButton.isEnabled(), "hidden repair history request settled");
+          assert.equal(await englishHistory.textContent(), "");
+          assert.equal(visibilityReads, 1);
+          await historyButton.click();
+          await englishHistory.getByText("Historical source recovery recorded", {exact: true}).waitFor();
+          assert.equal(await evidenceClocks.count(), 3);
+          assert.equal(visibilityReads, 2);
+        } finally {
+          releaseHiddenHistory();
+          await page.unroute(scopedHistory);
+        }
         assert.equal(
           charger.commands.some((command) =>
             [

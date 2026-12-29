@@ -22,6 +22,8 @@ class _PrivacyApi extends EvApi {
   Completer<void>? holdGet;
   Completer<void>? holdPost;
   Completer<void>? holdWithdraw;
+  Completer<void>? holdDiscard;
+  int discardWrites = 0;
   int privateReads = 0;
   bool failRead = false;
   bool malformedRow = false;
@@ -112,6 +114,13 @@ class _PrivacyApi extends EvApi {
       if (holdWithdraw != null) await holdWithdraw!.future;
       throw const ApiException(401, 'Prior account withdrawal was rejected');
     }
+    if (path == 'account/privacy-requests/7/access-copy/revoke' &&
+        method == 'POST') {
+      discardWrites++;
+      if (holdDiscard != null) await holdDiscard!.future;
+      rows.single['copy'] = {'status': 'revoked'};
+      return {'request_id': 7, 'discarded': true};
+    }
     throw ApiException(404, 'Unexpected test endpoint: $method $path');
   }
 }
@@ -126,6 +135,52 @@ Future<void> _visiblePrivacyControl(WidgetTester tester, Finder target) async {
 }
 
 void main() {
+  testWidgets('returning from a copy waits for discard before history readback', (
+    tester,
+  ) async {
+    final api = _PrivacyApi()..holdDiscard = Completer<void>();
+    addTearDown(api.close);
+    api.rows.add({
+      'id': 7,
+      'kind': 'access',
+      'status': 'closed_review',
+      'copy': {'status': 'available', 'expires_at': '2027-01-01T00:00:00Z'},
+    });
+    await tester.pumpWidget(MaterialApp(
+      home: PrivacyRequestsView(api: api, onExpired: () {}),
+    ));
+    await tester.pumpAndSettle();
+    final open = find.text('View private account copy');
+    await _visiblePrivacyControl(tester, open);
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(api.privateReads, 1);
+    expect(open, findsOneWidget);
+
+    await _visiblePrivacyControl(tester, open);
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Discard private copy'));
+    await tester.pump();
+    expect(api.discardWrites, 1);
+    await tester.pageBack();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(open, findsNothing);
+    expect(api.privateReads, 1);
+
+    api.holdDiscard!.complete();
+    await tester.pumpAndSettle();
+    expect(api.privateReads, 2);
+    expect(api.discardWrites, 1);
+    expect(open, findsNothing);
+    expect(find.text('Review closed'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   for (final forged in [false, true]) {
     testWidgets('optional contact receipt requires consent and exact evidence (forged=$forged)', (tester) async {
       final api = _PrivacyApi()..forgeContact = forged;

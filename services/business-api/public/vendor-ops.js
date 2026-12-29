@@ -2242,16 +2242,16 @@ window.createVendorWorkspace = ({
                 }
             }
         }
+        function downloadable(row) {
+            return row.can_download === true &&
+                Number.isSafeInteger(row.file_size) &&
+                row.file_size >= 1 &&
+                row.file_size <= 524288 &&
+                typeof row.file_sha256 === "string" &&
+                /^[a-f0-9]{64}$/.test(row.file_sha256);
+        }
         async function download(row) {
-            if (
-                !historyCurrent() ||
-                row.can_download !== true ||
-                !Number.isSafeInteger(row.file_size) ||
-                row.file_size < 1 ||
-                row.file_size > 524288 ||
-                !/^[a-f0-9]{64}$/.test(row.file_sha256)
-            )
-                return;
+            if (!historyCurrent() || !downloadable(row)) return;
             const response = await fetch(
                 "/api/" + path + "/" + row.id + "/download",
                 {
@@ -2271,6 +2271,13 @@ window.createVendorWorkspace = ({
                     "application/octet-stream"
             )
                 throw Error("Private diagnostic download unavailable.");
+            const encoding = response.headers.get("content-encoding");
+            const length = response.headers.get("content-length");
+            if (!response.body || ((!encoding || encoding.toLowerCase() === "identity") &&
+                length !== null && length !== String(row.file_size))) {
+                await response.body?.cancel();
+                throw Error("Diagnostic integrity mismatch.");
+            }
             const reader = response.body.getReader(),
                 parts = [];
             let size = 0;
@@ -2284,8 +2291,13 @@ window.createVendorWorkspace = ({
                     parts.push(item.value);
                 }
             } finally {
-                await reader.cancel();
-                reader.releaseLock();
+                try {
+                    await reader.cancel();
+                } catch {
+                    // A failed stream may reject cancellation as well.
+                } finally {
+                    reader.releaseLock();
+                }
             }
             if (!historyCurrent()) return;
             const bytes = new Uint8Array(size);
@@ -2342,7 +2354,13 @@ window.createVendorWorkspace = ({
                 ) ||
                 result.maximum_file_bytes !== 524288 ||
                 result.charging_capacity_changed !== false ||
-                !Array.isArray(result.data)
+                !Array.isArray(result.data) ||
+                result.current_page !== page ||
+                !Number.isSafeInteger(result.last_page) ||
+                result.last_page < page ||
+                !Number.isSafeInteger(result.total) ||
+                result.total < result.data.length ||
+                result.data.length > 25
             )
                 throw Error("Unexpected diagnostic capability.");
             // Reject an inconsistent page before mounting any receipt or
@@ -2351,11 +2369,12 @@ window.createVendorWorkspace = ({
                 !row ||
                 !Number.isSafeInteger(row.id) ||
                 row.id <= 0 ||
+                (repairOrder !== null && row.repair_order_id !== repairOrder) ||
                 !["1.6", "2.0.1"].includes(row.protocol) ||
                 row.evidence !== result.evidence ||
                 row.physical_device_verified !== false ||
                 typeof row.can_download !== "boolean"
-            ))
+            ) || new Set(result.data.map((row) => row.id)).size !== result.data.length)
                 throw Error("Unexpected diagnostic receipt.");
             history.append(
                 ui(
@@ -2400,26 +2419,23 @@ window.createVendorWorkspace = ({
                             label: "Diagnostic reason",
                             max: 500,
                         },
-                        {
+                        ...(repairOrder === null ? [{
                             name: "repair_order_id",
                             label: "Repair work order (optional)",
                             type: "number",
                             optional: true,
-                            value: repairOrder ? String(repairOrder) : "",
-                        },
+                        }] : []),
                     ],
                     async (values) => {
                         if (values.reason.trim().length < 10) return;
                         await send({
                             request_key: crypto.randomUUID(),
                             reason: values.reason.trim(),
-                            ...(values.repair_order_id
-                                ? {
-                                      repair_order_id: Number(
-                                          values.repair_order_id,
-                                      ),
-                                  }
-                                : {}),
+                            ...(repairOrder !== null
+                                ? { repair_order_id: repairOrder }
+                                : values.repair_order_id
+                                  ? { repair_order_id: Number(values.repair_order_id) }
+                                  : {}),
                         });
                     },
                 );
@@ -2433,27 +2449,12 @@ window.createVendorWorkspace = ({
                 device_rejected: "Diagnostic device rejected",
             };
             const failureLabels = {
-    "source_preflight": [
-        "Source identity or connection requires review",
-        "تتطلب هوية المصدر أو الاتصال مراجعة"
-    ],
-    "service_credentials": [
-        "Service credentials require review",
-        "تتطلب بيانات اعتماد الخدمة مراجعة"
-    ],
-    "source_recheck": [
-        "Source changed before dispatch; inspect registration and connection",
-        "تغير المصدر قبل الإرسال؛ افحص التسجيل والاتصال"
-    ],
-    "local_consent": [
-        "Current local authorization or request requires review",
-        "يتطلب التفويض المحلي أو الطلب الحالي مراجعة"
-    ],
-    "transport_unconfirmed": [
-        "Transport outcome unconfirmed; inspect the original request before any new request",
-        "نتيجة النقل غير مؤكدة؛ افحص الطلب الأصلي قبل أي طلب جديد"
-    ]
-};
+                source_preflight: "Source identity or connection requires review",
+                service_credentials: "Service credentials require review",
+                source_recheck: "Source changed before dispatch; inspect registration and connection",
+                local_consent: "Current local authorization or request requires review",
+                transport_unconfirmed: "Transport outcome unconfirmed; inspect the original request before any new request",
+            };
             const statusLabels = {
                 Uploading: "Diagnostic device uploading",
                 Uploaded: "Diagnostic source uploaded",
@@ -2484,8 +2485,7 @@ window.createVendorWorkspace = ({
                     diagnosticClock("expires_at", row.expires_at),
                 );
                 if (Object.hasOwn(failureLabels, row.dispatch_failure_stage)) {
-                    const label = failureLabels[row.dispatch_failure_stage];
-                    card.append(raw("p", label[document.documentElement.lang === "ar" ? 1 : 0]));
+                    card.append(ui("p", failureLabels[row.dispatch_failure_stage]));
                 }
                 if (row.repair_order_id)
                     card.append(
@@ -2517,7 +2517,7 @@ window.createVendorWorkspace = ({
                         raw("p", row.file_size + " B"),
                         raw("p", row.file_sha256),
                     );
-                if (row.can_download)
+                if (downloadable(row))
                     button(card, "Download private diagnostic file", () =>
                         download(row),
                     );
@@ -2594,6 +2594,29 @@ window.createVendorWorkspace = ({
         pane.dataset.repairOrders = "";
         parent.append(pane);
         const current = () => valid(epoch) && pane.isConnected;
+        const histories = new Set();
+        const historyLifetime = new AbortController();
+        let historyEpoch = 0;
+        const retireHistories = () => {
+            historyEpoch++;
+            for (const history of histories) history.replaceChildren();
+        };
+        controller.signal.addEventListener("abort", () => historyLifetime.abort(), {
+            once: true,
+            signal: historyLifetime.signal,
+        });
+        document.addEventListener("visibilitychange", () => {
+            if (document.hidden) retireHistories();
+        }, { signal: historyLifetime.signal });
+        window.addEventListener("pagehide", retireHistories, { signal: historyLifetime.signal });
+        const historyObserver = new MutationObserver(() => {
+            if (!current()) historyLifetime.abort();
+        });
+        historyObserver.observe(root, { childList: true, subtree: true });
+        historyLifetime.signal.addEventListener("abort", () => {
+            historyObserver.disconnect();
+            retireHistories();
+        }, { once: true });
         const path =
             base +
             `companies/${company.id}/chargers/${charger.id}/repair-orders`;
@@ -2755,6 +2778,7 @@ window.createVendorWorkspace = ({
                 history.setAttribute("aria-live", "polite");
                 history.tabIndex = -1;
                 window.EvLocale.attribute(history, "aria-label", "Repair history");
+                histories.add(history);
                 // Keep focus on the stable region before the action disables
                 // and replaces the focused pagination or retry button.
                 history.addEventListener("click", (event) => {
@@ -2769,12 +2793,24 @@ window.createVendorWorkspace = ({
                     button(history, "Refresh section", () => loadHistory(page));
                 }
                 async function loadHistory(page = 1) {
+                    if (document.hidden || !current()) return;
+                    const view = historyEpoch;
                     const request = ++historyRequest;
+                    const currentHistory = () => !document.hidden && current() &&
+                        view === historyEpoch && request === historyRequest;
+                    const pagination = history.querySelector(":scope > .pagination");
+                    const loading = ui("p", "Loading…");
+                    history.replaceChildren(loading);
+                    if (pagination) history.append(pagination);
                     let events;
                     try {
                         events = await api(`${path}/${row.id}/history?page=${page}`);
                     } catch (error) {
-                        if (!current() || request !== historyRequest || error.name === "AbortError") return;
+                        if (!currentHistory()) return;
+                        if (error.name === "AbortError") {
+                            history.replaceChildren();
+                            return;
+                        }
                         if ([401, 419].includes(error.status)) {
                             history.replaceChildren();
                             expired();
@@ -2783,7 +2819,7 @@ window.createVendorWorkspace = ({
                         showHistoryUnavailable(page);
                         return;
                     }
-                    if (!current() || request !== historyRequest) return;
+                    if (!currentHistory()) return;
                     if (!Array.isArray(events?.data) || events.current_page !== page ||
                         !Number.isSafeInteger(events.last_page) || events.last_page < page ||
                         !Number.isSafeInteger(events.total) || events.total < events.data.length ||

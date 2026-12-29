@@ -344,5 +344,29 @@
     "scope": "Reconciles sandbox tariff English fallback and private offer/order lifecycle. Extends connected sandbox-roaming to explicitly re-open active order and its source meter history after tab hiding, preserving the existing source evidence, STOP, settlement, revocation, privacy and localized view assertions.",
     "verification": "All three predecessor path preimages at the old merge base match frozen #919. Verified exact #919 locale dictionary, policy and engine using synthetic normal workspace controls. Arabic offer falls back to English with exact AED rates and preserved units before panel retirement. Backgrounding preserves zero automatic reads, drops late responses and retires offers and active order. Order and meter history open only via separate explicit scoped reads and the STOP control remains available. Both test files and production script pass Node syntax. Static audit of 159 hosted test sources including 52 paced suites found one connected expectation updated here. Chromium launcher binary and PHP are unavailable in local runtime. Hosted Chromium, synthetic connected backend and Platform remain pending.",
     "next_action": "When #919 has protected integration, verify canonical tree and queue permission before requesting the next single hosted candidate. Sandbox software evidence remains distinct from approved live partner conformance, physical charging and billing."
+  },
+  "catalog_source_age_live_locale_candidate": {
+    "requirement_id": "6.4.7",
+    "prepared_branch": "agent2/prepared-ocpi-catalog-age-language-20261228",
+    "prepared_parent": "5b33bde8144a81b2a91d4710d2e69829c1e3301c",
+    "implementation": "Localize both partner source age and platform receipt age values in public OCPI discovery using a shared live locale message. Preserve separate source values, explicit unverified availability wording, English selectors and existing source clock/freshness handling.",
+    "verification": "Exact frozen #920 normal route reproduced raw English metric units and safety wording under confirmed Arabic. Candidate normal-workspace synthetic proof using exact production locale policy, engine and dictionary verifies distinct 120-minute source and zero-minute receipt age in Arabic and English, existing mounted card and offer through forced Arabic disable, zero repeated catalog reads, and existing offer/order visibility and meter read behavior. Node syntax and Git whitespace checks passed. Static audit of 22 relevant suites confirms the English exact selectors are preserved. Browser fixture extends existing test:web-session coverage. Local Chromium wrapper lacks browser binary; hosted confirmation is pending.",
+    "next_action": "Reconcile separately after #920 protected integration and coordinator approval. One independent locale-data key allows later reconciliation with other localization candidates. Original network-adapter status and external conformance acceptance remain open."
+  },
+  "reservation_single_transport_candidate": {
+    "requirement_id": "6.3.7",
+    "prepared_branch": "agent2/prepared-ocpi-reservation-single-attempt-20261228",
+    "prepared_parent": "3cfe196e608bb8e77582390257b0efdc372fd739",
+    "implementation": "Serialize browser HTTP transports for a frozen sandbox reservation request across private-panel retirement and reopening. Keep retry disabled during the original attempt, then retain explicit replay of the original exact frozen consent, request key, offer and duration after uncertainty. Server and original conformance scope are unchanged.",
+    "verification": "Exact base snapshot reproduced two overlapping synthetic reservation POSTs through the normal customer offer and history controls after pagehide. Candidate held one POST, dispatched nothing at settlement, allowed exactly one manual identical retry after failure, and retained the 10-minute duration, target offer and explicit consent. The normal production locale and sandbox lifecycle/meter proofs still pass. Node syntax and whitespace passed. The existing test:web-session Chromium fixture covers the synthetic reservation. Hosted Chromium remains pending.",
+    "next_action": "Reconcile after predecessor integration and queue permission. Retain independent sandbox evidence and approval-gated original acceptance."
+  },
+  "sandbox_reservation_retired_acknowledgement_candidate": {
+    "requirement": "6.3.7",
+    "branch": "agent2/prepared-ocpi-reservation-acknowledgement-20261229",
+    "prepared_parent": "450bd75819f6a5111ba4bbf67551dc6e8379f07c",
+    "implementation": "Allow a retired reservation view to settle its original request only for the same current account generation and matching positive reservation receipt with unchanged connector and sandbox authority markers. Remove obsolete uncertainty from an explicitly reopened view without rendering the late receipt or fetching automatically. A lost or mismatched response retains the same frozen request for deliberate retry.",
+    "validation": "Exact baseline left a retry for a confirmed reservation after pagehide. Synthetic renderer tests passed in Dubai and Los Angeles for valid acknowledgement, no automatic read, explicit history verification, network loss, wrong connector and changed account. Existing test:web-session catalog browser fixture added settled confirmation and requires hosted Chromium. JavaScript syntax and whitespace checks passed.",
+    "acceptance": "Hosted and live partner acceptance remain open. No provider action, approval, production activation, or official coverage change."
   }
 }

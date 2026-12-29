@@ -63,8 +63,9 @@ const assert = require("node:assert/strict");
           window.workspace = createVendorWorkspace({
             root: document.querySelector("#workspace"),
             actor: () => window.actor,
-            ui: (tag, text) => {
+            ui: (tag, text, values) => {
               const node = document.createElement(tag);
+              if (window.useDiagnosticLocale) return window.EvLocale.bind(node, text, values);
               node.textContent = text;
               return node;
             },
@@ -101,12 +102,13 @@ const assert = require("node:assert/strict");
               if ((diagnostics || firmware) && path.startsWith("vendor-ops/companies/1/sites/2/chargers?"))
                 return paged([diagnostics ? { ...charger, source: "direct_unverified" } : charger]);
               if (diagnostics && path.endsWith("/diagnostic-logs?page=1")) {
+                window.diagnosticReads = (window.diagnosticReads || 0) + 1;
                 if (!window.diagnosticRead) {
                   window.diagnosticRead = true;
                   await pause;
                 }
                 return {
-                  ...paged(window.diagnosticRows ?? []), can_request: false, can_manage: false,
+                  ...paged(window.diagnosticRows ?? []), current_page: window.diagnosticPage ?? 1, can_request: false, can_manage: false,
                   evidence: "AUTHENTICATED_SOURCE", maximum_file_bytes: 524288,
                   charging_capacity_changed: false,
                 };
@@ -257,7 +259,22 @@ const assert = require("node:assert/strict");
     assert.equal(await diagnostics.getByRole("button", {
       name: "Download private diagnostic file", exact: true,
     }).count(), 0);
-    await diagnostics.evaluate(() => window.diagnosticRows.pop());
+    const noticesBeforeScopeChecks = await diagnostics.evaluate(() => notices.length);
+    await diagnostics.evaluate(() => {
+      window.diagnosticRows[1] = { ...window.diagnosticRows[0] };
+    });
+    await refresh.click();
+    await diagnostics.waitForFunction((count) => notices.length > count, noticesBeforeScopeChecks);
+    assert.equal(await source.count(), 0, "Duplicate diagnostic receipts are rejected");
+    const noticesBeforePageCheck = await diagnostics.evaluate(() => notices.length);
+    await diagnostics.evaluate(() => {
+      window.diagnosticRows.pop();
+      window.diagnosticPage = 2;
+    });
+    await refresh.click();
+    await diagnostics.waitForFunction((count) => notices.length > count, noticesBeforePageCheck);
+    assert.equal(await source.count(), 0, "A different diagnostic page cannot mount controls");
+    await diagnostics.evaluate(() => { window.diagnosticPage = 1; });
     await refresh.click();
     await source.waitFor();
     assert.equal(await diagnostics.getByRole("button", {
@@ -272,9 +289,88 @@ const assert = require("node:assert/strict");
     assert.equal(await uploadClock.textContent(), expectedUpload);
     console.log("PASS: diagnostic history validates all receipts before displaying the page.");
 
+    await diagnostics.evaluate(() => {
+      window.EvLanguages = {language: "en", updateSelector() {}};
+      window.useDiagnosticLocale = true;
+      window.diagnosticRows[0].dispatch_failure_stage = "source_preflight";
+    });
+    await diagnostics.addScriptTag({path: "services/business-api/public/locale-data.js"});
+    await diagnostics.addScriptTag({path: "services/business-api/public/locale.js"});
+    await refresh.click();
+    const failure = diagnostics.getByText("Source identity or connection requires review", {exact: true});
+    await failure.waitFor();
+    const failureNode = await failure.elementHandle();
+    const readsBeforeLanguageSwitch = await diagnostics.evaluate(() => diagnosticReads);
+    await diagnostics.evaluate(() => {
+      window.EvLanguages.language = "ar";
+      dispatchEvent(new Event("ev:language-activation"));
+    });
+    assert.equal(await failureNode.textContent(), "تتطلب هوية المصدر أو الاتصال مراجعة");
+    assert.equal(await failureNode.evaluate(node => node.isConnected), true);
+    assert.equal(await diagnostics.evaluate(() => diagnosticReads), readsBeforeLanguageSwitch);
+    await diagnostics.evaluate(() => {
+      window.EvLanguages.language = "en";
+      dispatchEvent(new Event("ev:language-activation"));
+    });
+    assert.equal(await failureNode.textContent(), "Source identity or connection requires review");
+    assert.equal(await diagnostics.evaluate(() => diagnosticReads), readsBeforeLanguageSwitch);
+
+    const translatedSource = diagnostics.getByText(
+      "Registered source diagnostics; physical device unverified.", { exact: true },
+    );
     const download = diagnostics.getByRole("button", {
       name: "Download private diagnostic file", exact: true,
     });
+    await diagnostics.evaluate(async () => {
+      const bytes = Uint8Array.of(1, 2, 3);
+      const digest = await crypto.subtle.digest("SHA-256", bytes);
+      window.diagnosticRows[0].file_sha256 = [...new Uint8Array(digest)]
+        .map((byte) => byte.toString(16).padStart(2, "0")).join("");
+      window.downloadReceipts = [];
+      const click = HTMLAnchorElement.prototype.click;
+      HTMLAnchorElement.prototype.click = function () {
+        if (this.download.startsWith("charger-log-")) {
+          window.downloadReceipts.push(this.download);
+          return;
+        }
+        return click.call(this);
+      };
+      window.diagnosticTransferLength = "5";
+      window.diagnosticDownloads = [];
+      window.fetch = async (url, { credentials, redirect, signal }) => {
+        window.diagnosticDownloads.push({ url, credentials, redirect, hasSignal: signal instanceof AbortSignal });
+        return new Response(
+          window.diagnosticTransferCorrupt ? Uint8Array.of(3, 2, 1) : bytes,
+          { headers: {
+            "content-type": "application/octet-stream",
+            "content-length": window.diagnosticTransferLength,
+          } },
+        );
+      };
+    });
+    await refresh.click();
+    await translatedSource.waitFor();
+    const noticesBeforeTransfer = await diagnostics.evaluate(() => notices.length);
+    await download.click();
+    await diagnostics.waitForFunction((count) => notices.length > count, noticesBeforeTransfer);
+    assert.deepEqual(await diagnostics.evaluate(() => downloadReceipts), []);
+    const noticesBeforeChecksum = await diagnostics.evaluate(() => notices.length);
+    await diagnostics.evaluate(() => {
+      window.diagnosticTransferLength = "3";
+      window.diagnosticTransferCorrupt = true;
+    });
+    await download.click();
+    await diagnostics.waitForFunction((count) => notices.length > count, noticesBeforeChecksum);
+    assert.deepEqual(await diagnostics.evaluate(() => downloadReceipts), []);
+    await diagnostics.evaluate(() => { window.diagnosticTransferCorrupt = false; });
+    await download.click();
+    await diagnostics.waitForFunction(() => downloadReceipts.length === 1);
+    assert.deepEqual(await diagnostics.evaluate(() => downloadReceipts), ["charger-log-12.bin"]);
+    assert.deepEqual(await diagnostics.evaluate(() => diagnosticDownloads), Array.from({ length: 3 }, () => ({
+      url: "/api/vendor-ops/companies/1/chargers/3/diagnostic-logs/12/download",
+      credentials: "same-origin", redirect: "error", hasSignal: true,
+    })));
+
     await diagnostics.evaluate(() => {
       window.transfers = [];
       window.fetch = (_, { signal }) => new Promise((resolve, reject) => {
@@ -289,7 +385,7 @@ const assert = require("node:assert/strict");
     await download.click();
     assert.equal(await diagnostics.evaluate(() => transfers[1].aborted), false);
     await refresh.click();
-    await source.waitFor();
+    await translatedSource.waitFor();
     assert.equal(await diagnostics.evaluate(() => transfers[1].aborted), true);
     console.log("PASS: page departure and receipt replacement abort private transfers independently.");
 

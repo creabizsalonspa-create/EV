@@ -1603,23 +1603,35 @@ function regionalRolloutReview(region, epoch) {
 
     function historyControl(domain, generation) {
         const holder = document.createElement("div");
+        holder.dataset.regionalReviewHistory = "";
         const output = document.createElement("div");
+        output.tabIndex = -1;
+        output.setAttribute("aria-live", "polite");
         const toggle = node("button", ["Review history", "سجل المراجعات"]);
         toggle.type = "button";
         let pending = false;
         let sequence = 0;
-        const active = () => current() && holder.isConnected && generation === renderGeneration;
-        async function load(before = null) {
+        const active = () => !document.hidden && current() && holder.isConnected && generation === renderGeneration;
+        holder.addEventListener("ev:retire-regional-review-history", () => {
+            sequence++;
+            pending = false;
+            toggle.disabled = false;
+            output.replaceChildren();
+        });
+        async function load(before = null, trigger = toggle) {
             if (!active() || pending) return;
             pending = true;
             const own = ++sequence;
+            if (document.activeElement === trigger) output.focus({preventScroll:true});
             toggle.disabled = true;
             output.replaceChildren(node("p", ["Reading private history…", "جارٍ قراءة السجل الخاص…"]));
             const valid = () => active() && sequence === own;
             const query = new URLSearchParams({configuration_revision: String(region.configuration_revision), domain});
             if (before !== null) query.set("before_id", String(before));
+            let replyReceived = false;
             try {
                 const data = await api(path + "/history?" + query.toString(), "GET");
+                replyReceived = true;
                 if (!valid()) return;
                 if (data?.country !== region.country || data.configuration_revision !== region.configuration_revision ||
                     data.current_configuration_revision !== region.configuration_revision || data.domain !== domain ||
@@ -1656,17 +1668,34 @@ function regionalRolloutReview(region, epoch) {
                 if (data.next_before_id !== null) {
                     const next = node("button", ["Older reviews", "المراجعات الأقدم"]);
                     next.type = "button";
-                    next.onclick = () => { if (next.isConnected && valid()) return load(data.next_before_id); };
+                    next.onclick = () => { if (next.isConnected && valid()) return load(data.next_before_id, next); };
                     output.append(next);
                 }
             } catch (error) {
                 if (!valid()) return;
+                const code = error?.status;
+                if (!replyReceived && (code == null || code === 408 || code === 429 || (code >= 500 && code <= 599))) {
+                    const retry = node("button", ["Retry this history page", "أعد تحميل صفحة السجل هذه"]);
+                    retry.type = "button";
+                    retry.onclick = () => { if (retry.isConnected && valid()) return load(before, retry); };
+                    output.replaceChildren(
+                        node("p", ["History page could not be loaded.", "تعذّر تحميل صفحة السجل."]),
+                        retry,
+                    );
+                    return;
+                }
                 const message = node("p", ["History unavailable. Refresh regional settings.", "السجل غير متاح. حدّث إعدادات المنطقة."]);
-                if (retireOnDenial(error)) status.replaceChildren(message);
-                else output.replaceChildren(message);
+                const focusInHistory = document.activeElement === output ||
+                    output.contains(document.activeElement);
+                if (retireOnDenial(error)) {
+                    status.replaceChildren(message);
+                    if (focusInHistory) open.focus({preventScroll:true});
+                } else output.replaceChildren(message);
             } finally {
-                pending = false;
-                toggle.disabled = false;
+                if (sequence === own) {
+                    pending = false;
+                    toggle.disabled = false;
+                }
             }
         }
         toggle.onclick = () => load();
@@ -1761,6 +1790,16 @@ function regionalRolloutReview(region, epoch) {
     open.onclick = () => request("GET");
     return panel;
 }
+function retireRegionalReviewHistory() {
+    el("region-list")?.querySelectorAll("[data-regional-review-history]").forEach(holder => {
+        holder.dispatchEvent(new Event("ev:retire-regional-review-history"));
+    });
+}
+document.addEventListener("visibilitychange", () => {
+    if (document.hidden) retireRegionalReviewHistory();
+});
+window.addEventListener("pagehide", retireRegionalReviewHistory);
+
 async function regions() {
     const epoch = client.sessionEpoch;
     const generation = ++regionalReadGeneration;

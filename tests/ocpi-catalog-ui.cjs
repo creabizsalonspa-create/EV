@@ -175,6 +175,8 @@ const assert = require('node:assert/strict');
         await offerPage.evaluate(async()=>{
             await window.EvLanguages.refresh();
             window.offerReads=0;
+            window.reservationRequests=[];
+            window.reservationHistoryReads=0;
             const paged=data=>({data,current_page:1,last_page:1,total:data.length});
             const ui=(tag,key,values)=>{
                 const el=document.createElement(tag);
@@ -185,15 +187,39 @@ const assert = require('node:assert/strict');
             await window.createRoamingWorkspace({
                 publicRoot:document.querySelector('#public'),privateRoot:document.querySelector('#private'),
                 ui,actor:()=>({id:3,role:'customer'}),notice:error=>{throw error;},
-                api:async(path,method='GET')=>{
+                api:async(path,method='GET',body)=>{
                     if(path==='roaming/favorites/status')return {favorite_record_ids:[]};
+                    if(path==='roaming/locations/7/sandbox-reservations'&&method==='POST'){
+                        window.reservationRequests.push(body);
+                        if(window.reservationRequests.length===1)
+                            return new Promise((_,reject)=>{window.finishReservation=()=>reject(new Error('Synthetic response lost'));});
+                        if(window.reservationRequests.length===3)
+                            return new Promise(resolve=>{
+                                window.finishReservation=()=>{
+                                    window.confirmedReservation={id:27,intent_kind:'reservation',evse_uid:'E1',connector_id:'1',
+                                        location_name:'Synthetic settled reservation',reservation_billing_supported:false,
+                                        real_payment_processed:false,evidence:'SANDBOX_PARTNER_UNVERIFIED',
+                                        billing_eligible:false,live_commands_enabled:false,local_invoice_created:false,
+                                        physical_charging_verified:false};
+                                    resolve(window.confirmedReservation);
+                                };
+                            });
+                        return {evidence:'SANDBOX_PARTNER_UNVERIFIED',billing_eligible:false,
+                            live_commands_enabled:false,local_invoice_created:false,physical_charging_verified:false};
+                    }
                     if(method!=='GET')throw Error('Unexpected offer action');
+                    if(path==='roaming/sandbox-orders?page=1'){
+                        window.reservationHistoryReads++;
+                        return paged(window.confirmedReservation ? [window.confirmedReservation] : []);
+                    }
                     if(path==='roaming/locations?page=1')return paged([{id:7,evidence:'PARTNER_REPORTED_UNVERIFIED',
-                        availability:'unknown',remote_control:false,reservable:false,location:{name:'Synthetic OCPI tariff',id:'7'}}]);
+                        availability:'unknown',remote_control:false,reservable:false,reported_source_age_minutes:120,
+                        received_age_minutes:0,location:{name:'Synthetic OCPI tariff',id:'7'}}]);
                     if(path==='roaming/locations/7/sandbox-offers'){
                         window.offerReads++;
                         return {evidence:'SANDBOX_PARTNER_UNVERIFIED',live_commands_enabled:false,billing_eligible:false,provider_name:'Synthetic provider',
-                            offers:[{evse_uid:'E1',connector_id:'1',tariff_id:'T1',tariff:{currency:'AED',elements:[{price_components:[
+                            reservation_supported:true,reservation_terms_version:'sandbox-reservation-preauthorization-v1',
+                            offers:[{evse_uid:'E1',connector_id:'1',tariff_id:'T1',reservation_supported:true,offer_hash:'synthetic-offer',tariff:{currency:'AED',elements:[{price_components:[
                                 {type:'TIME',price:'1.25',step_size:60,vat:null},{type:'FLAT',price:'2.00',step_size:1,vat:'5.0'}
                             ]}]}}]};
                     }
@@ -201,6 +227,10 @@ const assert = require('node:assert/strict');
                 }
             }).setActor();
         });
+        const catalogCard=offerPage.locator('[data-partner-location-id="7"]');
+        await catalogCard.getByText('120 دقيقة · ليس توافراً مباشراً',{exact:true}).waitFor();
+        assert.equal(await catalogCard.getByText('0 دقيقة · ليس توافراً مباشراً',{exact:true}).count(),1);
+        const catalogIdentity=await catalogCard.elementHandle();
         await offerPage.getByRole('button',{name:'عرض عروض التجوال التجريبي',exact:true}).click();
         const tariff=offerPage.locator('[data-sandbox-offer]');
         await tariff.getByText('لكل ساعة شحن',{exact:true}).waitFor();
@@ -208,6 +238,9 @@ const assert = require('node:assert/strict');
         offerPolicy={...offerPolicy,enabled_languages:['en'],revision:2};
         await offerPage.evaluate(()=>window.EvLanguages.refresh({force:true}));
         assert.equal(await offerPage.locator('html').getAttribute('lang'),'en');
+        assert.equal(await catalogIdentity.evaluate(node=>node.isConnected),true);
+        assert.equal(await catalogCard.getByText('120 min · not live availability',{exact:true}).count(),1);
+        assert.equal(await catalogCard.getByText('0 min · not live availability',{exact:true}).count(),1);
         for(const unit of ['per charging hour','seconds','session','Not reported'])
             assert.equal(await tariff.getByText(unit,{exact:true}).count(),1);
         assert.match(await tariff.textContent(),/1\.25 AED/);
@@ -219,6 +252,50 @@ const assert = require('node:assert/strict');
         await offerPage.getByRole('button',{name:'View sandbox offers',exact:true}).click();
         await tariff.getByText('per charging hour',{exact:true}).waitFor();
         assert.equal(await offerPage.evaluate(()=>window.offerReads),2);
+        const reservation=offerPage.locator('[data-sandbox-reservation]');
+        await reservation.locator('select').selectOption('10');
+        await reservation.getByRole('checkbox').check();
+        await reservation.getByRole('button',{name:'Reserve sandbox EVSE',exact:true}).click();
+        await offerPage.waitForFunction(()=>window.reservationRequests.length===1);
+        await offerPage.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
+        await offerPage.getByRole('button',{name:'Review sandbox history',exact:true}).click();
+        const retry=offerPage.getByRole('button',{name:'Retry same sandbox request',exact:true});
+        await retry.waitFor();
+        assert.equal(await retry.isDisabled(),true);
+        await retry.evaluate(node=>node.click());
+        assert.equal(await offerPage.evaluate(()=>window.reservationRequests.length),1);
+        await offerPage.evaluate(()=>window.finishReservation());
+        await offerPage.waitForFunction(()=>[...document.querySelectorAll('button')].some(node=>
+            node.textContent==='Retry same sandbox request'&&!node.disabled));
+        assert.equal(await offerPage.evaluate(()=>window.reservationRequests.length),1);
+        await retry.click();
+        await offerPage.getByText('No sandbox activity',{exact:true}).waitFor();
+        const requests=await offerPage.evaluate(()=>window.reservationRequests);
+        assert.equal(requests.length,2);
+        assert.deepEqual(requests[0],requests[1]);
+        assert.match(requests[0].request_key,/^[a-f0-9-]{36}$/);
+        assert.equal(requests[0].duration_minutes,10);
+        assert.equal(requests[0].offer_hash,'synthetic-offer');
+        assert.equal(requests[0].consent,true);
+        await offerPage.getByRole('button',{name:'View sandbox offers',exact:true}).click();
+        await reservation.locator('select').selectOption('5');
+        await reservation.getByRole('checkbox').check();
+        await reservation.getByRole('button',{name:'Reserve sandbox EVSE',exact:true}).click();
+        await offerPage.waitForFunction(()=>window.reservationRequests.length===3);
+        await offerPage.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
+        await offerPage.getByRole('button',{name:'Review sandbox history',exact:true}).click();
+        await retry.waitFor();
+        assert.equal(await retry.isDisabled(),true);
+        const readsBeforeAcknowledgement=await offerPage.evaluate(()=>window.reservationHistoryReads);
+        await offerPage.evaluate(()=>window.finishReservation());
+        await retry.waitFor({state:'detached'});
+        assert.equal(await offerPage.evaluate(()=>window.reservationHistoryReads),readsBeforeAcknowledgement);
+        const settledOrder=offerPage.locator('[data-sandbox-order="27"]');
+        assert.equal(await settledOrder.count(),0);
+        await offerPage.locator('[data-roaming-sandbox]').getByRole('button',{name:'Refresh',exact:true}).click();
+        await settledOrder.getByText('Synthetic settled reservation · E1 / 1',{exact:true}).waitFor();
+        assert.deepEqual(await offerPage.evaluate(()=>[window.reservationRequests.length,window.reservationHistoryReads]),
+            [3,readsBeforeAcknowledgement+1]);
         await offerPage.close();
 
         const customer = await browser.newPage();

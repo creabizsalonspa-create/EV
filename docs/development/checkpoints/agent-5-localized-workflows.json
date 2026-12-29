@@ -1,0 +1,147 @@
+{
+  "agent": 5,
+  "requirements": [
+    "2.10.5",
+    "5.2.9",
+    "6.4.7",
+    "4.6.5",
+    "6.3.7"
+  ],
+  "branch": "agent5/prepared-localized-private-and-source-workflows-20261229",
+  "prepared_parent": "82e7d93e3665bcf193d4b15132dfa28460382339",
+  "blocked_by_protected_pr": {
+    "number": 920,
+    "head": "5b33bde8144a81b2a91d4710d2e69829c1e3301c",
+    "platform": 52442199224,
+    "native": 52442199234
+  },
+  "sources": {
+    "privacy": "0755b18706e15771427821d25eae32217d5d2300",
+    "ocpi": "1646c19d2b629fdbd6b9f6e3edb52e2d7eaa38e8",
+    "diagnostics": "2d5a3ac3b94544a8c170a4d11b4b83afb7ae7485"
+  },
+  "implementation": "Combine the tested private account copy preview, source and receipt age language, and repair-scoped diagnostic readback and failure-language updates. English follows the default and mounted labels follow confirmed Arabic policy.",
+  "verification": "All 46 privacy cases passed with the combined dictionary in Dubai and Honolulu. Exact OCPI renderer proof passed in Dubai and Los Angeles. The charging component verified all five localized dispatch failures and five repair-scoped diagnostic tests. Static validation preserved 1,403 original resources and verified 21 additive bilingual entries with consistent placeholders. The combined connected browser suites await protected verification.",
+  "next_action": "Wait for protected regional and finance receipt integration, then reconcile its exact merged tree, including the finalized-rate CDR follow-up, before opening this serialized candidate.",
+  "regional_history_retry": {
+    "parent": "3cfe196e608bb8e77582390257b0efdc372fd739",
+    "implementation": "Offer a bilingual explicit retry for temporary regional review history read failures. Preserve the exact older-page cursor and authenticated review scope. Definitive denials retire the panel, and malformed or out-of-scope replies require regional settings refresh.",
+    "verification": "The preceding candidate failed to offer same-cursor recovery. All twelve registered regional tests passed in Dubai and Los Angeles. Covered transient older-page retry, no duplicate after a detached control, denial, stale revision and cross-domain response. Protected hosted acceptance remains pending."
+  },
+  "workflow_followups": {
+    "native_private_copy": "276c708ac4dbc9c1daf35c108f590c4be7cc4a32",
+    "sandbox_reservation": "4162ef9794e2e73a3b3de8724a9b88c8028fe3fb",
+    "verification": "Native source checks covered seven receipt variants against the PHP contract. The Flutter widget tests require hosted Native execution. Synthetic sandbox fixtures reproduce concurrent reservation requests on the prior source and verify a single in-flight request and explicit equivalent replay after settlement. Existing frozen scope and write protections remain."
+  },
+  "preceding_prepared_finance": {
+    "head": "7e6fe670cd5ef56432aa1f198c54351078efa6c5",
+    "tree": "391310485f597bf016cbcbb5036fab839282ea94",
+    "merge_base": "82e7d93e3665bcf193d4b15132dfa28460382339",
+    "verification": "Exact file-patch comparison found no overlap between the latest prepared finance receipt changes and the localized workflow changes. This ref includes the finance follow-up as its second parent. Await protective validation of both candidates in sequence."
+  },
+  "regional_history_visibility": {
+    "base": "450bd75819f6a5111ba4bbf67551dc6e8379f07c",
+    "requirements": [
+      "4.6.5"
+    ],
+    "implementation": "Clear visible private regional review history on page hide or backgrounding. Ignore retired replies. Restore private history only after a new explicit read in the current view. Regional form input stays mounted.",
+    "verification": "The exact preceding renderer failed the pagehide privacy regression. All thirteen focused regional cases passed in Dubai and Los Angeles with the exact combined dictionary, including no hidden or automatic read, old response fencing after explicit reopening, intact drafts, and mounted English and Arabic behavior. Hosted validation remains pending. The retired request also resolved while its replacement was still pending. It could neither unlock that control nor start another read."
+  },
+  "latest_prepared_parent": {
+    "finance": "2622c6ade0829548d8667fba61e41dcee7281367",
+    "finance_tree": "dfdd1c527a6cfc0f5c2586dc3f26c639c69ebe82",
+    "regional_visibility": "5c5b6eba5850bf297e6caa8658f32022f65b1371",
+    "reservation_acknowledgement": "ede095b7ba2b41f548aaf7aeed2a47d1a0e84b31",
+    "native_copy_history": "d18d63a03ce9b129973dccc122809d8c27fb8061",
+    "verification": "Verified disjoint file changes with each prepared parent. Finance fixture syntax and exact Dubai/Los Angeles renderer proof passed. The reservation renderer passed valid, mismatched and lost acknowledgement cases and an account switch in Dubai and Los Angeles. Native contract validation passed and the two widget fixtures await hosted Flutter. No production acceptance is claimed."
+  },
+  "repair_history_visibility": {
+    "source": "de15ea22a183895148442aa6a1f4c08a0d58b40b",
+    "requirements": [
+      "5.2.9"
+    ],
+    "verification": "The exact prior repair renderer retained a private note on pagehide. Six diagnostic tests passed in Dubai and Los Angeles after clearing visible history and fencing late replies. The existing connected browser covers explicit reopening and the retained repair form, pending hosted execution."
+  },
+  "prerequisite_integration": {
+    "pr": 920,
+    "source": "5b33bde8144a81b2a91d4710d2e69829c1e3301c",
+    "merge": "71ecfadfc2b20939d70d27d6badfded053d4f2f5",
+    "platform": 52442199224,
+    "native": 52442199234,
+    "conclusion": "Accepted through protected integration after all eight exact-source jobs passed."
+  },
+  "active_preceding_pull_request": {
+    "pr": 921,
+    "head": "931c2ce23bca89ec98849daeb8ee08647209c245",
+    "base": "71ecfadfc2b20939d70d27d6badfded053d4f2f5",
+    "prior_head": "6483bdc52471cf41ba346d6c2604f3ba333a6c44",
+    "recorded_workflows": [
+      {
+        "name": "Native client validation",
+        "id": 52457799605
+      },
+      {
+        "name": "Platform validation",
+        "id": 52457799608
+      },
+      {
+        "name": "Finance commercial validation",
+        "id": 52457799678
+      }
+    ],
+    "status": "Payout fixture, authenticated Composer lock and matching declaration snapshot are verified locally. The earlier corrected source passed hosted Composer audit. Exact new protected checks are pending.",
+    "next_action": "Verify exact Platform, Finance and Native results and protected integration of PR #921 before promoting this follow-on."
+  },
+  "combined_smoke": {
+    "tests": 65,
+    "timezones": [
+      "Asia/Dubai",
+      "America/Los_Angeles"
+    ],
+    "scope": "Regional rollout, repair diagnostics and customer/vendor privacy. The separate sandbox acknowledgement proof passed in both time zones. Exact code and test blobs were verified. Flutter widgets and connected browser remain pending."
+  },
+  "regional_history_keyboard": {
+    "requirement": "4.6.5",
+    "parent": "938916ea0a3aa849e702918d14bf2680f4ea596c",
+    "implementation": "Keep keyboard focus in the regional history results during reads, paging and retry. After access is denied, restore focus to the persistent review control only if the retired results held focus.",
+    "verification": "The prior renderer lost the focused history target in the regression fixture. All fourteen regional tests pass in Dubai and Los Angeles, including retry, deliberate focus movement outside the panel, localized updates and definitive denial. Hosted validation awaits protected selection."
+  },
+  "first_admin_language_read": {
+    "requirement": "2.10.5",
+    "source": "ee2742b104de6633c53ae81241af310f59ed5294",
+    "implementation": "The first authoritative Super Admin read now announces its confirmed policy revision to stale same-browser tabs. Each tab re-reads policy and preserves saved Arabic when falling back to English.",
+    "verification": "The previous source failed the two-tab check. All eight VM policy checks passed in Dubai and Los Angeles. The registered Chromium fixture remains pending."
+  },
+  "receipt_candidate_integration": {
+    "pr": 921,
+    "source": "931c2ce23bca89ec98849daeb8ee08647209c245",
+    "merge": "e4ba7694c4a9005181fc277f15facd38e7d98f91",
+    "tree": "aa654629c6fd4a5e89bf245f03151f38365d65f1",
+    "platform": 52457799608,
+    "finance": 52457799678,
+    "native": 52457799605,
+    "result": "All nine exact-source jobs passed. Protected merge parents and tree were verified. Original requirement completion and production acceptance remain separate."
+  },
+  "local_browser_preflight": {
+    "source": "ebcb042f84c95df288cc023db143ef70e87e8f82",
+    "verification": "Checksum-verified Chromium headless shell ran the exact language activation, roaming catalog and privacy Admin browser fixtures. All three passed, including English default and RTL, first authoritative Super Admin cross-tab refresh, and synthetic private data and reservation flows. Eleven exact source and fixture hashes matched the prepared candidate. Connected production-equivalent and native runs remain required."
+  },
+  "protected_browser_fixture_recovery": {
+    "pr": 922,
+    "prior_source": "d7fbb87d83e77969556efc92c433cfb875965f1d",
+    "prior_platform": 52501241240,
+    "failed_job": 162423440444,
+    "prior_native": 52501241214,
+    "root_cause": "The fixture continued using its raw diagnostic resource key after switching to the real bilingual renderer. Later transfer and history waits must use the production English label with the physical-verification qualifier.",
+    "verification": "All five phases of exact vendor-section-read passed in Chromium in Dubai and Los Angeles, including retained English and Arabic captions, private transfer retirement and explicit firmware preview reopening. Native passed at the prior source. New exact hosted runs are required."
+  },
+  "reservation_session_fixture_recovery": {
+    "pr": 922,
+    "prior_source": "1a41ef7573c58759d57e80aa131532a9b74f4ea6",
+    "platform_run": 52512203815,
+    "failed_job": 162460497240,
+    "native_run": 52512203830,
+    "root_cause": "The reservation VM consumed unrelated browser startup listeners while slicing the simulations function. The fixture now ends at the next function boundary. Production listeners, live policy and authority are unchanged.",
+    "verification": "The frozen fixture reproduced the same sole failure. All 34 exact-asset reservation, station-time and regional Admin cases passed in Dubai and Los Angeles, including retired session authority and regional page visibility. An audit of 103 directly registered test files found no second unintended listener consumer. New protected checks remain required."
+  }
+}

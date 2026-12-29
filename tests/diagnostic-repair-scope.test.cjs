@@ -1,0 +1,235 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+const vm = require("node:vm");
+
+test("repair-scoped diagnostic history rejects any receipt from a different work order", () => {
+  const source = fs.readFileSync(process.env.DIAGNOSTIC_VENDOR_SOURCE ||
+    path.join(__dirname, "../services/business-api/public/vendor-ops.js"), "utf8");
+  const section = source.indexOf("async function diagnosticFiles(");
+  const start = source.indexOf("            if (\n                !result ||", section);
+  const end = source.indexOf("            history.append(", start);
+  assert.ok(section >= 0 && start > section && end > start);
+  const guard = new vm.Script(source.slice(start, end));
+  const receipt = {
+    id: 12, protocol: "1.6", evidence: "AUTHENTICATED_SOURCE",
+    physical_device_verified: false, can_download: true, repair_order_id: 7,
+  };
+  const verify = (repairOrder, data) => guard.runInNewContext({
+    repairOrder, page: 1,
+    result: {
+      can_request: true, can_manage: true, evidence: "AUTHENTICATED_SOURCE",
+      maximum_file_bytes: 524288, charging_capacity_changed: false,
+      current_page: 1, last_page: 1, total: data.length, data,
+    },
+  });
+  for (const unexpected of [9, null, undefined, "7"]) {
+    assert.throws(() => verify(7, [receipt, { ...receipt, id: 13, repair_order_id: unexpected }]),
+      /Unexpected diagnostic receipt/);
+  }
+  assert.doesNotThrow(() => verify(7, [receipt]));
+  assert.doesNotThrow(() => verify(7, []));
+  assert.doesNotThrow(() => verify(null, [receipt, { ...receipt, id: 13, repair_order_id: null }]));
+});
+
+test("scoped diagnostic requests retain the selected repair even if form values differ", async () => {
+  const source = fs.readFileSync(process.env.DIAGNOSTIC_VENDOR_SOURCE ||
+    path.join(__dirname, "../services/business-api/public/vendor-ops.js"), "utf8");
+  const section = source.indexOf("async function diagnosticFiles(");
+  const start = source.indexOf('                form(\n                    history,\n                    "Request diagnostic file",', section);
+  const end = source.indexOf("            }\n            const states", start);
+  assert.ok(start > section && end > start);
+  const render = new vm.Script(source.slice(start, end));
+  async function submit(repairOrder, input) {
+    let fields, handler, request;
+    render.runInNewContext({
+      history: {}, repairOrder, crypto: { randomUUID: () => "synthetic-key" },
+      form: (_region, _title, result, callback) => { fields = result; handler = callback; },
+      send: async (payload) => { request = payload; },
+    });
+    await handler({reason: "Synthetic diagnostic evidence", repair_order_id: input});
+    return [fields.some((field) => field.name === "repair_order_id"), request.repair_order_id];
+  }
+  assert.deepEqual(await submit(7, "9"), [false, 7]);
+  assert.deepEqual(await submit(7, ""), [false, 7]);
+  assert.deepEqual(await submit(null, "9"), [true, 9]);
+  assert.deepEqual(await submit(null, ""), [true, undefined]);
+});
+
+test("diagnostic download controls and fetch use the same bounded receipt metadata", () => {
+  const source = fs.readFileSync(process.env.DIAGNOSTIC_VENDOR_SOURCE ||
+    path.join(__dirname, "../services/business-api/public/vendor-ops.js"), "utf8");
+  const section = source.indexOf("async function diagnosticFiles(");
+  const start = source.indexOf("        function downloadable(row)", section);
+  const end = source.indexOf("        async function download(row)", start);
+  assert.ok(start > section && end > start);
+  const context = vm.createContext({});
+  new vm.Script(source.slice(start, end)).runInContext(context);
+  const receipt = { can_download: true, file_size: 524288, file_sha256: "a".repeat(64) };
+  assert.equal(context.downloadable(receipt), true);
+  for (const invalid of [
+    {file_size: 0}, {file_size: 524289}, {file_size: "24"}, {file_size: 1.5},
+    {file_sha256: null}, {file_sha256: "a".repeat(63)}, {file_sha256: ["a".repeat(64)]},
+    {can_download: false},
+  ]) {
+    assert.equal(context.downloadable({ ...receipt, ...invalid }), false);
+  }
+  assert.match(source.slice(end), /if \(!historyCurrent\(\) \|\| !downloadable\(row\)\) return;/);
+  assert.match(source.slice(end), /if \(downloadable\(row\)\)\s+button\(card, "Download private diagnostic file"/);
+});
+
+test("diagnostic transfer stops before reading a body with contradictory unencoded length", async () => {
+  const source = fs.readFileSync(process.env.DIAGNOSTIC_VENDOR_SOURCE ||
+    path.join(__dirname, "../services/business-api/public/vendor-ops.js"), "utf8");
+  const section = source.indexOf("async function diagnosticFiles(");
+  const start = source.indexOf("        async function download(row)", section);
+  const end = source.indexOf("        try {\n            if (!historyCurrent()) return;", start);
+  assert.ok(start > section && end > start);
+  const handler = new vm.Script(source.slice(start, end));
+  async function transfer(length, encoding) {
+    let cancellation = 0, reads = 0;
+    const context = vm.createContext({
+      historyCurrent: () => true, downloadable: () => true, path: "fixture",
+      reads: { signal: new AbortController().signal },
+      fetch: async () => ({
+        ok: true, status: 200,
+        headers: { get: (key) => ({
+          "content-type": "application/octet-stream", "content-length": length,
+          "content-encoding": encoding,
+        })[key] ?? null },
+        body: {
+          cancel: async () => { cancellation++; },
+          getReader: () => { reads++; throw Error("Fixture stream reached"); },
+        },
+      }),
+    });
+    handler.runInContext(context);
+    const expectedFailure = !encoding && length !== null && length !== "3";
+    await assert.rejects(context.download({id: 2, file_size: 3}),
+      expectedFailure ? /Diagnostic integrity mismatch/ : /Fixture stream reached/);
+    return [reads, cancellation];
+  }
+  assert.deepEqual(await transfer("12"), [0, 1]);
+  assert.deepEqual(await transfer("03"), [0, 1]);
+  assert.deepEqual(await transfer("3"), [1, 0]);
+  assert.deepEqual(await transfer(null), [1, 0]);
+  assert.deepEqual(await transfer("12", "gzip"), [1, 0]);
+});
+
+test("diagnostic stream always releases its reader and only publishes verified current bytes", async () => {
+  const source = fs.readFileSync(process.env.DIAGNOSTIC_VENDOR_SOURCE ||
+    path.join(__dirname, "../services/business-api/public/vendor-ops.js"), "utf8");
+  const start = source.indexOf("        async function download(row)", source.indexOf("async function diagnosticFiles("));
+  const end = source.indexOf("        try {\n            if (!historyCurrent()) return;", start);
+  assert.ok(start >= 0 && end > start);
+  const handler = new vm.Script(source.slice(start, end));
+  const { createHash, webcrypto } = require("node:crypto");
+  const bytes = Uint8Array.of(1, 2, 3);
+  const expected = createHash("sha256").update(bytes).digest("hex");
+  async function transfer({ wrong = false, oversize = false, retire = false, failCancel = false } = {}) {
+    let index = 0, clicks = 0, releases = 0, current = true;
+    const context = vm.createContext({
+      historyCurrent: () => current, downloadable: () => true, path: "fixture",
+      reads: { signal: new AbortController().signal }, Blob, downloads: new Set(),
+      crypto: webcrypto, setTimeout: (callback) => callback(),
+      URL: { createObjectURL: () => "blob:fixture", revokeObjectURL() {} },
+      document: { createElement: () => ({click: () => { clicks++; }, remove() {}}), body: {append() {}} },
+      fetch: async () => ({
+        ok: true, status: 200, headers: {get: (key) => key === "content-type" ? "application/octet-stream" : null},
+        body: {getReader: () => ({
+          read: async () => {
+            if (index++) return {done: true};
+            if (retire) current = false;
+            return {done: false, value: oversize ? Uint8Array.of(1, 2, 3, 4) : bytes};
+          },
+          cancel: async () => { if (failCancel) throw Error("Synthetic cancellation error"); },
+          releaseLock: () => { releases++; },
+        })},
+      }),
+    });
+    handler.runInContext(context);
+    const download = context.download({id: 2, file_size: 3, file_sha256: wrong ? "0".repeat(64) : expected});
+    if (oversize) await assert.rejects(download, /Diagnostic file exceeds limit/);
+    else if (wrong && !retire) await assert.rejects(download, /Diagnostic integrity mismatch/);
+    else await download;
+    return [clicks, releases, context.downloads.size];
+  }
+  assert.deepEqual(await transfer(), [1, 1, 0]);
+  assert.deepEqual(await transfer({wrong: true}), [0, 1, 0]);
+  assert.deepEqual(await transfer({retire: true}), [0, 1, 0]);
+  assert.deepEqual(await transfer({oversize: true, failCancel: true}), [0, 1, 0]);
+});
+
+test("private repair history retires when hidden and requires an explicit fresh read", async () => {
+  const source = fs.readFileSync(process.env.DIAGNOSTIC_VENDOR_SOURCE ||
+    path.join(__dirname, "../services/business-api/public/vendor-ops.js"), "utf8");
+  const start = source.indexOf("    async function repairOrders(");
+  const end = source.indexOf("    async function diagnostics(", start);
+  assert.ok(start >= 0 && end > start);
+
+  class Element extends EventTarget {
+    constructor(text = "") {
+      super();
+      this.textContent = text;
+      this.children = [];
+      this.dataset = {};
+      this.isConnected = true;
+    }
+    append(...nodes) { this.children.push(...nodes); }
+    replaceChildren(...nodes) { this.children = nodes; }
+    querySelector() { return null; }
+    setAttribute() {}
+    get text() { return this.textContent + this.children.map(child => child.text).join(""); }
+  }
+  const parent = new Element();
+  const owner = new AbortController();
+  const window = new EventTarget();
+  window.EvLocale = {attribute() {}};
+  const document = Object.assign(new EventTarget(), {
+    hidden: false,
+    createElement: () => new Element(),
+  });
+  let readHistory, historyReads = 0, finish;
+  const result = (note) => ({
+    current_page: 1, last_page: 1, total: 1,
+    data: [{state: "open", note, created_at: null}],
+  });
+  const context = vm.createContext({
+    parent, root: parent, controller: owner, document, window, Element, AbortController,
+    MutationObserver: class {observe() {} disconnect() {}},
+    base: "vendor-ops/", valid: () => true, notice: (error) => { throw error; },
+    ui: (_tag, text) => new Element(text), raw: (_tag, text) => new Element(text),
+    eventClock: () => new Element(), pager() {},
+    button: (_node, label, action) => { if (label === "Repair history") readHistory = action; },
+    api: async (request) => {
+      if (!request.includes("/history?")) return {
+        commands_sent: false, capacity_changed: false, physical_repair_verified: false,
+        can_manage: false, data: [{id: 3, alert_id: 2, state: "open"}],
+      };
+      if (++historyReads === 2) return new Promise(resolve => { finish = resolve; });
+      return result(historyReads === 1 ? "Private earlier repair note" : "Fresh private repair note");
+    },
+  });
+  vm.runInContext(source.slice(start, end), context);
+  await context.repairOrders({id: 1}, {id: 2}, parent, 1);
+  await readHistory();
+  assert.match(parent.text, /Private earlier repair note/);
+  window.dispatchEvent(new Event("pagehide"));
+  assert.doesNotMatch(parent.text, /Private earlier repair note/);
+  const pending = readHistory();
+  document.hidden = true;
+  document.dispatchEvent(new Event("visibilitychange"));
+  assert.doesNotMatch(parent.text, /Loading/);
+  await readHistory();
+  assert.equal(historyReads, 2);
+  document.hidden = false;
+  document.dispatchEvent(new Event("visibilitychange"));
+  assert.equal(historyReads, 2);
+  await readHistory();
+  finish(result("Late private repair note"));
+  await pending;
+  assert.equal(historyReads, 3);
+  assert.doesNotMatch(parent.text, /Late private repair note/);
+  assert.match(parent.text, /Fresh private repair note/);
+});

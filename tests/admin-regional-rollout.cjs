@@ -5,8 +5,9 @@ const fs = require('node:fs');
 const { test } = require('node:test');
 const vm = require('node:vm');
 
-class Element {
+class Element extends EventTarget {
     constructor(tag, textContent = '') {
+        super();
         this.tag = tag;
         this.label = textContent;
         this.dataset = {};
@@ -24,6 +25,7 @@ class Element {
         for (const child of this.children) child.isConnected = false;
         this.children = nodes;
     }
+    contains(node) { return this === node || this.children.some(child => child.contains(node)); }
     setAttribute(name, value) { this.attributes.set(name, value); }
 }
 
@@ -71,9 +73,18 @@ test('regional settings stay on the latest review revision during overlapping re
 });
 
 function fixture(api) {
+    const element = (tag, value) => {
+        const node = new Element(tag, value);
+        node.focus = () => { if (node.isConnected) document.activeElement = node; };
+        return node;
+    };
+    const document = Object.assign(new EventTarget(), {
+        hidden:false, documentElement:{lang:'en'}, createElement:element,
+    });
     const sandbox = {
-        window: {}, document: {documentElement: {lang: 'en'}, createElement: tag => new Element(tag)},
-        batteryNode: (tag, en) => new Element(tag, en), api,
+        window:new EventTarget(), document, Event,
+        el:() => ({querySelectorAll:() => find(panel, 'div').filter(node => 'regionalReviewHistory' in node.dataset)}),
+        batteryNode: element, api,
         client: {sessionEpoch: 1}, user: {role: 'admin'}, URLSearchParams,
     };
     const panel = vm.runInNewContext(stationTime + helper + '\nregionalRolloutReview({country: "AE", configuration_revision: 1}, 1)', sandbox);
@@ -229,6 +240,7 @@ test('mounted review history follows the confirmed language with literal evidenc
     const policy = () => ({default_language:'en', revision, enabled_languages:enabled ? ['en', 'ar'] : ['en']});
     const sandbox = vm.createContext({
         window, document, Element, Event, AbortSignal, URLSearchParams,
+        el:() => ({querySelectorAll:() => find(panel, 'div').filter(node => 'regionalReviewHistory' in node.dataset)}),
         localStorage:{getItem:key => key === 'creabiz.locale' ? 'ar' : null},
         fetch:async () => ({ok:true, json:async () => policy()}),
         node:(tag, value) => new Element(tag, value),
@@ -282,6 +294,35 @@ test('an invalid source review clock has no machine-readable time or raw source 
     assert.equal(row.textContent, '#7 · Reviewed · LEGAL-AE-007 · Event time unavailable');
 });
 
+test('a transient older-page failure can retry only the same private history cursor', async () => {
+    const entry = history().entries[0];
+    const entries = Array.from({length:25}, (_,index) => ({...entry, review_id:50-index}));
+    const calls = [];
+    let olderReads = 0;
+    const {panel} = fixture(async url => {
+        if (!url.includes('/history?')) return report();
+        const cursor = new URL(url, 'https://example.test').searchParams.get('before_id');
+        calls.push(cursor);
+        if (cursor === null) return history({entries,next_before_id:26});
+        if (++olderReads === 1) throw Object.assign(Error('Temporary outage'), {status:503});
+        return history({before_id:26,entries:[entry]});
+    });
+    await find(panel, 'button')[0].onclick();
+    const button = label => find(panel, 'button').find(element => element.textContent === label);
+    await button('Review history').onclick();
+    await button('Older reviews').onclick();
+    assert.deepEqual(calls, [null,'26']);
+    assert.equal(find(panel, 'li').length, 0);
+    const retry = button('Retry this history page');
+    assert.ok(retry);
+    await retry.onclick();
+    assert.deepEqual(calls, [null,'26','26']);
+    assert.match(find(panel, 'li')[0].textContent, /^#7 · Reviewed/);
+    assert.equal(button('Retry this history page'), undefined);
+    await retry.onclick();
+    assert.deepEqual(calls, [null,'26','26']);
+});
+
 test('stale configuration and cross-domain history are not displayed', async () => {
     for (const changes of [{current_configuration_revision: 2}, {domain: 'payments'}]) {
         const {panel} = fixture(async url => url.includes('/history?') ? history(changes) : report());
@@ -289,6 +330,7 @@ test('stale configuration and cross-domain history are not displayed', async () 
         await find(panel, 'button').find(button => button.textContent === 'Review history').onclick();
         assert.equal(find(panel, 'li').length, 0);
         assert.ok(find(panel, 'p').some(p => /History unavailable/.test(p.textContent)));
+        assert.ok(!find(panel, 'button').some(button => button.textContent === 'Retry this history page'));
     }
 });
 
@@ -310,17 +352,57 @@ test('a definitive denial retires every rollout draft and history action', async
     await readHistory.onclick();
     assert.equal(find(panel, 'form').length, 5);
     assert.equal(draft.value, 'PAYMENT-DRAFT');
+    const retry = find(panel, 'button').find(button => button.textContent === 'Retry this history page');
+    assert.ok(retry);
     historyFailure = 403;
-    await readHistory.onclick();
+    await retry.onclick();
     assert.equal(find(panel, 'form').length, 0);
     assert.doesNotMatch(panel.textContent, /PAYMENT-DRAFT|Private reply/);
     await readHistory.onclick();
+    await retry.onclick();
     legal.onsubmit({preventDefault(){}});
     assert.equal(calls.length, 3);
     await open.onclick();
     assert.equal(find(find(panel, 'form')[1], 'input')[0].value, '');
     assert.equal(calls.length, 4);
     assert.ok(calls.every(([, method]) => method === 'GET'));
+});
+
+test('focused history recovery retains a stable target and respects focus moved elsewhere', async () => {
+    let reads = 0;
+    let settle;
+    const {panel,sandbox} = fixture(async url => {
+        if (!url.includes('/history?')) return report();
+        if (++reads === 2) await new Promise(resolve => { settle = resolve; });
+        throw Object.assign(Error('History unavailable'), {status:reads === 3 ? 403 : 503});
+    });
+    const [open] = find(panel, 'button');
+    await open.onclick();
+    const button = label => find(panel, 'button').find(node => node.textContent === label);
+    const review = button('Review history');
+    review.focus();
+    await review.onclick();
+    const output = sandbox.document.activeElement;
+    assert.notEqual(output, review);
+    assert.equal(output.attributes.get('aria-live'), 'polite');
+    assert.equal(output.tabIndex, -1);
+
+    const retry = button('Retry this history page');
+    retry.focus();
+    const pending = retry.onclick();
+    assert.equal(sandbox.document.activeElement, output);
+    const outside = sandbox.document.createElement('button');
+    outside.focus();
+    settle();
+    await pending;
+    assert.equal(sandbox.document.activeElement, outside);
+
+    const finalRetry = button('Retry this history page');
+    finalRetry.focus();
+    await finalRetry.onclick();
+    assert.equal(sandbox.document.activeElement, open);
+    assert.equal(button('Retry this history page'), undefined);
+    assert.equal(reads, 3);
 });
 
 test('refresh invalidates in-flight private history even within the same account', async () => {
@@ -333,4 +415,47 @@ test('refresh invalidates in-flight private history even within the same account
     finish(history());
     await pending;
     assert.equal(find(panel, 'li').length, 0);
+});
+
+test('backgrounding clears private regional history until a new explicit read', async () => {
+    let reads = 0;
+    const heldReads = [];
+    const {panel,sandbox} = fixture(async url => {
+        if (!url.includes('/history?')) return report();
+        if (++reads >= 2) return new Promise(resolve => heldReads.push(resolve));
+        return history();
+    });
+    const button = label => find(panel, 'button').find(node => node.textContent === label);
+    await find(panel, 'button')[0].onclick();
+    const [form] = find(panel, 'form');
+    find(form,'input')[0].value = 'KEEP-DRAFT';
+    const open = button('Review history');
+    await open.onclick();
+    assert.equal(find(panel, 'li').length, 1);
+    sandbox.window.dispatchEvent(new Event('pagehide'));
+    assert.equal(find(panel, 'li').length, 0);
+    assert.equal(reads, 1);
+    const pending = open.onclick();
+    sandbox.document.hidden = true;
+    sandbox.document.dispatchEvent(new Event('visibilitychange'));
+    assert.equal(open.disabled, false);
+    await open.onclick();
+    assert.equal(reads, 2);
+    sandbox.document.hidden = false;
+    sandbox.document.dispatchEvent(new Event('visibilitychange'));
+    assert.equal(reads, 2);
+    const reopened = open.onclick();
+    assert.equal(open.disabled, true);
+    heldReads[0](history({entries:[{...history().entries[0], evidence_reference:'LATE-PRIVATE'}]}));
+    await pending;
+    assert.equal(open.disabled, true);
+    assert.equal(find(panel, 'li').length, 0);
+    await open.onclick();
+    assert.equal(reads, 3);
+    heldReads[1](history());
+    await reopened;
+    assert.equal(open.disabled, false);
+    assert.equal(find(panel, 'li').length, 1);
+    assert.doesNotMatch(panel.textContent, /LATE-PRIVATE/);
+    assert.equal(find(form,'input')[0].value, 'KEEP-DRAFT');
 });
