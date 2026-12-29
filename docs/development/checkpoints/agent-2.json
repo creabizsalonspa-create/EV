@@ -323,5 +323,14 @@
     "implementation": "Bind displayed sandbox tariff rate units, billing step units and missing VAT separately from exact provider source values so live Arabic/English policy changes do not leave a mixed-language offer. Preserve mounted consent and all command boundaries.",
     "verification": "Exact production customer workspace and language-activation/locale engines reproduced stale Arabic tariff units after English fallback. Candidate passed with localized rate and billing units and missing VAT, preserved exact amounts and the mounted offer, and made one explicit sandbox offer read with no repeated or mutation requests. Existing hosted web-session browser fixture now contains the same controlled flow. Node syntax and Git whitespace passed. Hosted Chromium and mandatory Platform remain pending.",
     "next_action": "Verify #918 protected merge tree, reconcile the current ancestor and run exact-head Platform. No live availability, reservation or financial acceptance inferred."
+  },
+  "sandbox_offer_view_lifecycle_candidate": {
+    "requirement_id": "6.3.7",
+    "related_requirement": "6.4.7",
+    "prior_prepared_source": "4d743f7b8bd14c0245889878c48e2b65033cd96f",
+    "prepared_branch": "agent2/prepared-ocpi-sandbox-offer-view-lifecycle-20261228",
+    "implementation": "Retire private sandbox offers and history on pagehide or visibility loss. Scope subsequent view and frozen request identity to original viewer and role. Keep exact localized tariff evidence and consent controls stable on permitted locale changes.",
+    "verification": "Actual normal customer workspace and language-activation/locale engine reproduced the exact prior mounted offer surviving pagehide. Candidate preserves valid English fallback and tariff source values, removes the retired offer without IO, suppresses delayed fixture read rendering and reopens only on a fresh explicit scoped read. Existing hosted web-session fixture extends its synthetic offer scenario to verify retirement and explicit fresh read. Node syntax and Git whitespace passed. Hosted Chromium and Platform pending.",
+    "next_action": "After predecessor integration, reconcile exact canonical ancestor and verify hosted Platform. Original sandbox and approved partner acceptance scopes remain open."
   }
 }

@@ -15,7 +15,8 @@ window.createRoamingWorkspace = ({
     let catalogFilters = {};
     let contractReviewClear = () => {};
     let registrationClear = () => {};
-    const retirePrivateViews = () => { contractReviewClear(); registrationClear(); };
+    let sandboxClear = () => {};
+    const retirePrivateViews = () => { contractReviewClear(); registrationClear(); sandboxClear(); };
     document.addEventListener('visibilitychange', () => { if (document.hidden) retirePrivateViews(); });
     window.addEventListener('pagehide', retirePrivateViews);
     const meterViews = new Map();
@@ -550,10 +551,11 @@ window.createRoamingWorkspace = ({
         providerId = null,
         page = 1,
     ) {
-        const viewer = actor(),
-            epoch = generation,
+        const { id: viewerId, role: viewerRole } = actor() ?? {};
+        if (document.hidden || viewerId == null ||
+            (providerId ? !["admin", "vendor"].includes(viewerRole) : viewerRole !== "customer")) return;
+        const epoch = generation,
             version = ++roamingVersion;
-        if (!viewer || (!providerId && viewer.role !== "customer")) return;
         publicRoot
             .querySelectorAll("[data-roaming-sandbox]")
             .forEach((n) => n.remove());
@@ -565,11 +567,15 @@ window.createRoamingWorkspace = ({
             .querySelectorAll("[data-roaming-sandbox]")
             .forEach((n) => n.remove());
         target.append(panel);
-        const current = () =>
-            epoch === generation &&
-            version === roamingVersion &&
-            actor()?.id === viewer.id &&
-            panel.isConnected;
+        const current = () => {
+            const active = actor();
+            return epoch === generation &&
+                version === roamingVersion &&
+                active?.id === viewerId && active?.role === viewerRole &&
+                !document.hidden && panel.isConnected;
+        };
+        sandboxClear = () => { if (panel.isConnected) panel.remove(); };
+        const ownsRequest = pending => pending?.actorId === viewerId && pending?.actorRole === viewerRole;
         const title = () => {
             panel.replaceChildren(
                 ui("h3", "Sandbox roaming activity"),
@@ -591,18 +597,19 @@ window.createRoamingWorkspace = ({
                 path,
                 method,
                 body: Object.freeze({ ...body }),
-                actorId: viewer.id,
+                actorId: viewerId,
+                actorRole: viewerRole,
             };
             await retryPending();
         };
         const pendingControls = () => {
-            if (!roamingPending || roamingPending.actorId !== viewer.id) return;
+            if (!ownsRequest(roamingPending)) return;
             panel.append(ui("p", "Sandbox response uncertain"));
             button(panel, "Retry same sandbox request", retryPending);
         };
         const retryPending = async () => {
             const frozen = roamingPending;
-            if (!current() || !frozen || frozen.actorId !== viewer.id) return;
+            if (!current() || !ownsRequest(frozen)) return;
             panel
                 .querySelectorAll("button")
                 .forEach((n) => (n.disabled = true));

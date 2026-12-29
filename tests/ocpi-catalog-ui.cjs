@@ -213,6 +213,12 @@ const assert = require('node:assert/strict');
         assert.match(await tariff.textContent(),/1\.25 AED/);
         assert.equal(await offerIdentity.evaluate(node=>node.isConnected),true);
         assert.equal(await offerPage.evaluate(()=>window.offerReads),1);
+        await offerPage.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
+        assert.equal(await tariff.count(),0);
+        assert.equal(await offerIdentity.evaluate(node=>node.isConnected),false);
+        await offerPage.getByRole('button',{name:'View sandbox offers',exact:true}).click();
+        await tariff.getByText('per charging hour',{exact:true}).waitFor();
+        assert.equal(await offerPage.evaluate(()=>window.offerReads),2);
         await offerPage.close();
 
         const customer = await browser.newPage();
