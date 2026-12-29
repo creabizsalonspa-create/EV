@@ -43,11 +43,11 @@
             current() &&
             actor()?.id === viewer &&
             container.isConnected;
-        const alive = () => owned() && !document.hidden;
-        version === epoch &&
-            current() &&
-            actor()?.id === viewer &&
-            container.isConnected;
+        let revision = 0;
+        let paused = false;
+        const visible = () => owned() && !document.hidden;
+        const alive = () => visible() && !paused;
+        const currentRevision = (expected) => alive() && revision === expected;
         const t = (tag, en, ar) => {
             window.EV_MESSAGES[en] ||= { en, ar };
             return ui(tag, en);
@@ -61,11 +61,13 @@
             const b = t("button", en, ar);
             b.type = "button";
             b.onclick = async () => {
+                if (!visible() || !parent.contains(b) || b.disabled) return;
+                const expected = revision;
                 b.disabled = true;
                 try {
                     await action();
                 } catch {
-                    if (alive()) failure();
+                    if (currentRevision(expected)) failure();
                 } finally {
                     if (b.isConnected) b.disabled = false;
                 }
@@ -107,6 +109,7 @@
         async function resolve() {
             const saved = pending.get(scope);
             if (!saved || !alive()) return;
+            const expected = revision;
             if (
                 !confirm(
                     document.documentElement.lang === "ar"
@@ -120,7 +123,7 @@
                 "POST",
                 { request_key: saved.key, cancel_unissued: true },
             );
-            if (!alive()) return;
+            if (!currentRevision(expected)) return;
             if (
                 result.order_id !== orderId ||
                 !["issued", "cancelled_unissued"].includes(result.state) ||
@@ -170,6 +173,7 @@
         async function send() {
             const saved = pending.get(scope);
             if (!alive() || !saved?.body) return;
+            const expected = revision;
             container
                 .querySelectorAll("button,input")
                 .forEach((n) => (n.disabled = true));
@@ -179,7 +183,7 @@
                     "POST",
                     { ...saved.body, request_key: saved.key },
                 );
-                if (!alive()) return;
+                if (!currentRevision(expected)) return;
                 if (
                     result.billing_origin !== "OCPI_TEST_EXPLICIT_CONSENT" ||
                     result.roaming_order_id !== orderId ||
@@ -203,11 +207,13 @@
                 );
                 open(result.invoice.id);
             } catch {
-                if (alive()) failure();
+                if (currentRevision(expected)) failure();
             }
         }
         async function load() {
-            if (!alive()) return;
+            if (!visible()) return;
+            paused = false;
+            const expected = ++revision;
             heading();
             if (!pending.has(scope)) {
                 try {
@@ -225,7 +231,7 @@
                     `roaming/sandbox-orders/${orderId}`,
                     "GET",
                 );
-                if (!alive()) return;
+                if (!currentRevision(expected)) return;
                 if (
                     order.test_invoice_id &&
                     order.local_invoice_created === true &&
@@ -240,7 +246,7 @@
                     `roaming/sandbox-orders/${orderId}/test-invoice-preview`,
                     "GET",
                 );
-                if (!alive()) return;
+                if (!currentRevision(expected)) return;
                 if (
                     p.evidence !== "SIMULATED" ||
                     p.physical_charging_verified !== false ||
@@ -300,15 +306,16 @@
                 }
                 const form = document.createElement("form");
                 form.dataset.ocpiInvoiceConsent = "";
-                const consent = t(
-                    "label",
+                const consent = document.createElement("label");
+                const consentText = t(
+                    "span",
                     "I accept this exact simulated invoice amount under the approved test billing terms. This is separate from charging consent and collects no money.",
                     "أوافق على مبلغ هذه الفاتورة التجريبية بالضبط وفق شروط الفوترة التجريبية المعتمدة. هذه موافقة منفصلة عن الشحن ولا تُحصّل مالاً.",
                 );
                 const check = document.createElement("input");
                 check.type = "checkbox";
                 check.required = true;
-                consent.prepend(check);
+                consent.append(check, consentText);
                 const submit = t(
                     "button",
                     "Create simulated invoice",
@@ -319,7 +326,8 @@
                 container.append(form);
                 form.onsubmit = async (e) => {
                     e.preventDefault();
-                    if (!alive() || !check.checked || pending.has(scope))
+                    if (!currentRevision(expected) || !container.contains(form) ||
+                        !check.checked || pending.has(scope))
                         return;
                     const key = crypto.randomUUID();
                     const body = Object.freeze({
@@ -340,7 +348,7 @@
                     await send();
                 };
             } catch {
-                if (alive()) {
+                if (currentRevision(expected)) {
                     heading();
                     container.append(
                         t(
@@ -360,6 +368,8 @@
         }
         const inactive = () => {
             if (document.hidden && owned()) {
+                paused = true;
+                revision++;
                 container.replaceChildren(
                     t(
                         "p",

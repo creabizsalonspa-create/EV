@@ -134,19 +134,46 @@ class CdrReconciler
                 // to agree before marking the reference as structurally matched.
                 // A partial credit may change amounts, so do not compare price
                 // or use this result to authorize any financial adjustment.
-                $credit = $cdr->normalized;
-                $source = $original->normalized;
-                $identity = ['session_id', 'currency', 'location_id', 'evse_uid', 'connector_id'];
-                $state = collect($identity)->every(fn ($field) => is_string($credit[$field] ?? null)
-                    && $credit[$field] !== '' && $credit[$field] === ($source[$field] ?? null))
-                    && $this->authorizationFindings($raw, $original->payload) === []
-                    ? 'matched' : 'identity_mismatch';
+                $state = $this->matchesCreditIdentity($original, $cdr) ? 'matched' : 'identity_mismatch';
             }
         }
 
         // A same-party source reference is not consent to change an invoice,
         // approve a refund, settle a partner or release a financial hold.
         return ['reference_state' => $state, 'financial_authority' => false, 'automatic_refund' => false];
+    }
+
+    public function matchesCreditIdentity(OcpiRecord $original, OcpiRecord $credit): bool
+    {
+        if (! $this->matchesChargingIdentity($original, $credit, $credit->normalized['session_id'] ?? null)) {
+            return false;
+        }
+
+        // A partial credit can change the amount, but it still describes the
+        // same charging interval. Compare exact normalized UTC instants.
+        $start = $this->strictUtcInstant($original->normalized['start_date_time'] ?? null);
+        $end = $this->strictUtcInstant($original->normalized['end_date_time'] ?? null);
+
+        return $start !== null && $end !== null && $start <= $end
+            && $start === $this->strictUtcInstant($credit->normalized['start_date_time'] ?? null)
+            && $end === $this->strictUtcInstant($credit->normalized['end_date_time'] ?? null);
+    }
+
+    public function matchesChargingIdentity(OcpiRecord $cdr, OcpiRecord $source, mixed $sessionId): bool
+    {
+        $identity = $cdr->normalized;
+        $other = $source->normalized;
+        if (! is_string($sessionId) || $sessionId === '' || ($identity['session_id'] ?? null) !== $sessionId) {
+            return false;
+        }
+        foreach (['currency', 'location_id', 'evse_uid', 'connector_id'] as $field) {
+            $value = $identity[$field] ?? null;
+            if (! is_string($value) || $value === '' || $value !== ($other[$field] ?? null)) {
+                return false;
+            }
+        }
+
+        return $this->authorizationFindings($cdr->payload, $source->payload) === [];
     }
 
     /** Compare optional source authorization evidence without exposing its values.

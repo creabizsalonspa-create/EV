@@ -149,10 +149,9 @@ window.mountCorporateBilling = ({ container, api, ui, actor }) => {
     function pager(parent, data, action) {
         if (data.last_page <= 1) return;
         const n = document.createElement("nav");
-        n.setAttribute(
-            "aria-label",
-            "Corporate billing pages / صفحات الفوترة المؤسسية",
-        );
+        const label = "Corporate billing pages";
+        window.EV_MESSAGES[label] ||= { en: label, ar: "صفحات الفوترة المؤسسية" };
+        window.EvLocale.attribute(n, "aria-label", label);
         if (data.current_page > 1)
             button(n, "Previous page", "الصفحة السابقة", () =>
                 action(data.current_page - 1),
