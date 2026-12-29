@@ -13,5 +13,12 @@
     "prior_candidate": "020d82d62225837cdfa3957f9347767c490fc040",
     "verification": "All five targeted diagnostic repair scope tests passed again. Hosted Chromium remains pending.",
     "next_action": "Wait for protected integration of preceding candidates and verify the canonical tree before opening another protected PR."
+  },
+  "repair_history_visibility": {
+    "base": "5c5b6eba5850bf297e6caa8658f32022f65b1371",
+    "branch": "agent1/prepared-repair-history-visibility-20261229",
+    "requirement": "5.2.9",
+    "implementation": "Retire private repair notes and closure evidence when the tab is hidden or the page is left. Ignore pre-hide responses and permit a fresh history read only by explicit current work-order action.",
+    "verification": "Exact preceding renderer left a private note mounted on pagehide. All six focused diagnostic tests pass in Dubai and Los Angeles. The registered connected test exercises held responses, tab return, and a fresh explicit read using intercepted GETs. JavaScript syntax passed; hosted Chromium and hardware acceptance remain pending."
   }
 }

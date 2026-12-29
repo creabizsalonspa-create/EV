@@ -160,3 +160,76 @@ test("diagnostic stream always releases its reader and only publishes verified c
   assert.deepEqual(await transfer({retire: true}), [0, 1, 0]);
   assert.deepEqual(await transfer({oversize: true, failCancel: true}), [0, 1, 0]);
 });
+
+test("private repair history retires when hidden and requires an explicit fresh read", async () => {
+  const source = fs.readFileSync(process.env.DIAGNOSTIC_VENDOR_SOURCE ||
+    path.join(__dirname, "../services/business-api/public/vendor-ops.js"), "utf8");
+  const start = source.indexOf("    async function repairOrders(");
+  const end = source.indexOf("    async function diagnostics(", start);
+  assert.ok(start >= 0 && end > start);
+
+  class Element extends EventTarget {
+    constructor(text = "") {
+      super();
+      this.textContent = text;
+      this.children = [];
+      this.dataset = {};
+      this.isConnected = true;
+    }
+    append(...nodes) { this.children.push(...nodes); }
+    replaceChildren(...nodes) { this.children = nodes; }
+    querySelector() { return null; }
+    setAttribute() {}
+    get text() { return this.textContent + this.children.map(child => child.text).join(""); }
+  }
+  const parent = new Element();
+  const owner = new AbortController();
+  const window = new EventTarget();
+  window.EvLocale = {attribute() {}};
+  const document = Object.assign(new EventTarget(), {
+    hidden: false,
+    createElement: () => new Element(),
+  });
+  let readHistory, historyReads = 0, finish;
+  const result = (note) => ({
+    current_page: 1, last_page: 1, total: 1,
+    data: [{state: "open", note, created_at: null}],
+  });
+  const context = vm.createContext({
+    parent, root: parent, controller: owner, document, window, Element, AbortController,
+    MutationObserver: class {observe() {} disconnect() {}},
+    base: "vendor-ops/", valid: () => true, notice: (error) => { throw error; },
+    ui: (_tag, text) => new Element(text), raw: (_tag, text) => new Element(text),
+    eventClock: () => new Element(), pager() {},
+    button: (_node, label, action) => { if (label === "Repair history") readHistory = action; },
+    api: async (request) => {
+      if (!request.includes("/history?")) return {
+        commands_sent: false, capacity_changed: false, physical_repair_verified: false,
+        can_manage: false, data: [{id: 3, alert_id: 2, state: "open"}],
+      };
+      if (++historyReads === 2) return new Promise(resolve => { finish = resolve; });
+      return result(historyReads === 1 ? "Private earlier repair note" : "Fresh private repair note");
+    },
+  });
+  vm.runInContext(source.slice(start, end), context);
+  await context.repairOrders({id: 1}, {id: 2}, parent, 1);
+  await readHistory();
+  assert.match(parent.text, /Private earlier repair note/);
+  window.dispatchEvent(new Event("pagehide"));
+  assert.doesNotMatch(parent.text, /Private earlier repair note/);
+  const pending = readHistory();
+  document.hidden = true;
+  document.dispatchEvent(new Event("visibilitychange"));
+  assert.doesNotMatch(parent.text, /Loading/);
+  await readHistory();
+  assert.equal(historyReads, 2);
+  document.hidden = false;
+  document.dispatchEvent(new Event("visibilitychange"));
+  assert.equal(historyReads, 2);
+  await readHistory();
+  finish(result("Late private repair note"));
+  await pending;
+  assert.equal(historyReads, 3);
+  assert.doesNotMatch(parent.text, /Late private repair note/);
+  assert.match(parent.text, /Fresh private repair note/);
+});
