@@ -61,5 +61,42 @@
       "5.2.9"
     ],
     "verification": "The exact prior repair renderer retained a private note on pagehide. Six diagnostic tests passed in Dubai and Los Angeles after clearing visible history and fencing late replies. The existing connected browser covers explicit reopening and the retained repair form, pending hosted execution."
+  },
+  "prerequisite_integration": {
+    "pr": 920,
+    "source": "5b33bde8144a81b2a91d4710d2e69829c1e3301c",
+    "merge": "71ecfadfc2b20939d70d27d6badfded053d4f2f5",
+    "platform": 52442199224,
+    "native": 52442199234,
+    "conclusion": "Accepted through protected integration after all eight exact-source jobs passed."
+  },
+  "active_preceding_pull_request": {
+    "pr": 921,
+    "head": "d95c060fa1974081678428b50fe69f7c9c977199",
+    "base": "71ecfadfc2b20939d70d27d6badfded053d4f2f5",
+    "recorded_workflows": [
+      {
+        "name": "Native client validation",
+        "id": 52452181445
+      },
+      {
+        "name": "Finance commercial validation",
+        "id": 52452181466
+      },
+      {
+        "name": "Platform validation",
+        "id": 52452181494
+      }
+    ],
+    "status": "Protected verification pending.",
+    "next_action": "Verify hosted results and protected canonical integration for PR 921 before promoting this follow-on."
+  },
+  "combined_smoke": {
+    "tests": 65,
+    "timezones": [
+      "Asia/Dubai",
+      "America/Los_Angeles"
+    ],
+    "scope": "Regional rollout, repair diagnostics and customer/vendor privacy. The separate sandbox acknowledgement proof passed in both time zones. Exact code and test blobs were verified. Flutter widgets and connected browser remain pending."
   }
 }

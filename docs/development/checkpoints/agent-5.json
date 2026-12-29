@@ -1085,6 +1085,15 @@
       "native_result": "Both hosted matrix jobs passed on the superseded source.",
       "repair": "The EN/AR meter history browser fixture now requires that the meter control disappears on backgrounding and stays absent on foregrounding. It explicitly opens sandbox history before reading again and checks that reopening causes no automatic meter reads. Unsafe report and late actor assertions remain in place.",
       "verification": "JavaScript syntax and the exact production workspace lifecycle proof passed locally in Dubai and Los Angeles. Fresh protected Platform and Native results are pending."
+    },
+    "protected_integration": {
+      "pr": 920,
+      "source": "5b33bde8144a81b2a91d4710d2e69829c1e3301c",
+      "merge": "71ecfadfc2b20939d70d27d6badfded053d4f2f5",
+      "tree": "864ebc832a81d6d7b5bb251e95fabce992d5b0af",
+      "platform": 52442199224,
+      "native": 52442199234,
+      "result": "All eight hosted jobs passed at exact source. Canonical merge parents and tree verified. No original requirement status or production acceptance is inferred."
     }
   },
   "regional_and_finance_receipts_candidate": {
@@ -1121,6 +1130,14 @@
       "source": "f18ed3e0138c8e47c481a73f722a9a0a16d41e3a",
       "requirement": "7.3.7",
       "verification": "Six negatives failed on the preceding PHP readback. All 59 isolated PHP cases passed with exact source, including charge and credit, contradictory finalized rates and valid PDO integer-string projection. The connected Laravel JSON and CSV tests remain pending."
+    },
+    "connected_fixture_preflight": {
+      "source": "2622c6ade0829548d8667fba61e41dcee7281367",
+      "verification": "The invoice browser fixture now explicitly reopens history and preview after visibility retirement. It checks no implicit private reads or writes. Exact English and Arabic renderer proof passed in Dubai and Los Angeles. All 11 regional cases, nine finance component cases, and 59 isolated PHP reconciliation cases passed. Hosted connected validation is pending."
+    },
+    "follow_on": {
+      "source": "2677a3c906c8801feb6d6f9b68a1b407ac97eb47",
+      "verification": "Exact nine deployed and test blobs checked. The 13 regional, six diagnostics, and 46 privacy cases passed in Dubai and Los Angeles. The synthetic sandbox reservation proof passed in both time zones. New Native widget and connected browser validation remain pending."
     }
   }
 }
