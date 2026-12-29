@@ -344,16 +344,29 @@ async function verifyOpenAdminFormTracksNewPolicy() {
     await window.EvLanguages.refresh();
     assert.equal(save.disabled, false, "A storage hint only must not invalidate the form");
 
+    delayedPublicResponse = {ok:false};
+    await window.EvLanguages.refresh();
+    assert.equal(window.EvLanguages.language, "en");
+    assert.equal(save.disabled, false, "An unavailable public read does not contradict a confirmed Admin setting");
+    delayedPublicResponse = undefined;
+    publicSettings = policy(4, false);
+    await window.EvLanguages.refresh();
+    assert.equal(form.hidden, true, "Conflicting decisions at one revision retire the enabling form");
+    assert.match(status.textContent, /changed since this form was loaded/);
+    await dispatch();
+    assert.equal(writes.length, 0);
+    await refresh.onclick();
+    assert.equal(form.hidden, true, "A stale enabling Admin receipt must not reopen the conflicted revision");
+
     publicSettings = policy(5, false);
     signal(5);
     await window.EvLanguages.refresh();
     assert.equal(window.EvLanguages.language, "en");
     assert.equal(form.hidden, true, "A newer confirmed revision must retire the open form");
     assert.equal(save.disabled, true);
-    assert.match(status.textContent, /changed since this form was loaded/);
     await dispatch();
     assert.equal(writes.length, 0);
-    assert.equal(adminReads, 1, "Reopening the editor requires an explicit authorized read");
+    assert.equal(adminReads, 2, "Reopening the editor requires an explicit authorized read");
     await refresh.onclick();
     assert.equal(form.hidden, true, "A delayed settings response must not reopen the form");
 

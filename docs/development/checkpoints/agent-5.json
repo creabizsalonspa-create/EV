@@ -1013,6 +1013,15 @@
     },
     "verification": "Combined candidate hashes match the tested files. The real settings and privacy policy fixtures passed in Dubai and Honolulu. All 44 focused privacy cases passed in each zone, and the existing static audit validated 1,394 bilingual resources. The existing language and privacy suites retain their hosted registrations. Chromium and full end-to-end original acceptance are pending.",
     "next_action": "Wait for all required checks on exact #918 and integrate through branch protections. Reconcile against the verified canonical merge before opening the next PR. Keep original 2.10.5 and 4.6.5 open.",
-    "related_local_verification": "The 19 existing role-history and regional-review tests also passed against the combined dictionary in Dubai and Honolulu."
+    "related_local_verification": "The 19 existing role-history and regional-review tests also passed against the combined dictionary in Dubai and Honolulu.",
+    "conflicting_revision": {
+      "tested_parent": "14b3cd384e63f4073f633c6beec896094d154f48",
+      "original_requirements": [
+        "2.10.5",
+        "4.6.5"
+      ],
+      "implementation": "Retire an English/Arabic settings form when a valid public response contradicts an enabling Admin receipt at the same revision. Distinguish a failed public refresh from an affirmative disabling decision. A newer confirmed revision can reopen the editor.",
+      "verification": "The added production policy fixture reproduced a still-writable enabling form after a conflicting revision. Exact focused policy cases and all 44 privacy plus 19 Admin history/rollout tests passed in Dubai and Honolulu. Confirmed fallback, no stale writes, no false retirement on unavailable public data and later authorized refresh. Connected Chromium remains pending."
+    }
   }
 }

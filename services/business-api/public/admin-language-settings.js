@@ -15,8 +15,11 @@ window.EvAdminLanguageSettings = (() => {
     let confirmedArabicEnabled = false;
     let pageAvailable = true;
 
-    function isBehindPolicy(settingsRevision) {
-        return settingsRevision < (window.EvLanguages?.policyRevision ?? 0);
+    function conflictsWithPolicy(settingsRevision, arabicEnabled) {
+        const policy = window.EvLanguages;
+        const latest = policy?.policyRevision ?? 0;
+        return settingsRevision < latest ||
+            (settingsRevision === latest && arabicEnabled && policy?.policyAllowsArabic === false);
     }
 
     function retireStaleForm() {
@@ -59,7 +62,7 @@ window.EvAdminLanguageSettings = (() => {
             || (settings.arabic_enabled && settings.enabled_languages[1] !== "ar")) {
             throw Error("Invalid language settings.");
         }
-        if (isBehindPolicy(settings.revision) || settings.revision < confirmedRevision ||
+        if (conflictsWithPolicy(settings.revision, settings.arabic_enabled) || settings.revision < confirmedRevision ||
             (settings.revision === confirmedRevision &&
                 settings.arabic_enabled !== confirmedArabicEnabled)) {
             throw Error("Stale or conflicting language settings.");
@@ -115,12 +118,12 @@ window.EvAdminLanguageSettings = (() => {
     });
     window.addEventListener("pageshow", () => { pageAvailable = true; });
     window.addEventListener("ev:language-activation", () => {
-        if (request && revision !== null && isBehindPolicy(revision)) retireStaleForm();
+        if (request && revision !== null && conflictsWithPolicy(revision, confirmedArabicEnabled)) retireStaleForm();
     });
     form.onsubmit = async event => {
         event.preventDefault();
         if (!pageAvailable || !request || revision === null || save.disabled) return;
-        if (isBehindPolicy(revision)) {
+        if (conflictsWithPolicy(revision, confirmedArabicEnabled)) {
             retireStaleForm();
             return;
         }
