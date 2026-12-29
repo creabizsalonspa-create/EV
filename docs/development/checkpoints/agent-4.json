@@ -738,5 +738,13 @@
     "implementation": "Expose a named keyboard-reachable private account copy preview and a localized live outcome only after the existing scoped response is verified. Keep private JSON literal, hide the preview before verification and clear it during existing visibility and account transitions.",
     "verification": "The exact parent failed the hidden preview assertion. All 46 focused privacy tests passed in Dubai and Honolulu, including customer and vendor English fallback, Arabic activation, literal private contents, localized accessible outcome and only the explicit copy request. Syntax and whitespace passed. The protected Chromium fixture covers an initially concealed preview, synthetic verification, stable focus during language fallback, and the same exact request count. Hosted browser verification remains pending.",
     "next_action": "Carry forward only after preceding protected candidates settle, then verify exact hosted Platform without expanding original translation acceptance."
+  },
+  "native_private_copy_receipt_locale_candidate": {
+    "requirement_id": "2.10.5",
+    "branch": "agent4/prepared-native-privacy-copy-receipt-locales-app56",
+    "preceding_prepared_source": "3cfe196e608bb8e77582390257b0efdc372fd739",
+    "implementation": "Keep native private-copy outcomes as semantic state so English default and authorized Arabic apply to mounted feedback. Require the existing discard receipt to identify the exact case and confirm discard before reporting success. Close the local private-copy view after an uncertain response and direct the user to request history.",
+    "verification": "The exact baseline source check reproduces an unchecked successful transport claiming discard for null or contradictory receipts. The candidate passes source-level checks against the exact PHP response contract, including matching positive, wrong request, false, missing, malformed and null receipt scenarios. Verified feedback text resolves from the active locale in build. Added native widget coverage for English-to-Arabic-to-English confirmed and unconfirmed results, stable readback and only the explicit existing POST. Git whitespace checks passed. Flutter and Dart SDKs are unavailable locally, so no widget execution is claimed and protected Native validation remains pending.",
+    "next_action": "Reconcile this isolated native candidate with the current canonical source and run exact hosted Native before considering protected integration. Keep original cross-client acceptance open."
   }
 }

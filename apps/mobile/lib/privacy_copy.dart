@@ -18,16 +18,31 @@ class PrivacyCopyPage extends StatefulWidget {
   State<PrivacyCopyPage> createState() => _PrivacyCopyState();
 }
 
+enum _CopyFeedback { discarded, discardUnconfirmed, unavailable }
+
 class _PrivacyCopyState extends State<PrivacyCopyPage>
     with WidgetsBindingObserver {
   final password = TextEditingController(), code = TextEditingController();
   late bool Function() current;
   Timer? fence;
-  String? copy, message;
+  String? copy;
+  _CopyFeedback? feedback;
   bool busy = false, hidden = false;
   int generation = 0;
   String t(String en, String ar) =>
       Localizations.localeOf(context).languageCode == 'ar' ? ar : en;
+  String feedbackText(_CopyFeedback value) => switch (value) {
+    _CopyFeedback.discarded =>
+      t('Private copy discarded.', 'تم إتلاف النسخة الخاصة.'),
+    _CopyFeedback.discardUnconfirmed => t(
+      'Discard could not be confirmed. Return to request history to check.',
+      'تعذّر تأكيد إتلاف النسخة. ارجع إلى سجل الطلبات للتحقّق.',
+    ),
+    _CopyFeedback.unavailable => t(
+      'Copy unavailable. Check your password/new authenticator code, then refresh request expiry.',
+      'النسخة غير متاحة. تحقق من كلمة المرور ورمز المصادقة الجديد ثم حدّث صلاحية الطلب.',
+    ),
+  };
   @override
   void initState() {
     super.initState();
@@ -60,7 +75,7 @@ class _PrivacyCopyState extends State<PrivacyCopyPage>
     if (mounted)
       setState(() {
         copy = null;
-        message = null;
+        feedback = null;
         busy = false;
         hidden = true;
       });
@@ -92,7 +107,7 @@ class _PrivacyCopyState extends State<PrivacyCopyPage>
     setState(() {
       busy = true;
       copy = null;
-      message = null;
+      feedback = null;
     });
     try {
       final result = await widget.api.request(
@@ -102,9 +117,14 @@ class _PrivacyCopyState extends State<PrivacyCopyPage>
       );
       if (!mounted || epoch != generation || !current()) return;
       if (discard) {
+        if (result is! Map ||
+            result['request_id'] != widget.requestId ||
+            result['discarded'] != true) {
+          throw const FormatException('Unverified private copy discard');
+        }
         setState(() {
           hidden = true;
-          message = t('Private copy discarded.', 'تم إتلاف النسخة الخاصة.');
+          feedback = _CopyFeedback.discarded;
         });
         return;
       }
@@ -117,12 +137,12 @@ class _PrivacyCopyState extends State<PrivacyCopyPage>
       setState(() => copy = const JsonEncoder.withIndent('  ').convert(result));
     } catch (e) {
       if (!mounted || epoch != generation || !current()) return;
-      setState(
-        () => message = t(
-          'Copy unavailable. Check your password/new authenticator code, then refresh request expiry.',
-          'النسخة غير متاحة. تحقق من كلمة المرور ورمز المصادقة الجديد ثم حدّث صلاحية الطلب.',
-        ),
-      );
+      setState(() {
+        if (discard) hidden = true;
+        feedback = discard
+            ? _CopyFeedback.discardUnconfirmed
+            : _CopyFeedback.unavailable;
+      });
       if (e is ApiException && [401, 419].contains(e.status))
         widget.onExpired();
     } finally {
@@ -184,7 +204,7 @@ class _PrivacyCopyState extends State<PrivacyCopyPage>
               'أُغلقت النسخة الخاصة. ارجع إلى سجل الطلبات.',
             ),
           ),
-        if (message != null) Text(message!),
+        if (feedback != null) Text(feedbackText(feedback!)),
       ],
     ),
   );
