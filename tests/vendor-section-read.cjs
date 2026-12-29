@@ -63,8 +63,9 @@ const assert = require("node:assert/strict");
           window.workspace = createVendorWorkspace({
             root: document.querySelector("#workspace"),
             actor: () => window.actor,
-            ui: (tag, text) => {
+            ui: (tag, text, values) => {
               const node = document.createElement(tag);
+              if (window.useDiagnosticLocale) return window.EvLocale.bind(node, text, values);
               node.textContent = text;
               return node;
             },
@@ -101,6 +102,7 @@ const assert = require("node:assert/strict");
               if ((diagnostics || firmware) && path.startsWith("vendor-ops/companies/1/sites/2/chargers?"))
                 return paged([diagnostics ? { ...charger, source: "direct_unverified" } : charger]);
               if (diagnostics && path.endsWith("/diagnostic-logs?page=1")) {
+                window.diagnosticReads = (window.diagnosticReads || 0) + 1;
                 if (!window.diagnosticRead) {
                   window.diagnosticRead = true;
                   await pause;
@@ -286,6 +288,32 @@ const assert = require("node:assert/strict");
     assert.notEqual(expectedUpload, "Event time unavailable");
     assert.equal(await uploadClock.textContent(), expectedUpload);
     console.log("PASS: diagnostic history validates all receipts before displaying the page.");
+
+    await diagnostics.evaluate(() => {
+      window.EvLanguages = {language: "en", updateSelector() {}};
+      window.useDiagnosticLocale = true;
+      window.diagnosticRows[0].dispatch_failure_stage = "source_preflight";
+    });
+    await diagnostics.addScriptTag({path: "services/business-api/public/locale-data.js"});
+    await diagnostics.addScriptTag({path: "services/business-api/public/locale.js"});
+    await refresh.click();
+    const failure = diagnostics.getByText("Source identity or connection requires review", {exact: true});
+    await failure.waitFor();
+    const failureNode = await failure.elementHandle();
+    const readsBeforeLanguageSwitch = await diagnostics.evaluate(() => diagnosticReads);
+    await diagnostics.evaluate(() => {
+      window.EvLanguages.language = "ar";
+      dispatchEvent(new Event("ev:language-activation"));
+    });
+    assert.equal(await failureNode.textContent(), "تتطلب هوية المصدر أو الاتصال مراجعة");
+    assert.equal(await failureNode.evaluate(node => node.isConnected), true);
+    assert.equal(await diagnostics.evaluate(() => diagnosticReads), readsBeforeLanguageSwitch);
+    await diagnostics.evaluate(() => {
+      window.EvLanguages.language = "en";
+      dispatchEvent(new Event("ev:language-activation"));
+    });
+    assert.equal(await failureNode.textContent(), "Source identity or connection requires review");
+    assert.equal(await diagnostics.evaluate(() => diagnosticReads), readsBeforeLanguageSwitch);
 
     const download = diagnostics.getByRole("button", {
       name: "Download private diagnostic file", exact: true,
