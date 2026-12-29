@@ -1,0 +1,13 @@
+{
+  "agent": 5,
+  "branch": "agent5/prepared-regional-review-control-language-20261229",
+  "base_pr": 919,
+  "base_source": "eb2f47d28994ea848e603b6bc4b10eae57879e2e",
+  "original_requirements": [
+    "2.10.5",
+    "4.6.5"
+  ],
+  "implementation": "Make the visible and accessible name of the regional rollout review button follow the confirmed language. Keep the unchanged country code, review application and mounted control.",
+  "verification": "The exact frozen source kept an English accessible name while the action was rendered in Arabic. All nine tests passed against the candidate with exact frozen #919 language assets in Dubai and Los Angeles. The fixture verifies both language switches, the original button and reviewed record identity, and the same two private reads. The existing hosted web-session command remains registered. Connected Platform remains pending.",
+  "next_action": "After exact #919 passes and is merged, reconcile this change against the protected merge and require hosted platform validation. No original acceptance credit or regional authority inferred."
+}

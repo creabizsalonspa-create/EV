@@ -738,6 +738,20 @@
         "branch": "agent2/prepared-ocpi-sandbox-offer-view-lifecycle-20261228",
         "source_sha": "bc907804231eb9e36312b825851145d72526cc89"
       }
+    },
+    "after_919": {
+      "finance": {
+        "branch": "agent3/prepared-finance-consent-locale-20261228",
+        "source_sha": "f5d85e4454ce3cd4d73204ca45e940431fd180d4"
+      },
+      "privacy": {
+        "branch": "agent4/prepared-privacy-optional-contact-locales-app54",
+        "source_sha": "8a6bc1f8c937febaa73037a91e929e8ae63c0831"
+      },
+      "charging": {
+        "branch": "agent1/prepared-diagnostic-browser-checksum-20261229",
+        "source_sha": "f0b9ba6c859109d78f9aff7f13d41bebae15d4d5"
+      }
     }
   },
   "admin_language_open_editor_candidate": {
@@ -1034,5 +1048,23 @@
     "privacy_history_source": "4900220e1145ea3676018f0aab7331925be5270d",
     "canonical_merge": "a5676e01f2b33922d25ec550986dd4b114dd070a",
     "prepared_source": "b6cdd9cba3a295de1a5249cba21394b88c73478e"
+  },
+  "sandbox_and_regional_language_candidate": {
+    "branch": "agent5/prepared-sandbox-and-regional-language-20261229",
+    "base_pr": 919,
+    "base_source": "eb2f47d28994ea848e603b6bc4b10eae57879e2e",
+    "base_platform_run": 52419936082,
+    "components": {
+      "sandbox": "dde0c612925e33bebe776609eb240bd440ff9207",
+      "regional_controls": "e2a79f408fd456e2714900efabcdf79cb148dc12"
+    },
+    "original_requirements": [
+      "2.10.5",
+      "4.6.5",
+      "6.3.7",
+      "6.4.7"
+    ],
+    "verification": "Both component overlays and all local test blobs matched the frozen #919 tree. Nine regional tests and the exact-policy sandbox proof passed in Dubai and Los Angeles. The proof covers active language labels, English fallback with preserved tariff amounts, visibility retirement, late results, explicit scoped history reads, and retained STOP after authorized reopening. Static localization audit passed all 1,403 resources. Hosted connected browser and paced sandbox scenarios are pending.",
+    "next_action": "Require exact #919 hosted acceptance and protected merge before reconciling and opening this candidate. Preserve full original locale and partner acceptance scope."
   }
 }

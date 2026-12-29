@@ -1559,9 +1559,11 @@ function regionalRolloutReview(region, epoch) {
     const node = (tag, names) => batteryNode(tag, ...names);
     const panel = document.createElement("div");
     panel.dataset.access = "admin";
-    const open = node("button", ["Review country rollout", "مراجعة الإطلاق في البلد"]);
+    const open = node("button", [
+        "Review country rollout · " + region.country,
+        "مراجعة الإطلاق في البلد · " + region.country,
+    ]);
     open.type = "button";
-    open.setAttribute("aria-label", open.textContent + " · " + region.country);
     const status = document.createElement("p");
     status.setAttribute("role", "status");
     const checks = document.createElement("div");
