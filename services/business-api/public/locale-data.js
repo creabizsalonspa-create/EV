@@ -3976,6 +3976,8 @@ window.EV_MESSAGES = {
     "Copy unavailable. Check your password and use a fresh authentication code if required, or refresh requests to verify expiry.": { en: "Copy unavailable. Check your password and use a fresh authentication code if required, or refresh requests to verify expiry.", ar: "النسخة غير متاحة. تحقّق من كلمة المرور واستخدم رمز مصادقة جديدًا عند الحاجة، أو حدّث الطلبات للتحقّق من انتهاء الصلاحية." },
     "Discard could not be confirmed. Refresh before retrying.": { en: "Discard could not be confirmed. Refresh before retrying.", ar: "تعذّر تأكيد إتلاف النسخة. حدّث الطلبات قبل إعادة المحاولة." },
     "Private account copy expired": { en: "Private account copy expired", ar: "انتهت صلاحية نسخة الحساب الخاصة" },
+    "Private account copy preview": { en: "Private account copy preview", ar: "معاينة نسخة الحساب الخاصة" },
+    "Your verified private account copy is ready to read.": { en: "Your verified private account copy is ready to read.", ar: "نسخة حسابك الخاصة جاهزة للقراءة بعد التحقّق." },
     "Private account copy discarded": { en: "Private account copy discarded", ar: "أُتلفت نسخة الحساب الخاصة" },
     "Personal privacy rights request": { en: "Personal privacy rights request", ar: "طلب ممارسة حقوق الخصوصية الشخصية" },
     "Data access": { en: "Data access", ar: "الوصول إلى البيانات" },

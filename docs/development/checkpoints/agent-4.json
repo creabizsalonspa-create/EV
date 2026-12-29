@@ -730,5 +730,13 @@
       "verification": "All 45 privacy cases passed again in Dubai and Honolulu. Hosted Chromium remains pending.",
       "next_action": "Wait for protected integration of preceding candidates and verify the canonical tree before opening another protected PR."
     }
+  },
+  "browser_private_copy_preview_locale_candidate": {
+    "requirement_id": "2.10.5",
+    "branch": "agent4/prepared-privacy-copy-preview-locales-app56",
+    "preceding_prepared_source": "c4a887e06ccadd10c7c776a6d803d79c37fa212e",
+    "implementation": "Expose a named keyboard-reachable private account copy preview and a localized live outcome only after the existing scoped response is verified. Keep private JSON literal, hide the preview before verification and clear it during existing visibility and account transitions.",
+    "verification": "The exact parent failed the hidden preview assertion. All 46 focused privacy tests passed in Dubai and Honolulu, including customer and vendor English fallback, Arabic activation, literal private contents, localized accessible outcome and only the explicit copy request. Syntax and whitespace passed. The protected Chromium fixture covers an initially concealed preview, synthetic verification, stable focus during language fallback, and the same exact request count. Hosted browser verification remains pending.",
+    "next_action": "Carry forward only after preceding protected candidates settle, then verify exact hosted Platform without expanding original translation acceptance."
   }
 }

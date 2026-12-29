@@ -289,6 +289,40 @@ const fs = require("node:fs"),
       ["account/privacy-requests", "GET"],
     ]);
 
+    await page.evaluate(() => {
+      window.fixture.copyActions = [];
+      window.EvPrivacyRequests.setSelfActor({ id: 2, role: "vendor" }, async (path, method) => {
+        window.fixture.copyActions.push([path, method]);
+        if (path === "account/privacy-requests" && method === "GET")
+          return { current_page: 1, last_page: 1, total: 1, data: [{
+            id: 25, kind: "access", status: "closed_review", created_at: "2026-11-07T12:00:00Z",
+            copy: { status: "available", expires_at: "2026-11-08T12:00:00Z" },
+          }] };
+        if (path === "account/privacy-requests/25/access-copy" && method === "POST")
+          return { schema_version: 1, owner_id: 2, request_id: 25,
+            scope: "self_service_account_copy", profile: { name: "Literal private الاسم" } };
+        throw Error("Unexpected private copy request");
+      });
+    });
+    const arabicPreview = privacy.getByRole("region", { name: "معاينة نسخة الحساب الخاصة", exact: true });
+    const openCopy = privacy.getByRole("button", { name: "عرض نسخة الحساب الخاصة", exact: true });
+    await openCopy.waitFor();
+    assert.equal(await arabicPreview.count(), 0);
+    await privacy.getByLabel("كلمة المرور الحالية", { exact: true }).fill("synthetic copy password");
+    await openCopy.click();
+    await arabicPreview.waitFor();
+    await arabicPreview.focus();
+    const verifiedCopy = await arabicPreview.textContent();
+    assert.match(verifiedCopy, /Literal private الاسم/);
+    await setArabicPolicy(false, 11);
+    const englishPreview = privacy.getByRole("region", { name: "Private account copy preview", exact: true });
+    assert(await englishPreview.evaluate((preview) => preview === document.activeElement));
+    assert.equal(await englishPreview.textContent(), verifiedCopy);
+    assert.equal(await privacy.getByRole("status").textContent(), "Your verified private account copy is ready to read.");
+    assert.deepEqual(await page.evaluate(() => window.fixture.copyActions), [
+      ["account/privacy-requests", "GET"], ["account/privacy-requests/25/access-copy", "POST"],
+    ]);
+
     assert.deepEqual(errors, []);
     console.log(
       "PASS private Admin and vendor fixtures: review authorization, bilingual draft focus, and same-key retry. Synthetic API only.",

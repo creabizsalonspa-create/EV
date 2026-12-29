@@ -79,8 +79,12 @@ window.EvPrivacyRequests = (() => {
         s.value = options[0][0];
         return s;
     }
+    function closeCopyPreview(preview) {
+        preview.hidden = true;
+        preview.textContent = "";
+    }
     function wipeSensitive(state, detach = false) {
-        for (const preview of state.previews) preview.textContent = "";
+        for (const preview of state.previews) closeCopyPreview(preview);
         for (const input of state.secrets) input.value = "";
         // Backgrounding does not remove the forms. Keep references so a
         // second background transition still wipes newly entered secrets.
@@ -139,6 +143,7 @@ window.EvPrivacyRequests = (() => {
             submit,
         );
         const message = el("p");
+        message.setAttribute("role", "status");
         const showStatus = key =>
             message.replaceChildren(window.EvLocale.bind(el("span"), key));
         showStatus("Submitting a request does not automatically erase account or charging records.");
@@ -248,6 +253,10 @@ window.EvPrivacyRequests = (() => {
                         factor.autocomplete = "one-time-code";
                         factor.maxLength = 64;
                         const preview = el("pre");
+                        preview.hidden = true;
+                        preview.tabIndex = 0;
+                        preview.setAttribute("role", "region");
+                        window.EvLocale.attribute(preview, "aria-label", "Private account copy preview");
                         state.previews.add(preview);
                         state.secrets.add(password);
                         state.secrets.add(factor);
@@ -269,7 +278,8 @@ window.EvPrivacyRequests = (() => {
                                 };
                                 password.value = "";
                                 factor.value = "";
-                                preview.textContent = "";
+                                closeCopyPreview(preview);
+                                message.replaceChildren();
                                 // A hidden-to-visible round trip invalidates an in-flight
                                 // private-copy read even when the response arrives visible.
                                 const visibilityVersion = state.visibilityVersion;
@@ -297,6 +307,8 @@ window.EvPrivacyRequests = (() => {
                                         null,
                                         2,
                                     );
+                                    preview.hidden = false;
+                                    showStatus("Your verified private account copy is ready to read.");
                                 } catch {
                                     if (active(state, generation, controller))
                                         message.replaceChildren(window.EvLocale.bind(el("span"),
@@ -313,7 +325,8 @@ window.EvPrivacyRequests = (() => {
                                 async () => {
                                     if (!active(state, generation, controller))
                                         return;
-                                    preview.textContent = "";
+                                    closeCopyPreview(preview);
+                                    message.replaceChildren();
                                     password.value = "";
                                     factor.value = "";
                                     try {

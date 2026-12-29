@@ -1310,6 +1310,44 @@ test("customer and vendor private copy actions follow Super Admin language polic
   }
 });
 
+test("verified private copy preview and status follow policy, retaining exact private text", async () => {
+  for (const role of ["customer", "vendor"]) {
+    const ui = fixture(), calls = [];
+    const copy = {schema_version:1, owner_id:3, request_id:22,
+      scope:"self_service_account_copy", profile:{name:"Literal private الاسم", email:"private@example.test"}};
+    ui.setSelfActor({id:3,role}, async (path, method = "GET") => {
+      calls.push([path, method]);
+      if (method === "POST") return copy;
+      return page([{...record,kind:"access",copy:{status:"available",expires_at:"2026-11-20T00:00:00Z"}}]);
+    });
+    await tick();
+    const preview = nodes(ui.mine, "pre")[0];
+    const status = nodes(ui.mine, "p").find(element => element.attributes.role === "status");
+    assert.equal(preview.hidden, true);
+    assert.equal(preview.tabIndex, 0);
+    assert.equal(preview.attributes["aria-label"], "Private account copy preview");
+    ui.locale.set("ar");
+    assert.equal(preview.attributes["aria-label"], "Private account copy preview");
+    await nodes(ui.mine, "button").find(button => button.textContent === "View private account copy").onclick();
+    assert.equal(preview.hidden, false);
+    assert.equal(preview.textContent, JSON.stringify(copy, null, 2));
+    assert.equal(status.textContent, "Your verified private account copy is ready to read.");
+    await ui.allowArabic(true);
+    ui.locale.set("ar");
+    assert.equal(preview.attributes["aria-label"], "معاينة نسخة الحساب الخاصة");
+    assert.equal(status.textContent, "نسخة حسابك الخاصة جاهزة للقراءة بعد التحقّق.");
+    assert.equal(preview.textContent, JSON.stringify(copy, null, 2));
+    await ui.allowArabic(false);
+    assert.equal(preview.attributes["aria-label"], "Private account copy preview");
+    assert.equal(status.textContent, "Your verified private account copy is ready to read.");
+    assert.deepEqual(calls, [["account/privacy-requests", "GET"], ["account/privacy-requests/22/access-copy", "POST"]]);
+    ui.hide();
+    assert.equal(preview.hidden, true);
+    assert.equal(preview.textContent, "");
+    assert.doesNotMatch(status.textContent, /ready to read/);
+  }
+});
+
 test("hidden browser tab wipes revealed private account copy and password inputs",async()=>{
   const ui=fixture();
   const accountCopy={schema_version:1,owner_id:3,request_id:22,
