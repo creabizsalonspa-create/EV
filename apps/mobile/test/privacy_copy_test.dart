@@ -54,7 +54,7 @@ void main() {
           GlobalWidgetsLocalizations.delegate,
           GlobalCupertinoLocalizations.delegate,
         ],
-        home: PrivacyCopyPage(api: api, requestId: 7, onExpired: () {}),
+        home: PrivacyCopyPage(api: api, requestId: 7, ownerId: 1, onExpired: () {}),
       ));
       await tester.pumpAndSettle();
       expect(find.byType(TextField), findsNothing);
@@ -75,7 +75,7 @@ void main() {
       final api = CopyApi();
       await tester.pumpWidget(
         MaterialApp(
-          home: PrivacyCopyPage(api: api, requestId: 7, onExpired: () {}),
+          home: PrivacyCopyPage(api: api, requestId: 7, ownerId: 1, onExpired: () {}),
         ),
       );
       await tester.enterText(
@@ -100,7 +100,7 @@ void main() {
       final api = CopyApi()..pending = Completer<dynamic>();
       await tester.pumpWidget(
         MaterialApp(
-          home: PrivacyCopyPage(api: api, requestId: 7, onExpired: () {}),
+          home: PrivacyCopyPage(api: api, requestId: 7, ownerId: 1, onExpired: () {}),
         ),
       );
       await tester.tap(find.text('View private copy'));
@@ -110,6 +110,7 @@ void main() {
       api.pending!.complete({
         'schema_version': 1,
         'request_id': 7,
+        'owner_id': 1,
         'scope': 'self_service_account_copy',
         'sections': {'secret': 'PRIVATE LATE COPY'},
       });
@@ -136,7 +137,7 @@ void main() {
           locale: active,
           supportedLocales: const [Locale('en'), Locale('ar')],
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
-          home: PrivacyCopyPage(api: api, requestId: 7, onExpired: () {}),
+          home: PrivacyCopyPage(api: api, requestId: 7, ownerId: 1, onExpired: () {}),
         ),
       ));
       await tester.tap(find.text('Discard private copy'));
@@ -169,7 +170,7 @@ void main() {
     final api = CopyApi();
     await tester.pumpWidget(
       MaterialApp(
-        home: PrivacyCopyPage(api: api, requestId: 7, onExpired: () {}),
+        home: PrivacyCopyPage(api: api, requestId: 7, ownerId: 1, onExpired: () {}),
       ),
     );
     await tester.tap(find.text('View private copy'));

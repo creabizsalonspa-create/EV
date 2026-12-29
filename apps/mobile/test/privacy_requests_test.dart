@@ -25,6 +25,8 @@ class _PrivacyApi extends EvApi {
   Completer<void>? holdDiscard;
   int discardWrites = 0;
   int privateReads = 0;
+  Object? copyOwnerId;
+  Object copyRequestId = 7;
   bool failRead = false;
   bool malformedRow = false;
   bool duplicateIds = false;
@@ -114,6 +116,15 @@ class _PrivacyApi extends EvApi {
       if (holdWithdraw != null) await holdWithdraw!.future;
       throw const ApiException(401, 'Prior account withdrawal was rejected');
     }
+    if (path == 'account/privacy-requests/7/access-copy' && method == 'POST') {
+      return {
+        'schema_version': 1,
+        'request_id': copyRequestId,
+        if (copyOwnerId != null) 'owner_id': copyOwnerId,
+        'scope': 'self_service_account_copy',
+        'sections': {'profile': {'name': 'PRIVATE OWNER PROFILE'}},
+      };
+    }
     if (path == 'account/privacy-requests/7/access-copy/revoke' &&
         method == 'POST') {
       discardWrites++;
@@ -147,7 +158,7 @@ void main() {
       'copy': {'status': 'available', 'expires_at': '2027-01-01T00:00:00Z'},
     });
     await tester.pumpWidget(MaterialApp(
-      home: PrivacyRequestsView(api: api, onExpired: () {}),
+      home: PrivacyRequestsView(api: api, ownerId: 1, onExpired: () {}),
     ));
     await tester.pumpAndSettle();
     final open = find.text('View private account copy');
@@ -181,13 +192,56 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('private export requires the signed-in account identity', (
+    tester,
+  ) async {
+    final api = _PrivacyApi();
+    addTearDown(api.close);
+    api.rows.add({
+      'id': 7,
+      'kind': 'access',
+      'status': 'closed_review',
+      'copy': {'status': 'available', 'expires_at': '2027-01-01T00:00:00Z'},
+    });
+    await tester.pumpWidget(MaterialApp(
+      home: PrivacyRequestsView(api: api, ownerId: 23, onExpired: () {}),
+    ));
+    await tester.pumpAndSettle();
+    final open = find.text('View private account copy');
+    await _visiblePrivacyControl(tester, open);
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+
+    final view = find.text('View private copy');
+    final privateData = find.textContaining('PRIVATE OWNER PROFILE');
+    final unavailable = find.textContaining('Copy unavailable.');
+    for (final (owner, request) in <(Object?, Object)>[
+      (null, 7),
+      (1, 7),
+      ('23', 7),
+      (23.0, 7),
+      (23, 7.0),
+      (23, 7),
+    ]) {
+      api.copyOwnerId = owner;
+      api.copyRequestId = request;
+      await tester.tap(view);
+      await tester.pumpAndSettle();
+      final accepted = owner is int && owner == 23 && request is int;
+      expect(privateData, accepted ? findsOneWidget : findsNothing);
+      expect(unavailable, accepted ? findsNothing : findsOneWidget);
+    }
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   for (final forged in [false, true]) {
     testWidgets('optional contact receipt requires consent and exact evidence (forged=$forged)', (tester) async {
       final api = _PrivacyApi()..forgeContact = forged;
       addTearDown(api.close);
       api.rows.add({'id': 22, 'kind': 'erasure', 'status': 'pending'});
       await tester.pumpWidget(MaterialApp(
-        home: PrivacyRequestsView(api: api, onExpired: () {}),
+        home: PrivacyRequestsView(api: api, ownerId: 1, onExpired: () {}),
       ));
       await tester.pumpAndSettle();
       final open = find.byKey(const ValueKey('privacy-contact-open-22'));
@@ -226,7 +280,7 @@ void main() {
     addTearDown(() => tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed));
     api.rows.add({'id': 22, 'kind': 'erasure', 'status': 'pending'});
     await tester.pumpWidget(MaterialApp(
-      home: PrivacyRequestsView(api: api, onExpired: () {}),
+      home: PrivacyRequestsView(api: api, ownerId: 1, onExpired: () {}),
     ));
     await tester.pumpAndSettle();
     final open = find.byKey(const ValueKey('privacy-contact-open-22'));
@@ -263,7 +317,7 @@ void main() {
       api.rows.add({'id': 22, 'kind': 'erasure', 'status': 'pending'});
       final fence = api.sessionFence();
       await tester.pumpWidget(MaterialApp(
-        home: PrivacyRequestsView(api: api, onExpired: () => ended++),
+        home: PrivacyRequestsView(api: api, ownerId: 1, onExpired: () => ended++),
       ));
       await tester.pumpAndSettle();
       final open = find.byKey(const ValueKey('privacy-security-open-22'));
@@ -304,7 +358,7 @@ void main() {
     final fence = api.sessionFence();
     api.rows.add({'id': 22, 'kind': 'erasure', 'status': 'pending'});
     await tester.pumpWidget(MaterialApp(
-      home: PrivacyRequestsView(api: api, onExpired: () => ended++),
+      home: PrivacyRequestsView(api: api, ownerId: 1, onExpired: () => ended++),
     ));
     await tester.pumpAndSettle();
     final open = find.byKey(const ValueKey('privacy-security-open-22'));
@@ -355,7 +409,7 @@ void main() {
           GlobalWidgetsLocalizations.delegate,
           GlobalCupertinoLocalizations.delegate,
         ],
-          home: PrivacyRequestsView(api: api, onExpired: () {}),
+          home: PrivacyRequestsView(api: api, ownerId: 1, onExpired: () {}),
         ));
         await tester.pumpAndSettle();
         expect(find.text('PRIVATE UNVERIFIED ROW'), findsNothing);
@@ -393,7 +447,7 @@ void main() {
           GlobalWidgetsLocalizations.delegate,
           GlobalCupertinoLocalizations.delegate,
         ],
-        home: PrivacyRequestsView(api: api, onExpired: () {}),
+        home: PrivacyRequestsView(api: api, ownerId: 1, onExpired: () {}),
       ));
       await tester.pumpAndSettle();
       expect(find.text('PRIVATE RETAINED REQUEST REASON'), findsOneWidget);
@@ -426,7 +480,7 @@ void main() {
           GlobalWidgetsLocalizations.delegate,
           GlobalCupertinoLocalizations.delegate,
         ],
-        home: PrivacyRequestsView(api: api, onExpired: () {}),
+        home: PrivacyRequestsView(api: api, ownerId: 1, onExpired: () {}),
       ));
       await tester.pumpAndSettle();
       expect(find.text('PRIVATE MALFORMED ITEM'), findsNothing);
@@ -456,7 +510,7 @@ void main() {
           GlobalWidgetsLocalizations.delegate,
           GlobalCupertinoLocalizations.delegate,
         ],
-        home: PrivacyRequestsView(api: api, onExpired: () {}),
+        home: PrivacyRequestsView(api: api, ownerId: 1, onExpired: () {}),
       ));
       await tester.pumpAndSettle();
       expect(find.textContaining('PRIVATE_INTERNAL_FAILURE_CONTEXT'), findsNothing);
@@ -496,7 +550,7 @@ void main() {
           GlobalWidgetsLocalizations.delegate,
           GlobalCupertinoLocalizations.delegate,
         ],
-        home: PrivacyRequestsView(api: api, onExpired: () {}),
+        home: PrivacyRequestsView(api: api, ownerId: 1, onExpired: () {}),
       ));
       await tester.pumpAndSettle();
       expect(api.privateReads, 0);
@@ -522,7 +576,7 @@ void main() {
     try {
       await tester.pumpWidget(
         MaterialApp(
-          home: PrivacyRequestsView(api: api, onExpired: () {}),
+          home: PrivacyRequestsView(api: api, ownerId: 1, onExpired: () {}),
         ),
       );
       await tester.pumpAndSettle();
@@ -556,7 +610,7 @@ void main() {
       try {
         await tester.pumpWidget(
           MaterialApp(
-            home: PrivacyRequestsView(api: api, onExpired: () {}),
+            home: PrivacyRequestsView(api: api, ownerId: 1, onExpired: () {}),
           ),
         );
         await tester.pumpAndSettle();
@@ -611,13 +665,13 @@ void main() {
     try {
       await tester.pumpWidget(
         MaterialApp(
-          home: PrivacyRequestsView(api: first, onExpired: () {}),
+          home: PrivacyRequestsView(api: first, ownerId: 1, onExpired: () {}),
         ),
       );
       await tester.pump();
       await tester.pumpWidget(
         MaterialApp(
-          home: PrivacyRequestsView(api: second, onExpired: () {}),
+          home: PrivacyRequestsView(api: second, ownerId: 1, onExpired: () {}),
         ),
       );
       await tester.pumpAndSettle();
@@ -644,7 +698,7 @@ void main() {
     try {
       await tester.pumpWidget(
         MaterialApp(
-          home: PrivacyRequestsView(api: api, onExpired: () => expired++),
+          home: PrivacyRequestsView(api: api, ownerId: 1, onExpired: () => expired++),
         ),
       );
       await tester.pumpAndSettle();
@@ -681,7 +735,7 @@ void main() {
     try {
       await tester.pumpWidget(
         MaterialApp(
-          home: PrivacyRequestsView(api: api, onExpired: () => expired++),
+          home: PrivacyRequestsView(api: api, ownerId: 1, onExpired: () => expired++),
         ),
       );
       await tester.pumpAndSettle();
@@ -714,7 +768,7 @@ void main() {
       addTearDown(api.close);
       await tester.pumpWidget(
         MaterialApp(
-          home: PrivacyRequestsView(api: api, onExpired: () {}),
+          home: PrivacyRequestsView(api: api, ownerId: 1, onExpired: () {}),
         ),
       );
       await tester.pumpAndSettle();
@@ -749,7 +803,7 @@ void main() {
             GlobalWidgetsLocalizations.delegate,
             GlobalCupertinoLocalizations.delegate,
           ],
-          home: PrivacyRequestsView(api: api, onExpired: () {}),
+          home: PrivacyRequestsView(api: api, ownerId: 1, onExpired: () {}),
         ),
       );
       await tester.pumpAndSettle();

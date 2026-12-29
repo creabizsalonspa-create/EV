@@ -1506,8 +1506,19 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
                 } else if (value == 'profile') {
                   profile();
                 } else if (value == 'privacyRequests') {
+                  final privacyApi = api;
+                  final owner = account;
+                  if (privacyApi == null || owner == null) return;
+                  final session = privacyApi.sessionFence();
                   await Navigator.of(context).push(MaterialPageRoute<void>(
-                    builder: (_) => PrivacyRequestsView(api: api!, onExpired: expiredSession),
+                    builder: (_) {
+                      if (!session()) return Scaffold(appBar: AppBar());
+                      return PrivacyRequestsView(
+                        api: privacyApi,
+                        ownerId: owner.id,
+                        onExpired: expiredSession,
+                      );
+                    },
                   ));
                 } else if (value == 'ocpiOperations') {
                   await Navigator.of(context).push(

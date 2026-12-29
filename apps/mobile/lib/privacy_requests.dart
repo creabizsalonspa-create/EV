@@ -6,10 +6,12 @@ import 'api.dart';
 /// Authenticated data subject requests only; account deletion is never performed here.
 class PrivacyRequestsView extends StatefulWidget {
   final EvApi api;
+  final int ownerId;
   final VoidCallback onExpired;
   const PrivacyRequestsView({
     super.key,
     required this.api,
+    required this.ownerId,
     required this.onExpired,
   });
 
@@ -87,7 +89,9 @@ class _PrivacyRequestsState extends State<PrivacyRequestsView>
   @override
   void didUpdateWidget(covariant PrivacyRequestsView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (identical(oldWidget.api, widget.api) && accountFence()) return;
+    if (identical(oldWidget.api, widget.api) &&
+        oldWidget.ownerId == widget.ownerId &&
+        accountFence()) return;
     // A reused view must not expose another account's private reasons or
     // hold an operation key from a prior authentication context.
     clearPrivate();
@@ -251,17 +255,23 @@ class _PrivacyRequestsState extends State<PrivacyRequestsView>
     if (rejectStale() || sending || loading) return;
     final ticket = generation, historyPage = page;
     final api = widget.api, onExpired = widget.onExpired;
+    final ownerId = widget.ownerId;
+    final session = accountFence;
     Future<void>? discard;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => PrivacyCopyPage(
-          api: api,
-          requestId: id,
-          onExpired: onExpired,
-          onDiscardStarted: (finished) {
-            discard = finished;
-          },
-        ),
+        builder: (_) {
+          if (!session()) return Scaffold(appBar: AppBar());
+          return PrivacyCopyPage(
+            api: api,
+            requestId: id,
+            ownerId: ownerId,
+            onExpired: onExpired,
+            onDiscardStarted: (finished) {
+              discard = finished;
+            },
+          );
+        },
       ),
     );
     final pendingDiscard = discard;
