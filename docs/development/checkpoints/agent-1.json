@@ -195,5 +195,18 @@
       "implementation": "Assert the one captured request, its endpoint and its payload separately so the content matcher verifies the note. Preserve the no-firmware-resend assertion. No production source changed.",
       "next_action": "Verify exact-head Platform and Native through protected integration."
     }
+  },
+  "diagnostic_failure_locale": {
+    "requirement_ids": [
+      "2.10.5",
+      "5.2.9",
+      "5.3.8"
+    ],
+    "prepared_parent_sha": "2bc13c3e969c3ebe676b0b3e63e59e449030902f",
+    "branch": "agent1/prepared-diagnostic-failure-locale-20261227",
+    "implementation": "Render the five known diagnostic dispatch-failure captions through the existing English-default and Super Admin-controlled Arabic locale binding. Preserve the original translations, hide unknown stage codes, and retain mounted diagnostic receipts and scope on language changes.",
+    "local_verification": "Exact parent blobs verified. A focused production receipt renderer and the actual locale runtime reproduced the English caption remaining after the Arabic switch on the parent. Candidate passed all five mapped captions through Arabic and back to English in Asia/Dubai and America/Los_Angeles. Unknown stage codes remained hidden and no request occurred. Five existing focused diagnostic-repair scope and transfer tests passed. Added connected Vendor browser coverage for the mounted caption and read-count stability, and verified JavaScript syntax and Git whitespace.",
+    "pending_verification": "Hosted Platform vendor-section-read remains pending because the local Chromium wrapper has no browser binary. Original workflow translation, diagnostic and repair acceptance remain open, including physical evidence.",
+    "next_action": "Refresh through the protected integration queue and run exact-head Platform when approved capacity is available."
   }
 }
