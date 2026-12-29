@@ -360,5 +360,13 @@
     "implementation": "Serialize browser HTTP transports for a frozen sandbox reservation request across private-panel retirement and reopening. Keep retry disabled during the original attempt, then retain explicit replay of the original exact frozen consent, request key, offer and duration after uncertainty. Server and original conformance scope are unchanged.",
     "verification": "Exact base snapshot reproduced two overlapping synthetic reservation POSTs through the normal customer offer and history controls after pagehide. Candidate held one POST, dispatched nothing at settlement, allowed exactly one manual identical retry after failure, and retained the 10-minute duration, target offer and explicit consent. The normal production locale and sandbox lifecycle/meter proofs still pass. Node syntax and whitespace passed. The existing test:web-session Chromium fixture covers the synthetic reservation. Hosted Chromium remains pending.",
     "next_action": "Reconcile after predecessor integration and queue permission. Retain independent sandbox evidence and approval-gated original acceptance."
+  },
+  "sandbox_reservation_retired_acknowledgement_candidate": {
+    "requirement": "6.3.7",
+    "branch": "agent2/prepared-ocpi-reservation-acknowledgement-20261229",
+    "prepared_parent": "450bd75819f6a5111ba4bbf67551dc6e8379f07c",
+    "implementation": "Allow a retired reservation view to settle its original request only for the same current account generation and matching positive reservation receipt with unchanged connector and sandbox authority markers. Remove obsolete uncertainty from an explicitly reopened view without rendering the late receipt or fetching automatically. A lost or mismatched response retains the same frozen request for deliberate retry.",
+    "validation": "Exact baseline left a retry for a confirmed reservation after pagehide. Synthetic renderer tests passed in Dubai and Los Angeles for valid acknowledgement, no automatic read, explicit history verification, network loss, wrong connector and changed account. Existing test:web-session catalog browser fixture added settled confirmation and requires hosted Chromium. JavaScript syntax and whitespace checks passed.",
+    "acceptance": "Hosted and live partner acceptance remain open. No provider action, approval, production activation, or official coverage change."
   }
 }

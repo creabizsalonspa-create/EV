@@ -572,13 +572,13 @@ window.createRoamingWorkspace = ({
             .querySelectorAll("[data-roaming-sandbox]")
             .forEach((n) => n.remove());
         target.append(panel);
-        const current = () => {
+        const sameViewer = () => {
             const active = actor();
             return epoch === generation &&
-                version === roamingVersion &&
-                active?.id === viewerId && active?.role === viewerRole &&
-                !document.hidden && panel.isConnected;
+                active?.id === viewerId && active?.role === viewerRole;
         };
+        const current = () => sameViewer() && version === roamingVersion &&
+            !document.hidden && panel.isConnected;
         sandboxClear = () => { if (panel.isConnected) panel.remove(); };
         const ownsRequest = pending => pending?.actorId === viewerId && pending?.actorRole === viewerRole;
         const title = () => {
@@ -610,7 +610,8 @@ window.createRoamingWorkspace = ({
         const pendingControls = () => {
             if (!ownsRequest(roamingPending)) return;
             const frozen = roamingPending;
-            panel.append(ui("p", "Sandbox response uncertain"));
+            const uncertainty = ui("p", "Sandbox response uncertain");
+            panel.append(uncertainty);
             const retry = button(panel, "Retry same sandbox request", retryPending);
             const attempt = roamingAttempts.get(frozen);
             if (attempt) {
@@ -619,7 +620,13 @@ window.createRoamingWorkspace = ({
                     if (current() && retry.isConnected && roamingPending === frozen)
                         retry.disabled = false;
                 };
-                void attempt.then(enable, enable);
+                void attempt.then(acknowledged => {
+                    if (!acknowledged) return enable();
+                    if (current() && retry.isConnected) {
+                        uncertainty.remove();
+                        retry.remove();
+                    }
+                }, enable);
             }
         };
         const retryPending = async () => {
@@ -629,17 +636,27 @@ window.createRoamingWorkspace = ({
                 .querySelectorAll("button")
                 .forEach((n) => (n.disabled = true));
             try {
-                // The view can retire while the original write is still in transport.
-                const attempt = request(
+                // A retired view may settle its own reservation without rendering its receipt.
+                const attempt = Promise.resolve(api(
                     frozen.path,
                     frozen.method,
                     frozen.body,
-                );
+                )).then(row => {
+                    if (!sameViewer() || roamingPending !== frozen) return false;
+                    if (!current() && !(frozen.path.endsWith("/sandbox-reservations") &&
+                        row?.intent_kind === "reservation" &&
+                        Number.isSafeInteger(row.id) && row.id > 0 &&
+                        row.evse_uid === frozen.body.evse_uid &&
+                        row.connector_id === frozen.body.connector_id &&
+                        row.reservation_billing_supported === false &&
+                        row.real_payment_processed === false)) return false;
+                    sandboxContract(row);
+                    roamingPending = null;
+                    return true;
+                }).finally(() => roamingAttempts.delete(frozen));
                 roamingAttempts.set(frozen, attempt);
-                const row = await attempt.finally(() => roamingAttempts.delete(frozen));
-                if (!row) return;
-                sandboxContract(row);
-                if (roamingPending === frozen) roamingPending = null;
+                const acknowledged = await attempt;
+                if (!acknowledged || !current()) return;
                 await sandboxWorkspace(null, providerId);
             } catch (e) {
                 if (!current()) return;
