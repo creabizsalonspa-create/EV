@@ -63,10 +63,10 @@ window.createRoamingWorkspace = ({
         cost_excl_vat_mismatch: "Session and CDR net costs differ",
         cost_incl_vat_mismatch: "Session and CDR gross costs differ",
     };
-    const line = (parent, label, value, translatedValue) => {
+    const line = (parent, label, value, translatedValue, translatedArgs) => {
         const p = ui("p", label);
         p.append(raw("span", ` ${value ?? "—"}`));
-        if (translatedValue) p.append(ui("span", translatedValue));
+        if (translatedValue) p.append(ui("span", translatedValue, translatedArgs));
         parent.append(p);
     };
     const button = (parent, label, action) => {
@@ -163,7 +163,9 @@ window.createRoamingWorkspace = ({
         if (metadata?.distance_basis === "great_circle" && Number.isFinite(Number(metadata.distance_km)))
             line(card, "Roaming straight-line distance", `${Number(metadata.distance_km).toFixed(2)} km`);
         if (Number.isSafeInteger(metadata?.reported_source_age_minutes) && metadata.reported_source_age_minutes >= 0)
-            line(card, "Roaming partner source age", `${metadata.reported_source_age_minutes} min · not live availability`);
+            line(card, "Roaming partner source age", "", "Roaming non-live age minutes", {
+                minutes: metadata.reported_source_age_minutes,
+            });
         if (metadata?.source_clock_evidence === "PARTNER_CLOCK_AHEAD")
             card.append(ui("p", "Roaming partner clock ahead warning"));
         else if (metadata?.source_clock_evidence === "SOURCE_TIMESTAMP_UNKNOWN")
@@ -171,7 +173,9 @@ window.createRoamingWorkspace = ({
         else if (Number.isSafeInteger(metadata?.reported_source_age_minutes) && metadata.reported_source_age_minutes >= 1440)
             card.append(ui("p", "Roaming stale partner source warning"));
         if (Number.isSafeInteger(metadata?.received_age_minutes) && metadata.received_age_minutes >= 0)
-            line(card, "Roaming receipt age", String(metadata.received_age_minutes) + " min · not live availability");
+            line(card, "Roaming receipt age", "", "Roaming non-live age minutes", {
+                minutes: metadata.received_age_minutes,
+            });
         const policy = raw('p', window.EvPartnerCatalogPolicy?.text(metadata?.catalog_age_policy, document.documentElement.lang === 'ar') || 'Catalog-age policy unavailable.');
         policy.dataset.en = window.EvPartnerCatalogPolicy?.text(metadata?.catalog_age_policy, false) || 'Catalog-age policy unavailable.';
         policy.dataset.ar = window.EvPartnerCatalogPolicy?.text(metadata?.catalog_age_policy, true) || 'سياسة عمر الكتالوج غير متاحة.';

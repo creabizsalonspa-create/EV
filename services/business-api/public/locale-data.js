@@ -1884,6 +1884,10 @@ window.EV_MESSAGES = {
         en: "Our last receipt age (not live):",
         ar: "الوقت منذ الاستلام (ليس حالة مباشرة):",
     },
+    "Roaming non-live age minutes": {
+        en: "{minutes} min · not live availability",
+        ar: "{minutes} دقيقة · ليس توافراً مباشراً",
+    },
     "Roaming partner clock ahead warning": {
         en: "Warning: partner's reported timestamp is in the future; freshness cannot be confirmed.",
         ar: "تحذير: طابع وقت الشريك في المستقبل؛ لا يمكن تأكيد حداثة البيانات.",
