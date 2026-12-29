@@ -111,5 +111,19 @@
     "source": "ee2742b104de6633c53ae81241af310f59ed5294",
     "implementation": "The first authoritative Super Admin read now announces its confirmed policy revision to stale same-browser tabs. Each tab re-reads policy and preserves saved Arabic when falling back to English.",
     "verification": "The previous source failed the two-tab check. All eight VM policy checks passed in Dubai and Los Angeles. The registered Chromium fixture remains pending."
+  },
+  "receipt_candidate_integration": {
+    "pr": 921,
+    "source": "931c2ce23bca89ec98849daeb8ee08647209c245",
+    "merge": "e4ba7694c4a9005181fc277f15facd38e7d98f91",
+    "tree": "aa654629c6fd4a5e89bf245f03151f38365d65f1",
+    "platform": 52457799608,
+    "finance": 52457799678,
+    "native": 52457799605,
+    "result": "All nine exact-source jobs passed. Protected merge parents and tree were verified. Original requirement completion and production acceptance remain separate."
+  },
+  "local_browser_preflight": {
+    "source": "ebcb042f84c95df288cc023db143ef70e87e8f82",
+    "verification": "Checksum-verified Chromium headless shell ran the exact language activation, roaming catalog and privacy Admin browser fixtures. All three passed, including English default and RTL, first authoritative Super Admin cross-tab refresh, and synthetic private data and reservation flows. Eleven exact source and fixture hashes matched the prepared candidate. Connected production-equivalent and native runs remain required."
   }
 }
