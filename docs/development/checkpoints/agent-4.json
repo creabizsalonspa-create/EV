@@ -700,5 +700,26 @@
     "implementation": "Localize customer and vendor privacy history records, known kinds and statuses, paging, withdrawal actions, empty states, and read or withdrawal feedback. Preserve case IDs, private literal request text, and existing authority and request scope through an active language change.",
     "verification": "The exact combined source failed the new English-default fixture on its fixed bilingual withdrawal label. All 45 privacy cases passed through the existing Platform Node wrapper in Dubai and Honolulu, including both roles, mounted rows and retry messages, policy disable and re-enable, literal detail preservation, no extra locale-induced reads, and terminal withdrawal readback. Nine bilingual registry entries have matching placeholders and all previous entries are exact. Updated the registered Chromium synthetic fixture and standalone customer workflow expectations, including the Arabic terminal record. Syntax and whitespace passed. Browser and Laravel executions remain pending.",
     "next_action": "After the combined candidate settles, confirm its integrated tree and verify protected Platform and the standalone connected customer privacy workflow. Original full workflow translation acceptance remains open."
+  },
+  "browser_optional_contact_locale_candidate": {
+    "requirement_id": "2.10.5",
+    "branch": "agent4/prepared-privacy-optional-contact-locales-app54",
+    "canonical_sha": "a5676e01f2b33922d25ec550986dd4b114dd070a",
+    "base_source_sha": "eb2f47d28994ea848e603b6bc4b10eae57879e2e",
+    "expected_merge_tree": "184736ecfa18451f66a51849ddde1eed9fe10e3a",
+    "implementation": "Localize optional phone removal for customer and vendor privacy requests, including its consent, retained-data disclosure, credentials, confirmed receipt and recovery feedback. Apply the current policy to mounted labels with no reauthorization or implicit contact operation.",
+    "verification": "The exact #919 renderer failed the default-English action assertion. All 45 privacy tests passed through the protected Node wrapper in Dubai and Honolulu with exact #919 policy. Consent and entered credentials survive language changes; an explicit submit remains required, scoped to the existing case, and clears secrets. A false external-deletion claim remains unconfirmed. Added protected Chromium synthetic focus and consent checks across English fallback and Arabic restoration, with no added private writes. Seven Arabic resource additions passed and all earlier registry values stay exact. Syntax and whitespace passed. Connected Chromium validation awaits the protected runner.",
+    "next_action": "Verify protected Platform on the selected exact branch head and keep the original full workflow translation acceptance open."
+  },
+  "browser_optional_erasure_security_locale_candidate": {
+    "requirement_id": "2.10.5",
+    "branch": "agent4/prepared-privacy-erasure-security-locales-app55",
+    "canonical_sha": "a3b90cf5932ec2071a169fc809e0f6bebefd3217",
+    "base_source_sha": "7161a63256c405588c402c9de00837074fa731c2",
+    "expected_merge_tree": "c08ffe19599855c0ad19d1097cc060707eb2b486",
+    "prior_prepared_source": "8a6bc1f8c937febaa73037a91e929e8ae63c0831",
+    "implementation": "Carry optional contact removal forward and localize the optional erasure security action, signed-out consequence, retained-data disclosure, explicit consent, authentication prompts and unconfirmed receipt warning. Preserve the existing authorization, discard, revocation and readback checks.",
+    "verification": "All exact #920 app preimages and runtime policy blobs match the preceding base. The prior prepared renderer failed the new English-only security action check. All 45 tests in the registered privacy wrapper passed in Dubai and Honolulu. They verified unchanged consent, mounted fields and secret clearing, the existing one authorized submission, verified session clear, and no automatic replay on an unverified receipt. Six Arabic resources added with all old values exact. The protected Chromium fixture now checks focused credentials and consent across policy changes in both optional forms without submitting a private mutation. The existing Platform business-platform test:privacy command registers both fixtures. Syntax and whitespace passed; Chromium execution remains pending.",
+    "next_action": "Verify the protected Platform run on the selected candidate. Keep the original full workflow translation acceptance open."
   }
 }
