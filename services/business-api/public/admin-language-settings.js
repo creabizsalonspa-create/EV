@@ -10,6 +10,7 @@ window.EvAdminLanguageSettings = (() => {
     const path = "admin/settings/languages";
     let generation = 0;
     let request = null;
+    let pendingWrite = null;
     let revision = null;
     let confirmedRevision = 0;
     let confirmedArabicEnabled = false;
@@ -34,6 +35,7 @@ window.EvAdminLanguageSettings = (() => {
     function clear() {
         generation++;
         request = null;
+        pendingWrite = null;
         revision = null;
         confirmedRevision = 0;
         confirmedArabicEnabled = false;
@@ -112,7 +114,7 @@ window.EvAdminLanguageSettings = (() => {
         form.reset();
         save.disabled = true;
         toggle.disabled = true;
-        refresh.disabled = false;
+        refresh.disabled = pendingWrite !== null;
         showStatus("Refresh to check current language settings.", "حدّث الصفحة للتحقق من إعدادات اللغة الحالية.");
     }
     window.addEventListener("pagehide", () => {
@@ -134,6 +136,8 @@ window.EvAdminLanguageSettings = (() => {
             return;
         }
         const epoch = generation;
+        const write = {};
+        pendingWrite = write;
         save.disabled = true;
         toggle.disabled = true;
         refresh.disabled = true;
@@ -159,10 +163,13 @@ window.EvAdminLanguageSettings = (() => {
             form.hidden = true;
             showStatus("The save could not be confirmed. Refresh to check current settings.", "تعذّر تأكيد الحفظ. حدّث الصفحة للتحقق من الإعدادات الحالية.");
         } finally {
+            if (pendingWrite === write) {
+                pendingWrite = null;
+                refresh.disabled = false;
+            }
             if (epoch === generation) {
                 save.disabled = revision === null;
                 toggle.disabled = revision === null;
-                refresh.disabled = false;
             }
         }
     };

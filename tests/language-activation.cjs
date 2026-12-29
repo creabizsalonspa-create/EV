@@ -516,13 +516,17 @@ async function verifyAdminLanguageNavigation(eventName) {
     setVisible(false);
     assert.equal(save.disabled,true);
     assert.equal(toggle.checked,false);
+    setVisible(true);
+    assert.equal(refresh.disabled,true);
+    await refresh.onclick();
+    assert.equal(reads.length,2,"A retired save must settle before history can be read");
     finishSave(policy(5,true));
     await pendingSave;
     await submit();
     assert.equal(form.hidden,true);
+    assert.equal(refresh.disabled,false);
     assert.equal(writes.length,1);
     assert.deepEqual(confirmed,[policy(4,false)]);
-    setVisible(true);
     const explicit = refresh.onclick();
     finishRead(policy(5,true));
     await explicit;
