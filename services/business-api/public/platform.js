@@ -1668,7 +1668,7 @@ function regionalRolloutReview(region, epoch) {
         return holder;
     }
 
-    async function request(method, values) {
+    async function request(method, values, priorReview) {
         if (!current() || busy) return;
         busy = true;
         const generation = ++renderGeneration;
@@ -1679,11 +1679,19 @@ function regionalRolloutReview(region, epoch) {
             const report = await api(path, method, values);
             if (!current()) return;
             validate(report);
-            if (values && !report.checks.some(check => check.domain === values.domain &&
-                check.decision === values.decision && check.evidence_reference === values.evidence_reference)) {
-                throw Error("Review receipt does not match");
+            if (values) {
+                const receipt = report.checks.find(check => check.domain === values.domain);
+                const unchanged = priorReview.decision === values.decision &&
+                    priorReview.evidence_reference === values.evidence_reference;
+                // The same immutable review is valid only for an unchanged retry.
+                const minimumId = (values.expected_review_id ?? 0) + (unchanged ? 0 : 1);
+                if (!receipt || receipt.decision !== values.decision ||
+                    receipt.evidence_reference !== values.evidence_reference ||
+                    receipt.review_id < minimumId) {
+                    throw Error("Review receipt does not match");
+                }
+                drafts.delete(values.domain);
             }
-            if (values) drafts.delete(values.domain);
             status.replaceChildren(node("span", ["Rollout reviews loaded", "تم تحميل مراجعات الإطلاق"]));
             checks.append(node("p", ["Record references to external review evidence. Rollout authorization is separate.", "سجّل مراجع أدلة المراجعة الخارجية. تتم الموافقة على الإطلاق بشكل منفصل."]));
             for (const check of report.checks) {
@@ -1731,7 +1739,7 @@ function regionalRolloutReview(region, epoch) {
                         configuration_revision: region.configuration_revision,
                         domain: check.domain, decision: select.value,
                         evidence_reference: evidence.value, expected_review_id: check.review_id,
-                    });
+                    }, check);
                 };
                 checks.append(form, historyControl(check.domain, generation));
             }

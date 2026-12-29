@@ -752,6 +752,16 @@
         "branch": "agent1/prepared-diagnostic-browser-checksum-20261229",
         "source_sha": "f0b9ba6c859109d78f9aff7f13d41bebae15d4d5"
       }
+    },
+    "after_920": {
+      "privacy": {
+        "branch": "agent4/prepared-privacy-erasure-security-locales-app55",
+        "source_sha": "30cad227de2d9b84ced99d0b390c68c5fe2c9611"
+      },
+      "charging": {
+        "branch": "agent1/prepared-diagnostic-browser-after-920-20261229",
+        "source_sha": "020d82d62225837cdfa3957f9347767c490fc040"
+      }
     }
   },
   "admin_language_open_editor_candidate": {
@@ -1076,5 +1086,20 @@
     "next_action": "Require exact-head Platform validation. Preserve original locale, regional and interoperability acceptance until full scope is verified.",
     "canonical_merge": "a3b90cf5932ec2071a169fc809e0f6bebefd3217",
     "prepared_source": "7f46dc82c7c936e3364bada5acc8f62b64808f2c"
+  },
+  "regional_and_finance_receipts_candidate": {
+    "branch": "agent5/prepared-regional-and-finance-receipts-20261229",
+    "base_pr": 920,
+    "base_source": "7161a63256c405588c402c9de00837074fa731c2",
+    "base_checks": {
+      "platform": 52434081505,
+      "native": 52434081623
+    },
+    "component_sources": {
+      "finance": "032586ab342b0eecaf1296d75f208785decef011",
+      "regional_receipt": "4f5847e8c6dd53dd05471c7b9639efb80425827e"
+    },
+    "verification": "Component paths and source hashes matched the exact #920 tree. Ten localized regional tests passed in Dubai and Los Angeles. Nine finance component cases, the simulated invoice lifecycle, and 53 isolated PHP/SQLite cases passed. All four changed PHP files parsed, and the exact package retains regional, role history, roaming, invoices and corporate commands. Browser, connected Laravel and protected verification remain pending.",
+    "next_action": "Require successful exact-head Platform and both Native jobs on #920. Verify protected merge parents and tree, reconcile prepared source, and open the next protected PR. Preserve full original finance, rollout and legal acceptance."
   }
 }
