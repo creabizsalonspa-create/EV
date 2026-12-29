@@ -32,5 +32,11 @@
     "native_private_copy": "276c708ac4dbc9c1daf35c108f590c4be7cc4a32",
     "sandbox_reservation": "4162ef9794e2e73a3b3de8724a9b88c8028fe3fb",
     "verification": "Native source checks covered seven receipt variants against the PHP contract. The Flutter widget tests require hosted Native execution. Synthetic sandbox fixtures reproduce concurrent reservation requests on the prior source and verify a single in-flight request and explicit equivalent replay after settlement. Existing frozen scope and write protections remain."
+  },
+  "preceding_prepared_finance": {
+    "head": "7e6fe670cd5ef56432aa1f198c54351078efa6c5",
+    "tree": "391310485f597bf016cbcbb5036fab839282ea94",
+    "merge_base": "82e7d93e3665bcf193d4b15132dfa28460382339",
+    "verification": "Exact file-patch comparison found no overlap between the latest prepared finance receipt changes and the localized workflow changes. This ref includes the finance follow-up as its second parent. Await protective validation of both candidates in sequence."
   }
 }

@@ -786,5 +786,16 @@
     "scope": "Before offering explicit simulated invoice consent, require a positive subtotal and an exact total equal to the displayed subtotal plus tax. The server already applies these checks to source facts. An inconsistent response offers localized preview refresh without enabling consent or issuing a write.",
     "local_proof": "The exact prepared renderer accepted a contradictory subtotal and tax. Focused production scripts and exact policy and dictionary proved rejection in Dubai and Honolulu, a second zero-subtotal rejection, English and Arabic fallback, explicit valid refresh, preserved consent across language change and one deliberate simulated write with the exact total. The registered connected invoice fixture now injects inconsistent tax into the isolated preview, confirms no consent or POST, then retries against the valid server response. Both JavaScript files passed syntax and whitespace checks.",
     "pending": "The connected Laravel and browser scenario is registered in Platform via npm run test:roaming and remains unexecuted here. Protected selection and original reconciliation acceptance remain open."
+  },
+  "partner_cdr_finalized_rate_lineage": {
+    "branch": "agent3/prepared-partner-cdr-finalized-rate-20261228",
+    "base_source": "82e7d93e3665bcf193d4b15132dfa28460382339",
+    "base_tree": "07f9989c29907145273d28491a6c59361ba76dae",
+    "original_requirements": {
+      "7.3.7": "READY"
+    },
+    "scope": "Require the canonical stopped charging transaction rate to match the exact approved TEST invoice rate in the consent snapshot before certifying partner CDR financial lineage. Contradictions produce the existing review-only response before reading or exporting any ledger totals.",
+    "local_proof": "PHP 8.4.28 parsed all four prepared reconciliation sources and tests. The exact prior readback failed six new charge and credit cases covering different transaction and consent rates and non-integer snapshot data. All 59 isolated lineage cases passed on the candidate, including the valid database integer-string projection. Extended the existing Laravel JSON and CSV regression for both charge and credit views, with positive readback after restoring canonical values and unchanged journals, payments and refunds.",
+    "pending": "Protected Platform and connected Laravel proof remain pending. No provider, settlement, payment or credit was executed. Keep original reconciliation and live partner acceptance open."
   }
 }

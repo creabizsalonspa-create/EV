@@ -102,6 +102,7 @@ class PartnerBillingReconciliation
                 'charging.energy_wh as charging_energy_wh',
                 'charging.currency as charging_currency',
                 'charging.total_minor as charging_subtotal_minor',
+                'charging.rate_minor_per_kwh as charging_rate_minor_per_kwh',
                 'roaming.state',
                 'roaming.source_status',
                 'roaming.reconciliation_state',
@@ -133,7 +134,7 @@ class PartnerBillingReconciliation
             || (int) $linkedOrder->source_cdr_record_id !== (int) $receipt->source_cdr_record_id
             || $linkedOrder->source_session_hash !== $receipt->source_session_hash
             || $linkedOrder->source_cdr_hash !== $receipt->source_cdr_hash
-            || ! $this->matchesConsentSnapshot($receipt, $provider, $invoice)) {
+            || ! $this->matchesConsentSnapshot($receipt, $provider, $invoice, $linkedOrder->charging_rate_minor_per_kwh)) {
             return ['status' => 'source_requires_review'];
         }
         $session = OcpiRecord::find($receipt->source_session_record_id);
@@ -184,7 +185,7 @@ class PartnerBillingReconciliation
             'refund_review_count' => $reviews->count(), 'refund_reviews' => $reviews->orderByDesc('id')->limit(5)->get(['id', 'status', 'amount_minor'])->all(), 'noncash_credit_count' => $notes->count()];
     }
 
-    private function matchesConsentSnapshot(object $receipt, OcpiProvider $provider, Invoice $invoice): bool
+    private function matchesConsentSnapshot(object $receipt, OcpiProvider $provider, Invoice $invoice, mixed $chargingRate): bool
     {
         try {
             $snapshot = json_decode(Crypt::decryptString($receipt->snapshot_ciphertext), true, flags: JSON_THROW_ON_ERROR);
@@ -218,6 +219,13 @@ class PartnerBillingReconciliation
             if (($snapshot[$field] ?? null) !== $expectedValue) {
                 return false;
             }
+        }
+
+        $approvedRate = $snapshot['rate_minor_per_kwh'] ?? null;
+        if (! is_int($approvedRate) || $approvedRate < 1
+            || (! is_int($chargingRate) && ! is_string($chargingRate))
+            || (string) $chargingRate !== (string) $approvedRate) {
+            return false;
         }
 
         // An internally balanced journal can still split the subtotal using
