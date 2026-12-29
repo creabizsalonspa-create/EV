@@ -1605,6 +1605,8 @@ function regionalRolloutReview(region, epoch) {
         const holder = document.createElement("div");
         holder.dataset.regionalReviewHistory = "";
         const output = document.createElement("div");
+        output.tabIndex = -1;
+        output.setAttribute("aria-live", "polite");
         const toggle = node("button", ["Review history", "سجل المراجعات"]);
         toggle.type = "button";
         let pending = false;
@@ -1616,10 +1618,11 @@ function regionalRolloutReview(region, epoch) {
             toggle.disabled = false;
             output.replaceChildren();
         });
-        async function load(before = null) {
+        async function load(before = null, trigger = toggle) {
             if (!active() || pending) return;
             pending = true;
             const own = ++sequence;
+            if (document.activeElement === trigger) output.focus({preventScroll:true});
             toggle.disabled = true;
             output.replaceChildren(node("p", ["Reading private history…", "جارٍ قراءة السجل الخاص…"]));
             const valid = () => active() && sequence === own;
@@ -1665,7 +1668,7 @@ function regionalRolloutReview(region, epoch) {
                 if (data.next_before_id !== null) {
                     const next = node("button", ["Older reviews", "المراجعات الأقدم"]);
                     next.type = "button";
-                    next.onclick = () => { if (next.isConnected && valid()) return load(data.next_before_id); };
+                    next.onclick = () => { if (next.isConnected && valid()) return load(data.next_before_id, next); };
                     output.append(next);
                 }
             } catch (error) {
@@ -1674,7 +1677,7 @@ function regionalRolloutReview(region, epoch) {
                 if (!replyReceived && (code == null || code === 408 || code === 429 || (code >= 500 && code <= 599))) {
                     const retry = node("button", ["Retry this history page", "أعد تحميل صفحة السجل هذه"]);
                     retry.type = "button";
-                    retry.onclick = () => { if (retry.isConnected && valid()) return load(before); };
+                    retry.onclick = () => { if (retry.isConnected && valid()) return load(before, retry); };
                     output.replaceChildren(
                         node("p", ["History page could not be loaded.", "تعذّر تحميل صفحة السجل."]),
                         retry,
@@ -1682,8 +1685,12 @@ function regionalRolloutReview(region, epoch) {
                     return;
                 }
                 const message = node("p", ["History unavailable. Refresh regional settings.", "السجل غير متاح. حدّث إعدادات المنطقة."]);
-                if (retireOnDenial(error)) status.replaceChildren(message);
-                else output.replaceChildren(message);
+                const focusInHistory = document.activeElement === output ||
+                    output.contains(document.activeElement);
+                if (retireOnDenial(error)) {
+                    status.replaceChildren(message);
+                    if (focusInHistory) open.focus({preventScroll:true});
+                } else output.replaceChildren(message);
             } finally {
                 if (sequence === own) {
                     pending = false;

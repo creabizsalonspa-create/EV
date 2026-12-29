@@ -98,5 +98,11 @@
       "America/Los_Angeles"
     ],
     "scope": "Regional rollout, repair diagnostics and customer/vendor privacy. The separate sandbox acknowledgement proof passed in both time zones. Exact code and test blobs were verified. Flutter widgets and connected browser remain pending."
+  },
+  "regional_history_keyboard": {
+    "requirement": "4.6.5",
+    "parent": "938916ea0a3aa849e702918d14bf2680f4ea596c",
+    "implementation": "Keep keyboard focus in the regional history results during reads, paging and retry. After access is denied, restore focus to the persistent review control only if the retired results held focus.",
+    "verification": "The prior renderer lost the focused history target in the regression fixture. All fourteen regional tests pass in Dubai and Los Angeles, including retry, deliberate focus movement outside the panel, localized updates and definitive denial. Hosted validation awaits protected selection."
   }
 }

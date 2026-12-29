@@ -25,6 +25,7 @@ class Element extends EventTarget {
         for (const child of this.children) child.isConnected = false;
         this.children = nodes;
     }
+    contains(node) { return this === node || this.children.some(child => child.contains(node)); }
     setAttribute(name, value) { this.attributes.set(name, value); }
 }
 
@@ -72,13 +73,18 @@ test('regional settings stay on the latest review revision during overlapping re
 });
 
 function fixture(api) {
+    const element = (tag, value) => {
+        const node = new Element(tag, value);
+        node.focus = () => { if (node.isConnected) document.activeElement = node; };
+        return node;
+    };
     const document = Object.assign(new EventTarget(), {
-        hidden:false, documentElement:{lang:'en'}, createElement:tag => new Element(tag),
+        hidden:false, documentElement:{lang:'en'}, createElement:element,
     });
     const sandbox = {
         window:new EventTarget(), document, Event,
         el:() => ({querySelectorAll:() => find(panel, 'div').filter(node => 'regionalReviewHistory' in node.dataset)}),
-        batteryNode: (tag, en) => new Element(tag, en), api,
+        batteryNode: element, api,
         client: {sessionEpoch: 1}, user: {role: 'admin'}, URLSearchParams,
     };
     const panel = vm.runInNewContext(stationTime + helper + '\nregionalRolloutReview({country: "AE", configuration_revision: 1}, 1)', sandbox);
@@ -360,6 +366,43 @@ test('a definitive denial retires every rollout draft and history action', async
     assert.equal(find(find(panel, 'form')[1], 'input')[0].value, '');
     assert.equal(calls.length, 4);
     assert.ok(calls.every(([, method]) => method === 'GET'));
+});
+
+test('focused history recovery retains a stable target and respects focus moved elsewhere', async () => {
+    let reads = 0;
+    let settle;
+    const {panel,sandbox} = fixture(async url => {
+        if (!url.includes('/history?')) return report();
+        if (++reads === 2) await new Promise(resolve => { settle = resolve; });
+        throw Object.assign(Error('History unavailable'), {status:reads === 3 ? 403 : 503});
+    });
+    const [open] = find(panel, 'button');
+    await open.onclick();
+    const button = label => find(panel, 'button').find(node => node.textContent === label);
+    const review = button('Review history');
+    review.focus();
+    await review.onclick();
+    const output = sandbox.document.activeElement;
+    assert.notEqual(output, review);
+    assert.equal(output.attributes.get('aria-live'), 'polite');
+    assert.equal(output.tabIndex, -1);
+
+    const retry = button('Retry this history page');
+    retry.focus();
+    const pending = retry.onclick();
+    assert.equal(sandbox.document.activeElement, output);
+    const outside = sandbox.document.createElement('button');
+    outside.focus();
+    settle();
+    await pending;
+    assert.equal(sandbox.document.activeElement, outside);
+
+    const finalRetry = button('Retry this history page');
+    finalRetry.focus();
+    await finalRetry.onclick();
+    assert.equal(sandbox.document.activeElement, open);
+    assert.equal(button('Retry this history page'), undefined);
+    assert.equal(reads, 3);
 });
 
 test('refresh invalidates in-flight private history even within the same account', async () => {
