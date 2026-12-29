@@ -2594,6 +2594,29 @@ window.createVendorWorkspace = ({
         pane.dataset.repairOrders = "";
         parent.append(pane);
         const current = () => valid(epoch) && pane.isConnected;
+        const histories = new Set();
+        const historyLifetime = new AbortController();
+        let historyEpoch = 0;
+        const retireHistories = () => {
+            historyEpoch++;
+            for (const history of histories) history.replaceChildren();
+        };
+        controller.signal.addEventListener("abort", () => historyLifetime.abort(), {
+            once: true,
+            signal: historyLifetime.signal,
+        });
+        document.addEventListener("visibilitychange", () => {
+            if (document.hidden) retireHistories();
+        }, { signal: historyLifetime.signal });
+        window.addEventListener("pagehide", retireHistories, { signal: historyLifetime.signal });
+        const historyObserver = new MutationObserver(() => {
+            if (!current()) historyLifetime.abort();
+        });
+        historyObserver.observe(root, { childList: true, subtree: true });
+        historyLifetime.signal.addEventListener("abort", () => {
+            historyObserver.disconnect();
+            retireHistories();
+        }, { once: true });
         const path =
             base +
             `companies/${company.id}/chargers/${charger.id}/repair-orders`;
@@ -2755,6 +2778,7 @@ window.createVendorWorkspace = ({
                 history.setAttribute("aria-live", "polite");
                 history.tabIndex = -1;
                 window.EvLocale.attribute(history, "aria-label", "Repair history");
+                histories.add(history);
                 // Keep focus on the stable region before the action disables
                 // and replaces the focused pagination or retry button.
                 history.addEventListener("click", (event) => {
@@ -2769,7 +2793,11 @@ window.createVendorWorkspace = ({
                     button(history, "Refresh section", () => loadHistory(page));
                 }
                 async function loadHistory(page = 1) {
+                    if (document.hidden || !current()) return;
+                    const view = historyEpoch;
                     const request = ++historyRequest;
+                    const currentHistory = () => !document.hidden && current() &&
+                        view === historyEpoch && request === historyRequest;
                     const pagination = history.querySelector(":scope > .pagination");
                     const loading = ui("p", "Loading…");
                     history.replaceChildren(loading);
@@ -2778,7 +2806,7 @@ window.createVendorWorkspace = ({
                     try {
                         events = await api(`${path}/${row.id}/history?page=${page}`);
                     } catch (error) {
-                        if (!current() || request !== historyRequest) return;
+                        if (!currentHistory()) return;
                         if (error.name === "AbortError") {
                             history.replaceChildren();
                             return;
@@ -2791,7 +2819,7 @@ window.createVendorWorkspace = ({
                         showHistoryUnavailable(page);
                         return;
                     }
-                    if (!current() || request !== historyRequest) return;
+                    if (!currentHistory()) return;
                     if (!Array.isArray(events?.data) || events.current_page !== page ||
                         !Number.isSafeInteger(events.last_page) || events.last_page < page ||
                         !Number.isSafeInteger(events.total) || events.total < events.data.length ||

@@ -376,10 +376,10 @@ test('refresh invalidates in-flight private history even within the same account
 
 test('backgrounding clears private regional history until a new explicit read', async () => {
     let reads = 0;
-    let finish;
+    const heldReads = [];
     const {panel,sandbox} = fixture(async url => {
         if (!url.includes('/history?')) return report();
-        if (++reads === 2) return new Promise(resolve => { finish = resolve; });
+        if (++reads >= 2) return new Promise(resolve => heldReads.push(resolve));
         return history();
     });
     const button = label => find(panel, 'button').find(node => node.textContent === label);
@@ -401,10 +401,17 @@ test('backgrounding clears private regional history until a new explicit read', 
     sandbox.document.hidden = false;
     sandbox.document.dispatchEvent(new Event('visibilitychange'));
     assert.equal(reads, 2);
-    await open.onclick();
-    finish(history({entries:[{...history().entries[0], evidence_reference:'LATE-PRIVATE'}]}));
+    const reopened = open.onclick();
+    assert.equal(open.disabled, true);
+    heldReads[0](history({entries:[{...history().entries[0], evidence_reference:'LATE-PRIVATE'}]}));
     await pending;
+    assert.equal(open.disabled, true);
+    assert.equal(find(panel, 'li').length, 0);
+    await open.onclick();
     assert.equal(reads, 3);
+    heldReads[1](history());
+    await reopened;
+    assert.equal(open.disabled, false);
     assert.equal(find(panel, 'li').length, 1);
     assert.doesNotMatch(panel.textContent, /LATE-PRIVATE/);
     assert.equal(find(form,'input')[0].value, 'KEEP-DRAFT');

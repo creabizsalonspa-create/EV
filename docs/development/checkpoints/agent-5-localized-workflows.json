@@ -45,7 +45,7 @@
       "4.6.5"
     ],
     "implementation": "Clear visible private regional review history on page hide or backgrounding. Ignore retired replies. Restore private history only after a new explicit read in the current view. Regional form input stays mounted.",
-    "verification": "The exact preceding renderer failed the pagehide privacy regression. All thirteen focused regional cases passed in Dubai and Los Angeles with the exact combined dictionary, including no hidden or automatic read, old response fencing after explicit reopening, intact drafts, and mounted English and Arabic behavior. Hosted validation remains pending."
+    "verification": "The exact preceding renderer failed the pagehide privacy regression. All thirteen focused regional cases passed in Dubai and Los Angeles with the exact combined dictionary, including no hidden or automatic read, old response fencing after explicit reopening, intact drafts, and mounted English and Arabic behavior. Hosted validation remains pending. The retired request also resolved while its replacement was still pending. It could neither unlock that control nor start another read."
   },
   "latest_prepared_parent": {
     "finance": "2622c6ade0829548d8667fba61e41dcee7281367",
@@ -54,5 +54,12 @@
     "reservation_acknowledgement": "ede095b7ba2b41f548aaf7aeed2a47d1a0e84b31",
     "native_copy_history": "d18d63a03ce9b129973dccc122809d8c27fb8061",
     "verification": "Verified disjoint file changes with each prepared parent. Finance fixture syntax and exact Dubai/Los Angeles renderer proof passed. The reservation renderer passed valid, mismatched and lost acknowledgement cases and an account switch in Dubai and Los Angeles. Native contract validation passed and the two widget fixtures await hosted Flutter. No production acceptance is claimed."
+  },
+  "repair_history_visibility": {
+    "source": "de15ea22a183895148442aa6a1f4c08a0d58b40b",
+    "requirements": [
+      "5.2.9"
+    ],
+    "verification": "The exact prior repair renderer retained a private note on pagehide. Six diagnostic tests passed in Dubai and Los Angeles after clearing visible history and fencing late replies. The existing connected browser covers explicit reopening and the retained repair form, pending hosted execution."
   }
 }
