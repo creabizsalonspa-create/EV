@@ -30,6 +30,7 @@ const assert = require("node:assert/strict");
     await scopePage.route("https://documents.example.test/**", route =>
       route.fulfill({contentType: "text/html", body: '<main id="scope"></main>'}));
     await scopePage.goto("https://documents.example.test/");
+    await scopePage.addScriptTag({path: "services/business-api/public/language-activation.js"});
     await scopePage.addScriptTag({path: "services/business-api/public/financial-documents.js"});
     await scopePage.evaluate(async () => {
       window.EV_MESSAGES = {};
@@ -48,7 +49,11 @@ const assert = require("node:assert/strict");
       await [...root.querySelectorAll("button")].find(b => b.textContent === "Open financial documents").onclick();
       if (window.calls[0].path !== "financial/documents?page=1&source_kind=charging_invoice&source_id=7")
         throw Error("Missing document source filter");
-      const old = root.querySelector("form").onsubmit;
+      const form = root.querySelector("form");
+      const language = form?.querySelector('select[name="locale"]');
+      if (language?.value !== "en" || !language.querySelector('option[value="ar"]')?.disabled)
+        throw Error("Private document form must default to English without a confirmed policy");
+      const old = form.onsubmit;
       actor = {id: 1, role: "customer"};
       old({preventDefault(){}});
       if (window.calls.length !== 1) throw Error("Replaced actor submitted document");
