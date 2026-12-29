@@ -147,3 +147,69 @@ test('unavailable or malformed optional status cannot break account initializati
  await assert.doesNotReject(()=>ui.setActor({role:'customer'},async()=>({data:[]})));
  assert.match(ui.root.textContent,/status is unavailable/);assert.equal(find(ui.root,n=>n.tag==='form').length,0);
 });
+
+test('live policy switches preserve private phone controls and feedback', async () => {
+ const root=new Element('section'), events=new EventTarget(), documentEvents=new EventTarget();
+ let policy={default_language:'en',enabled_languages:['en'],revision:1};
+ const storage=new Map([['creabiz.locale','ar']]);
+ const document={
+  visibilityState:'visible',documentElement:{lang:'en'},
+  getElementById:id=>id==='phone-verification'?root:null,
+  createElement:tag=>new Element(tag),querySelector:()=>null,
+  querySelectorAll:()=>find(root,n=>Object.hasOwn(n.dataset,'en')),
+  addEventListener:documentEvents.addEventListener.bind(documentEvents),
+ };
+ const context={
+  document,Element,Event,AbortSignal,
+  addEventListener:events.addEventListener.bind(events),
+  dispatchEvent:events.dispatchEvent.bind(events),
+  fetch:async()=>({ok:true,json:async()=>policy}),
+  localStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)},
+ };
+ context.window=context;
+ vm.createContext(context);
+ for(const path of ['locale-data','language-activation','locale','phone-verification']){
+  vm.runInContext(fs.readFileSync('services/business-api/public/'+path+'.js','utf8'),context);
+ }
+ const calls=[];
+ await context.EvLocale.refreshLanguages();
+ assert.equal(document.documentElement.lang,'en');
+ assert.equal(document.documentElement.dir,'ltr');
+ await context.EvPhoneVerification.setActor({role:'customer'},async (path,method,body)=>{
+  calls.push({path,method,body});
+  return method?{verified:false,status:'pending'}:{
+   ...status,verified:true,phone_mask:'••••3456',challenge:{id:'owned',status:'pending'},
+  };
+ });
+ const code=input(root,'code');
+ const form=find(root,n=>n.tag==='form').find(n=>input(n,'code'));
+ code.value='123456';submit(form);await tick();
+ assert.match(root.textContent,/Phone has not been verified/);
+ const values=[
+  ['phone','+971501234567'],['password','FAKE_PASSWORD'],
+  ['code','234567'],['remove-password','FAKE_REMOVE_PASSWORD'],
+ ];
+ const controls=values.map(([name,value])=>{
+  const node=input(root,name);node.value=value;return node;
+ });
+ const consent=find(root,n=>n.type==='checkbox')[0];
+ consent.checked=true;
+ for(const [revision,arabic] of [[2,true],[3,false],[4,true]]){
+  policy={default_language:'en',enabled_languages:arabic?['en','ar']:['en'],revision};
+  await context.EvLocale.refreshLanguages();
+  assert.equal(document.documentElement.lang,arabic?'ar':'en');
+  assert.equal(document.documentElement.dir,arabic?'rtl':'ltr');
+  assert.equal(storage.get('creabiz.locale'),'ar');
+  assert.match(root.textContent,arabic?/رقم الهاتف بالصيغة الدولية/:/Phone in international format/);
+  assert.match(root.textContent,arabic?/أطلب إرسال رسالة تحقق/:/I request a verification SMS/);
+  assert.match(root.textContent,arabic?/لم يتم تأكيد الرقم/:/Phone has not been verified/);
+  for(const [index,[name,value]] of values.entries()){
+   assert.equal(input(root,name),controls[index],name+' must stay mounted');
+   assert.equal(input(root,name).value,value);
+  }
+  assert.equal(find(root,n=>n.type==='checkbox')[0],consent);
+  assert.equal(consent.checked,true);
+  assert.equal(calls.length,2,'language changes cannot issue phone requests');
+ }
+ assert.equal(calls[1].path,'account/phone/challenges/owned/confirm');
+});

@@ -1,0 +1,8 @@
+{
+  "agent": 4,
+  "requirements": ["2.10.5"],
+  "canonical_parent": "02b595af6be5412616274f88151ca5d473d28b9d",
+  "implementation": "Keep translated phone verification captions and feedback inside text-only children so locale hydration preserves the phone, credential, one-time code, and consent controls while switching between English and Arabic. Retain existing foreground retirement and explicit-action safeguards.",
+  "verification": "The new regression failed on the exact canonical script. All 15 focused Node tests passed in Asia/Dubai and America/Los_Angeles. Exact Chromium reproduced all five controls disappearing on the canonical script and passed with the prepared script, preserving focus, values, accessible labels, consent, and localized feedback during policy enable, disable, and re-enable. The browser used only synthetic phone responses.",
+  "next_action": "Reconcile and verify this browser change through protected Platform validation. Keep original full workflow translation acceptance open. No live messaging or external activation was performed."
+}
