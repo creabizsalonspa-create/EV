@@ -20,5 +20,12 @@
     "requirement": "5.2.9",
     "implementation": "Retire private repair notes and closure evidence when the tab is hidden or the page is left. Ignore pre-hide responses and permit a fresh history read only by explicit current work-order action.",
     "verification": "Exact preceding renderer left a private note mounted on pagehide. All six focused diagnostic tests pass in Dubai and Los Angeles. The registered connected test exercises held responses, tab return, and a fresh explicit read using intercepted GETs. JavaScript syntax passed; hosted Chromium and hardware acceptance remain pending."
+  },
+  "private_history_read_reopen": {
+    "requirement": "5.2.9",
+    "predecessor_pr": 922,
+    "predecessor": "d7fbb87d83e77969556efc92c433cfb875965f1d",
+    "implementation": "Permit explicit repair history reads after visibility retirement while fencing the previous read and its button lifecycle. Reopening issues only the same scoped GET.",
+    "verification": "Baseline failed with the real wrapper because the retired read kept the opener disabled. All six focused Node cases passed in Dubai and Los Angeles. Syntax passed. The connected fixture holds both responses and checks the stale one cannot reveal data or unlock the replacement. Hosted connected execution remains pending."
   }
 }
