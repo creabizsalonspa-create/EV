@@ -822,5 +822,14 @@
       "4.3.8": "TESTING",
       "7.2.7": "READY"
     }
+  },
+  "partner_cdr_finalized_interval_lineage": {
+    "base": "02b595af6be5412616274f88151ca5d473d28b9d",
+    "original_requirements": {
+      "7.3.7": "READY"
+    },
+    "scope": "Verify the canonical TEST charging transaction start and stop clocks against the source times recorded in the approved TEST receipt, using the trusted UTC parser at the local database precision. Contradictions stop disclosure of the linked invoice in credit and charge reconciliation before accessing the ledger.",
+    "verification": "PHP 8.4.27 syntax passed for both changed files. The isolated exact-source billing harness reproduced twelve charge and credit lineage failures on canonical and all 35 cases passed on the candidate in Dubai and Los Angeles, with no ledger audit reads for contradictory clocks. The focused Laravel test checks JSON/CSV and original journal, payment and refund counts.",
+    "next_action": "Reconcile with the next compatible protected candidate and run the connected Laravel and hosted checks. The full original requirement and production partner acceptance remain open."
   }
 }

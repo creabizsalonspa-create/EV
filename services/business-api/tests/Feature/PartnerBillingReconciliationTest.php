@@ -633,13 +633,15 @@ class PartnerBillingReconciliationTest extends TestCase
         $this->actingAs($owner);
 
         foreach ([
-            'status' => 'charging',
-            'stopped_at' => null,
-            'energy_wh' => $invoice->energy_wh + 1,
-            'currency' => 'EUR',
-            'total_minor' => $invoice->total_minor,
-            'rate_minor_per_kwh' => $original->rate_minor_per_kwh + 1,
-        ] as $field => $contradictory) {
+            ['status', 'charging'],
+            ['stopped_at', null],
+            ['created_at', '2020-01-01 00:00:00'],
+            ['stopped_at', '2020-01-01 00:00:00'],
+            ['energy_wh', $invoice->energy_wh + 1],
+            ['currency', 'EUR'],
+            ['total_minor', $invoice->total_minor],
+            ['rate_minor_per_kwh', $original->rate_minor_per_kwh + 1],
+        ] as [$field, $contradictory]) {
             $session->update([$field => $contradictory]);
             try {
                 foreach (['charges', 'credits'] as $kind) {
@@ -680,6 +682,8 @@ class PartnerBillingReconciliationTest extends TestCase
             Crypt::encryptString(json_encode(array_replace($snapshot, ['commission_bps' => (string) $snapshot['commission_bps']]), JSON_THROW_ON_ERROR)),
             Crypt::encryptString(json_encode(array_replace($snapshot, ['rate_minor_per_kwh' => $snapshot['rate_minor_per_kwh'] + 1]), JSON_THROW_ON_ERROR)),
             Crypt::encryptString(json_encode(array_replace($snapshot, ['rate_minor_per_kwh' => (string) $snapshot['rate_minor_per_kwh']]), JSON_THROW_ON_ERROR)),
+            Crypt::encryptString(json_encode(array_replace($snapshot, ['started_at' => 'yesterday']), JSON_THROW_ON_ERROR)),
+            Crypt::encryptString(json_encode(array_replace($snapshot, ['stopped_at' => '2020-01-01T00:00:00.000000Z']), JSON_THROW_ON_ERROR)),
             'unreadable snapshot',
         ];
         $journalCount = DB::table('finance_journals')->count();

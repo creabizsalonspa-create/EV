@@ -98,6 +98,7 @@ class PartnerBillingReconciliation
             ->where('roaming.provider_owner_id', $invoice->vendor_id)
             ->first([
                 'charging.status as charging_status',
+                'charging.created_at as charging_started_at',
                 'charging.stopped_at as charging_stopped_at',
                 'charging.energy_wh as charging_energy_wh',
                 'charging.currency as charging_currency',
@@ -117,7 +118,6 @@ class PartnerBillingReconciliation
         }
         // The canonical charging transaction records the finalized amount before tax.
         if ($linkedOrder->charging_status !== 'stopped'
-            || $linkedOrder->charging_stopped_at === null
             || (string) $linkedOrder->charging_energy_wh !== (string) $invoice->energy_wh
             || $linkedOrder->charging_currency !== $invoice->currency
             || (string) $linkedOrder->charging_subtotal_minor !== (string) $invoice->subtotal_minor) {
@@ -134,7 +134,7 @@ class PartnerBillingReconciliation
             || (int) $linkedOrder->source_cdr_record_id !== (int) $receipt->source_cdr_record_id
             || $linkedOrder->source_session_hash !== $receipt->source_session_hash
             || $linkedOrder->source_cdr_hash !== $receipt->source_cdr_hash
-            || ! $this->matchesConsentSnapshot($receipt, $provider, $invoice, $linkedOrder->charging_rate_minor_per_kwh)) {
+            || ! $this->matchesConsentSnapshot($receipt, $provider, $invoice, $linkedOrder)) {
             return ['status' => 'source_requires_review'];
         }
         $session = OcpiRecord::find($receipt->source_session_record_id);
@@ -185,7 +185,7 @@ class PartnerBillingReconciliation
             'refund_review_count' => $reviews->count(), 'refund_reviews' => $reviews->orderByDesc('id')->limit(5)->get(['id', 'status', 'amount_minor'])->all(), 'noncash_credit_count' => $notes->count()];
     }
 
-    private function matchesConsentSnapshot(object $receipt, OcpiProvider $provider, Invoice $invoice, mixed $chargingRate): bool
+    private function matchesConsentSnapshot(object $receipt, OcpiProvider $provider, Invoice $invoice, object $linkedOrder): bool
     {
         try {
             $snapshot = json_decode(Crypt::decryptString($receipt->snapshot_ciphertext), true, flags: JSON_THROW_ON_ERROR);
@@ -221,7 +221,20 @@ class PartnerBillingReconciliation
             }
         }
 
+        // Laravel persists these transaction timestamps at whole-second precision.
+        $interval = [
+            'started_at' => $linkedOrder->charging_started_at,
+            'stopped_at' => $linkedOrder->charging_stopped_at,
+        ];
+        foreach ($interval as $field => $stored) {
+            $approved = StoredSourceTimestamp::formatUtc($snapshot[$field] ?? null);
+            if ($approved === null || ! StoredSourceTimestamp::matches($stored, substr($approved, 0, 19).'Z')) {
+                return false;
+            }
+        }
+
         $approvedRate = $snapshot['rate_minor_per_kwh'] ?? null;
+        $chargingRate = $linkedOrder->charging_rate_minor_per_kwh;
         if (! is_int($approvedRate) || $approvedRate < 1
             || (! is_int($chargingRate) && ! is_string($chargingRate))
             || (string) $chargingRate !== (string) $approvedRate) {
