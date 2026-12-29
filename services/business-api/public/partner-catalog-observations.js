@@ -3,6 +3,7 @@ window.EvPartnerCatalogObservations=(()=>{
  const viewers=new WeakMap();
  const text=(tag,en,ar=en)=>{const n=document.createElement(tag);n.dataset.en=en;n.dataset.ar=ar;n.textContent=document.documentElement.lang==='ar'?ar:en;return n;};
  const raw=(tag,value)=>{const n=document.createElement(tag);n.textContent=String(value);return n;};
+ const metricText=([en,ar],value)=>text('p',`${en}: ${value}`,`${ar}: ${value}`);
  const ageLabels={within_1_hour:['Reported/received within1 hour','أُبلغ/استُلم خلال ساعة'],within_24_hours:['Over1 hour, within24 hours','أقدم من ساعة وحتى24 ساعة'],within_7_days:['Over24 hours, within7 days','أقدم من24 ساعة وحتى7 أيام'],older_than_7_days:['Over7 days','أقدم من7 أيام'],unknown:['Unknown timestamp','وقت غير معروف'],clock_ahead:['Clock ahead of snapshot','الساعة متقدمة على اللقطة']};
  const labels={stored_publish_true:['Stored publish flag: true','علامة النشر المخزنة: نعم'],stored_publish_false:['Stored publish flag: false','علامة النشر المخزنة: لا'],stored_publish_unknown:['Unknown publish flag','علامة النشر غير معروفة'],coordinates_usable:['Coordinates usable for a map (accuracy unverified)','إحداثيات قابلة للعرض (الدقة غير متحققة)'],coordinates_unknown_or_invalid:['Missing/invalid coordinates','إحداثيات مفقودة/غير صالحة'],connector_list_present:['Reported connector list present','قائمة موصلات مبلّغ عنها موجودة'],connector_list_empty:['Reported connector list empty','قائمة الموصلات المبلّغ عنها فارغة'],connector_list_unknown:['Reported connector list unknown','قائمة الموصلات المبلّغ عنها غير معروفة'],current_version_retired:['Current tariff version withdrawn','نسخة التعرفة الحالية مسحوبة']};
  const markets={AE:['UAE (partner-reported location)','الإمارات (موقع مبلّغ عنه من الشريك)'],US:['US (partner-reported location)','الولايات المتحدة (موقع مبلّغ عنه من الشريك)'],CA:['Canada (partner-reported location)','كندا (موقع مبلّغ عنه من الشريك)'],other_or_unknown:['Other or unknown reported location','موقع مبلّغ عنه في دولة أخرى أو غير معروف']};
@@ -56,7 +57,8 @@ window.EvPartnerCatalogObservations=(()=>{
  function open({host,providerId,api,current}){
   viewers.get(host)?.();let sequence=0,request=null,observer=null;
   const root=document.createElement('section'),select=document.createElement('select'),read=text('button','Read stored catalog observations','قراءة ملاحظات الكتالوج المخزنة'),quality=text('button','Read source quality history','قراءة سجل جودة المصدر'),output=document.createElement('div');
-  const label=text('label','Catalog module','وحدة الكتالوج');label.append(select);
+  const label=document.createElement('label');
+  label.append(text('span','Catalog module','وحدة الكتالوج'),select);
   for(const [value,en,ar]of[['all','Locations and tariffs','المواقع والتعرفة'],['locations','Locations','المواقع'],['tariffs','Tariffs','التعرفة']]){const option=text('option',en,ar);option.value=value;select.append(option);}
   read.type='button';quality.type='button';
   function erase(){sequence++;request?.abort();request=null;output.replaceChildren();read.disabled=false;quality.disabled=false;select.disabled=false;}
@@ -68,11 +70,11 @@ window.EvPartnerCatalogObservations=(()=>{
    try{const d=await api(`ocpi/providers/${providerId}/catalog-observations?module=${module}`,'GET',undefined,controller.signal);if(!active(n))return;if(!valid(d,providerId)||d.module_filter!==module)throw Error('Invalid observation contract');
     output.append(raw('h4',d.provider.name),raw('p',d.as_of));if(!d.provider.authorized)output.append(text('p','Partner authorization is revoked. These are private historical records.','تصريح الشريك ملغى. هذه سجلات تاريخية خاصة.'));
     for(const [key,m]of Object.entries(d.modules)){const card=document.createElement('article');card.append(text('h4',key==='locations'?'Stored locations':'Stored tariffs',key==='locations'?'المواقع المخزنة':'التعرفة المخزنة'),text('p',`Records: ${m.total}`,`السجلات: ${m.total}`));
-     for(const [kind,en,ar]of[['reported_age','Partner-reported timestamp age','عمر الوقت الذي أبلغ عنه الشريك'],['receipt_age','Local receipt timestamp age','عمر وقت الاستلام المحلي']]){card.append(text('h5',en,ar));for(const [bucket,names]of Object.entries(ageLabels)){const p=text('p',...names);p.append(raw('span',`: ${m[kind][bucket]}`));card.append(p);}}
-     for(const [metric,names]of Object.entries(labels)){if(!(metric in m))continue;const p=text('p',...names);p.append(raw('span',`: ${m[metric]}`));card.append(p);}
+     for(const [kind,en,ar]of[['reported_age','Partner-reported timestamp age','عمر الوقت الذي أبلغ عنه الشريك'],['receipt_age','Local receipt timestamp age','عمر وقت الاستلام المحلي']]){card.append(text('h5',en,ar));for(const [bucket,names]of Object.entries(ageLabels)){card.append(metricText(names,m[kind][bucket]));}}
+     for(const [metric,names]of Object.entries(labels)){if(!(metric in m))continue;card.append(metricText(names,m[metric]));}
      if(key==='locations'){
       for(const [facet,en,ar]of [['published_by_reported_market','Stored publish=true partner records by reported market (not full network coverage)','السجلات المخزنة بعلامة نشر صحيحة حسب الدولة المبلّغ عنها (ليست تغطية الشبكة كاملة)'],['published_with_usable_coordinates_by_reported_market','Published records with usable map coordinates by reported market (accuracy unverified)','السجلات المنشورة بإحداثيات قابلة للعرض حسب الدولة (الدقة غير متحققة)']]){
-       card.append(text('h5',en,ar));for(const [market,names]of Object.entries(markets)){const p=text('p',...names);p.append(raw('span',`: ${m[facet][market]}`));card.append(p);}
+       card.append(text('h5',en,ar));for(const [market,names]of Object.entries(markets)){card.append(metricText(names,m[facet][market]));}
       }
      }output.append(card);
     }

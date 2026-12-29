@@ -368,5 +368,14 @@
     "implementation": "Allow a retired reservation view to settle its original request only for the same current account generation and matching positive reservation receipt with unchanged connector and sandbox authority markers. Remove obsolete uncertainty from an explicitly reopened view without rendering the late receipt or fetching automatically. A lost or mismatched response retains the same frozen request for deliberate retry.",
     "validation": "Exact baseline left a retry for a confirmed reservation after pagehide. Synthetic renderer tests passed in Dubai and Los Angeles for valid acknowledgement, no automatic read, explicit history verification, network loss, wrong connector and changed account. Existing test:web-session catalog browser fixture added settled confirmation and requires hosted Chromium. JavaScript syntax and whitespace checks passed.",
     "acceptance": "Hosted and live partner acceptance remain open. No provider action, approval, production activation, or official coverage change."
+  },
+  "catalog_observation_locale_integrity_candidate": {
+    "requirement_id": "6.4.7",
+    "canonical_parent": "02b595af6be5412616274f88151ca5d473d28b9d",
+    "source": "services/business-api/public/partner-catalog-observations.js",
+    "test": "tests/partner-catalog-observations.cjs",
+    "implementation": "Keep catalog labels on leaf elements and bind validated bucket, metric and market counts in both languages. The module selector and snapshot counts survive locale hydration and Arabic enable/disable while retaining the selected scope and read count.",
+    "verification": "Reproduced the detached selector on canonical Chromium with the exact production locale engine. A label-only negative control reproduced lost counts. The full existing browser suite plus the new live activation cases passed in Asia/Dubai and America/Los_Angeles. Explicit private reads, metadata-only authority, and late-account fencing still pass.",
+    "next_action": "Include this disjoint browser candidate in the next approved protected Platform run and record exact hosted evidence. Broader network-specific adapter completion and live partner acceptance remain open."
   }
 }
