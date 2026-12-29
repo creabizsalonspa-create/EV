@@ -1,0 +1,44 @@
+{
+  "agent": 5,
+  "source": "d95c060fa1974081678428b50fe69f7c9c977199",
+  "scope": "Defensive maintenance of dependencies locked by the Business API. Original requirement evidence and production acceptance are unchanged.",
+  "trigger": {
+    "pull_request": 921,
+    "workflow_run": 52452181466,
+    "job": 162260731599,
+    "conclusion": "failure",
+    "gate": "Composer audit"
+  },
+  "dependencies": [
+    {
+      "package": "egulias/email-validator",
+      "from": "4.0.4",
+      "to": "4.0.7"
+    },
+    {
+      "package": "league/commonmark",
+      "from": "2.11.1",
+      "to": "2.12.1"
+    },
+    {
+      "package": "nesbot/carbon",
+      "from": "3.15.2",
+      "to": "3.17.0"
+    },
+    {
+      "package": "nette/utils",
+      "from": "v4.1.6",
+      "to": "v4.1.7"
+    }
+  ],
+  "lock_sha": "8a64c152021cbfc1690d5fd66e1e651796e24abf",
+  "generation": "Official checksum-verified Composer 2.11.4 with PHP 8.4.27 from signature-verified Debian package metadata. Targeted minimal-change lock resolution fetched official Packagist metadata. The four package records are the entire structural lock delta.",
+  "verification": {
+    "manifest": "Strict Composer validation passed.",
+    "audit": "Locked Composer audit reported zero advisories and zero abandoned packages.",
+    "platform": "Composer lock platform requirements passed on PHP 8.4.27.",
+    "install": "All 93 locked runtime packages installed in isolated scratch with no project scripts or plugins.",
+    "smoke": "Ordinary email validation, CommonMark rendering, Carbon UTC arithmetic, Nette Unicode handling and the unchanged Laravel 12.77.0 framework loaded and passed."
+  },
+  "next_action": "Apply the exact lock and retain mandatory hosted security, Platform, Native and Finance validation for the corrected candidate."
+}

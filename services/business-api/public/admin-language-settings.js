@@ -87,7 +87,7 @@ window.EvAdminLanguageSettings = (() => {
             const knownRevision = confirmedRevision;
             render(settings);
             showStatus("", "");
-            if (knownRevision > 0 && confirmedRevision > knownRevision) {
+            if (confirmedRevision > knownRevision) {
                 window.EvLanguages?.announceRevision?.(confirmedRevision);
             }
             await window.EvLocale?.refreshLanguages?.(settings);

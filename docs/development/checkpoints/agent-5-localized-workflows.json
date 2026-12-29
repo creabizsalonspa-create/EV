@@ -72,24 +72,25 @@
   },
   "active_preceding_pull_request": {
     "pr": 921,
-    "head": "d95c060fa1974081678428b50fe69f7c9c977199",
+    "head": "6483bdc52471cf41ba346d6c2604f3ba333a6c44",
     "base": "71ecfadfc2b20939d70d27d6badfded053d4f2f5",
+    "prior_head": "d95c060fa1974081678428b50fe69f7c9c977199",
     "recorded_workflows": [
       {
-        "name": "Native client validation",
-        "id": 52452181445
+        "name": "Platform validation",
+        "id": 52457396675
       },
       {
         "name": "Finance commercial validation",
-        "id": 52452181466
+        "id": 52457396679
       },
       {
-        "name": "Platform validation",
-        "id": 52452181494
+        "name": "Native client validation",
+        "id": 52457396692
       }
     ],
-    "status": "Protected verification pending.",
-    "next_action": "Verify hosted results and protected canonical integration for PR 921 before promoting this follow-on."
+    "status": "Payout fixture and authenticated Composer lock correction received local verification and await fresh protected gates.",
+    "next_action": "Verify exact Platform, Finance and Native results and protected integration of PR #921 before promoting this follow-on."
   },
   "combined_smoke": {
     "tests": 65,
@@ -104,5 +105,11 @@
     "parent": "938916ea0a3aa849e702918d14bf2680f4ea596c",
     "implementation": "Keep keyboard focus in the regional history results during reads, paging and retry. After access is denied, restore focus to the persistent review control only if the retired results held focus.",
     "verification": "The prior renderer lost the focused history target in the regression fixture. All fourteen regional tests pass in Dubai and Los Angeles, including retry, deliberate focus movement outside the panel, localized updates and definitive denial. Hosted validation awaits protected selection."
+  },
+  "first_admin_language_read": {
+    "requirement": "2.10.5",
+    "source": "ee2742b104de6633c53ae81241af310f59ed5294",
+    "implementation": "The first authoritative Super Admin read now announces its confirmed policy revision to stale same-browser tabs. Each tab re-reads policy and preserves saved Arabic when falling back to English.",
+    "verification": "The previous source failed the two-tab check. All eight VM policy checks passed in Dubai and Los Angeles. The registered Chromium fixture remains pending."
   }
 }

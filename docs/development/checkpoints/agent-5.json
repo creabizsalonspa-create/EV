@@ -1138,6 +1138,38 @@
     "follow_on": {
       "source": "2677a3c906c8801feb6d6f9b68a1b407ac97eb47",
       "verification": "Exact nine deployed and test blobs checked. The 13 regional, six diagnostics, and 46 privacy cases passed in Dubai and Los Angeles. The synthetic sandbox reservation proof passed in both time zones. New Native widget and connected browser validation remain pending."
+    },
+    "protected_gate_recovery": {
+      "pr": 921,
+      "superseded_source": "d95c060fa1974081678428b50fe69f7c9c977199",
+      "checked_base": "71ecfadfc2b20939d70d27d6badfded053d4f2f5",
+      "prior_runs": {
+        "platform": {
+          "id": 52452181494,
+          "failed_job": 162260732272,
+          "result": "Financial browser workflows failed in payout-documents: the isolated DOM had not loaded the production language activation asset."
+        },
+        "finance": {
+          "id": 52452181466,
+          "failed_job": 162260731599,
+          "result": "Lock audit reported seven advisories affecting four dependencies."
+        },
+        "native": {
+          "id": 52452181445,
+          "result": "Both jobs passed at the superseded source only."
+        }
+      },
+      "corrections": {
+        "payout_fixture": "e23eea03c0526f6a6d586e0b802eb227c2548a9b",
+        "composer_lock": "d96868751115e1cad65a85a75c386960949aceea",
+        "versions": {
+          "egulias/email-validator": "4.0.7",
+          "league/commonmark": "2.12.1",
+          "nesbot/carbon": "3.17.0",
+          "nette/utils": "v4.1.7"
+        }
+      },
+      "verification": "The exact payout fixture callback passed in Dubai and Los Angeles, covering English default, unavailable Arabic without confirmation, exact scoped GET and no stale actor POST. Strict Composer validation, locked audit with zero advisories, platform checks, all 93 runtime installs, and five runtime smoke tests passed. Fresh hosted Platform, Finance and Native validation is required before protected integration."
     }
   }
 }
