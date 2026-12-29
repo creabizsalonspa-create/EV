@@ -797,5 +797,16 @@
     "scope": "Require the canonical stopped charging transaction rate to match the exact approved TEST invoice rate in the consent snapshot before certifying partner CDR financial lineage. Contradictions produce the existing review-only response before reading or exporting any ledger totals.",
     "local_proof": "PHP 8.4.28 parsed all four prepared reconciliation sources and tests. The exact prior readback failed six new charge and credit cases covering different transaction and consent rates and non-integer snapshot data. All 59 isolated lineage cases passed on the candidate, including the valid database integer-string projection. Extended the existing Laravel JSON and CSV regression for both charge and credit views, with positive readback after restoring canonical values and unchanged journals, payments and refunds.",
     "pending": "Protected Platform and connected Laravel proof remain pending. No provider, settlement, payment or credit was executed. Keep original reconciliation and live partner acceptance open."
+  },
+  "ocpi_invoice_background_fixture_candidate": {
+    "branch": "agent3/prepared-ocpi-invoice-visibility-fixture-20261229",
+    "base": "7e6fe670cd5ef56432aa1f198c54351078efa6c5",
+    "original_requirements": [
+      "7.3.7",
+      "2.10.5"
+    ],
+    "implementation": "Synchronize browser invoice acceptance with full sandbox history visibility retirement. The fixture rejects detached consent without any request, explicitly reopens sandbox history and then requests a fresh invoice preview. No production path changed.",
+    "verification": "Node fixture syntax passed. The exact EN/AR roaming and invoice scripts reproduced removal of the old card refresh and verified zero automatic reads or writes on hide/return, followed by two explicit scoped reads and a fresh consent form in Dubai and Los Angeles. Connected Playwright/Laravel remains pending.",
+    "next_action": "Overlay this test and checkpoint onto the regional/finance candidate via protected integration without awarding full requirement or production acceptance."
   }
 }
