@@ -101,7 +101,7 @@ window.mountFinancialDocuments = ({
             options,
             required = true,
         ] of fields) {
-            const l = t("label", label, arabic),
+            const l = document.createElement("label"),
                 input = document.createElement(options ? "select" : "input");
             input.name = name;
             input.required = required;
@@ -129,7 +129,7 @@ window.mountFinancialDocuments = ({
                 }
             }
             input.value = value ?? "";
-            l.append(input);
+            l.append(t("span", label, arabic), input);
             f.append(l);
         }
         const b = t("button", en, ar);
@@ -179,7 +179,7 @@ window.mountFinancialDocuments = ({
         );
         row.append(node("h4", d.number), source);
         if (d.current_source_state) {
-            const line = t("p", "Current source state", "حالة السجل الحالية");
+            const line = document.createElement("p");
             const states = {
                 pending: ["Pending", "قيد الانتظار"],
                 approved: ["Approved", "معتمد"],
@@ -200,6 +200,7 @@ window.mountFinancialDocuments = ({
                 ],
             };
             line.append(
+                t("span", "Current source state", "حالة السجل الحالية"),
                 document.createTextNode(" · "),
                 t(
                     "span",

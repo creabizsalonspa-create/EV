@@ -736,5 +736,18 @@
     },
     "local_proof": "The new asynchronous receipt fixture passed with exact #918 policy and locale assets. A local negative control removing the production generation guard failed because the old response replaced the mounted receipt controls. Eight component cases, simulated invoice VM, 53 isolated PHP/SQLite cases, four PHP parses and connected script syntax passed.",
     "pending": "Protected integration, full connected browser/Laravel verification and external legal approval remain open."
+  },
+  "financial_document_live_locale_render": {
+    "branch": "agent3/prepared-receipt-render-continuity-20261228",
+    "canonical_at_preparation": "732a55f76e7c149d297c59645fe6a7b860c11c6d",
+    "prepared_finance_parent": "4817c8a3100960ca44ec0b4ee2af38c624875cbe",
+    "scope": "Bind translations to text-only children in private receipt form labels and current source-status lines. Keep the mounted form controls and the source status evidence intact across confirmed Arabic activation and English fallback.",
+    "original_requirements": {
+      "2.10.5": "MERGED_PENDING_EVIDENCE",
+      "3.5.9": "MERGED_PENDING_EVIDENCE",
+      "7.2.7": "READY"
+    },
+    "local_proof": "A DOM-faithful component test reproduced the exact parent deleting the document language control on Arabic activation. An isolated status-negative check reproduced loss of the simulated payment status. Both cases passed with the candidate, including English fallback without a new private read. Eight finance component cases, simulated invoice VM and JavaScript syntax passed with exact locale assets.",
+    "pending": "Protected integration, connected browser/Laravel verification and external legal acceptance remain open."
   }
 }

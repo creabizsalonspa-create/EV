@@ -11,11 +11,19 @@ class Element {
         this.attributes = new Map();
         this.isConnected = true;
     }
+    get textContent() {
+        return (this.text || "") + this.children.map(child => child.textContent).join("");
+    }
+    set textContent(value) {
+        this.replaceChildren();
+        this.text = String(value);
+    }
     append(...nodes) { this.children.push(...nodes); }
     replaceChildren() {
-        if (this.querySelectorAll("*").includes(this.ownerDocument.activeElement))
+        if (this.querySelectorAll("*").includes(this.ownerDocument?.activeElement))
             this.ownerDocument.activeElement = this.ownerDocument.body;
         this.children = [];
+        this.text = "";
     }
     contains(node) { return this === node || this.querySelectorAll("*").includes(node); }
     focus() { this.ownerDocument.activeElement = this; }
@@ -95,6 +103,7 @@ test("receipt language follows confirmed Admin decisions even when the public po
                     source_id: 7,
                     source_kind: "charging_invoice",
                     locale: "ar",
+                    current_source_state: "simulated_paid",
                     number: "CB-TDOC-AE-P-2026-" + String(page).padStart(9, "0"),
                     pdf_sha256: "a".repeat(64),
                     csv_sha256: "b".repeat(64),
@@ -116,11 +125,16 @@ test("receipt language follows confirmed Admin decisions even when the public po
         force: true,
         confirmedPolicy: { default_language: "en", enabled_languages: enabled ? ["en", "ar"] : ["en"], revision },
     });
+    assert.match(container.querySelectorAll("article")[0].textContent, /Current source state · Simulated payment recorded/);
     await refresh(true, 2);
+    assert.equal(getLocale(), control);
+    assert.match(container.querySelectorAll("article")[0].textContent, /حالة السجل الحالية · سُجل دفع محاكى/);
     assert.equal(control.value, "ar");
     assert.equal(arabicOption.hidden, false);
     assert.equal(arabicOption.disabled, false);
     await refresh(false, 3);
+    assert.equal(getLocale(), control);
+    assert.match(container.querySelectorAll("article")[0].textContent, /Current source state · Simulated payment recorded/);
     assert.equal(control.value, "en");
     assert.equal(arabicOption.hidden, true);
     assert.equal(arabicOption.disabled, true);
