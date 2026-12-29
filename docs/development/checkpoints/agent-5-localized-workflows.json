@@ -72,24 +72,24 @@
   },
   "active_preceding_pull_request": {
     "pr": 921,
-    "head": "6483bdc52471cf41ba346d6c2604f3ba333a6c44",
+    "head": "931c2ce23bca89ec98849daeb8ee08647209c245",
     "base": "71ecfadfc2b20939d70d27d6badfded053d4f2f5",
-    "prior_head": "d95c060fa1974081678428b50fe69f7c9c977199",
+    "prior_head": "6483bdc52471cf41ba346d6c2604f3ba333a6c44",
     "recorded_workflows": [
       {
+        "name": "Native client validation",
+        "id": 52457799605
+      },
+      {
         "name": "Platform validation",
-        "id": 52457396675
+        "id": 52457799608
       },
       {
         "name": "Finance commercial validation",
-        "id": 52457396679
-      },
-      {
-        "name": "Native client validation",
-        "id": 52457396692
+        "id": 52457799678
       }
     ],
-    "status": "Payout fixture and authenticated Composer lock correction received local verification and await fresh protected gates.",
+    "status": "Payout fixture, authenticated Composer lock and matching declaration snapshot are verified locally. The earlier corrected source passed hosted Composer audit. Exact new protected checks are pending.",
     "next_action": "Verify exact Platform, Finance and Native results and protected integration of PR #921 before promoting this follow-on."
   },
   "combined_smoke": {

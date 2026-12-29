@@ -1169,7 +1169,14 @@
           "nette/utils": "v4.1.7"
         }
       },
-      "verification": "The exact payout fixture callback passed in Dubai and Los Angeles, covering English default, unavailable Arabic without confirmation, exact scoped GET and no stale actor POST. Strict Composer validation, locked audit with zero advisories, platform checks, all 93 runtime installs, and five runtime smoke tests passed. Fresh hosted Platform, Finance and Native validation is required before protected integration."
+      "verification": "The exact payout fixture callback passed in Dubai and Los Angeles, covering English default, unavailable Arabic without confirmation, exact scoped GET and no stale actor POST. Strict Composer validation, locked audit with zero advisories, platform checks, all 93 runtime installs, and five runtime smoke tests passed. Fresh hosted Platform, Finance and Native validation is required before protected integration.",
+      "declaration_snapshot": {
+        "superseded_source": "6483bdc52471cf41ba346d6c2604f3ba333a6c44",
+        "platform_run": 52457396675,
+        "job": 162277830610,
+        "result": "Platform's exact source inventory gate detected the four refreshed Composer package versions had not yet been mirrored into the declaration snapshot. The unchanged Composer lock passed the Finance hosted audit at this source.",
+        "verification": "Regenerated exactly four package version declarations from the authenticated lock while preserving all licenses, package count and no-approval marker. All 15 offline inventory tests and the source-match generator passed on an exact input checkout. A fresh protected run is required."
+      }
     }
   }
 }
