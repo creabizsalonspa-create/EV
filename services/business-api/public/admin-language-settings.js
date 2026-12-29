@@ -24,12 +24,15 @@ window.EvAdminLanguageSettings = (() => {
     }
 
     function retireStaleForm() {
+        const restoreFocus = !document.hidden && !refresh.disabled &&
+            document.activeElement && form.contains(document.activeElement);
         revision = null;
         form.hidden = true;
         save.disabled = true;
         toggle.disabled = true;
         showStatus("Language settings changed since this form was loaded. Refresh to continue.",
             "تغيّرت إعدادات اللغة منذ فتح هذا النموذج. حدّث الإعدادات للمتابعة.");
+        if (restoreFocus) refresh.focus({ preventScroll: true });
     }
 
     function clear() {

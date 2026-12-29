@@ -732,6 +732,9 @@ async function verifyAdminLanguageNavigation(eventName) {
             });
         });
         for (const [enabled, expected] of [[false, english], [true, arabic]]) {
+            const focusBeforeChange = enabled ? other.locator("#profile-form select") : otherForm.locator("input");
+            await focusBeforeChange.focus();
+            assert.equal(await focusBeforeChange.evaluate(control => document.activeElement === control), true);
             await page.evaluate(value => {
                 const form = document.querySelector("#admin-settings form");
                 form.elements.arabic_enabled.checked = value;
@@ -742,6 +745,9 @@ async function verifyAdminLanguageNavigation(eventName) {
             assert.deepEqual(await read(other), expected, "An open tab must follow a confirmed language change");
             await otherForm.waitFor({ state: "hidden" });
             assert.equal(await otherForm.locator("button").isDisabled(), true);
+            const nextFocus = enabled ? focusBeforeChange : other.locator("#admin-language-refresh");
+            assert.equal(await nextFocus.evaluate(control => document.activeElement === control), true,
+                enabled ? "Retirement leaves focus outside the form alone" : "Retirement focuses the available recovery action");
             await other.locator("#admin-language-refresh").click();
             await otherForm.waitFor({ state: "visible" });
             assert.equal(await otherForm.locator("input").isChecked(), enabled);

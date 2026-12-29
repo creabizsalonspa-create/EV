@@ -32,11 +32,11 @@ window.EvVendorAgreements = {
             root.replaceChildren(translated('p',
                 'Unable to complete this request. Refresh the recorded state before continuing.',
                 'تعذر إكمال الطلب. حدّث الحالة المسجلة قبل المتابعة.'));
-            button(t('Refresh', 'تحديث'), () => load());
+            button('Refresh', 'تحديث', () => load());
         }
-        function button(label, action) {
+        function button(english, arabic, action) {
             const epoch = generation;
-            const b = node('button', label); b.type = 'button';
+            const b = translated('button', english, arabic); b.type = 'button';
             b.onclick = async () => {
                 if (busy || b.disabled || !valid(epoch) || !root.contains(b)) return;
                 busy = true; b.disabled = true;
@@ -60,7 +60,7 @@ window.EvVendorAgreements = {
             catch (e) { if (valid(epoch)) { recover(); notice(e); } return; }
             if (!valid(epoch)) return;
             root.append(node('p', t('Recorded agreement evidence does not approve a company, authorize charging or payments, or establish legal acceptance. Only the company owner can accept.', 'دليل الاتفاقية المسجل لا يعتمد الشركة أو يفوض الشحن أو الدفع ولا يثبت القبول القانوني. يمكن لمالك الشركة فقط الموافقة.')));
-            button(t('Refresh', 'تحديث'), () => load(page));
+            button('Refresh', 'تحديث', () => load(page));
             if (data.version) {
                 version(data.version);
                 if (data.acceptance) {
@@ -74,7 +74,7 @@ window.EvVendorAgreements = {
                     const label = node('label'), consent = node('input'); consent.type = 'checkbox';
                     label.append(consent, document.createTextNode(t('I reviewed this exact version and am authorized to accept for this company.', 'راجعت هذه النسخة بالتحديد وأنا مخول بالموافقة عن هذه الشركة.')));
                     root.append(label);
-                    const accept = button(t('Accept reviewed agreement', 'الموافقة على الاتفاقية المراجعة'), async () => {
+                    const accept = button('Accept reviewed agreement', 'الموافقة على الاتفاقية المراجعة', async () => {
                         if (!consent.checked || !valid(epoch)) return;
                         await api(base + '/accept', 'POST', {version_id: data.version.id, sha256: data.version.sha256, accepted: true});
                         if (valid(epoch)) await load();
@@ -90,7 +90,7 @@ window.EvVendorAgreements = {
                     record.created_at,
                     []
                 ));
-                button(t('Read immutable receipt', 'قراءة الإيصال الثابت'), async () => {
+                button('Read immutable receipt', 'قراءة الإيصال الثابت', async () => {
                     const receipt = await api(`${base}/receipts/${record.id}`);
                     if (!valid(epoch)) return;
                     generation++;
@@ -101,28 +101,28 @@ window.EvVendorAgreements = {
                         receipt.receipt.created_at,
                         [' · ', node('bdi', receipt.receipt.version_sha256)]
                     ));
-                    button(t('Back', 'رجوع'), () => load(page));
+                    button('Back', 'رجوع', () => load(page));
                 });
             }
-            if (data.history.current_page > 1) button(t('Previous', 'السابق'), () => load(page - 1));
-            if (data.history.current_page < data.history.last_page) button(t('Next', 'التالي'), () => load(page + 1));
+            if (data.history.current_page > 1) button('Previous', 'السابق', () => load(page - 1));
+            if (data.history.current_page < data.history.last_page) button('Next', 'التالي', () => load(page + 1));
             if (data.can_publish) {
-                root.append(node('h4', t('Publish a country agreement', 'نشر اتفاقية للبلد')),
-                    node('p', t('This replaces the current version for every company in this country. Supply approved bilingual text and its publication reference. Existing receipts are preserved.', 'يستبدل هذا النسخة الحالية لجميع الشركات في هذا البلد. أدخل النص المعتمد باللغتين ومرجع النشر. تبقى الإيصالات السابقة محفوظة.')));
+                root.append(translated('h4', 'Publish a country agreement', 'نشر اتفاقية للبلد'),
+                    translated('p', 'This replaces the current version for every company in this country. Supply approved bilingual text and its publication reference. Existing receipts are preserved.', 'يستبدل هذا النسخة الحالية لجميع الشركات في هذا البلد. أدخل النص المعتمد باللغتين ومرجع النشر. تبقى الإيصالات السابقة محفوظة.'));
                 const form = node('form'), fields = {};
                 for (const [name, en, arabic] of [
                     ['title_en', 'English title', 'العنوان الإنجليزي'], ['title_ar', 'Arabic title', 'العنوان العربي'],
                     ['body_en', 'English agreement', 'الاتفاقية الإنجليزية'], ['body_ar', 'Arabic agreement', 'الاتفاقية العربية'],
                     ['publication_reference', 'Publication approval reference', 'مرجع اعتماد النشر'], ['password', 'Current Admin password', 'كلمة مرور المسؤول الحالية']
                 ]) {
-                    const label = node('label', t(en, arabic)), field = node(name.startsWith('body_') ? 'textarea' : 'input');
+                    const label = node('label'), field = node(name.startsWith('body_') ? 'textarea' : 'input');
                     field.name = name; field.required = true; field.maxLength = name.startsWith('body_') ? 32000 : name.startsWith('title_') ? 200 : name === 'password' ? 128 : 100;
                     if (name === 'password') { field.type = 'password'; field.autocomplete = 'current-password'; }
-                    fields[name] = field; label.append(field); form.append(label);
+                    fields[name] = field; label.append(translated('span', en, arabic), field); form.append(label);
                 }
                 const approval = node('input'); approval.type = 'checkbox'; approval.required = true;
-                const label = node('label', t('I confirm this text is approved for publication to this country.', 'أؤكد أن هذا النص معتمد للنشر لهذا البلد.')); label.prepend(approval); form.append(label);
-                const publish = node('button', t('Publish new version', 'نشر نسخة جديدة')); publish.type = 'submit'; form.append(publish); root.append(form);
+                const label = node('label'); label.append(approval, translated('span', 'I confirm this text is approved for publication to this country.', 'أؤكد أن هذا النص معتمد للنشر لهذا البلد.')); form.append(label);
+                const publish = translated('button', 'Publish new version', 'نشر نسخة جديدة'); publish.type = 'submit'; form.append(publish); root.append(form);
                 form.onsubmit = async event => {
                     event.preventDefault(); if (busy || !valid(epoch) || !form.reportValidity()) return;
                     busy = true; publish.disabled = true;
@@ -135,8 +135,8 @@ window.EvVendorAgreements = {
                 };
                 if (data.version) {
                     const withdrawLabel = node('label'), confirmed = node('input'); confirmed.type = 'checkbox';
-                    withdrawLabel.append(confirmed, document.createTextNode(t('I confirm withdrawal for all companies in this country. Existing receipts remain.', 'أؤكد سحب الاتفاقية لجميع الشركات في هذا البلد. تبقى الإيصالات السابقة.'))); root.append(withdrawLabel);
-                    const withdraw = button(t('Withdraw current agreement', 'سحب الاتفاقية الحالية'), async () => {
+                    withdrawLabel.append(confirmed, translated('span', 'I confirm withdrawal for all companies in this country. Existing receipts remain.', 'أؤكد سحب الاتفاقية لجميع الشركات في هذا البلد. تبقى الإيصالات السابقة.')); root.append(withdrawLabel);
+                    const withdraw = button('Withdraw current agreement', 'سحب الاتفاقية الحالية', async () => {
                         if (!confirmed.checked || !fields.password.value || !valid(epoch)) return;
                         const body = {password: fields.password.value, expected_revision: data.revision, version_id: data.version.id, confirmed: true};
                         fields.password.value = '';
@@ -161,7 +161,7 @@ window.EvVendorAgreements = {
         const visibility = () => {
             if (document.hidden) privateClear();
             else if (active() && !root.childNodes.length)
-                button(t('Refresh', 'تحديث'), () => load());
+                button('Refresh', 'تحديث', () => load());
         };
         document.addEventListener('visibilitychange', visibility);
         observer.observe(document.body, {childList: true, subtree: true});
