@@ -1,0 +1,10 @@
+{
+  "requirements": ["2.10.5", "3.4.6"],
+  "canonical_parent": "02b595af6be5412616274f88151ca5d473d28b9d",
+  "status": "local_verified_hosted_pending",
+  "implementation": "Put the station block form's localized label text on leaf elements so live English and Arabic updates preserve the associated inputs and their draft values.",
+  "verification": "With the exact production locale engine in Chromium, the new test reproduced missing form fields after Arabic activation on canonical. With the fix, all 12 station block tests passed in Asia/Dubai and America/Los_Angeles. The new test checks English default, authorized Arabic RTL, English fallback, all four draft values, no requests while changing language, and one successful synthetic publication followed by the scoped read.",
+  "next_action": "Verify this source through the protected Platform browser run. Keep the full translation audit open and use the original station policy evidence for its verified functional scope.",
+  "original_atom_credit_added": false,
+  "production_accepted": false
+}
