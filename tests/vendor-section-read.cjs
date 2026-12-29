@@ -315,6 +315,9 @@ const assert = require("node:assert/strict");
     assert.equal(await failureNode.textContent(), "Source identity or connection requires review");
     assert.equal(await diagnostics.evaluate(() => diagnosticReads), readsBeforeLanguageSwitch);
 
+    const translatedSource = diagnostics.getByText(
+      "Registered source diagnostics; physical device unverified.", { exact: true },
+    );
     const download = diagnostics.getByRole("button", {
       name: "Download private diagnostic file", exact: true,
     });
@@ -346,7 +349,7 @@ const assert = require("node:assert/strict");
       };
     });
     await refresh.click();
-    await source.waitFor();
+    await translatedSource.waitFor();
     const noticesBeforeTransfer = await diagnostics.evaluate(() => notices.length);
     await download.click();
     await diagnostics.waitForFunction((count) => notices.length > count, noticesBeforeTransfer);
@@ -382,7 +385,7 @@ const assert = require("node:assert/strict");
     await download.click();
     assert.equal(await diagnostics.evaluate(() => transfers[1].aborted), false);
     await refresh.click();
-    await source.waitFor();
+    await translatedSource.waitFor();
     assert.equal(await diagnostics.evaluate(() => transfers[1].aborted), true);
     console.log("PASS: page departure and receipt replacement abort private transfers independently.");
 
