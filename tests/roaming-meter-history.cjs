@@ -17,12 +17,13 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
     return paged([]);
    }});await workspace.setActor();
   });
-  await page.getByRole('button',{name:ar?'مراجعة سجل التجوال التجريبي':'Review sandbox history',exact:true}).click();
+  const review=page.getByRole('button',{name:ar?'مراجعة سجل التجوال التجريبي':'Review sandbox history',exact:true});await review.click();
   const read=page.getByRole('button',{name:ar?'سجل قراءات عداد المصدر':'Recorded source meter history',exact:true});assert.equal(await page.evaluate(()=>reads.length),0);await read.click();await page.getByText('ACTIVE · 0.009 kWh',{exact:true}).waitFor();
   assert.equal(await page.locator('img').count(),0);assert(!(await page.locator('body').textContent()).includes('PRIVATE-TOKEN'));
   const region=page.locator('[data-sandbox-order] section').first();await region.getByRole('button',{name:ar?'التالي':'Next',exact:true}).click();await page.getByText('ACTIVE · 0.010 kWh',{exact:true}).waitFor();assert.deepEqual(await page.evaluate(()=>reads),['roaming/sandbox-orders/3/meter-history?page=1','roaming/sandbox-orders/3/meter-history?page=2&through=42']);
-  await page.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));});assert.equal(await page.getByText('ACTIVE · 0.010 kWh',{exact:true}).count(),0);
-  await page.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:false});document.dispatchEvent(new Event('visibilitychange'));});assert.equal(await page.evaluate(()=>reads.length),2);
+  await page.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));});assert.equal(await page.getByText('ACTIVE · 0.010 kWh',{exact:true}).count(),0);assert.equal(await read.count(),0);
+  await page.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:false});document.dispatchEvent(new Event('visibilitychange'));});assert.equal(await read.count(),0);assert.equal(await page.evaluate(()=>reads.length),2);
+  await review.click();await read.waitFor();assert.equal(await page.evaluate(()=>reads.length),2);
   await page.evaluate(()=>{unsafe=true;});await read.click();assert.equal(await page.getByText('ACTIVE · 0.009 kWh',{exact:true}).count(),0);assert.equal(await page.evaluate(()=>notices),1);
   await page.evaluate(()=>{unsafe=false;delayed=true;});await read.click();await page.evaluate(()=>{viewer={id:2,role:'customer'};workspace.clear();finish(report(1));});assert.equal(await page.getByText('ACTIVE · 0.009 kWh',{exact:true}).count(),0);await page.close();
  }

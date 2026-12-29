@@ -1075,6 +1075,16 @@
     "verification": "Both component overlays and all local test blobs matched the frozen #919 tree. Nine regional tests and the exact-policy sandbox proof passed in Dubai and Los Angeles. The proof covers active language labels, English fallback with preserved tariff amounts, visibility retirement, late results, explicit scoped history reads, and retained STOP after authorized reopening. Static localization audit passed all 1,403 resources. Hosted connected browser and paced sandbox scenarios are pending.",
     "next_action": "Require exact-head Platform validation. Preserve original locale, regional and interoperability acceptance until full scope is verified.",
     "canonical_merge": "a3b90cf5932ec2071a169fc809e0f6bebefd3217",
-    "prepared_source": "7f46dc82c7c936e3364bada5acc8f62b64808f2c"
+    "prepared_source": "7f46dc82c7c936e3364bada5acc8f62b64808f2c",
+    "hosted_fixture_repair": {
+      "pr": 920,
+      "failed_source": "7161a63256c405588c402c9de00837074fa731c2",
+      "platform_run": 52434081505,
+      "business_platform_job": 162200618945,
+      "native_run": 52434081623,
+      "native_result": "Both hosted matrix jobs passed on the superseded source.",
+      "repair": "The EN/AR meter history browser fixture now requires that the meter control disappears on backgrounding and stays absent on foregrounding. It explicitly opens sandbox history before reading again and checks that reopening causes no automatic meter reads. Unsafe report and late actor assertions remain in place.",
+      "verification": "JavaScript syntax and the exact production workspace lifecycle proof passed locally in Dubai and Los Angeles. Fresh protected Platform and Native results are pending."
+    }
   }
 }
