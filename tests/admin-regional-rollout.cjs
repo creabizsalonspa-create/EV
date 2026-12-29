@@ -5,8 +5,9 @@ const fs = require('node:fs');
 const { test } = require('node:test');
 const vm = require('node:vm');
 
-class Element {
+class Element extends EventTarget {
     constructor(tag, textContent = '') {
+        super();
         this.tag = tag;
         this.label = textContent;
         this.dataset = {};
@@ -71,8 +72,12 @@ test('regional settings stay on the latest review revision during overlapping re
 });
 
 function fixture(api) {
+    const document = Object.assign(new EventTarget(), {
+        hidden:false, documentElement:{lang:'en'}, createElement:tag => new Element(tag),
+    });
     const sandbox = {
-        window: {}, document: {documentElement: {lang: 'en'}, createElement: tag => new Element(tag)},
+        window:new EventTarget(), document, Event,
+        el:() => ({querySelectorAll:() => find(panel, 'div').filter(node => 'regionalReviewHistory' in node.dataset)}),
         batteryNode: (tag, en) => new Element(tag, en), api,
         client: {sessionEpoch: 1}, user: {role: 'admin'}, URLSearchParams,
     };
@@ -229,6 +234,7 @@ test('mounted review history follows the confirmed language with literal evidenc
     const policy = () => ({default_language:'en', revision, enabled_languages:enabled ? ['en', 'ar'] : ['en']});
     const sandbox = vm.createContext({
         window, document, Element, Event, AbortSignal, URLSearchParams,
+        el:() => ({querySelectorAll:() => find(panel, 'div').filter(node => 'regionalReviewHistory' in node.dataset)}),
         localStorage:{getItem:key => key === 'creabiz.locale' ? 'ar' : null},
         fetch:async () => ({ok:true, json:async () => policy()}),
         node:(tag, value) => new Element(tag, value),
@@ -366,4 +372,40 @@ test('refresh invalidates in-flight private history even within the same account
     finish(history());
     await pending;
     assert.equal(find(panel, 'li').length, 0);
+});
+
+test('backgrounding clears private regional history until a new explicit read', async () => {
+    let reads = 0;
+    let finish;
+    const {panel,sandbox} = fixture(async url => {
+        if (!url.includes('/history?')) return report();
+        if (++reads === 2) return new Promise(resolve => { finish = resolve; });
+        return history();
+    });
+    const button = label => find(panel, 'button').find(node => node.textContent === label);
+    await find(panel, 'button')[0].onclick();
+    const [form] = find(panel, 'form');
+    find(form,'input')[0].value = 'KEEP-DRAFT';
+    const open = button('Review history');
+    await open.onclick();
+    assert.equal(find(panel, 'li').length, 1);
+    sandbox.window.dispatchEvent(new Event('pagehide'));
+    assert.equal(find(panel, 'li').length, 0);
+    assert.equal(reads, 1);
+    const pending = open.onclick();
+    sandbox.document.hidden = true;
+    sandbox.document.dispatchEvent(new Event('visibilitychange'));
+    assert.equal(open.disabled, false);
+    await open.onclick();
+    assert.equal(reads, 2);
+    sandbox.document.hidden = false;
+    sandbox.document.dispatchEvent(new Event('visibilitychange'));
+    assert.equal(reads, 2);
+    await open.onclick();
+    finish(history({entries:[{...history().entries[0], evidence_reference:'LATE-PRIVATE'}]}));
+    await pending;
+    assert.equal(reads, 3);
+    assert.equal(find(panel, 'li').length, 1);
+    assert.doesNotMatch(panel.textContent, /LATE-PRIVATE/);
+    assert.equal(find(form,'input')[0].value, 'KEEP-DRAFT');
 });

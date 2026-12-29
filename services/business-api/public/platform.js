@@ -1603,12 +1603,19 @@ function regionalRolloutReview(region, epoch) {
 
     function historyControl(domain, generation) {
         const holder = document.createElement("div");
+        holder.dataset.regionalReviewHistory = "";
         const output = document.createElement("div");
         const toggle = node("button", ["Review history", "سجل المراجعات"]);
         toggle.type = "button";
         let pending = false;
         let sequence = 0;
-        const active = () => current() && holder.isConnected && generation === renderGeneration;
+        const active = () => !document.hidden && current() && holder.isConnected && generation === renderGeneration;
+        holder.addEventListener("ev:retire-regional-review-history", () => {
+            sequence++;
+            pending = false;
+            toggle.disabled = false;
+            output.replaceChildren();
+        });
         async function load(before = null) {
             if (!active() || pending) return;
             pending = true;
@@ -1678,8 +1685,10 @@ function regionalRolloutReview(region, epoch) {
                 if (retireOnDenial(error)) status.replaceChildren(message);
                 else output.replaceChildren(message);
             } finally {
-                pending = false;
-                toggle.disabled = false;
+                if (sequence === own) {
+                    pending = false;
+                    toggle.disabled = false;
+                }
             }
         }
         toggle.onclick = () => load();
@@ -1774,6 +1783,16 @@ function regionalRolloutReview(region, epoch) {
     open.onclick = () => request("GET");
     return panel;
 }
+function retireRegionalReviewHistory() {
+    el("region-list")?.querySelectorAll("[data-regional-review-history]").forEach(holder => {
+        holder.dispatchEvent(new Event("ev:retire-regional-review-history"));
+    });
+}
+document.addEventListener("visibilitychange", () => {
+    if (document.hidden) retireRegionalReviewHistory();
+});
+window.addEventListener("pagehide", retireRegionalReviewHistory);
+
 async function regions() {
     const epoch = client.sessionEpoch;
     const generation = ++regionalReadGeneration;

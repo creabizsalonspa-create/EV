@@ -38,5 +38,13 @@
     "tree": "391310485f597bf016cbcbb5036fab839282ea94",
     "merge_base": "82e7d93e3665bcf193d4b15132dfa28460382339",
     "verification": "Exact file-patch comparison found no overlap between the latest prepared finance receipt changes and the localized workflow changes. This ref includes the finance follow-up as its second parent. Await protective validation of both candidates in sequence."
+  },
+  "regional_history_visibility": {
+    "base": "450bd75819f6a5111ba4bbf67551dc6e8379f07c",
+    "requirements": [
+      "4.6.5"
+    ],
+    "implementation": "Clear visible private regional review history on page hide or backgrounding. Ignore retired replies. Restore private history only after a new explicit read in the current view. Regional form input stays mounted.",
+    "verification": "The exact preceding renderer failed the pagehide privacy regression. All thirteen focused regional cases passed in Dubai and Los Angeles with the exact combined dictionary, including no hidden or automatic read, old response fencing after explicit reopening, intact drafts, and mounted English and Arabic behavior. Hosted validation remains pending."
   }
 }
