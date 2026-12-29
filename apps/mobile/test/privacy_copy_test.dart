@@ -7,6 +7,7 @@ import 'test_support.dart';
 
 class CopyApi extends FixtureApi {
   Completer<dynamic>? pending;
+  Map<String, dynamic> discardReceipt = {'request_id': 7, 'discarded': true};
   bool live = true;
   final bodies = <Map<String, dynamic>>[];
   @override
@@ -21,7 +22,7 @@ class CopyApi extends FixtureApi {
   }) async {
     calls.add(path);
     bodies.add(Map.of(body ?? {}));
-    if (path.endsWith('/revoke')) return {'discarded': true};
+    if (path.endsWith('/revoke')) return discardReceipt;
     return pending?.future ??
         {
           'schema_version': 1,
@@ -119,6 +120,48 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+  for (final verified in [true, false]) {
+    testWidgets('discard feedback verifies its request and follows language ($verified)', (
+      tester,
+    ) async {
+      final api = CopyApi();
+      if (!verified) api.discardReceipt = {'request_id': 8, 'discarded': true};
+      final locale = ValueNotifier(const Locale('en'));
+      addTearDown(api.close);
+      addTearDown(locale.dispose);
+      await tester.pumpWidget(ValueListenableBuilder<Locale>(
+        valueListenable: locale,
+        builder: (_, active, __) => MaterialApp(
+          locale: active,
+          supportedLocales: const [Locale('en'), Locale('ar')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          home: PrivacyCopyPage(api: api, requestId: 7, onExpired: () {}),
+        ),
+      ));
+      await tester.tap(find.text('Discard private copy'));
+      await tester.pumpAndSettle();
+      final english = verified
+          ? 'Private copy discarded.'
+          : 'Discard could not be confirmed. Return to request history to check.';
+      final arabic = verified
+          ? 'تم إتلاف النسخة الخاصة.'
+          : 'تعذّر تأكيد إتلاف النسخة. ارجع إلى سجل الطلبات للتحقّق.';
+      expect(find.text(english), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
+      if (!verified) expect(find.text('Private copy discarded.'), findsNothing);
+      locale.value = const Locale('ar');
+      await tester.pumpAndSettle();
+      expect(find.text(arabic), findsOneWidget);
+      expect(find.text(english), findsNothing);
+      locale.value = const Locale('en');
+      await tester.pumpAndSettle();
+      expect(find.text(english), findsOneWidget);
+      expect(find.text(arabic), findsNothing);
+      expect(api.calls, ['account/privacy-requests/7/access-copy/revoke']);
+      expect(api.bodies.single, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
   testWidgets('revoked account clears an already visible private copy', (
     tester,
   ) async {
