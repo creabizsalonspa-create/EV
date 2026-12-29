@@ -38,6 +38,7 @@
         "id": 52520828379
       }
     ],
-    "predecessor_status": "The scoped reservation VM fixture and Admin lifecycle tests passed all 34 cases in both tested time zones. Exact hosted PR #922 validation is pending before this follow-on can advance."
+    "predecessor_status": "PR #922 passed all eight Platform and Native jobs. Protected merge parents and exact tree were verified. The six repair cases were rerun in Dubai and Los Angeles against exact source. This narrower follow-on awaits its own hosted validation.",
+    "predecessor_merge": "02b595af6be5412616274f88151ca5d473d28b9d"
   }
 }
