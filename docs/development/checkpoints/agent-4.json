@@ -746,5 +746,16 @@
     "implementation": "Keep native private-copy outcomes as semantic state so English default and authorized Arabic apply to mounted feedback. Require the existing discard receipt to identify the exact case and confirm discard before reporting success. Close the local private-copy view after an uncertain response and direct the user to request history.",
     "verification": "The exact baseline source check reproduces an unchecked successful transport claiming discard for null or contradictory receipts. The candidate passes source-level checks against the exact PHP response contract, including matching positive, wrong request, false, missing, malformed and null receipt scenarios. Verified feedback text resolves from the active locale in build. Added native widget coverage for English-to-Arabic-to-English confirmed and unconfirmed results, stable readback and only the explicit existing POST. Git whitespace checks passed. Flutter and Dart SDKs are unavailable locally, so no widget execution is claimed and protected Native validation remains pending.",
     "next_action": "Reconcile this isolated native candidate with the current canonical source and run exact hosted Native before considering protected integration. Keep original cross-client acceptance open."
+  },
+  "native_private_copy_history_readback_candidate": {
+    "requirements": [
+      "2.1.9",
+      "2.10.5"
+    ],
+    "branch": "agent4/prepared-native-private-copy-history-readback-20261229",
+    "preceding_prepared_source": "450bd75819f6a5111ba4bbf67551dc6e8379f07c",
+    "implementation": "When a native private copy discard is attempted, returning to request history retires the previous available-copy control. The same history page is read only after the original write settles and under the original account and view generation. Viewing a copy alone causes no new history read. A typed integer request identifier is required before confirming the discard, and confirmation still follows the active language.",
+    "verification": "The exact prepared baseline fails the source contract for integer receipts and safe linked history return. The candidate passes source contract checks for the settled request handoff, active view and account fencing, same-page readback and no read on a view-only return. Added native widgets covering a held explicit discard, pre-settlement control retirement, one post-settlement read, exact integer receipt validation and English/Arabic live feedback. Git whitespace passed. Flutter and Dart are unavailable locally, so hosted Native validation is pending.",
+    "next_action": "Reconcile these linked changes into the localized workflows prepared candidate and verify exact protected Native. Keep broader original language acceptance open."
   }
 }
