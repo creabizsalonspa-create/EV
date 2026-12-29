@@ -25,6 +25,14 @@ window.EvPrivacyRequests = (() => {
         },
     };
 
+    const reviewStatuses = new Map([
+        ["pending", "Pending"],
+        ["reviewing", "Reviewing"],
+        ["blocked_external", "External review required"],
+        ["closed_review", "Review closed"],
+        ["withdrawn", "Withdrawn"],
+    ]);
+
     function el(tag, text) {
         const e = document.createElement(tag);
         if (text !== undefined) e.textContent = String(text);
@@ -110,11 +118,12 @@ window.EvPrivacyRequests = (() => {
         const viewGeneration = state.generation;
         const form = el("form");
         window.EvLocale.attribute(form, "aria-label", "Personal privacy rights request");
-        const kind = select([
+        const requestKinds = new Map([
             ["access", "Data access"],
             ["correction", "Correction"],
             ["erasure", "Deletion review"],
         ]);
+        const kind = select([...requestKinds]);
         for (const option of kind.children) window.EvLocale.bind(option, option.textContent);
         window.EvLocale.attribute(kind, "aria-label", "Request kind");
         const details = el("textarea");
@@ -130,20 +139,20 @@ window.EvPrivacyRequests = (() => {
             submit,
         );
         const message = el("p");
-        const submissionStatus = key =>
+        const showStatus = key =>
             message.replaceChildren(window.EvLocale.bind(el("span"), key));
-        submissionStatus("Submitting a request does not automatically erase account or charging records.");
+        showStatus("Submitting a request does not automatically erase account or charging records.");
         message.setAttribute("role", "status");
         const results = el("div");
         const reset = localizedButton("Start different request", () => {
             if (viewGeneration !== state.generation || !state.request || document.hidden) return;
             if (state.submitting) {
-                submissionStatus("Wait for the current request to settle before starting a different one.");
+                showStatus("Wait for the current request to settle before starting a different one.");
                 return;
             }
             state.pending = null;
             details.value = "";
-            submissionStatus("A different request requires a new explicit submission.");
+            showStatus("A different request requires a new explicit submission.");
         });
         const reload = localizedButton("Refresh requests", () =>
             refresh(),
@@ -157,8 +166,7 @@ window.EvPrivacyRequests = (() => {
             results.replaceChildren();
             results.removeAttribute("aria-busy");
             details.value = "";
-            message.textContent =
-                "Private request history closed. Return and refresh to verify the current state. / أُغلق سجل الطلبات الخاص. ارجع وحدّث للتحقق من الحالة.";
+            showStatus("Private request history closed. Return and refresh to verify the current state.");
         };
         async function refresh(target = 1) {
             if (!state.request || viewGeneration !== state.generation || document.hidden) return;
@@ -172,7 +180,7 @@ window.EvPrivacyRequests = (() => {
             wipeSensitive(state, true);
             results.replaceChildren();
             results.setAttribute("aria-busy", "true");
-            message.textContent = "Refreshing your private request history… / جارٍ تحديث سجل طلباتك الخاص…";
+            showStatus("Refreshing your private request history…");
             try {
                 const page = await state.request(
                     "account/privacy-requests" +
@@ -225,15 +233,11 @@ window.EvPrivacyRequests = (() => {
                 for (const row of page.data) {
                     const card = el("article");
                     card.append(
-                        el(
-                            "p",
-                            "Request #" +
-                                row.id +
-                                " · " +
-                                row.kind +
-                                " · " +
-                                row.status,
-                        ),
+                        window.EvLocale.bind(el("p"), "Request #{id} · {kind} · {status}", {
+                            id: row.id,
+                            kind: { translate: requestKinds.get(row.kind) },
+                            status: { translate: reviewStatuses.get(row.status) },
+                        }),
                         clockLine("Privacy request created", row.created_at),
                     );
                     if (row.copy?.status === "available") {
@@ -356,8 +360,8 @@ window.EvPrivacyRequests = (() => {
                         Number.isSafeInteger(row.id) &&
                         row.id > 0
                     ) {
-                        const withdraw = button(
-                            "Withdraw request / سحب الطلب",
+                        const withdraw = localizedButton(
+                            "Withdraw request",
                             async () => {
                                 if (!active(state, generation, controller))
                                     return;
@@ -375,8 +379,7 @@ window.EvPrivacyRequests = (() => {
                                     await refresh();
                                 } catch {
                                     if (active(state, generation, controller))
-                                        message.textContent =
-                                            "Withdrawal could not be confirmed. Refresh or retry safely.";
+                                        showStatus("Withdrawal could not be confirmed. Refresh or retry safely.");
                                 } finally {
                                     withdraw.disabled = false;
                                 }
@@ -481,7 +484,7 @@ window.EvPrivacyRequests = (() => {
                 }
                 if (!page.data?.length)
                     results.append(
-                        el("p", "No privacy requests submitted yet."),
+                        window.EvLocale.bind(el("p"), "No privacy requests submitted yet."),
                     );
                 const current = Number(page.current_page || 1),
                     last = Number(page.last_page || 1);
@@ -490,11 +493,11 @@ window.EvPrivacyRequests = (() => {
                     Number.isSafeInteger(last) &&
                     last > 1
                 ) {
-                    const previous = button(
-                        "Previous requests / الطلبات السابقة",
+                    const previous = localizedButton(
+                        "Previous requests",
                         () => refresh(current - 1),
                     );
-                    const next = button("Next requests / الطلبات التالية", () =>
+                    const next = localizedButton("Next requests", () =>
                         refresh(current + 1),
                     );
                     previous.disabled = current <= 1;
@@ -505,8 +508,7 @@ window.EvPrivacyRequests = (() => {
             } catch {
                 if (active(state, generation, controller)) {
                     results.replaceChildren();
-                    message.textContent =
-                        "Could not load your request history. Refresh to verify access-copy and withdrawal status. / تعذر تحميل السجل؛ حدّث للتحقق من النسخ وسحب الطلبات.";
+                    showStatus("Could not load your request history. Refresh to verify access-copy and withdrawal status.");
                 }
             } finally {
                 if (active(state, generation, controller))
@@ -518,7 +520,7 @@ window.EvPrivacyRequests = (() => {
             if (!state.request || viewGeneration !== state.generation ||
                 state.submitting || document.hidden) return;
             if (details.value.trim().length < 10) {
-                submissionStatus("Please explain your request in at least 10 characters.");
+                showStatus("Please explain your request in at least 10 characters.");
                 return;
             }
             const generation = state.generation;
@@ -529,7 +531,7 @@ window.EvPrivacyRequests = (() => {
                 (state.pending.kind !== body.kind ||
                     state.pending.details !== body.details)
             ) {
-                submissionStatus("Retry the same request or explicitly start a different request.");
+                showStatus("Retry the same request or explicitly start a different request.");
                 return;
             }
             state.pending ||= Object.freeze({
@@ -554,11 +556,11 @@ window.EvPrivacyRequests = (() => {
                     throw Error("Request readback unavailable");
                 state.pending = null;
                 details.value = "";
-                submissionStatus("Request recorded for manual review. No data has been automatically deleted.");
+                showStatus("Request recorded for manual review. No data has been automatically deleted.");
             } catch {
                 if (generation === state.generation &&
                     visibilityVersion === state.visibilityVersion && !document.hidden) {
-                    submissionStatus("Request could not be confirmed. Check history or retry the unchanged request safely.");
+                    showStatus("Request could not be confirmed. Check history or retry the unchanged request safely.");
                 }
             } finally {
                 if (generation === state.generation) {
@@ -578,13 +580,6 @@ window.EvPrivacyRequests = (() => {
         state.request = api;
         const filters = el("form");
         filters.setAttribute("aria-label", "Admin privacy request filters");
-        const reviewStatuses = new Map([
-            ["pending", "Pending"],
-            ["reviewing", "Reviewing"],
-            ["blocked_external", "External review required"],
-            ["closed_review", "Review closed"],
-            ["withdrawn", "Withdrawn"],
-        ]);
         const status = select([...reviewStatuses]);
         const kind = select([
             ["", "All types"],

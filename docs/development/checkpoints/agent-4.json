@@ -691,5 +691,14 @@
       "prepared_branch": "agent4/prepared-privacy-submission-locales-app52",
       "verification": "Exact #918 input and policy blobs match the preceding prepared workflow. All 44 Node privacy cases passed in Dubai and Honolulu. The existing Platform business-platform step invokes npm run test:privacy, which includes the Node cases through tests/privacy-requests.cjs and the Chromium synthetic fixture directly. Extended that Chromium fixture to cover a vendor request, focused mounted draft after Arabic enablement, English fallback on disablement, saved Arabic restoration, zero extra private reads, original retry identity and one rendered record. The synthetic loopback document preserves the browser secure context without network requests. JavaScript syntax and whitespace passed. The browser fixture could not launch locally because Chromium is absent. Standalone connected Laravel and browser execution also remains pending."
     }
+  },
+  "browser_privacy_history_locale_candidate": {
+    "requirement_id": "2.10.5",
+    "branch": "agent4/prepared-privacy-history-locales-app53",
+    "base_source_sha": "14b3cd384e63f4073f633c6beec896094d154f48",
+    "base_tree_sha": "9cd801e0ec71a3d62930a059237632534f0197e4",
+    "implementation": "Localize customer and vendor privacy history records, known kinds and statuses, paging, withdrawal actions, empty states, and read or withdrawal feedback. Preserve case IDs, private literal request text, and existing authority and request scope through an active language change.",
+    "verification": "The exact combined source failed the new English-default fixture on its fixed bilingual withdrawal label. All 45 privacy cases passed through the existing Platform Node wrapper in Dubai and Honolulu, including both roles, mounted rows and retry messages, policy disable and re-enable, literal detail preservation, no extra locale-induced reads, and terminal withdrawal readback. Nine bilingual registry entries have matching placeholders and all previous entries are exact. Updated the registered Chromium synthetic fixture and standalone customer workflow expectations, including the Arabic terminal record. Syntax and whitespace passed. Browser and Laravel executions remain pending.",
+    "next_action": "After the combined candidate settles, confirm its integrated tree and verify protected Platform and the standalone connected customer privacy workflow. Original full workflow translation acceptance remains open."
   }
 }

@@ -226,6 +226,10 @@ const fs = require("node:fs"),
     assert.deepEqual(posts[0], posts[1]);
     assert.match(posts[0].idempotency_key, /^[0-9a-f-]{36}$/);
     assert.equal(await privacy.locator("article").count(), 1);
+    await privacy.getByText("الطلب رقم 23 · تصحيح البيانات · قيد الانتظار", {
+      exact: true,
+    }).waitFor();
+    await privacy.getByRole("button", { name: "سحب الطلب", exact: true }).waitFor();
     assert.equal(await arabicDetails.inputValue(), "");
 
     assert.deepEqual(errors, []);

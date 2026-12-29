@@ -3994,4 +3994,13 @@ window.EV_MESSAGES = {
     "Retry the same request or explicitly start a different request.": { en: "Retry the same request or explicitly start a different request.", ar: "أعد محاولة إرسال الطلب نفسه أو اختر بدء طلب مختلف." },
     "Request recorded for manual review. No data has been automatically deleted.": { en: "Request recorded for manual review. No data has been automatically deleted.", ar: "سُجّل الطلب للمراجعة اليدوية. لم تُحذف أي بيانات تلقائيًا." },
     "Request could not be confirmed. Check history or retry the unchanged request safely.": { en: "Request could not be confirmed. Check history or retry the unchanged request safely.", ar: "تعذّر تأكيد الطلب. تحقّق من السجل أو أعد إرسال الطلب دون تغيير." },
+    "Request #{id} · {kind} · {status}": { en: "Request #{id} · {kind} · {status}", ar: "الطلب رقم {id} · {kind} · {status}" },
+    "Withdraw request": { en: "Withdraw request", ar: "سحب الطلب" },
+    "Previous requests": { en: "Previous requests", ar: "الطلبات السابقة" },
+    "Next requests": { en: "Next requests", ar: "الطلبات التالية" },
+    "No privacy requests submitted yet.": { en: "No privacy requests submitted yet.", ar: "لم تُرسل طلبات خصوصية بعد." },
+    "Private request history closed. Return and refresh to verify the current state.": { en: "Private request history closed. Return and refresh to verify the current state.", ar: "أُغلق سجل الطلبات الخاص. ارجع وحدّث السجل للتحقّق من الحالة الحالية." },
+    "Refreshing your private request history…": { en: "Refreshing your private request history…", ar: "جارٍ تحديث سجل طلبات الخصوصية…" },
+    "Withdrawal could not be confirmed. Refresh or retry safely.": { en: "Withdrawal could not be confirmed. Refresh or retry safely.", ar: "تعذّر تأكيد سحب الطلب. حدّث السجل أو أعد المحاولة." },
+    "Could not load your request history. Refresh to verify access-copy and withdrawal status.": { en: "Could not load your request history. Refresh to verify access-copy and withdrawal status.", ar: "تعذّر تحميل سجل طلباتك. حدّث السجل للتحقّق من نسخ البيانات وحالة سحب الطلبات." },
 };
