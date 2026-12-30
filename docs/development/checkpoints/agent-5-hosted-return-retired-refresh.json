@@ -1,0 +1,7 @@
+{
+  "requirement_ids": ["2.10.5"],
+  "baseline": "36493bcb2dc66bc70711027d8e30e6438c7255d3",
+  "implementation": "Only the current hosted-return request can release the refresh lock after a visibility change.",
+  "verification": "A synthetic late response allowed a fifth GET on the baseline. Chromium in Dubai and Los Angeles verified exactly four intended GETs and no mutations with the fix. English fallback and Arabic feedback tests passed.",
+  "remaining": "Run protected connected Platform and Finance verification."
+}

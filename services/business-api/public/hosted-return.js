@@ -204,8 +204,8 @@
                 showStatus("error");
             }
         } finally {
-            busy = false;
             if (epoch === generation) {
+                busy = false;
                 root.removeAttribute("aria-busy");
                 for (const b of root.querySelectorAll("button"))
                     b.disabled = false;

@@ -1,0 +1,7 @@
+{
+  "requirements": ["5.2.9"],
+  "baseline": "48844354cda38b85e7c5cd59de17e13f825211a3",
+  "implementation": "Keep existing diagnostic intent and private scope when a retired or still-submitting history receives a retained pagination or Clear callback.",
+  "verification": "Exact baseline reopened history with a cleared intent when its retained callback was invoked. All nine focused Node tests passed in Dubai and Los Angeles. The new case verifies that current paging preserves the intent and only an explicit current Clear removes it.",
+  "remaining": "Run exact hosted Platform verification. The original diagnostics acceptance scope remains open."
+}

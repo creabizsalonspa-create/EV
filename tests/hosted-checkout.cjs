@@ -18,7 +18,22 @@ async function verifyReturnLocale(browser) {
   const methods = [];
   let release;
   const held = new Promise(resolve => { release = resolve; });
+  let startRetired, startReplacement, releaseRetired, releaseReplacement;
+  const retiredStarted = new Promise(resolve => { startRetired = resolve; });
+  const replacementStarted = new Promise(resolve => { startReplacement = resolve; });
+  const retiredResponse = new Promise(resolve => { releaseRetired = resolve; });
+  const replacementResponse = new Promise(resolve => { releaseReplacement = resolve; });
   try {
+    await page.addInitScript(() => {
+      const originalFetch = window.fetch.bind(window);
+      window.fetch = (url, options) => {
+        // Model a transport finishing asynchronously despite local cancellation.
+        if (typeof url === "string" && url.startsWith("/api/commercial/hosted-checkouts/")) {
+          return originalFetch(url, {...options, signal: undefined});
+        }
+        return originalFetch(url, options);
+      };
+    });
     await context.route(origin + "/**", async route => {
       const path = new URL(route.request().url()).pathname;
       if (assets.has(path)) return route.fulfill({
@@ -38,6 +53,13 @@ async function verifyReturnLocale(browser) {
       if (++reads === 2) {
         await held;
         return route.fulfill({status: 409, json: {}});
+      }
+      if (reads === 3) {
+        startRetired();
+        await retiredResponse;
+      } else if (reads === 4) {
+        startReplacement();
+        await replacementResponse;
       }
       return route.fulfill({json: {
         id: 7, scope: "charging", status: "open", can_inspect: true,
@@ -86,8 +108,32 @@ async function verifyReturnLocale(browser) {
     assert.equal(await inspect.isDisabled(), true);
     await inspect.evaluate(button => button.onclick());
     assert.deepEqual(methods, ["GET", "GET"]);
+
+    const refresh = page.locator("#return-refresh");
+    await page.evaluate(() => {
+      window.retiredRefresh = document.getElementById("return-refresh").onclick();
+    });
+    await retiredStarted;
+    await page.evaluate(() => {
+      Object.defineProperty(document, "hidden", {configurable: true, value: true});
+      document.dispatchEvent(new Event("visibilitychange"));
+      delete document.hidden;
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await replacementStarted;
+    releaseRetired();
+    await page.evaluate(() => window.retiredRefresh);
+    assert.equal(await refresh.isDisabled(), true);
+    assert.equal(await inspect.isDisabled(), true);
+    await refresh.evaluate(button => button.onclick());
+    assert.deepEqual(methods, ["GET", "GET", "GET", "GET"]);
+    releaseReplacement();
+    await page.getByText("AED 2.50", {exact: true}).waitFor();
+    assert.equal(await inspect.isEnabled(), true);
   } finally {
     release();
+    releaseRetired();
+    releaseReplacement();
     await context.close();
   }
 }
