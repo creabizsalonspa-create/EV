@@ -249,3 +249,59 @@ test("private repair history retires when hidden and requires an explicit fresh 
   assert.equal(opener.disabled, false);
   assert.match(parent.text, /Fresh private repair note/);
 });
+
+test("private diagnostic submission cannot dispatch twice or reopen retired history", async () => {
+  const source = fs.readFileSync(process.env.DIAGNOSTIC_VENDOR_SOURCE ||
+    path.join(__dirname, "../services/business-api/public/vendor-ops.js"), "utf8");
+  const section = source.indexOf("    async function diagnosticFiles(");
+  const start = source.indexOf("        async function send(intent)", section);
+  const end = source.indexOf("        function downloadable(row)", start);
+  assert.ok(section >= 0 && start > section && end > start);
+  const handler = new vm.Script(source.slice(start, end));
+
+  async function scenario({ retired, rejected }) {
+    let active = true, settle, sent = 0, repaint = 0, notices = 0;
+    const intent = { request_key: "synthetic-request", reason: "Fixture only", repair_order_id: 3 };
+    const refresh = {disabled: false};
+    const context = vm.createContext({
+      current: () => true, historyCurrent: () => active,
+      sending: false, pending: null, refresh,
+      pane: {querySelectorAll: () => [refresh]},
+      path: "synthetic-diagnostics", page: 1, repairOrder: 3,
+      company: {}, charger: {}, parent: {}, epoch: 1,
+      api: async () => {
+        sent++;
+        return new Promise((resolve, reject) => {
+          settle = rejected ? () => reject(Error("Fixture uncertainty")) : resolve;
+        });
+      },
+      diagnosticFiles: async (...args) => {
+        repaint++;
+        assert.equal(args[5], rejected ? intent : null);
+        assert.equal(args[6], 3);
+      },
+      notice: () => notices++,
+    });
+    handler.runInContext(context);
+    const write = context.send(intent);
+    const retained = context.send({request_key: "must-not-dispatch"});
+    assert.equal(sent, 1);
+    await retained;
+    assert.equal(refresh.disabled, true);
+    if (retired) {
+      active = false;
+      await context.send(intent);
+      assert.equal(sent, 1);
+    }
+    settle();
+    await write;
+    assert.equal(refresh.disabled, false);
+    assert.equal(context.pending, intent);
+    return [repaint, notices];
+  }
+
+  assert.deepEqual(await scenario({retired: true, rejected: false}), [0, 0]);
+  assert.deepEqual(await scenario({retired: true, rejected: true}), [0, 0]);
+  assert.deepEqual(await scenario({retired: false, rejected: false}), [1, 0]);
+  assert.deepEqual(await scenario({retired: false, rejected: true}), [1, 1]);
+});
