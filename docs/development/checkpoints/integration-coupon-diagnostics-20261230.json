@@ -1,27 +1,56 @@
 {
   "merged": {
-    "pull_request": 928,
-    "source": "97bdb4aa97f47d2a9c42a744999c3d3ee92079d9",
-    "merge": "4ff10454ed1adf6b28360e3c682788b8d3764265",
-    "platform_run": 52704599532,
+    "pull_request": 929,
+    "source": "48844354cda38b85e7c5cd59de17e13f825211a3",
+    "merge": "a30e572b5faac10cde34d7c1cd13b6fbdfbc03a7",
+    "platform_run": 52721767329,
     "verified_jobs": [
-      "recovery-acceptance",
-      "finance-postgres",
-      "csms-recovery",
       "connector-postgres",
+      "csms-recovery",
+      "finance-postgres",
       "staging-image",
-      "business-platform"
+      "business-platform",
+      "recovery-acceptance"
     ]
   },
   "verification_pending": {
-    "pull_request": 929,
-    "source": "48844354cda38b85e7c5cd59de17e13f825211a3",
-    "platform_run": 52721767329,
+    "pull_request": 930,
+    "source": "100e7002a7533b6f7ab4a912866f11bd59a2f924",
+    "base": "a30e572b5faac10cde34d7c1cd13b6fbdfbc03a7",
+    "platform_run": 52760367645,
+    "finance_run": 52760367561,
     "requirements": [
-      "5.2.9",
-      "6.4.7"
+      "2.10.5",
+      "5.2.9"
     ],
-    "local_verification": "Eight focused Node diagnostics cases and the Chromium catalog suite passed. Connected Platform evidence is required."
+    "next_action": "Verify exact hosted Platform and Finance results and review decisions before merging through GitHub protection."
   },
-  "requirement_evidence": "The canonical original inventory, category weighting and production acceptance are authoritative. This integration did not complete an entire additional original requirement."
+  "prepared": {
+    "baseline": "100e7002a7533b6f7ab4a912866f11bd59a2f924",
+    "web_language_and_diagnostics": {
+      "branch": "integration/prepared-language-and-diagnostic-serialization-20261230",
+      "verification": "Email notices Chromium and nine diagnostic history cases passed locally. The original versions reproduced the regressions. Hosted verification pending."
+    },
+    "other_candidates": [
+      {
+        "branch": "agent4/prepared-hasone-source-history-language-817-20261230",
+        "source": "dc6af2da638991582640ba23560148f81d6acc8e",
+        "requirement": "2.10.5",
+        "verification": "Static review passed. Native Flutter execution and hosted validation pending. See #817 reconciliation and checkpoint."
+      },
+      {
+        "branch": "agent2/prepared-catalog-observation-clock-20261230",
+        "source": "d8b4b6c50bc0786fbf95752fdd8e9aab5194adc0",
+        "requirement": "6.4.7",
+        "verification": "Chromium passed in Dubai and Los Angeles. Original source accepted invalid snapshot clocks. Hosted validation pending."
+      },
+      {
+        "branch": "agent3/prepared-partner-billing-audited-snapshot-20261230",
+        "source": "12a4f3cb474760314cde48b01fe390b3d3fc2cba",
+        "requirement": "7.3.7",
+        "verification": "Sixteen isolated PHP and CSV cases passed in Dubai and Los Angeles. Connected Laravel, Pint and hosted validation pending."
+      }
+    ]
+  },
+  "requirement_evidence": "Original inventory and production acceptance remain authoritative. The scoped repairs supply no additional completed original requirement or production acceptance."
 }
