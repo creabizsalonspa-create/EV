@@ -77,6 +77,7 @@
         },
     };
     let lang = "en",
+        statusKey = null,
         row = null,
         busy = false,
         generation = 0,
@@ -84,6 +85,10 @@
     const status = document.getElementById("return-status"),
         source = document.getElementById("return-source");
     const t = (k) => strings[lang][k] || k;
+    function showStatus(key) {
+        statusKey = key;
+        status.textContent = key ? t(key) : "";
+    }
     function translate() {
         lang = EvLanguages.language;
         EvLanguages.updateSelector(document.getElementById("return-language"));
@@ -93,6 +98,7 @@
             e.textContent = t(e.dataset.message);
         document.getElementById("return-language").textContent =
             lang === "ar" ? "English" : "العربية";
+        showStatus(statusKey);
         if (row) draw(row);
     }
     const simulation = root.dataset.simulationCheckout;
@@ -155,7 +161,7 @@
             source.append(e);
         }
         document.getElementById("return-capture").hidden = !r.can_capture;
-        document.getElementById("return-inspect").disabled = !r.can_inspect;
+        document.getElementById("return-inspect").disabled = busy || !r.can_inspect;
         document.getElementById("return-simulation").hidden = !(
             simulation && r.can_simulate
         );
@@ -183,19 +189,19 @@
         busy = true;
         root.setAttribute("aria-busy", "true");
         for (const b of root.querySelectorAll("button")) b.disabled = true;
-        status.textContent = t("checking");
+        showStatus("checking");
         try {
             const r = await action();
             if (epoch !== generation) return;
             draw(r);
-            status.textContent = "";
+            showStatus(null);
         } catch {
             if (epoch === generation) {
                 source.replaceChildren();
                 row = null;
                 document.getElementById("return-capture").hidden = true;
                 document.getElementById("return-simulation").hidden = true;
-                status.textContent = t("error");
+                showStatus("error");
             }
         } finally {
             busy = false;
@@ -205,15 +211,14 @@
                     b.disabled = false;
                 document.getElementById("return-simulate").disabled =
                     !document.getElementById("return-consent").checked;
-                if (row)
-                    document.getElementById("return-inspect").disabled =
-                        !row.can_inspect;
+                document.getElementById("return-inspect").disabled =
+                    !row?.can_inspect;
             }
         }
     }
     function refresh() {
         if (!id && !validReference) {
-            status.textContent = t("noReference");
+            showStatus("noReference");
             return;
         }
         return run(() =>
@@ -226,7 +231,8 @@
     }
     document.getElementById("return-refresh").onclick = refresh;
     document.getElementById("return-inspect").onclick = () =>
-        id && run(() => request(`${endpoint}/${id}/inspect`, "POST", {}));
+        id && row?.can_inspect &&
+        run(() => request(`${endpoint}/${id}/inspect`, "POST", {}));
     document.getElementById("return-capture").onclick = () =>
         id &&
         row?.can_capture &&
@@ -255,6 +261,7 @@
             controller = new AbortController();
             source.replaceChildren();
             row = null;
+            document.getElementById("return-inspect").disabled = true;
             document.getElementById("return-capture").hidden = true;
             document.getElementById("return-simulation").hidden = true;
             busy = false;

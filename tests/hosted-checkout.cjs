@@ -4,6 +4,94 @@ const { chromium } = require("playwright"),
   { randomBytes } = require("node:crypto"),
   fs = require("node:fs"),
   assert = require("node:assert/strict");
+async function verifyReturnLocale(browser) {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const origin = "https://hosted-return-locale.example.test";
+  const reference = "00000000-0000-4000-8000-000000000001";
+  const assets = new Set(["/language-activation.js", "/hosted-return.js"]);
+  const view = fs.readFileSync(
+    "services/business-api/resources/views/payments/hosted-return.blade.php", "utf8"
+  ).replace(/\{\{ \$checkoutFamily \?\? 'invoice' \}\}/, "invoice")
+    .replace(/@isset\(\$simulationCheckout\)[\s\S]*?@endisset/, "");
+  let revision = 1, arabic = true, reads = 0;
+  const methods = [];
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  try {
+    await context.route(origin + "/**", async route => {
+      const path = new URL(route.request().url()).pathname;
+      if (assets.has(path)) return route.fulfill({
+        contentType: "text/javascript",
+        body: fs.readFileSync("services/business-api/public" + path, "utf8"),
+      });
+      if (path === "/api/regions") return route.fulfill({json: {
+        default_language: "en", revision, enabled_languages: arabic ? ["en", "ar"] : ["en"],
+      }});
+      if (path === "/payments/hosted-return")
+        return route.fulfill({contentType: "text/html", body: view});
+      if (!path.startsWith("/api/commercial/hosted-checkouts/"))
+        return route.fulfill({status: 404, body: ""});
+      const method = route.request().method();
+      methods.push(method);
+      if (method !== "GET") return route.fulfill({status: 405, body: ""});
+      if (++reads === 2) {
+        await held;
+        return route.fulfill({status: 409, json: {}});
+      }
+      return route.fulfill({json: {
+        id: 7, scope: "charging", status: "open", can_inspect: true,
+        amount_minor: 250, currency: "AED", minor_units: 2,
+        external_provider_verified: false, real_money_moved: false,
+        evidence: "SYNTHETIC",
+      }});
+    });
+    const status = page.locator("#return-status");
+    const language = page.locator("#return-language");
+    await page.goto(origin + "/payments/hosted-return");
+    await language.waitFor();
+    assert.match(await status.textContent(), /^No valid original checkout reference/);
+    await language.click();
+    assert.match(await status.textContent(), /^لا يوجد مرجع دفع أصلي صالح/);
+    assert.equal(await page.locator("html").getAttribute("dir"), "rtl");
+    await language.click();
+    assert.match(await status.textContent(), /^No valid original checkout reference/);
+    assert.equal(reads, 0);
+
+    await page.goto(origin + "/payments/hosted-return?hosted_reference=" + reference);
+    await language.waitFor();
+    await page.getByText("AED 2.50", {exact: true}).waitFor();
+    const inspect = page.locator("#return-inspect");
+    assert.equal(await inspect.isEnabled(), true);
+    await page.locator("#return-refresh").click();
+    assert.equal(await status.textContent(), "Checking authoritative source…");
+    await page.evaluate(() => EvLanguages.select("ar"));
+    assert.equal(await status.textContent(), "جار التحقق من المصدر…");
+    assert.equal(await inspect.isDisabled(), true);
+    assert.equal(await page.locator("html").getAttribute("dir"), "rtl");
+    revision++;
+    arabic = false;
+    await page.evaluate(() => EvLanguages.refresh({force: true}));
+    assert.equal(await status.textContent(), "Checking authoritative source…");
+    assert.equal(await inspect.isDisabled(), true);
+    assert.equal(await language.isHidden(), true);
+    assert.equal(await page.locator("html").getAttribute("dir"), "ltr");
+    release();
+    await status.getByText("Could not confirm the original payment", {exact: false}).waitFor();
+    revision++;
+    arabic = true;
+    await page.evaluate(() => EvLanguages.refresh({force: true}));
+    assert.match(await status.textContent(), /^تعذر تأكيد الدفع الأصلي/);
+    assert.equal(await page.locator("#return-source").textContent(), "");
+    assert.equal(await inspect.isDisabled(), true);
+    await inspect.evaluate(button => button.onclick());
+    assert.deepEqual(methods, ["GET", "GET"]);
+  } finally {
+    release();
+    await context.close();
+  }
+}
+
 (async () => {
   const base = process.env.EV_TEST_URL || "http://127.0.0.1:8000";
   assert(["127.0.0.1", "localhost"].includes(new URL(base).hostname));
@@ -25,6 +113,7 @@ const { chromium } = require("playwright"),
   const errors = [];
   fs.mkdirSync("artifacts/hosted-checkout/screenshots", { recursive: true });
   try {
+    await verifyReturnLocale(browser);
     async function login(role, finance = true) {
       const c = await browser.newContext(),
         p = await c.newPage();
