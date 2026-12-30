@@ -1,7 +1,7 @@
 const{chromium}=require('playwright'),assert=require('node:assert/strict');
 (async()=>{const browser=await chromium.launch({headless:true,executablePath:process.env.EV_CHROMIUM_PATH||undefined,args:['--no-sandbox']});try{for(const ar of[false,true]){
  const page=await browser.newPage();await page.setContent(`<html lang="${ar?'ar':'en'}"><body><section id="host"></section></body></html>`);await page.addScriptTag({path:'services/business-api/public/partner-catalog-observations.js'});
- await page.evaluate(()=>{window.reads=[];window.alive=true;window.ages=label=>Object.fromEntries(['within_1_hour','within_24_hours','within_7_days','older_than_7_days','unknown','clock_ahead'].map(k=>[k,k===label?1:0]));window.report=module=>({scope:'stored_partner_catalog_observations',as_of:'2026-11-15T10:00:00Z',record_limit:10000,module_filter:module,provider:{id:7,name:'<img src=x> private operator',authorized:false},modules:{...(module!=='tariffs'?{locations:{total:1,reported_age:ages('clock_ahead'),receipt_age:ages('within_1_hour'),stored_publish_true:1,stored_publish_false:0,stored_publish_unknown:0,coordinates_usable:1,coordinates_unknown_or_invalid:0,connector_list_present:1,connector_list_empty:0,connector_list_unknown:0,published_by_reported_market:{AE:1,US:0,CA:0,other_or_unknown:0},published_with_usable_coordinates_by_reported_market:{AE:1,US:0,CA:0,other_or_unknown:0}}}:{}),...(module!=='locations'?{tariffs:{total:1,reported_age:ages('older_than_7_days'),receipt_age:ages('within_1_hour'),current_version_retired:1}}:{})},market_classification:'PARTNER_REPORTED_LOCATION_COUNTRY_ONLY',coverage_exhaustive:false,receipt_refreshes_source_age:false,live_availability_verified:false,physical_charging_verified:false,remote_control:false,billing_authority:false});window.api=async path=>{reads.push(path);return report(new URL(path,'https://example.test').searchParams.get('module'));};EvPartnerCatalogObservations.open({host:document.querySelector('#host'),providerId:7,api,current:()=>alive});});
+ await page.evaluate(()=>{window.reads=[];window.alive=true;window.ages=label=>Object.fromEntries(['within_1_hour','within_24_hours','within_7_days','older_than_7_days','unknown','clock_ahead'].map(k=>[k,k===label?1:0]));window.report=module=>({scope:'stored_partner_catalog_observations',as_of:'2026-11-15T10:00:00.123456Z',record_limit:10000,module_filter:module,provider:{id:7,name:'<img src=x> private operator',authorized:false},modules:{...(module!=='tariffs'?{locations:{total:1,reported_age:ages('clock_ahead'),receipt_age:ages('within_1_hour'),stored_publish_true:1,stored_publish_false:0,stored_publish_unknown:0,coordinates_usable:1,coordinates_unknown_or_invalid:0,connector_list_present:1,connector_list_empty:0,connector_list_unknown:0,published_by_reported_market:{AE:1,US:0,CA:0,other_or_unknown:0},published_with_usable_coordinates_by_reported_market:{AE:1,US:0,CA:0,other_or_unknown:0}}}:{}),...(module!=='locations'?{tariffs:{total:1,reported_age:ages('older_than_7_days'),receipt_age:ages('within_1_hour'),current_version_retired:1}}:{})},market_classification:'PARTNER_REPORTED_LOCATION_COUNTRY_ONLY',coverage_exhaustive:false,receipt_refreshes_source_age:false,live_availability_verified:false,physical_charging_verified:false,remote_control:false,billing_authority:false});window.api=async path=>{reads.push(path);return report(new URL(path,'https://example.test').searchParams.get('module'));};EvPartnerCatalogObservations.open({host:document.querySelector('#host'),providerId:7,api,current:()=>alive});});
  const read=page.getByRole('button',{name:ar?'قراءة ملاحظات الكتالوج المخزنة':'Read stored catalog observations',exact:true});assert.equal(await page.evaluate(()=>reads.length),0);await read.click();await page.locator('article').nth(1).waitFor();assert.equal(await page.locator('img').count(),0);assert((await page.locator('#host').textContent()).includes(ar?'الساعة متقدمة':'Clock ahead'));assert((await page.locator('#host').textContent()).includes(ar?'تصريح الشريك ملغى':'Partner authorization is revoked'));assert((await page.locator('#host').textContent()).includes(ar?'كندا (موقع مبلّغ عنه من الشريك)':'Canada (partner-reported location)'));assert((await page.locator('#host').textContent()).includes(ar?'ليست تغطية الشبكة كاملة':'not full network coverage'));
  await page.evaluate(() => {
   window.publicLanguagePolicy={default_language:'en',enabled_languages:['en'],revision:1};
@@ -19,6 +19,10 @@ const{chromium}=require('playwright'),assert=require('node:assert/strict');
  assert.equal(await moduleSelector.inputValue(),'all');
  assert.equal(await page.getByText('Clock ahead of snapshot: 1',{exact:true}).count(),1);
  assert.equal(await page.getByText('UAE (partner-reported location): 1',{exact:true}).count(),2);
+ const clock=page.locator('time');
+ assert.equal(await clock.getAttribute('datetime'),'2026-11-15T10:00:00.123456Z');
+ assert.equal(await clock.getAttribute('dir'),'ltr');
+ assert.equal(await clock.locator('..').textContent(),'Catalog snapshot time (UTC): 2026-11-15T10:00:00.123456Z');
  await page.evaluate(async()=>{
   publicLanguagePolicy={default_language:'en',enabled_languages:['en','ar'],revision:2};
   await EvLocale.refreshLanguages();
@@ -29,6 +33,7 @@ const{chromium}=require('playwright'),assert=require('node:assert/strict');
  assert.equal(await arabicSelector.inputValue(),'all');
  assert.equal(await page.getByText('الساعة متقدمة على اللقطة: 1',{exact:true}).count(),1);
  assert.equal(await page.getByText('الإمارات (موقع مبلّغ عنه من الشريك): 1',{exact:true}).count(),2);
+ assert.equal(await clock.locator('..').textContent(),'وقت لقطة الكتالوج (UTC): 2026-11-15T10:00:00.123456Z');
  await page.evaluate(async()=>{
   publicLanguagePolicy={default_language:'en',enabled_languages:['en'],revision:3};
   await EvLocale.refreshLanguages();
@@ -36,6 +41,7 @@ const{chromium}=require('playwright'),assert=require('node:assert/strict');
  assert.equal(await page.locator('html').getAttribute('lang'),'en');
  assert.equal(await page.getByText('Clock ahead of snapshot: 1',{exact:true}).count(),1);
  assert.equal(await moduleSelector.inputValue(),'all');
+ assert.equal(await clock.locator('..').textContent(),'Catalog snapshot time (UTC): 2026-11-15T10:00:00.123456Z');
  assert.deepEqual(await page.evaluate(()=>reads),['ocpi/providers/7/catalog-observations?module=all']);
  if(ar){
   await page.evaluate(async()=>{
@@ -72,6 +78,21 @@ const{chromium}=require('playwright'),assert=require('node:assert/strict');
  await page.evaluate(()=>{EvPartnerCatalogObservations.open({host:document.querySelector('#host'),providerId:7,api:async()=>({...qualityFixture,samples:[{...qualityFixture.samples[0],sampled_at:'2026-02-30T10:30:00.000000Z'}]}),current:()=>alive});});await qualityButton.click();assert.equal(await page.locator('article').count(),0,'Rolled-over invalid UTC calendar date must not become source quality evidence');
  await page.evaluate(()=>{EvPartnerCatalogObservations.open({host:document.querySelector('#host'),providerId:7,api:async()=>({...report('all'),physical_charging_verified:true}),current:()=>true});});await read.click();assert.equal(await page.locator('article').count(),0);
  await page.evaluate(()=>{EvPartnerCatalogObservations.open({host:document.querySelector('#host'),providerId:7,api:async()=>{const forged=report('all');forged.modules.locations.published_by_reported_market.US=1;return forged;},current:()=>true});});await read.click();assert.equal(await page.locator('article').count(),0,'Contradictory country totals must fail closed');
+ await page.evaluate(()=>{
+  window.snapshotReads=[];
+  window.snapshotClock=report('all').as_of;
+  EvPartnerCatalogObservations.open({host:document.querySelector('#host'),providerId:7,
+   api:async(path,method)=>{snapshotReads.push([path,method]);return {...report('all'),as_of:snapshotClock};},current:()=>true});
+ });
+ await read.click();await clock.waitFor();assert.equal(await page.locator('article').count(),2);
+ for(const malformed of ['2026-02-30T10:00:00.123456Z','2026-11-15T24:00:00.123456Z','2026-11-15T10:00:00.123456','2026-11-15T10:00:00.123456+00:00','2026-11-15T10:00:00.123456Z\n']){
+  await page.evaluate(value=>{snapshotClock=value;},malformed);
+  await read.click();
+  assert.equal(await page.getByText(ar?'الملاحظات غير متاحة. تحقق من الصلاحية أو اختر وحدة واحدة ثم اقرأ مجدداً. لا تُعرض أعداد جزئية.':'Observations unavailable. Check access or select one module, then read again. No partial counts are shown.',{exact:true}).count(),1);
+  assert.equal(await page.locator('article, time').count(),0,'Inconsistent snapshot clock cannot support displayed totals');
+ }
+ await page.evaluate(()=>{snapshotClock=report('all').as_of;});await read.click();await clock.waitFor();
+ assert.deepEqual(await page.evaluate(()=>snapshotReads),Array.from({length:7},()=>['ocpi/providers/7/catalog-observations?module=all','GET']));
  await page.evaluate(()=>{const scale=value=>typeof value==='number'?value*6000:value&&typeof value==='object'?Object.fromEntries(Object.entries(value).map(([key,item])=>[key,scale(item)])):value;EvPartnerCatalogObservations.open({host:document.querySelector('#host'),providerId:7,api:async()=>({...report('all'),modules:scale(report('all').modules)}),current:()=>true});});await read.click();assert.equal(await page.locator('article').count(),0,'The report limit applies across both modules, not separately to each');
  const fencedReads=await page.evaluate(async()=>{
   const host=document.querySelector('#host');

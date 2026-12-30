@@ -1,0 +1,7 @@
+{
+  "requirement_ids": ["6.4.7"],
+  "baseline": "100e7002a7533b6f7ab4a912866f11bd59a2f924",
+  "implementation": "Require a valid canonical UTC snapshot timestamp before displaying stored OCPI catalog counts. The localized caption follows effective English and Arabic while the original microsecond timestamp remains in a machine-readable UTC time element.",
+  "local_verification": "The exact prior renderer displayed counts for an invalid February date in Chromium. The extended Chromium suite and production renderer with the real locale policy passed in Asia/Dubai and America/Los_Angeles, including precision, absent partial counts, explicit GET recovery and mounted English and Arabic policy transitions. The synthetic renderer also passed seven invalid clocks and a valid leap day. Node syntax and whitespace passed.",
+  "remaining": "The exact-head hosted Platform checks remain pending. Native catalog snapshot validation is separate. Original network-adapter completion and authorized partner acceptance remain open."
+}
