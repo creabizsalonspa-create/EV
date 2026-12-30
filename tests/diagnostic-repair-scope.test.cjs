@@ -320,9 +320,10 @@ test("diagnostic observation and revocation are scoped to the current history", 
   async function exercise(method, timing, fails = false) {
     let active = timing !== "before", settle, confirms = 0, refreshes = 0, notices = 0;
     const calls = [], handlers = [];
+    const refreshControl = {disabled: false};
     render.runInNewContext({
       current: () => true, historyCurrent: () => active,
-      sending: false, path: "scoped-history", epoch: 1, page: 1,
+      sending: false, pane: {querySelectorAll: () => [refreshControl]}, path: "scoped-history", epoch: 1, page: 1,
       row: {id: 5}, card: {}, result: {can_manage: true},
       company: {}, charger: {}, parent: {}, repairOrder: 3, pending: {request_key: "original"},
       document: {documentElement: {lang: "en"}},
@@ -349,10 +350,15 @@ test("diagnostic observation and revocation are scoped to the current history", 
       return;
     }
     assert.deepEqual(calls, [[method === "POST" ? "scoped-history/5/observe" : "scoped-history/5", method]]);
+    const competing = handlers[method === "POST" ? 1 : 0]();
+    assert.equal(calls.length, 1);
+    await competing;
+    assert.equal(refreshControl.disabled, true);
     assert.equal(confirms, method === "DELETE" ? 1 : 0);
     if (timing === "while") active = false;
     settle();
     await action;
+    assert.equal(refreshControl.disabled, false);
     assert.equal(refreshes, timing === "current" && !fails ? 1 : 0);
     assert.equal(notices, timing === "current" && fails ? 1 : 0);
   }
