@@ -599,4 +599,64 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('foreground history reload rechecks Arabic without blocking rows', (
+    tester,
+  ) async {
+    const preference = 'hasone.source_history.locale';
+    SharedPreferences.setMockInitialValues({preference: 'ar'});
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final reads = <Completer<Object?>>[];
+    var historyReads = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SourceHistoryScreen(
+          controller: SourceHistoryController(
+            identity: () => 'A',
+            load: (_) async {
+              historyReads++;
+              return page();
+            },
+          ),
+          loadLanguageConfig: () {
+            final read = Completer<Object?>();
+            reads.add(read);
+            return read.future;
+          },
+        ),
+      ),
+    );
+
+    expect(reads, hasLength(1));
+    reads.single.completeError(StateError('Language policy offline'));
+    await tester.pumpAndSettle();
+    expect(find.text('Charging history'), findsOneWidget);
+    expect(find.text('العربية'), findsNothing);
+
+    await tester.tap(find.byTooltip('Refresh history'));
+    await tester.pumpAndSettle();
+    expect(reads, hasLength(2));
+    expect(historyReads, 2);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('Charging history'), findsOneWidget);
+    reads.last.complete(languagePolicy(1, arabic: true));
+    await tester.pumpAndSettle();
+    expect(find.text('سجل الشحن'), findsOneWidget);
+
+    final refresh = tester.widget<RefreshIndicator>(
+      find.byType(RefreshIndicator),
+    );
+    await refresh.onRefresh();
+    await tester.pumpAndSettle();
+    expect(reads, hasLength(3));
+    expect(historyReads, 3);
+    reads.last.complete(languagePolicy(2, arabic: false));
+    await tester.pumpAndSettle();
+    final englishTitle = find.text('Charging history');
+    expect(englishTitle, findsOneWidget);
+    expect(Directionality.of(tester.element(englishTitle)), TextDirection.ltr);
+    expect(find.text('العربية'), findsNothing);
+    expect((await SharedPreferences.getInstance()).getString(preference), 'ar');
+    await tester.pumpWidget(const SizedBox());
+  });
 }

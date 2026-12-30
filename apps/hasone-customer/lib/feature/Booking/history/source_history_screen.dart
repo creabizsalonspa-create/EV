@@ -60,6 +60,10 @@ class _SourceHistoryScreenState extends State<SourceHistoryScreen>
   }
 
   Future<void> _refreshLanguages() async {
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (!mounted || (state != null && state != AppLifecycleState.resumed)) {
+      return;
+    }
     final generation = ++_languageRefresh;
     var revision = 0;
     var allowsArabic = false;
@@ -99,6 +103,11 @@ class _SourceHistoryScreenState extends State<SourceHistoryScreen>
     if (enabled != _arabicEnabled) setState(() => _arabicEnabled = enabled);
   }
 
+  Future<void> _refreshHistory() {
+    unawaited(_refreshLanguages());
+    return _history.refresh();
+  }
+
   Future<void> _toggleLanguage() async {
     if (!_arabicEnabled || _savingLanguage) return;
     final next = !_preferArabic;
@@ -128,11 +137,7 @@ class _SourceHistoryScreenState extends State<SourceHistoryScreen>
         );
     _languagePreferenceReady = _loadLanguagePreference();
     WidgetsBinding.instance.addObserver(this);
-    _history.refresh();
-    final state = WidgetsBinding.instance.lifecycleState;
-    if (state == null || state == AppLifecycleState.resumed) {
-      unawaited(_refreshLanguages());
-    }
+    unawaited(_refreshHistory());
   }
 
   @override
@@ -258,7 +263,7 @@ class _SourceHistoryScreenState extends State<SourceHistoryScreen>
             ),
           IconButton(
             tooltip: _t('Refresh history', 'تحديث السجل'),
-            onPressed: _history.refresh,
+            onPressed: _refreshHistory,
             icon: const Icon(Icons.refresh),
           ),
         ],
@@ -267,7 +272,7 @@ class _SourceHistoryScreenState extends State<SourceHistoryScreen>
         child: AnimatedBuilder(
           animation: _history,
           builder: (context, _) => RefreshIndicator(
-            onRefresh: _history.refresh,
+            onRefresh: _refreshHistory,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(16),
@@ -299,7 +304,7 @@ class _SourceHistoryScreenState extends State<SourceHistoryScreen>
                   TextButton(
                     onPressed: _history.hasMore
                         ? _history.more
-                        : _history.refresh,
+                        : _refreshHistory,
                     child: Text(_t('Retry', 'إعادة المحاولة')),
                   ),
                 ] else if (!_history.loading && _history.entries.isEmpty)
