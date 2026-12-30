@@ -1,0 +1,7 @@
+{
+  "requirement_ids": ["2.9.4", "2.10.5", "9.1.8"],
+  "baseline": "c309beb1fe583f82822d494689a25e81a1d78fce",
+  "implementation": "Clear private coupon drafts and listings on the established cross-tab session revocation signal. Confirm an explicit coupon write only after a current-account refresh renders. Translate the expiry status when the available language changes without reopening the private view.",
+  "local_verification": "Exact baseline retained a private draft after revocation. Two-tab Chromium passed in Dubai and Los Angeles during a held manual refresh and a held post-publication refresh, using synthetic records only. JavaScript syntax and Git whitespace passed.",
+  "remaining": "Run protected Platform with the connected coupon fixture. Existing original requirement evidence remains authoritative."
+}

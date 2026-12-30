@@ -3,6 +3,90 @@ const { execFileSync } = require("node:child_process");
 const { randomBytes, createHash } = require("node:crypto");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+async function verifyCouponRevocation(browser, afterWrite) {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const peer = await context.newPage();
+  let receiveRefresh, releaseRefresh;
+  const refreshStarted = new Promise(resolve => { receiveRefresh = resolve; });
+  const heldRefresh = new Promise(resolve => { releaseRefresh = resolve; });
+  let accountReads = 0, couponReads = 0, writes = 0;
+  try {
+    await context.route("https://coupon-revocation.example.test/**", async route => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === "/peer") return route.fulfill({contentType: "text/html", body: "<title>Other tab</title>"});
+      if (["/language-activation.js", "/admin-reward-coupons.js"].includes(path)) {
+        return route.fulfill({contentType: "text/javascript",
+          body: fs.readFileSync("services/business-api/public" + path, "utf8")});
+      }
+      if (path === "/api/regions") {
+        return route.fulfill({json: {default_language: "en", revision: 2, enabled_languages: ["en", "ar"]}});
+      }
+      if (path === "/api/me") {
+        accountReads++;
+        return route.fulfill({json: {id: 9, role: "admin", auth_epoch: 4}});
+      }
+      if (path === "/api/commercial/coupons") {
+        if (route.request().method() === "POST") {
+          writes++;
+          assert.equal(route.request().postDataJSON().code, "SYNTHETIC-PRIVATE-COUPON");
+          return route.fulfill({status: 201, json: {coupon: {id: 1}}});
+        }
+        const ordinal = ++couponReads;
+        if (ordinal > 1) {
+          receiveRefresh();
+          await heldRefresh;
+        }
+        return route.fulfill({json: {current_page: 1, last_page: 1, data: [{
+          id: ordinal, reward_id: 5, claims: 0, claim_limit: 1,
+          starts_at: "2026-12-30T01:00:00Z", ends_at: "2026-12-31T01:00:00Z",
+        }]}});
+      }
+      if (path !== "/") return route.fulfill({status: 404});
+      return route.fulfill({contentType: "text/html",
+        body: fs.readFileSync("services/business-api/resources/views/reward-coupons.blade.php", "utf8")});
+    });
+    await peer.goto("https://coupon-revocation.example.test/peer");
+    await page.goto("https://coupon-revocation.example.test/");
+    const status = page.locator("#status");
+    await status.filter({hasText: "Current records loaded."}).waitFor();
+    await page.waitForFunction(() => !document.querySelector("#language option[value=ar]").disabled);
+    await page.locator("#editor").evaluate(editor => { editor.open = true; });
+    const code = page.locator("#coupon-form [name=code]");
+    await code.fill("SYNTHETIC-PRIVATE-COUPON");
+    if (afterWrite) {
+      await page.locator("#coupon-form").evaluate(form => {
+        form.dispatchEvent(new Event("submit", {bubbles: true, cancelable: true}));
+      });
+    } else {
+      await page.locator("#refresh").click();
+    }
+    await refreshStarted;
+    const readsAtRevocation = [accountReads, couponReads];
+    await peer.evaluate(() => localStorage.setItem("ev.session.revoked", "synthetic-coupon-revocation"));
+    await page.locator("#workspace").waitFor({state: "hidden", timeout: 3000});
+    assert.equal(await code.inputValue(), "");
+    assert.equal(await page.locator("#editor").evaluate(editor => editor.open), false);
+    assert.equal(await status.textContent(), "Session unavailable. Return to the workspace to sign in.");
+    await page.evaluate(() => EvLanguages.select("ar"));
+    assert.equal(await page.locator("html").getAttribute("dir"), "rtl");
+    assert.equal(await status.textContent(), "الجلسة غير متاحة. عُد لمساحة العمل لتسجيل الدخول.");
+    const response = page.waitForResponse(r => r.request().method() === "GET" &&
+      new URL(r.url()).pathname === "/api/commercial/coupons");
+    releaseRefresh();
+    await response;
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal(await page.locator("#workspace").isHidden(), true);
+    assert.equal(await status.textContent(), "الجلسة غير متاحة. عُد لمساحة العمل لتسجيل الدخول.");
+    assert.equal(await page.locator("#coupons article").count(), 0);
+    assert.deepEqual([accountReads, couponReads], readsAtRevocation);
+    assert.equal(writes, afterWrite ? 1 : 0);
+  } finally {
+    releaseRefresh();
+    await context.close();
+  }
+}
+
 (async () => {
   const base = process.env.EV_TEST_URL || "http://127.0.0.1:8000";
   assert(["127.0.0.1", "localhost"].includes(new URL(base).hostname));
@@ -24,6 +108,8 @@ const fs = require("node:fs");
   let checks = 0;
   const errors = [];
   try {
+    await verifyCouponRevocation(browser, false);
+    await verifyCouponRevocation(browser, true);
     async function login(role) {
       const context = await browser.newContext(),
         page = await context.newPage();
