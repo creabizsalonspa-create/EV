@@ -12,6 +12,8 @@ final class PlatformLanguages
 {
     public const ARABIC_SETTING = 'language.arabic';
 
+    public const MAX_REVISION = 9007199254740991;
+
     public static function enabled(): array
     {
         return self::configuration()['enabled_languages'];
@@ -25,14 +27,35 @@ final class PlatformLanguages
             report($exception);
             $setting = null;
         }
-        $revision = (int) ($setting->revision ?? 0);
-        $valid = $revision >= 1 && $revision <= 9007199254740991;
+        $policy = self::recordedPolicy($setting);
 
         return [
             'default_language' => 'en',
-            'enabled_languages' => self::languages($valid && (bool) ($setting->enabled ?? false)),
-            'revision' => $valid ? $revision : null,
+            'enabled_languages' => self::languages($policy['enabled'] ?? false),
+            'revision' => $policy['revision'] ?? null,
         ];
+    }
+
+    /** @return array{enabled: bool, revision: int}|null */
+    public static function recordedPolicy(?object $setting): ?array
+    {
+        // SQLite uses integers. PostgreSQL drivers can return boolean text.
+        $enabled = match ($setting->enabled ?? null) {
+            true, 1, '1', 't' => true,
+            false, 0, '0', 'f' => false,
+            default => null,
+        };
+        $storedRevision = $setting->revision ?? null;
+        if (! is_int($storedRevision) && ! is_string($storedRevision)) {
+            return null;
+        }
+        $revision = (int) $storedRevision;
+        if ($enabled === null || $revision < 1 || $revision > self::MAX_REVISION
+            || (is_string($storedRevision) && (string) $revision !== $storedRevision)) {
+            return null;
+        }
+
+        return ['enabled' => $enabled, 'revision' => $revision];
     }
 
     /** Call within the same transaction as an explicit locale write. */
@@ -41,8 +64,10 @@ final class PlatformLanguages
         if ($locale === 'en') {
             return;
         }
-        $setting = DB::table('platform_settings')->where('name', self::ARABIC_SETTING)->lockForUpdate()->first();
-        if ($locale !== 'ar' || $setting === null || ! $setting->enabled || (int) $setting->revision < 1 || (int) $setting->revision > 9007199254740991) {
+        $policy = $locale === 'ar'
+            ? self::recordedPolicy(DB::table('platform_settings')->where('name', self::ARABIC_SETTING)->lockForUpdate()->first())
+            : null;
+        if (! ($policy['enabled'] ?? false)) {
             throw ValidationException::withMessages(['locale' => 'This language is not enabled.']);
         }
     }

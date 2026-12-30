@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Services\Configuration\PlatformLanguages;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -67,6 +68,43 @@ class PlatformLanguageSettingsTest extends TestCase
         $this->postJson('/api/v1/register', $data + ['locale' => 'ar'])->assertUnprocessable()->assertJsonValidationErrors('locale');
         $this->assertDatabaseMissing('users', ['email' => $data['email']]);
         $this->postJson('/api/v1/register', $data + ['locale' => 'en'])->assertCreated()->assertJsonPath('user.locale', 'en');
+    }
+
+    public function test_malformed_stored_revision_keeps_english_and_rejects_admin_changes(): void
+    {
+        DB::table('platform_settings')->where('name', PlatformLanguages::ARABIC_SETTING)
+            ->update(['enabled' => true, 'revision' => PlatformLanguages::MAX_REVISION + 1]);
+        $this->getJson('/api/regions?include=languages')->assertOk()
+            ->assertJsonPath('enabled_languages', ['en'])->assertJsonPath('revision', null);
+        $data = ['name' => 'Language test', 'email' => 'stale-policy@example.com', 'password' => 'long-example-password'];
+        $this->postJson('/api/v1/register', $data + ['locale' => 'ar'])
+            ->assertUnprocessable()->assertJsonValidationErrors('locale');
+
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->getJson(self::SETTINGS)->assertConflict();
+        $this->putJson(self::SETTINGS, ['arabic_enabled' => false, 'expected_revision' => 1])->assertConflict();
+        $this->assertDatabaseHas('platform_settings', [
+            'name' => PlatformLanguages::ARABIC_SETTING, 'enabled' => true,
+            'revision' => PlatformLanguages::MAX_REVISION + 1,
+        ]);
+        $this->assertSame(0, DB::table('audit_events')->where('action', 'like', 'platform.language.%')->count());
+    }
+
+    public function test_only_unambiguous_stored_boolean_and_revision_encodings_are_accepted(): void
+    {
+        foreach ([[true, true], [1, true], ['1', true], ['t', true],
+            [false, false], [0, false], ['0', false], ['f', false]] as [$stored, $expected]) {
+            $this->assertSame(['enabled' => $expected, 'revision' => 2],
+                PlatformLanguages::recordedPolicy((object) ['enabled' => $stored, 'revision' => '2']));
+        }
+
+        foreach ([null, 'false', 'enabled', 2, 1.0] as $enabled) {
+            $this->assertNull(PlatformLanguages::recordedPolicy((object) ['enabled' => $enabled, 'revision' => 2]));
+        }
+
+        foreach ([null, '02', '2bad', 2.0, true, 0, (string) (PlatformLanguages::MAX_REVISION + 1)] as $revision) {
+            $this->assertNull(PlatformLanguages::recordedPolicy((object) ['enabled' => true, 'revision' => $revision]));
+        }
     }
 
     public function test_native_registration_respects_language_policy(): void

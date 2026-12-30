@@ -15,9 +15,10 @@ final class AdminLanguageSettingsController extends Controller
     {
         return DB::transaction(function () use ($request) {
             AdminTransactionAuthority::requireCurrent($request->user());
-            $setting = $this->setting()->firstOrFail();
+            $policy = PlatformLanguages::recordedPolicy($this->setting()->firstOrFail());
+            abort_if($policy === null, 409, 'The recorded language settings are invalid.');
 
-            return $this->configuration((bool) $setting->enabled, (int) $setting->revision);
+            return $this->configuration($policy['enabled'], $policy['revision']);
         });
     }
 
@@ -27,21 +28,22 @@ final class AdminLanguageSettingsController extends Controller
             $actor = AdminTransactionAuthority::requireCurrent($request->user());
             $values = $request->validate([
                 'arabic_enabled' => 'required|boolean:strict',
-                'expected_revision' => 'required|integer|min:1|max:9007199254740991',
+                'expected_revision' => 'required|integer|min:1|max:'.PlatformLanguages::MAX_REVISION,
                 'default_language' => 'prohibited',
                 'enabled_languages' => 'prohibited',
             ]);
-            $setting = $this->setting()->lockForUpdate()->firstOrFail();
-            $revision = (int) $setting->revision;
+            $policy = PlatformLanguages::recordedPolicy($this->setting()->lockForUpdate()->firstOrFail());
+            abort_if($policy === null, 409, 'The recorded language settings are invalid.');
+            $revision = $policy['revision'];
             abort_unless($revision === (int) $values['expected_revision'], 409,
                 'Language settings changed. Refresh before saving.');
 
             $enabled = $values['arabic_enabled'];
-            if ($enabled === (bool) $setting->enabled) {
+            if ($enabled === $policy['enabled']) {
                 return $this->configuration($enabled, $revision);
             }
 
-            abort_unless($revision < 9007199254740991, 409, 'Language settings revision limit reached.');
+            abort_unless($revision < PlatformLanguages::MAX_REVISION, 409, 'Language settings revision limit reached.');
             $revision++;
             $this->setting()->update(['enabled' => $enabled, 'revision' => $revision]);
             DB::table('audit_events')->insert([

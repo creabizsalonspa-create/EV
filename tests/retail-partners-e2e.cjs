@@ -88,10 +88,12 @@ function verifyCustomerRewardPageParser() {
 async function verifyRetailStatusLanguage(browser) {
   const context = await browser.newContext();
   const page = await context.newPage();
+  const otherTab = await context.newPage();
   let receiveSave, finishSave;
   const saveStarted = new Promise(resolve => { receiveSave = resolve; });
   const saveResponse = new Promise(resolve => { finishSave = resolve; });
-  let privateReads = 0;
+  let privateReads = 0, writes = 0;
+  let authorized = true;
   try {
     await page.route("https://retail-language.example.test/**", async route => {
       const path = new URL(route.request().url()).pathname;
@@ -104,10 +106,12 @@ async function verifyRetailStatusLanguage(browser) {
       }
       if (path === "/api/me") {
         privateReads++;
+        if (!authorized) return route.fulfill({status: 401, json: {}});
         return route.fulfill({json: {id: 8, role: "admin", auth_epoch: 1}});
       }
       if (path === "/api/admin/retail-partners") {
         if (route.request().method() === "POST") {
+          writes++;
           receiveSave();
           await saveResponse;
           return route.fulfill({status: 409, json: {}});
@@ -119,22 +123,48 @@ async function verifyRetailStatusLanguage(browser) {
       return route.fulfill({contentType: "text/html",
         body: fs.readFileSync("services/business-api/resources/views/retail-partners.blade.php", "utf8")});
     });
+    await otherTab.route("https://retail-language.example.test/preferences", route =>
+      route.fulfill({contentType: "text/html", body: "<h1>Preference tab</h1>"}));
+    await otherTab.goto("https://retail-language.example.test/preferences");
     await page.goto("https://retail-language.example.test/");
     const status = page.locator("#status");
+    const draft = page.locator("#partner-form [name=legal_name]");
+    const setPreference = language => otherTab.evaluate(value => localStorage.setItem("creabiz.locale", value), language);
     await status.filter({hasText: "Current records loaded."}).waitFor();
     await page.waitForFunction(() => !document.querySelector("#language option[value=ar]").disabled);
-    await page.locator("#partner-form").evaluate(form => {
+    await page.locator("#editor").evaluate(editor => { editor.open = true; });
+    await draft.fill("Synthetic retail draft");
+    const submit = () => page.locator("#partner-form").evaluate(form => {
       form.dispatchEvent(new Event("submit", {bubbles: true, cancelable: true}));
     });
+    await submit();
     await saveStarted;
-    await page.evaluate(() => EvLanguages.select("ar"));
+    await setPreference("ar");
+    await page.waitForFunction(() => document.documentElement.dir === "rtl");
     assert.equal(await status.textContent(), "تم تحميل السجلات الحالية.");
-    assert.equal(await page.locator("html").getAttribute("dir"), "rtl");
-    await page.evaluate(() => EvLanguages.select("en"));
+    assert.equal(await draft.inputValue(), "Synthetic retail draft");
+    await setPreference("en");
+    await page.waitForFunction(() => document.documentElement.lang === "en");
     assert.equal(await status.textContent(), "Current records loaded.");
-    assert.equal(privateReads, 2, "A locale switch during a pending save leaves private reads alone");
+    assert.equal(privateReads, 2, "A cross-tab locale switch during a pending save leaves private reads alone");
     finishSave();
     await status.filter({hasText: "Record or request changed."}).waitFor();
+
+    await setPreference("ar");
+    await status.filter({hasText: "تم تحميل السجلات الحالية."}).waitFor();
+    assert.equal(await draft.inputValue(), "Synthetic retail draft");
+    assert.equal(privateReads, 4, "The idle locale switch revalidates the active account once");
+
+    authorized = false;
+    await otherTab.evaluate(() => {
+      localStorage.setItem("ev.session.revoked", "synthetic-revocation");
+      localStorage.removeItem("ev.session.revoked");
+    });
+    await page.locator("#workspace").waitFor({state: "hidden"});
+    assert.equal(await draft.inputValue(), "");
+    await submit();
+    assert.equal(writes, 1, "A retired workspace cannot write");
+    assert.equal(privateReads, 4, "A real revocation clears private state without a reload");
   } finally {
     finishSave();
     await context.close();

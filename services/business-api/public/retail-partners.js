@@ -658,7 +658,12 @@
     });
     window.addEventListener("pagehide", clearPrivate);
     window.addEventListener("storage", (e) => {
-        if (e.key === null || e.key === "creabiz.locale") {
+        // EvLanguages handles preference changes. Only session invalidation or
+        // a full storage reset should retire private workspace state.
+        if (e.key === "ev.session.revoked" && e.newValue) {
+            clearPrivate();
+            status("expired");
+        } else if (e.key === null) {
             clearPrivate();
             if (!document.hidden) load();
         }
