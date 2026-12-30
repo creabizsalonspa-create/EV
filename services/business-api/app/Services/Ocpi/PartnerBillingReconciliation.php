@@ -165,9 +165,10 @@ class PartnerBillingReconciliation
         if (! $verified) {
             return ['status' => 'source_requires_review'];
         }
-        // A competing charge can arrive after TEST invoice consent. Both the
-        // original charge and its credits depend on a single current claim.
-        if (app(CdrSessionClaims::class)->hasCompetingCharge($original, $session->external_id)) {
+        // The original charge and its credits require a clear current source
+        // history in addition to the recorded consent snapshot.
+        if (app(SessionMeterHistory::class)->requiresReview($session)
+            || app(CdrSessionClaims::class)->hasCompetingCharge($original, $session->external_id)) {
             return ['status' => 'source_requires_review'];
         }
         // A balanced aggregate is not sufficient: a capture posted to the

@@ -696,6 +696,41 @@ class PartnerBillingReconciliationTest extends TestCase
         $this->assertDatabaseCount('finance_refunds', 0);
     }
 
+    public function test_partner_billing_withholds_invoice_when_the_receipt_session_meter_history_requires_review(): void
+    {
+        [$owner, , , $invoice, $credit, , $original, $provider] = $this->scenario();
+        $path = '/api/ocpi/providers/'.$provider->id.'/billing-reconciliation';
+        $receipt = DB::table('ocpi_test_invoice_receipts')->where('invoice_id', $invoice->id)->first();
+        $journalCount = DB::table('finance_journals')->count();
+        $records = ['charges' => $original, 'credits' => $credit];
+        foreach ($records as $kind => $record) {
+            $this->actingAs($owner)->getJson($path.'?kind='.$kind)->assertOk()
+                ->assertJsonPath('data.0.id', $record->id)
+                ->assertJsonPath('data.0.billing.invoice.id', $invoice->id);
+        }
+
+        $this->assertSame(1, DB::table('ocpi_session_meter_history')
+            ->where('record_id', $receipt->source_session_record_id)
+            ->where('content_hash', $receipt->source_session_hash)
+            ->update(['meter_regressed' => true]));
+
+        foreach ($records as $kind => $record) {
+            $this->getJson($path.'?kind='.$kind)->assertOk()
+                ->assertJsonPath('data.0.id', $record->id)
+                ->assertJsonPath('data.0.source.issues', fn (array $issues) => in_array('session_meter_history_requires_review', $issues, true))
+                ->assertJsonPath('data.0.billing.status', 'source_requires_review')
+                ->assertJsonMissingPath('data.0.billing.invoice');
+            $this->get($path.'/csv?kind='.$kind)->assertOk()
+                ->assertSee('source_requires_review')->assertDontSee($invoice->number);
+        }
+
+        $this->assertDatabaseCount('ocpi_test_invoice_receipts', 1);
+        $this->assertDatabaseCount('finance_invoices', 1);
+        $this->assertDatabaseCount('finance_journals', $journalCount);
+        $this->assertDatabaseCount('finance_payments', 0);
+        $this->assertDatabaseCount('finance_refunds', 0);
+    }
+
     public function test_partner_billing_requires_the_finalized_local_charging_transaction(): void
     {
         [$owner, , , $invoice, , , , $provider] = $this->scenario('KWD', 3, '0.251', 251, 500);
