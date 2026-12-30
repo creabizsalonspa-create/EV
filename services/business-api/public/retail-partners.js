@@ -240,6 +240,7 @@
             }
             if (!data.data.length) $("partners").append(node("p", t("empty")));
             status("ready");
+            return true;
         } catch (e) {
             if (ticket === generation) fail(e);
         }
@@ -331,6 +332,7 @@
                 loadRewardReviews(p, panel);
             }));
             status("ready");
+            return true;
         } catch (e) {
             if (ticket === generation) fail(e);
         }
@@ -560,8 +562,7 @@
             });
             if (ticket !== generation || owner !== actor || document.hidden)
                 return;
-            await detail(p.id);
-            status("saved");
+            if (await detail(p.id) && owner === actor) status("saved");
         } catch (e) {
             if (ticket === generation) {
                 $("detail").replaceChildren(
@@ -604,8 +605,7 @@
             f.reset();
             formKey = null;
             $("editor").open = false;
-            await load();
-            status("saved");
+            if (await load() && owner === actor) status("saved");
         } catch (e) {
             if (ticket === generation) fail(e);
         } finally {

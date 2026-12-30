@@ -1,0 +1,7 @@
+{
+  "requirement_ids": ["9.1.8", "2.10.5"],
+  "baseline": "fd3a419f472cf78d309f8fc61211d4225f795ab9",
+  "implementation": "Only confirm retail partner writes when the follow-up list or detail is rendered for the same authenticated actor. Keep the failure or session-expiry message if that refresh fails, returns for another actor or is retired.",
+  "verification": "The exact prior two-tab Chromium source overwrote Arabic expiry with a saved message after an explicit synthetic write and held private list refresh. The candidate passed the extended language and revocation proof in Dubai and Los Angeles without extra private requests or writes.",
+  "remaining": "Run the connected retail partner suite through protected Platform and Finance validation. Retain original requirement status and production acceptance evidence."
+}
