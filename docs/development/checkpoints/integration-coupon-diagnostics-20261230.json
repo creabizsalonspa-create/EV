@@ -25,24 +25,31 @@
     "other_candidates": [
       {
         "branch": "agent4/prepared-hasone-source-history-language-817-20261230",
-        "source": "dc6af2da638991582640ba23560148f81d6acc8e",
+        "source": "927a9f09d6f2d0e92efc2223d8da97934f6a84f0",
         "requirement": "2.10.5",
-        "verification": "Static review passed. Native Flutter execution and hosted validation pending. See #817 reconciliation and checkpoint."
+        "verification": "Explicit history refresh rechecks the centrally authorized language. Static verification passed. Flutter widget and development builds pending."
       },
       {
         "branch": "agent2/prepared-catalog-observation-clock-20261230",
-        "source": "d8b4b6c50bc0786fbf95752fdd8e9aab5194adc0",
+        "source": "aed030194575b77ef981b6ce561d3d7e796e5f97",
         "requirement": "6.4.7",
-        "verification": "Chromium passed in Dubai and Los Angeles. Original source accepted invalid snapshot clocks. Hosted validation pending."
+        "verification": "English and Arabic Chromium passed in Dubai and Los Angeles. Native and hosted checks pending."
       },
       {
         "branch": "agent3/prepared-partner-billing-audited-snapshot-20261230",
-        "source": "12a4f3cb474760314cde48b01fe390b3d3fc2cba",
+        "source": "d108f0c798d60f9be6cb9ee3569c2628163f3dbe",
         "requirement": "7.3.7",
-        "verification": "Sixteen isolated PHP and CSV cases passed in Dubai and Los Angeles. Connected Laravel, Pint and hosted validation pending."
+        "verification": "Twenty-two isolated PHP and CSV cases passed in Dubai and Los Angeles. Connected Laravel and Pint pending."
+      },
+      {
+        "branch": "agent1/prepared-diagnostic-ancestor-lifetime-20261231",
+        "source": "61b2690e875693ffa61bbe49c4e56e1b4d01167a",
+        "requirement": "5.2.9",
+        "verification": "Ten isolated Node diagnostic tests passed in Dubai and Los Angeles. Hosted Platform checks pending."
       }
     ],
-    "canonical_integration_base": "c00a951c6d42c5d4fd40cd5cbc9b75b1b94309a7"
+    "canonical_integration_base": "c00a951c6d42c5d4fd40cd5cbc9b75b1b94309a7",
+    "next_action": "Integrate #931 once the exact hosted Platform run passes and GitHub branch protection is satisfied. Continue the staged native language candidate through the existing protected native build."
   },
   "requirement_evidence": "Original inventory and production acceptance remain authoritative. The scoped repairs supply no additional completed original requirement or production acceptance.",
   "previous_merge": {
@@ -57,6 +64,17 @@
       "staging-image",
       "business-platform",
       "recovery-acceptance"
+    ]
+  },
+  "verification_pending": {
+    "pull_request": 931,
+    "source": "d9f1c4158846ea46027026158b8a8c445b07ca54",
+    "platform_run": 52824773873,
+    "status": "in_progress",
+    "verified_steps": [
+      "Run node tests/language-activation.cjs",
+      "Run npm run test:web-session",
+      "Run npm run test:vendor"
     ]
   }
 }
