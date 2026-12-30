@@ -149,7 +149,14 @@ class _PrivacyCopyState extends State<PrivacyCopyPage>
         throw const FormatException('Unverified personal copy');
       setState(() => copy = const JsonEncoder.withIndent('  ').convert(result));
     } catch (e) {
-      if (!mounted || epoch != generation || !current()) return;
+      if (!mounted || epoch != generation) return;
+      // EvApi invalidates the request fence before throwing an active expiry.
+      if (e is ApiException && e.endsCurrentSession) {
+        clear();
+        widget.onExpired();
+        return;
+      }
+      if (!current()) return;
       setState(() {
         if (discard) hidden = true;
         feedback = discard

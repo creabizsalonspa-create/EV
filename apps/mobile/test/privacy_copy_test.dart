@@ -2,6 +2,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:creabiz_ev/api.dart';
 import 'package:creabiz_ev/privacy_copy.dart';
 import 'test_support.dart';
 
@@ -161,6 +162,35 @@ void main() {
       expect(find.text(arabic), findsNothing);
       expect(api.calls, ['account/privacy-requests/7/access-copy/revoke']);
       expect(api.bodies.single, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+  for (final superseded in [false, true]) {
+    testWidgets('copy expiry stays bound to its session (superseded: $superseded)', (
+      tester,
+    ) async {
+      final api = CopyApi()..pending = Completer<dynamic>();
+      addTearDown(api.close);
+      var expirations = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PrivacyCopyPage(
+            api: api,
+            requestId: 7,
+            ownerId: 1,
+            onExpired: () => expirations++,
+          ),
+        ),
+      );
+      await tester.tap(find.text('View private copy'));
+      await tester.pump();
+      api.live = false;
+      api.pending!.completeError(
+        ApiException(419, 'Expired', expirationIsCurrent: () => !superseded),
+      );
+      await tester.pump();
+      expect(expirations, superseded ? 0 : 1);
+      if (!superseded) expect(find.byType(TextField), findsNothing);
       await tester.pumpWidget(const SizedBox());
     });
   }

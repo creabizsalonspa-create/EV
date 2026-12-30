@@ -146,6 +146,34 @@ Future<void> _visiblePrivacyControl(WidgetTester tester, Finder target) async {
 }
 
 void main() {
+  for (final superseded in [false, true]) {
+    testWidgets('history expiry stays bound to its session (superseded: $superseded)', (
+      tester,
+    ) async {
+      final api = _PrivacyApi()..holdGet = Completer<void>();
+      addTearDown(api.close);
+      var expirations = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PrivacyRequestsView(
+            api: api,
+            ownerId: 1,
+            onExpired: () => expirations++,
+          ),
+        ),
+      );
+      expect(api.privateReads, 1);
+      await api.forgetSession();
+      final expirationIsCurrent = api.sessionFence();
+      if (superseded) await api.forgetSession();
+      api.holdGet!.completeError(
+        ApiException(401, 'Expired', expirationIsCurrent: expirationIsCurrent),
+      );
+      await tester.pumpAndSettle();
+      expect(expirations, superseded ? 0 : 1);
+    });
+  }
+
   testWidgets('returning from a copy waits for discard before history readback', (
     tester,
   ) async {
