@@ -185,14 +185,18 @@ class PartnerBillingReconciliation
         if ($audit['status'] !== 'reconciled') {
             return ['status' => 'source_requires_review'];
         }
-        $summary = app(FinanceService::class)->summary($invoice);
+        // A later payment or reversal must not replace the amounts that passed the audit.
+        $state = FinanceService::collectionState(
+            $audit['invoiced_minor'], $audit['paid_minor'], $audit['refunded_minor'],
+            $audit['unpaid_credited_minor'], $audit['amount_due_minor']
+        );
         $reviews = DB::table('finance_refund_requests')->where('invoice_id', $invoice->id)
             ->when($credit, fn ($q) => $q->where('ocpi_credit_record_id', $cdr->id));
         $notes = DB::table('finance_unpaid_credits')->where('invoice_id', $invoice->id)
             ->when($credit, fn ($q) => $q->where('credit_record_id', $cdr->id));
 
         return ['status' => 'test_invoice_linked', 'invoice' => ['id' => $invoice->id, 'number' => $invoice->number, 'currency' => $invoice->currency, 'minor_units' => $invoice->minor_units, 'total_minor' => $invoice->total_minor, 'evidence' => $invoice->evidence],
-            'state' => $summary['state'], 'paid_minor' => $summary['paid_minor'], 'refunded_minor' => $summary['refunded_minor'], 'unpaid_credited_minor' => $summary['unpaid_credited_minor'], 'due_minor' => $summary['amount_due_minor'], 'ledger_balanced' => $summary['ledger_balanced'],
+            'state' => $state, 'paid_minor' => $audit['paid_minor'], 'refunded_minor' => $audit['refunded_minor'], 'unpaid_credited_minor' => $audit['unpaid_credited_minor'], 'due_minor' => $audit['amount_due_minor'], 'ledger_balanced' => true,
             'refund_review_count' => $reviews->count(), 'refund_reviews' => $reviews->orderByDesc('id')->limit(5)->get(['id', 'status', 'amount_minor'])->all(), 'noncash_credit_count' => $notes->count()];
     }
 

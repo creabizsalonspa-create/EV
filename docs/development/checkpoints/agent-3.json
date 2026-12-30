@@ -849,5 +849,14 @@
     "scope": "Before exposing TEST invoice lineage, verify the immutable quote's evidence, market, currency, precision, rate and commercial basis against the encrypted approval and reconcile the recorded tax from the approved basis. Both charges and source credits fail closed before ledger reads.",
     "verification": "The exact prepared quote-identity baseline disclosed 18 contradictory charge and credit cases in isolation. All 61 lineage cases passed on the candidate in Dubai and Los Angeles with no ledger reads for contradictions. Confirmed all three historical TEST receipt writers stored the required approved fields and emitted matching simulated quotes. PHP syntax passed. Connected Laravel JSON/CSV regressions use an immutable contradictory quote and receipt projections and still require hosted execution.",
     "next_action": "Run connected Laravel and Pint checks through protected CI. The original financial reconciliation requirement and live partner acceptance remain open."
+  },
+  "partner_cdr_audited_collection_values": {
+    "base": "100e7002a7533b6f7ab4a912866f11bd59a2f924",
+    "original_requirements": {
+      "7.3.7": "READY"
+    },
+    "scope": "Report partner TEST invoice collection amounts directly from the successful ledger audit. A later ledger read cannot substitute unaudited values for the charge or credit view.",
+    "verification": "PHP 8.4.27 syntax and whitespace checks passed. Sixteen isolated PHP reconciliation and CSV checks passed in Dubai and Los Angeles. The exact base failed fourteen cases by returning different collection values from a later summary. The Laravel JSON and CSV regression requires connected verification.",
+    "next_action": "Integrate through protected Platform and Finance verification. Original requirement and live partner acceptance remain open."
   }
 }

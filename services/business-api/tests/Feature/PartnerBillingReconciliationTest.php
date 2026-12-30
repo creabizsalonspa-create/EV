@@ -819,6 +819,39 @@ class PartnerBillingReconciliationTest extends TestCase
         $this->assertDatabaseCount('finance_refunds', 0);
     }
 
+    public function test_partner_billing_serializes_audited_amounts_without_a_second_ledger_read(): void
+    {
+        [$owner, $driver, , $invoice, , , , $provider] = $this->scenario();
+        $partialPayment = intdiv($invoice->total_minor, 2);
+        app(FinanceService::class)->pay($invoice, $driver->id, $partialPayment, 'partner-audited-partial');
+        $this->mock(FinanceService::class)->shouldNotReceive('summary');
+        $path = '/api/ocpi/providers/'.$provider->id.'/billing-reconciliation';
+        $this->actingAs($owner);
+
+        foreach (['charges', 'credits'] as $kind) {
+            $this->getJson($path.'?kind='.$kind)->assertOk()
+                ->assertJsonPath('data.0.billing.status', 'test_invoice_linked')
+                ->assertJsonPath('data.0.billing.state', 'partially_paid')
+                ->assertJsonPath('data.0.billing.paid_minor', $partialPayment)
+                ->assertJsonPath('data.0.billing.due_minor', $invoice->total_minor - $partialPayment)
+                ->assertJsonPath('data.0.billing.ledger_balanced', true);
+
+            $response = $this->get($path.'/csv?kind='.$kind)->assertOk();
+            $file = fopen('php://temp', 'w+');
+            fwrite($file, $response->getContent());
+            rewind($file);
+            $row = array_combine(fgetcsv($file, escape: ''), fgetcsv($file, escape: ''));
+            fclose($file);
+            $this->assertSame($invoice->number, $row['invoice']);
+            $this->assertSame('test_invoice_linked', $row['billing_status']);
+            $this->assertSame((string) $partialPayment, $row['paid_minor']);
+            $this->assertSame((string) ($invoice->total_minor - $partialPayment), $row['due_minor']);
+        }
+
+        $this->assertDatabaseCount('finance_payments', 1);
+        $this->assertDatabaseCount('finance_refunds', 0);
+    }
+
     public function test_export_never_truncates_and_escapes_spreadsheet_formulas(): void
     {
         $export = new PartnerBillingExport;
