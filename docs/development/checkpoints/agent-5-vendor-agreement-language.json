@@ -1,0 +1,7 @@
+{
+  "original_requirement": "2.10.5",
+  "source_baseline": "5d48e11f32a887f654359b2abc3972dc204384ba",
+  "implementation": "Translate Admin agreement publication and withdrawal fields and actions in place during language changes. Preserve draft content, input identity and focus, and the current explicit authorization controls. Switch the displayed review text to the approved language while retaining the immutable version identity and plain text rendering.",
+  "verification": "Exact baseline reproduced the missing Arabic form label. The complete vendor agreement Chromium suite passed in Dubai and Los Angeles with the candidate, including Arabic activation, English fallback, focus, unchecked approval, and unchanged request count across locale changes. Browser coverage checks the Arabic version text stays literal and English fallback restores the English version.",
+  "remaining": "Run protected Platform validation. The original platform-wide workflow translation requirement remains partial."
+}

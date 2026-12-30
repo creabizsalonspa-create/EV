@@ -55,20 +55,55 @@ const assert = require('node:assert/strict');
         }
         const admin = await browser.newPage();
         await admin.setContent('<html lang="en"><body><main id="host"></main></body></html>');
-        await admin.addScriptTag({path:'services/business-api/public/vendor-agreements.js'});
+        await admin.evaluate(() => {
+            window.languagePolicy = {default_language:'en', enabled_languages:['en'], revision:1};
+            window.fetch = async () => new Response(JSON.stringify(window.languagePolicy));
+        });
+        for (const script of ['locale-data.js', 'language-activation.js', 'locale.js', 'vendor-agreements.js']) {
+            await admin.addScriptTag({path:'services/business-api/public/' + script});
+        }
+        await admin.evaluate(() => EvLocale.refreshLanguages());
         await admin.evaluate(async () => {
-            window.decisions = []; window.revision = 1;
-            window.version = {id:'v1',country:'AE',revision:1,sha256:'sha1',title_en:'Terms',body_en:'Synthetic terms'};
+            window.decisions = []; window.reads = 0; window.revision = 1;
+            window.version = {id:'v1',country:'AE',revision:1,sha256:'sha1',title_en:'Terms',title_ar:'الشروط',body_en:'Synthetic terms',body_ar:'<img src=x> نص معتمد تجريبي'};
             await window.EvVendorAgreements.open({host:document.querySelector('#host'),company:{id:1},current:()=>true,notice:()=>{},api:async (path,method='GET',body) => {
                 if (method === 'POST') {
                     window.decisions.push({path,body}); window.revision++;
                     window.version = path.endsWith('/withdraw') ? null : {id:'v2',country:'AE',revision:2,sha256:'sha2',...body};
                     return {};
                 }
+                window.reads++;
                 return {version:window.version,revision:window.revision,can_accept:false,can_publish:true,history:{data:[],current_page:1,last_page:1}};
             }});
         });
         for (const [name,value] of Object.entries({title_en:'New reviewed terms',title_ar:'شروط جديدة',body_en:'Synthetic reviewed agreement text for UI test only.',body_ar:'شروط تجريبية تمت مراجعتها لاختبار الواجهة فقط.',publication_reference:'SYNTHETIC-APPROVAL',password:'synthetic-password'})) await admin.locator(`[name="${name}"]`).fill(value);
+        await admin.locator('[name=body_ar]').focus();
+        await admin.evaluate(async () => {
+            window.languagePolicy = {default_language:'en', enabled_languages:['en','ar'], revision:2};
+            await EvLocale.refreshLanguages();
+            EvLocale.set('ar');
+        });
+        assert.equal(await admin.locator('html').getAttribute('dir'),'rtl');
+        assert.equal(await admin.getByRole('heading',{name:'الشروط',exact:true}).count(),1);
+        assert.equal(await admin.locator('pre').textContent(),'<img src=x> نص معتمد تجريبي');
+        assert.equal(await admin.locator('img').count(),0);
+        const arabicBody = admin.getByRole('textbox',{name:'الاتفاقية العربية',exact:true});
+        assert.equal(await arabicBody.count(),1);
+        assert.equal(await arabicBody.inputValue(),'شروط تجريبية تمت مراجعتها لاختبار الواجهة فقط.');
+        assert.equal(await arabicBody.evaluate(el => document.activeElement === el),true);
+        assert.equal(await admin.getByLabel('كلمة مرور المسؤول الحالية',{exact:true}).inputValue(),'synthetic-password');
+        const arabicApproval = admin.getByRole('checkbox',{name:'أؤكد أن هذا النص معتمد للنشر لهذا البلد.',exact:true});
+        assert.equal(await arabicApproval.isChecked(),false);
+        assert.equal(await admin.getByRole('button',{name:'نشر نسخة جديدة',exact:true}).count(),1);
+        assert.equal(await admin.getByRole('button',{name:'سحب الاتفاقية الحالية',exact:true}).count(),1);
+        await admin.evaluate(async () => {
+            window.languagePolicy = {default_language:'en', enabled_languages:['en'], revision:3};
+            await EvLocale.refreshLanguages();
+        });
+        assert.equal(await admin.locator('html').getAttribute('lang'),'en');
+        assert.equal(await admin.locator('pre').textContent(),'Synthetic terms');
+        assert.equal(await admin.getByRole('textbox',{name:'English title',exact:true}).inputValue(),'New reviewed terms');
+        assert.deepEqual(await admin.evaluate(() => [window.reads,window.decisions.length]),[1,0]);
         await admin.getByRole('button',{name:'Publish new version',exact:true}).click();
         assert.equal(await admin.evaluate(()=>window.decisions.length),0);
         await admin.locator('form input[type=checkbox]').check();

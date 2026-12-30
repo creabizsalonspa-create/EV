@@ -1,0 +1,40 @@
+{
+  "requirement_ids": [
+    "2.10.5",
+    "4.6.5"
+  ],
+  "prepared_on": "5d48e11f32a887f654359b2abc3972dc204384ba",
+  "workflow": "Super Admin language policy",
+  "change": "When a newer confirmed policy retires an open language form, return keyboard focus from the stale editor to the available Refresh button. Leave focus elsewhere and hidden tabs alone.",
+  "verified": "The cross-tab Chromium regression failed against the exact starting source and passed with the fix in Asia/Dubai and America/Los_Angeles. The complete local language activation suite and Git whitespace checks passed.",
+  "pending": "Carry the scoped files forward after PR #924 and run exact hosted Platform validation. The full original requirements remain open.",
+  "integration_queue": {
+    "localized_workflows": {
+      "pull_request": 924,
+      "source": "5d48e11f32a887f654359b2abc3972dc204384ba",
+      "platform_run": 52617736219
+    },
+    "next_browser_batch": {
+      "requirements": [
+        "2.10.5",
+        "4.6.5"
+      ],
+      "verification": "Exact browser suite passes with rendered vendor agreement language, preserved Admin draft state and keyboard focus. Requires its own protected Platform run."
+    },
+    "prepared_finance": {
+      "sha": "38e3af4e0e4d86726b46e943f08b53cd89915cb2",
+      "branch": "agent3/prepared-partner-billing-clock-20261229",
+      "requirement": "7.3.7",
+      "pending": "Hosted Laravel and Pint validation for TEST billing lineage."
+    },
+    "prepared_native": {
+      "branch": "agent4/prepared-native-private-copy-owner-20261229",
+      "head": "eef9214ce4f23474c5c5574badc29aae5319638f",
+      "requirements": [
+        "4.5.7",
+        "9.2.6"
+      ],
+      "pending": "Hosted Native validation for signed-in private-copy identity."
+    }
+  }
+}
