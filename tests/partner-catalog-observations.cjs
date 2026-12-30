@@ -73,5 +73,35 @@ const{chromium}=require('playwright'),assert=require('node:assert/strict');
  await page.evaluate(()=>{EvPartnerCatalogObservations.open({host:document.querySelector('#host'),providerId:7,api:async()=>({...report('all'),physical_charging_verified:true}),current:()=>true});});await read.click();assert.equal(await page.locator('article').count(),0);
  await page.evaluate(()=>{EvPartnerCatalogObservations.open({host:document.querySelector('#host'),providerId:7,api:async()=>{const forged=report('all');forged.modules.locations.published_by_reported_market.US=1;return forged;},current:()=>true});});await read.click();assert.equal(await page.locator('article').count(),0,'Contradictory country totals must fail closed');
  await page.evaluate(()=>{const scale=value=>typeof value==='number'?value*6000:value&&typeof value==='object'?Object.fromEntries(Object.entries(value).map(([key,item])=>[key,scale(item)])):value;EvPartnerCatalogObservations.open({host:document.querySelector('#host'),providerId:7,api:async()=>({...report('all'),modules:scale(report('all').modules)}),current:()=>true});});await read.click();assert.equal(await page.locator('article').count(),0,'The report limit applies across both modules, not separately to each');
+ const fencedReads=await page.evaluate(async()=>{
+  const host=document.querySelector('#host');
+  const calls=[], held=[];
+  EvPartnerCatalogObservations.open({host,providerId:7,api:(path,method,body,signal)=>{
+   calls.push({path,method,body,signal});
+   return new Promise(resolve=>held.push(resolve));
+  },current:()=>true});
+  const [oldRead,oldQuality]=Array.from(host.querySelectorAll('button'),button=>button.onclick);
+  const first=oldRead();
+  const overlapping=[oldRead(),oldQuality()];
+  const initially=calls.length;
+  const cancelledDuringOverlap=calls[0].signal.aborted;
+
+  EvPartnerCatalogObservations.open({host,providerId:8,api:async(path,method,body)=>{
+   calls.push({path,method,body});
+   const snapshot=report('all');
+   return {...snapshot,provider:{...snapshot.provider,id:8,name:'Current provider'}};
+  },current:()=>true});
+  const stale=[oldRead(),oldQuality()];
+  const now=host.querySelector('button').onclick();
+  for(const resolve of held) resolve(report('all'));
+  await Promise.all([first,...overlapping,...stale,now]);
+  return {initially,cancelledDuringOverlap,retiredSignalAborted:calls[0].signal.aborted,
+   paths:calls.map(({path,method,body})=>[path,method,body]),
+   displayed:host.querySelector('h4')?.textContent};
+ });
+ assert.deepEqual(fencedReads,{initially:1,cancelledDuringOverlap:false,retiredSignalAborted:true,
+  paths:[['ocpi/providers/7/catalog-observations?module=all','GET',undefined],
+   ['ocpi/providers/8/catalog-observations?module=all','GET',undefined]],
+  displayed:'Current provider'});
  await page.evaluate(()=>{EvPartnerCatalogObservations.open({host:document.querySelector('#host'),providerId:7,api:()=>new Promise(r=>window.resolve=r),current:()=>alive});});await read.click();await page.evaluate(()=>{alive=false;resolve(report('all'));});assert.equal(await page.locator('article').count(),0);await page.close();
  }console.log('PASS EN/AR private source market coverage, bounded counts, quality sample provenance, module filtering, safe text, forbidden authority and late-account fencing');}finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

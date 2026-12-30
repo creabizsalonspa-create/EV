@@ -305,3 +305,63 @@ test("private diagnostic submission cannot dispatch twice or reopen retired hist
   assert.deepEqual(await scenario({retired: false, rejected: false}), [1, 0]);
   assert.deepEqual(await scenario({retired: false, rejected: true}), [1, 1]);
 });
+
+test("diagnostic observation and revocation are scoped to the current history", async () => {
+  const source = fs.readFileSync(process.env.DIAGNOSTIC_VENDOR_SOURCE ||
+    path.join(__dirname, "../services/business-api/public/vendor-ops.js"), "utf8");
+  const section = source.indexOf("    async function diagnosticFiles(");
+  const controls = source.indexOf('                if (!row.cancelled_at)\n                    button(card, "Inspect diagnostic source"', section);
+  const end = source.indexOf("                history.append(card);", controls);
+  const mutation = source.indexOf("        async function changeDiagnosticHistory(", section);
+  const helper = mutation < 0 ? "" : source.slice(mutation, source.indexOf("        function downloadable(row)", mutation));
+  assert.ok(section >= 0 && controls > section && end > controls);
+  const render = new vm.Script(helper + source.slice(controls, end));
+
+  async function exercise(method, timing, fails = false) {
+    let active = timing !== "before", settle, confirms = 0, refreshes = 0, notices = 0;
+    const calls = [], handlers = [];
+    render.runInNewContext({
+      current: () => true, historyCurrent: () => active,
+      sending: false, path: "scoped-history", epoch: 1, page: 1,
+      row: {id: 5}, card: {}, result: {can_manage: true},
+      company: {}, charger: {}, parent: {}, repairOrder: 3, pending: {request_key: "original"},
+      document: {documentElement: {lang: "en"}},
+      button: (_parent, _label, action) => handlers.push(action),
+      confirm: () => { confirms++; return true; },
+      api: async (url, verb) => {
+        calls.push([url, verb]);
+        return new Promise((resolve, reject) => {
+          settle = fails ? () => reject(Error("Synthetic failure")) : resolve;
+        });
+      },
+      diagnosticFiles: async (_company, _charger, _parent, _epoch, _page, intent, repairOrder) => {
+        assert.equal(intent.request_key, "original");
+        assert.equal(repairOrder, 3);
+        refreshes++;
+      },
+      notice: () => notices++,
+    });
+    const action = handlers[method === "POST" ? 0 : 1]();
+    if (timing === "before") {
+      assert.deepEqual(calls, []);
+      await action;
+      assert.equal(confirms, 0);
+      return;
+    }
+    assert.deepEqual(calls, [[method === "POST" ? "scoped-history/5/observe" : "scoped-history/5", method]]);
+    assert.equal(confirms, method === "DELETE" ? 1 : 0);
+    if (timing === "while") active = false;
+    settle();
+    await action;
+    assert.equal(refreshes, timing === "current" && !fails ? 1 : 0);
+    assert.equal(notices, timing === "current" && fails ? 1 : 0);
+  }
+
+  for (const method of ["POST", "DELETE"]) {
+    await exercise(method, "before");
+    await exercise(method, "while");
+    await exercise(method, "while", true);
+    await exercise(method, "current");
+    await exercise(method, "current", true);
+  }
+});
