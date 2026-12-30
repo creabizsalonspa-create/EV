@@ -840,5 +840,14 @@
     "scope": "Before exposing TEST invoice lineage, resolve its immutable session quote in the same charging and roaming order query. The quote must belong to that transaction, receipt payer and invoice vendor.",
     "verification": "PHP 8.4.27 lint passed for both changed files. The exact prepared interval source accepted eight contradictory charge and credit quote cases in the isolated harness. All 43 cases passed after the fix in Dubai and Los Angeles, including zero ledger audit reads for wrong quote, charging session, payer or vendor. The connected JSON and CSV regression remains unexecuted locally.",
     "next_action": "Advance together with the prepared interval proof through protected CI. Run the connected Laravel reconciliation tests and Pint on the combined source before integration. Full software and live partner acceptance remain open."
+  },
+  "partner_cdr_approved_quote_terms": {
+    "base": "38e3af4e0e4d86726b46e943f08b53cd89915cb2",
+    "original_requirements": {
+      "7.3.7": "READY"
+    },
+    "scope": "Before exposing TEST invoice lineage, verify the immutable quote's evidence, market, currency, precision, rate and commercial basis against the encrypted approval and reconcile the recorded tax from the approved basis. Both charges and source credits fail closed before ledger reads.",
+    "verification": "The exact prepared quote-identity baseline disclosed 18 contradictory charge and credit cases in isolation. All 61 lineage cases passed on the candidate in Dubai and Los Angeles with no ledger reads for contradictions. Confirmed all three historical TEST receipt writers stored the required approved fields and emitted matching simulated quotes. PHP syntax passed. Connected Laravel JSON/CSV regressions use an immutable contradictory quote and receipt projections and still require hosted execution.",
+    "next_action": "Run connected Laravel and Pint checks through protected CI. The original financial reconciliation requirement and live partner acceptance remain open."
   }
 }

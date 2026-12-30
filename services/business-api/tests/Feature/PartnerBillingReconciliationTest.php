@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Finance\Invoice;
+use App\Models\Finance\SessionQuote;
 use App\Models\OcpiProvider;
 use App\Models\OcpiRecord;
 use App\Models\User;
@@ -529,6 +530,40 @@ class PartnerBillingReconciliationTest extends TestCase
         $this->assertDatabaseCount('finance_refunds', 0);
     }
 
+    public function test_partner_billing_withholds_a_quote_with_contradictory_evidence_even_when_amounts_match(): void
+    {
+        $quoteEvidence = 'UNVERIFIED';
+        // Seed a conflicting immutable quote without altering update guards.
+        SessionQuote::creating(static function (SessionQuote $quote) use (&$quoteEvidence): void {
+            if ($quoteEvidence !== null) {
+                $quote->evidence = $quoteEvidence;
+            }
+        });
+
+        try {
+            [$owner, , , $invoice, , , , $provider] = $this->scenario();
+        } finally {
+            $quoteEvidence = null;
+        }
+        $this->assertSame('SIMULATED', $invoice->evidence);
+        $this->assertDatabaseHas('finance_session_quotes', ['id' => $invoice->quote_id, 'evidence' => 'UNVERIFIED']);
+        $path = '/api/ocpi/providers/'.$provider->id.'/billing-reconciliation';
+        $journalCount = DB::table('finance_journals')->count();
+        $this->actingAs($owner);
+
+        foreach (['charges', 'credits'] as $kind) {
+            $this->getJson($path.'?kind='.$kind)->assertOk()
+                ->assertJsonPath('data.0.billing.status', 'source_requires_review')
+                ->assertJsonMissingPath('data.0.billing.invoice');
+            $this->get($path.'/csv?kind='.$kind)->assertOk()
+                ->assertSee('source_requires_review')->assertDontSee($invoice->number);
+        }
+
+        $this->assertDatabaseCount('finance_journals', $journalCount);
+        $this->assertDatabaseCount('finance_payments', 0);
+        $this->assertDatabaseCount('finance_refunds', 0);
+    }
+
     public function test_partner_billing_withholds_invoice_when_order_source_and_receipt_disagree(): void
     {
         [$owner, , , $invoice, , , $original, $provider] = $this->scenario();
@@ -716,6 +751,8 @@ class PartnerBillingReconciliationTest extends TestCase
         $cases = [
             Crypt::encryptString(json_encode(array_replace($snapshot, ['minor_units' => 3]), JSON_THROW_ON_ERROR)),
             Crypt::encryptString(json_encode(array_replace($snapshot, ['total_minor' => $invoice->total_minor + 1]), JSON_THROW_ON_ERROR)),
+            Crypt::encryptString(json_encode(array_replace($snapshot, ['tax_bps' => 1]), JSON_THROW_ON_ERROR)),
+            Crypt::encryptString(json_encode(array_replace($snapshot, ['tax_bps' => (string) $snapshot['tax_bps']]), JSON_THROW_ON_ERROR)),
             Crypt::encryptString(json_encode(array_replace($snapshot, ['source_session_record_id' => $snapshot['source_session_record_id'] + 1]), JSON_THROW_ON_ERROR)),
             Crypt::encryptString(json_encode(array_replace($snapshot, ['commission_bps' => $differentCommission]), JSON_THROW_ON_ERROR)),
             Crypt::encryptString(json_encode(array_replace($snapshot, ['commission_bps' => (string) $snapshot['commission_bps']]), JSON_THROW_ON_ERROR)),

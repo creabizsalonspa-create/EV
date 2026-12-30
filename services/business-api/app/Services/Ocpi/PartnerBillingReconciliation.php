@@ -108,6 +108,13 @@ class PartnerBillingReconciliation
                 'charging.currency as charging_currency',
                 'charging.total_minor as charging_subtotal_minor',
                 'charging.rate_minor_per_kwh as charging_rate_minor_per_kwh',
+                'quote.evidence as quote_evidence',
+                'quote.country as quote_country',
+                'quote.currency as quote_currency',
+                'quote.minor_units as quote_minor_units',
+                'quote.rate_minor_per_kwh as quote_rate_minor_per_kwh',
+                'quote.tax_bps as quote_tax_bps',
+                'quote.commission_bps as quote_commission_bps',
                 'roaming.state',
                 'roaming.source_status',
                 'roaming.reconciliation_state',
@@ -225,6 +232,19 @@ class PartnerBillingReconciliation
             }
         }
 
+        if ($linkedOrder->quote_evidence !== $invoice->evidence
+            || $linkedOrder->quote_country !== $invoice->country
+            || $linkedOrder->quote_currency !== $invoice->currency) {
+            return false;
+        }
+        foreach (['minor_units', 'rate_minor_per_kwh', 'tax_bps', 'commission_bps'] as $field) {
+            $approved = $snapshot[$field] ?? null;
+            $quoted = $linkedOrder->{'quote_'.$field};
+            if (! is_int($approved) || ($quoted !== $approved && $quoted !== (string) $approved)) {
+                return false;
+            }
+        }
+
         // Laravel persists these transaction timestamps at whole-second precision.
         $interval = [
             'started_at' => $linkedOrder->charging_started_at,
@@ -237,25 +257,27 @@ class PartnerBillingReconciliation
             }
         }
 
-        $approvedRate = $snapshot['rate_minor_per_kwh'] ?? null;
+        $approvedRate = $snapshot['rate_minor_per_kwh'];
         $chargingRate = $linkedOrder->charging_rate_minor_per_kwh;
-        if (! is_int($approvedRate) || $approvedRate < 1
+        if ($approvedRate < 1
             || (! is_int($chargingRate) && ! is_string($chargingRate))
             || (string) $chargingRate !== (string) $approvedRate) {
             return false;
         }
 
-        // An internally balanced journal can still split the subtotal using
-        // different commercial terms from the approved TEST invoice.
-        $commissionBps = $snapshot['commission_bps'] ?? null;
+        // A balanced journal must still reconcile with the tax and vendor
+        // allocation terms approved for the TEST invoice.
+        $taxBps = $snapshot['tax_bps'];
+        $commissionBps = $snapshot['commission_bps'];
         $subtotal = $invoice->subtotal_minor;
-        if (! is_int($commissionBps) || $commissionBps < 0 || $commissionBps > 10_000
+        if ($taxBps < 0 || $taxBps > 10_000 || $commissionBps < 0 || $commissionBps > 10_000
             || $subtotal <= 0 || $subtotal > 2_000_000_000) {
             return false;
         }
         $commission = Money::multiplyDivide($subtotal, $commissionBps, 10_000);
 
-        return $invoice->commission_minor === $commission
+        return $invoice->tax_minor === Money::multiplyDivide($subtotal, $taxBps, 10_000)
+            && $invoice->commission_minor === $commission
             && $invoice->vendor_minor === $subtotal - $commission;
     }
 }
