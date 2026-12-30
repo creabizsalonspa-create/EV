@@ -1,0 +1,36 @@
+{
+  "integration_source": {
+    "pull_request": 926,
+    "source": "fd3a419f472cf78d309f8fc61211d4225f795ab9",
+    "platform_run": 52663102432,
+    "finance_run": 52663102442
+  },
+  "prepared_workflows": [
+    {
+      "requirements": [
+        "2.10.5",
+        "4.6.5"
+      ],
+      "change": "Bounded language configuration on browsers without the static timeout helper.",
+      "verification": "Full Chromium activation suite passed with that helper removed. Hosted Platform remains required."
+    },
+    {
+      "requirements": [
+        "4.5.7",
+        "9.2.6"
+      ],
+      "source": "d5ed9d0dae691c9dcdf27ace7c5cfe1af2153b9d",
+      "change": "Bind private exports and discard receipts to the current account and request. Respect the session-expiry marker without dismissing a newer session.",
+      "verification": "Exact route and API source contracts passed. Dart and Flutter were unavailable locally. The widget and connected Flutter tests require hosted Native."
+    },
+    {
+      "requirements": [
+        "7.3.7"
+      ],
+      "source": "402d4f81d40c043e8dc4c6645e5b25d0dc880a8e",
+      "change": "Check approved TEST charging timestamps and quote identity and terms before revealing invoices and reversals.",
+      "verification": "61 isolated PHP cases passed in Dubai and Los Angeles. Hosted Laravel, Pint and financial workflows remain required."
+    }
+  ],
+  "evidence": "The existing original requirement inventory and production acceptance remain authoritative."
+}
