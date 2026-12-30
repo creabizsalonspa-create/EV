@@ -365,3 +365,40 @@ test("diagnostic observation and revocation are scoped to the current history", 
     await exercise(method, "current", true);
   }
 });
+
+test("retired diagnostic navigation cannot clear an uncertain request or page private history", async () => {
+  const source = fs.readFileSync(process.env.DIAGNOSTIC_VENDOR_SOURCE ||
+    path.join(__dirname, "../services/business-api/public/vendor-ops.js"), "utf8");
+  const section = source.indexOf("    async function diagnosticFiles(");
+  const clearLabel = source.indexOf('"Clear pending form after reviewing history"', section);
+  const start = source.lastIndexOf("                button(", clearLabel);
+  const end = source.indexOf("            } else if (result.can_request)", clearLabel);
+  const pageStart = source.indexOf("            pager(history, result", end);
+  const pageEnd = source.indexOf("        } catch (error)", pageStart);
+  assert.ok(section >= 0 && start > section && end > start && pageEnd > pageStart && pageStart > end);
+  const render = new vm.Script(source.slice(start, end) + source.slice(pageStart, pageEnd));
+  const calls = [], callbacks = [];
+  let current = false;
+  const pending = {request_key: "synthetic-retained"};
+  const context = vm.createContext({
+    button: (_node, _label, callback) => callbacks.push(callback),
+    pager: (_node, _result, callback) => callbacks.push(callback),
+    historyCurrent: () => current, sending: false, history: {}, result: {},
+    company: {}, charger: {}, parent: {}, epoch: 1, page: 1, pending, repairOrder: 3,
+    diagnosticFiles: async (...args) => calls.push(args.slice(4)),
+  });
+  render.runInContext(context);
+  const [clear, page] = callbacks;
+  await clear();
+  await page(2);
+  assert.deepEqual(calls, []);
+  current = true;
+  context.sending = true;
+  await clear();
+  await page(2);
+  assert.deepEqual(calls, []);
+  context.sending = false;
+  await page(2);
+  await clear();
+  assert.deepEqual(calls, [[2, pending, 3], [1, null, 3]]);
+});

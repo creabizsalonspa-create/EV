@@ -1,0 +1,27 @@
+{
+  "merged": {
+    "pull_request": 928,
+    "source": "97bdb4aa97f47d2a9c42a744999c3d3ee92079d9",
+    "merge": "4ff10454ed1adf6b28360e3c682788b8d3764265",
+    "platform_run": 52704599532,
+    "verified_jobs": [
+      "recovery-acceptance",
+      "finance-postgres",
+      "csms-recovery",
+      "connector-postgres",
+      "staging-image",
+      "business-platform"
+    ]
+  },
+  "verification_pending": {
+    "pull_request": 929,
+    "source": "48844354cda38b85e7c5cd59de17e13f825211a3",
+    "platform_run": 52721767329,
+    "requirements": [
+      "5.2.9",
+      "6.4.7"
+    ],
+    "local_verification": "Eight focused Node diagnostics cases and the Chromium catalog suite passed. Connected Platform evidence is required."
+  },
+  "requirement_evidence": "The canonical original inventory, category weighting and production acceptance are authoritative. This integration did not complete an entire additional original requirement."
+}

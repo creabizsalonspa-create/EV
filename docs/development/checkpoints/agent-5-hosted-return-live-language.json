@@ -1,0 +1,7 @@
+{
+  "requirement_ids": ["2.10.5"],
+  "baseline": "48844354cda38b85e7c5cd59de17e13f825211a3",
+  "implementation": "Apply confirmed locale changes to current hosted return status messages and keep Inspect disabled while an authoritative read is pending or unavailable. A retained Inspect callback also requires the current read receipt.",
+  "local_verification": "The exact baseline retained English after switching the missing-reference view to Arabic. Exact Chromium fixtures passed in Dubai and Los Angeles for English startup, Arabic selection, policy disable during a held read, English fallback, and Arabic restoration after an unconfirmed read. The intermediate build re-enabled Inspect after a failed read. The final fixture keeps Inspect disabled and its retained callback cannot dispatch. Only two synthetic GETs were made. Node syntax and Git whitespace passed.",
+  "remaining": "Run protected Platform and the connected checkout tests against the candidate. Original requirement and production acceptance evidence remain unchanged."
+}

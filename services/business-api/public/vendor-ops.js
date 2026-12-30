@@ -2422,8 +2422,9 @@ window.createVendorWorkspace = ({
                 button(
                     history,
                     "Clear pending form after reviewing history",
-                    () =>
-                        diagnosticFiles(
+                    () => {
+                        if (!historyCurrent() || sending) return;
+                        return diagnosticFiles(
                             company,
                             charger,
                             parent,
@@ -2431,7 +2432,8 @@ window.createVendorWorkspace = ({
                             page,
                             null,
                             repairOrder,
-                        ),
+                        );
+                    },
                 );
             } else if (result.can_request) {
                 form(
@@ -2565,8 +2567,9 @@ window.createVendorWorkspace = ({
                     );
                 history.append(card);
             }
-            pager(history, result, (target) =>
-                diagnosticFiles(
+            pager(history, result, (target) => {
+                if (!historyCurrent() || sending) return;
+                return diagnosticFiles(
                     company,
                     charger,
                     parent,
@@ -2574,8 +2577,8 @@ window.createVendorWorkspace = ({
                     target,
                     pending,
                     repairOrder,
-                ),
-            );
+                );
+            });
         } catch (error) {
             if (historyCurrent()) notice(error);
         }
