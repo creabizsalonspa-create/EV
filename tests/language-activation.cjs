@@ -3,6 +3,47 @@ const { readFileSync } = require("node:fs");
 const { runInNewContext } = require("node:vm");
 const { chromium } = require("playwright");
 
+async function verifyTimeoutWithBaseAbortController() {
+    const window = new EventTarget();
+    const document = new EventTarget();
+    const pending = new Map();
+    let timerId = 0, requests = 0;
+    runInNewContext(readFileSync("services/business-api/public/language-activation.js", "utf8"), {
+        window, document, Event, AbortSignal: {}, AbortController,
+        localStorage: { getItem: () => "ar" },
+        setTimeout(callback, delay) {
+            assert.equal(delay, 5000);
+            pending.set(++timerId, callback);
+            return timerId;
+        },
+        clearTimeout(id) { assert.equal(pending.delete(id), true); },
+        fetch(_url, { signal }) {
+            assert.equal(signal.aborted, false);
+            if (++requests === 1) {
+                return Promise.resolve({
+                    ok: true,
+                    json: async () => ({ default_language: "en", enabled_languages: ["en", "ar"], revision: 2 }),
+                });
+            }
+            return new Promise((_, reject) => signal.addEventListener("abort", () => {
+                reject(new Error("Synthetic timeout"));
+            }, { once: true }));
+        },
+    });
+    const languages = window.EvLanguages;
+    await languages.refresh();
+    assert.equal(languages.language, "ar");
+    assert.equal(pending.size, 0);
+    const refresh = languages.refresh();
+    await Promise.resolve();
+    assert.equal(pending.size, 1);
+    pending.get(timerId)();
+    await refresh;
+    assert.equal(languages.language, "en");
+    assert.equal(languages.policyRevision, 2);
+    assert.equal(pending.size, 0);
+}
+
 async function verifyForegroundRefresh(eventName) {
     const window = new EventTarget();
     const document = new EventTarget();
@@ -544,6 +585,8 @@ async function verifyAdminLanguageNavigation(eventName) {
 }
 
 (async () => {
+    await verifyTimeoutWithBaseAbortController();
+    console.log("PASS policy request timeout and English fallback work with the base AbortController.");
     await verifyFirstAdminReadUpdatesOpenTab();
     console.log("PASS the first verified Admin read refreshes stale tabs following the same policy.");
     await verifyAdminLanguageNavigation("pagehide");
@@ -573,7 +616,10 @@ async function verifyAdminLanguageNavigation(eventName) {
         let revision = 1;
         const errors = [];
         page.on("pageerror", error => errors.push(error.message));
-        await context.addInitScript(() => localStorage.setItem("creabiz.locale", "ar"));
+        await context.addInitScript(() => {
+            Object.defineProperty(AbortSignal, "timeout", { value: undefined });
+            localStorage.setItem("creabiz.locale", "ar");
+        });
         await context.route("https://language-policy.example.test/**", route => {
             const url = new URL(route.request().url());
             if (url.pathname === "/api/regions") {

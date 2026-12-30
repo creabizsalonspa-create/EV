@@ -1,0 +1,7 @@
+{
+  "requirement_ids": ["2.10.5", "4.6.5"],
+  "baseline": "fd3a419f472cf78d309f8fc61211d4225f795ab9",
+  "implementation": "Retain a bounded policy refresh when the browser provides AbortController without the static timeout helper. Preserve English fallback, revision ordering, and the verified Super Admin Arabic decision.",
+  "local_verification": "Exact baseline failed to receive an enabled Arabic policy with the static helper unavailable. The full browser activation suite passed with the helper absent in Dubai and Los Angeles. A controlled clock verified cancellation, timeout cleanup and English fallback without forgetting the confirmed revision.",
+  "remaining": "Run protected Platform verification against the reconciled integration source."
+}

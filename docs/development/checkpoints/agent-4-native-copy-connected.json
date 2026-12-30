@@ -1,0 +1,10 @@
+{
+  "requirements": [
+    "4.5.7",
+    "9.2.6"
+  ],
+  "prepared_parent": "2c5e316da5642ae69b44c25d92b09c267ce0e63e",
+  "implementation": "Extend the existing local-only native and Laravel privacy fixture to verify that the export owner matches the authenticated account, the export and discard return the requested integer case ID, and discard reports success.",
+  "verification": "Reviewed the exact native account and widget routes, Laravel export and discard serializers, and connected fixture. All affected constructor call sites and source contracts pass structural checks. Dart and Flutter are unavailable in this workspace, so the connected assertions await hosted Native execution.",
+  "next_action": "Integrate with the prepared native owner validation patch and require exact hosted Native evidence. Keep the original requirements and production acceptance open."
+}

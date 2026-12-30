@@ -51,15 +51,23 @@
         const generation = ++request;
         let confirmedPolicyApplied = false;
         const current = Promise.resolve().then(async () => {
-            let policy;
+            let policy, timeout;
             try {
+                let signal = AbortSignal.timeout?.(5000);
+                if (!signal) {
+                    const controller = new AbortController();
+                    timeout = setTimeout(() => controller.abort(), 5000);
+                    signal = controller.signal;
+                }
                 const response = await fetch("/api/regions?include=languages", {
                     cache: "no-store",
-                    signal: AbortSignal.timeout(5000),
+                    signal,
                     headers: { Accept: "application/json" },
                 });
                 if (response.ok) policy = await response.json();
-            } catch {}
+            } catch {} finally {
+                if (timeout !== undefined) clearTimeout(timeout);
+            }
             if (generation !== request) return;
             // A failed public read does not invalidate this refresh's confirmed Admin receipt.
             if (policy !== undefined || !confirmedPolicyApplied) applyPolicy(policy);

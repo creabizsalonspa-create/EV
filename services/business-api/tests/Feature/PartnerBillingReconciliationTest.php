@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Finance\Invoice;
+use App\Models\Finance\SessionQuote;
 use App\Models\OcpiProvider;
 use App\Models\OcpiRecord;
 use App\Models\User;
@@ -490,6 +491,79 @@ class PartnerBillingReconciliationTest extends TestCase
         $this->assertDatabaseCount('finance_refunds', 0);
     }
 
+    public function test_partner_billing_requires_the_invoice_quote_to_match_the_charging_scope(): void
+    {
+        [$owner, , , $invoice, , , , $provider] = $this->scenario();
+        $path = '/api/ocpi/providers/'.$provider->id.'/billing-reconciliation';
+        $before = DB::table('finance_journals')->count();
+        $missingQuoteId = (int) DB::table('finance_session_quotes')->max('id') + 1;
+        $projection = [];
+
+        // Exercise a contradictory read while keeping the immutable records untouched.
+        Invoice::retrieved(static function (Invoice $read) use ($invoice, &$projection): void {
+            if ($read->id === $invoice->id && $projection !== []) {
+                $read->setRawAttributes(array_replace($read->getAttributes(), $projection), true);
+            }
+        });
+
+        $this->actingAs($owner)->getJson($path.'?kind=charges')->assertOk()
+            ->assertJsonPath('data.0.billing.invoice.id', $invoice->id);
+        $projection = ['quote_id' => $missingQuoteId];
+
+        try {
+            foreach (['charges', 'credits'] as $kind) {
+                $this->getJson($path.'?kind='.$kind)->assertOk()
+                    ->assertJsonPath('data.0.billing.status', 'scope_requires_review')
+                    ->assertJsonMissingPath('data.0.billing.invoice');
+                $this->get($path.'/csv?kind='.$kind)->assertOk()
+                    ->assertSee('scope_requires_review')->assertDontSee($invoice->number);
+            }
+        } finally {
+            $projection = [];
+        }
+
+        $this->getJson($path.'?kind=credits')->assertOk()
+            ->assertJsonPath('data.0.billing.invoice.id', $invoice->id);
+        $this->assertDatabaseHas('finance_invoices', ['id' => $invoice->id, 'quote_id' => $invoice->quote_id]);
+        $this->assertDatabaseCount('finance_journals', $before);
+        $this->assertDatabaseCount('finance_payments', 0);
+        $this->assertDatabaseCount('finance_refunds', 0);
+    }
+
+    public function test_partner_billing_withholds_a_quote_with_contradictory_evidence_even_when_amounts_match(): void
+    {
+        $quoteEvidence = 'UNVERIFIED';
+        // Seed a conflicting immutable quote without altering update guards.
+        SessionQuote::creating(static function (SessionQuote $quote) use (&$quoteEvidence): void {
+            if ($quoteEvidence !== null) {
+                $quote->evidence = $quoteEvidence;
+            }
+        });
+
+        try {
+            [$owner, , , $invoice, , , , $provider] = $this->scenario();
+        } finally {
+            $quoteEvidence = null;
+        }
+        $this->assertSame('SIMULATED', $invoice->evidence);
+        $this->assertDatabaseHas('finance_session_quotes', ['id' => $invoice->quote_id, 'evidence' => 'UNVERIFIED']);
+        $path = '/api/ocpi/providers/'.$provider->id.'/billing-reconciliation';
+        $journalCount = DB::table('finance_journals')->count();
+        $this->actingAs($owner);
+
+        foreach (['charges', 'credits'] as $kind) {
+            $this->getJson($path.'?kind='.$kind)->assertOk()
+                ->assertJsonPath('data.0.billing.status', 'source_requires_review')
+                ->assertJsonMissingPath('data.0.billing.invoice');
+            $this->get($path.'/csv?kind='.$kind)->assertOk()
+                ->assertSee('source_requires_review')->assertDontSee($invoice->number);
+        }
+
+        $this->assertDatabaseCount('finance_journals', $journalCount);
+        $this->assertDatabaseCount('finance_payments', 0);
+        $this->assertDatabaseCount('finance_refunds', 0);
+    }
+
     public function test_partner_billing_withholds_invoice_when_order_source_and_receipt_disagree(): void
     {
         [$owner, , , $invoice, , , $original, $provider] = $this->scenario();
@@ -633,13 +707,15 @@ class PartnerBillingReconciliationTest extends TestCase
         $this->actingAs($owner);
 
         foreach ([
-            'status' => 'charging',
-            'stopped_at' => null,
-            'energy_wh' => $invoice->energy_wh + 1,
-            'currency' => 'EUR',
-            'total_minor' => $invoice->total_minor,
-            'rate_minor_per_kwh' => $original->rate_minor_per_kwh + 1,
-        ] as $field => $contradictory) {
+            ['status', 'charging'],
+            ['stopped_at', null],
+            ['created_at', '2020-01-01 00:00:00'],
+            ['stopped_at', '2020-01-01 00:00:00'],
+            ['energy_wh', $invoice->energy_wh + 1],
+            ['currency', 'EUR'],
+            ['total_minor', $invoice->total_minor],
+            ['rate_minor_per_kwh', $original->rate_minor_per_kwh + 1],
+        ] as [$field, $contradictory]) {
             $session->update([$field => $contradictory]);
             try {
                 foreach (['charges', 'credits'] as $kind) {
@@ -675,11 +751,15 @@ class PartnerBillingReconciliationTest extends TestCase
         $cases = [
             Crypt::encryptString(json_encode(array_replace($snapshot, ['minor_units' => 3]), JSON_THROW_ON_ERROR)),
             Crypt::encryptString(json_encode(array_replace($snapshot, ['total_minor' => $invoice->total_minor + 1]), JSON_THROW_ON_ERROR)),
+            Crypt::encryptString(json_encode(array_replace($snapshot, ['tax_bps' => 1]), JSON_THROW_ON_ERROR)),
+            Crypt::encryptString(json_encode(array_replace($snapshot, ['tax_bps' => (string) $snapshot['tax_bps']]), JSON_THROW_ON_ERROR)),
             Crypt::encryptString(json_encode(array_replace($snapshot, ['source_session_record_id' => $snapshot['source_session_record_id'] + 1]), JSON_THROW_ON_ERROR)),
             Crypt::encryptString(json_encode(array_replace($snapshot, ['commission_bps' => $differentCommission]), JSON_THROW_ON_ERROR)),
             Crypt::encryptString(json_encode(array_replace($snapshot, ['commission_bps' => (string) $snapshot['commission_bps']]), JSON_THROW_ON_ERROR)),
             Crypt::encryptString(json_encode(array_replace($snapshot, ['rate_minor_per_kwh' => $snapshot['rate_minor_per_kwh'] + 1]), JSON_THROW_ON_ERROR)),
             Crypt::encryptString(json_encode(array_replace($snapshot, ['rate_minor_per_kwh' => (string) $snapshot['rate_minor_per_kwh']]), JSON_THROW_ON_ERROR)),
+            Crypt::encryptString(json_encode(array_replace($snapshot, ['started_at' => 'yesterday']), JSON_THROW_ON_ERROR)),
+            Crypt::encryptString(json_encode(array_replace($snapshot, ['stopped_at' => '2020-01-01T00:00:00.000000Z']), JSON_THROW_ON_ERROR)),
             'unreadable snapshot',
         ];
         $journalCount = DB::table('finance_journals')->count();

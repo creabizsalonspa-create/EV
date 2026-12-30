@@ -6,10 +6,12 @@ import 'api.dart';
 /// Authenticated data subject requests only; account deletion is never performed here.
 class PrivacyRequestsView extends StatefulWidget {
   final EvApi api;
+  final int ownerId;
   final VoidCallback onExpired;
   const PrivacyRequestsView({
     super.key,
     required this.api,
+    required this.ownerId,
     required this.onExpired,
   });
 
@@ -87,7 +89,9 @@ class _PrivacyRequestsState extends State<PrivacyRequestsView>
   @override
   void didUpdateWidget(covariant PrivacyRequestsView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (identical(oldWidget.api, widget.api) && accountFence()) return;
+    if (identical(oldWidget.api, widget.api) &&
+        oldWidget.ownerId == widget.ownerId &&
+        accountFence()) return;
     // A reused view must not expose another account's private reasons or
     // hold an operation key from a prior authentication context.
     clearPrivate();
@@ -148,6 +152,17 @@ class _PrivacyRequestsState extends State<PrivacyRequestsView>
     securityPassword.dispose();
     securityFactor.dispose();
     super.dispose();
+  }
+
+  void handleFailure(Object error, int ticket, bool Function() fence) {
+    if (!mounted || ticket != generation || background) return;
+    // Only a still-current EvApi expiration may outlive the request fence.
+    if (error is ApiException && error.endsCurrentSession) {
+      setState(clearPrivate);
+      widget.onExpired();
+      return;
+    }
+    if (fence()) failure(error);
   }
 
   void failure(Object e) {
@@ -241,7 +256,7 @@ class _PrivacyRequestsState extends State<PrivacyRequestsView>
           ..addAll(data.items);
       });
     } catch (e) {
-      if (mounted && ticket == generation && fence()) failure(e);
+      handleFailure(e, ticket, fence);
     } finally {
       finish(ticket, fence);
     }
@@ -251,17 +266,23 @@ class _PrivacyRequestsState extends State<PrivacyRequestsView>
     if (rejectStale() || sending || loading) return;
     final ticket = generation, historyPage = page;
     final api = widget.api, onExpired = widget.onExpired;
+    final ownerId = widget.ownerId;
+    final session = accountFence;
     Future<void>? discard;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => PrivacyCopyPage(
-          api: api,
-          requestId: id,
-          onExpired: onExpired,
-          onDiscardStarted: (finished) {
-            discard = finished;
-          },
-        ),
+        builder: (_) {
+          if (!session()) return Scaffold(appBar: AppBar());
+          return PrivacyCopyPage(
+            api: api,
+            requestId: id,
+            ownerId: ownerId,
+            onExpired: onExpired,
+            onDiscardStarted: (finished) {
+              discard = finished;
+            },
+          );
+        },
       ),
     );
     final pendingDiscard = discard;
@@ -394,7 +415,7 @@ class _PrivacyRequestsState extends State<PrivacyRequestsView>
         success = t('Request recorded for review.', 'تم تسجيل الطلب للمراجعة.');
       });
     } catch (e) {
-      if (mounted && ticket == generation && fence()) failure(e);
+      handleFailure(e, ticket, fence);
     } finally {
       finish(ticket, fence, writing: true);
     }
@@ -422,7 +443,7 @@ class _PrivacyRequestsState extends State<PrivacyRequestsView>
       setState(() => sending = false);
       await refresh(page);
     } catch (e) {
-      if (mounted && ticket == generation && fence()) failure(e);
+      handleFailure(e, ticket, fence);
     } finally {
       finish(ticket, fence, writing: true);
     }
@@ -478,7 +499,7 @@ class _PrivacyRequestsState extends State<PrivacyRequestsView>
       if (mounted && identical(widget.api, currentApi)) setState(clearPrivate);
       await currentApi.forgetRevokedSession(onCleared: onExpired);
     } catch (e) {
-      if (mounted && ticket == generation && fence() && !background) failure(e);
+      handleFailure(e, ticket, fence);
     } finally {
       payload.clear();
       finish(ticket, fence, writing: true);
@@ -535,7 +556,7 @@ class _PrivacyRequestsState extends State<PrivacyRequestsView>
         );
       });
     } catch (e) {
-      if (mounted && ticket == generation && fence() && !background) failure(e);
+      handleFailure(e, ticket, fence);
     } finally {
       payload.clear();
       finish(ticket, fence, writing: true);

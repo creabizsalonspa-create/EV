@@ -89,9 +89,11 @@ async function verifyRetailStatusLanguage(browser) {
   const context = await browser.newContext();
   const page = await context.newPage();
   const otherTab = await context.newPage();
-  let receiveSave, finishSave;
+  let receiveSave, finishSave, receiveRefresh, finishRefresh;
   const saveStarted = new Promise(resolve => { receiveSave = resolve; });
   const saveResponse = new Promise(resolve => { finishSave = resolve; });
+  const refreshStarted = new Promise(resolve => { receiveRefresh = resolve; });
+  const refreshResponse = new Promise(resolve => { finishRefresh = resolve; });
   let privateReads = 0, writes = 0;
   let authorized = true;
   try {
@@ -112,11 +114,20 @@ async function verifyRetailStatusLanguage(browser) {
       if (path === "/api/admin/retail-partners") {
         if (route.request().method() === "POST") {
           writes++;
+          if (writes === 2) return route.fulfill({status: 201, json: {partner: {id: 9}}});
           receiveSave();
           await saveResponse;
           return route.fulfill({status: 409, json: {}});
         }
         privateReads++;
+        if (writes === 2) {
+          receiveRefresh();
+          await refreshResponse;
+          return route.fulfill({json: {current_page: 1, last_page: 1, data: [{
+            id: 9, status: "draft", reference: "SYNTHETIC-RETAIL",
+            version: {display_name: "Late private partner", display_name_ar: "شريك التجربة الخاص"},
+          }]}});
+        }
         return route.fulfill({json: {current_page: 1, last_page: 1, data: []}});
       }
       if (path !== "/") return route.fulfill({status: 404});
@@ -155,6 +166,8 @@ async function verifyRetailStatusLanguage(browser) {
     assert.equal(await draft.inputValue(), "Synthetic retail draft");
     assert.equal(privateReads, 4, "The idle locale switch revalidates the active account once");
 
+    await submit();
+    await refreshStarted;
     authorized = false;
     await otherTab.evaluate(() => {
       localStorage.setItem("ev.session.revoked", "synthetic-revocation");
@@ -162,11 +175,21 @@ async function verifyRetailStatusLanguage(browser) {
     });
     await page.locator("#workspace").waitFor({state: "hidden"});
     assert.equal(await draft.inputValue(), "");
+    const expiry = await status.textContent();
+    assert.match(expiry, /الجلسة/);
+    const response = page.waitForResponse(r => new URL(r.url()).pathname === "/api/admin/retail-partners" &&
+      r.request().method() === "GET");
+    finishRefresh();
+    await (await response).finished();
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal(await status.textContent(), expiry, "The retired save must preserve the localized expiry message");
+    assert.equal(await page.getByText("شريك التجربة الخاص", {exact: true}).count(), 0);
     await submit();
-    assert.equal(writes, 1, "A retired workspace cannot write");
-    assert.equal(privateReads, 4, "A real revocation clears private state without a reload");
+    assert.equal(writes, 2, "A retired workspace cannot write");
+    assert.equal(privateReads, 6, "A real revocation clears private state without a reload");
   } finally {
     finishSave();
+    finishRefresh();
     await context.close();
   }
 }
