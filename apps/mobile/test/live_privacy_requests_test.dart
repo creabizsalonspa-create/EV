@@ -90,19 +90,23 @@ void main() {
       final api = EvApi(base);
       addTearDown(api.close);
       final owner = f['accounts']['copycustomer'];
-      await api.signIn(owner['email'], owner['password']);
-      final path =
-          'account/privacy-requests/${f['copy_request_id']}/access-copy';
+      final account = await api.signIn(owner['email'], owner['password']);
+      final requestId = f['copy_request_id'] as int;
+      expect(account.id, owner['id']);
+      final path = 'account/privacy-requests/$requestId/access-copy';
       final copy = await api.request(
         path,
         method: 'POST',
         body: {'password': owner['password']},
       );
-      expect(copy['owner_id'], owner['id']);
+      expect(copy['owner_id'], allOf(isA<int>(), account.id));
+      expect(copy['request_id'], allOf(isA<int>(), requestId));
       expect(copy['schema_version'], 1);
       expect(copy['sections']['profile']['email'], owner['email']);
       expect(copy['sections']['profile'].containsKey('password'), false);
-      await api.request('$path/revoke', method: 'POST');
+      final discard = await api.request('$path/revoke', method: 'POST');
+      expect(discard['request_id'], allOf(isA<int>(), requestId));
+      expect(discard['discarded'], isTrue);
       await expectLater(
         api.request(
           path,

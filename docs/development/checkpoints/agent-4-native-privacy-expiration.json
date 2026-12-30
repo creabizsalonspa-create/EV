@@ -1,0 +1,7 @@
+{
+  "requirements": ["4.5.7", "9.2.6"],
+  "prepared_parent": "eef9214ce4f23474c5c5574badc29aae5319638f",
+  "implementation": "Forward current native privacy session expiry before checking the retired request fence. Clear private copy or history state first. Preserve the widget generation, foreground, and superseded-session guards across privacy history reads and changes.",
+  "verification": "Reviewed the exact native API path that invalidates the request epoch before returning its current-expiration marker. Baseline failed the source-contract check and the candidate passed generation, request retirement and stale-session checks. Added current and superseded 401/419 widget regressions. Git whitespace checks passed.",
+  "remaining": "Dart and Flutter are unavailable locally. Run the targeted privacy widget tests and connected native privacy tests on the exact protected Native candidate. Original requirement and production acceptance remain open."
+}

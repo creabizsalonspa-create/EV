@@ -2,6 +2,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:creabiz_ev/api.dart';
 import 'package:creabiz_ev/privacy_copy.dart';
 import 'test_support.dart';
 
@@ -54,7 +55,7 @@ void main() {
           GlobalWidgetsLocalizations.delegate,
           GlobalCupertinoLocalizations.delegate,
         ],
-        home: PrivacyCopyPage(api: api, requestId: 7, onExpired: () {}),
+        home: PrivacyCopyPage(api: api, requestId: 7, ownerId: 1, onExpired: () {}),
       ));
       await tester.pumpAndSettle();
       expect(find.byType(TextField), findsNothing);
@@ -75,7 +76,7 @@ void main() {
       final api = CopyApi();
       await tester.pumpWidget(
         MaterialApp(
-          home: PrivacyCopyPage(api: api, requestId: 7, onExpired: () {}),
+          home: PrivacyCopyPage(api: api, requestId: 7, ownerId: 1, onExpired: () {}),
         ),
       );
       await tester.enterText(
@@ -100,7 +101,7 @@ void main() {
       final api = CopyApi()..pending = Completer<dynamic>();
       await tester.pumpWidget(
         MaterialApp(
-          home: PrivacyCopyPage(api: api, requestId: 7, onExpired: () {}),
+          home: PrivacyCopyPage(api: api, requestId: 7, ownerId: 1, onExpired: () {}),
         ),
       );
       await tester.tap(find.text('View private copy'));
@@ -110,6 +111,7 @@ void main() {
       api.pending!.complete({
         'schema_version': 1,
         'request_id': 7,
+        'owner_id': 1,
         'scope': 'self_service_account_copy',
         'sections': {'secret': 'PRIVATE LATE COPY'},
       });
@@ -136,7 +138,7 @@ void main() {
           locale: active,
           supportedLocales: const [Locale('en'), Locale('ar')],
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
-          home: PrivacyCopyPage(api: api, requestId: 7, onExpired: () {}),
+          home: PrivacyCopyPage(api: api, requestId: 7, ownerId: 1, onExpired: () {}),
         ),
       ));
       await tester.tap(find.text('Discard private copy'));
@@ -163,13 +165,42 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
   }
+  for (final superseded in [false, true]) {
+    testWidgets('copy expiry stays bound to its session (superseded: $superseded)', (
+      tester,
+    ) async {
+      final api = CopyApi()..pending = Completer<dynamic>();
+      addTearDown(api.close);
+      var expirations = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PrivacyCopyPage(
+            api: api,
+            requestId: 7,
+            ownerId: 1,
+            onExpired: () => expirations++,
+          ),
+        ),
+      );
+      await tester.tap(find.text('View private copy'));
+      await tester.pump();
+      api.live = false;
+      api.pending!.completeError(
+        ApiException(419, 'Expired', expirationIsCurrent: () => !superseded),
+      );
+      await tester.pump();
+      expect(expirations, superseded ? 0 : 1);
+      if (!superseded) expect(find.byType(TextField), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
   testWidgets('revoked account clears an already visible private copy', (
     tester,
   ) async {
     final api = CopyApi();
     await tester.pumpWidget(
       MaterialApp(
-        home: PrivacyCopyPage(api: api, requestId: 7, onExpired: () {}),
+        home: PrivacyCopyPage(api: api, requestId: 7, ownerId: 1, onExpired: () {}),
       ),
     );
     await tester.tap(find.text('View private copy'));

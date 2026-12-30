@@ -88,9 +88,13 @@ class PartnerBillingReconciliation
         if ($invoice->evidence !== 'SIMULATED' || $invoice->currency !== ($original->normalized['currency'] ?? null)) {
             return ['status' => 'source_requires_review'];
         }
-        // The invoice and receipt must both refer to this provider's recorded roaming order.
+        // The invoice, its quote and the receipt must refer to the same recorded transaction.
         $linkedOrder = DB::table('charging_sessions as charging')
             ->join('ocpi_roaming_orders as roaming', 'roaming.id', '=', 'charging.roaming_order_id')
+            ->join('finance_session_quotes as quote', 'quote.charging_session_id', '=', 'charging.id')
+            ->where('quote.id', $invoice->quote_id)
+            ->where('quote.user_id', $receipt->actor_id)
+            ->where('quote.vendor_id', $invoice->vendor_id)
             ->where('charging.id', $receipt->charging_session_id)
             ->where('roaming.id', $receipt->order_id)
             ->where('roaming.user_id', $receipt->actor_id)
@@ -98,11 +102,19 @@ class PartnerBillingReconciliation
             ->where('roaming.provider_owner_id', $invoice->vendor_id)
             ->first([
                 'charging.status as charging_status',
+                'charging.created_at as charging_started_at',
                 'charging.stopped_at as charging_stopped_at',
                 'charging.energy_wh as charging_energy_wh',
                 'charging.currency as charging_currency',
                 'charging.total_minor as charging_subtotal_minor',
                 'charging.rate_minor_per_kwh as charging_rate_minor_per_kwh',
+                'quote.evidence as quote_evidence',
+                'quote.country as quote_country',
+                'quote.currency as quote_currency',
+                'quote.minor_units as quote_minor_units',
+                'quote.rate_minor_per_kwh as quote_rate_minor_per_kwh',
+                'quote.tax_bps as quote_tax_bps',
+                'quote.commission_bps as quote_commission_bps',
                 'roaming.state',
                 'roaming.source_status',
                 'roaming.reconciliation_state',
@@ -117,7 +129,6 @@ class PartnerBillingReconciliation
         }
         // The canonical charging transaction records the finalized amount before tax.
         if ($linkedOrder->charging_status !== 'stopped'
-            || $linkedOrder->charging_stopped_at === null
             || (string) $linkedOrder->charging_energy_wh !== (string) $invoice->energy_wh
             || $linkedOrder->charging_currency !== $invoice->currency
             || (string) $linkedOrder->charging_subtotal_minor !== (string) $invoice->subtotal_minor) {
@@ -134,7 +145,7 @@ class PartnerBillingReconciliation
             || (int) $linkedOrder->source_cdr_record_id !== (int) $receipt->source_cdr_record_id
             || $linkedOrder->source_session_hash !== $receipt->source_session_hash
             || $linkedOrder->source_cdr_hash !== $receipt->source_cdr_hash
-            || ! $this->matchesConsentSnapshot($receipt, $provider, $invoice, $linkedOrder->charging_rate_minor_per_kwh)) {
+            || ! $this->matchesConsentSnapshot($receipt, $provider, $invoice, $linkedOrder)) {
             return ['status' => 'source_requires_review'];
         }
         $session = OcpiRecord::find($receipt->source_session_record_id);
@@ -185,7 +196,7 @@ class PartnerBillingReconciliation
             'refund_review_count' => $reviews->count(), 'refund_reviews' => $reviews->orderByDesc('id')->limit(5)->get(['id', 'status', 'amount_minor'])->all(), 'noncash_credit_count' => $notes->count()];
     }
 
-    private function matchesConsentSnapshot(object $receipt, OcpiProvider $provider, Invoice $invoice, mixed $chargingRate): bool
+    private function matchesConsentSnapshot(object $receipt, OcpiProvider $provider, Invoice $invoice, object $linkedOrder): bool
     {
         try {
             $snapshot = json_decode(Crypt::decryptString($receipt->snapshot_ciphertext), true, flags: JSON_THROW_ON_ERROR);
@@ -221,24 +232,52 @@ class PartnerBillingReconciliation
             }
         }
 
-        $approvedRate = $snapshot['rate_minor_per_kwh'] ?? null;
-        if (! is_int($approvedRate) || $approvedRate < 1
+        if ($linkedOrder->quote_evidence !== $invoice->evidence
+            || $linkedOrder->quote_country !== $invoice->country
+            || $linkedOrder->quote_currency !== $invoice->currency) {
+            return false;
+        }
+        foreach (['minor_units', 'rate_minor_per_kwh', 'tax_bps', 'commission_bps'] as $field) {
+            $approved = $snapshot[$field] ?? null;
+            $quoted = $linkedOrder->{'quote_'.$field};
+            if (! is_int($approved) || ($quoted !== $approved && $quoted !== (string) $approved)) {
+                return false;
+            }
+        }
+
+        // Laravel persists these transaction timestamps at whole-second precision.
+        $interval = [
+            'started_at' => $linkedOrder->charging_started_at,
+            'stopped_at' => $linkedOrder->charging_stopped_at,
+        ];
+        foreach ($interval as $field => $stored) {
+            $approved = StoredSourceTimestamp::formatUtc($snapshot[$field] ?? null);
+            if ($approved === null || ! StoredSourceTimestamp::matches($stored, substr($approved, 0, 19).'Z')) {
+                return false;
+            }
+        }
+
+        $approvedRate = $snapshot['rate_minor_per_kwh'];
+        $chargingRate = $linkedOrder->charging_rate_minor_per_kwh;
+        if ($approvedRate < 1
             || (! is_int($chargingRate) && ! is_string($chargingRate))
             || (string) $chargingRate !== (string) $approvedRate) {
             return false;
         }
 
-        // An internally balanced journal can still split the subtotal using
-        // different commercial terms from the approved TEST invoice.
-        $commissionBps = $snapshot['commission_bps'] ?? null;
+        // A balanced journal must still reconcile with the tax and vendor
+        // allocation terms approved for the TEST invoice.
+        $taxBps = $snapshot['tax_bps'];
+        $commissionBps = $snapshot['commission_bps'];
         $subtotal = $invoice->subtotal_minor;
-        if (! is_int($commissionBps) || $commissionBps < 0 || $commissionBps > 10_000
+        if ($taxBps < 0 || $taxBps > 10_000 || $commissionBps < 0 || $commissionBps > 10_000
             || $subtotal <= 0 || $subtotal > 2_000_000_000) {
             return false;
         }
         $commission = Money::multiplyDivide($subtotal, $commissionBps, 10_000);
 
-        return $invoice->commission_minor === $commission
+        return $invoice->tax_minor === Money::multiplyDivide($subtotal, $taxBps, 10_000)
+            && $invoice->commission_minor === $commission
             && $invoice->vendor_minor === $subtotal - $commission;
     }
 }

@@ -7,12 +7,14 @@ import 'api.dart';
 class PrivacyCopyPage extends StatefulWidget {
   final EvApi api;
   final int requestId;
+  final int ownerId;
   final VoidCallback onExpired;
   final ValueChanged<Future<void>>? onDiscardStarted;
   const PrivacyCopyPage({
     super.key,
     required this.api,
     required this.requestId,
+    required this.ownerId,
     required this.onExpired,
     this.onDiscardStarted,
   });
@@ -64,7 +66,8 @@ class _PrivacyCopyState extends State<PrivacyCopyPage>
   void didUpdateWidget(covariant PrivacyCopyPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.api != widget.api ||
-        oldWidget.requestId != widget.requestId) {
+        oldWidget.requestId != widget.requestId ||
+        oldWidget.ownerId != widget.ownerId) {
       clear();
       current = widget.api.sessionFence();
     }
@@ -137,13 +140,23 @@ class _PrivacyCopyState extends State<PrivacyCopyPage>
       }
       if (result is! Map ||
           result['schema_version'] != 1 ||
+          result['request_id'] is! int ||
           result['request_id'] != widget.requestId ||
+          result['owner_id'] is! int ||
+          result['owner_id'] != widget.ownerId ||
           result['scope'] != 'self_service_account_copy' ||
           result['sections'] is! Map)
         throw const FormatException('Unverified personal copy');
       setState(() => copy = const JsonEncoder.withIndent('  ').convert(result));
     } catch (e) {
-      if (!mounted || epoch != generation || !current()) return;
+      if (!mounted || epoch != generation) return;
+      // EvApi invalidates the request fence before throwing an active expiry.
+      if (e is ApiException && e.endsCurrentSession) {
+        clear();
+        widget.onExpired();
+        return;
+      }
+      if (!current()) return;
       setState(() {
         if (discard) hidden = true;
         feedback = discard
