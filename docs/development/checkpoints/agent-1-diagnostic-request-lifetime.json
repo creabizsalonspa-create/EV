@@ -1,0 +1,7 @@
+{
+  "requirement_ids": ["5.2.9"],
+  "baseline": "c309beb1fe583f82822d494689a25e81a1d78fce",
+  "implementation": "Require current private diagnostic history for a request callback, keep one submission in flight per rendered control, and suppress automatic rendering or notices after history retires. Keep the original request identity for explicit foreground review.",
+  "local_verification": "The prior renderer dispatched a second retained request during the first write. Seven focused tests passed in Dubai and Los Angeles, including held success and failure, current and retired history, and original identity retention. JavaScript syntax and Git whitespace passed.",
+  "remaining": "Run protected connected diagnostics against the exact candidate. The original requirement remains partial and no physical charger action was performed."
+}

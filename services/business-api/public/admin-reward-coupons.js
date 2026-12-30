@@ -95,8 +95,10 @@
         last = 1,
         rewardPage = 1,
         rewardLast = 1,
-        key = null;
+        key = null,
+        statusKey = null;
     const status = (k) => {
+        statusKey = k;
         $("status").textContent = t(k);
     };
     const button = (k, fn) => {
@@ -120,6 +122,7 @@
         actor = null;
         key = null;
         $("coupon-form").reset();
+        $("editor").open = false;
         $("coupons").replaceChildren();
         $("rewards").replaceChildren();
         $("workspace").hidden = true;
@@ -211,6 +214,7 @@
             }
             if (!data.data.length) $("coupons").append(el("p", t("empty")));
             status("ready");
+            return true;
         } catch (e) {
             if (ticket === generation) fail(e);
         }
@@ -276,14 +280,13 @@
             return;
         }
         busy = true;
-        const ticket = generation;
+        const ticket = generation, owner = actor;
         try {
             await api(`commercial/coupons/${id}/revoke`, "POST", {
                 reason: reason.trim(),
             });
             if (ticket !== generation || document.hidden) return;
-            await load();
-            status("saved");
+            if (await load() && owner === actor) status("saved");
         } catch (e) {
             if (ticket === generation) {
                 $("coupons").replaceChildren();
@@ -304,7 +307,7 @@
         key ||= crypto.randomUUID();
         body.idempotency_key = key;
         busy = true;
-        const ticket = generation;
+        const ticket = generation, owner = actor;
         f.querySelectorAll("input,button").forEach((n) => (n.disabled = true));
         try {
             await api("commercial/coupons", "POST", body);
@@ -312,8 +315,7 @@
             f.reset();
             key = null;
             $("editor").open = false;
-            await load();
-            status("saved");
+            if (await load() && owner === actor) status("saved");
         } catch (e) {
             if (ticket === generation) fail(e);
         } finally {
@@ -326,7 +328,7 @@
     $("resolve").addEventListener("click", async () => {
         if (busy || !actor || !key) return;
         busy = true;
-        const ticket = generation;
+        const ticket = generation, owner = actor;
         try {
             const data = await api(
                 "commercial/coupons/publication-receipt",
@@ -338,8 +340,7 @@
                 $("coupon-form").reset();
                 key = null;
                 $("editor").open = false;
-                await load();
-                status("saved");
+                if (await load() && owner === actor) status("saved");
             } else status("none");
         } catch (e) {
             if (ticket === generation) fail(e);
@@ -388,13 +389,21 @@
     window.addEventListener("ev:language-activation", () => {
         const previous = lang;
         translate();
-        if (previous !== lang && !busy && !document.hidden) load();
+        if (previous === lang) return;
+        if (actor && !busy && !document.hidden) load();
+        else if (statusKey !== null) status(statusKey);
     });
     document.addEventListener("visibilitychange", () => {
         if (document.hidden) clear();
         else load();
     });
     window.addEventListener("pagehide", clear);
+    window.addEventListener("storage", (e) => {
+        if (e.key === "ev.session.revoked" && e.newValue) {
+            clear();
+            status("expired");
+        }
+    });
     window.addEventListener("pageshow", (e) => {
         if (e.persisted) {
             clear();

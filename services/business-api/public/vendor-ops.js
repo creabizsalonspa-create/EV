@@ -2173,8 +2173,10 @@ window.createVendorWorkspace = ({
             ui("h3", "Diagnostic files"),
             ui("p", "Diagnostic files privacy notice"),
         );
-        button(pane, "Refresh diagnostic history", () =>
-            diagnosticFiles(
+        let sending = false;
+        const refresh = button(pane, "Refresh diagnostic history", () => {
+            if (!current() || document.hidden || sending) return;
+            return diagnosticFiles(
                 company,
                 charger,
                 parent,
@@ -2182,8 +2184,8 @@ window.createVendorWorkspace = ({
                 page,
                 pending,
                 repairOrder,
-            ),
-        );
+            );
+        });
         const history = document.createElement("section");
         pane.append(history);
         const reads = new AbortController();
@@ -2212,12 +2214,13 @@ window.createVendorWorkspace = ({
         });
         observer.observe(parent, { childList: true });
         async function send(intent) {
-            if (!current()) return;
+            if (!historyCurrent() || sending) return;
+            sending = true;
             pending = intent;
             pane.querySelectorAll("button").forEach((b) => (b.disabled = true));
             try {
                 await api(path, "POST", intent);
-                if (current())
+                if (historyCurrent())
                     await diagnosticFiles(
                         company,
                         charger,
@@ -2228,7 +2231,7 @@ window.createVendorWorkspace = ({
                         repairOrder,
                     );
             } catch (error) {
-                if (current()) {
+                if (historyCurrent()) {
                     notice(error);
                     await diagnosticFiles(
                         company,
@@ -2240,6 +2243,9 @@ window.createVendorWorkspace = ({
                         repairOrder,
                     );
                 }
+            } finally {
+                sending = false;
+                if (current()) refresh.disabled = false;
             }
         }
         function downloadable(row) {

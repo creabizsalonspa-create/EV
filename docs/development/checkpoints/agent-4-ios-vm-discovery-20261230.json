@@ -1,0 +1,11 @@
+{
+  "baseline": "c309beb1fe583f82822d494689a25e81a1d78fce",
+  "pull_request": 927,
+  "native_run": 52673116268,
+  "failed_macos_job": 163008912832,
+  "diagnostics_artifact": 18210556224,
+  "observation": "Both Runner diagnostics recorded a listening Dart VM service. Both host logs stopped at VM Service discovery with zero tests and exit 124. The debug log reader error followed the timeout cleanup. The first internal attempt captured diagnostics and rebooted the verified run-owned simulator. The second attempt reached the same bounded failure.",
+  "host_safeguards": "The exact script requires all existing device proof markers for a successful exit, permits one run-owned reboot before a Dart test begins, and preserves both attempt logs. All four exact Python simulator-boundary tests passed.",
+  "disposition": "A second hosted attempt was queued for the failed macOS job on the same source. The failure pattern supports a simulator-host discovery issue. The checked recent comparable Native runs were successful. No app permission or simulator validation change is justified by this evidence.",
+  "remaining": "Require a successful hosted iOS integration result on the protected source. If the failure recurs, compare both attempts' Runner messages and host discovery traces before changing any validation behavior."
+}
