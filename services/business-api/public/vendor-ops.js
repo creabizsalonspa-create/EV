@@ -2250,6 +2250,9 @@ window.createVendorWorkspace = ({
         }
         async function changeDiagnosticHistory(method, suffix, body) {
             if (!historyCurrent() || sending) return;
+            sending = true;
+            const buttons = pane.querySelectorAll("button:not([disabled])");
+            buttons.forEach((button) => (button.disabled = true));
             try {
                 await api(path + suffix, method, body);
                 if (historyCurrent())
@@ -2264,6 +2267,9 @@ window.createVendorWorkspace = ({
                     );
             } catch (error) {
                 if (historyCurrent()) notice(error);
+            } finally {
+                sending = false;
+                if (current()) buttons.forEach((button) => (button.disabled = false));
             }
         }
         function downloadable(row) {
