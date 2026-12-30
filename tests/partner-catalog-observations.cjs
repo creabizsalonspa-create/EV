@@ -79,6 +79,24 @@ const{chromium}=require('playwright'),assert=require('node:assert/strict');
  await page.evaluate(()=>{EvPartnerCatalogObservations.open({host:document.querySelector('#host'),providerId:7,api:async()=>({...report('all'),physical_charging_verified:true}),current:()=>true});});await read.click();assert.equal(await page.locator('article').count(),0);
  await page.evaluate(()=>{EvPartnerCatalogObservations.open({host:document.querySelector('#host'),providerId:7,api:async()=>{const forged=report('all');forged.modules.locations.published_by_reported_market.US=1;return forged;},current:()=>true});});await read.click();assert.equal(await page.locator('article').count(),0,'Contradictory country totals must fail closed');
  await page.evaluate(()=>{
+  window.publishedCoordinatesMissing=false;
+  EvPartnerCatalogObservations.open({host:document.querySelector('#host'),providerId:7,api:async()=>{
+   const snapshot=report('all');
+   const locations=snapshot.modules.locations;
+   locations.published_with_usable_coordinates_by_reported_market.AE=0;
+   if(publishedCoordinatesMissing){
+    locations.coordinates_usable=0;
+    locations.coordinates_unknown_or_invalid=1;
+   }
+   return snapshot;
+  },current:()=>true});
+ });
+ await read.click();
+ assert.equal(await page.locator('article, time').count(),0,'Published records cannot omit usable coordinates when all coordinates were usable');
+ await page.evaluate(()=>{publishedCoordinatesMissing=true;});
+ await read.click();
+ assert.equal(await page.locator('article').count(),2,'A published report may legitimately have missing coordinates');
+ await page.evaluate(()=>{
   window.snapshotReads=[];
   window.snapshotClock=report('all').as_of;
   EvPartnerCatalogObservations.open({host:document.querySelector('#host'),providerId:7,

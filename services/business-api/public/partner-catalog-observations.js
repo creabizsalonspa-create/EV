@@ -28,7 +28,10 @@ window.EvPartnerCatalogObservations=(()=>{
     const exactMarkets=map=>map&&Object.keys(map).length===4&&Object.keys(markets).every(k=>count(map[k]));
     if(!exactMarkets(published)||!exactMarkets(usable))return false;
     const sum=map=>Object.values(map).reduce((n,v)=>n+v,0);
-    if(sum(published)!==m.stored_publish_true||sum(usable)>m.coordinates_usable||Object.keys(markets).some(k=>usable[k]>published[k]))return false;
+    const publishedTotal=sum(published),usableTotal=sum(usable);
+    if(publishedTotal!==m.stored_publish_true||usableTotal>m.coordinates_usable||
+     publishedTotal-usableTotal>m.coordinates_unknown_or_invalid||
+     Object.keys(markets).some(k=>usable[k]>published[k]))return false;
    }
    return Object.keys(m).length===metrics.length+(key==='locations'?5:3);
   });

@@ -259,6 +259,17 @@ void main() {
       isTrue,
     );
   });
+  test('published records account for all usable and missing coordinates', () {
+    final report = CatalogApi().report('all');
+    final locations = report['modules']['locations'];
+    locations['published_with_usable_coordinates_by_reported_market']['AE'] =
+        0;
+    expect(catalogObservationReportValid(report, providerId: 7), isFalse);
+
+    locations['coordinates_usable'] = 0;
+    locations['coordinates_unknown_or_invalid'] = 1;
+    expect(catalogObservationReportValid(report, providerId: 7), isTrue);
+  });
   final invalid = <String, void Function(Map<String, dynamic>)>{
     'coverage authority': (d) => d['coverage_exhaustive'] = true,
     'party-country inference': (d) =>

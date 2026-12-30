@@ -148,8 +148,11 @@ bool catalogObservationReportValid(dynamic d, {required int providerId}) {
         (total, k) => total + (values[k] as int),
       );
       if (!marketCounts(published) || !marketCounts(usable)) return false;
-      if (sum(published as Map) != m['stored_publish_true'] ||
-          sum(usable as Map) > m['coordinates_usable'] ||
+      final publishedTotal = sum(published as Map);
+      final usableTotal = sum(usable as Map);
+      if (publishedTotal != m['stored_publish_true'] ||
+          usableTotal > m['coordinates_usable'] ||
+          publishedTotal - usableTotal > m['coordinates_unknown_or_invalid'] ||
           catalogReportedMarkets.keys.any((k) => usable[k] > published[k])) {
         return false;
       }
