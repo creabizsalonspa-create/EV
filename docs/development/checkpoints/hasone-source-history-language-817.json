@@ -1,0 +1,13 @@
+{
+  "requirement_ids": ["2.10.5"],
+  "reviewed_candidates": {
+    "817": "aec2bd1f38029634e7309a03163832143e48571b",
+    "818_merged": "0a4672579f83e2c8f15960f647c8377908c39f50",
+    "930_baseline": "100e7002a7533b6f7ab4a912866f11bd59a2f924"
+  },
+  "local_implementation_commit": "4751554450560ccd5f78323522040f77c4b6ed09",
+  "finding": "The HAS.ONE customer source-history screen is distinct from shared apps/mobile and was not changed by merged #818. Its source blob 1f29881cac80ba12eb0efd03ab7493527bf115ae is identical on the #818 merge and the #930 baseline. It takes its initial language from the device and unconditionally offers Arabic. The older #817 implementation references /api/v1/config and does not enforce policy revisions. The canonical business API exposes /api/v1/regions?include=languages through EnterpriseController.",
+  "implementation": "Port the distinct HAS.ONE source-history behavior to the canonical public regions endpoint with English startup and fallback, strict policy shape and revision validation, lifecycle retirement of pending reads, and saved explicit language choice. Reuse the existing NetworkClient and shared_preferences dependencies.",
+  "verification": "Reviewed exact source and test preimages, the matching API route and response payload, shared Flutter preference revision behavior, and current HAS.ONE dependency declaration. Git whitespace verification passed. Updated existing language tests to use synthetic policies and added a lifecycle fixture for startup, disable, stale and malformed responses, and re-enable with saved preference.",
+  "remaining": "Flutter and Dart are unavailable in this environment. The widget fixture and native builds still require the existing HAS.ONE development workflow. No production activation, remote changes, or additional original requirement coverage credit."
+}

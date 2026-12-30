@@ -1,21 +1,121 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
 
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../../core/service/api_service/api_config.dart';
 import '../../../core/service/api_service/api_service.dart';
+import '../../../core/service/network/network_client.dart';
 import 'source_history.dart';
 
 class SourceHistoryScreen extends StatefulWidget {
   final SourceHistoryController? controller;
-  const SourceHistoryScreen({super.key, this.controller});
+  final Future<Object?> Function()? loadLanguageConfig;
+
+  const SourceHistoryScreen({
+    super.key,
+    this.controller,
+    this.loadLanguageConfig,
+  });
   @override
   State<SourceHistoryScreen> createState() => _SourceHistoryScreenState();
 }
 
 class _SourceHistoryScreenState extends State<SourceHistoryScreen>
     with WidgetsBindingObserver {
+  static const _languagePreference = 'hasone.source_history.locale';
   late final SourceHistoryController _history;
-  bool? _arabic;
-  bool get _ar =>
-      _arabic ?? Localizations.localeOf(context).languageCode == 'ar';
+  late final Future<void> _languagePreferenceReady;
+  bool _arabicEnabled = false;
+  bool _preferArabic = false;
+  bool _savingLanguage = false;
+  int _languageRefresh = 0;
+  int _languageRevision = 0;
+  bool _revisionAllowsArabic = false;
+
+  bool get _ar => _arabicEnabled && _preferArabic;
+
+  Future<void> _loadLanguagePreference() async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      _preferArabic = preferences.getString(_languagePreference) == 'ar';
+    } catch (_) {
+      // A missing preference leaves English selected.
+    }
+  }
+
+  Future<Object?> _loadPublicLanguageConfig() async {
+    final client = NetworkClient(
+      baseUrl: ApiConfig.baseUrl,
+      onUnAuthorize: () {},
+      commonHeaders: () => {'Accept': 'application/json'},
+      connectTimeout: const Duration(seconds: 5),
+      receiveTimeout: const Duration(seconds: 5),
+    );
+    final response = await client.getRequest(
+      '/api/v1/regions',
+      query: {'include': 'languages'},
+    );
+    return response.isSuccess ? response.responseData : null;
+  }
+
+  Future<void> _refreshLanguages() async {
+    final generation = ++_languageRefresh;
+    var revision = 0;
+    var allowsArabic = false;
+    try {
+      final configuration =
+          await (widget.loadLanguageConfig ?? _loadPublicLanguageConfig)()
+              .timeout(const Duration(seconds: 6));
+      if (configuration is Map && configuration['default_language'] == 'en') {
+        final candidateRevision = configuration['revision'];
+        final languages = configuration['enabled_languages'];
+        if (candidateRevision is int &&
+            candidateRevision > 0 &&
+            candidateRevision <= 9007199254740991 &&
+            languages is List &&
+            languages.isNotEmpty &&
+            languages[0] == 'en' &&
+            (languages.length == 1 ||
+                (languages.length == 2 && languages[1] == 'ar'))) {
+          revision = candidateRevision;
+          allowsArabic = languages.length == 2;
+        }
+      }
+    } catch (_) {
+      // English remains available when configuration cannot be verified.
+    }
+    await _languagePreferenceReady;
+    if (!mounted || generation != _languageRefresh) return;
+
+    if (revision != 0 && revision < _languageRevision) return;
+    if (revision > _languageRevision) {
+      _languageRevision = revision;
+      _revisionAllowsArabic = allowsArabic;
+    } else if (revision != 0 && !allowsArabic) {
+      _revisionAllowsArabic = false;
+    }
+    final enabled = revision != 0 && _revisionAllowsArabic;
+    if (enabled != _arabicEnabled) setState(() => _arabicEnabled = enabled);
+  }
+
+  Future<void> _toggleLanguage() async {
+    if (!_arabicEnabled || _savingLanguage) return;
+    final next = !_preferArabic;
+    setState(() {
+      _savingLanguage = true;
+      _preferArabic = next;
+    });
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      await preferences.setString(_languagePreference, next ? 'ar' : 'en');
+    } catch (_) {
+      // Keep the current in-memory selection if storage is unavailable.
+    } finally {
+      if (mounted) setState(() => _savingLanguage = false);
+    }
+  }
+
   String _t(String en, String ar) => _ar ? ar : en;
 
   @override
@@ -26,15 +126,23 @@ class _SourceHistoryScreenState extends State<SourceHistoryScreen>
         SourceHistoryController(
           load: SourceHistoryApi(NetworkService().client).load,
         );
+    _languagePreferenceReady = _loadLanguagePreference();
     WidgetsBinding.instance.addObserver(this);
     _history.refresh();
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (state == null || state == AppLifecycleState.resumed) {
+      unawaited(_refreshLanguages());
+    }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _history.resume();
+      unawaited(_refreshLanguages());
     } else {
+      _languageRefresh++;
+      if (_arabicEnabled) setState(() => _arabicEnabled = false);
       _history.suspend();
     }
   }
@@ -143,10 +251,11 @@ class _SourceHistoryScreenState extends State<SourceHistoryScreen>
       appBar: AppBar(
         title: Text(_t('Charging history', 'سجل الشحن')),
         actions: [
-          TextButton(
-            onPressed: () => setState(() => _arabic = !_ar),
-            child: Text(_ar ? 'English' : 'العربية'),
-          ),
+          if (_arabicEnabled)
+            TextButton(
+              onPressed: _savingLanguage ? null : _toggleLanguage,
+              child: Text(_ar ? 'English' : 'العربية'),
+            ),
           IconButton(
             tooltip: _t('Refresh history', 'تحديث السجل'),
             onPressed: _history.refresh,
