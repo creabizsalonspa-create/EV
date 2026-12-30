@@ -1,0 +1,8 @@
+{
+  "requirement_ids": ["2.10.5"],
+  "prepared_on": "faf9f3073103840c9be85abc9293da7f240c9fb4",
+  "workflow": "Retail partner administration",
+  "change": "Handle language preferences through the shared activation event instead of clearing private state. Honor the existing session-revocation signal and retain full storage reset, visibility, server authorization and stale-response guards.",
+  "verified": "Two-tab Chromium reproduced the failure on the exact starting source. The candidate passed in Asia/Dubai and America/Los_Angeles with a held synthetic save, preserved draft and language feedback, no added private reads while busy, one idle authority revalidation, and explicit revocation that removes the draft and blocks another write. JavaScript syntax and Git whitespace checks passed.",
+  "pending": "Run the connected retail partner suite through protected Platform validation. Platform-wide workflow translation remains open."
+}

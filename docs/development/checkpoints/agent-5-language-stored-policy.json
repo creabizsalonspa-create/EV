@@ -1,0 +1,7 @@
+{
+  "requirement_ids": ["2.10.5", "4.6.5"],
+  "baseline": "faf9f3073103840c9be85abc9293da7f240c9fb4",
+  "implementation": "Use a single stored language-policy decoder for public configuration, explicit Arabic preference authorization and transactional Super Admin reads and writes. Retain English fallback and reject malformed settings before change or audit.",
+  "local_verification": "Exact PHP 8.4 source harness passed 20 stored representations plus authorized enable, stale revision reject and audited disable in Dubai and Los Angeles. Prior source treated the database false string as Arabic enabled. All changed PHP files passed lint and Git whitespace checks.",
+  "remaining": "Run the connected Laravel feature cases and Pint through hosted Platform. Preserve original requirement credit pending complete platform-wide acceptance."
+}
