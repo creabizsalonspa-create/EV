@@ -2192,10 +2192,15 @@ window.createVendorWorkspace = ({
         let invalidated = false;
         const historyCurrent = () => !invalidated && !document.hidden && current();
         const invalidateHistory = () => {
+            if (invalidated) return;
             invalidated = true;
+            observer.disconnect();
             reads.abort();
             history.replaceChildren();
         };
+        const observer = new MutationObserver(() => {
+            if (!current()) invalidateHistory();
+        });
         const hidden = () => {
             if (document.hidden) invalidateHistory();
         };
@@ -2206,13 +2211,9 @@ window.createVendorWorkspace = ({
         const lifecycle = { signal: reads.signal };
         document.addEventListener("visibilitychange", hidden, lifecycle);
         window.addEventListener("pagehide", invalidateHistory, lifecycle);
-        const observer = new MutationObserver(() => {
-            if (!current()) {
-                invalidateHistory();
-                observer.disconnect();
-            }
-        });
-        observer.observe(parent, { childList: true });
+        // Replacing the workspace can detach the pane without mutating its parent.
+        for (let node = pane.parentNode; node; node = node.parentNode)
+            observer.observe(node, { childList: true });
         async function send(intent) {
             if (!historyCurrent() || sending) return;
             sending = true;

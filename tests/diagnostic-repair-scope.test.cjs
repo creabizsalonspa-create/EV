@@ -408,3 +408,46 @@ test("retired diagnostic navigation cannot clear an uncertain request or page pr
   await clear();
   assert.deepEqual(calls, [[2, pending, 3], [1, null, 3]]);
 });
+
+test("private diagnostic reads abort when a workspace ancestor is detached", () => {
+  const source = fs.readFileSync(process.env.DIAGNOSTIC_VENDOR_SOURCE ||
+    path.join(__dirname, "../services/business-api/public/vendor-ops.js"), "utf8");
+  const section = source.indexOf("    async function diagnosticFiles(");
+  const start = source.indexOf("        const reads = new AbortController();", section);
+  const end = source.indexOf("        async function send(intent)", start);
+  assert.ok(section >= 0 && start > section && end > start);
+
+  for (const retirement of ["ancestor", "pagehide", "workspace"]) {
+    const root = {parentNode: null};
+    const workspace = {parentNode: root};
+    const parent = {parentNode: workspace};
+    const pane = {isConnected: true, parentNode: parent};
+    const controller = new AbortController();
+    const page = new EventTarget();
+    const watched = new Set();
+    let callback, clears = 0;
+    const context = vm.createContext({
+      AbortController, controller, parent, pane, current: () => pane.isConnected,
+      document: new EventTarget(), window: page,
+      history: {replaceChildren: () => clears++},
+      MutationObserver: class {
+        constructor(listener) { callback = listener; }
+        observe(node) { watched.add(node); }
+        disconnect() { watched.clear(); }
+      },
+    });
+    const signal = new vm.Script(source.slice(start, end) + "\nreads.signal").runInContext(context);
+    assert.equal(signal.aborted, false);
+    if (retirement === "ancestor") {
+      pane.isConnected = false;
+      if (watched.has(root)) callback();
+    } else if (retirement === "pagehide") {
+      page.dispatchEvent(new Event("pagehide"));
+    } else {
+      controller.abort();
+    }
+    assert.equal(signal.aborted, true, retirement);
+    assert.equal(clears, 1, retirement);
+    assert.equal(watched.size, 0, retirement);
+  }
+});
