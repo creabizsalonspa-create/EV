@@ -1,0 +1,7 @@
+{
+  "requirements": ["5.2.9"],
+  "baseline": "97bdb4aa97f47d2a9c42a744999c3d3ee92079d9",
+  "implementation": "Require current private diagnostic history before observation or upload revocation. Preserve explicit revocation consent and suppress automatic rendering and notices from retired operations.",
+  "verification": "Exact baseline allowed a retained observe callback to dispatch after the history retired. Eight focused diagnostics tests passed in Dubai and Los Angeles, including scope, pre-dispatch retirement and held success or failure for observation and revocation. JavaScript syntax and Git whitespace passed.",
+  "remaining": "Run the exact hosted Platform and connected diagnostic checks. Physical device acceptance and the complete original requirement remain open."
+}

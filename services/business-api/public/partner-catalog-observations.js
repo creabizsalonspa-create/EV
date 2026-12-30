@@ -66,7 +66,8 @@ window.EvPartnerCatalogObservations=(()=>{
   window.addEventListener('pagehide',erase);
   const cleanup=()=>{observer?.disconnect();erase();document.removeEventListener('visibilitychange',hidden);window.removeEventListener('pagehide',erase);};viewers.set(host,cleanup);
   const active=n=>n===sequence&&!document.hidden&&current()&&root.isConnected;
-  read.onclick=async()=>{if(document.hidden||!current())return;erase();const n=sequence,controller=new AbortController();request=controller;read.disabled=true;quality.disabled=true;select.disabled=true;const module=select.value;
+  const canRead=()=>active(sequence)&&request===null;
+  read.onclick=async()=>{if(!canRead())return;erase();const n=sequence,controller=new AbortController();request=controller;read.disabled=true;quality.disabled=true;select.disabled=true;const module=select.value;
    try{const d=await api(`ocpi/providers/${providerId}/catalog-observations?module=${module}`,'GET',undefined,controller.signal);if(!active(n))return;if(!valid(d,providerId)||d.module_filter!==module)throw Error('Invalid observation contract');
     output.append(raw('h4',d.provider.name),raw('p',d.as_of));if(!d.provider.authorized)output.append(text('p','Partner authorization is revoked. These are private historical records.','تصريح الشريك ملغى. هذه سجلات تاريخية خاصة.'));
     for(const [key,m]of Object.entries(d.modules)){const card=document.createElement('article');card.append(text('h4',key==='locations'?'Stored locations':'Stored tariffs',key==='locations'?'المواقع المخزنة':'التعرفة المخزنة'),text('p',`Records: ${m.total}`,`السجلات: ${m.total}`));
@@ -79,10 +80,10 @@ window.EvPartnerCatalogObservations=(()=>{
      }output.append(card);
     }
    }catch(error){if(active(n))output.replaceChildren(text('p','Observations unavailable. Check access or select one module, then read again. No partial counts are shown.','الملاحظات غير متاحة. تحقق من الصلاحية أو اختر وحدة واحدة ثم اقرأ مجدداً. لا تُعرض أعداد جزئية.'));}
-   finally{if(active(n)){read.disabled=false;quality.disabled=false;select.disabled=false;}}
+   finally{if(active(n)){request=null;read.disabled=false;quality.disabled=false;select.disabled=false;}}
   };
   quality.onclick=async()=>{
-   if(document.hidden||!current())return;
+   if(!canRead())return;
    erase();
    const n=sequence,controller=new AbortController();request=controller;
    read.disabled=true;quality.disabled=true;select.disabled=true;
@@ -109,9 +110,9 @@ window.EvPartnerCatalogObservations=(()=>{
      output.append(item);
     }
    }catch(error){if(active(n))output.replaceChildren(text('p','Quality history unavailable. Refresh explicitly; no partial samples are shown.','سجل جودة المصدر غير متاح. أعد القراءة يدوياً؛ لا تُعرض عينات جزئية.'));}
-   finally{if(active(n)){read.disabled=false;quality.disabled=false;select.disabled=false;}}
+   finally{if(active(n)){request=null;read.disabled=false;quality.disabled=false;select.disabled=false;}}
   };
-  select.onchange=erase;
+  select.onchange=()=>{if(canRead())erase();};
   root.append(text('p','Stored partner reports only. Age buckets describe observations, not the configured catalog policy. A recent receipt does not refresh an old source report. Publish flags, coordinate usability and connector lists do not prove geographic accuracy, live availability or charging compatibility. No upstream request, booking, command or payment is sent.','تقارير شريك مخزنة فقط. فئات العمر تصف الملاحظات وليست قرار سياسة الكتالوج المضبوطة. الاستلام الحديث لا يجعل تقرير المصدر القديم حديثاً. علامات النشر وصلاحية عرض الإحداثيات وقوائم الموصلات لا تثبت دقة الموقع أو التوفر الحي أو توافق الشحن. لا يُرسل طلب للشريك أو حجز أو أمر أو دفع.'),label,read,quality,output);host.replaceChildren(root);observer=new MutationObserver(()=>{if(!root.isConnected)cleanup();});observer.observe(document.body,{childList:true,subtree:true});
  }
  return{open};

@@ -1,0 +1,7 @@
+{
+  "requirement_ids": ["6.4.7"],
+  "baseline": "97bdb4aa97f47d2a9c42a744999c3d3ee92079d9",
+  "implementation": "Scope explicit stored catalog and quality-history reads to the current mounted provider panel. Reject a second request while the first is pending and discard prior provider controls when the panel is replaced.",
+  "local_verification": "The exact baseline repeated a pending read and dispatched another observation and quality request after replacing the provider panel. The existing Chromium test suite passed in Dubai and Los Angeles with the corrected behavior. The replaced request is aborted, its response cannot render, and only the current provider renders.",
+  "remaining": "Run protected Platform against the exact integrated source. The original requirement remains partial. No upstream partner or live operation was used."
+}

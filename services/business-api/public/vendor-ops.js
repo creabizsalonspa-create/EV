@@ -2248,6 +2248,24 @@ window.createVendorWorkspace = ({
                 if (current()) refresh.disabled = false;
             }
         }
+        async function changeDiagnosticHistory(method, suffix, body) {
+            if (!historyCurrent() || sending) return;
+            try {
+                await api(path + suffix, method, body);
+                if (historyCurrent())
+                    await diagnosticFiles(
+                        company,
+                        charger,
+                        parent,
+                        epoch,
+                        page,
+                        pending,
+                        repairOrder,
+                    );
+            } catch (error) {
+                if (historyCurrent()) notice(error);
+            }
+        }
         function downloadable(row) {
             return row.can_download === true &&
                 Number.isSafeInteger(row.file_size) &&
@@ -2528,43 +2546,21 @@ window.createVendorWorkspace = ({
                         download(row),
                     );
                 if (!row.cancelled_at)
-                    button(card, "Inspect diagnostic source", async () => {
-                        await api(path + "/" + row.id + "/observe", "POST", {});
-                        if (current())
-                            await diagnosticFiles(
-                                company,
-                                charger,
-                                parent,
-                                epoch,
-                                page,
-                                pending,
-                                repairOrder,
-                            );
-                    });
+                    button(card, "Inspect diagnostic source", () =>
+                        changeDiagnosticHistory("POST", "/" + row.id + "/observe", {}),
+                    );
                 if (result.can_manage && !row.cancelled_at)
                     button(
                         card,
                         "Revoke diagnostic upload and remove file",
-                        async () => {
-                            if (
-                                !confirm(
-                                    document.documentElement.lang === "ar"
-                                        ? "إلغاء صلاحية الرفع وحذف الملف المخزن؟ قد يستكمل الجهاز طلبه الأصلي؛ لا يُرسل أمر إلغاء للجهاز."
-                                        : "Revoke upload and remove the stored file? The device may finish its original request; no device cancel is sent.",
-                                )
-                            )
-                                return;
-                            await api(path + "/" + row.id, "DELETE");
-                            if (current())
-                                await diagnosticFiles(
-                                    company,
-                                    charger,
-                                    parent,
-                                    epoch,
-                                    page,
-                                    pending,
-                                    repairOrder,
-                                );
+                        () => {
+                            if (!historyCurrent() || sending) return;
+                            if (!confirm(
+                                document.documentElement.lang === "ar"
+                                    ? "إلغاء صلاحية الرفع وحذف الملف المخزن؟ قد يستكمل الجهاز طلبه الأصلي؛ لا يُرسل أمر إلغاء للجهاز."
+                                    : "Revoke upload and remove the stored file? The device may finish its original request; no device cancel is sent.",
+                            )) return;
+                            return changeDiagnosticHistory("DELETE", "/" + row.id);
                         },
                     );
                 history.append(card);
