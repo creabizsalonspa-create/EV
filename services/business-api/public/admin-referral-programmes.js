@@ -247,6 +247,7 @@
             }
             if (!data.data.length) $("programmes").append(el("p", t("empty")));
             status("ready");
+            return true;
         } catch (e) {
             if (ticket === generation) fail(e);
         }
@@ -337,8 +338,7 @@
                 reason: reason.trim(),
             });
             if (ticket !== generation || document.hidden) return;
-            await load();
-            status("saved");
+            if (await load()) status("saved");
         } catch (e) {
             if (ticket === generation) {
                 $("programmes").replaceChildren();
@@ -387,8 +387,7 @@
             if (ticket !== generation || document.hidden) return;
             clearDraft();
             $("editor").open = false;
-            await load();
-            status("saved");
+            if (await load()) status("saved");
         } catch (e) {
             if (ticket === generation) fail(e);
         } finally {
@@ -412,8 +411,7 @@
             if (d.program) {
                 clearDraft();
                 $("editor").open = false;
-                await load();
-                status("saved");
+                if (await load()) status("saved");
             } else status("none");
         } catch (e) {
             if (ticket === generation) fail(e);
@@ -466,6 +464,12 @@
         else load();
     });
     window.addEventListener("pagehide", clear);
+    window.addEventListener("storage", (e) => {
+        if (e.key === "ev.session.revoked" && e.newValue) {
+            clear();
+            status("expired");
+        }
+    });
     window.addEventListener("pageshow", (e) => {
         if (e.persisted) {
             clear();

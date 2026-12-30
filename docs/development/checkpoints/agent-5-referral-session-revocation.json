@@ -1,0 +1,7 @@
+{
+  "requirement_ids": ["9.1.8"],
+  "baseline": "fd3a419f472cf78d309f8fc61211d4225f795ab9",
+  "implementation": "Clear the standalone referral workspace, draft and reward selections on the established cross-tab session revocation event. Discard late private reads and preserve the expiry message when a decision's refresh loses its session.",
+  "verification": "Two-tab Chromium reproduced visible stale private state on the exact baseline. Candidate passed explicit refresh and post-decision refresh regressions in Dubai and Los Angeles with synthetic responses, including no automatic reads or writes on revocation.",
+  "remaining": "Run the connected referral suite through hosted Platform and retain the existing original requirement credit."
+}

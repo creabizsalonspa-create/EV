@@ -3,6 +3,94 @@ const { execFileSync } = require("node:child_process");
 const { randomBytes, createHash } = require("node:crypto");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+async function verifyCrossTabRevocation(browser, afterDecision) {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const source = await context.newPage();
+  let releaseRead, seeRead;
+  const heldRead = new Promise(resolve => { releaseRead = resolve; });
+  const readStarted = new Promise(resolve => { seeRead = resolve; });
+  let meReads = 0, programmeReads = 0, writes = 0;
+  try {
+    await context.route("https://referral-session.example.test/**", async route => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === "/source") return route.fulfill({contentType:"text/html", body:"<html><title>Other tab</title></html>"});
+      if (["/money-input.js","/language-activation.js","/admin-referral-programmes.js"].includes(path)) {
+        return route.fulfill({contentType:"text/javascript", body:fs.readFileSync("services/business-api/public" + path,"utf8")});
+      }
+      if (path === "/api/me") {
+        meReads++;
+        return route.fulfill({json:{id:8, role:"admin"}});
+      }
+      if (path === "/api/regions") {
+        if (new URL(route.request().url()).searchParams.has("include")) {
+          return route.fulfill({json:{default_language:"en", revision:1, enabled_languages:["en"]}});
+        }
+        return route.fulfill({json:[{currency:"AED", minor_units:2}]});
+      }
+      if (path === "/api/commercial/referral-programs/9/revoke") {
+        assert.equal(route.request().method(),"POST");
+        writes++;
+        return route.fulfill({json:{revoked:true}});
+      }
+      if (path === "/api/commercial/referral-programs" && route.request().method() === "GET") {
+        programmeReads++;
+        if (programmeReads > 1) {
+          seeRead();
+          await heldRead;
+        }
+        const name = programmeReads === 1 ? "Private initial programme" : "Private late programme";
+        const reward = {name:"Synthetic approved reward", name_ar:"مكافأة تجريبية"};
+        return route.fulfill({json:{current_page:1,last_page:1,data:[{
+          id:9, name, name_ar:"برنامج خاص", active:true, terms:"Synthetic terms", terms_ar:"شروط تجريبية",
+          currency:"AED", minimum_minor:100, minor_units:2, referrer_reward:reward, member_reward:reward,
+          starts_at:"2026-11-28T00:00:00Z", ends_at:"2027-01-01T00:00:00Z",
+        }]}});
+      }
+      if (path !== "/") return route.fulfill({status:404});
+      return route.fulfill({contentType:"text/html", body:fs.readFileSync("services/business-api/resources/views/referral-programmes.blade.php","utf8")});
+    });
+    await source.goto("https://referral-session.example.test/source");
+    await page.goto("https://referral-session.example.test/");
+    await page.getByRole("heading",{name:"Private initial programme"}).waitFor();
+    await page.locator("#editor summary").click();
+    const draft = page.locator("#programme-form [name=name]");
+    await draft.fill("Private unpublished draft");
+    if (afterDecision) {
+      await page.locator("#programmes textarea").fill("Synthetic explicit review");
+      await page.getByRole("button",{name:"Stop future qualifications"}).click();
+    } else {
+      await page.locator("#refresh").click();
+    }
+    await readStarted;
+    assert.equal(await draft.inputValue(),"Private unpublished draft");
+
+    await page.evaluate(() => {
+      window.addEventListener("storage", e => { if (e.key === "ev.session.revoked") window.sawRevocation = true; });
+    });
+    await source.evaluate(() => localStorage.setItem("ev.session.revoked", "synthetic-revocation"));
+    await page.waitForFunction(() => window.sawRevocation);
+    assert.equal(await page.locator("#workspace").isHidden(),true,"Cross-tab revocation immediately hides the private workspace");
+    assert.equal(await draft.inputValue(),"");
+    assert.match(await page.locator("#status").textContent(),/Session unavailable/);
+    assert.equal(await page.locator("#rewards").textContent(),"");
+
+    const reply = page.waitForResponse(r => new URL(r.url()).pathname === "/api/commercial/referral-programs");
+    releaseRead();
+    await (await reply).finished();
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal(await page.getByText("Private late programme",{exact:true}).count(),0);
+    assert.equal(await page.locator("#workspace").isHidden(),true);
+    assert.equal(meReads,2);
+    assert.equal(programmeReads,2);
+    assert.equal(writes,Number(afterDecision));
+    assert.match(await page.locator("#status").textContent(),/Session unavailable/);
+  } finally {
+    releaseRead();
+    await context.close();
+  }
+}
+
 (async () => {
   const base = process.env.EV_TEST_URL || "http://127.0.0.1:8000";
   assert(["127.0.0.1", "localhost"].includes(new URL(base).hostname));
@@ -24,6 +112,8 @@ const fs = require("node:fs");
   const errors = [];
   let checks = 0;
   try {
+    await verifyCrossTabRevocation(browser,false);
+    await verifyCrossTabRevocation(browser,true);
     async function login(role) {
       const context = await browser.newContext(),
         page = await context.newPage();
