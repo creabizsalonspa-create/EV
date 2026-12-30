@@ -193,6 +193,71 @@ const assert = require('node:assert/strict');
             assert.equal(await page.evaluate(()=>window.writes),0);
             await page.close();
         }
+        const page = await browser.newPage();
+        await page.route('https://ev-notices.test/', route => route.fulfill({
+            contentType: 'text/html',
+            body: '<!doctype html><html lang="en"><body><main id="host"></main></body></html>',
+        }));
+        await page.addInitScript(() => localStorage.setItem('creabiz.locale', 'ar'));
+        await page.goto('https://ev-notices.test/');
+        let policy = {default_language: 'en', enabled_languages: ['en'], revision: 1};
+        await page.route('https://ev-notices.test/api/regions?include=languages', route => route.fulfill({json: policy}));
+        for (const script of ['language-activation', 'locale', 'station-time', 'notification-email']) {
+            await page.addScriptTag({path: `services/business-api/public/${script}.js`});
+        }
+        await page.evaluate(async () => {
+            await window.EvLanguages.refresh();
+            window.privateRequests = [];
+            await window.EvNotificationEmail.open({
+                host: document.querySelector('#host'),
+                current: () => true,
+                api: async (path, method = 'GET') => {
+                    window.privateRequests.push([method, path]);
+                    if (path.includes('/history')) return {
+                        delivery_confirmed: false, automatic_retry: false,
+                        receipts: {
+                            data: [{state: 'queued', created_at: '2026-12-04T12:00:00Z', evidence: 'SYNTHETIC_HANDOFF'}],
+                            current_page: 1, last_page: 2,
+                        },
+                    };
+                    return {enabled: false, consent_current: false, configured: true, verified_email_required: false, revision: '2'};
+                },
+            });
+        });
+        const consentNameEN = 'I consent to generic email activity notices.';
+        const consentNameAR = 'أوافق على إشعارات النشاط العامة بالبريد.';
+        const consentEN = page.getByRole('checkbox', {name: consentNameEN});
+        const consentAR = page.getByRole('checkbox', {name: consentNameAR});
+        const refreshPolicy = async (revision, enabled) => {
+            policy = {default_language: 'en', enabled_languages: enabled ? ['en', 'ar'] : ['en'], revision};
+            await page.evaluate(receipt => window.EvLocale.refreshLanguages(receipt), policy);
+        };
+        assert.equal(await page.locator('html').getAttribute('lang'), 'en');
+        await page.getByRole('heading', {name: 'Email activity notices'}).waitFor();
+        await consentEN.check();
+        await refreshPolicy(2, true);
+        assert.equal(await page.locator('html').getAttribute('dir'), 'rtl');
+        assert.equal(await page.getByRole('heading', {name: 'إشعارات النشاط بالبريد'}).count(), 1, 'an already-open email notice heading switches to Arabic');
+        assert.equal(await consentAR.isChecked(), true);
+        assert.equal(await page.getByRole('button', {name: 'تفعيل بالموافقة'}).isEnabled(), true);
+        assert.equal(await page.getByRole('button', {name: 'التالي'}).count(), 1);
+        assert.equal(await page.getByText(/في الانتظار · SYNTHETIC_HANDOFF/).count(), 1);
+
+        await refreshPolicy(3, false);
+        assert.equal(await page.locator('html').getAttribute('dir'), 'ltr');
+        assert.equal(await consentEN.isChecked(), true);
+        assert.equal(await page.getByRole('button', {name: 'Enable with consent'}).isEnabled(), true);
+        assert.equal(await page.getByRole('heading', {name: 'Handoff history — delivery unconfirmed'}).count(), 1);
+        assert.equal(await page.getByText(/Queued · SYNTHETIC_HANDOFF/).count(), 1);
+
+        await refreshPolicy(4, true);
+        assert.equal(await consentAR.isChecked(), true);
+        assert.deepEqual(await page.evaluate(() => window.privateRequests), [
+            ['GET', 'notifications/email'],
+            ['GET', 'notifications/email/history?page=1'],
+        ], 'changing locale preserves consent and does not re-read or write private state');
+        await page.close();
+        console.log('PASS an open email notice workflow tracks English default and confirmed Arabic changes in place');
         console.log('PASS email notice refresh failure and malformed-history recovery with EN/AR retry and stale-action fence');
         console.log('PASS email notice EN/AR consent, exact revision, unknown response recovery, safe rendering and account fence');
     } finally { await browser.close(); }

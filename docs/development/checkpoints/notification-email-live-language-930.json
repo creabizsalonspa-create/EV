@@ -1,0 +1,9 @@
+{
+  "requirement_ids": ["2.10.5"],
+  "candidate_pr": 930,
+  "baseline": "100e7002a7533b6f7ab4a912866f11bd59a2f924",
+  "local_implementation_commit": "fdc3985f559ea202d6ecf5359431a6e67f57e515",
+  "implementation": "Keep email notice consent, status, history and pagination copy on the page's active language using the shared locale renderer. Update existing elements in place so a confirmed Super Admin Arabic policy change preserves the checkbox and current workflow.",
+  "local_verification": "The added Chromium scenario fails against the exact candidate component because the open heading remains in English after confirmed Arabic enablement. The updated notification-email fixture passes English startup with a stored Arabic preference, enablement, English fallback on disable, re-enablement, and consent and paging label preservation without additional private API requests or writes. The complete existing notification-email fixture, Node syntax checks and Git whitespace check passed.",
+  "remaining": "Apply to the existing candidate and verify the updated head through protected checks. This local slice supplies synthetic evidence for the email notice workflow only."
+}
