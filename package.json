@@ -7,7 +7,7 @@
     "test:pilot-evidence": "node --test tests/pilot-evidence-audit.cjs tests/pilot-review-signature.test.cjs",
     "test:frontend": "node tests/frontend.cjs",
     "test:localization": "node tests/localization.cjs",
-    "test:vendor": "node tests/vendor-workspace.cjs",
+    "test:vendor": "node tests/vendor-workspace.cjs && node --test tests/diagnostic-repair-scope.test.cjs",
     "test:roaming": "node --test tests/partner-billing-page.cjs && node tests/roaming-workspace.cjs && node tests/partner-billing.cjs && node tests/ocpi-test-invoice.cjs",
     "test:invoices": "node --test tests/financial-document-locale.cjs && node tests/invoice-history.cjs",
     "test:tariffs": "node tests/money-input.cjs && node tests/tariffs.cjs",
