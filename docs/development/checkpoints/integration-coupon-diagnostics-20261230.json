@@ -1,16 +1,21 @@
 {
   "merged": {
-    "pull_request": 933,
-    "source": "6ca24e1efe370684e0ad18ade6f41958f70736fb",
-    "merge": "e9e414c315a860d00dca45ae6e83403ebb2b628f",
-    "platform_run": 52916679996,
+    "pull_request": 934,
+    "source": "494afa4b9e572becb156a0a752f184a2ccd5b108",
+    "merge": "3bec12e21975e4ac869184948ca35395053992b2",
+    "runs": [
+      52931592519,
+      52931592634
+    ],
     "verified_jobs": [
       "recovery-acceptance",
-      "connector-postgres",
+      "business-platform",
       "finance-postgres",
+      "native (ubuntu-latest)",
       "staging-image",
       "csms-recovery",
-      "business-platform"
+      "native (macos-15)",
+      "connector-postgres"
     ]
   },
   "prepared": {
@@ -29,29 +34,30 @@
       },
       {
         "branch": "agent2/prepared-catalog-observation-clock-20261230",
-        "source": "042f759c7bdec1c76cf2011d401a5e02f5999cff",
+        "source": "494afa4b9e572becb156a0a752f184a2ccd5b108",
         "requirement": "6.4.7",
-        "verification": "Prepared Flutter clock validation now matches the browser and backend. Existing English and Arabic Chromium passed. New Flutter and protected verification pending.",
+        "verification": "Merged as #934 after all eight native and Platform checks passed. Full original authorized-adapter acceptance remains open.",
         "base": "2706e73ced271ab0541f3e244d6bfc31c33dd248",
-        "source_kind": "Prepared branch before checkpoint update"
+        "source_kind": "Prepared branch before checkpoint update",
+        "pr": 934
       },
       {
         "branch": "agent3/prepared-partner-billing-audited-snapshot-20261230",
-        "source": "c5173731af68a132755e1a6b839196a048be98b0",
+        "source": "5fe9a82f21522d4f6417cd828b9b25b1df2c6c2d",
         "requirement": "7.3.7",
         "verification": "Thirty isolated PHP and CSV cases passed in Dubai and Los Angeles. Connected Laravel and Pint pending.",
-        "base": "2706e73ced271ab0541f3e244d6bfc31c33dd248"
+        "base": "e9e414c315a860d00dca45ae6e83403ebb2b628f"
       },
       {
         "branch": "agent1/prepared-diagnostic-ancestor-lifetime-20261231",
         "source": "6ca24e1efe370684e0ad18ade6f41958f70736fb",
         "requirement": "5.2.9",
-        "verification": "Ten isolated Node diagnostic tests passed in Dubai and Los Angeles. Hosted Platform checks pending.",
+        "verification": "Merged as #933 with all six hosted checks passing. Full original diagnostic acceptance remains open.",
         "pr": 933
       }
     ],
-    "canonical_integration_base": "e9e414c315a860d00dca45ae6e83403ebb2b628f",
-    "next_action": "Verify exact OCPI candidate through hosted Platform and native checks. Continue the remaining HAS.ONE charging-status language policy independently.",
+    "canonical_integration_base": "3bec12e21975e4ac869184948ca35395053992b2",
+    "next_action": "Verify the protected checks on #935. Partner billing remains prepared next, pending hosted Laravel and Pint.",
     "next_language_scope": {
       "requirement": "2.10.5",
       "canonical_source": "2706e73ced271ab0541f3e244d6bfc31c33dd248",
@@ -62,29 +68,26 @@
         "source_blob": "22c40b0c625a1a228a29b637dfa121be56f88405",
         "widget_test": "apps/hasone-customer/test/source_progress_test.dart"
       },
-      "remaining": "Implement with Flutter widget tests for English default, authorized Arabic, revision revocation, refresh and both EV screens. Flutter execution and protected native builds are pending."
+      "remaining": "Run focused widget coverage and protected native/Platform checks on the prepared candidate before integration. Full original workflow translation and production acceptance remain open.",
+      "prepared_branch": "agent4/prepared-hasone-charging-status-language-20261231",
+      "prepared_source": "3b13c0bc27a0f5b67a5b0c80d7aa1af2b576e3e5",
+      "verification": "Exact source and static checks passed. Flutter widget execution is pending because Flutter and Dart are unavailable locally.",
+      "pull_request": 935
     }
   },
   "requirement_evidence": "Original inventory and production acceptance remain authoritative. The scoped repairs supply no additional completed original requirement or production acceptance.",
   "previous_merge": {
-    "pull_request": 932,
-    "source": "cb43dccd334fb0a380946d9f6022bdd60e841f95",
-    "merge": "2706e73ced271ab0541f3e244d6bfc31c33dd248",
-    "runs": [
-      52878888930,
-      52878888947,
-      52878888950
-    ],
+    "pull_request": 933,
+    "source": "6ca24e1efe370684e0ad18ade6f41958f70736fb",
+    "merge": "e9e414c315a860d00dca45ae6e83403ebb2b628f",
+    "platform_run": 52916679996,
     "verified_jobs": [
       "recovery-acceptance",
-      "hasone-native (macos-15)",
-      "business-platform",
       "connector-postgres",
-      "staging-image",
-      "financial-browser",
       "finance-postgres",
-      "hasone-native (ubuntu-latest)",
-      "csms-recovery"
+      "staging-image",
+      "csms-recovery",
+      "business-platform"
     ]
   },
   "previous_verification": {
@@ -95,5 +98,20 @@
     "implementation": "Remove the unused native SDK declaration and exact lockfile entry. Run all existing protection checks on this revision.",
     "native_result": "Android development APK, iOS simulator development build and Flutter tests passed.",
     "platform_result": "Two jobs failed on the same month-end corporate statement test fixture. Production period mismatch guard remains covered."
+  },
+  "verification_pending": {
+    "pull_request": 935,
+    "source": "3b13c0bc27a0f5b67a5b0c80d7aa1af2b576e3e5",
+    "runs": [
+      {
+        "name": "Platform validation",
+        "id": 52965710004
+      },
+      {
+        "name": "Hasone customer development builds",
+        "id": 52965709964
+      }
+    ],
+    "local": "Exact source and static checks passed. Flutter execution and native builds remain pending."
   }
 }
