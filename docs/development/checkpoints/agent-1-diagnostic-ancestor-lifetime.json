@@ -1,0 +1,7 @@
+{
+  "requirement": "5.2.9",
+  "baseline": "d9f1c4158846ea46027026158b8a8c445b07ca54",
+  "implementation": "Abort private diagnostic reads when the workspace detaches any ancestor of the diagnostic pane. Retire observation on all existing page and workspace retirement paths.",
+  "verification": "The exact baseline fails the ancestor-detachment regression. All ten diagnostic history tests passed in Dubai and Los Angeles. Node syntax and Git whitespace checks passed.",
+  "remaining": "Verify protected Platform CI. Full diagnostics acceptance remains open in the authoritative inventory."
+}
