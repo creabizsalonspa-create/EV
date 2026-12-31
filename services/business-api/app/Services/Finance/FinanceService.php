@@ -303,7 +303,19 @@ class FinanceService
 
         $origin = DB::table('ocpi_test_invoice_receipts')->where('invoice_id', $invoice->id)->first();
 
-        return ['invoice' => $invoice, 'paid_minor' => $paid, 'refunded_minor' => $refunded, 'net_collected_minor' => $paid - $refunded, 'credit_notes_minor' => $refunded + $unpaidCredit, 'unpaid_credited_minor' => $unpaidCredit, 'unpaid_credit_notes' => $notes, 'amount_due_minor' => $due, 'state' => $unpaidCredit > 0 ? 'credited' : ($refunded > 0 ? ($refunded === $invoice->total_minor ? 'refunded' : 'partially_refunded') : ($due === 0 ? 'paid' : ($paid > 0 ? 'partially_paid' : 'unpaid'))), 'ledger_balanced' => $debit === $credit, 'payment_provider' => 'SIMULATOR_ONLY', 'real_payment_processed' => false] + ($origin ? ['billing_origin' => 'OCPI_TEST_EXPLICIT_CONSENT', 'roaming_order_id' => $origin->order_id] : []);
+        return ['invoice' => $invoice, 'paid_minor' => $paid, 'refunded_minor' => $refunded, 'net_collected_minor' => $paid - $refunded, 'credit_notes_minor' => $refunded + $unpaidCredit, 'unpaid_credited_minor' => $unpaidCredit, 'unpaid_credit_notes' => $notes, 'amount_due_minor' => $due, 'state' => self::collectionState($invoice->total_minor, $paid, $refunded, $unpaidCredit, $due), 'ledger_balanced' => $debit === $credit, 'payment_provider' => 'SIMULATOR_ONLY', 'real_payment_processed' => false] + ($origin ? ['billing_origin' => 'OCPI_TEST_EXPLICIT_CONSENT', 'roaming_order_id' => $origin->order_id] : []);
+    }
+
+    public static function collectionState(int $total, int $paid, int $refunded, int $unpaidCredit, int $due): string
+    {
+        if ($unpaidCredit > 0) {
+            return 'credited';
+        }
+        if ($refunded > 0) {
+            return $refunded === $total ? 'refunded' : 'partially_refunded';
+        }
+
+        return $due === 0 ? 'paid' : ($paid > 0 ? 'partially_paid' : 'unpaid');
     }
 
     private function audit(int $actor, string $action, int $id): void

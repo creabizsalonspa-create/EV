@@ -165,9 +165,10 @@ class PartnerBillingReconciliation
         if (! $verified) {
             return ['status' => 'source_requires_review'];
         }
-        // A competing charge can arrive after TEST invoice consent. Both the
-        // original charge and its credits depend on a single current claim.
-        if (app(CdrSessionClaims::class)->hasCompetingCharge($original, $session->external_id)) {
+        // The original charge and its credits require a clear current source
+        // history in addition to the recorded consent snapshot.
+        if (app(SessionMeterHistory::class)->requiresReview($session)
+            || app(CdrSessionClaims::class)->hasCompetingCharge($original, $session->external_id)) {
             return ['status' => 'source_requires_review'];
         }
         // A balanced aggregate is not sufficient: a capture posted to the
@@ -185,14 +186,18 @@ class PartnerBillingReconciliation
         if ($audit['status'] !== 'reconciled') {
             return ['status' => 'source_requires_review'];
         }
-        $summary = app(FinanceService::class)->summary($invoice);
+        // A later payment or reversal must not replace the amounts that passed the audit.
+        $state = FinanceService::collectionState(
+            $audit['invoiced_minor'], $audit['paid_minor'], $audit['refunded_minor'],
+            $audit['unpaid_credited_minor'], $audit['amount_due_minor']
+        );
         $reviews = DB::table('finance_refund_requests')->where('invoice_id', $invoice->id)
             ->when($credit, fn ($q) => $q->where('ocpi_credit_record_id', $cdr->id));
         $notes = DB::table('finance_unpaid_credits')->where('invoice_id', $invoice->id)
             ->when($credit, fn ($q) => $q->where('credit_record_id', $cdr->id));
 
         return ['status' => 'test_invoice_linked', 'invoice' => ['id' => $invoice->id, 'number' => $invoice->number, 'currency' => $invoice->currency, 'minor_units' => $invoice->minor_units, 'total_minor' => $invoice->total_minor, 'evidence' => $invoice->evidence],
-            'state' => $summary['state'], 'paid_minor' => $summary['paid_minor'], 'refunded_minor' => $summary['refunded_minor'], 'unpaid_credited_minor' => $summary['unpaid_credited_minor'], 'due_minor' => $summary['amount_due_minor'], 'ledger_balanced' => $summary['ledger_balanced'],
+            'state' => $state, 'paid_minor' => $audit['paid_minor'], 'refunded_minor' => $audit['refunded_minor'], 'unpaid_credited_minor' => $audit['unpaid_credited_minor'], 'due_minor' => $audit['amount_due_minor'], 'ledger_balanced' => true,
             'refund_review_count' => $reviews->count(), 'refund_reviews' => $reviews->orderByDesc('id')->limit(5)->get(['id', 'status', 'amount_minor'])->all(), 'noncash_credit_count' => $notes->count()];
     }
 
@@ -259,7 +264,7 @@ class PartnerBillingReconciliation
 
         $approvedRate = $snapshot['rate_minor_per_kwh'];
         $chargingRate = $linkedOrder->charging_rate_minor_per_kwh;
-        if ($approvedRate < 1
+        if ($approvedRate < 1 || $approvedRate > 1_000_000
             || (! is_int($chargingRate) && ! is_string($chargingRate))
             || (string) $chargingRate !== (string) $approvedRate) {
             return false;
@@ -269,9 +274,12 @@ class PartnerBillingReconciliation
         // allocation terms approved for the TEST invoice.
         $taxBps = $snapshot['tax_bps'];
         $commissionBps = $snapshot['commission_bps'];
+        $energyWh = $invoice->energy_wh;
         $subtotal = $invoice->subtotal_minor;
         if ($taxBps < 0 || $taxBps > 10_000 || $commissionBps < 0 || $commissionBps > 10_000
-            || $subtotal <= 0 || $subtotal > 2_000_000_000) {
+            || $energyWh < 1 || $energyWh > 1_000_000
+            || $subtotal <= 0 || $subtotal > 2_000_000_000
+            || $subtotal !== Money::multiplyDivide($energyWh, $approvedRate, 1000)) {
             return false;
         }
         $commission = Money::multiplyDivide($subtotal, $commissionBps, 10_000);
