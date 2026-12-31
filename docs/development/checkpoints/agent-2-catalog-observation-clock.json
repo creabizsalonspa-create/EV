@@ -1,0 +1,19 @@
+{
+  "requirement_ids": [
+    "6.4.7"
+  ],
+  "baseline": "100e7002a7533b6f7ab4a912866f11bd59a2f924",
+  "implementation": "Require a valid canonical UTC snapshot timestamp before displaying stored OCPI catalog counts. The localized caption follows effective English and Arabic while the original microsecond timestamp remains in a machine-readable UTC time element.",
+  "local_verification": "The exact prior renderer displayed counts for an invalid February date in Chromium. The extended Chromium suite and production renderer with the real locale policy passed in Asia/Dubai and America/Los_Angeles, including precision, absent partial counts, explicit GET recovery and mounted English and Arabic policy transitions. The synthetic renderer also passed seven invalid clocks and a valid leap day. Node syntax and whitespace passed.",
+  "market_count_follow_up": {
+    "baseline": "d8b4b6c50bc0786fbf95752fdd8e9aab5194adc0",
+    "implementation": "Reject browser and Flutter catalog counts when published records with missing coordinates exceed the total number of records with missing coordinates. All columns come from the same bounded server snapshot.",
+    "local_verification": "The exact prior browser renderer displayed the contradictory snapshot. The complete Chromium regression passed in Dubai and Los Angeles after the fix, including legitimate published records with missing coordinates and both languages. Node syntax and Git whitespace passed. Flutter and Dart are unavailable locally, so the matching native regression is pending."
+  },
+  "remaining": "Exact-head hosted Platform and Native checks are pending. Original network-adapter completion and authorized partner acceptance remain open.",
+  "native_clock_follow_up": {
+    "baseline": "aed030194575b77ef981b6ce561d3d7e796e5f97",
+    "implementation": "Flutter validates the snapshot as an exact six-digit UTC instant before showing counts, reusing the calendar validation used for historical samples. The server emits this format and browser snapshots already enforce it.",
+    "local_verification": "Exact candidate file blobs and canonical producer were inspected. Git whitespace checks passed. Added native contract cases for invalid calendar dates, overflow, offset, missing precision, trailing whitespace, and a valid leap-day instant. Flutter and Dart are unavailable in the local environment, so execution of the added cases is pending."
+  }
+}

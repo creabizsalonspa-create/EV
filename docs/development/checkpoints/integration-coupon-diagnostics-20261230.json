@@ -1,5 +1,72 @@
 {
   "merged": {
+    "pull_request": 933,
+    "source": "6ca24e1efe370684e0ad18ade6f41958f70736fb",
+    "merge": "e9e414c315a860d00dca45ae6e83403ebb2b628f",
+    "platform_run": 52916679996,
+    "verified_jobs": [
+      "recovery-acceptance",
+      "connector-postgres",
+      "finance-postgres",
+      "staging-image",
+      "csms-recovery",
+      "business-platform"
+    ]
+  },
+  "prepared": {
+    "baseline": "100e7002a7533b6f7ab4a912866f11bd59a2f924",
+    "web_language_and_diagnostics": {
+      "branch": "integration/prepared-language-and-diagnostic-serialization-20261230",
+      "verification": "Email notices Chromium and nine diagnostic history cases passed locally. The original versions reproduced the regressions. Hosted verification pending.",
+      "next_action": "Run the protected Platform checks on the follow-up pull request, including web session and vendor diagnostics."
+    },
+    "other_candidates": [
+      {
+        "branch": "agent4/prepared-hasone-source-history-language-817-20261230",
+        "source": "cb43dccd334fb0a380946d9f6022bdd60e841f95",
+        "requirement": "2.10.5",
+        "verification": "Merged as #932 with all nine checks passing. Full original language acceptance remains open."
+      },
+      {
+        "branch": "agent2/prepared-catalog-observation-clock-20261230",
+        "source": "042f759c7bdec1c76cf2011d401a5e02f5999cff",
+        "requirement": "6.4.7",
+        "verification": "Prepared Flutter clock validation now matches the browser and backend. Existing English and Arabic Chromium passed. New Flutter and protected verification pending.",
+        "base": "2706e73ced271ab0541f3e244d6bfc31c33dd248",
+        "source_kind": "Prepared branch before checkpoint update"
+      },
+      {
+        "branch": "agent3/prepared-partner-billing-audited-snapshot-20261230",
+        "source": "c5173731af68a132755e1a6b839196a048be98b0",
+        "requirement": "7.3.7",
+        "verification": "Thirty isolated PHP and CSV cases passed in Dubai and Los Angeles. Connected Laravel and Pint pending.",
+        "base": "2706e73ced271ab0541f3e244d6bfc31c33dd248"
+      },
+      {
+        "branch": "agent1/prepared-diagnostic-ancestor-lifetime-20261231",
+        "source": "6ca24e1efe370684e0ad18ade6f41958f70736fb",
+        "requirement": "5.2.9",
+        "verification": "Ten isolated Node diagnostic tests passed in Dubai and Los Angeles. Hosted Platform checks pending.",
+        "pr": 933
+      }
+    ],
+    "canonical_integration_base": "e9e414c315a860d00dca45ae6e83403ebb2b628f",
+    "next_action": "Verify exact OCPI candidate through hosted Platform and native checks. Continue the remaining HAS.ONE charging-status language policy independently.",
+    "next_language_scope": {
+      "requirement": "2.10.5",
+      "canonical_source": "2706e73ced271ab0541f3e244d6bfc31c33dd248",
+      "finding": "HAS.ONE charging status still uses the inherited locale rather than the verified Super Admin policy used by charging history. The original requirement remains open.",
+      "implementation": "Share the existing public policy reader, saved preference, and revision handling between the two EV screens. Keep English fallback and local directionality. Render existing connector observations using the current policy and revalidate on lifecycle and explicit refresh without adding reads to the status poll.",
+      "evidence": {
+        "source": "apps/hasone-customer/lib/feature/Booking/UI/screen/charging_screen.dart",
+        "source_blob": "22c40b0c625a1a228a29b637dfa121be56f88405",
+        "widget_test": "apps/hasone-customer/test/source_progress_test.dart"
+      },
+      "remaining": "Implement with Flutter widget tests for English default, authorized Arabic, revision revocation, refresh and both EV screens. Flutter execution and protected native builds are pending."
+    }
+  },
+  "requirement_evidence": "Original inventory and production acceptance remain authoritative. The scoped repairs supply no additional completed original requirement or production acceptance.",
+  "previous_merge": {
     "pull_request": 932,
     "source": "cb43dccd334fb0a380946d9f6022bdd60e841f95",
     "merge": "2706e73ced271ab0541f3e244d6bfc31c33dd248",
@@ -18,57 +85,6 @@
       "finance-postgres",
       "hasone-native (ubuntu-latest)",
       "csms-recovery"
-    ]
-  },
-  "prepared": {
-    "baseline": "100e7002a7533b6f7ab4a912866f11bd59a2f924",
-    "web_language_and_diagnostics": {
-      "branch": "integration/prepared-language-and-diagnostic-serialization-20261230",
-      "verification": "Email notices Chromium and nine diagnostic history cases passed locally. The original versions reproduced the regressions. Hosted verification pending.",
-      "next_action": "Run the protected Platform checks on the follow-up pull request, including web session and vendor diagnostics."
-    },
-    "other_candidates": [
-      {
-        "branch": "agent4/prepared-hasone-source-history-language-817-20261230",
-        "source": "cb43dccd334fb0a380946d9f6022bdd60e841f95",
-        "requirement": "2.10.5",
-        "verification": "Native hosted builds passed after dependency cleanup. Current commit fixes independent month-end fixture and awaits exact hosted checks."
-      },
-      {
-        "branch": "agent2/prepared-catalog-observation-clock-20261230",
-        "source": "863dab97615d1451945615aa673598070501ad2b",
-        "requirement": "6.4.7",
-        "verification": "Prepared Flutter clock validation now matches the browser and backend. Existing English and Arabic Chromium passed. New Flutter and protected verification pending."
-      },
-      {
-        "branch": "agent3/prepared-partner-billing-audited-snapshot-20261230",
-        "source": "456812e101f06e8c5ed72815103ed73b9b5f14ac",
-        "requirement": "7.3.7",
-        "verification": "Thirty isolated PHP and CSV cases passed in Dubai and Los Angeles. Connected Laravel and Pint pending."
-      },
-      {
-        "branch": "agent1/prepared-diagnostic-ancestor-lifetime-20261231",
-        "source": "61b2690e875693ffa61bbe49c4e56e1b4d01167a",
-        "requirement": "5.2.9",
-        "verification": "Ten isolated Node diagnostic tests passed in Dubai and Los Angeles. Hosted Platform checks pending."
-      }
-    ],
-    "canonical_integration_base": "2706e73ced271ab0541f3e244d6bfc31c33dd248",
-    "next_action": "Run protected Platform validation for the diagnostic workspace-detachment fix. Partner billing and OCPI candidates retain their own checks and limitations."
-  },
-  "requirement_evidence": "Original inventory and production acceptance remain authoritative. The scoped repairs supply no additional completed original requirement or production acceptance.",
-  "previous_merge": {
-    "pull_request": 931,
-    "source": "d9f1c4158846ea46027026158b8a8c445b07ca54",
-    "merge": "b25c709964b6b8d7dd774de476afa2a1ac9d0311",
-    "platform_run": 52824773873,
-    "verified_jobs": [
-      "business-platform",
-      "staging-image",
-      "connector-postgres",
-      "finance-postgres",
-      "csms-recovery",
-      "recovery-acceptance"
     ]
   },
   "previous_verification": {

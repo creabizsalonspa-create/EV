@@ -4,12 +4,18 @@ window.EvPartnerCatalogObservations=(()=>{
  const text=(tag,en,ar=en)=>{const n=document.createElement(tag);n.dataset.en=en;n.dataset.ar=ar;n.textContent=document.documentElement.lang==='ar'?ar:en;return n;};
  const raw=(tag,value)=>{const n=document.createElement(tag);n.textContent=String(value);return n;};
  const metricText=([en,ar],value)=>text('p',`${en}: ${value}`,`${ar}: ${value}`);
+ const utcTimestamp=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
+ function exactUtc(value){
+  if(typeof value!=='string'||value.length!==27||!utcTimestamp.test(value))return false;
+  const time=Date.parse(value);
+  return Number.isFinite(time)&&new Date(time).toISOString().slice(0,23)===value.slice(0,23);
+ }
  const ageLabels={within_1_hour:['Reported/received within1 hour','أُبلغ/استُلم خلال ساعة'],within_24_hours:['Over1 hour, within24 hours','أقدم من ساعة وحتى24 ساعة'],within_7_days:['Over24 hours, within7 days','أقدم من24 ساعة وحتى7 أيام'],older_than_7_days:['Over7 days','أقدم من7 أيام'],unknown:['Unknown timestamp','وقت غير معروف'],clock_ahead:['Clock ahead of snapshot','الساعة متقدمة على اللقطة']};
  const labels={stored_publish_true:['Stored publish flag: true','علامة النشر المخزنة: نعم'],stored_publish_false:['Stored publish flag: false','علامة النشر المخزنة: لا'],stored_publish_unknown:['Unknown publish flag','علامة النشر غير معروفة'],coordinates_usable:['Coordinates usable for a map (accuracy unverified)','إحداثيات قابلة للعرض (الدقة غير متحققة)'],coordinates_unknown_or_invalid:['Missing/invalid coordinates','إحداثيات مفقودة/غير صالحة'],connector_list_present:['Reported connector list present','قائمة موصلات مبلّغ عنها موجودة'],connector_list_empty:['Reported connector list empty','قائمة الموصلات المبلّغ عنها فارغة'],connector_list_unknown:['Reported connector list unknown','قائمة الموصلات المبلّغ عنها غير معروفة'],current_version_retired:['Current tariff version withdrawn','نسخة التعرفة الحالية مسحوبة']};
  const markets={AE:['UAE (partner-reported location)','الإمارات (موقع مبلّغ عنه من الشريك)'],US:['US (partner-reported location)','الولايات المتحدة (موقع مبلّغ عنه من الشريك)'],CA:['Canada (partner-reported location)','كندا (موقع مبلّغ عنه من الشريك)'],other_or_unknown:['Other or unknown reported location','موقع مبلّغ عنه في دولة أخرى أو غير معروف']};
  const count=n=>Number.isSafeInteger(n)&&n>=0&&n<=10000;
  function valid(d,id){
-  if(d?.scope!=='stored_partner_catalog_observations'||d.provider?.id!==id||typeof d.provider.name!=='string'||typeof d.provider.authorized!=='boolean'||typeof d.as_of!=='string'||d.record_limit!==10000)return false;
+  if(d?.scope!=='stored_partner_catalog_observations'||d.provider?.id!==id||typeof d.provider.name!=='string'||typeof d.provider.authorized!=='boolean'||!exactUtc(d.as_of)||d.record_limit!==10000)return false;
   if(!['all','locations','tariffs'].includes(d.module_filter)||d.market_classification!=='PARTNER_REPORTED_LOCATION_COUNTRY_ONLY'||d.coverage_exhaustive!==false||!['receipt_refreshes_source_age','live_availability_verified','physical_charging_verified','remote_control','billing_authority'].every(k=>d[k]===false))return false;
   const expected=d.module_filter==='all'?['locations','tariffs']:[d.module_filter];if(!d.modules||Object.keys(d.modules).length!==expected.length)return false;
   if(expected.reduce((total,key)=>total+(count(d.modules[key]?.total)?d.modules[key].total:10001),0)>d.record_limit)return false;
@@ -22,7 +28,10 @@ window.EvPartnerCatalogObservations=(()=>{
     const exactMarkets=map=>map&&Object.keys(map).length===4&&Object.keys(markets).every(k=>count(map[k]));
     if(!exactMarkets(published)||!exactMarkets(usable))return false;
     const sum=map=>Object.values(map).reduce((n,v)=>n+v,0);
-    if(sum(published)!==m.stored_publish_true||sum(usable)>m.coordinates_usable||Object.keys(markets).some(k=>usable[k]>published[k]))return false;
+    const publishedTotal=sum(published),usableTotal=sum(usable);
+    if(publishedTotal!==m.stored_publish_true||usableTotal>m.coordinates_usable||
+     publishedTotal-usableTotal>m.coordinates_unknown_or_invalid||
+     Object.keys(markets).some(k=>usable[k]>published[k]))return false;
    }
    return Object.keys(m).length===metrics.length+(key==='locations'?5:3);
   });
@@ -40,10 +49,8 @@ window.EvPartnerCatalogObservations=(()=>{
   if(d?.scope!=='stored_partner_catalog_quality_history'||d.provider?.id!==id||typeof d.provider.name!=='string'||typeof d.provider.authorized!=='boolean'||d.period!=='hour_utc'||d.sample_limit!==30||d.retention_hours!==168||d.evidence!=='STORED_PARTNER_CATALOG_TIMESTAMPS_ONLY'||d.sample_completeness!=='STORED_SYNC_AND_OPTIONAL_PERIODIC_SNAPSHOTS'||!['source_covers_whole_network','live_availability_verified','physical_charging_verified','remote_control','billing_authority'].every(k=>d[k]===false)||!Array.isArray(d.samples)||d.samples.length>30||d.count!==d.samples.length)return false;
   let previous=null;
   const metrics=['published_count','within_policy_count','stale_count','unknown_age_count','future_clock_count'];
-  const timestamp=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
-  const strictInstant=v=>typeof v==='string'&&timestamp.test(v)&&Number.isFinite(Date.parse(v))&&new Date(Date.parse(v)).toISOString().slice(0,23)===v.slice(0,23);
   for(const row of d.samples){
-   if(!row||typeof row!=='object'||!strictInstant(row.observed_hour)||!strictInstant(row.sampled_at))return false;
+   if(!row||typeof row!=='object'||!exactUtc(row.observed_hour)||!exactUtc(row.sampled_at))return false;
    const hour=Date.parse(row.observed_hour),at=Date.parse(row.sampled_at);
    if(!Number.isFinite(hour)||!Number.isFinite(at)||!row.observed_hour.endsWith(':00:00.000000Z')||at<hour||at>=hour+3600000||(previous!==null&&hour>=previous))return false;
    previous=hour;
@@ -69,7 +76,10 @@ window.EvPartnerCatalogObservations=(()=>{
   const canRead=()=>active(sequence)&&request===null;
   read.onclick=async()=>{if(!canRead())return;erase();const n=sequence,controller=new AbortController();request=controller;read.disabled=true;quality.disabled=true;select.disabled=true;const module=select.value;
    try{const d=await api(`ocpi/providers/${providerId}/catalog-observations?module=${module}`,'GET',undefined,controller.signal);if(!active(n))return;if(!valid(d,providerId)||d.module_filter!==module)throw Error('Invalid observation contract');
-    output.append(raw('h4',d.provider.name),raw('p',d.as_of));if(!d.provider.authorized)output.append(text('p','Partner authorization is revoked. These are private historical records.','تصريح الشريك ملغى. هذه سجلات تاريخية خاصة.'));
+    const clock=document.createElement('p'),instant=raw('time',d.as_of);
+    instant.dateTime=d.as_of;instant.dir='ltr';
+    clock.append(text('span','Catalog snapshot time (UTC): ','وقت لقطة الكتالوج (UTC): '),instant);
+    output.append(raw('h4',d.provider.name),clock);if(!d.provider.authorized)output.append(text('p','Partner authorization is revoked. These are private historical records.','تصريح الشريك ملغى. هذه سجلات تاريخية خاصة.'));
     for(const [key,m]of Object.entries(d.modules)){const card=document.createElement('article');card.append(text('h4',key==='locations'?'Stored locations':'Stored tariffs',key==='locations'?'المواقع المخزنة':'التعرفة المخزنة'),text('p',`Records: ${m.total}`,`السجلات: ${m.total}`));
      for(const [kind,en,ar]of[['reported_age','Partner-reported timestamp age','عمر الوقت الذي أبلغ عنه الشريك'],['receipt_age','Local receipt timestamp age','عمر وقت الاستلام المحلي']]){card.append(text('h5',en,ar));for(const [bucket,names]of Object.entries(ageLabels)){card.append(metricText(names,m[kind][bucket]));}}
      for(const [metric,names]of Object.entries(labels)){if(!(metric in m))continue;card.append(metricText(names,m[metric]));}
