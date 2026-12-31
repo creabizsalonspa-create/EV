@@ -74,6 +74,32 @@ const catalogMarketFacets = {
   ],
 };
 
+final _catalogUtcTimestamp = RegExp(
+  r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$',
+);
+
+DateTime? _catalogUtcInstant(Object? value) {
+  if (value is! String ||
+      value.length != 27 ||
+      !_catalogUtcTimestamp.hasMatch(value)) {
+    return null;
+  }
+  final parsed = DateTime.tryParse(value);
+  if (parsed == null ||
+      !parsed.isUtc ||
+      parsed.year != int.parse(value.substring(0, 4)) ||
+      parsed.month != int.parse(value.substring(5, 7)) ||
+      parsed.day != int.parse(value.substring(8, 10)) ||
+      parsed.hour != int.parse(value.substring(11, 13)) ||
+      parsed.minute != int.parse(value.substring(14, 16)) ||
+      parsed.second != int.parse(value.substring(17, 19)) ||
+      parsed.millisecond * 1000 + parsed.microsecond !=
+          int.parse(value.substring(20, 26))) {
+    return null;
+  }
+  return parsed;
+}
+
 /// Validate the same bounded, source-only report for live clients and widgets.
 bool _catalogObservationCount(dynamic v) => v is int && v >= 0 && v <= 10000;
 bool catalogObservationReportValid(dynamic d, {required int providerId}) {
@@ -83,7 +109,7 @@ bool catalogObservationReportValid(dynamic d, {required int providerId}) {
       d['provider']['id'] != providerId ||
       d['provider']['name'] is! String ||
       d['provider']['authorized'] is! bool ||
-      d['as_of'] is! String ||
+      _catalogUtcInstant(d['as_of']) == null ||
       d['record_limit'] != 10000)
     return false;
   if (!['all', 'locations', 'tariffs'].contains(d['module_filter']) ||
@@ -203,24 +229,6 @@ bool catalogQualityHistoryValid(dynamic d, {required int providerId}) {
       d['count'] != (d['samples'] as List).length) {
     return false;
   }
-  final iso = RegExp(r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$');
-  DateTime? exactUtc(String text) {
-    if (!iso.hasMatch(text)) return null;
-    final parsed = DateTime.tryParse(text);
-    if (parsed == null || !parsed.isUtc ||
-        parsed.year != int.parse(text.substring(0, 4)) ||
-        parsed.month != int.parse(text.substring(5, 7)) ||
-        parsed.day != int.parse(text.substring(8, 10)) ||
-        parsed.hour != int.parse(text.substring(11, 13)) ||
-        parsed.minute != int.parse(text.substring(14, 16)) ||
-        parsed.second != int.parse(text.substring(17, 19)) ||
-        parsed.millisecond * 1000 + parsed.microsecond !=
-            int.parse(text.substring(20, 26))) {
-      return null;
-    }
-    return parsed;
-  }
-
   const counts = [
     'published_count',
     'within_policy_count',
@@ -230,15 +238,9 @@ bool catalogQualityHistoryValid(dynamic d, {required int providerId}) {
   ];
   DateTime? previous;
   for (final value in d['samples'] as List) {
-    if (value is! Map ||
-        value['observed_hour'] is! String ||
-        value['sampled_at'] is! String ||
-        !iso.hasMatch(value['observed_hour']) ||
-        !iso.hasMatch(value['sampled_at'])) {
-      return false;
-    }
-    final hour = exactUtc(value['observed_hour']);
-    final sampled = exactUtc(value['sampled_at']);
+    if (value is! Map) return false;
+    final hour = _catalogUtcInstant(value['observed_hour']);
+    final sampled = _catalogUtcInstant(value['sampled_at']);
     if (hour == null ||
         sampled == null ||
         hour.minute != 0 ||

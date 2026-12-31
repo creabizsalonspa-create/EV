@@ -48,7 +48,7 @@ class CatalogApi extends FixtureApi {
   };
   Map<String, dynamic> report(String selected) => {
     'scope': 'stored_partner_catalog_observations',
-    'as_of': '2026-11-15T10:00:00Z',
+    'as_of': '2026-11-15T10:00:00.000000Z',
     'record_limit': 10000,
     'module_filter': selected,
     'provider': {
@@ -258,6 +258,22 @@ void main() {
       catalogObservationReportValid(api.report('all'), providerId: 7),
       isTrue,
     );
+  });
+  test('catalog snapshot requires an exact canonical UTC instant', () {
+    final report = CatalogApi().report('all');
+    for (final invalid in [
+      null,
+      '2026-02-29T10:00:00.000000Z',
+      '2026-11-15T24:00:00.000000Z',
+      '2026-11-15T10:00:00Z',
+      '2026-11-15T10:00:00.123456+00:00',
+      '2026-11-15T10:00:00.123456Z\n',
+    ]) {
+      report['as_of'] = invalid;
+      expect(catalogObservationReportValid(report, providerId: 7), isFalse);
+    }
+    report['as_of'] = '2028-02-29T10:00:00.123456Z';
+    expect(catalogObservationReportValid(report, providerId: 7), isTrue);
   });
   test('published records account for all usable and missing coordinates', () {
     final report = CatalogApi().report('all');
