@@ -23,9 +23,9 @@
     "other_candidates": [
       {
         "branch": "agent4/prepared-hasone-source-history-language-817-20261230",
-        "source": "927a9f09d6f2d0e92efc2223d8da97934f6a84f0",
+        "source": "4f41e2c02fc1852cfaaad1f4b4398688b5f33738",
         "requirement": "2.10.5",
-        "verification": "Explicit history refresh rechecks the centrally authorized language. Static verification passed. Flutter widget and development builds pending."
+        "verification": "Flutter widgets and iOS passed before dependency cleanup. Full hosted validation required on the current revision."
       },
       {
         "branch": "agent2/prepared-catalog-observation-clock-20261230",
@@ -47,7 +47,7 @@
       }
     ],
     "canonical_integration_base": "b25c709964b6b8d7dd774de476afa2a1ac9d0311",
-    "next_action": "Verify the Android retry on #932 before native integration. The diagnostic follow-up is prepared for protected Platform verification."
+    "next_action": "Verify both #932 workflows for the exact current revision and integrate only through branch protection. The workspace-detachment diagnostic follow-up is prepared for protected Platform verification."
   },
   "requirement_evidence": "Original inventory and production acceptance remain authoritative. The scoped repairs supply no additional completed original requirement or production acceptance.",
   "previous_merge": {
@@ -68,12 +68,20 @@
   },
   "verification_pending": {
     "pull_request": 932,
+    "source": "4f41e2c02fc1852cfaaad1f4b4398688b5f33738",
+    "platform_run": 52873027909,
+    "native_run": 52873027827,
+    "implementation": "Remove the unused native SDK declaration and exact lockfile entry. Run all existing protection checks on this revision."
+  },
+  "previous_verification": {
+    "pull_request": 932,
     "source": "59ca4518d1585ff0db7b2e6f4d2ef0df432a5a89",
     "platform_run": 52844381015,
     "platform_result": "success",
     "native_run": 52844381038,
     "native_ios": "success",
     "native_flutter_tests": "success",
-    "native_android_initial": "SSLCommerz Maven dependency com.sslcommerz:library:1.0.4 timed out. One isolated Android retry requested."
+    "native_android_initial": "SSLCommerz Maven dependency com.sslcommerz:library:1.0.4 timed out. One isolated Android retry requested.",
+    "native_android_retry": "Timed out on the same unused SSLCommerz Maven dependency in job 163678517750. Flutter tests passed."
   }
 }
