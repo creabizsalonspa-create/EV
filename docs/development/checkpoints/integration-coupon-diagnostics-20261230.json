@@ -1,16 +1,23 @@
 {
   "merged": {
-    "pull_request": 931,
-    "source": "d9f1c4158846ea46027026158b8a8c445b07ca54",
-    "merge": "b25c709964b6b8d7dd774de476afa2a1ac9d0311",
-    "platform_run": 52824773873,
+    "pull_request": 932,
+    "source": "cb43dccd334fb0a380946d9f6022bdd60e841f95",
+    "merge": "2706e73ced271ab0541f3e244d6bfc31c33dd248",
+    "runs": [
+      52878888930,
+      52878888947,
+      52878888950
+    ],
     "verified_jobs": [
       "recovery-acceptance",
-      "finance-postgres",
-      "csms-recovery",
-      "staging-image",
+      "hasone-native (macos-15)",
       "business-platform",
-      "connector-postgres"
+      "connector-postgres",
+      "staging-image",
+      "financial-browser",
+      "finance-postgres",
+      "hasone-native (ubuntu-latest)",
+      "csms-recovery"
     ]
   },
   "prepared": {
@@ -23,47 +30,54 @@
     "other_candidates": [
       {
         "branch": "agent4/prepared-hasone-source-history-language-817-20261230",
-        "source": "927a9f09d6f2d0e92efc2223d8da97934f6a84f0",
+        "source": "cb43dccd334fb0a380946d9f6022bdd60e841f95",
         "requirement": "2.10.5",
-        "verification": "Explicit history refresh rechecks the centrally authorized language. Static verification passed. Flutter widget and development builds pending."
+        "verification": "Native hosted builds passed after dependency cleanup. Current commit fixes independent month-end fixture and awaits exact hosted checks."
       },
       {
         "branch": "agent2/prepared-catalog-observation-clock-20261230",
-        "source": "aed030194575b77ef981b6ce561d3d7e796e5f97",
+        "source": "863dab97615d1451945615aa673598070501ad2b",
         "requirement": "6.4.7",
-        "verification": "English and Arabic Chromium passed in Dubai and Los Angeles. Native and hosted checks pending."
+        "verification": "Prepared Flutter clock validation now matches the browser and backend. Existing English and Arabic Chromium passed. New Flutter and protected verification pending."
       },
       {
         "branch": "agent3/prepared-partner-billing-audited-snapshot-20261230",
-        "source": "d108f0c798d60f9be6cb9ee3569c2628163f3dbe",
+        "source": "456812e101f06e8c5ed72815103ed73b9b5f14ac",
         "requirement": "7.3.7",
-        "verification": "Twenty-two isolated PHP and CSV cases passed in Dubai and Los Angeles. Connected Laravel and Pint pending."
+        "verification": "Thirty isolated PHP and CSV cases passed in Dubai and Los Angeles. Connected Laravel and Pint pending."
       },
       {
         "branch": "agent1/prepared-diagnostic-ancestor-lifetime-20261231",
-        "source": "3474ed8c91b9440bc799cf832c5298dd248c9cab",
+        "source": "61b2690e875693ffa61bbe49c4e56e1b4d01167a",
         "requirement": "5.2.9",
         "verification": "Ten isolated Node diagnostic tests passed in Dubai and Los Angeles. Hosted Platform checks pending."
       }
     ],
-    "canonical_integration_base": "b25c709964b6b8d7dd774de476afa2a1ac9d0311",
-    "next_action": "Verify HAS.ONE native builds, Flutter widget tests and protected Platform validation on the exact native language candidate."
+    "canonical_integration_base": "2706e73ced271ab0541f3e244d6bfc31c33dd248",
+    "next_action": "Run protected Platform validation for the diagnostic workspace-detachment fix. Partner billing and OCPI candidates retain their own checks and limitations."
   },
   "requirement_evidence": "Original inventory and production acceptance remain authoritative. The scoped repairs supply no additional completed original requirement or production acceptance.",
   "previous_merge": {
-    "pull_request": 930,
-    "source": "100e7002a7533b6f7ab4a912866f11bd59a2f924",
-    "merge": "c00a951c6d42c5d4fd40cd5cbc9b75b1b94309a7",
-    "platform_run": 52760367645,
-    "finance_run": 52760367561,
+    "pull_request": 931,
+    "source": "d9f1c4158846ea46027026158b8a8c445b07ca54",
+    "merge": "b25c709964b6b8d7dd774de476afa2a1ac9d0311",
+    "platform_run": 52824773873,
     "verified_jobs": [
-      "recovery-acceptance",
-      "staging-image",
-      "finance-postgres",
-      "connector-postgres",
-      "csms-recovery",
       "business-platform",
-      "financial-browser"
+      "staging-image",
+      "connector-postgres",
+      "finance-postgres",
+      "csms-recovery",
+      "recovery-acceptance"
     ]
+  },
+  "previous_verification": {
+    "pull_request": 932,
+    "source": "4f41e2c02fc1852cfaaad1f4b4398688b5f33738",
+    "platform_run": 52873027909,
+    "native_run": 52873027827,
+    "implementation": "Remove the unused native SDK declaration and exact lockfile entry. Run all existing protection checks on this revision.",
+    "native_result": "Android development APK, iOS simulator development build and Flutter tests passed.",
+    "platform_result": "Two jobs failed on the same month-end corporate statement test fixture. Production period mismatch guard remains covered."
   }
 }
