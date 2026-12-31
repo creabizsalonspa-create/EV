@@ -29,15 +29,15 @@
       },
       {
         "branch": "agent2/prepared-catalog-observation-clock-20261230",
-        "source": "aed030194575b77ef981b6ce561d3d7e796e5f97",
+        "source": "863dab97615d1451945615aa673598070501ad2b",
         "requirement": "6.4.7",
-        "verification": "English and Arabic Chromium passed in Dubai and Los Angeles. Native and hosted checks pending."
+        "verification": "Prepared Flutter clock validation now matches the browser and backend. Existing English and Arabic Chromium passed. New Flutter and protected verification pending."
       },
       {
         "branch": "agent3/prepared-partner-billing-audited-snapshot-20261230",
-        "source": "d108f0c798d60f9be6cb9ee3569c2628163f3dbe",
+        "source": "456812e101f06e8c5ed72815103ed73b9b5f14ac",
         "requirement": "7.3.7",
-        "verification": "Twenty-two isolated PHP and CSV cases passed in Dubai and Los Angeles. Connected Laravel and Pint pending."
+        "verification": "Thirty isolated PHP and CSV cases passed in Dubai and Los Angeles. Connected Laravel and Pint pending."
       },
       {
         "branch": "agent1/prepared-diagnostic-ancestor-lifetime-20261231",
