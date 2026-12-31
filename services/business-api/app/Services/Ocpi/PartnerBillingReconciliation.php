@@ -264,7 +264,7 @@ class PartnerBillingReconciliation
 
         $approvedRate = $snapshot['rate_minor_per_kwh'];
         $chargingRate = $linkedOrder->charging_rate_minor_per_kwh;
-        if ($approvedRate < 1
+        if ($approvedRate < 1 || $approvedRate > 1_000_000
             || (! is_int($chargingRate) && ! is_string($chargingRate))
             || (string) $chargingRate !== (string) $approvedRate) {
             return false;
@@ -274,9 +274,12 @@ class PartnerBillingReconciliation
         // allocation terms approved for the TEST invoice.
         $taxBps = $snapshot['tax_bps'];
         $commissionBps = $snapshot['commission_bps'];
+        $energyWh = $invoice->energy_wh;
         $subtotal = $invoice->subtotal_minor;
         if ($taxBps < 0 || $taxBps > 10_000 || $commissionBps < 0 || $commissionBps > 10_000
-            || $subtotal <= 0 || $subtotal > 2_000_000_000) {
+            || $energyWh < 1 || $energyWh > 1_000_000
+            || $subtotal <= 0 || $subtotal > 2_000_000_000
+            || $subtotal !== Money::multiplyDivide($energyWh, $approvedRate, 1000)) {
             return false;
         }
         $commission = Money::multiplyDivide($subtotal, $commissionBps, 10_000);

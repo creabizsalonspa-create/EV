@@ -824,6 +824,54 @@ class PartnerBillingReconciliationTest extends TestCase
         $this->assertDatabaseCount('finance_refunds', 0);
     }
 
+    public function test_partner_billing_recomputes_subtotal_even_when_energy_projections_agree(): void
+    {
+        [$owner, , , $invoice, , , , $provider] = $this->scenario('KWD', 3, '0.251', 251, 500);
+        $path = '/api/ocpi/providers/'.$provider->id.'/billing-reconciliation';
+        $receipt = DB::table('ocpi_test_invoice_receipts')->where('invoice_id', $invoice->id)->first();
+        $session = DB::table('charging_sessions')->where('id', $invoice->charging_session_id);
+        $order = DB::table('ocpi_roaming_orders')->where('id', $receipt->order_id);
+        $snapshot = json_decode(Crypt::decryptString($receipt->snapshot_ciphertext), true, flags: JSON_THROW_ON_ERROR);
+        $contradictoryEnergy = $invoice->energy_wh + 1000;
+        $projection = null;
+        Invoice::retrieved(static function (Invoice $read) use ($invoice, &$projection): void {
+            if ($read->id === $invoice->id && $projection !== null) {
+                $read->setAttribute('energy_wh', $projection);
+            }
+        });
+
+        $this->actingAs($owner)->getJson($path.'?kind=charges')->assertOk()
+            ->assertJsonPath('data.0.billing.invoice.id', $invoice->id);
+        $journalCount = DB::table('finance_journals')->count();
+        $projection = $contradictoryEnergy;
+        $session->update(['energy_wh' => $contradictoryEnergy]);
+        $order->update(['energy_wh' => $contradictoryEnergy]);
+        $snapshot['energy_wh'] = $contradictoryEnergy;
+        $receipts = DB::table('ocpi_test_invoice_receipts')->where('invoice_id', $invoice->id);
+        $receipts->update(['snapshot_ciphertext' => Crypt::encryptString(json_encode($snapshot, JSON_THROW_ON_ERROR))]);
+
+        try {
+            foreach (['charges', 'credits'] as $kind) {
+                $this->getJson($path.'?kind='.$kind)->assertOk()
+                    ->assertJsonPath('data.0.billing.status', 'source_requires_review')
+                    ->assertJsonMissingPath('data.0.billing.invoice');
+                $this->get($path.'/csv?kind='.$kind)->assertOk()
+                    ->assertSee('source_requires_review')->assertDontSee($invoice->number);
+            }
+        } finally {
+            $projection = null;
+            $session->update(['energy_wh' => $invoice->energy_wh]);
+            $order->update(['energy_wh' => $invoice->energy_wh]);
+            $receipts->update(['snapshot_ciphertext' => $receipt->snapshot_ciphertext]);
+        }
+
+        $this->getJson($path.'?kind=credits')->assertOk()
+            ->assertJsonPath('data.0.billing.invoice.id', $invoice->id);
+        $this->assertDatabaseCount('finance_journals', $journalCount);
+        $this->assertDatabaseCount('finance_payments', 0);
+        $this->assertDatabaseCount('finance_refunds', 0);
+    }
+
     public function test_private_exports_preserve_exact_units_filters_and_credit_references_without_collection(): void
     {
         $this->enableArabicFixture();

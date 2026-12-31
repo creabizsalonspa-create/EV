@@ -867,5 +867,14 @@
     "scope": "Require the canonical receipt-linked session meter history to clear current source review before a partner charge or credit report includes TEST invoice lineage. PR #809's separate charging-identity scope is already covered by canonical identity checks and their report regressions.",
     "verification": "The exact prepared baseline failed four isolated regression and precision review cases by reporting a linked invoice for a charge or credit despite meter review. All 22 focused PHP and CSV cases passed in Dubai and Los Angeles, using the current meter history service and synthetic stored data. PHP syntax and whitespace checks passed. The connected JSON and CSV regression awaits hosted validation.",
     "next_action": "Run connected Laravel and Pint through protected CI. Original requirement and production partner acceptance remain open."
+  },
+  "partner_cdr_approved_energy_subtotal": {
+    "base": "d108f0c798d60f9be6cb9ee3569c2628163f3dbe",
+    "original_requirements": {
+      "7.3.7": "READY"
+    },
+    "scope": "Recompute TEST invoice subtotal from the approved watt-hours and minor units per kilowatt-hour, using the bounded integer calculation used by issuance. Inconsistent charge and credit reports withhold invoice details before ledger audit.",
+    "verification": "The exact prepared base disclosed invoice details in eight isolated charge and credit cases with contradictory or out-of-bounds energy pricing. All 30 isolated PHP and CSV cases passed in Dubai and Los Angeles. PHP syntax and whitespace checks passed. The connected Laravel JSON and CSV regression still requires hosted validation.",
+    "next_action": "Run protected Laravel and Pint verification. Original software requirement and production partner acceptance remain open."
   }
 }
