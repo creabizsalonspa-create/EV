@@ -58,7 +58,19 @@
       }
     ],
     "canonical_integration_base": "2706e73ced271ab0541f3e244d6bfc31c33dd248",
-    "next_action": "Integrate #933 only after Platform and recovery acceptance pass. Then advance the aligned OCPI candidate to hosted verification. Partner billing remains prepared separately."
+    "next_action": "Integrate #933 only after Platform and recovery acceptance pass. Then advance the aligned OCPI candidate to hosted verification. Partner billing remains prepared separately.",
+    "next_language_scope": {
+      "requirement": "2.10.5",
+      "canonical_source": "2706e73ced271ab0541f3e244d6bfc31c33dd248",
+      "finding": "HAS.ONE charging status still uses the inherited locale rather than the verified Super Admin policy used by charging history. The original requirement remains open.",
+      "implementation": "Share the existing public policy reader, saved preference, and revision handling between the two EV screens. Keep English fallback and local directionality. Render existing connector observations using the current policy and revalidate on lifecycle and explicit refresh without adding reads to the status poll.",
+      "evidence": {
+        "source": "apps/hasone-customer/lib/feature/Booking/UI/screen/charging_screen.dart",
+        "source_blob": "22c40b0c625a1a228a29b637dfa121be56f88405",
+        "widget_test": "apps/hasone-customer/test/source_progress_test.dart"
+      },
+      "remaining": "Implement with Flutter widget tests for English default, authorized Arabic, revision revocation, refresh and both EV screens. Flutter execution and protected native builds are pending."
+    }
   },
   "requirement_evidence": "Original inventory and production acceptance remain authoritative. The scoped repairs supply no additional completed original requirement or production acceptance.",
   "previous_merge": {
