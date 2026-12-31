@@ -1,5 +1,7 @@
 {
-  "requirement_ids": ["2.10.5"],
+  "requirement_ids": [
+    "2.10.5"
+  ],
   "reviewed_candidates": {
     "817": "aec2bd1f38029634e7309a03163832143e48571b",
     "818_merged": "0a4672579f83e2c8f15960f647c8377908c39f50",
@@ -12,5 +14,27 @@
   "verification": "Reviewed exact source and test preimages, the matching API route and response payload, shared Flutter preference revision behavior, and current HAS.ONE dependency declaration. Git whitespace verification passed. Updated existing language tests to use synthetic policies and added a lifecycle fixture for startup, disable, stale and malformed responses, and re-enable with saved preference.",
   "foreground_refresh": "The history reset controls revalidate policy independently of the private history read. An initial policy failure can recover without backgrounding the app, and a foreground refresh applies a Super Admin revocation without wiping the saved Arabic choice. Existing generation and lifecycle checks still reject retired policy reads.",
   "foreground_verification": "Exact prepared source and test blobs were matched before editing. Whitespace validation passed. Added a widget scenario for startup failure, foreground button recovery, pull refresh revocation, independent history completion, English LTR fallback and saved preference retention. Its Flutter execution remains pending.",
-  "remaining": "Flutter and Dart are unavailable in this environment. The widget fixtures and native builds still require the existing HAS.ONE development workflow. No production activation, remote changes, or additional original requirement coverage credit."
+  "remaining": "Flutter and Dart are unavailable locally. Verify the dependency candidate through the hosted enforced lockfile resolution, Flutter widget tests, Android development APK, iOS development build and protected Platform checks. Original requirement and production acceptance remain governed by the canonical inventory.",
+  "native_ci_attempt_1": {
+    "source": "59ca4518d1585ff0db7b2e6f4d2ef0df432a5a89",
+    "native_run": 52844381038,
+    "android_job": 163585826371,
+    "result": "Flutter widgets passed and iOS development build passed. Android dependency resolution timed out twice connecting to the SSLCommerz Maven host for com.sslcommerz:library:1.0.4. The native development workflow remains required.",
+    "comparison": "Canonical native run 42723909483 on 72f2a5b773918222249c4c395edc5c1b14738b51 built the Android APK with identical pubspec, lockfile and native workflow blobs."
+  },
+  "android_dependency_candidate": {
+    "implementation": "Remove the unused direct Flutter SSLCommerz SDK declaration and its exact 3.0.1 lock entry. Existing SSLCommerz booking, extension and charging-stopped screens use the hosted WebView and backend APIs.",
+    "dependency_provenance": [
+      "https://pub.dev/packages/flutter_sslcommerz/versions/3.0.1",
+      "https://pub.dev/packages/flutter_stripe/versions/12.3.0",
+      "https://pub.dev/packages/stripe_platform_interface/versions/12.3.0"
+    ],
+    "verification": "Reviewed 138 exact canonical tracked Dart and native files for SDK references. The lockfile comparison confirms only the unused package entry was removed. The Flutter SDK, json_annotation and plugin_platform_interface remain required by the Flutter and Stripe dependency graph."
+  },
+  "native_ci_attempt_2": {
+    "source": "59ca4518d1585ff0db7b2e6f4d2ef0df432a5a89",
+    "native_run": 52844381038,
+    "android_job": 163678517750,
+    "result": "Flutter widgets passed again. Android dependency resolution timed out twice on the same SSLCommerz Maven artifact."
+  }
 }
