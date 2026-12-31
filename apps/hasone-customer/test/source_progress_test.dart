@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:evcharg/feature/Booking/charging_language.dart';
 import 'package:evcharg/feature/Booking/model/charging_starting_model.dart';
 import 'package:evcharg/feature/Booking/UI/controller/all_booking_controller.dart';
 import 'package:evcharg/feature/Booking/UI/screen/charging_screen.dart';
@@ -5,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 Map<String, dynamic> progressContract() => {
   'sessionId': 's',
@@ -34,11 +38,32 @@ Map<String, dynamic> progressContract() => {
 };
 
 class ProgressStatus extends AllBookingController {
+  ProgressStatus({this.withConnector = false});
+
+  final bool withConnector;
+  int reads = 0;
+
   @override
   Future<void> fetchBookings() async {}
   @override
-  Future<Data?> fetchChargingStatus(String sessionId) async =>
-      Data.fromJson(progressContract());
+  Future<Data?> fetchChargingStatus(String sessionId) async {
+    reads++;
+    return Data.fromJson({
+      ...progressContract(),
+      if (withConnector)
+        'connectorObservation': {
+          'qualified': true,
+          'source': 'gateway_connector_report',
+          'protocol': 'ocpp1.6',
+          'connectorId': 2,
+          'evseId': null,
+          'status': 'Faulted',
+          'receivedAt': DateTime.now().toUtc().toIso8601String(),
+          'receiptAgeSeconds': 0,
+          'freshness': 'recent',
+        },
+    });
+  }
 }
 
 void main() {
@@ -313,6 +338,93 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       Get.reset();
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    },
+  );
+
+  testWidgets(
+    'charging status follows the authorized language without polling the policy',
+    (tester) async {
+      const preference = 'hasone.source_history.locale';
+      SharedPreferences.setMockInitialValues({preference: 'ar'});
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      Get.testMode = true;
+      final controller = ProgressStatus(withConnector: true);
+      Get.put<AllBookingController>(controller);
+      addTearDown(() => Get.reset());
+      final reads = <Completer<Object?>>[];
+      final language = ChargingLanguagePolicy(
+        loadConfig: () {
+          final read = Completer<Object?>();
+          reads.add(read);
+          return read.future;
+        },
+      );
+      addTearDown(language.dispose);
+
+      await tester.pumpWidget(
+        ScreenUtilInit(
+          designSize: const Size(390, 844),
+          builder: (_, child) => GetMaterialApp(
+            builder: (context, child) => Directionality(
+              textDirection: TextDirection.rtl,
+              child: ChargingLanguageScope(notifier: language, child: child!),
+            ),
+            home: const ChargingScreen(bookingId: 'b', sessionId: 's'),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      final englishTitle = find.text('Charging status');
+      final arabicTitle = find.text('حالة الشحن');
+      TextDirection direction(Finder label) =>
+          Directionality.of(tester.element(label));
+      expect(englishTitle, findsOneWidget);
+      expect(direction(englishTitle), TextDirection.ltr);
+      expect(find.text('العربية'), findsNothing);
+      expect(find.textContaining('Connector reported Faulted'), findsOneWidget);
+      expect(reads, hasLength(1));
+      expect(controller.reads, 1);
+
+      reads.single.complete({
+        'default_language': 'en',
+        'enabled_languages': ['en', 'ar'],
+        'revision': 1,
+      });
+      await tester.pump();
+      await tester.pump();
+      expect(arabicTitle, findsOneWidget);
+      expect(direction(arabicTitle), TextDirection.rtl);
+      expect(find.textContaining('أبلغ الموصل عن Faulted'), findsOneWidget);
+      expect(controller.reads, 1);
+
+      final refresh = find.text('تحديث الحالة');
+      await tester.ensureVisible(refresh);
+      await tester.tap(refresh);
+      await tester.pump();
+      expect(reads, hasLength(2));
+      expect(controller.reads, 2);
+
+      reads.last.complete({
+        'default_language': 'en',
+        'enabled_languages': ['en'],
+        'revision': 2,
+      });
+      await tester.pump();
+      await tester.pump();
+      expect(englishTitle, findsOneWidget);
+      expect(direction(englishTitle), TextDirection.ltr);
+      expect(find.text('العربية'), findsNothing);
+      expect(find.textContaining('Connector reported Faulted'), findsOneWidget);
+      expect((await SharedPreferences.getInstance()).getString(preference), 'ar');
+
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pump();
+      expect(controller.reads, 3);
+      expect(reads, hasLength(2));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
     },
   );
 }
