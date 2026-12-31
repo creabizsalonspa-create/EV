@@ -29,12 +29,27 @@
       "https://pub.dev/packages/flutter_stripe/versions/12.3.0",
       "https://pub.dev/packages/stripe_platform_interface/versions/12.3.0"
     ],
-    "verification": "Reviewed 138 exact canonical tracked Dart and native files for SDK references. The lockfile comparison confirms only the unused package entry was removed. The Flutter SDK, json_annotation and plugin_platform_interface remain required by the Flutter and Stripe dependency graph."
+    "verification": "Reviewed 138 exact canonical tracked Dart and native files for SDK references. The lockfile comparison confirms only the unused package entry was removed. The Flutter SDK, json_annotation and plugin_platform_interface remain required by the Flutter and Stripe dependency graph.",
+    "hosted_verification": {
+      "source": "4f41e2c02fc1852cfaaad1f4b4398688b5f33738",
+      "run": 52873027827,
+      "android_job": 163682910418,
+      "ios_job": 163682909925,
+      "result": "Enforced dependencies, Flutter tests, Android development APK and iOS simulator build passed."
+    }
   },
   "native_ci_attempt_2": {
     "source": "59ca4518d1585ff0db7b2e6f4d2ef0df432a5a89",
     "native_run": 52844381038,
     "android_job": 163678517750,
     "result": "Flutter widgets passed again. Android dependency resolution timed out twice on the same SSLCommerz Maven artifact."
+  },
+  "month_end_verification": {
+    "platform_run": 52873027909,
+    "business_platform_job": 163682910116,
+    "finance_postgres_job": 163682910325,
+    "result": "Both failed on the same corporate billing fixture because Carbon month overflow produced the current month. Preserve all assertions, freeze Dec 31, and select the previous month without overflow.",
+    "local": "Pinned Carbon 3.17.0 reproduced the original month and verified the corrected month in UTC, Dubai and Los Angeles. PHP lint and whitespace passed.",
+    "remaining": "Run full protected hosted verification on the new source."
   }
 }

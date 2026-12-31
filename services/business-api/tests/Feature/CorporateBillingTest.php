@@ -665,10 +665,11 @@ class CorporateBillingTest extends TestCase
 
     public function test_wrong_cost_center_month_duplicate_claims_and_changed_key_payload_are_rejected(): void
     {
+        $this->travelTo(Carbon::parse('2026-12-31T10:00:00Z'));
         $a = $this->agreement();
         $invoice = $this->invoice();
         $c = $this->approved($a, $invoice);
-        $this->actingAs($this->owner)->postJson($this->url('agreements/'.$a['id'].'/statements'), ['period' => now()->subMonth()->format('Y-m'), 'claim_ids' => [$c['id']], 'idempotency_key' => 'month'])->assertConflict();
+        $this->actingAs($this->owner)->postJson($this->url('agreements/'.$a['id'].'/statements'), ['period' => now()->subMonthNoOverflow()->format('Y-m'), 'claim_ids' => [$c['id']], 'idempotency_key' => 'month'])->assertConflict();
         $this->postJson($this->url('agreements/'.$a['id'].'/statements'), ['period' => now()->format('Y-m'), 'claim_ids' => [$c['id'], $c['id']], 'idempotency_key' => 'duplicate'])->assertUnprocessable();
         $this->issue($a, [$c])->assertCreated();
         $c2 = $this->approved($a, $this->invoice());
