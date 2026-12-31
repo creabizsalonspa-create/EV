@@ -7,9 +7,16 @@ import 'package:evcharg/feature/Booking/history/source_history.dart';
 import 'package:evcharg/feature/Booking/history/source_history_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 const newest = '000000000000000000000030';
 const older = '000000000000000000000020';
+
+Map<String, Object> languagePolicy(int revision, {required bool arabic}) => {
+  'default_language': 'en',
+  'enabled_languages': arabic ? ['en', 'ar'] : ['en'],
+  'revision': revision,
+};
 Map<String, dynamic> record({String id = newest}) => {
   'sessionId': id,
   'bookingId': '000000000000000000000001',
@@ -391,6 +398,7 @@ void main() {
   testWidgets('verified physical resource is shown in English and Arabic', (
     tester,
   ) async {
+    SharedPreferences.setMockInitialValues({});
     final controller = SourceHistoryController(
       identity: () => 'A',
       load: (_) async => SourceHistoryPage.fromJson(
@@ -411,7 +419,12 @@ void main() {
       ),
     );
     await tester.pumpWidget(
-      MaterialApp(home: SourceHistoryScreen(controller: controller)),
+      MaterialApp(
+        home: SourceHistoryScreen(
+          controller: controller,
+          loadLanguageConfig: () async => languagePolicy(1, arabic: true),
+        ),
+      ),
     );
     await tester.pumpAndSettle();
     expect(find.text('EVSE 3 · Connector 2'), findsOneWidget);
@@ -428,12 +441,18 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
+      SharedPreferences.setMockInitialValues({});
       final controller = SourceHistoryController(
         identity: () => 'A',
         load: (_) async => page(),
       );
       await tester.pumpWidget(
-        MaterialApp(home: SourceHistoryScreen(controller: controller)),
+        MaterialApp(
+          home: SourceHistoryScreen(
+            controller: controller,
+            loadLanguageConfig: () async => languagePolicy(1, arabic: true),
+          ),
+        ),
       );
       await tester.pumpAndSettle();
       expect(find.text('Private station'), findsOneWidget);
@@ -462,6 +481,7 @@ void main() {
     'empty redacted first page offers older records and retry retains rows',
     (tester) async {
       var failed = false;
+      SharedPreferences.setMockInitialValues({});
       final controller = SourceHistoryController(
         identity: () => 'A',
         load: (cursor) async {
@@ -478,7 +498,12 @@ void main() {
         },
       );
       await tester.pumpWidget(
-        MaterialApp(home: SourceHistoryScreen(controller: controller)),
+        MaterialApp(
+          home: SourceHistoryScreen(
+            controller: controller,
+            loadLanguageConfig: () async => languagePolicy(1, arabic: false),
+          ),
+        ),
       );
       await tester.pumpAndSettle();
       expect(find.text('Records requiring review: 1'), findsOneWidget);
@@ -491,4 +516,147 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  testWidgets('history follows confirmed policy and preserves saved Arabic', (
+    tester,
+  ) async {
+    const preference = 'hasone.source_history.locale';
+    SharedPreferences.setMockInitialValues({preference: 'ar'});
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final reads = <Completer<Object?>>[];
+    final controller = SourceHistoryController(
+      identity: () => 'A',
+      load: (_) async => page(),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SourceHistoryScreen(
+          controller: controller,
+          loadLanguageConfig: () {
+            final read = Completer<Object?>();
+            reads.add(read);
+            return read.future;
+          },
+        ),
+      ),
+    );
+
+    final englishTitle = find.text('Charging history');
+    final arabicTitle = find.text('سجل الشحن');
+    final arabicChoice = find.text('العربية');
+    void expectEnglishWithoutArabicChoice() {
+      expect(englishTitle, findsOneWidget);
+      expect(arabicChoice, findsNothing);
+      expect(Directionality.of(tester.element(englishTitle)), TextDirection.ltr);
+    }
+
+    void resume() {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    }
+
+    expectEnglishWithoutArabicChoice();
+    expect(reads, hasLength(1));
+    reads[0].complete(languagePolicy(1, arabic: true));
+    await tester.pumpAndSettle();
+    expect(arabicTitle, findsOneWidget);
+    expect(Directionality.of(tester.element(arabicTitle)), TextDirection.rtl);
+
+    resume();
+    await tester.pump();
+    expectEnglishWithoutArabicChoice();
+    resume();
+    expect(reads, hasLength(3));
+    reads[2].complete(languagePolicy(3, arabic: false));
+    await tester.pumpAndSettle();
+    reads[1].complete(languagePolicy(2, arabic: true));
+    await tester.pumpAndSettle();
+    expectEnglishWithoutArabicChoice();
+
+    resume();
+    reads.last.complete(languagePolicy(2, arabic: true));
+    await tester.pumpAndSettle();
+    expectEnglishWithoutArabicChoice();
+
+    resume();
+    reads.last.complete(languagePolicy(3, arabic: true));
+    await tester.pumpAndSettle();
+    expectEnglishWithoutArabicChoice();
+
+    resume();
+    reads.last.complete({
+      ...languagePolicy(4, arabic: true),
+      'enabled_languages': ['en', 'ar', 'fr'],
+    });
+    await tester.pumpAndSettle();
+    expectEnglishWithoutArabicChoice();
+
+    resume();
+    reads.last.complete(languagePolicy(4, arabic: true));
+    await tester.pumpAndSettle();
+    expect(arabicTitle, findsOneWidget);
+    expect((await SharedPreferences.getInstance()).getString(preference), 'ar');
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('foreground history reload rechecks Arabic without blocking rows', (
+    tester,
+  ) async {
+    const preference = 'hasone.source_history.locale';
+    SharedPreferences.setMockInitialValues({preference: 'ar'});
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final reads = <Completer<Object?>>[];
+    var historyReads = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SourceHistoryScreen(
+          controller: SourceHistoryController(
+            identity: () => 'A',
+            load: (_) async {
+              historyReads++;
+              return page();
+            },
+          ),
+          loadLanguageConfig: () {
+            final read = Completer<Object?>();
+            reads.add(read);
+            return read.future;
+          },
+        ),
+      ),
+    );
+
+    expect(reads, hasLength(1));
+    reads.single.completeError(StateError('Language policy offline'));
+    await tester.pumpAndSettle();
+    expect(find.text('Charging history'), findsOneWidget);
+    expect(find.text('العربية'), findsNothing);
+
+    await tester.tap(find.byTooltip('Refresh history'));
+    await tester.pumpAndSettle();
+    expect(reads, hasLength(2));
+    expect(historyReads, 2);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('Charging history'), findsOneWidget);
+    reads.last.complete(languagePolicy(1, arabic: true));
+    await tester.pumpAndSettle();
+    expect(find.text('سجل الشحن'), findsOneWidget);
+
+    final refresh = tester.widget<RefreshIndicator>(
+      find.byType(RefreshIndicator),
+    );
+    await refresh.onRefresh();
+    await tester.pumpAndSettle();
+    expect(reads, hasLength(3));
+    expect(historyReads, 3);
+    reads.last.complete(languagePolicy(2, arabic: false));
+    await tester.pumpAndSettle();
+    final englishTitle = find.text('Charging history');
+    expect(englishTitle, findsOneWidget);
+    expect(Directionality.of(tester.element(englishTitle)), TextDirection.ltr);
+    expect(find.text('العربية'), findsNothing);
+    expect((await SharedPreferences.getInstance()).getString(preference), 'ar');
+    await tester.pumpWidget(const SizedBox());
+  });
 }

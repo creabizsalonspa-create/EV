@@ -1,5 +1,56 @@
 {
   "merged": {
+    "pull_request": 931,
+    "source": "d9f1c4158846ea46027026158b8a8c445b07ca54",
+    "merge": "b25c709964b6b8d7dd774de476afa2a1ac9d0311",
+    "platform_run": 52824773873,
+    "verified_jobs": [
+      "recovery-acceptance",
+      "finance-postgres",
+      "csms-recovery",
+      "staging-image",
+      "business-platform",
+      "connector-postgres"
+    ]
+  },
+  "prepared": {
+    "baseline": "100e7002a7533b6f7ab4a912866f11bd59a2f924",
+    "web_language_and_diagnostics": {
+      "branch": "integration/prepared-language-and-diagnostic-serialization-20261230",
+      "verification": "Email notices Chromium and nine diagnostic history cases passed locally. The original versions reproduced the regressions. Hosted verification pending.",
+      "next_action": "Run the protected Platform checks on the follow-up pull request, including web session and vendor diagnostics."
+    },
+    "other_candidates": [
+      {
+        "branch": "agent4/prepared-hasone-source-history-language-817-20261230",
+        "source": "927a9f09d6f2d0e92efc2223d8da97934f6a84f0",
+        "requirement": "2.10.5",
+        "verification": "Explicit history refresh rechecks the centrally authorized language. Static verification passed. Flutter widget and development builds pending."
+      },
+      {
+        "branch": "agent2/prepared-catalog-observation-clock-20261230",
+        "source": "aed030194575b77ef981b6ce561d3d7e796e5f97",
+        "requirement": "6.4.7",
+        "verification": "English and Arabic Chromium passed in Dubai and Los Angeles. Native and hosted checks pending."
+      },
+      {
+        "branch": "agent3/prepared-partner-billing-audited-snapshot-20261230",
+        "source": "d108f0c798d60f9be6cb9ee3569c2628163f3dbe",
+        "requirement": "7.3.7",
+        "verification": "Twenty-two isolated PHP and CSV cases passed in Dubai and Los Angeles. Connected Laravel and Pint pending."
+      },
+      {
+        "branch": "agent1/prepared-diagnostic-ancestor-lifetime-20261231",
+        "source": "3474ed8c91b9440bc799cf832c5298dd248c9cab",
+        "requirement": "5.2.9",
+        "verification": "Ten isolated Node diagnostic tests passed in Dubai and Los Angeles. Hosted Platform checks pending."
+      }
+    ],
+    "canonical_integration_base": "b25c709964b6b8d7dd774de476afa2a1ac9d0311",
+    "next_action": "Verify HAS.ONE native builds, Flutter widget tests and protected Platform validation on the exact native language candidate."
+  },
+  "requirement_evidence": "Original inventory and production acceptance remain authoritative. The scoped repairs supply no additional completed original requirement or production acceptance.",
+  "previous_merge": {
     "pull_request": 930,
     "source": "100e7002a7533b6f7ab4a912866f11bd59a2f924",
     "merge": "c00a951c6d42c5d4fd40cd5cbc9b75b1b94309a7",
@@ -13,50 +64,6 @@
       "csms-recovery",
       "business-platform",
       "financial-browser"
-    ]
-  },
-  "prepared": {
-    "baseline": "100e7002a7533b6f7ab4a912866f11bd59a2f924",
-    "web_language_and_diagnostics": {
-      "branch": "integration/prepared-language-and-diagnostic-serialization-20261230",
-      "verification": "Email notices Chromium and nine diagnostic history cases passed locally. The original versions reproduced the regressions. Hosted verification pending.",
-      "next_action": "Run the protected Platform checks on the follow-up pull request, including web session and vendor diagnostics."
-    },
-    "other_candidates": [
-      {
-        "branch": "agent4/prepared-hasone-source-history-language-817-20261230",
-        "source": "dc6af2da638991582640ba23560148f81d6acc8e",
-        "requirement": "2.10.5",
-        "verification": "Static review passed. Native Flutter execution and hosted validation pending. See #817 reconciliation and checkpoint."
-      },
-      {
-        "branch": "agent2/prepared-catalog-observation-clock-20261230",
-        "source": "d8b4b6c50bc0786fbf95752fdd8e9aab5194adc0",
-        "requirement": "6.4.7",
-        "verification": "Chromium passed in Dubai and Los Angeles. Original source accepted invalid snapshot clocks. Hosted validation pending."
-      },
-      {
-        "branch": "agent3/prepared-partner-billing-audited-snapshot-20261230",
-        "source": "12a4f3cb474760314cde48b01fe390b3d3fc2cba",
-        "requirement": "7.3.7",
-        "verification": "Sixteen isolated PHP and CSV cases passed in Dubai and Los Angeles. Connected Laravel, Pint and hosted validation pending."
-      }
-    ],
-    "canonical_integration_base": "c00a951c6d42c5d4fd40cd5cbc9b75b1b94309a7"
-  },
-  "requirement_evidence": "Original inventory and production acceptance remain authoritative. The scoped repairs supply no additional completed original requirement or production acceptance.",
-  "previous_merge": {
-    "pull_request": 929,
-    "source": "48844354cda38b85e7c5cd59de17e13f825211a3",
-    "merge": "a30e572b5faac10cde34d7c1cd13b6fbdfbc03a7",
-    "platform_run": 52721767329,
-    "verified_jobs": [
-      "connector-postgres",
-      "csms-recovery",
-      "finance-postgres",
-      "staging-image",
-      "business-platform",
-      "recovery-acceptance"
     ]
   }
 }
