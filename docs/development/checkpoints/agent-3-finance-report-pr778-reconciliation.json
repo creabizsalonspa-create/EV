@@ -31,12 +31,23 @@
   },
   "dependent_follow_up": "PR #804 at fb92123494bd21f1b216888cebe19ae520fe4928 applies in check mode over exact #778. It remains an independent follow-up for chronological cash and receipt, journal and quote linkage validation.",
   "integration_status": "Prepared for the existing PR #778. The original PR ref remains available for protected integration. PostgreSQL and hosted verification are pending.",
-  "remaining_implementation": "Validate the prepared candidate on PostgreSQL and the protected verification path. Keep original requirement stages open pending broader realized revenue, settlement and operator evidence.",
+  "remaining_implementation": "Run required protected checks and retain separate evidence for broader realized revenue, settlement and operator acceptance.",
   "latest_preflight": {
     "canonical": "28b2eb5233b70dcf14957020a7d3620b892213e6",
     "previous_prepared_source": "798e56d9997cec0abf1fcccfe32893301fc7ac24",
     "source_match": "Controller, feature test and finance dependencies were checked against the exact protected source. Changes since the previous base are disjoint.",
     "verification": "PHP 8.4.27 in-memory SQLite ran 52 focused tests with 530 assertions. Pint and Git whitespace checks passed.",
-    "postgres": "The local runtime lacks PostgreSQL and pdo_pgsql. Use protected PostgreSQL verification."
+    "postgres": "Focused PostgreSQL 17.12 verification passed locally. Protected PostgreSQL verification remains pending."
+  },
+  "postgres_preflight": {
+    "engine": "PostgreSQL 17.12",
+    "runtime": "PHP 8.4.27 with pdo_pgsql",
+    "source": "bac0d59fb039831178a86488958adf1862e87779",
+    "tests": 52,
+    "assertions": 530,
+    "result": "passed",
+    "scope": "CommercialFinanceTest, FinancialAnalyticsTest and VendorRevenueCohortTest on a fresh disposable loopback database.",
+    "setup_note": "The first harness omitted the PHP cURL extension for the Arabic PDF test. The corrected harness included cURL and intl and all tests passed.",
+    "protected_status": "Hosted PostgreSQL and Platform verification still pending."
   }
 }
