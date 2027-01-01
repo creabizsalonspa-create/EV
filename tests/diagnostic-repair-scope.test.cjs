@@ -76,7 +76,7 @@ test("diagnostic download controls and fetch use the same bounded receipt metada
     assert.equal(context.downloadable({ ...receipt, ...invalid }), false);
   }
   assert.match(source.slice(end), /if \(!historyCurrent\(\) \|\| !downloadable\(row\)\) return;/);
-  assert.match(source.slice(end), /if \(downloadable\(row\)\)\s+button\(card, "Download private diagnostic file"/);
+  assert.match(source.slice(end), /if \(downloadable\(row\)\) \{[^}]+button\(card, "Download private diagnostic file"/);
 });
 
 test("diagnostic transfer stops before reading a body with contradictory unencoded length", async () => {
