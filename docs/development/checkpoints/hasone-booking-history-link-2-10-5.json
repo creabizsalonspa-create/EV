@@ -1,0 +1,9 @@
+{
+  "requirement_ids": ["2.10.5"],
+  "canonical_base": "30d7b6e502eb1770e06b5fdf784726085091cb72",
+  "canonical_booking_screen_blob": "556fe26c4cbc5bdcdaa24af4a6ce778d7f620bed",
+  "workflow": "HAS.ONE customer booking list charging history link",
+  "implementation": "Use the existing Super Admin language policy to show the charging history link in English with left-to-right layout or in authorized Arabic with right-to-left layout. The link retains its existing placement and opens the same charging history screen.",
+  "verification": "Compared the candidate with the verified canonical booking screen blob. A source check reproduced the fixed bilingual baseline label and confirmed that the candidate uses the shared policy and preserves the existing navigation and booking fetch call sites. Git whitespace checks passed. Added a widget regression for English startup, authorized Arabic, revocation fallback, saved preference restoration, link availability and unchanged booking read count.",
+  "pending": "Run the widget regression and required protected HAS.ONE development builds and Platform checks. Flutter and Dart were unavailable locally. The original full workflow translation audit and production acceptance remain open."
+}

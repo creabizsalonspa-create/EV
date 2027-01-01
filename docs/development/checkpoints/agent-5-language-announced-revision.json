@@ -1,0 +1,19 @@
+{
+  "requirement_ids": ["2.10.5"],
+  "canonical_base": "30d7b6e502eb1770e06b5fdf784726085091cb72",
+  "local_exact_source_baseline": "370be6292327e6b4f8126134a0047a732bf8f25e",
+  "changed_blobs": {
+    "services/business-api/public/language-activation.js": {
+      "before": "30ee652b802e12bc594d960373483158283f736c",
+      "after": "0bbf94e99bbaceb5e4a68a6ac988984932c21c79"
+    },
+    "tests/language-activation.cjs": {
+      "before": "efa94facc571d0bbc7093cba4ce19972d1f0bd68",
+      "after": "75a0c83228938a93cdd9e33e07551ef4eab6fd57"
+    }
+  },
+  "finding": "A stale public policy could enable Arabic below a Super Admin revision announced to another tab. A page reload started without the announced revision.",
+  "implementation": "Browser sessions require a server policy at or above the newest announced revision before offering Arabic. A new revision falls back to English while the independent server refresh completes, and a page reload reads the stored revision before requesting policy. An older receipt cannot lower the stored revision. The saved Arabic preference and the existing confirmed policy checks are preserved.",
+  "verification": "The new Node VM regression failed on exact canonical language scripts. The full language-activation suite, including the actual Chromium cross-tab and reload case with a deliberately stale public read, passed with TZ=Asia/Dubai and TZ=America/Los_Angeles. JavaScript syntax and Git whitespace checks passed.",
+  "remaining": "Run protected exact-head Platform verification when available. Full workflow translation and production acceptance remain open."
+}
