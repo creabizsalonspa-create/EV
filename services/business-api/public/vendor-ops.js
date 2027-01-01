@@ -2294,7 +2294,7 @@ window.createVendorWorkspace = ({
             if (!historyCurrent()) return;
             if ([401, 419].includes(response.status)) {
                 expired();
-                throw Error("Private diagnostic session expired.");
+                return;
             }
             if (
                 !response.ok ||
@@ -2550,10 +2550,21 @@ window.createVendorWorkspace = ({
                         raw("p", row.file_size + " B"),
                         raw("p", row.file_sha256),
                     );
-                if (downloadable(row))
-                    button(card, "Download private diagnostic file", () =>
-                        download(row),
-                    );
+                if (downloadable(row)) {
+                    const status = document.createElement("p");
+                    status.setAttribute("role", "status");
+                    button(card, "Download private diagnostic file", async () => {
+                        if (!historyCurrent()) return;
+                        status.replaceChildren();
+                        try {
+                            await download(row);
+                        } catch (error) {
+                            if (historyCurrent() && error.name !== "AbortError")
+                                status.append(ui("span", "Private diagnostic download failed. Try again or refresh diagnostic history."));
+                        }
+                    });
+                    card.append(status);
+                }
                 if (!row.cancelled_at)
                     button(card, "Inspect diagnostic source", () =>
                         changeDiagnosticHistory("POST", "/" + row.id + "/observe", {}),

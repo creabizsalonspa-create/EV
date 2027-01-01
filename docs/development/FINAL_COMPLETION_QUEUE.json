@@ -1,5 +1,5 @@
 {
-  "canonical_sha": "db3c704cbaef1395b314d7e466d4d8eaabc285d5",
+  "canonical_sha": "28b2eb5233b70dcf14957020a7d3620b892213e6",
   "inventory": "docs/evidence/requirements/inventory.json",
   "coverage": {
     "original_requirements": 312,
@@ -299,15 +299,15 @@
       "primary_agent": 4,
       "supporting_agent": null,
       "status": "MERGED_PENDING_EVIDENCE",
-      "implementation_reference": "Central activation #818 and scoped HAS.ONE language changes #932, #935 and #937 are merged. #937 merged at db3c704cbaef1395b314d7e466d4d8eaabc285d5.",
+      "implementation_reference": "Central activation #818 and scoped HAS.ONE language changes #932, #935, #937 and #938 are merged. #938 merged at 28b2eb5233b70dcf14957020a7d3620b892213e6.",
       "historical_lead": "#342, #228",
       "remaining_functionality": "Complete the workflow translation audit across hosted web and native surfaces for English default, authorized Arabic and RTL, disable and re-enable, and fallback and recovery. Vendor reservation authority #795 is merged and remains subject to the cross-surface translation audit.",
-      "active_branch": "agent4/prepared-hasone-booking-confirmation-language-20270101",
+      "active_branch": null,
       "active_pr": null,
-      "latest_source_sha": "a5894feb12a5602a6e132e22c2e6f699f1facb86",
-      "applicable_tests": "All eight exact-head checks passed for #937, including Flutter and native builds. The booking confirmation follow-up passed 95 local Flutter tests with four connected-fixture skips and passed Dart analysis. Both prepared booking widgets passed together.",
+      "latest_source_sha": "8b192cf28914789b0e21cabacaeac9c7b5719543",
+      "applicable_tests": "All eight exact-head checks passed for #938, including both native jobs. Local Flutter passed 95 tests with four connected-fixture skips, and Dart analysis passed.",
       "external_dependency": null,
-      "next_action": "Verify the booking confirmation follow-up through protected Platform and HAS.ONE checks. Complete the original cross-client translation audit."
+      "next_action": "Continue the original cross-client translation audit under the shared language policy."
     },
     {
       "id": "2.10.6",
@@ -1091,7 +1091,7 @@
       "latest_source_sha": "febabd53827cad56d9c5fa19af4cf1591ca5032f",
       "applicable_tests": "Prepared diagnostics passed the synthetic Chromium vendor section and all 10 Node tests alongside #937 language source. Protected verification for the prepared change is pending.",
       "external_dependency": null,
-      "next_action": "Verify the prepared diagnostics candidate through hosted checks and preserve separate operator-authorized physical equipment and native acceptance."
+      "next_action": "Verify the prepared receipt-local English and Arabic download recovery through protected Platform checks, then reconcile the outstanding operator and native acceptance."
     },
     {
       "id": "5.2.10",
