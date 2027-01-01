@@ -1,0 +1,25 @@
+{
+  "agent": 4,
+  "requirement_ids": [
+    "2.10.5"
+  ],
+  "canonical_base": "96c985033d5eee0d675d1a777bb3567a2b2edfd6",
+  "candidate_local_commit": "6c3c33f633f0337191d7f1568746fe56249662e0",
+  "workflow": "HAS.ONE customer booking confirmation",
+  "implementation": "The mounted confirmation screen follows the shared Super Admin language policy for app-owned copy and reading direction. The existing English defaults, including explicit hosted checkout defaults, render in Arabic when the policy and saved preference allow it. Custom provider copy, receipt data, navigation actions and payment workflow source are preserved.",
+  "verification": {
+    "source": "The 287 archived native app paths match the source snapshot except for the candidate screen. The archive base has no HAS.ONE app changes relative to the stated canonical commit. Exact GitHub blobs also match payment, confirmation preimage, language policy and the dependency lockfile. Patch applicability and Git whitespace checks passed.",
+    "dependencies": "Resolved the unchanged canonical lockfile offline with lockfile enforcement using 138 checksum-verified hosted package archives.",
+    "baseline": "The widget regression failed on the exact canonical screen because English inherited right-to-left direction.",
+    "candidate": "95 Flutter tests passed, including the mounted widget regression for English startup, Arabic enablement, English fallback on revocation, preference restoration, receipt values, both actions, and layout at 390 and 320 pixels. Four connected-fixture tests skipped because their local harnesses were absent.",
+    "analysis": "Dart analysis passed on the two changed files.",
+    "combined_preflight": "The booking-history navigation regression from exact #937 source a5894feb12a5602a6e132e22c2e6f699f1facb86 and this booking-confirmation regression both passed in a single lockfile-enforced offline Flutter run."
+  },
+  "integration": "Prepared source. Exact protected HAS.ONE native and Platform checks are pending.",
+  "next_action": "Carry this independently scoped change forward after the preceding protected candidate is resolved and verify the exact source through the protected native and platform checks.",
+  "requirement_status": "Original cross-client workflow translation and production acceptance remain open.",
+  "blob_shas": {
+    "apps/hasone-customer/lib/feature/Booking/UI/screen/booking_confirm_screen.dart": "c870d6b649e4ac1c096a28166ff3a2475b077d13",
+    "apps/hasone-customer/test/booking_confirmation_language_test.dart": "ce600bfeabd1112086382114eccaa7d9399d2d39"
+  }
+}
