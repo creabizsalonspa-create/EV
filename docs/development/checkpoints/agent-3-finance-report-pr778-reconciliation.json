@@ -1,0 +1,32 @@
+{
+  "agent": 3,
+  "requirement_ids": ["3.5.9", "3.6.2"],
+  "canonical_sha": "96c985033d5eee0d675d1a777bb3567a2b2edfd6",
+  "existing_pr": 778,
+  "existing_pr_head": "1faf0c63577b8da6863f505ae99e2dc41bbc3ea3",
+  "local_branch": "agent3/reconcile-existing-778",
+  "local_canonical_file_pin": "a2a90a1c3d0e1da1e93b75adce7becee3a2f5cd1",
+  "local_exact_pr_commit": "af4328bd4abd5ced6f809176809aa029d42650b9",
+  "local_source_commit": "aa0fa5599d21173613fce6c5df16c17502c7130b",
+  "implementation": "Applied both files of the existing #778 patch cleanly to exact canonical blobs. Preserved its entire production controller and existing regressions. Added a report regression where a 60-minor-unit refund exceeds its own 40-minor-unit capture even though another invoice brings the currency group to 140 captured. The report rejects the invalid invoice for affected readers, preserves an unrelated vendor's valid balance and leaves the journal count intact.",
+  "blobs": {
+    "canonical_controller": "4f5695f63658a2c0df48142ecf04fa8fd0ade3da",
+    "canonical_feature_test": "6f2103f294ef7520647eb13bad7fd10241d8bdaf",
+    "existing_pr_and_local_controller": "d79da98f8eed853e76d85e29424824a79e90fb3b",
+    "existing_pr_feature_test": "e92afd244b9136a5f1531346e3a94b8649834b82",
+    "local_feature_test": "a776324f4038ef050a093d82dda8e2b73a2408be",
+    "canonical_finance_service": "98ff6282234ff9963a9855818262ff6445b2469b",
+    "canonical_finance_migration": "844e77cae139e0dfe940ef616571b05b5a289143",
+    "canonical_routes": "9b83293adb1529a1ef57d31997857d13f5c216a5",
+    "canonical_composer_lock": "8a64c152021cbfc1690d5fd66e1e651796e24abf",
+    "canonical_financial_analytics_feature_test": "f3a8107bbd00738b6fb7c7018b870eb08777ed29",
+    "canonical_vendor_revenue_cohort_feature_test": "6f9a6cb87fcbd7e09293ec71dd766d5bbf3552fe"
+  },
+  "verification": {
+    "environment": "Local PHP 8.4.27, PHPUnit 11.5.57 and in-memory SQLite. The harness uses an archived service tree with controller, test and relevant dependency blobs matched to the canonical GitHub ref. The canonical FinanceService was copied into the harness.",
+    "passed": "CommercialFinanceTest, FinancialAnalyticsTest and VendorRevenueCohortTest passed (52 tests, 530 assertions), Laravel Pint passed on the two touched files, and git diff --check passed."
+  },
+  "dependent_follow_up": "PR #804 at fb92123494bd21f1b216888cebe19ae520fe4928 applies in check mode over exact #778. It remains an independent follow-up for chronological cash and receipt, journal and quote linkage validation.",
+  "integration_status": "Local source and tests only. GitHub refs and workflows were left untouched. PostgreSQL and required hosted checks remain pending.",
+  "remaining_implementation": "Validate the prepared candidate on PostgreSQL and the protected verification path. Keep original requirement stages open pending broader realized revenue, settlement and operator evidence."
+}
