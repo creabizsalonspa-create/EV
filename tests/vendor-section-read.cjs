@@ -351,21 +351,38 @@ const assert = require("node:assert/strict");
     await refresh.click();
     await translatedSource.waitFor();
     const noticesBeforeTransfer = await diagnostics.evaluate(() => notices.length);
+    const readsBeforeTransfer = await diagnostics.evaluate(() => diagnosticReads);
+    const transferStatus = diagnostics.locator("[data-diagnostic-receipt]").getByRole("status");
+    const transferFailure = "Private diagnostic download failed. Try again or refresh diagnostic history.";
+    const arabicTransferFailure = "تعذّر تنزيل ملف التشخيص الخاص. حاول مرة أخرى أو حدّث سجل التشخيص.";
     await download.click();
-    await diagnostics.waitForFunction((count) => notices.length > count, noticesBeforeTransfer);
+    await transferStatus.getByText(transferFailure, { exact: true }).waitFor();
     assert.deepEqual(await diagnostics.evaluate(() => downloadReceipts), []);
-    const noticesBeforeChecksum = await diagnostics.evaluate(() => notices.length);
+    await diagnostics.evaluate(() => {
+      window.EvLanguages.language = "ar";
+      dispatchEvent(new Event("ev:language-activation"));
+    });
+    await transferStatus.getByText(arabicTransferFailure, { exact: true }).waitFor();
+    await diagnostics.evaluate(() => {
+      window.EvLanguages.language = "en";
+      dispatchEvent(new Event("ev:language-activation"));
+    });
+    await transferStatus.getByText(transferFailure, { exact: true }).waitFor();
     await diagnostics.evaluate(() => {
       window.diagnosticTransferLength = "3";
       window.diagnosticTransferCorrupt = true;
     });
     await download.click();
-    await diagnostics.waitForFunction((count) => notices.length > count, noticesBeforeChecksum);
+    await download.and(diagnostics.locator("button:enabled")).waitFor();
+    await transferStatus.getByText(transferFailure, { exact: true }).waitFor();
     assert.deepEqual(await diagnostics.evaluate(() => downloadReceipts), []);
     await diagnostics.evaluate(() => { window.diagnosticTransferCorrupt = false; });
     await download.click();
     await diagnostics.waitForFunction(() => downloadReceipts.length === 1);
     assert.deepEqual(await diagnostics.evaluate(() => downloadReceipts), ["charger-log-12.bin"]);
+    assert.equal(await transferStatus.textContent(), "");
+    assert.equal(await diagnostics.evaluate(() => notices.length), noticesBeforeTransfer);
+    assert.equal(await diagnostics.evaluate(() => diagnosticReads), readsBeforeTransfer);
     assert.deepEqual(await diagnostics.evaluate(() => diagnosticDownloads), Array.from({ length: 3 }, () => ({
       url: "/api/vendor-ops/companies/1/chargers/3/diagnostic-logs/12/download",
       credentials: "same-origin", redirect: "error", hasSignal: true,
@@ -375,18 +392,21 @@ const assert = require("node:assert/strict");
       window.transfers = [];
       window.fetch = (_, { signal }) => new Promise((resolve, reject) => {
         transfers.push(signal);
-        signal.addEventListener("abort", () => reject(signal.reason));
+        signal.addEventListener("abort", () => reject(new TypeError("Retired diagnostic fixture transfer")));
       });
     });
     await download.click();
     await diagnostics.evaluate(() => dispatchEvent(new Event("pagehide")));
     assert.equal(await diagnostics.evaluate(() => transfers[0].aborted), true);
+    assert.equal(await transferStatus.count(), 0);
     await refresh.click();
     await download.click();
     assert.equal(await diagnostics.evaluate(() => transfers[1].aborted), false);
     await refresh.click();
     await translatedSource.waitFor();
     assert.equal(await diagnostics.evaluate(() => transfers[1].aborted), true);
+    assert.equal(await transferStatus.textContent(), "");
+    assert.equal(await diagnostics.evaluate(() => notices.length), noticesBeforeTransfer);
     console.log("PASS: page departure and receipt replacement abort private transfers independently.");
 
     const firmwarePage = await fixture(false, false, false, true);

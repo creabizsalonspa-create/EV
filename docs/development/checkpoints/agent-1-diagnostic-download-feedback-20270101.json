@@ -1,0 +1,32 @@
+{
+  "agent": 1,
+  "requirement_id": "5.2.9",
+  "canonical_branch": "development/fullstack-continuation",
+  "canonical_sha": "96c985033d5eee0d675d1a777bb3567a2b2edfd6",
+  "baseline_commit": "971d3a8ba651b56aec27b522757847c14f764c62",
+  "candidate_branch": "agent1/diagnostic-download-feedback-5-2-9",
+  "candidate_commit": "ec0f3255d24b197ca3b47215a5bc744a0428f02f",
+  "candidate_status": "LOCAL_TESTED_PENDING_PROTECTED_INTEGRATION",
+  "implementation": "Surface private diagnostic download failures in the current receipt's live status. Localize the recovery instruction in English and Arabic. Clear it on retry and retire it with the receipt. Keep session-expiry handling and verified file transfer in the existing path.",
+  "canonical_blobs": {
+    "services/business-api/public/vendor-ops.js": "58d2e246bda661f3bec4a012bb6f279b4b7ad7ac",
+    "services/business-api/public/locale-data.js": "9472b3aad1aaa9785df1683042076a5795bbcf0e",
+    "tests/diagnostic-repair-scope.test.cjs": "ef0b5abcfbffde0c13675a96b5abc4bbaea668e9",
+    "tests/vendor-section-read.cjs": "edd15b5ae5beaa059d43488ee477606b661c363a"
+  },
+  "local_evidence": [
+    "Ran the candidate vendor-section-read.cjs browser test against exact canonical source blobs. The first three adjacent cases passed, then the regression failed waiting for the missing receipt-local failure status.",
+    "The complete candidate vendor-section-read.cjs run passed on Chromium against a synthetic routed fixture. It verified length and digest rejection, live English and Arabic status, explicit retry and download, no history reload or global notice, and suppression when page departure or receipt replacement aborts the transfer.",
+    "Node v24.24.0 passed all 10 diagnostic-repair-scope tests and all 14 station-time tests. Changed JavaScript files passed Node syntax and Git whitespace checks.",
+    "The adjacent language-activation Node and Chromium suite passed with the exact canonical admin-language-settings.js fixture and the candidate locale dictionary."
+  ],
+  "next_action": "After the protected language candidate integrates, refresh this existing diagnostic candidate against the merged base and start its protected Platform checks when capacity permits.",
+  "remaining_acceptance": "Full diagnostic acceptance still requires operator-authorized physical equipment and native-client evidence.",
+  "integration_preflight": {
+    "date": "2027-01-01",
+    "language_candidate": "a5894feb12a5602a6e132e22c2e6f699f1facb86",
+    "diagnostics_candidate": "4553698bd362b938194cfc6a5c5bb744cf533876",
+    "source_overlap": "The code changes are disjoint. The browser preflight used both candidates’ exact language activation and diagnostic source blobs.",
+    "verification": "Chromium language activation and vendor section-read suites passed with TZ=Asia/Dubai. All 10 Node diagnostic scope tests passed on the combined view. Protected Platform CI remains pending."
+  }
+}
