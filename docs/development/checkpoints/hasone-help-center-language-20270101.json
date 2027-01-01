@@ -1,0 +1,27 @@
+{
+  "agent": 4,
+  "requirement_id": "2.10.5",
+  "workflow": "HAS.ONE Profile → Help Center FAQ and Contact Support",
+  "canonical_base": "2014d49c42cd2b94bd762ab186f93af4dbf6b5de",
+  "baseline_pr": 940,
+  "baseline_pr_head": "d196c02088566d10a5f381190dfe44536ed3b50d",
+  "local_baseline_commit": "bacc0441f92170607d212cef861a52839497aa30",
+  "candidate_local_commit": "7d4bd991558bff79a25adc32e476d9be99480f3a",
+  "candidate_patch_sha256": "427641fd82c6543b855f275d6995a1d3cc786a3b69bd72711b372c4f61226280",
+  "implementation": "Apply the shared Super Admin language policy to the existing Help Center FAQ, support prompt and Contact Support dialog. Use English LTR by default and live authorized Arabic RTL. Keep the current FAQ expansion and dialog open through policy changes. Keep existing email and phone display values left-to-right.",
+  "verification": {
+    "source": "The app-only snapshot layers the four #940 HAS.ONE changes over the exact 28b2eb5 app snapshot. GitHub compare identified those as the only changes to the app between 28b2eb5 and #940, and each of the four overlay blobs, the FAQ preimage and unchanged lockfile matched GitHub blob SHAs.",
+    "dependencies": "Flutter 3.35.7 resolved the unchanged lockfile offline with --enforce-lockfile using the existing package cache.",
+    "baseline": "The final test uses the same blob on the isolated #940 app baseline and the candidate. On the baseline, English Help Center text inherited RTL.",
+    "candidate": "The final regression passed in the full customer app suite with 99 passing tests and four existing connected fixture skips. It covers narrow layout, actual Profile navigation, English fallback, Arabic enable, mounted dialog revocation and restore, persistent preference, retained FAQ expansion and literal contact direction.",
+    "analysis": "Targeted analyzer found only the pre-existing file_names informational lint on Help_Center_FAQ_screen.dart, reproduced on the baseline. Git whitespace and patch application checks passed."
+  },
+  "blob_shas": {
+    "baseline_screen": "79be105c6bf4c7aafae4ce1870cb77c5bdcff606",
+    "candidate_screen": "c0225b085f115478be24d9525ac9a6797d507d2e",
+    "candidate_test": "f2638f8c673d8fd42fbf6383dc0180317e1cbd9d",
+    "unchanged_lockfile": "be4fcbe0c0f812dfac6e4f5cc0fa5e7030554b46"
+  },
+  "integration": "Prepared on the tested #940 head. Protected Native and Platform verification are pending.",
+  "requirement_status": "Original cross-client translation audit and production acceptance remain open."
+}
