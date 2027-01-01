@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:evcharg/app/resource.dart';
 import 'package:evcharg/app/widget_button.dart';
 import 'package:evcharg/app/wtext.dart';
+import 'package:evcharg/feature/Booking/charging_language.dart';
 import 'package:evcharg/feature/profile/UI/controller/profile_controller.dart';
 import 'package:evcharg/feature/profile/UI/screen/edit_profile_screen.dart';
 import 'package:evcharg/feature/profile/UI/screen/My_Vehicle_screen.dart';
@@ -40,6 +41,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final useArabic = ChargingLanguageScope.maybeOf(context)?.useArabic ?? false;
+    return Directionality(
+      textDirection: useArabic ? TextDirection.rtl : TextDirection.ltr,
+      child: _buildProfile(useArabic),
+    );
+  }
+
+  Widget _buildProfile(bool useArabic) {
     return Scaffold(
       backgroundColor: R.color.offWhite,
       body: SingleChildScrollView(
@@ -69,7 +78,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ),
                         Expanded(
                           child: Center(
-                            child: WText(text: 'Profile', color: R.color.darkNavy, fontSize: 18.sp, fontWeight: FontWeight.w700),
+                            child: WText(
+                              text: useArabic ? 'الملف الشخصي' : 'Profile',
+                              color: R.color.darkNavy,
+                              fontSize: 18.sp,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
                         SizedBox(width: 22.w),
@@ -128,7 +142,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    WText(text: p?.fullName ?? 'User', color: R.color.darkNavy, fontSize: 15.sp, fontWeight: FontWeight.w700),
+                                    WText(
+                                      text: p?.fullName ?? (useArabic ? 'المستخدم' : 'User'),
+                                      color: R.color.darkNavy,
+                                      fontSize: 15.sp,
+                                      fontWeight: FontWeight.w700,
+                                    ),
                                     SizedBox(height: 2.h),
                                     WText(text: p?.email ?? '', color: R.color.neutralGray, fontSize: 12.sp, fontWeight: FontWeight.w400),
                                   ],
@@ -158,7 +177,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           // ── Stats card (327 x 84) ──
                           Container(
                             width: 327.w,
-                            height: 84.h,
+                            constraints: BoxConstraints(minHeight: 84.h),
                             padding: EdgeInsets.all(16.w),
                             decoration: BoxDecoration(
                               color: const Color(0xFFEBFBF2),
@@ -169,11 +188,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               child: Row(
                                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                 children: [
-                                  _statItem('${p?.sessions ?? 0}', 'Sessions'),
+                                  _statItem(
+                                    '${p?.sessions ?? 0}',
+                                    useArabic ? 'الجلسات' : 'Sessions',
+                                  ),
                                   VerticalDivider(color: R.color.lightGray, width: 1.w, thickness: 1),
-                                  _statItem('${p?.kwhUsed?.toStringAsFixed(1) ?? '0'}', 'kwh used'),
+                                  _statItem(
+                                    p?.kwhUsed?.toStringAsFixed(1) ?? '0',
+                                    useArabic ? 'كيلوواط ساعة مستخدمة' : 'kwh used',
+                                  ),
                                   VerticalDivider(color: R.color.lightGray, width: 1.w, thickness: 1),
-                                  _statItem('${p?.favourites ?? 0}', 'Favourites'),
+                                  _statItem(
+                                    '${p?.favourites ?? 0}',
+                                    useArabic ? 'المفضلة' : 'Favourites',
+                                  ),
                                 ],
                               ),
                             ),
@@ -194,19 +222,47 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                       child: Column(
                         children: [
-                          _menuItem(Icons.directions_car_outlined, 'My Vehicle', onTap: () => Get.to(() => const MyVehicleScreen())),
+                          _menuItem(
+                            Icons.directions_car_outlined,
+                            useArabic ? 'مركبتي' : 'My Vehicle',
+                            onTap: () => Get.to(() => const MyVehicleScreen()),
+                          ),
                           _menuDivider(),
-                          _menuItem(Icons.bookmark_border_outlined, 'Saved Locations', onTap: () => Get.to(() => const SavedLocationsScreen())),
+                          _menuItem(
+                            Icons.bookmark_border_outlined,
+                            useArabic ? 'المواقع المحفوظة' : 'Saved Locations',
+                            onTap: () => Get.to(() => const SavedLocationsScreen()),
+                          ),
                           _menuDivider(),
-                          _menuItem(Icons.favorite_border, 'Favourite Station', onTap: () => Get.to(() => const FavouriteStationScreen())),
+                          _menuItem(
+                            Icons.favorite_border,
+                            useArabic ? 'محطة مفضلة' : 'Favourite Station',
+                            onTap: () => Get.to(() => const FavouriteStationScreen()),
+                          ),
                           _menuDivider(),
-                          _menuItem(Icons.notifications_none_outlined, 'Notification', onTap: () => Get.to(() => const NotificationScreen())),
+                          _menuItem(
+                            Icons.notifications_none_outlined,
+                            useArabic ? 'الإشعارات' : 'Notification',
+                            onTap: () => Get.to(() => const NotificationScreen()),
+                          ),
                           _menuDivider(),
-                          _menuItem(Icons.privacy_tip_outlined, 'Privacy Policy', onTap: () => Get.to(() => const PrivacyPolicyScreen())),
+                          _menuItem(
+                            Icons.privacy_tip_outlined,
+                            useArabic ? 'سياسة الخصوصية' : 'Privacy Policy',
+                            onTap: () => Get.to(() => const PrivacyPolicyScreen()),
+                          ),
                           _menuDivider(),
-                          _menuItem(Icons.help_outline, 'Help Center', onTap: () => Get.to(() => const HelpCenterFaqScreen())),
+                          _menuItem(
+                            Icons.help_outline,
+                            useArabic ? 'مركز المساعدة' : 'Help Center',
+                            onTap: () => Get.to(() => const HelpCenterFaqScreen()),
+                          ),
                           _menuDivider(),
-                          _menuItem(Icons.share_outlined, 'Share App', onTap: () {}),
+                          _menuItem(
+                            Icons.share_outlined,
+                            useArabic ? 'مشاركة التطبيق' : 'Share App',
+                            onTap: () {},
+                          ),
                         ],
                       ),
                     ),
@@ -214,7 +270,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
                     // ── Logout button ──
                     WButton(
-                      label: 'Logout',
+                      label: useArabic ? 'تسجيل الخروج' : 'Logout',
                       buttonColor: const Color(0xFFFFE5E5),
                       textColor: R.color.darkNavy,
                       decorationType: DecorationType.solid,
