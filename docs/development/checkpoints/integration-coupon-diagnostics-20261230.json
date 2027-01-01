@@ -1,22 +1,36 @@
 {
   "merged": {
-    "pull_request": 934,
-    "source": "494afa4b9e572becb156a0a752f184a2ccd5b108",
-    "merge": "3bec12e21975e4ac869184948ca35395053992b2",
+    "pull_request": 935,
+    "source": "3b13c0bc27a0f5b67a5b0c80d7aa1af2b576e3e5",
+    "merge": "30d7b6e502eb1770e06b5fdf784726085091cb72",
     "runs": [
-      52931592519,
-      52931592634
+      52965710004,
+      52965709964
     ],
     "verified_jobs": [
       "recovery-acceptance",
-      "business-platform",
-      "finance-postgres",
-      "native (ubuntu-latest)",
       "staging-image",
+      "finance-postgres",
+      "business-platform",
+      "connector-postgres",
+      "hasone-native (macos-15)",
       "csms-recovery",
-      "native (macos-15)",
-      "connector-postgres"
-    ]
+      "hasone-native (ubuntu-latest)"
+    ],
+    "canonical_verification": {
+      "offline_qa": {
+        "id": 53069755907,
+        "result": "success"
+      },
+      "platform": {
+        "id": 53069755919,
+        "result": "queued when checked"
+      },
+      "hasone_native": {
+        "id": 53069755990,
+        "result": "queued when checked"
+      }
+    }
   },
   "prepared": {
     "baseline": "100e7002a7533b6f7ab4a912866f11bd59a2f924",
@@ -43,10 +57,11 @@
       },
       {
         "branch": "agent3/prepared-partner-billing-audited-snapshot-20261230",
-        "source": "5fe9a82f21522d4f6417cd828b9b25b1df2c6c2d",
+        "source": "9b6d29417696df3ae6a7be954b0475d38c193b45",
         "requirement": "7.3.7",
         "verification": "Thirty isolated PHP and CSV cases passed in Dubai and Los Angeles. Connected Laravel and Pint pending.",
-        "base": "e9e414c315a860d00dca45ae6e83403ebb2b628f"
+        "base": "30d7b6e502eb1770e06b5fdf784726085091cb72",
+        "source_kind": "Prepared source before the canonical integration update"
       },
       {
         "branch": "agent1/prepared-diagnostic-ancestor-lifetime-20261231",
@@ -56,8 +71,8 @@
         "pr": 933
       }
     ],
-    "canonical_integration_base": "3bec12e21975e4ac869184948ca35395053992b2",
-    "next_action": "Verify the shared HAS.ONE charging-screen language policy on protected Platform and native workflows. Partner billing remains prepared separately.",
+    "canonical_integration_base": "30d7b6e502eb1770e06b5fdf784726085091cb72",
+    "next_action": "Verify the audited partner billing snapshot through connected Laravel, Pint, and the protected checks. Continue the remaining HAS.ONE language acceptance in parallel.",
     "next_language_scope": {
       "requirement": "2.10.5",
       "canonical_source": "2706e73ced271ab0541f3e244d6bfc31c33dd248",
@@ -68,25 +83,31 @@
         "source_blob": "22c40b0c625a1a228a29b637dfa121be56f88405",
         "widget_test": "apps/hasone-customer/test/source_progress_test.dart"
       },
-      "remaining": "Run focused widget coverage and protected native/Platform checks on the prepared candidate before integration. Full original workflow translation and production acceptance remain open.",
+      "remaining": "Full original workflow translation and production acceptance remain open.",
       "prepared_branch": "agent4/prepared-hasone-charging-status-language-20261231",
-      "prepared_source": "c55b1f4f3952baa01821d69f346eda09b1d33075",
-      "verification": "Exact source and static checks passed. Flutter widget execution is pending because Flutter and Dart are unavailable locally."
+      "prepared_source": "3b13c0bc27a0f5b67a5b0c80d7aa1af2b576e3e5",
+      "verification": "All eight protected checks passed across Platform and HAS.ONE Android and iOS simulator workflows. GitHub merged the verified source. Canonical post-merge Platform and native jobs were queued when checked.",
+      "pull_request": 935
     }
   },
   "requirement_evidence": "Original inventory and production acceptance remain authoritative. The scoped repairs supply no additional completed original requirement or production acceptance.",
   "previous_merge": {
-    "pull_request": 933,
-    "source": "6ca24e1efe370684e0ad18ade6f41958f70736fb",
-    "merge": "e9e414c315a860d00dca45ae6e83403ebb2b628f",
-    "platform_run": 52916679996,
+    "pull_request": 934,
+    "source": "494afa4b9e572becb156a0a752f184a2ccd5b108",
+    "merge": "3bec12e21975e4ac869184948ca35395053992b2",
+    "runs": [
+      52931592519,
+      52931592634
+    ],
     "verified_jobs": [
       "recovery-acceptance",
-      "connector-postgres",
+      "business-platform",
       "finance-postgres",
+      "native (ubuntu-latest)",
       "staging-image",
       "csms-recovery",
-      "business-platform"
+      "native (macos-15)",
+      "connector-postgres"
     ]
   },
   "previous_verification": {

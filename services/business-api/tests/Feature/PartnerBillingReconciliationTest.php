@@ -696,6 +696,41 @@ class PartnerBillingReconciliationTest extends TestCase
         $this->assertDatabaseCount('finance_refunds', 0);
     }
 
+    public function test_partner_billing_withholds_invoice_when_the_receipt_session_meter_history_requires_review(): void
+    {
+        [$owner, , , $invoice, $credit, , $original, $provider] = $this->scenario();
+        $path = '/api/ocpi/providers/'.$provider->id.'/billing-reconciliation';
+        $receipt = DB::table('ocpi_test_invoice_receipts')->where('invoice_id', $invoice->id)->first();
+        $journalCount = DB::table('finance_journals')->count();
+        $records = ['charges' => $original, 'credits' => $credit];
+        foreach ($records as $kind => $record) {
+            $this->actingAs($owner)->getJson($path.'?kind='.$kind)->assertOk()
+                ->assertJsonPath('data.0.id', $record->id)
+                ->assertJsonPath('data.0.billing.invoice.id', $invoice->id);
+        }
+
+        $this->assertSame(1, DB::table('ocpi_session_meter_history')
+            ->where('record_id', $receipt->source_session_record_id)
+            ->where('content_hash', $receipt->source_session_hash)
+            ->update(['meter_regressed' => true]));
+
+        foreach ($records as $kind => $record) {
+            $this->getJson($path.'?kind='.$kind)->assertOk()
+                ->assertJsonPath('data.0.id', $record->id)
+                ->assertJsonPath('data.0.source.issues', fn (array $issues) => in_array('session_meter_history_requires_review', $issues, true))
+                ->assertJsonPath('data.0.billing.status', 'source_requires_review')
+                ->assertJsonMissingPath('data.0.billing.invoice');
+            $this->get($path.'/csv?kind='.$kind)->assertOk()
+                ->assertSee('source_requires_review')->assertDontSee($invoice->number);
+        }
+
+        $this->assertDatabaseCount('ocpi_test_invoice_receipts', 1);
+        $this->assertDatabaseCount('finance_invoices', 1);
+        $this->assertDatabaseCount('finance_journals', $journalCount);
+        $this->assertDatabaseCount('finance_payments', 0);
+        $this->assertDatabaseCount('finance_refunds', 0);
+    }
+
     public function test_partner_billing_requires_the_finalized_local_charging_transaction(): void
     {
         [$owner, , , $invoice, , , , $provider] = $this->scenario('KWD', 3, '0.251', 251, 500);
@@ -789,6 +824,54 @@ class PartnerBillingReconciliationTest extends TestCase
         $this->assertDatabaseCount('finance_refunds', 0);
     }
 
+    public function test_partner_billing_recomputes_subtotal_even_when_energy_projections_agree(): void
+    {
+        [$owner, , , $invoice, , , , $provider] = $this->scenario('KWD', 3, '0.251', 251, 500);
+        $path = '/api/ocpi/providers/'.$provider->id.'/billing-reconciliation';
+        $receipt = DB::table('ocpi_test_invoice_receipts')->where('invoice_id', $invoice->id)->first();
+        $session = DB::table('charging_sessions')->where('id', $invoice->charging_session_id);
+        $order = DB::table('ocpi_roaming_orders')->where('id', $receipt->order_id);
+        $snapshot = json_decode(Crypt::decryptString($receipt->snapshot_ciphertext), true, flags: JSON_THROW_ON_ERROR);
+        $contradictoryEnergy = $invoice->energy_wh + 1000;
+        $projection = null;
+        Invoice::retrieved(static function (Invoice $read) use ($invoice, &$projection): void {
+            if ($read->id === $invoice->id && $projection !== null) {
+                $read->setAttribute('energy_wh', $projection);
+            }
+        });
+
+        $this->actingAs($owner)->getJson($path.'?kind=charges')->assertOk()
+            ->assertJsonPath('data.0.billing.invoice.id', $invoice->id);
+        $journalCount = DB::table('finance_journals')->count();
+        $projection = $contradictoryEnergy;
+        $session->update(['energy_wh' => $contradictoryEnergy]);
+        $order->update(['energy_wh' => $contradictoryEnergy]);
+        $snapshot['energy_wh'] = $contradictoryEnergy;
+        $receipts = DB::table('ocpi_test_invoice_receipts')->where('invoice_id', $invoice->id);
+        $receipts->update(['snapshot_ciphertext' => Crypt::encryptString(json_encode($snapshot, JSON_THROW_ON_ERROR))]);
+
+        try {
+            foreach (['charges', 'credits'] as $kind) {
+                $this->getJson($path.'?kind='.$kind)->assertOk()
+                    ->assertJsonPath('data.0.billing.status', 'source_requires_review')
+                    ->assertJsonMissingPath('data.0.billing.invoice');
+                $this->get($path.'/csv?kind='.$kind)->assertOk()
+                    ->assertSee('source_requires_review')->assertDontSee($invoice->number);
+            }
+        } finally {
+            $projection = null;
+            $session->update(['energy_wh' => $invoice->energy_wh]);
+            $order->update(['energy_wh' => $invoice->energy_wh]);
+            $receipts->update(['snapshot_ciphertext' => $receipt->snapshot_ciphertext]);
+        }
+
+        $this->getJson($path.'?kind=credits')->assertOk()
+            ->assertJsonPath('data.0.billing.invoice.id', $invoice->id);
+        $this->assertDatabaseCount('finance_journals', $journalCount);
+        $this->assertDatabaseCount('finance_payments', 0);
+        $this->assertDatabaseCount('finance_refunds', 0);
+    }
+
     public function test_private_exports_preserve_exact_units_filters_and_credit_references_without_collection(): void
     {
         $this->enableArabicFixture();
@@ -816,6 +899,39 @@ class PartnerBillingReconciliationTest extends TestCase
         $this->actingAs($driver)->getJson($path.'csv')->assertNotFound();
         $this->actingAs($other)->getJson($path.'pdf')->assertNotFound();
         $this->assertDatabaseCount('finance_payments', 0);
+        $this->assertDatabaseCount('finance_refunds', 0);
+    }
+
+    public function test_partner_billing_serializes_audited_amounts_without_a_second_ledger_read(): void
+    {
+        [$owner, $driver, , $invoice, , , , $provider] = $this->scenario();
+        $partialPayment = intdiv($invoice->total_minor, 2);
+        app(FinanceService::class)->pay($invoice, $driver->id, $partialPayment, 'partner-audited-partial');
+        $this->mock(FinanceService::class)->shouldNotReceive('summary');
+        $path = '/api/ocpi/providers/'.$provider->id.'/billing-reconciliation';
+        $this->actingAs($owner);
+
+        foreach (['charges', 'credits'] as $kind) {
+            $this->getJson($path.'?kind='.$kind)->assertOk()
+                ->assertJsonPath('data.0.billing.status', 'test_invoice_linked')
+                ->assertJsonPath('data.0.billing.state', 'partially_paid')
+                ->assertJsonPath('data.0.billing.paid_minor', $partialPayment)
+                ->assertJsonPath('data.0.billing.due_minor', $invoice->total_minor - $partialPayment)
+                ->assertJsonPath('data.0.billing.ledger_balanced', true);
+
+            $response = $this->get($path.'/csv?kind='.$kind)->assertOk();
+            $file = fopen('php://temp', 'w+');
+            fwrite($file, $response->getContent());
+            rewind($file);
+            $row = array_combine(fgetcsv($file, escape: ''), fgetcsv($file, escape: ''));
+            fclose($file);
+            $this->assertSame($invoice->number, $row['invoice']);
+            $this->assertSame('test_invoice_linked', $row['billing_status']);
+            $this->assertSame((string) $partialPayment, $row['paid_minor']);
+            $this->assertSame((string) ($invoice->total_minor - $partialPayment), $row['due_minor']);
+        }
+
+        $this->assertDatabaseCount('finance_payments', 1);
         $this->assertDatabaseCount('finance_refunds', 0);
     }
 

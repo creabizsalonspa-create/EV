@@ -849,5 +849,32 @@
     "scope": "Before exposing TEST invoice lineage, verify the immutable quote's evidence, market, currency, precision, rate and commercial basis against the encrypted approval and reconcile the recorded tax from the approved basis. Both charges and source credits fail closed before ledger reads.",
     "verification": "The exact prepared quote-identity baseline disclosed 18 contradictory charge and credit cases in isolation. All 61 lineage cases passed on the candidate in Dubai and Los Angeles with no ledger reads for contradictions. Confirmed all three historical TEST receipt writers stored the required approved fields and emitted matching simulated quotes. PHP syntax passed. Connected Laravel JSON/CSV regressions use an immutable contradictory quote and receipt projections and still require hosted execution.",
     "next_action": "Run connected Laravel and Pint checks through protected CI. The original financial reconciliation requirement and live partner acceptance remain open."
+  },
+  "partner_cdr_audited_collection_values": {
+    "base": "100e7002a7533b6f7ab4a912866f11bd59a2f924",
+    "original_requirements": {
+      "7.3.7": "READY"
+    },
+    "scope": "Report partner TEST invoice collection amounts directly from the successful ledger audit. A later ledger read cannot substitute unaudited values for the charge or credit view.",
+    "verification": "PHP 8.4.27 syntax and whitespace checks passed. Sixteen isolated PHP reconciliation and CSV checks passed in Dubai and Los Angeles. The exact base failed fourteen cases by returning different collection values from a later summary. The Laravel JSON and CSV regression requires connected verification.",
+    "next_action": "Integrate through protected Platform and Finance verification. Original requirement and live partner acceptance remain open."
+  },
+  "partner_cdr_meter_history_review": {
+    "base": "12a4f3cb474760314cde48b01fe390b3d3fc2cba",
+    "original_requirements": {
+      "7.3.7": "READY"
+    },
+    "scope": "Require the canonical receipt-linked session meter history to clear current source review before a partner charge or credit report includes TEST invoice lineage. PR #809's separate charging-identity scope is already covered by canonical identity checks and their report regressions.",
+    "verification": "The exact prepared baseline failed four isolated regression and precision review cases by reporting a linked invoice for a charge or credit despite meter review. All 22 focused PHP and CSV cases passed in Dubai and Los Angeles, using the current meter history service and synthetic stored data. PHP syntax and whitespace checks passed. The connected JSON and CSV regression awaits hosted validation.",
+    "next_action": "Run connected Laravel and Pint through protected CI. Original requirement and production partner acceptance remain open."
+  },
+  "partner_cdr_approved_energy_subtotal": {
+    "base": "d108f0c798d60f9be6cb9ee3569c2628163f3dbe",
+    "original_requirements": {
+      "7.3.7": "READY"
+    },
+    "scope": "Recompute TEST invoice subtotal from the approved watt-hours and minor units per kilowatt-hour, using the bounded integer calculation used by issuance. Inconsistent charge and credit reports withhold invoice details before ledger audit.",
+    "verification": "The exact prepared base disclosed invoice details in eight isolated charge and credit cases with contradictory or out-of-bounds energy pricing. All 30 isolated PHP and CSV cases passed in Dubai and Los Angeles. PHP syntax and whitespace checks passed. The connected Laravel JSON and CSV regression still requires hosted validation.",
+    "next_action": "Run protected Laravel and Pint verification. Original software requirement and production partner acceptance remain open."
   }
 }
