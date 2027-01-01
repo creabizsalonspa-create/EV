@@ -20,6 +20,13 @@
     "Node v24.24.0 passed all 10 diagnostic-repair-scope tests and all 14 station-time tests. Changed JavaScript files passed Node syntax and Git whitespace checks.",
     "The adjacent language-activation Node and Chromium suite passed with the exact canonical admin-language-settings.js fixture and the candidate locale dictionary."
   ],
-  "next_action": "Transfer the implementation and this checkpoint to the latest canonical base and obtain exact-head protected Platform CI when authorized.",
-  "remaining_acceptance": "Full diagnostic acceptance still requires operator-authorized physical equipment and native-client evidence."
+  "next_action": "After the protected language candidate integrates, refresh this existing diagnostic candidate against the merged base and start its protected Platform checks when capacity permits.",
+  "remaining_acceptance": "Full diagnostic acceptance still requires operator-authorized physical equipment and native-client evidence.",
+  "integration_preflight": {
+    "date": "2027-01-01",
+    "language_candidate": "a5894feb12a5602a6e132e22c2e6f699f1facb86",
+    "diagnostics_candidate": "4553698bd362b938194cfc6a5c5bb744cf533876",
+    "source_overlap": "The code changes are disjoint. The browser preflight used both candidates’ exact language activation and diagnostic source blobs.",
+    "verification": "Chromium language activation and vendor section-read suites passed with TZ=Asia/Dubai. All 10 Node diagnostic scope tests passed on the combined view. Protected Platform CI remains pending."
+  }
 }
