@@ -1,22 +1,26 @@
 {
   "merged": {
-    "pull_request": 939,
-    "source": "aed06ab07290744b1944958ff3f8f29272bc4da8",
-    "merge": "2014d49c42cd2b94bd762ab186f93af4dbf6b5de",
+    "pull_request": 940,
+    "source": "d196c02088566d10a5f381190dfe44536ed3b50d",
+    "merge": "507fe89c0905a751096a26ba45d071df6039c979",
     "runs": [
-      53132830194
+      53174338304,
+      53174338312
     ],
     "verified_jobs": [
       "recovery-acceptance",
-      "business-platform",
+      "hasone-native (ubuntu-latest)",
       "connector-postgres",
       "csms-recovery",
+      "business-platform",
       "finance-postgres",
-      "staging-image"
+      "staging-image",
+      "hasone-native (macos-15)"
     ],
     "canonical_runs": [
-      53174229874,
-      53174229890
+      53183592711,
+      53183592738,
+      53183592787
     ]
   },
   "prepared": {
@@ -59,8 +63,8 @@
         "pr": 933
       }
     ],
-    "canonical_integration_base": "2014d49c42cd2b94bd762ab186f93af4dbf6b5de",
-    "next_action": "Verify Profile and Saved Locations through exact hosted Platform and HAS.ONE native checks.",
+    "canonical_integration_base": "507fe89c0905a751096a26ba45d071df6039c979",
+    "next_action": "Verify the refreshed existing finance report PR #778 through required protected checks, then advance prepared English and Arabic scope.",
     "next_language_scope": {
       "requirement": "2.10.5",
       "canonical_source": "2706e73ced271ab0541f3e244d6bfc31c33dd248",
@@ -78,11 +82,11 @@
       "pull_request": 935
     },
     "language_followup": {
-      "branch": "agent4/prepared-hasone-saved-locations-language-20270101",
-      "previous_source": "e9c75a2db91447bae2e15238cb9b57cc63378fa9",
+      "branch": "agent4/prepared-hasone-help-center-language-20270101",
+      "source": "8609fe7b925e77be847e7cd650c93f7b33b21e88",
       "requirement": "2.10.5",
-      "scope": "HAS.ONE Profile and Saved Locations English default and authorized Arabic rendering.",
-      "verification": "98 local Flutter tests passed, four connected-fixture skips. Protected verification pending."
+      "scope": "Existing Help Center FAQ and Contact Support under the same Super Admin policy.",
+      "verification": "99 Flutter tests passed with four fixture skips. Protected verification pending."
     },
     "independent_candidates": [
       {
@@ -109,31 +113,36 @@
       "previous_source": "febabd53827cad56d9c5fa19af4cf1591ca5032f",
       "requirement": "5.2.9",
       "verification": "All ten scoped Node tests passed, and Chromium diagnostic and language suites passed against the combined source. Exact hosted verification is pending."
+    },
+    "finance_followup": {
+      "existing_pr": 778,
+      "branch": "agent3/report-net-allocation-integrity-20261129",
+      "prepared_source": "4812021f5f0b9d9eb7a3872f4e3f4d77d1056e55",
+      "postgres": "52 tests and 530 assertions passed on local PostgreSQL 17.12.",
+      "dependent_existing_pr": 804,
+      "dependent_prepared_source": "e5fa3fadd18463975bd089f42713fec693e0282d",
+      "remaining": "Protected workflows are pending. Verify #778 before integrating dependent #804."
     }
   },
   "requirement_evidence": "Original inventory and production acceptance remain authoritative. The scoped repairs supply no additional completed original requirement or production acceptance.",
   "previous_merge": {
-    "pull_request": 938,
-    "source": "8b192cf28914789b0e21cabacaeac9c7b5719543",
-    "merge": "28b2eb5233b70dcf14957020a7d3620b892213e6",
+    "pull_request": 939,
+    "source": "aed06ab07290744b1944958ff3f8f29272bc4da8",
+    "merge": "2014d49c42cd2b94bd762ab186f93af4dbf6b5de",
     "runs": [
-      53109844849,
-      53109844884
+      53132830194
     ],
     "verified_jobs": [
       "recovery-acceptance",
+      "business-platform",
+      "connector-postgres",
       "csms-recovery",
       "finance-postgres",
-      "connector-postgres",
-      "business-platform",
-      "hasone-native (macos-15)",
-      "staging-image",
-      "hasone-native (ubuntu-latest)"
+      "staging-image"
     ],
     "canonical_runs": [
-      53132719022,
-      53132719037,
-      53132719195
+      53174229874,
+      53174229890
     ]
   },
   "previous_verification": {

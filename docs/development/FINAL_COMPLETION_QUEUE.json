@@ -1,5 +1,5 @@
 {
-  "canonical_sha": "2014d49c42cd2b94bd762ab186f93af4dbf6b5de",
+  "canonical_sha": "507fe89c0905a751096a26ba45d071df6039c979",
   "inventory": "docs/evidence/requirements/inventory.json",
   "coverage": {
     "original_requirements": 312,
@@ -299,15 +299,15 @@
       "primary_agent": 4,
       "supporting_agent": null,
       "status": "MERGED_PENDING_EVIDENCE",
-      "implementation_reference": "Central activation #818 and scoped HAS.ONE language changes #932, #935, #937 and #938 are merged. #938 merged at 28b2eb5233b70dcf14957020a7d3620b892213e6.",
+      "implementation_reference": "Central activation #818 and the HAS.ONE language scope through #940 are merged. Profile and Saved Locations merged at 507fe89c0905a751096a26ba45d071df6039c979.",
       "historical_lead": "#342, #228",
       "remaining_functionality": "Complete the workflow translation audit across hosted web and native surfaces for English default, authorized Arabic and RTL, disable and re-enable, and fallback and recovery. Vendor reservation authority #795 is merged and remains subject to the cross-surface translation audit.",
-      "active_branch": "agent4/prepared-hasone-saved-locations-language-20270101",
+      "active_branch": "agent4/prepared-hasone-help-center-language-20270101",
       "active_pr": null,
-      "latest_source_sha": "8b192cf28914789b0e21cabacaeac9c7b5719543",
-      "applicable_tests": "Combined Profile and Saved Locations suite passed 98 Flutter tests with four fixture skips. Focused widget tests cover English default, Arabic enable/revoke/restore and route navigation.",
+      "latest_source_sha": "d196c02088566d10a5f381190dfe44536ed3b50d",
+      "applicable_tests": "All eight exact-head checks passed for #940. The Help Center follow-up passed 99 local Flutter tests with four fixture-dependent skips.",
       "external_dependency": null,
-      "next_action": "Verify the combined language candidate through protected HAS.ONE and Platform, then continue the cross-client audit."
+      "next_action": "Verify the prepared Help Center follow-up through protected native and Platform checks and continue the original cross-client audit."
     },
     {
       "id": "2.10.6",
@@ -542,12 +542,12 @@
       "implementation_reference": "PR #852 merged at 352afae1b09be067314b1c340c6526ec8322ec77",
       "historical_lead": "#247; #378/#372/#362/#359/#398",
       "remaining_functionality": "Reconcile remaining earnings and settlement reporting across clients.",
-      "active_branch": null,
-      "active_pr": null,
+      "active_branch": "agent3/report-net-allocation-integrity-20261129",
+      "active_pr": 778,
       "latest_source_sha": "5b5e5ac0ccd92d323ec7ac19206db450af92b4af",
-      "applicable_tests": "Candidate Finance 49023010569 and Platform 49023010542 passed. Post-merge Finance 49034995291, Platform 49034995255 and offline QA 49034995271 passed.",
+      "applicable_tests": "Candidate Finance 49023010569 and Platform 49023010542 passed. Post-merge Finance 49034995291, Platform 49034995255 and offline QA 49034995271 passed. The prepared #778 report passed 52 focused tests with 530 assertions on SQLite and PostgreSQL 17.12. Protected verification is pending.",
       "external_dependency": null,
-      "next_action": "Verify post-merge Platform and reconcile remaining cross-client earnings and settlement scope."
+      "next_action": "Verify the refreshed existing #778 through hosted checks before advancing dependent #804 and completing the original requirement evidence."
     },
     {
       "id": "3.6.2",
@@ -558,12 +558,12 @@
       "implementation_reference": "PR #858 integrated quote allocations; PR #833 merged at 788b05b222a7812885261238b9f1e1a24cbe1af8",
       "historical_lead": "#247; #378/#374/#372",
       "remaining_functionality": "Reconcile original realized revenue and settlement acceptance with source-specific operator financial evidence.",
-      "active_branch": "agent3/revenue-pagehide-3-6-2",
-      "active_pr": null,
+      "active_branch": "agent3/report-net-allocation-integrity-20261129",
+      "active_pr": 778,
       "latest_source_sha": "54dd38f4eb73e21c6ed67dd25a4c9ac8c8cb667c",
-      "applicable_tests": "Previously integrated dashboard evidence remains recorded. The prepared browser privacy candidate passed the full connected commercial suite, including Arabic RTL, and 18 focused Laravel cohort tests.",
+      "applicable_tests": "Previously integrated dashboard evidence remains recorded. The prepared browser privacy candidate passed the full connected commercial suite, including Arabic RTL, and 18 focused Laravel cohort tests. The prepared #778 report passed 52 focused tests with 530 assertions on SQLite and PostgreSQL 17.12. Protected verification is pending.",
       "external_dependency": null,
-      "next_action": "Refresh the prepared browser privacy candidate against the protected base, verify it through hosted checks and reconcile broader realized revenue evidence."
+      "next_action": "Verify the refreshed existing #778 through hosted checks before advancing dependent #804 and completing the original requirement evidence."
     },
     {
       "id": "3.6.3",
