@@ -1,0 +1,66 @@
+{
+  "agent": 3,
+  "requirement_id": "3.6.2",
+  "canonical_branch": "development/fullstack-continuation",
+  "canonical_sha": "30d7b6e502eb1770e06b5fdf784726085091cb72",
+  "candidate_branch": "agent3/revenue-pagehide-3-6-2",
+  "candidate_commit": "6032261b3ec41ef27295c27bb207b6a25d69d59e",
+  "candidate_status": "LOCAL_TESTED_PENDING_PROTECTED_INTEGRATION",
+  "requirement_queue_status": "MERGED_PENDING_EVIDENCE",
+  "implementation": "Clear rendered vendor invoice-cohort totals, daily rows and the private CSV link on pagehide. Invalidate in-flight reads so they cannot repopulate an older page. Allow an explicit fresh read when the workspace returns.",
+  "canonical_blobs": {
+    "services/business-api/public/commercial.js": "8287c51b1210613deb3d6b6a6b7c626d88176925",
+    "tests/commercial-workspace.cjs": "74c47ae36f1fdbf0244164f03992043211e5cfff"
+  },
+  "local_evidence": [
+    "Mounted Node comparison reproduced both lifecycle failures on the exact canonical browser blob. The candidate removed the old report and export, discarded a pending reply and displayed a new report after an explicit refresh.",
+    "Node syntax validation and git diff checks passed.",
+    "Laravel VendorRevenueCohortTest passed 18 tests and 193 assertions with local PHP 8.4 and isolated SQLite.",
+    "Focused Chromium and Laravel regression on disposable loopback SQLite failed on canonical with 81 stale report descendants and passed on the candidate. It covered rendered results, delayed reply suppression and explicit refresh.",
+    "All five adjacent financial periods and recurring-equivalent Node and Chromium tests passed.",
+    "The full connected commercial workspace run passed the vendor cohort assertions and the unchanged protected-read 429 boundary. The later paced commercial phases were still running at this checkpoint."
+  ],
+  "merged_evidence": [
+    {
+      "pr": 606,
+      "merge_sha": "af4a29d4aeb7e2edc5494142971301e371f1b1ac",
+      "scope": "Immutable journal and receipt reconciliation for invoice cohorts, Arabic iOS simulator and private CSV"
+    },
+    {
+      "pr": 858,
+      "merge_sha": "dc857dcd9de65796129710b5f15a91c7fb8fb32d",
+      "scope": "Tax and commission checks against the frozen quote"
+    },
+    {
+      "pr": 833,
+      "merge_sha": "788b05b222a7812885261238b9f1e1a24cbe1af8",
+      "scope": "Daily net collection trend, with web and native dashboard evidence",
+      "successful_merge_runs": [49174212931, 49174212984, 49174213044, 49174212957]
+    },
+    {
+      "pr": 873,
+      "merge_sha": "f6b20dc77c72d21dfb5df14db7e7293c84ab3b31",
+      "scope": "Recurring equivalent validation in the web financial analytics report",
+      "successful_merge_runs": [51662667699, 51662667664, 51662667611]
+    }
+  ],
+  "open_candidate_evidence": [
+    {
+      "pr": 778,
+      "head": "1faf0c63577b8da6863f505ae99e2dc41bbc3ea3",
+      "scope": "Excess reversal and amount bounds on the adjacent general finance report",
+      "next_action": "Refresh the missing protections against the current finance report and validate the reconciled source."
+    },
+    {
+      "pr": 804,
+      "head": "fb92123494bd21f1b216888cebe19ae520fe4928",
+      "scope": "Journal-to-receipt linkage, chronology and running cash balance on the adjacent general finance report",
+      "next_action": "Reconcile with #778 and preserve the current general report contract. The separate invoice-cohort controller already applies comparable bounds and chronology."
+    }
+  ],
+  "remaining_acceptance": [
+    "Transfer the focused lifecycle change onto the protected branch and obtain its own exact-head Platform validation before serialized integration.",
+    "Reconcile realized operator revenue across Vendor Web, Android and iOS against attributable receipts, refunds, noncash credits, allocations and settlements from an authorized operator fixture or source.",
+    "Obtain independently verified provider and bank reconciliation for production acceptance."
+  ]
+}
