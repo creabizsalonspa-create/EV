@@ -7,6 +7,8 @@ import 'package:evcharg/app/resource.dart';
 import 'package:evcharg/app/widget_button.dart';
 import 'package:evcharg/app/wtext.dart';
 import 'package:evcharg/core/service/utils/currency_helper.dart';
+import 'package:evcharg/feature/Booking/charging_language.dart';
+import 'package:evcharg/feature/Booking/model/charging_starting_model.dart';
 import 'package:evcharg/feature/Booking/UI/controller/all_booking_controller.dart';
 import 'package:evcharg/feature/Booking/UI/screen/Charging_Stopped_screen.dart';
 import 'package:flutter/material.dart';
@@ -57,12 +59,27 @@ class _ChargingScreenState extends State<ChargingScreen>
   String _readState = 'loading';
   bool _endNeedsReview = false;
   String? _endReason;
-  String? _connectorNote;
+  ConnectorObservation? _connectorObservation;
+  ChargingLanguagePolicy? _language;
   String? get _identity =>
       (widget.accountIdentity ?? (() => Session.accessToken))();
   bool get _sameOwner => _owner == _identity;
-  String _t(String en, String ar) =>
-      Localizations.localeOf(context).languageCode == 'ar' ? ar : en;
+  bool get _ar => _language?.useArabic ?? false;
+  String _t(String en, String ar) => _ar ? ar : en;
+
+  String? get _connectorNote {
+    final connector = _connectorObservation;
+    if (connector == null) return null;
+    final reportLabel = _t('Connector reported', 'أبلغ الموصل عن');
+    final ageLabel = _t(
+      'receipt age at last check',
+      'عمر الاستلام عند آخر تحقق',
+    );
+    final staleLabel = connector.freshness == 'stale'
+        ? ' · ${_t('stale report', 'تقرير قديم')}'
+        : '';
+    return '$reportLabel ${connector.status} · $ageLabel ${connector.receiptAgeSeconds}s$staleLabel';
+  }
 
   String get _recoveryNote => switch (_readState) {
     'loading' => _t('Checking source status…', 'جارٍ التحقق من حالة المصدر…'),
@@ -137,7 +154,7 @@ class _ChargingScreenState extends State<ChargingScreen>
     _canExtend = false;
     _endNeedsReview = false;
     _endReason = null;
-    _connectorNote = null;
+    _connectorObservation = null;
   }
 
   @override
@@ -159,6 +176,21 @@ class _ChargingScreenState extends State<ChargingScreen>
       const Duration(seconds: 10),
       (_) => _fetchStatus(),
     );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final language = ChargingLanguageScope.maybeOf(context);
+    if (identical(language, _language)) return;
+    _language = language;
+    if (language != null) unawaited(language.refresh());
+  }
+
+  Future<void> _refreshStatus() {
+    final language = _language;
+    if (language != null) unawaited(language.refresh());
+    return _fetchStatus();
   }
 
   @override
@@ -227,19 +259,9 @@ class _ChargingScreenState extends State<ChargingScreen>
           _endNeedsReview = result.sourceEndNeedsReview;
           _endReason = result.sourceEndReason;
           if (_endNeedsReview) _readState = 'ended_review';
-          final connector = result.connectorObservation;
-          if (connector != null) {
-            final reportLabel = _t('Connector reported', 'أبلغ الموصل عن');
-            final ageLabel = _t(
-              'receipt age at last check',
-              'عمر الاستلام عند آخر تحقق',
-            );
-            final staleLabel = connector.freshness == 'stale'
-                ? ' · ${_t('stale report', 'تقرير قديم')}'
-                : '';
-            _connectorNote =
-                '$reportLabel ${connector.status} · $ageLabel ${connector.receiptAgeSeconds}s$staleLabel';
-            if (connector.status == 'Faulted') _readState = 'connector_fault';
+          _connectorObservation = result.connectorObservation;
+          if (_connectorObservation?.status == 'Faulted') {
+            _readState = 'connector_fault';
           }
           final cost = result.provisionalCostFils ?? result.finalCostFils;
           if (cost != null) {
@@ -658,7 +680,13 @@ class _ChargingScreenState extends State<ChargingScreen>
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Directionality(
+    textDirection: _ar ? TextDirection.rtl : TextDirection.ltr,
+    child: _buildStatusScreen(),
+  );
+
+  Widget _buildStatusScreen() {
+    final connectorNote = _connectorNote;
     return Scaffold(
       backgroundColor: R.color.offWhite,
       body: Column(
@@ -696,14 +724,22 @@ class _ChargingScreenState extends State<ChargingScreen>
                       Expanded(
                         child: Center(
                           child: WText(
-                            text: 'Charging status',
+                            text: _t('Charging status', 'حالة الشحن'),
                             color: R.color.darkNavy,
                             fontSize: 18.sp,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
                       ),
-                      SizedBox(width: 22.w),
+                      if (_language?.arabicEnabled == true)
+                        TextButton(
+                          onPressed: _language!.saving
+                              ? null
+                              : _language!.toggle,
+                          child: Text(_ar ? 'English' : 'العربية'),
+                        )
+                      else
+                        SizedBox(width: 22.w),
                     ],
                   ),
                 ),
@@ -770,14 +806,14 @@ class _ChargingScreenState extends State<ChargingScreen>
                           ),
                           SizedBox(height: 10.h),
                           Text(_recoveryNote, textAlign: TextAlign.center),
-                          if (_connectorNote != null)
-                            Text(_connectorNote!, textAlign: TextAlign.center),
+                          if (connectorNote != null)
+                            Text(connectorNote, textAlign: TextAlign.center),
                           if (_endReasonText != null)
                             Text(_endReasonText!, textAlign: TextAlign.center),
                           TextButton.icon(
                             onPressed: _fetching || !_foreground || !_sameOwner
                                 ? null
-                                : _fetchStatus,
+                                : _refreshStatus,
                             icon: const Icon(Icons.refresh),
                             label: Text(_t('Refresh status', 'تحديث الحالة')),
                           ),

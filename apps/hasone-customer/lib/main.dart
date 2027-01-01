@@ -6,6 +6,7 @@ import 'package:google_maps_flutter_platform_interface/google_maps_flutter_platf
 
 import 'controller_binder_screen.dart';
 import 'feature/Auth/UI/screen/splash_screen.dart';
+import 'feature/Booking/charging_language.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -29,8 +30,21 @@ void initializeMapRenderer() {
   }
 }
 
-class MyApp extends StatelessWidget {
+class MyApp extends StatefulWidget {
   const MyApp({super.key});
+
+  @override
+  State<MyApp> createState() => _MyAppState();
+}
+
+class _MyAppState extends State<MyApp> {
+  final _chargingLanguage = ChargingLanguagePolicy();
+
+  @override
+  void dispose() {
+    _chargingLanguage.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -58,7 +72,12 @@ class MyApp extends StatelessWidget {
                   ),
                 ),
               ),
-              Expanded(child: child ?? const SizedBox.shrink()),
+              Expanded(
+                child: ChargingLanguageScope(
+                  notifier: _chargingLanguage,
+                  child: child ?? const SizedBox.shrink(),
+                ),
+              ),
             ],
           ),
           home: const SplashScreen(),

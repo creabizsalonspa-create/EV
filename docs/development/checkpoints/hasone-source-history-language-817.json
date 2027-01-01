@@ -51,5 +51,12 @@
     "result": "Both failed on the same corporate billing fixture because Carbon month overflow produced the current month. Preserve all assertions, freeze Dec 31, and select the previous month without overflow.",
     "local": "Pinned Carbon 3.17.0 reproduced the original month and verified the corrected month in UTC, Dubai and Los Angeles. PHP lint and whitespace passed.",
     "remaining": "Run full protected hosted verification on the new source."
+  },
+  "charging_status_language": {
+    "baseline": "2706e73ced271ab0541f3e244d6bfc31c33dd248",
+    "requirement": "2.10.5",
+    "implementation": "Charging status and charging history share the existing public Super Admin language policy and stored preference. English is the fallback and directionality is scoped to these screens. Existing connector observations are rendered in the active language without another private status read. Status polling remains independent of policy reads.",
+    "verification": "Added a native widget case for English startup despite inherited RTL, authorized Arabic using a saved preference, relabeling current telemetry without a private read, a newer revocation, preference retention, and policy independence from the status poll. Existing history injection and test cases are preserved. Exact baseline verification, static inspection, and Git whitespace checks passed.",
+    "remaining": "Flutter and Dart are unavailable locally. Run the widget tests and protected native and Platform jobs. Full workflow translation and production acceptance remain open."
   }
 }
