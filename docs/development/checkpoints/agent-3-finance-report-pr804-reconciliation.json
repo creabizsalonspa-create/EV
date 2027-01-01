@@ -10,6 +10,17 @@
   "original_pr_804_head": "fb92123494bd21f1b216888cebe19ae520fe4928",
   "local_candidate": "61bfc50b9d979fb0f2f60b90f563eb917a0d2eec",
   "implementation": "Preserve original #804 chronology, journal linkage, quote scope and historical captured balance checks on prepared #778. The regression fixture accommodates both precursor tests and freezes time to avoid a duplicate reservation slot.",
-  "verification": "PHP 8.4.27 in-memory SQLite passed 55 focused tests and 561 assertions. Pint and whitespace checks passed. All three new receipt, refund and quote regressions reproduced on prepared #778. PostgreSQL and hosted verification remain pending.",
-  "sequencing": "Advance the existing #778 through protections first, then verify the dependent #804 against the resulting protected base. Full original acceptance remains open."
+  "verification": "PHP 8.4.27 in-memory SQLite passed 55 focused tests and 561 assertions. Pint and whitespace checks passed. All three new receipt, refund and quote regressions reproduced on prepared #778. Protected verification remains pending.",
+  "sequencing": "Advance the existing #778 through protections first, then verify the dependent #804 against the resulting protected base. Full original acceptance remains open.",
+  "postgres_preflight": {
+    "engine": "PostgreSQL 17.12",
+    "runtime": "PHP 8.4.27 with pdo_pgsql",
+    "source": "582fbb778ec278b0c3c6dc04d599507fa9c5e921",
+    "tests": 55,
+    "assertions": 561,
+    "result": "passed",
+    "scope": "CommercialFinanceTest, FinancialAnalyticsTest and VendorRevenueCohortTest on a fresh disposable loopback database.",
+    "setup_note": "The first harness omitted the PHP cURL extension for the Arabic PDF test. The corrected harness included cURL and intl and all tests passed.",
+    "protected_status": "Hosted PostgreSQL and Platform verification still pending."
+  }
 }
