@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:evcharg/app/assets.dart';
 import 'package:evcharg/app/resource.dart';
 import 'package:evcharg/app/wtext.dart';
+import 'package:evcharg/feature/Booking/charging_language.dart';
 import 'package:evcharg/feature/profile/UI/controller/profile_controller.dart';
 import 'package:evcharg/feature/profile/model/save_location_model.dart' as save_model;
 import 'package:flutter/material.dart';
@@ -32,6 +33,14 @@ class _SavedLocationsScreenState extends State<SavedLocationsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final useArabic = ChargingLanguageScope.maybeOf(context)?.useArabic ?? false;
+    return Directionality(
+      textDirection: useArabic ? TextDirection.rtl : TextDirection.ltr,
+      child: _buildSavedLocations(useArabic),
+    );
+  }
+
+  Widget _buildSavedLocations(bool useArabic) {
     return Scaffold(
       backgroundColor: R.color.offWhite,
       body: Column(
@@ -60,7 +69,12 @@ class _SavedLocationsScreenState extends State<SavedLocationsScreen> {
                       ),
                       Expanded(
                         child: Center(
-                          child: WText(text: 'Saved Locations', color: R.color.darkNavy, fontSize: 18.sp, fontWeight: FontWeight.w700),
+                          child: WText(
+                            text: useArabic ? 'المواقع المحفوظة' : 'Saved Locations',
+                            color: R.color.darkNavy,
+                            fontSize: 18.sp,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
                       SizedBox(width: 22.w),
@@ -84,7 +98,9 @@ class _SavedLocationsScreenState extends State<SavedLocationsScreen> {
                       Icon(Icons.bookmark_outline, size: 48.sp, color: R.color.neutralGray),
                       SizedBox(height: 12.h),
                       WText(
-                        text: 'No saved locations yet.',
+                        text: useArabic
+                            ? 'لا توجد مواقع محفوظة بعد.'
+                            : 'No saved locations yet.',
                         color: R.color.neutralGray,
                         fontSize: 14.sp,
                         fontWeight: FontWeight.w500,
@@ -103,7 +119,7 @@ class _SavedLocationsScreenState extends State<SavedLocationsScreen> {
                     final loc = _controller.savedLocations[index];
                     return KeyedSubtree(
                       key: ValueKey(loc.sId ?? index),
-                      child: _buildLocationCard(loc),
+                      child: _buildLocationCard(loc, useArabic),
                     );
                   },
                 ),
@@ -115,8 +131,11 @@ class _SavedLocationsScreenState extends State<SavedLocationsScreen> {
     );
   }
 
-  Widget _buildLocationCard(save_model.Data loc) {
-    final bool isAvailable = (loc.status ?? '').toLowerCase() == 'available';
+  Widget _buildLocationCard(save_model.Data loc, bool useArabic) {
+    final bool isAvailable = loc.status?.toLowerCase() == 'available';
+    final statusLabel = useArabic && (isAvailable || loc.status == null)
+        ? 'متاح'
+        : loc.status ?? 'Available';
 
     return Container(
       width: 358.w,
@@ -154,10 +173,9 @@ class _SavedLocationsScreenState extends State<SavedLocationsScreen> {
                         fit: BoxFit.cover,
                       ),
               ),
-              // ── Bookmark icon top-right ──
-              Positioned(
+              PositionedDirectional(
                 top: 4.h,
-                right: 4.w,
+                end: 4.w,
                 child: GestureDetector(
                   onTap: () => _controller.toggleSavedLocationApi(
                     stationId: loc.stationId ?? loc.sId ?? '',
@@ -215,11 +233,15 @@ class _SavedLocationsScreenState extends State<SavedLocationsScreen> {
                       ),
                     ),
                     SizedBox(width: 4.w),
-                    WText(
-                      text: loc.status ?? 'Available',
-                      color: isAvailable ? R.color.mintGreen : const Color(0xFFEF4444),
-                      fontSize: 11.sp,
-                      fontWeight: FontWeight.w500,
+                    Flexible(
+                      child: WText(
+                        text: statusLabel,
+                        color: isAvailable
+                            ? R.color.mintGreen
+                            : const Color(0xFFEF4444),
+                        fontSize: 11.sp,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ],
                 ),

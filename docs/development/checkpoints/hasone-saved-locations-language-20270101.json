@@ -1,0 +1,23 @@
+{
+  "agent": 4,
+  "requirement_id": "2.10.5",
+  "workflow": "HAS.ONE Profile → Saved Locations",
+  "canonical_base": "28b2eb5233b70dcf14957020a7d3620b892213e6",
+  "local_baseline_commit": "6940aa0b041a566ba32eb691f0adbc74a2f8232c",
+  "candidate_local_commit": "48d6bb79ffa34169c5ce2d22321161337ee30bf4",
+  "candidate_patch_sha256": "48b0331e1843abb023b8fe3072aa13d56eea7180060a867dd9308c15c1b2c982",
+  "implementation": "Apply the shared Super Admin language policy to the Saved Locations destination title, empty state, direction, and the existing Available label. Preserve provider-specific status and saved station values. Keep long status values within the saved card. The parent Profile menu and other routes are outside this slice.",
+  "verification": {
+    "source": "Reconstructed the 289 tracked HAS.ONE files from the checked archive. GitHub comparison showed four HAS.ONE paths between the archive and canonical merge, all replaced with exact blobs. Target preimage 98af6b1d25da94baaf505043493cdf23c73f1719 and unchanged dependency lockfile be4fcbe0c0f812dfac6e4f5cc0fa5e7030554b46 matched GitHub. Patch applies to the baseline index and passes Git whitespace checks.",
+    "dependencies": "The existing Pub package cache resolved the unchanged lockfile offline with lockfile enforcement.",
+    "baseline": "The final widget test failed against the canonical baseline when English inherited right-to-left direction.",
+    "candidate": "97 HAS.ONE Flutter tests passed. The new test opens Saved Locations from Profile, verifies English startup, Arabic activation, revocation, and restoration while mounted, checks the saved preference and provider values, and covers 390- and 320-pixel layouts and the back action. Four pre-existing environment-dependent tests skipped because their disposable harnesses were absent.",
+    "analysis": "Targeted Dart analysis completed with no errors or warnings and the existing file_names informational lint on Saved_Locations_screen.dart."
+  },
+  "integration": "Prepared source. Exact protected HAS.ONE native and Platform verification remain pending.",
+  "requirement_status": "Original cross-client translation scope and production acceptance remain open.",
+  "blob_shas": {
+    "apps/hasone-customer/lib/feature/profile/UI/screen/Saved_Locations_screen.dart": "6b24e46aefcf68ee62f2b885dbff00a81b5dfb8c",
+    "apps/hasone-customer/test/saved_locations_language_test.dart": "7f9e2206ff3af745727f1190e2d3033bd2e3351f"
+  }
+}
