@@ -1,26 +1,22 @@
 {
   "merged": {
-    "pull_request": 938,
-    "source": "8b192cf28914789b0e21cabacaeac9c7b5719543",
-    "merge": "28b2eb5233b70dcf14957020a7d3620b892213e6",
+    "pull_request": 939,
+    "source": "aed06ab07290744b1944958ff3f8f29272bc4da8",
+    "merge": "2014d49c42cd2b94bd762ab186f93af4dbf6b5de",
     "runs": [
-      53109844849,
-      53109844884
+      53132830194
     ],
     "verified_jobs": [
       "recovery-acceptance",
+      "business-platform",
+      "connector-postgres",
       "csms-recovery",
       "finance-postgres",
-      "connector-postgres",
-      "business-platform",
-      "hasone-native (macos-15)",
-      "staging-image",
-      "hasone-native (ubuntu-latest)"
+      "staging-image"
     ],
     "canonical_runs": [
-      53132719022,
-      53132719037,
-      53132719195
+      53174229874,
+      53174229890
     ]
   },
   "prepared": {
@@ -63,8 +59,8 @@
         "pr": 933
       }
     ],
-    "canonical_integration_base": "28b2eb5233b70dcf14957020a7d3620b892213e6",
-    "next_action": "Verify the localized diagnostic download recovery through protected Platform checks and continue the original language workflow audit.",
+    "canonical_integration_base": "2014d49c42cd2b94bd762ab186f93af4dbf6b5de",
+    "next_action": "Verify Profile and Saved Locations through exact hosted Platform and HAS.ONE native checks.",
     "next_language_scope": {
       "requirement": "2.10.5",
       "canonical_source": "2706e73ced271ab0541f3e244d6bfc31c33dd248",
@@ -82,8 +78,11 @@
       "pull_request": 935
     },
     "language_followup": {
+      "branch": "agent4/prepared-hasone-saved-locations-language-20270101",
+      "previous_source": "e9c75a2db91447bae2e15238cb9b57cc63378fa9",
       "requirement": "2.10.5",
-      "status": "Scoped booking confirmation integrated through #938. Full cross-client language coverage remains open."
+      "scope": "HAS.ONE Profile and Saved Locations English default and authorized Arabic rendering.",
+      "verification": "98 local Flutter tests passed, four connected-fixture skips. Protected verification pending."
     },
     "independent_candidates": [
       {
@@ -114,37 +113,28 @@
   },
   "requirement_evidence": "Original inventory and production acceptance remain authoritative. The scoped repairs supply no additional completed original requirement or production acceptance.",
   "previous_merge": {
-    "pull_request": 937,
-    "source": "a5894feb12a5602a6e132e22c2e6f699f1facb86",
-    "merge": "db3c704cbaef1395b314d7e466d4d8eaabc285d5",
+    "pull_request": 938,
+    "source": "8b192cf28914789b0e21cabacaeac9c7b5719543",
+    "merge": "28b2eb5233b70dcf14957020a7d3620b892213e6",
     "runs": [
-      53101397608,
-      53101397621
+      53109844849,
+      53109844884
     ],
     "verified_jobs": [
       "recovery-acceptance",
-      "connector-postgres",
       "csms-recovery",
       "finance-postgres",
-      "staging-image",
-      "hasone-native (ubuntu-latest)",
+      "connector-postgres",
       "business-platform",
-      "hasone-native (macos-15)"
+      "hasone-native (macos-15)",
+      "staging-image",
+      "hasone-native (ubuntu-latest)"
     ],
-    "canonical_verification": {
-      "offline_qa": {
-        "id": 53109735519,
-        "result": "success"
-      },
-      "platform": {
-        "id": 53109735592,
-        "result": "queued when checked"
-      },
-      "hasone_native": {
-        "id": 53109735550,
-        "result": "in progress when checked"
-      }
-    }
+    "canonical_runs": [
+      53132719022,
+      53132719037,
+      53132719195
+    ]
   },
   "previous_verification": {
     "pull_request": 932,
