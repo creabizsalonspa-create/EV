@@ -18,7 +18,7 @@
     "Laravel VendorRevenueCohortTest passed 18 tests and 193 assertions with local PHP 8.4 and isolated SQLite.",
     "Focused Chromium and Laravel regression on disposable loopback SQLite failed on canonical with 81 stale report descendants and passed on the candidate. It covered rendered results, delayed reply suppression and explicit refresh.",
     "All five adjacent financial periods and recurring-equivalent Node and Chromium tests passed.",
-    "The full connected commercial workspace run passed the vendor cohort assertions and the unchanged protected-read 429 boundary. The later paced commercial phases were still running at this checkpoint."
+    "Full unmodified commercial-workspace.cjs passed against exact prepared head 3fddad291c751e7a8d483ebe699ab694e7b31145 on fresh disposable Laravel/SQLite and Chromium. The unchanged protected-read 429 boundary, invoice cohorts, settlement history and private CSV, Arabic RTL in both themes at three widths, and logout privacy passed with mock payments."
   ],
   "merged_evidence": [
     {
@@ -35,13 +35,22 @@
       "pr": 833,
       "merge_sha": "788b05b222a7812885261238b9f1e1a24cbe1af8",
       "scope": "Daily net collection trend, with web and native dashboard evidence",
-      "successful_merge_runs": [49174212931, 49174212984, 49174213044, 49174212957]
+      "successful_merge_runs": [
+        49174212931,
+        49174212984,
+        49174213044,
+        49174212957
+      ]
     },
     {
       "pr": 873,
       "merge_sha": "f6b20dc77c72d21dfb5df14db7e7293c84ab3b31",
       "scope": "Recurring equivalent validation in the web financial analytics report",
-      "successful_merge_runs": [51662667699, 51662667664, 51662667611]
+      "successful_merge_runs": [
+        51662667699,
+        51662667664,
+        51662667611
+      ]
     }
   ],
   "open_candidate_evidence": [
@@ -62,5 +71,11 @@
     "Transfer the focused lifecycle change onto the protected branch and obtain its own exact-head Platform validation before serialized integration.",
     "Reconcile realized operator revenue across Vendor Web, Android and iOS against attributable receipts, refunds, noncash credits, allocations and settlements from an authorized operator fixture or source.",
     "Obtain independently verified provider and bank reconciliation for production acceptance."
-  ]
+  ],
+  "connected_verification": {
+    "date": "2027-01-01",
+    "source": "3fddad291c751e7a8d483ebe699ab694e7b31145",
+    "result": "success",
+    "fixture": "A fresh synthetic database used the same explicit Arabic fixture as protected CI. The first local environment omitted that fixture and reached the hidden language switch. The corrected fixture run completed all assertions with normal authentication pacing."
+  }
 }
