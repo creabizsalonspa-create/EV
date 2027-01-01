@@ -1,0 +1,23 @@
+{
+  "agent": 4,
+  "requirement_id": "2.10.5",
+  "workflow": "HAS.ONE Profile menu and Saved Locations navigation",
+  "canonical_base": "28b2eb5233b70dcf14957020a7d3620b892213e6",
+  "local_baseline_commit": "6940aa0b041a566ba32eb691f0adbc74a2f8232c",
+  "candidate_local_commit": "7a1691d69cead440c395f7207452f8f90b705685",
+  "candidate_patch_sha256": "5e483cee60458525426b4cd0c70c5f2d16e8cd5b00e11dabd5edbde500844779",
+  "implementation": "Apply the shared Super Admin language policy to Profile screen direction and visible application copy. Let statistics grow to accommodate wrapped copy at narrow widths. The Profile regression verifies Arabic enable, revoke and restore while mounted, preserved user data and preference, and opening Saved Locations from the Arabic menu.",
+  "verification": {
+    "source": "Exact canonical Profile preimage a2618275a66fe8d9f1a8a2063bc42919d76ac792 and lockfile be4fcbe0c0f812dfac6e4f5cc0fa5e7030554b46 matched GitHub. The patch applies to the canonical snapshot and passes Git whitespace checks with the Dart source's existing CRLF line endings.",
+    "dependencies": "Flutter 3.35.7 resolved the unchanged lockfile using the local cache in offline enforce-lockfile mode.",
+    "baseline": "The final Profile regression failed before the changes when English inherited right-to-left direction.",
+    "candidate": "97 Flutter tests passed with four pre-existing connected-fixture skips. Targeted Dart analysis reported no issues.",
+    "combined": "The Profile and Saved Locations regressions both passed in a separate canonical overlay. The Saved Locations production and test blobs matched prepared 34c507c1c08597dd7762c2c12c406808ed592a1d exactly. The combined full suite passed 98 Flutter tests with four pre-existing connected-fixture skips."
+  },
+  "integration": "Prepared combined Profile and Saved Locations source. Required native and Platform verification is pending.",
+  "requirement_status": "The original cross-client translation audit and production acceptance remain open.",
+  "blob_shas": {
+    "apps/hasone-customer/lib/feature/profile/UI/screen/profile_screen.dart": "05fb2266fd3e699818671bfe21107d25f5aad583",
+    "apps/hasone-customer/test/profile_language_test.dart": "229925badde8b0b92d60159a4375a1d5c5864485"
+  }
+}
