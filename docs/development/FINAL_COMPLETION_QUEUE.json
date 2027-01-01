@@ -1,5 +1,5 @@
 {
-  "canonical_sha": "507fe89c0905a751096a26ba45d071df6039c979",
+  "canonical_sha": "26d62b9af882abd5f9a3ed78211c3a574930a6ad",
   "inventory": "docs/evidence/requirements/inventory.json",
   "coverage": {
     "original_requirements": 312,
@@ -299,15 +299,15 @@
       "primary_agent": 4,
       "supporting_agent": null,
       "status": "MERGED_PENDING_EVIDENCE",
-      "implementation_reference": "Central activation #818 and the HAS.ONE language scope through #940 are merged. Profile and Saved Locations merged at 507fe89c0905a751096a26ba45d071df6039c979.",
+      "implementation_reference": "Central activation #818 and HAS.ONE language work through Help Center #941 are merged. #941 merged at 26d62b9af882abd5f9a3ed78211c3a574930a6ad.",
       "historical_lead": "#342, #228",
       "remaining_functionality": "Complete the workflow translation audit across hosted web and native surfaces for English default, authorized Arabic and RTL, disable and re-enable, and fallback and recovery. Vendor reservation authority #795 is merged and remains subject to the cross-surface translation audit.",
-      "active_branch": "agent4/prepared-hasone-help-center-language-20270101",
+      "active_branch": "agent5/prepared-admin-language-recovery-focus-20270101",
       "active_pr": null,
-      "latest_source_sha": "d196c02088566d10a5f381190dfe44536ed3b50d",
-      "applicable_tests": "All eight exact-head checks passed for #940. The Help Center follow-up passed 99 local Flutter tests with four fixture-dependent skips.",
+      "latest_source_sha": "bea9780b964ad2ac7f007dc8f2fa5ca99952270b",
+      "applicable_tests": "Platform and both native jobs passed on exact #941. Its local Flutter suite passed 99 tests with four fixture skips. Six Chromium runs passed for prepared Super Admin keyboard recovery.",
       "external_dependency": null,
-      "next_action": "Verify the prepared Help Center follow-up through protected native and Platform checks and continue the original cross-client audit."
+      "next_action": "Verify the keyboard recovery follow-up through protected Platform checks and continue original cross-client audit."
     },
     {
       "id": "2.10.6",
@@ -539,15 +539,15 @@
       "primary_agent": 3,
       "supporting_agent": null,
       "status": "MERGED_PENDING_EVIDENCE",
-      "implementation_reference": "PR #852 merged at 352afae1b09be067314b1c340c6526ec8322ec77",
+      "implementation_reference": "PR #852 merged at 352afae1b09be067314b1c340c6526ec8322ec77 Report reconciliation #778 merged at 8e00a5d8bb2cab3e10ce10074e47a319bfe82f64.",
       "historical_lead": "#247; #378/#372/#362/#359/#398",
       "remaining_functionality": "Reconcile remaining earnings and settlement reporting across clients.",
-      "active_branch": "agent3/report-net-allocation-integrity-20261129",
-      "active_pr": 778,
-      "latest_source_sha": "5b5e5ac0ccd92d323ec7ac19206db450af92b4af",
-      "applicable_tests": "Candidate Finance 49023010569 and Platform 49023010542 passed. Post-merge Finance 49034995291, Platform 49034995255 and offline QA 49034995271 passed. The prepared #778 report passed 52 focused tests with 530 assertions on SQLite and PostgreSQL 17.12. Protected verification is pending.",
+      "active_branch": "agent3/report-receipt-chronology-20261204",
+      "active_pr": 804,
+      "latest_source_sha": "1b51b942e5fcbb662e37b5422a5de97defe3dbe6",
+      "applicable_tests": "Exact #778 Platform passed all six jobs. Prepared #804 passed 55 tests and 561 assertions on both local SQLite and PostgreSQL 17.12.",
       "external_dependency": null,
-      "next_action": "Verify the refreshed existing #778 through hosted checks before advancing dependent #804 and completing the original requirement evidence."
+      "next_action": "Verify refreshed #804 through protected checks and complete wider original finance evidence."
     },
     {
       "id": "3.6.2",
@@ -555,15 +555,15 @@
       "primary_agent": 3,
       "supporting_agent": null,
       "status": "MERGED_PENDING_EVIDENCE",
-      "implementation_reference": "PR #858 integrated quote allocations; PR #833 merged at 788b05b222a7812885261238b9f1e1a24cbe1af8",
+      "implementation_reference": "PR #858 integrated quote allocations; PR #833 merged at 788b05b222a7812885261238b9f1e1a24cbe1af8 Report reconciliation #778 merged at 8e00a5d8bb2cab3e10ce10074e47a319bfe82f64.",
       "historical_lead": "#247; #378/#374/#372",
       "remaining_functionality": "Reconcile original realized revenue and settlement acceptance with source-specific operator financial evidence.",
-      "active_branch": "agent3/report-net-allocation-integrity-20261129",
-      "active_pr": 778,
-      "latest_source_sha": "54dd38f4eb73e21c6ed67dd25a4c9ac8c8cb667c",
-      "applicable_tests": "Previously integrated dashboard evidence remains recorded. The prepared browser privacy candidate passed the full connected commercial suite, including Arabic RTL, and 18 focused Laravel cohort tests. The prepared #778 report passed 52 focused tests with 530 assertions on SQLite and PostgreSQL 17.12. Protected verification is pending.",
+      "active_branch": "agent3/report-receipt-chronology-20261204",
+      "active_pr": 804,
+      "latest_source_sha": "1b51b942e5fcbb662e37b5422a5de97defe3dbe6",
+      "applicable_tests": "Exact #778 Platform passed all six jobs. Prepared #804 passed 55 tests and 561 assertions on both local SQLite and PostgreSQL 17.12.",
       "external_dependency": null,
-      "next_action": "Verify the refreshed existing #778 through hosted checks before advancing dependent #804 and completing the original requirement evidence."
+      "next_action": "Verify refreshed #804 through protected checks and complete wider original finance evidence."
     },
     {
       "id": "3.6.3",
