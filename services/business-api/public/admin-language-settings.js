@@ -51,6 +51,13 @@ window.EvAdminLanguageSettings = (() => {
         refresh.disabled = false;
     }
 
+    function restoreFocus(previous, target = previous) {
+        const active = document.activeElement;
+        if (!document.hidden && (active === document.body || active === previous)) {
+            target.focus({ preventScroll: true });
+        }
+    }
+
     function showStatus(english, arabic) {
         status.dataset.en = english;
         status.dataset.ar = arabic;
@@ -82,6 +89,7 @@ window.EvAdminLanguageSettings = (() => {
     async function load() {
         if (!pageAvailable || document.hidden || !request || refresh.disabled) return;
         const epoch = generation;
+        const focusedRefresh = document.activeElement === refresh;
         revision = null;
         form.hidden = true;
         refresh.disabled = true;
@@ -104,6 +112,7 @@ window.EvAdminLanguageSettings = (() => {
                 save.disabled = revision === null;
                 toggle.disabled = revision === null;
                 refresh.disabled = false;
+                if (focusedRefresh) restoreFocus(refresh);
             }
         }
     }
@@ -139,6 +148,8 @@ window.EvAdminLanguageSettings = (() => {
             return;
         }
         const epoch = generation;
+        const activeControl = document.activeElement;
+        const focusedControl = activeControl && form.contains(activeControl) ? activeControl : null;
         const write = {};
         pendingWrite = write;
         save.disabled = true;
@@ -173,6 +184,7 @@ window.EvAdminLanguageSettings = (() => {
             if (epoch === generation) {
                 save.disabled = revision === null;
                 toggle.disabled = revision === null;
+                if (focusedControl) restoreFocus(focusedControl, revision === null ? refresh : focusedControl);
             }
         }
     };

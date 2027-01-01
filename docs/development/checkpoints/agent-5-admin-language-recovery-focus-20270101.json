@@ -1,0 +1,20 @@
+{
+  "agent": 5,
+  "requirement_ids": [
+    "2.10.5"
+  ],
+  "scope": "Super Admin Language Management keyboard save and recovery",
+  "canonical_base": "507fe89c0905a751096a26ba45d071df6039c979",
+  "local_candidate": "86ea5cdb6f9e622f96e4e756681ae6ffa1dff976",
+  "implementation": "Restore focus to the initiating control after a confirmed save. When a save cannot be confirmed, move focus to Refresh so the operator can read the authoritative language setting by keyboard. Restore Refresh focus on completion without taking focus from a control the operator moved to.",
+  "verification": {
+    "baseline": "Exact canonical controller failed confirmed-save and unconfirmed-save keyboard focus assertions.",
+    "candidate": "Full language activation Node and Chromium fixture passed three times in Asia/Dubai and three times in America/Los_Angeles. Tests exercise Arabic feedback, recovery to English after the authoritative read, preservation of operator focus and cross-tab policy propagation.",
+    "static": "JavaScript syntax, Git whitespace and reverse patch checks passed."
+  },
+  "remaining": "Exact hosted Platform checks and wider original cross-client audit are pending. Production acceptance is separate.",
+  "blob_shas": {
+    "services/business-api/public/admin-language-settings.js": "2e408124710d96164269abb22b4314caf25071fd",
+    "tests/language-activation.cjs": "f2e7147613a39ffbed72d38631beb38d2d8edd82"
+  }
+}
