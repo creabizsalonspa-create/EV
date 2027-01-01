@@ -305,7 +305,7 @@
       "active_branch": "integration/prepared-browser-and-hasone-language-20270101",
       "active_pr": null,
       "latest_source_sha": "3b13c0bc27a0f5b67a5b0c80d7aa1af2b576e3e5",
-      "applicable_tests": "PR #935 exact source passed Platform 52965710004 and HAS.ONE native 52965709964 including Flutter tests. Its protected merge has an identical tree. Prepared browser revision-floor tests passed in Chromium across two zones. Prepared HAS.ONE booking history widget execution is pending.",
+      "applicable_tests": "PR #935 passed exact Platform and HAS.ONE native jobs and merged with an identical tree. The prepared Chromium revision-floor regression passed in Asia/Dubai and America/Los_Angeles. The connected Laravel language policy suite passed seven tests and 91 assertions. Hosted Flutter execution for the booking-history navigation regression is pending.",
       "external_dependency": null,
       "next_action": "Verify the prepared localization changes through protected Platform and HAS.ONE native checks, then continue the full translation audit."
     },

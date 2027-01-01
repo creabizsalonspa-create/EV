@@ -1,8 +1,10 @@
 import 'dart:async';
 
+import 'package:evcharg/core/service/session/session.dart';
 import 'package:evcharg/feature/Booking/UI/controller/all_booking_controller.dart';
 import 'package:evcharg/feature/Booking/UI/screen/booking_screen.dart';
 import 'package:evcharg/feature/Booking/charging_language.dart';
+import 'package:evcharg/feature/Booking/history/source_history_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,6 +26,9 @@ void main() {
   ) async {
     const preference = 'hasone.source_history.locale';
     SharedPreferences.setMockInitialValues({preference: 'ar'});
+    final originalToken = Session.accessToken;
+    Session.clear();
+    addTearDown(() => Session.setToken(originalToken));
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     Get.testMode = true;
     addTearDown(() {
@@ -33,6 +38,7 @@ void main() {
 
     final bookings = _BookingReads();
     Get.put<AllBookingController>(bookings);
+    final readsBeforeMount = bookings.reads;
     final configReads = <Completer<Object?>>[];
     final language = ChargingLanguagePolicy(
       loadConfig: () {
@@ -61,7 +67,7 @@ void main() {
     final english = find.text('Charging history');
     final arabic = find.text('سجل الشحن');
     final initialBookingReads = bookings.reads;
-    expect(initialBookingReads, greaterThan(0));
+    expect(initialBookingReads, readsBeforeMount + 1);
     expect(configReads, hasLength(1));
 
     void expectHistoryLink(
@@ -110,6 +116,15 @@ void main() {
     await answerPolicy(3, true);
     await reenabling;
     expectHistoryLink(arabic, english, TextDirection.rtl);
+
+    await tester.tap(arabic);
+    await tester.pumpAndSettle();
+    final history = find.byType(SourceHistoryScreen);
+    expect(history, findsOneWidget);
+    expect(find.descendant(of: history, matching: arabic), findsOneWidget);
+    expect(configReads, hasLength(4));
+    await answerPolicy(3, true);
+    expect(bookings.reads, initialBookingReads);
 
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
