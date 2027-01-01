@@ -1,5 +1,5 @@
 {
-  "canonical_sha": "96c985033d5eee0d675d1a777bb3567a2b2edfd6",
+  "canonical_sha": "db3c704cbaef1395b314d7e466d4d8eaabc285d5",
   "inventory": "docs/evidence/requirements/inventory.json",
   "coverage": {
     "original_requirements": 312,
@@ -299,15 +299,15 @@
       "primary_agent": 4,
       "supporting_agent": null,
       "status": "MERGED_PENDING_EVIDENCE",
-      "implementation_reference": "Central activation #818, HAS.ONE charging history #932 and shared charging status policy #935 are merged.",
+      "implementation_reference": "Central activation #818 and scoped HAS.ONE language changes #932, #935 and #937 are merged. #937 merged at db3c704cbaef1395b314d7e466d4d8eaabc285d5.",
       "historical_lead": "#342, #228",
       "remaining_functionality": "Complete the workflow translation audit across hosted web and native surfaces for English default, authorized Arabic and RTL, disable and re-enable, and fallback and recovery. Vendor reservation authority #795 is merged and remains subject to the cross-surface translation audit.",
-      "active_branch": "integration/prepared-browser-and-hasone-language-20270101",
+      "active_branch": "agent4/prepared-hasone-booking-confirmation-language-20270101",
       "active_pr": null,
-      "latest_source_sha": "3b13c0bc27a0f5b67a5b0c80d7aa1af2b576e3e5",
-      "applicable_tests": "PR #935 passed exact Platform and HAS.ONE native jobs and merged with an identical tree. The prepared Chromium revision-floor regression passed in Asia/Dubai and America/Los_Angeles. The connected Laravel language policy suite passed seven tests and 91 assertions. Hosted Flutter execution for the booking-history navigation regression is pending.",
+      "latest_source_sha": "a5894feb12a5602a6e132e22c2e6f699f1facb86",
+      "applicable_tests": "All eight exact-head checks passed for #937, including Flutter and native builds. The booking confirmation follow-up passed 95 local Flutter tests with four connected-fixture skips and passed Dart analysis. Both prepared booking widgets passed together.",
       "external_dependency": null,
-      "next_action": "Verify the prepared localization changes through protected Platform and HAS.ONE native checks, then continue the full translation audit."
+      "next_action": "Verify the booking confirmation follow-up through protected Platform and HAS.ONE checks. Complete the original cross-client translation audit."
     },
     {
       "id": "2.10.6",
@@ -558,12 +558,12 @@
       "implementation_reference": "PR #858 integrated quote allocations; PR #833 merged at 788b05b222a7812885261238b9f1e1a24cbe1af8",
       "historical_lead": "#247; #378/#374/#372",
       "remaining_functionality": "Reconcile original realized revenue and settlement acceptance with source-specific operator financial evidence.",
-      "active_branch": null,
+      "active_branch": "agent3/revenue-pagehide-3-6-2",
       "active_pr": null,
       "latest_source_sha": "54dd38f4eb73e21c6ed67dd25a4c9ac8c8cb667c",
-      "applicable_tests": "Candidate Platform, Finance and Native passed. Post-merge Platform 49174212931, Finance 49174212984, Native 49174213044 and offline QA 49174212957 passed.",
+      "applicable_tests": "Previously integrated dashboard evidence remains recorded. The prepared browser privacy candidate passed the full connected commercial suite, including Arabic RTL, and 18 focused Laravel cohort tests.",
       "external_dependency": null,
-      "next_action": "Reconcile the remaining realized revenue, settlement and operator-specific financial acceptance against original requirements."
+      "next_action": "Refresh the prepared browser privacy candidate against the protected base, verify it through hosted checks and reconcile broader realized revenue evidence."
     },
     {
       "id": "3.6.3",
@@ -1082,16 +1082,16 @@
       "scope": "Diagnostics",
       "primary_agent": 1,
       "supporting_agent": null,
-      "status": "TESTING",
-      "implementation_reference": "PR #863; previously integrated PR #857",
+      "status": "MERGED_PENDING_EVIDENCE",
+      "implementation_reference": "Diagnostic work through #863, #930, #931 and #933 is merged. Receipt-local English and Arabic recovery is prepared separately.",
       "historical_lead": "#326 merged; #290/#347; #234 prepared successor",
       "remaining_functionality": "Verify remaining diagnostics scope against the original requirement.",
-      "active_branch": "agent1/diagnostic-file-page-20261214",
-      "active_pr": 863,
-      "latest_source_sha": "340de42bf94c6312368ac155ae1ebed5ef6776e2",
-      "applicable_tests": "Chromium reproduced partial display and verified rejection and explicit recovery. All 13 adjacent diagnostics Node tests passed. Platform 49187114464 in progress.",
+      "active_branch": "agent1/diagnostic-download-feedback-5-2-9",
+      "active_pr": null,
+      "latest_source_sha": "febabd53827cad56d9c5fa19af4cf1591ca5032f",
+      "applicable_tests": "Prepared diagnostics passed the synthetic Chromium vendor section and all 10 Node tests alongside #937 language source. Protected verification for the prepared change is pending.",
       "external_dependency": null,
-      "next_action": "Confirm hosted diagnostics coverage and preserve separate operator-authorized physical equipment and native acceptance."
+      "next_action": "Verify the prepared diagnostics candidate through hosted checks and preserve separate operator-authorized physical equipment and native acceptance."
     },
     {
       "id": "5.2.10",
@@ -1489,9 +1489,9 @@
       "active_branch": null,
       "active_pr": null,
       "latest_source_sha": "dc23a3ade3795604ad84d562e5f40a958b6bd30a",
-      "applicable_tests": "All nine required checks passed on PR #936. Platform 53069931469, Finance 53069931479 and Native 53069931541 succeeded. Whole-service Pint and 130 connected local Laravel tests passed.",
+      "applicable_tests": "All nine candidate checks and all ten canonical post-merge checks passed for #936. Whole-service Pint and 130 connected local Laravel tests passed.",
       "external_dependency": null,
-      "next_action": "Verify canonical post-merge integration checks and complete original partner-CDR settlement evidence before taking requirement credit."
+      "next_action": "Complete original partner-CDR settlement evidence before taking requirement credit."
     },
     {
       "id": "7.3.8",
