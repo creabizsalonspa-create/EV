@@ -1,4 +1,5 @@
 import 'dart:ui';
+import '../../charging_language.dart';
 import '../../history/source_history_screen.dart';
 
 import 'package:evcharg/app/resource.dart';
@@ -259,10 +260,20 @@ class _BookingScreenState extends State<BookingScreen> {
 
           Align(
             alignment: AlignmentDirectional.centerEnd,
-            child: TextButton.icon(
-              icon: const Icon(Icons.history),
-              label: const Text('Charging history / \u0633\u062c\u0644 \u0627\u0644\u0634\u062d\u0646'),
-              onPressed: () => Get.to(() => const SourceHistoryScreen()),
+            child: Builder(
+              builder: (context) {
+                final useArabic =
+                    ChargingLanguageScope.maybeOf(context)?.useArabic ?? false;
+                return Directionality(
+                  textDirection:
+                      useArabic ? TextDirection.rtl : TextDirection.ltr,
+                  child: TextButton.icon(
+                    icon: const Icon(Icons.history),
+                    label: Text(useArabic ? 'سجل الشحن' : 'Charging history'),
+                    onPressed: () => Get.to(() => const SourceHistoryScreen()),
+                  ),
+                );
+              },
             ),
           ),
 

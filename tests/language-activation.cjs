@@ -321,13 +321,58 @@ async function verifyCrossTabLanguageRefresh() {
 
     policy = { ...policy, enabled_languages: ["en"], revision: 4 };
     signal("4");
-    assert.equal(languages.language, "ar");
+    assert.equal(languages.language, "en", "A newer Admin revision requires a fresh authorization for Arabic");
     await new Promise(setImmediate);
     assert.equal(languages.language, "en");
     assert.equal(reads, 3);
     assert.deepEqual(writes, [], "Receiving a signal must not announce it again");
     languages.announceRevision(4);
     assert.deepEqual(writes, [[key, "4"]]);
+}
+
+async function verifyAnnouncedRevisionRejectsStalePolicy() {
+    const revisionKey = "creabiz.language-policy-revision";
+    const preferenceKey = "creabiz.locale";
+    const storage = new Map([[preferenceKey, "ar"]]);
+    let policy = { default_language: "en", enabled_languages: ["en", "ar"], revision: 3 };
+    const openTab = () => {
+        const window = new EventTarget();
+        const document = new EventTarget();
+        runInNewContext(readFileSync("services/business-api/public/language-activation.js", "utf8"), {
+            window, document, Event, AbortSignal,
+            localStorage: {
+                getItem: key => storage.get(key),
+                setItem: (key, value) => storage.set(key, value),
+            },
+            fetch: async () => ({ ok: true, json: async () => policy }),
+        });
+        return window;
+    };
+    const window = openTab();
+    const languages = window.EvLanguages;
+    await languages.refresh();
+    assert.equal(languages.language, "ar");
+
+    storage.set(revisionKey, "5");
+    policy = { ...policy, revision: 4 };
+    window.dispatchEvent(Object.assign(new Event("storage"), { key: revisionKey, newValue: "5" }));
+    await languages.refresh();
+    assert.equal(languages.language, "en", "A stale read below the announced revision cannot enable Arabic");
+    assert.equal(languages.policyRevision, 3, "A hint does not confirm a server policy");
+    assert.equal(storage.get(preferenceKey), "ar");
+    languages.announceRevision(4);
+    assert.equal(storage.get(revisionKey), "5", "An older Admin receipt cannot lower the shared revision");
+
+    const reloaded = openTab().EvLanguages;
+    await reloaded.refresh();
+    assert.equal(reloaded.language, "en", "Reload applies the stored revision before the first server read");
+    policy = { ...policy, enabled_languages: ["en"], revision: 5 };
+    await reloaded.refresh();
+    assert.equal(reloaded.language, "en");
+    assert.equal(reloaded.policyRevision, 5);
+    policy = { ...policy, enabled_languages: ["en", "ar"], revision: 6 };
+    await reloaded.refresh();
+    assert.equal(reloaded.language, "ar");
 }
 
 async function verifyFirstAdminReadUpdatesOpenTab() {
@@ -442,10 +487,6 @@ async function verifyOpenAdminFormTracksNewPolicy() {
     const signal = revision => window.dispatchEvent(Object.assign(new Event("storage"), {
         key: "creabiz.language-policy-revision", newValue: String(revision),
     }));
-    signal(5);
-    await window.EvLanguages.refresh();
-    assert.equal(save.disabled, false, "A storage hint only must not invalidate the form");
-
     delayedPublicResponse = {ok:false};
     await window.EvLanguages.refresh();
     assert.equal(window.EvLanguages.language, "en");
@@ -461,7 +502,6 @@ async function verifyOpenAdminFormTracksNewPolicy() {
     assert.equal(form.hidden, true, "A stale enabling Admin receipt must not reopen the conflicted revision");
 
     publicSettings = policy(5, false);
-    signal(5);
     await window.EvLanguages.refresh();
     assert.equal(window.EvLanguages.language, "en");
     assert.equal(form.hidden, true, "A newer confirmed revision must retire the open form");
@@ -483,6 +523,7 @@ async function verifyOpenAdminFormTracksNewPolicy() {
 
     publicSettings = policy(7, false);
     signal(7);
+    assert.equal(form.hidden, false, "A storage hint only must not invalidate the form");
     await window.EvLanguages.refresh();
     finishSave(policy(6, true));
     await saving;
@@ -585,6 +626,8 @@ async function verifyAdminLanguageNavigation(eventName) {
 }
 
 (async () => {
+    await verifyAnnouncedRevisionRejectsStalePolicy();
+    console.log("PASS browser tabs and reloads reject language policies older than a verified Admin revision.");
     await verifyTimeoutWithBaseAbortController();
     console.log("PASS policy request timeout and English fallback work with the base AbortController.");
     await verifyFirstAdminReadUpdatesOpenTab();
@@ -817,15 +860,22 @@ async function verifyAdminLanguageNavigation(eventName) {
         });
         await page.waitForFunction(() => !document.getElementById("admin-language-refresh").disabled);
         await other.waitForFunction(() => document.documentElement.lang === "ar");
-        enabledLanguages = ["en"];
-        revision = 11;
         assert.deepEqual(await read(), arabic);
-        await other.evaluate(() => EvAdminLanguageSettings.setActor({ role: "admin" }, (_, method) => {
-            if (method === "PUT") throw Error("The secondary fixture is read-only");
-            return window.readPublicLanguageFixture();
-        }));
+        await other.evaluate(() => {
+            let firstRead = true;
+            return EvAdminLanguageSettings.setActor({ role: "admin" }, (_, method) => {
+                if (method === "PUT") throw Error("The secondary fixture is read-only");
+                if (!firstRead) return window.readPublicLanguageFixture();
+                firstRead = false;
+                return { default_language: "en", enabled_languages: ["en"], arabic_enabled: false, revision: 11 };
+            });
+        });
         await page.waitForFunction(() => document.documentElement.lang === "en");
-        assert.deepEqual(await read(), english, "The first verified Admin read must propagate the external disable");
+        await page.evaluate(() => EvLocale.refreshLanguages());
+        assert.deepEqual(await read(), english, "The first verified Admin read must supersede the stale public response");
+        await page.reload();
+        await page.evaluate(() => EvLocale.refreshLanguages());
+        assert.deepEqual(await read(), english, "Reload must keep English while the public response is stale");
         enabledLanguages = ["en", "ar"];
         revision = 12;
         await other.evaluate(() => document.getElementById("admin-language-refresh").click());

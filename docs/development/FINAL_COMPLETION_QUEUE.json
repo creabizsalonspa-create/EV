@@ -1,5 +1,5 @@
 {
-  "canonical_sha": "7108e23b652cfa0c5fbb5187419045ba0cf4b102",
+  "canonical_sha": "96c985033d5eee0d675d1a777bb3567a2b2edfd6",
   "inventory": "docs/evidence/requirements/inventory.json",
   "coverage": {
     "original_requirements": 312,
@@ -299,15 +299,15 @@
       "primary_agent": 4,
       "supporting_agent": null,
       "status": "MERGED_PENDING_EVIDENCE",
-      "implementation_reference": "PR #818 merged at 0a4672579f83e2c8f15960f647c8377908c39f50",
+      "implementation_reference": "Central activation #818, HAS.ONE charging history #932 and shared charging status policy #935 are merged.",
       "historical_lead": "#342, #228",
-      "remaining_functionality": "Verify all hosted language activation surfaces for Arabic disable/re-enable, then complete vendor reservation parity on #795.",
-      "active_branch": null,
+      "remaining_functionality": "Complete the workflow translation audit across hosted web and native surfaces for English default, authorized Arabic and RTL, disable and re-enable, and fallback and recovery. Vendor reservation authority #795 is merged and remains subject to the cross-surface translation audit.",
+      "active_branch": "integration/prepared-browser-and-hasone-language-20270101",
       "active_pr": null,
-      "latest_source_sha": "0a4672579f83e2c8f15960f647c8377908c39f50",
-      "applicable_tests": "Candidate c8061ee7d837cd8dcf63b15ac34fdd582fa386d4: Finance commercial validation 47356394121 success. Native client validation 47356394194 success. Platform validation 47356394143 success.",
+      "latest_source_sha": "3b13c0bc27a0f5b67a5b0c80d7aa1af2b576e3e5",
+      "applicable_tests": "PR #935 passed exact Platform and HAS.ONE native jobs and merged with an identical tree. The prepared Chromium revision-floor regression passed in Asia/Dubai and America/Los_Angeles. The connected Laravel language policy suite passed seven tests and 91 assertions. Hosted Flutter execution for the booking-history navigation regression is pending.",
       "external_dependency": null,
-      "next_action": "Reconcile original scope against integrated source and merge-specific acceptance evidence before credit."
+      "next_action": "Verify the prepared localization changes through protected Platform and HAS.ONE native checks, then continue the full translation audit."
     },
     {
       "id": "2.10.6",
@@ -1482,16 +1482,16 @@
       "scope": "Partner-CDR financial reconciliation",
       "primary_agent": 3,
       "supporting_agent": null,
-      "status": "READY",
-      "implementation_reference": null,
+      "status": "MERGED_PENDING_EVIDENCE",
+      "implementation_reference": "PR #936 merged at 96c985033d5eee0d675d1a777bb3567a2b2edfd6. Partner billing projects audited amounts and withholds inconsistent source lineage.",
       "historical_lead": "Not linked yet",
-      "remaining_functionality": null,
+      "remaining_functionality": "Reconcile full partner-CDR transactional settlement acceptance against original requirements.",
       "active_branch": null,
       "active_pr": null,
-      "latest_source_sha": null,
-      "applicable_tests": null,
+      "latest_source_sha": "dc23a3ade3795604ad84d562e5f40a958b6bd30a",
+      "applicable_tests": "All nine required checks passed on PR #936. Platform 53069931469, Finance 53069931479 and Native 53069931541 succeeded. Whole-service Pint and 130 connected local Laravel tests passed.",
       "external_dependency": null,
-      "next_action": "Compare the original PRD acceptance criteria with canonical source and existing candidates before implementing the first missing behavior."
+      "next_action": "Verify canonical post-merge integration checks and complete original partner-CDR settlement evidence before taking requirement credit."
     },
     {
       "id": "7.3.8",

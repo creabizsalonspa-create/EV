@@ -5,8 +5,20 @@
     let arabicEnabled = false;
     let revision = 0;
     let revisionAllowsArabic = false;
+    let announcedRevision = readAnnouncedRevision();
     let request = 0;
     let pending;
+    function parseRevision(value) {
+        const parsed = Number(value);
+        return Number.isSafeInteger(parsed) && parsed > 0 && String(parsed) === value ? parsed : 0;
+    }
+    function readAnnouncedRevision() {
+        try {
+            return parseRevision(localStorage.getItem(policyRevisionKey));
+        } catch {
+            return 0;
+        }
+    }
     function readPreference() {
         try {
             preferred = localStorage.getItem(preferenceKey) === "ar" ? "ar" : "en";
@@ -34,7 +46,7 @@
             return false;
         }
         // An older valid response cannot replace a newer confirmed decision.
-        if (policy.revision < revision) return false;
+        if (policy.revision < Math.max(revision, announcedRevision)) return false;
         const enabled = languages.length === 2;
         if (policy.revision > revision) {
             revision = policy.revision;
@@ -96,6 +108,7 @@
     }
     function announceRevision(confirmedRevision) {
         if (!Number.isSafeInteger(confirmedRevision) || confirmedRevision < 1) return;
+        if (confirmedRevision < announcedRevision || confirmedRevision <= readAnnouncedRevision()) return;
         try {
             localStorage.setItem(policyRevisionKey, String(confirmedRevision));
         } catch {}
@@ -109,10 +122,13 @@
     };
     window.addEventListener("storage", event => {
         if (event.key === policyRevisionKey) {
-            const announced = Number(event.newValue);
-            // A cross-tab notification is a hint to read the server, not a policy.
-            if (Number.isSafeInteger(announced) && announced > revision &&
-                String(announced) === event.newValue) refresh({ force: true });
+            const announced = parseRevision(event.newValue);
+            if (announced <= Math.max(revision, announcedRevision)) return;
+            // Require a fresh server decision before offering Arabic at the announced revision.
+            announcedRevision = announced;
+            arabicEnabled = false;
+            refresh({ force: true });
+            notify();
             return;
         }
         if (event.key !== preferenceKey && event.key !== null) return;

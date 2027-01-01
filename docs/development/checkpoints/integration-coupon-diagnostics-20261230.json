@@ -1,5 +1,94 @@
 {
   "merged": {
+    "pull_request": 936,
+    "source": "dc23a3ade3795604ad84d562e5f40a958b6bd30a",
+    "merge": "96c985033d5eee0d675d1a777bb3567a2b2edfd6",
+    "runs": [
+      53069931469,
+      53069931479,
+      53069931541
+    ],
+    "verified_jobs": [
+      "recovery-acceptance",
+      "staging-image",
+      "csms-recovery",
+      "connector-postgres",
+      "finance-postgres",
+      "native (macos-15)",
+      "business-platform",
+      "native (ubuntu-latest)",
+      "financial-browser"
+    ],
+    "local_verification": "130 connected Laravel tests with 2,786 assertions, whole-service Pint, and 30 isolated targeted cases passed."
+  },
+  "prepared": {
+    "baseline": "100e7002a7533b6f7ab4a912866f11bd59a2f924",
+    "web_language_and_diagnostics": {
+      "branch": "integration/prepared-language-and-diagnostic-serialization-20261230",
+      "verification": "Email notices Chromium and nine diagnostic history cases passed locally. The original versions reproduced the regressions. Hosted verification pending.",
+      "next_action": "Run the protected Platform checks on the follow-up pull request, including web session and vendor diagnostics."
+    },
+    "other_candidates": [
+      {
+        "branch": "agent4/prepared-hasone-source-history-language-817-20261230",
+        "source": "cb43dccd334fb0a380946d9f6022bdd60e841f95",
+        "requirement": "2.10.5",
+        "verification": "Merged as #932 with all nine checks passing. Full original language acceptance remains open."
+      },
+      {
+        "branch": "agent2/prepared-catalog-observation-clock-20261230",
+        "source": "494afa4b9e572becb156a0a752f184a2ccd5b108",
+        "requirement": "6.4.7",
+        "verification": "Merged as #934 after all eight native and Platform checks passed. Full original authorized-adapter acceptance remains open.",
+        "base": "2706e73ced271ab0541f3e244d6bfc31c33dd248",
+        "source_kind": "Prepared branch before checkpoint update",
+        "pr": 934
+      },
+      {
+        "branch": "agent3/prepared-partner-billing-audited-snapshot-20261230",
+        "source": "dc23a3ade3795604ad84d562e5f40a958b6bd30a",
+        "requirement": "7.3.7",
+        "verification": "Integrated through the protected branch with nine successful candidate checks. Full original settlement acceptance remains open.",
+        "base": "96c985033d5eee0d675d1a777bb3567a2b2edfd6",
+        "source_kind": "Prepared source before the canonical integration update",
+        "pr": 936
+      },
+      {
+        "branch": "agent1/prepared-diagnostic-ancestor-lifetime-20261231",
+        "source": "6ca24e1efe370684e0ad18ade6f41958f70736fb",
+        "requirement": "5.2.9",
+        "verification": "Merged as #933 with all six hosted checks passing. Full original diagnostic acceptance remains open.",
+        "pr": 933
+      }
+    ],
+    "canonical_integration_base": "96c985033d5eee0d675d1a777bb3567a2b2edfd6",
+    "next_action": "Verify the prepared browser and HAS.ONE language changes in the exact protected Platform and HAS.ONE workflows. Continue the original translation audit after integration.",
+    "next_language_scope": {
+      "requirement": "2.10.5",
+      "canonical_source": "2706e73ced271ab0541f3e244d6bfc31c33dd248",
+      "finding": "HAS.ONE charging status still uses the inherited locale rather than the verified Super Admin policy used by charging history. The original requirement remains open.",
+      "implementation": "Share the existing public policy reader, saved preference, and revision handling between the two EV screens. Keep English fallback and local directionality. Render existing connector observations using the current policy and revalidate on lifecycle and explicit refresh without adding reads to the status poll.",
+      "evidence": {
+        "source": "apps/hasone-customer/lib/feature/Booking/UI/screen/charging_screen.dart",
+        "source_blob": "22c40b0c625a1a228a29b637dfa121be56f88405",
+        "widget_test": "apps/hasone-customer/test/source_progress_test.dart"
+      },
+      "remaining": "Full original workflow translation and production acceptance remain open.",
+      "prepared_branch": "agent4/prepared-hasone-charging-status-language-20261231",
+      "prepared_source": "3b13c0bc27a0f5b67a5b0c80d7aa1af2b576e3e5",
+      "verification": "All eight protected checks passed across Platform and HAS.ONE Android and iOS simulator workflows. GitHub merged the verified source. Canonical post-merge Platform and native jobs were queued when checked.",
+      "pull_request": 935
+    },
+    "language_followup": {
+      "branch": "integration/prepared-browser-and-hasone-language-20270101",
+      "previous_source": "ac831c708706a2e8ae262a46b115e80546e0558c",
+      "requirement": "2.10.5",
+      "scope": "Browser stale-revision fallback and the HAS.ONE booking-list charging history link.",
+      "verification": "Chromium language activation passed. Connected Laravel language policy passed seven tests. Booking navigation widget and protected checks await exact verification."
+    }
+  },
+  "requirement_evidence": "Original inventory and production acceptance remain authoritative. The scoped repairs supply no additional completed original requirement or production acceptance.",
+  "previous_merge": {
     "pull_request": 935,
     "source": "3b13c0bc27a0f5b67a5b0c80d7aa1af2b576e3e5",
     "merge": "30d7b6e502eb1770e06b5fdf784726085091cb72",
@@ -31,84 +120,6 @@
         "result": "queued when checked"
       }
     }
-  },
-  "prepared": {
-    "baseline": "100e7002a7533b6f7ab4a912866f11bd59a2f924",
-    "web_language_and_diagnostics": {
-      "branch": "integration/prepared-language-and-diagnostic-serialization-20261230",
-      "verification": "Email notices Chromium and nine diagnostic history cases passed locally. The original versions reproduced the regressions. Hosted verification pending.",
-      "next_action": "Run the protected Platform checks on the follow-up pull request, including web session and vendor diagnostics."
-    },
-    "other_candidates": [
-      {
-        "branch": "agent4/prepared-hasone-source-history-language-817-20261230",
-        "source": "cb43dccd334fb0a380946d9f6022bdd60e841f95",
-        "requirement": "2.10.5",
-        "verification": "Merged as #932 with all nine checks passing. Full original language acceptance remains open."
-      },
-      {
-        "branch": "agent2/prepared-catalog-observation-clock-20261230",
-        "source": "494afa4b9e572becb156a0a752f184a2ccd5b108",
-        "requirement": "6.4.7",
-        "verification": "Merged as #934 after all eight native and Platform checks passed. Full original authorized-adapter acceptance remains open.",
-        "base": "2706e73ced271ab0541f3e244d6bfc31c33dd248",
-        "source_kind": "Prepared branch before checkpoint update",
-        "pr": 934
-      },
-      {
-        "branch": "agent3/prepared-partner-billing-audited-snapshot-20261230",
-        "source": "9b6d29417696df3ae6a7be954b0475d38c193b45",
-        "requirement": "7.3.7",
-        "verification": "Thirty isolated PHP and CSV cases passed in Dubai and Los Angeles. Connected Laravel and Pint pending.",
-        "base": "30d7b6e502eb1770e06b5fdf784726085091cb72",
-        "source_kind": "Prepared source before the canonical integration update"
-      },
-      {
-        "branch": "agent1/prepared-diagnostic-ancestor-lifetime-20261231",
-        "source": "6ca24e1efe370684e0ad18ade6f41958f70736fb",
-        "requirement": "5.2.9",
-        "verification": "Merged as #933 with all six hosted checks passing. Full original diagnostic acceptance remains open.",
-        "pr": 933
-      }
-    ],
-    "canonical_integration_base": "30d7b6e502eb1770e06b5fdf784726085091cb72",
-    "next_action": "Verify the audited partner billing snapshot through connected Laravel, Pint, and the protected checks. Continue the remaining HAS.ONE language acceptance in parallel.",
-    "next_language_scope": {
-      "requirement": "2.10.5",
-      "canonical_source": "2706e73ced271ab0541f3e244d6bfc31c33dd248",
-      "finding": "HAS.ONE charging status still uses the inherited locale rather than the verified Super Admin policy used by charging history. The original requirement remains open.",
-      "implementation": "Share the existing public policy reader, saved preference, and revision handling between the two EV screens. Keep English fallback and local directionality. Render existing connector observations using the current policy and revalidate on lifecycle and explicit refresh without adding reads to the status poll.",
-      "evidence": {
-        "source": "apps/hasone-customer/lib/feature/Booking/UI/screen/charging_screen.dart",
-        "source_blob": "22c40b0c625a1a228a29b637dfa121be56f88405",
-        "widget_test": "apps/hasone-customer/test/source_progress_test.dart"
-      },
-      "remaining": "Full original workflow translation and production acceptance remain open.",
-      "prepared_branch": "agent4/prepared-hasone-charging-status-language-20261231",
-      "prepared_source": "3b13c0bc27a0f5b67a5b0c80d7aa1af2b576e3e5",
-      "verification": "All eight protected checks passed across Platform and HAS.ONE Android and iOS simulator workflows. GitHub merged the verified source. Canonical post-merge Platform and native jobs were queued when checked.",
-      "pull_request": 935
-    }
-  },
-  "requirement_evidence": "Original inventory and production acceptance remain authoritative. The scoped repairs supply no additional completed original requirement or production acceptance.",
-  "previous_merge": {
-    "pull_request": 934,
-    "source": "494afa4b9e572becb156a0a752f184a2ccd5b108",
-    "merge": "3bec12e21975e4ac869184948ca35395053992b2",
-    "runs": [
-      52931592519,
-      52931592634
-    ],
-    "verified_jobs": [
-      "recovery-acceptance",
-      "business-platform",
-      "finance-postgres",
-      "native (ubuntu-latest)",
-      "staging-image",
-      "csms-recovery",
-      "native (macos-15)",
-      "connector-postgres"
-    ]
   },
   "previous_verification": {
     "pull_request": 932,
