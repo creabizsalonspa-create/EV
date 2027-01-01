@@ -6,6 +6,7 @@ import 'package:evcharg/app/widget_button.dart';
 import 'package:evcharg/app/wtext.dart';
 import 'package:evcharg/core/service/utils/currency_helper.dart';
 import 'package:evcharg/feature/Booking/UI/screen/navigate_station_screen.dart';
+import 'package:evcharg/feature/Booking/charging_language.dart';
 import 'package:evcharg/feature/Booking/model/bookingpaymentmodel.dart' as payment;
 import 'package:evcharg/feature/main_screen.dart';
 import 'package:flutter/material.dart';
@@ -22,10 +23,24 @@ class BookingConfirmScreen extends StatefulWidget {
 }
 
 class _BookingConfirmScreenState extends State<BookingConfirmScreen> {
+  static const _defaultTitle = 'Booking Successfully';
+  static const _defaultSubtitle = 'Your Charging Spot has been Confirmed';
+
   payment.Data? get data => widget.paymentData;
 
   @override
   Widget build(BuildContext context) {
+    final useArabic = ChargingLanguageScope.maybeOf(context)?.useArabic ?? false;
+    return Directionality(
+      textDirection: useArabic ? TextDirection.rtl : TextDirection.ltr,
+      child: _buildConfirmation(useArabic),
+    );
+  }
+
+  Widget _buildConfirmation(bool useArabic) {
+    // Checkout may supply the same app defaults explicitly.
+    final title = data?.title ?? _defaultTitle;
+    final subtitle = data?.subtitle ?? _defaultSubtitle;
     return Scaffold(
       backgroundColor: R.color.offWhite,
       body: Stack(
@@ -75,14 +90,18 @@ class _BookingConfirmScreenState extends State<BookingConfirmScreen> {
 
                         // ── Booking Successfully ──
                         WText(
-                          text: data?.title ?? 'Booking Successfully',
+                          text: useArabic && title == _defaultTitle
+                              ? 'تم تأكيد الحجز'
+                              : title,
                           color: R.color.darkNavy,
                           fontSize: 22.sp,
                           fontWeight: FontWeight.w700,
                         ),
                         SizedBox(height: 8.h),
                         WText(
-                          text: data?.subtitle ?? 'Your Charging Spot has been Confirmed',
+                          text: useArabic && subtitle == _defaultSubtitle
+                              ? 'تم تأكيد مكان الشحن الخاص بك'
+                              : subtitle,
                           color: R.color.neutralGray,
                           fontSize: 13.sp,
                           fontWeight: FontWeight.w400,
@@ -94,16 +113,31 @@ class _BookingConfirmScreenState extends State<BookingConfirmScreen> {
                           padding: EdgeInsets.symmetric(horizontal: 24.w),
                           child: Column(
                             children: [
-                              _detailRow('Date:', data?.date ?? ''),
+                              _detailRow(
+                                useArabic ? 'التاريخ:' : 'Date:',
+                                data?.date ?? '',
+                              ),
                               SizedBox(height: 12.h),
-                              _detailRow('Location:', data?.location ?? ''),
+                              _detailRow(
+                                useArabic ? 'الموقع:' : 'Location:',
+                                data?.location ?? '',
+                              ),
                               SizedBox(height: 12.h),
-                              _detailRow('Time:', data?.time ?? ''),
+                              _detailRow(
+                                useArabic ? 'الوقت:' : 'Time:',
+                                data?.time ?? '',
+                              ),
                               SizedBox(height: 12.h),
-                              _detailRow('Station:', data?.stationName ?? ''),
+                              _detailRow(
+                                useArabic ? 'المحطة:' : 'Station:',
+                                data?.stationName ?? '',
+                              ),
                               if (data?.totalAmount != null) ...[
                                 SizedBox(height: 12.h),
-                                _detailRow('Total Amount:', '${getCurrencySymbol(data?.currencySymbol)}${data!.totalAmount}'),
+                                _detailRow(
+                                  useArabic ? 'المبلغ الإجمالي:' : 'Total Amount:',
+                                  '${getCurrencySymbol(data?.currencySymbol)}${data!.totalAmount}',
+                                ),
                               ],
                             ],
                           ),
@@ -120,12 +154,12 @@ class _BookingConfirmScreenState extends State<BookingConfirmScreen> {
                   child: Column(
                     children: [
                       WButton(
-                        label: 'Go to Station',
+                        label: useArabic ? 'اذهب إلى المحطة' : 'Go to Station',
                         onPressed: () => Get.to(() => NavigateStationScreen(bookingId: data?.bookingId ?? '')),
                       ),
                       SizedBox(height: 12.h),
                       WButton(
-                        label: 'Back to Home',
+                        label: useArabic ? 'العودة للرئيسية' : 'Back to Home',
                         buttonColor: R.color.mintGreen,
                         textColor: R.color.darkNavy,
                         decorationType: DecorationType.stroke,

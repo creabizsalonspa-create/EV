@@ -1,25 +1,36 @@
 {
   "merged": {
-    "pull_request": 936,
-    "source": "dc23a3ade3795604ad84d562e5f40a958b6bd30a",
-    "merge": "96c985033d5eee0d675d1a777bb3567a2b2edfd6",
+    "pull_request": 937,
+    "source": "a5894feb12a5602a6e132e22c2e6f699f1facb86",
+    "merge": "db3c704cbaef1395b314d7e466d4d8eaabc285d5",
     "runs": [
-      53069931469,
-      53069931479,
-      53069931541
+      53101397608,
+      53101397621
     ],
     "verified_jobs": [
       "recovery-acceptance",
-      "staging-image",
-      "csms-recovery",
       "connector-postgres",
+      "csms-recovery",
       "finance-postgres",
-      "native (macos-15)",
+      "staging-image",
+      "hasone-native (ubuntu-latest)",
       "business-platform",
-      "native (ubuntu-latest)",
-      "financial-browser"
+      "hasone-native (macos-15)"
     ],
-    "local_verification": "130 connected Laravel tests with 2,786 assertions, whole-service Pint, and 30 isolated targeted cases passed."
+    "canonical_verification": {
+      "offline_qa": {
+        "id": 53109735519,
+        "result": "success"
+      },
+      "platform": {
+        "id": 53109735592,
+        "result": "queued when checked"
+      },
+      "hasone_native": {
+        "id": 53109735550,
+        "result": "in progress when checked"
+      }
+    }
   },
   "prepared": {
     "baseline": "100e7002a7533b6f7ab4a912866f11bd59a2f924",
@@ -61,8 +72,8 @@
         "pr": 933
       }
     ],
-    "canonical_integration_base": "96c985033d5eee0d675d1a777bb3567a2b2edfd6",
-    "next_action": "Verify the prepared browser and HAS.ONE language changes in the exact protected Platform and HAS.ONE workflows. Continue the original translation audit after integration.",
+    "canonical_integration_base": "db3c704cbaef1395b314d7e466d4d8eaabc285d5",
+    "next_action": "Verify the HAS.ONE booking confirmation language candidate through the protected native and Platform checks.",
     "next_language_scope": {
       "requirement": "2.10.5",
       "canonical_source": "2706e73ced271ab0541f3e244d6bfc31c33dd248",
@@ -80,46 +91,55 @@
       "pull_request": 935
     },
     "language_followup": {
-      "branch": "integration/prepared-browser-and-hasone-language-20270101",
-      "previous_source": "ac831c708706a2e8ae262a46b115e80546e0558c",
+      "branch": "agent4/prepared-hasone-booking-confirmation-language-20270101",
+      "previous_source": "b9845dfc43699f391fc0fa75a71eb266bc125caf",
       "requirement": "2.10.5",
-      "scope": "Browser stale-revision fallback and the HAS.ONE booking-list charging history link.",
-      "verification": "Chromium language activation passed. Connected Laravel language policy passed seven tests. Booking navigation widget and protected checks await exact verification."
-    }
+      "scope": "Booking confirmation display language and direction under the existing Super Admin policy.",
+      "verification": "95 local Flutter tests passed, four connected-fixture tests skipped, and both #937 and confirmation widget regressions passed in a combined local run. Protected verification pending."
+    },
+    "independent_candidates": [
+      {
+        "branch": "agent1/diagnostic-download-feedback-5-2-9",
+        "source": "febabd53827cad56d9c5fa19af4cf1591ca5032f",
+        "requirement": "5.2.9",
+        "verification": "Diagnostic scope Node and combined vendor and language Chromium passed."
+      },
+      {
+        "branch": "agent3/revenue-pagehide-3-6-2",
+        "source": "e594b7afc5c9af11c8d1e5f583af2ec394da6199",
+        "requirement": "3.6.2",
+        "verification": "Full connected commercial browser suite and focused Laravel cohort suite passed."
+      },
+      {
+        "branch": "agent3/prepared-report-net-allocation-778-20270101",
+        "source": "798e56d9997cec0abf1fcccfe32893301fc7ac24",
+        "existing_pull_request": 778,
+        "verification": "52 focused SQLite Laravel tests and Pint passed. PostgreSQL and protected checks pending."
+      }
+    ]
   },
   "requirement_evidence": "Original inventory and production acceptance remain authoritative. The scoped repairs supply no additional completed original requirement or production acceptance.",
   "previous_merge": {
-    "pull_request": 935,
-    "source": "3b13c0bc27a0f5b67a5b0c80d7aa1af2b576e3e5",
-    "merge": "30d7b6e502eb1770e06b5fdf784726085091cb72",
+    "pull_request": 936,
+    "source": "dc23a3ade3795604ad84d562e5f40a958b6bd30a",
+    "merge": "96c985033d5eee0d675d1a777bb3567a2b2edfd6",
     "runs": [
-      52965710004,
-      52965709964
+      53069931469,
+      53069931479,
+      53069931541
     ],
     "verified_jobs": [
       "recovery-acceptance",
       "staging-image",
-      "finance-postgres",
-      "business-platform",
-      "connector-postgres",
-      "hasone-native (macos-15)",
       "csms-recovery",
-      "hasone-native (ubuntu-latest)"
+      "connector-postgres",
+      "finance-postgres",
+      "native (macos-15)",
+      "business-platform",
+      "native (ubuntu-latest)",
+      "financial-browser"
     ],
-    "canonical_verification": {
-      "offline_qa": {
-        "id": 53069755907,
-        "result": "success"
-      },
-      "platform": {
-        "id": 53069755919,
-        "result": "queued when checked"
-      },
-      "hasone_native": {
-        "id": 53069755990,
-        "result": "queued when checked"
-      }
-    }
+    "local_verification": "130 connected Laravel tests with 2,786 assertions, whole-service Pint, and 30 isolated targeted cases passed."
   },
   "previous_verification": {
     "pull_request": 932,
