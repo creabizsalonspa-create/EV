@@ -3376,6 +3376,10 @@ window.EV_MESSAGES = {
         en: "Download private diagnostic file",
         ar: "تنزيل ملف التشخيص الخاص",
     },
+    "Downloading private diagnostic file…": {
+        en: "Downloading private diagnostic file…",
+        ar: "جارٍ تنزيل ملف التشخيص الخاص…",
+    },
     "Private diagnostic download failed. Try again or refresh diagnostic history.": {
         en: "Private diagnostic download failed. Try again or refresh diagnostic history.",
         ar: "تعذّر تنزيل ملف التشخيص الخاص. حاول مرة أخرى أو حدّث سجل التشخيص.",

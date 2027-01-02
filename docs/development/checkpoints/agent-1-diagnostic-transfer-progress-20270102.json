@@ -1,0 +1,12 @@
+{
+  "agent": 1,
+  "requirement_ids": [
+    "5.2.9",
+    "2.10.5"
+  ],
+  "canonical": "841eb1c455021e9d7010220969bafc8a2029be15",
+  "local_commit": "b734af9e06325d11ee4bf1392d0dd36aed097433",
+  "scope": "Show a localized accessible in-flight status for the existing private diagnostic receipt download. Use English by default and Arabic when the current policy authorizes it. Clear progress after success and retain existing failure feedback and transfer retirement.",
+  "verified": "Modified test reproduced missing progress on exact canonical; all five browser scenarios passed in Asia/Dubai and America/Los_Angeles after the fix. All 24 focused diagnostic and station-clock Node tests, syntax and whitespace passed. The test asserts an explicit transfer, no language-induced history read and one recorded download.",
+  "remaining": "Protected Platform and authorized physical diagnostic evidence remain open. This grants no original requirement stage or deployment evidence."
+}
