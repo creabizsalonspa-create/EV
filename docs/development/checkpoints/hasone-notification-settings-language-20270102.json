@@ -1,0 +1,23 @@
+{
+  "agent": 4,
+  "requirement_id": "2.10.5",
+  "canonical": "307ebbe05d4628b5f28b36ec7a50617ae9a731f8",
+  "app_snapshot": "484e73759c2e757ee6346f0c36e3f8159c5e626a",
+  "candidate": "e7fe1ba198b93e6150cca8c649c3eb9e4861cd47",
+  "scope": "HAS.ONE Profile to Notification settings. Use English LTR before Arabic is authorized, and Arabic RTL for screen title, back control and the five switch labels and descriptions when authorized. Keep the existing settings reads, preference keys, switch values and explicit update path.",
+  "baseline_screen": "6a24b8370cb3784b6d0c7b49284b3d1280f7b3e5",
+  "candidate_screen": "08f80fb41698eb6fc10fd4212e083b611abe8924",
+  "widget_regression": "1b845df7769d0ca8906fcc5fd0c7ab37fcdfd5c5",
+  "controller": "2a8d9d85fae9ab4d358a6364596e3664b69dc430",
+  "profile": "05fb2266fd3e699818671bfe21107d25f5aad583",
+  "unchanged_lock": "be4fcbe0c0f812dfac6e4f5cc0fa5e7030554b46",
+  "patch_sha256": "7eeb215f40c8b4fb04a8bf988b79d28f99014776c0dc78cdb14fd0c18c469e14",
+  "verified": [
+    "The GitHub compare from 26d62b9 to 307ebbe changed no HAS.ONE app paths. Exact canonical screen, Profile route, notification controller and lockfile blobs match the local preimages.",
+    "Dart parsed both changed files with the static formatter. The new test satisfies formatting. Git whitespace and reverse patch checks passed with existing CRLF preserved.",
+    "All five persisted keys and the original calls to fetchNotificationSettings and toggleSetting match the baseline."
+  ],
+  "pending": "Automatic approval review blocked collection of the Flutter process because it reported an unexpected cloud metadata HTTP attempt. No runtime result is claimed and the blocked action was not retried. The widget regression for Profile navigation, English while pending, authorized Arabic, revocation and restoration, stable switch state and exactly one explicit write awaits an authorized runner. Controller-owned error presentation, app-wide locale acceptance and production acceptance remain open.",
+  "prepared_parent": "d9eaf54fab43f30e74ac9029743e4faa0b059b78",
+  "integration": "Prepared on exact Favourite Station #947. The refreshed parent changes no app paths compared with the previously prepared parent. Exact widget and hosted checks are pending. The prior local approval decision remains in force."
+}
