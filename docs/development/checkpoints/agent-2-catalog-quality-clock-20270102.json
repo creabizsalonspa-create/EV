@@ -1,0 +1,12 @@
+{
+  "agent": 2,
+  "requirement_id": "6.4.7",
+  "canonical": "841eb1c455021e9d7010220969bafc8a2029be15",
+  "scope": "Use the existing catalog snapshot UTC presentation for the observed-hour and sample-time fields on stored partner quality history. Localize each caption while retaining its exact machine-readable left-to-right timestamp.",
+  "baseline_renderer": "f2a64c8bd103dc0a928ab89b24fc96083624fadc",
+  "baseline_fixture": "6d77f7ad5533832ac40d5081874175c9adb83452",
+  "candidate_renderer": "e9753dae34016b5e5333663b56d9d65d47fb7018",
+  "candidate_fixture": "1f416ab48e74225f278b589af71057ee1d426fff",
+  "test_evidence": "Against the exact canonical renderer, the amended fixture failed because quality history produced zero time elements. Full synthetic Chromium partner catalog suites passed in Dubai and Los Angeles with the exact canonical locale engine, dictionary and language activation scripts. Tests covered English and authorized Arabic, caption fallback without another private read, and unchanged original six-digit UTC timestamps and left-to-right direction. Node syntax and Git whitespace passed.",
+  "candidate_status": "Prepared locally for protected Platform verification. No hosted, production, hardware or live partner acceptance is claimed."
+}

@@ -51,11 +51,29 @@ const{chromium}=require('playwright'),assert=require('node:assert/strict');
   });
  }
  await page.locator('select').selectOption('tariffs');assert.equal(await page.locator('article').count(),0);await read.click();assert.equal(await page.locator('article').count(),1);assert.deepEqual(await page.evaluate(()=>reads),['ocpi/providers/7/catalog-observations?module=all','ocpi/providers/7/catalog-observations?module=tariffs']);
- await page.evaluate(()=>{const quality={scope:'stored_partner_catalog_quality_history',provider:{id:7,name:'<img src=x> source quality',authorized:true},period:'hour_utc',sample_limit:30,retention_hours:168,count:1,samples:[{observed_hour:'2026-11-23T10:00:00.000000Z',sampled_at:'2026-11-23T10:30:00.000000Z',state:'attention',max_age_seconds:3600,published_count:3,within_policy_count:1,stale_count:1,unknown_age_count:1,future_clock_count:0}],evidence:'STORED_PARTNER_CATALOG_TIMESTAMPS_ONLY',sample_completeness:'STORED_SYNC_AND_OPTIONAL_PERIODIC_SNAPSHOTS',source_covers_whole_network:false,live_availability_verified:false,physical_charging_verified:false,remote_control:false,billing_authority:false};window.qualityFixture=quality;EvPartnerCatalogObservations.open({host:document.querySelector('#host'),providerId:7,api:async path=>path.includes('catalog-quality-history')?quality:report('all'),current:()=>alive});});
+ await page.evaluate(()=>{const quality={scope:'stored_partner_catalog_quality_history',provider:{id:7,name:'<img src=x> source quality',authorized:true},period:'hour_utc',sample_limit:30,retention_hours:168,count:1,samples:[{observed_hour:'2026-11-23T10:00:00.000000Z',sampled_at:'2026-11-23T10:30:00.000000Z',state:'attention',max_age_seconds:3600,published_count:3,within_policy_count:1,stale_count:1,unknown_age_count:1,future_clock_count:0}],evidence:'STORED_PARTNER_CATALOG_TIMESTAMPS_ONLY',sample_completeness:'STORED_SYNC_AND_OPTIONAL_PERIODIC_SNAPSHOTS',source_covers_whole_network:false,live_availability_verified:false,physical_charging_verified:false,remote_control:false,billing_authority:false};window.qualityFixture=quality;EvPartnerCatalogObservations.open({host:document.querySelector('#host'),providerId:7,api:async path=>{reads.push(path);return path.includes('catalog-quality-history')?quality:report('all');},current:()=>alive});});
  const qualityButton=page.getByRole('button',{name:ar?'قراءة سجل جودة المصدر':'Read source quality history',exact:true});await qualityButton.click();await page.locator('article').first().waitFor();assert((await page.locator('#host').textContent()).includes(ar?'ليس توفراً حياً':'not live availability'));assert((await page.locator('#host').textContent()).includes(ar?'التقارير المنشورة: 3':'Stored published: 3'));assert.equal(await page.locator('img').count(),0);
  const sampled=ar?'وقت أخذ العينة (UTC): 2026-11-23T10:30:00.000000Z':'Sampled at (UTC): 2026-11-23T10:30:00.000000Z';
  const threshold=ar?'أقصى عمر مسجّل للتقرير: 3600 ثانية':'Recorded maximum report age: 3600 seconds';
  await page.getByText(sampled,{exact:true}).waitFor();
+ const sourceClocks=page.locator('article time');
+ const readSourceClocks=()=>sourceClocks.evaluateAll(nodes=>nodes.map(node=>[node.dateTime,node.dir,node.textContent]));
+ const expectedSourceClocks=['2026-11-23T10:00:00.000000Z','2026-11-23T10:30:00.000000Z'].map(value=>[value,'ltr',value]);
+ assert.deepEqual(await readSourceClocks(),expectedSourceClocks,'Quality evidence retains machine-readable, left-to-right source timestamps');
+ const readsBeforeLanguageChange=await page.evaluate(()=>reads.length);
+ await page.evaluate(async useArabic=>{
+  publicLanguagePolicy={default_language:'en',enabled_languages:useArabic?['en','ar']:['en'],revision:5};
+  await EvLocale.refreshLanguages();
+  if(useArabic)EvLocale.set('ar');
+ },!ar);
+ assert.equal(await sourceClocks.nth(1).locator('..').textContent(),ar?'Sampled at (UTC): 2026-11-23T10:30:00.000000Z':'وقت أخذ العينة (UTC): 2026-11-23T10:30:00.000000Z');
+ assert.deepEqual(await readSourceClocks(),expectedSourceClocks);
+ assert.equal(await page.evaluate(()=>reads.length),readsBeforeLanguageChange,'Language changes do not repeat private quality reads');
+ await page.evaluate(async useArabic=>{
+  publicLanguagePolicy={default_language:'en',enabled_languages:useArabic?['en','ar']:['en'],revision:6};
+  await EvLocale.refreshLanguages();
+  if(useArabic)EvLocale.set('ar');
+ },ar);
  await page.getByText(threshold,{exact:true}).waitFor();
  await page.getByText(ar?'بعض التقارير تحتاج إلى مراجعة العمر':'Some reports need an age review',{exact:true}).waitFor();
  await page.evaluate(()=>{
