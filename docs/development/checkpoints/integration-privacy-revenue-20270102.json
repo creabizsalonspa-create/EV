@@ -1,0 +1,29 @@
+{
+  "canonical": "954cee940992a6e59cee6662a83ed94319ee5fe3",
+  "merged": [
+    {
+      "pr": 943,
+      "merge": "d58b0cbc8bf6f7b042d003d37f049a05690f0675",
+      "source": "2c3966830d96a36926f790364c75659e2091d294",
+      "checks": [
+        53254398508,
+        53254398510
+      ],
+      "jobs": 8,
+      "verified_tree": "002d9d885af9b5617c74ca8fcc75bc059fbb9b33"
+    },
+    {
+      "pr": 944,
+      "merge": "954cee940992a6e59cee6662a83ed94319ee5fe3",
+      "source": "1e0705434ed893959ca215c30adbe90c2be82cce",
+      "checks": [
+        53254793777,
+        53254793778
+      ],
+      "jobs": 7,
+      "verified_tree": "79d69c0500172b094e42163de925b0264f8db745",
+      "combined_evidence": "The two candidate deltas were disjoint. The actual combined tree matches the predicted overlay. Both source parents were verified."
+    }
+  ],
+  "inventory_impact": "Original requirement evidence and production acceptance remain unchanged."
+}
