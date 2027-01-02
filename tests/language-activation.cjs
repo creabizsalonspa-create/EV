@@ -657,16 +657,18 @@ async function verifyAdminLanguageNavigation(eventName) {
         const page = await context.newPage();
         let enabledLanguages = ["en"];
         let revision = 1;
+        let pendingPublicRead;
         const errors = [];
         page.on("pageerror", error => errors.push(error.message));
         await context.addInitScript(() => {
             Object.defineProperty(AbortSignal, "timeout", { value: undefined });
             localStorage.setItem("creabiz.locale", "ar");
         });
-        await context.route("https://language-policy.example.test/**", route => {
+        await context.route("https://language-policy.example.test/**", async route => {
             const url = new URL(route.request().url());
             if (url.pathname === "/api/regions") {
                 assert.equal(url.searchParams.get("include"), "languages");
+                if (pendingPublicRead) await pendingPublicRead;
                 return route.fulfill({ json: {
                     default_language: "en",
                     enabled_languages: enabledLanguages,
@@ -752,6 +754,9 @@ async function verifyAdminLanguageNavigation(eventName) {
             });
         });
         const adminForm = page.locator("#admin-settings form");
+        const adminToggle = adminForm.locator("input");
+        const adminSave = adminForm.locator("button");
+        const adminRefresh = page.locator("#admin-language-refresh");
         await page.evaluate(() => {
             Object.defineProperty(document, "hidden", { configurable: true, value: true });
             document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
@@ -763,11 +768,23 @@ async function verifyAdminLanguageNavigation(eventName) {
             document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
         });
         assert.equal(await adminForm.isHidden(), true, "Returning to the tab requires an explicit Admin read");
-        await page.locator("#admin-language-refresh").click();
+        const publicReply = Promise.withResolvers();
+        pendingPublicRead = publicReply.promise;
+        const publicRead = page.waitForRequest("https://language-policy.example.test/api/regions?include=languages");
+        await adminRefresh.click();
+        await publicRead;
         await adminForm.waitFor({ state: "visible" });
-        await page.locator('#admin-settings [name="arabic_enabled"]').uncheck();
-        await page.locator('#admin-settings [type="submit"]').click();
+        assert.equal(await adminSave.isDisabled(), true, "The visible editor waits for the public policy read");
+        publicReply.resolve();
+        pendingPublicRead = null;
+        await page.waitForFunction(() => !document.querySelector("#admin-settings form button").disabled);
+        await adminToggle.press("Space");
+        assert.equal(await adminToggle.isChecked(), false, "Space toggles Arabic after the editor is ready");
+        await adminSave.focus();
+        await page.keyboard.press("Enter");
         await page.waitForFunction(() => !document.getElementById("admin-language-refresh").disabled);
+        assert.equal(await adminSave.evaluate(control => document.activeElement === control), true,
+            "Keyboard focus returns to Save after a confirmed save");
         assert.equal(await page.locator("#admin-language-status").textContent(), "Language settings saved.");
         assert.deepEqual(await read(), english, "A stale public read must not undo the confirmed disable");
         enabledLanguages = ["en"];
@@ -811,6 +828,9 @@ async function verifyAdminLanguageNavigation(eventName) {
                         body.expected_revision !== savedRevision) throw Error("Unexpected language settings update");
                     savedArabic = body.arabic_enabled;
                     savedRevision++;
+                    if (savedRevision === 10) {
+                        await new Promise(resolve => { window.finishLanguageSave = resolve; });
+                    }
                     await window.applyPublicLanguageFixture(savedArabic, savedRevision);
                     if (savedRevision === 9) throw Error("The response was lost after commit");
                 }
@@ -841,26 +861,37 @@ async function verifyAdminLanguageNavigation(eventName) {
             await otherForm.waitFor({ state: "visible" });
             assert.equal(await otherForm.locator("input").isChecked(), enabled);
         }
-        await page.evaluate(() => {
-            const form = document.querySelector("#admin-settings form");
-            form.elements.arabic_enabled.checked = false;
-            form.requestSubmit();
-        });
+        await adminToggle.press("Space");
+        await adminSave.focus();
+        await page.keyboard.press("Enter");
         await page.waitForFunction(() => !document.getElementById("admin-language-refresh").disabled);
+        assert.equal(await adminForm.isHidden(), true);
+        assert.equal(await page.locator("#admin-language-status").textContent(),
+            "تعذّر تأكيد الحفظ. حدّث الصفحة للتحقق من الإعدادات الحالية.");
+        assert.equal(await adminRefresh.evaluate(control => document.activeElement === control), true,
+            "Keyboard focus moves to Refresh after an unconfirmed save");
         assert.equal(await page.evaluate(() => localStorage.getItem("creabiz.language-policy-revision")), "8");
-        await page.evaluate(() => document.getElementById("admin-language-refresh").click());
+        await page.keyboard.press("Enter");
         await page.waitForFunction(() => !document.getElementById("admin-language-refresh").disabled);
         assert.equal(await page.evaluate(() => localStorage.getItem("creabiz.language-policy-revision")), "9");
+        assert.equal(await adminRefresh.evaluate(control => document.activeElement === control), true,
+            "Keyboard focus remains on Refresh after the recovery read");
+        assert.equal(await adminForm.isVisible(), true);
+        assert.equal(await adminToggle.isChecked(), false);
         await other.waitForFunction(() => document.documentElement.lang === "en");
         assert.deepEqual(await read(other), english, "The recovery read must propagate the confirmed disable");
-        await page.evaluate(() => {
-            const form = document.querySelector("#admin-settings form");
-            form.elements.arabic_enabled.checked = true;
-            form.requestSubmit();
-        });
+        await adminToggle.press("Space");
+        await adminSave.focus();
+        await page.keyboard.press("Enter");
+        await page.waitForFunction(() => typeof window.finishLanguageSave === "function");
+        const profileLanguage = page.locator("#profile-form select");
+        await profileLanguage.focus();
+        await page.evaluate(() => window.finishLanguageSave());
         await page.waitForFunction(() => !document.getElementById("admin-language-refresh").disabled);
         await other.waitForFunction(() => document.documentElement.lang === "ar");
         assert.deepEqual(await read(), arabic);
+        assert.equal(await profileLanguage.evaluate(control => document.activeElement === control), true,
+            "A delayed save leaves new focus outside the form alone");
         await other.evaluate(() => {
             let firstRead = true;
             return EvAdminLanguageSettings.setActor({ role: "admin" }, (_, method) => {
