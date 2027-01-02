@@ -1,26 +1,26 @@
 {
   "merged": {
-    "pull_request": 940,
-    "source": "d196c02088566d10a5f381190dfe44536ed3b50d",
-    "merge": "507fe89c0905a751096a26ba45d071df6039c979",
+    "pull_request": 941,
+    "source": "bea9780b964ad2ac7f007dc8f2fa5ca99952270b",
+    "merge": "26d62b9af882abd5f9a3ed78211c3a574930a6ad",
     "runs": [
-      53174338304,
-      53174338312
+      53188426191,
+      53188426174
     ],
     "verified_jobs": [
       "recovery-acceptance",
-      "hasone-native (ubuntu-latest)",
-      "connector-postgres",
-      "csms-recovery",
+      "hasone-native (macos-15)",
       "business-platform",
       "finance-postgres",
+      "connector-postgres",
       "staging-image",
-      "hasone-native (macos-15)"
+      "hasone-native (ubuntu-latest)",
+      "csms-recovery"
     ],
     "canonical_runs": [
-      53183592711,
-      53183592738,
-      53183592787
+      53217302791,
+      53217302768,
+      53217302800
     ]
   },
   "prepared": {
@@ -63,8 +63,8 @@
         "pr": 933
       }
     ],
-    "canonical_integration_base": "507fe89c0905a751096a26ba45d071df6039c979",
-    "next_action": "Verify the refreshed existing finance report PR #778 through required protected checks, then advance prepared English and Arabic scope.",
+    "canonical_integration_base": "26d62b9af882abd5f9a3ed78211c3a574930a6ad",
+    "next_action": "Verify the exact existing #804 receipt chronology follow-up and the prepared Super Admin keyboard recovery through hosted Platform.",
     "next_language_scope": {
       "requirement": "2.10.5",
       "canonical_source": "2706e73ced271ab0541f3e244d6bfc31c33dd248",
@@ -82,11 +82,10 @@
       "pull_request": 935
     },
     "language_followup": {
-      "branch": "agent4/prepared-hasone-help-center-language-20270101",
-      "source": "8609fe7b925e77be847e7cd650c93f7b33b21e88",
+      "branch": "agent5/prepared-admin-language-recovery-focus-20270101",
+      "previous_prepared_source": "6850610957baa6cb8b49985ea1c486491b587db9",
       "requirement": "2.10.5",
-      "scope": "Existing Help Center FAQ and Contact Support under the same Super Admin policy.",
-      "verification": "99 Flutter tests passed with four fixture skips. Protected verification pending."
+      "verification": "Six Node and Chromium runs passed in two zones. Protected verification is pending."
     },
     "independent_candidates": [
       {
@@ -115,34 +114,31 @@
       "verification": "All ten scoped Node tests passed, and Chromium diagnostic and language suites passed against the combined source. Exact hosted verification is pending."
     },
     "finance_followup": {
-      "existing_pr": 778,
-      "branch": "agent3/report-net-allocation-integrity-20261129",
-      "prepared_source": "4812021f5f0b9d9eb7a3872f4e3f4d77d1056e55",
-      "postgres": "52 tests and 530 assertions passed on local PostgreSQL 17.12.",
-      "dependent_existing_pr": 804,
-      "dependent_prepared_source": "e5fa3fadd18463975bd089f42713fec693e0282d",
-      "remaining": "Protected workflows are pending. Verify #778 before integrating dependent #804."
+      "existing_pr": 804,
+      "prior_merged_pr": 778,
+      "previous_prepared_source": "e5fa3fadd18463975bd089f42713fec693e0282d",
+      "verification": "Local exact prerequisite overlay passed 55 tests with 561 assertions on SQLite and PostgreSQL. Protected verification is pending."
     }
   },
   "requirement_evidence": "Original inventory and production acceptance remain authoritative. The scoped repairs supply no additional completed original requirement or production acceptance.",
   "previous_merge": {
-    "pull_request": 939,
-    "source": "aed06ab07290744b1944958ff3f8f29272bc4da8",
-    "merge": "2014d49c42cd2b94bd762ab186f93af4dbf6b5de",
+    "pull_request": 778,
+    "source": "1b51b942e5fcbb662e37b5422a5de97defe3dbe6",
+    "merge": "8e00a5d8bb2cab3e10ce10074e47a319bfe82f64",
     "runs": [
-      53132830194
+      53183677697
     ],
     "verified_jobs": [
       "recovery-acceptance",
+      "staging-image",
       "business-platform",
       "connector-postgres",
       "csms-recovery",
-      "finance-postgres",
-      "staging-image"
+      "finance-postgres"
     ],
     "canonical_runs": [
-      53174229874,
-      53174229890
+      53217192188,
+      53217192221
     ]
   },
   "previous_verification": {
