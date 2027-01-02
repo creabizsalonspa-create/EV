@@ -1,0 +1,21 @@
+{
+  "agent": 3,
+  "requirement_ids": [
+    "3.6.2"
+  ],
+  "source_failure": {
+    "pr": 943,
+    "run": 53217859641,
+    "job": 164801318710,
+    "step": "Financial browser workflows",
+    "status": 422
+  },
+  "fix": "Use the successful report end date when editing the browser fixture start date. The edited request remains within the server limit on every date. The report limits and tenant authorization are unchanged.",
+  "verification": {
+    "baseline": "Exact finance runtime returned 422 for 2026-10-01 to 2027-01-02 after the initial report passed.",
+    "candidate": "Focused loopback Chromium returned 200 for the derived date range and rendered a fresh report after clearing previous results. Existing cohort feature suite passed 18 tests and 193 assertions, including range boundaries.",
+    "workflow": "Combined into #942 for protected verification. Find the exact result on that pull request."
+  },
+  "blob_sha": "41789eb7236f11794242b737ac79dd997f691752",
+  "original_inventory_impact": "None. Synthetic date maintenance supplies no original requirement completion or production acceptance."
+}

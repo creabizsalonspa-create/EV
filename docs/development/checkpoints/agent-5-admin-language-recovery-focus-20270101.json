@@ -12,9 +12,20 @@
     "candidate": "Full language activation Node and Chromium fixture passed three times in Asia/Dubai and three times in America/Los_Angeles. Tests exercise Arabic feedback, recovery to English after the authoritative read, preservation of operator focus and cross-tab policy propagation.",
     "static": "JavaScript syntax, Git whitespace and reverse patch checks passed."
   },
-  "remaining": "Exact hosted Platform checks and wider original cross-client audit are pending. Production acceptance is separate.",
+  "remaining": "Rerun exact-head protected Platform checks after the fixture repair. Wider original cross-client audit and production acceptance remain open.",
   "blob_shas": {
     "services/business-api/public/admin-language-settings.js": "2e408124710d96164269abb22b4314caf25071fd",
-    "tests/language-activation.cjs": "f2e7147613a39ffbed72d38631beb38d2d8edd82"
+    "tests/language-activation.cjs": "9befe3a15455415bfbc0772f8756c50959f83e5a"
+  },
+  "hosted_fixture_repair": {
+    "pull_request": 942,
+    "failed_head": "ca7525246c99bd37bf92815ab67131ade5c3041b",
+    "canonical_base": "26d62b9af882abd5f9a3ed78211c3a574930a6ad",
+    "platform_run": 53217462551,
+    "business_platform_job": 164800071434,
+    "previous_test_blob": "f2e7147613a39ffbed72d38631beb38d2d8edd82",
+    "failure": "The browser fixture treated the form becoming visible as editable. With its companion public policy read still pending, Space and Enter reached disabled controls and the save was never submitted. Holding that read reproduced the unchanged checkbox and the hosted focus assertion.",
+    "repair": "The fixture holds the public policy response, confirms the shown editor is disabled, releases the response and waits for Save to be enabled before pressing Space and Enter. The test still verifies confirmed focus restoration, unconfirmed save recovery, retention of operator focus and cross-tab language propagation. There is no production code change from the prior PR head.",
+    "local_verification": "All existing language activation checks passed with Node 24.24.0, Playwright 1.62.1 and Chromium 156.0.8078.79 three times each in UTC, Asia/Dubai and America/Los_Angeles. The synchronized fixture still reproduces the confirmed-save focus defect on the exact canonical controller. Node syntax and Git whitespace checks passed."
   }
 }

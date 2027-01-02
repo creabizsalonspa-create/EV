@@ -657,16 +657,18 @@ async function verifyAdminLanguageNavigation(eventName) {
         const page = await context.newPage();
         let enabledLanguages = ["en"];
         let revision = 1;
+        let pendingPublicRead;
         const errors = [];
         page.on("pageerror", error => errors.push(error.message));
         await context.addInitScript(() => {
             Object.defineProperty(AbortSignal, "timeout", { value: undefined });
             localStorage.setItem("creabiz.locale", "ar");
         });
-        await context.route("https://language-policy.example.test/**", route => {
+        await context.route("https://language-policy.example.test/**", async route => {
             const url = new URL(route.request().url());
             if (url.pathname === "/api/regions") {
                 assert.equal(url.searchParams.get("include"), "languages");
+                if (pendingPublicRead) await pendingPublicRead;
                 return route.fulfill({ json: {
                     default_language: "en",
                     enabled_languages: enabledLanguages,
@@ -766,9 +768,18 @@ async function verifyAdminLanguageNavigation(eventName) {
             document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
         });
         assert.equal(await adminForm.isHidden(), true, "Returning to the tab requires an explicit Admin read");
-        await page.locator("#admin-language-refresh").click();
+        const publicReply = Promise.withResolvers();
+        pendingPublicRead = publicReply.promise;
+        const publicRead = page.waitForRequest("https://language-policy.example.test/api/regions?include=languages");
+        await adminRefresh.click();
+        await publicRead;
         await adminForm.waitFor({ state: "visible" });
+        assert.equal(await adminSave.isDisabled(), true, "The visible editor waits for the public policy read");
+        publicReply.resolve();
+        pendingPublicRead = null;
+        await page.waitForFunction(() => !document.querySelector("#admin-settings form button").disabled);
         await adminToggle.press("Space");
+        assert.equal(await adminToggle.isChecked(), false, "Space toggles Arabic after the editor is ready");
         await adminSave.focus();
         await page.keyboard.press("Enter");
         await page.waitForFunction(() => !document.getElementById("admin-language-refresh").disabled);

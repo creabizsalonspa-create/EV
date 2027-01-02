@@ -302,7 +302,8 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     const exportLink = vr.locator("[data-vendor-revenue-results]")
       .getByRole("link", { name: "Download private CSV", exact: true });
     assert.match(await exportLink.getAttribute("href"), /\/api\/commercial\/vendors\/\d+\/revenue-cohorts\/export\?/);
-    await revenueForm.locator("[name=from]").fill("2026-10-01");
+    // Narrow the current UTC range without relying on when CI starts.
+    await revenueForm.locator("[name=from]").fill(cohorts.to);
     assert.equal(await vr.locator("[data-vendor-revenue-results]").locator("*").count(), 0,
       "Editing cohort filters must clear prior financial results");
     // Reopen a current report, then simulate revocation from the server on a
