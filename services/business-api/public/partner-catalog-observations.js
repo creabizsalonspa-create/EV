@@ -4,6 +4,12 @@ window.EvPartnerCatalogObservations=(()=>{
  const text=(tag,en,ar=en)=>{const n=document.createElement(tag);n.dataset.en=en;n.dataset.ar=ar;n.textContent=document.documentElement.lang==='ar'?ar:en;return n;};
  const raw=(tag,value)=>{const n=document.createElement(tag);n.textContent=String(value);return n;};
  const metricText=([en,ar],value)=>text('p',`${en}: ${value}`,`${ar}: ${value}`);
+ const utcClock=(en,ar,value)=>{
+  const line=document.createElement('p'),instant=raw('time',value);
+  instant.dateTime=value;instant.dir='ltr';
+  line.append(text('span',en,ar),instant);
+  return line;
+ };
  const utcTimestamp=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
  function exactUtc(value){
   if(typeof value!=='string'||value.length!==27||!utcTimestamp.test(value))return false;
@@ -76,10 +82,7 @@ window.EvPartnerCatalogObservations=(()=>{
   const canRead=()=>active(sequence)&&request===null;
   read.onclick=async()=>{if(!canRead())return;erase();const n=sequence,controller=new AbortController();request=controller;read.disabled=true;quality.disabled=true;select.disabled=true;const module=select.value;
    try{const d=await api(`ocpi/providers/${providerId}/catalog-observations?module=${module}`,'GET',undefined,controller.signal);if(!active(n))return;if(!valid(d,providerId)||d.module_filter!==module)throw Error('Invalid observation contract');
-    const clock=document.createElement('p'),instant=raw('time',d.as_of);
-    instant.dateTime=d.as_of;instant.dir='ltr';
-    clock.append(text('span','Catalog snapshot time (UTC): ','وقت لقطة الكتالوج (UTC): '),instant);
-    output.append(raw('h4',d.provider.name),clock);if(!d.provider.authorized)output.append(text('p','Partner authorization is revoked. These are private historical records.','تصريح الشريك ملغى. هذه سجلات تاريخية خاصة.'));
+    output.append(raw('h4',d.provider.name),utcClock('Catalog snapshot time (UTC): ','وقت لقطة الكتالوج (UTC): ',d.as_of));if(!d.provider.authorized)output.append(text('p','Partner authorization is revoked. These are private historical records.','تصريح الشريك ملغى. هذه سجلات تاريخية خاصة.'));
     for(const [key,m]of Object.entries(d.modules)){const card=document.createElement('article');card.append(text('h4',key==='locations'?'Stored locations':'Stored tariffs',key==='locations'?'المواقع المخزنة':'التعرفة المخزنة'),text('p',`Records: ${m.total}`,`السجلات: ${m.total}`));
      for(const [kind,en,ar]of[['reported_age','Partner-reported timestamp age','عمر الوقت الذي أبلغ عنه الشريك'],['receipt_age','Local receipt timestamp age','عمر وقت الاستلام المحلي']]){card.append(text('h5',en,ar));for(const [bucket,names]of Object.entries(ageLabels)){card.append(metricText(names,m[kind][bucket]));}}
      for(const [metric,names]of Object.entries(labels)){if(!(metric in m))continue;card.append(metricText(names,m[metric]));}
@@ -105,8 +108,8 @@ window.EvPartnerCatalogObservations=(()=>{
     if(!d.samples.length)output.append(text('p','No changed location syncs recorded; there is no coverage conclusion.','لا توجد عمليات مزامنة مواقع متغيرة مسجلة؛ لا توجد نتيجة عن التغطية.'));
     for(const entry of d.samples){
      const item=document.createElement('article');
-     item.append(text('p', `Observation hour (UTC): ${entry.observed_hour}`, `ساعة الرصد (UTC): ${entry.observed_hour}`),
-       text('p', `Sampled at (UTC): ${entry.sampled_at}`, `وقت أخذ العينة (UTC): ${entry.sampled_at}`),
+     item.append(utcClock('Observation hour (UTC): ','ساعة الرصد (UTC): ',entry.observed_hour),
+       utcClock('Sampled at (UTC): ','وقت أخذ العينة (UTC): ',entry.sampled_at),
        text('p', ...qualityStates[entry.state]));
      if(entry.max_age_seconds!==null){
       item.append(text('p', `Recorded maximum report age: ${entry.max_age_seconds} seconds`,
