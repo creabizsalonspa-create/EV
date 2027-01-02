@@ -1,0 +1,22 @@
+{
+  "agent": 4,
+  "requirement_ids": [
+    "2.8.7",
+    "2.10.7"
+  ],
+  "existing_pr": 583,
+  "existing_pr_source": "53b2a11d8aa4d6d86bfd9529c828654bebbb2bf9",
+  "canonical_base": "47628b4e7aa02d1ce040415cb5af5998ab6af317",
+  "prepared_local_commit": "379368ca1a0c038437b9acccbaea297fba657f0c",
+  "scope": "Carry forward the exact existing native payment-recovery candidate with current account and lifecycle scope guards, receipt identity validation and regional time labels.",
+  "applicability": "Canonical mobile snapshot was taken from archive dc23a3ade3795604ad84d562e5f40a958b6bd30a. Exact GitHub compare to the canonical base found no apps/mobile changes, and both source preimages matched the canonical file blobs. Preserve existing PR head in ancestry. Comparison from the previous prepared canonical base to this base again showed no apps/mobile changes.",
+  "verification": {
+    "historical_exact_source_runs": [
+      47275374161,
+      47275374188
+    ],
+    "local": "Dart format and Git whitespace checks passed on both exact PR source blobs. Flutter validation on the refreshed snapshot remains pending because the offline cache lacks dependencies required by the unchanged native lockfile, including crypto 3.0.8."
+  },
+  "next_action": "Run current protected Native and Platform checks on the refreshed existing PR when the higher-priority language candidate has cleared its verification slot.",
+  "requirement_status": "Original native payment, refund, dispute and regional time acceptance remain open."
+}
