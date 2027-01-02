@@ -389,6 +389,32 @@ const assert = require("node:assert/strict");
     })));
 
     await diagnostics.evaluate(() => {
+      const fixtureFetch = window.fetch;
+      window.fetch = (...args) => new Promise((resolve) => {
+        window.releaseDiagnosticTransfer = () => resolve(fixtureFetch(...args));
+      });
+    });
+    await download.click();
+    const progress = transferStatus.getByText("Downloading private diagnostic file…", { exact: true });
+    await progress.waitFor({ timeout: 2000 });
+    assert.equal(await download.isDisabled(), true);
+    await diagnostics.evaluate(() => {
+      window.EvLanguages.language = "ar";
+      dispatchEvent(new Event("ev:language-activation"));
+    });
+    await transferStatus.getByText("جارٍ تنزيل ملف التشخيص الخاص…", { exact: true }).waitFor();
+    assert.equal(await diagnostics.evaluate(() => diagnosticReads), readsBeforeTransfer);
+    await diagnostics.evaluate(() => {
+      window.EvLanguages.language = "en";
+      dispatchEvent(new Event("ev:language-activation"));
+    });
+    await progress.waitFor();
+    await diagnostics.evaluate(() => window.releaseDiagnosticTransfer());
+    await download.and(diagnostics.locator("button:enabled")).waitFor();
+    assert.equal(await transferStatus.textContent(), "");
+    assert.deepEqual(await diagnostics.evaluate(() => downloadReceipts), ["charger-log-12.bin", "charger-log-12.bin"]);
+
+    await diagnostics.evaluate(() => {
       window.transfers = [];
       window.fetch = (_, { signal }) => new Promise((resolve, reject) => {
         transfers.push(signal);

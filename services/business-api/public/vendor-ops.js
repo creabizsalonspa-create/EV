@@ -2555,11 +2555,14 @@ window.createVendorWorkspace = ({
                     status.setAttribute("role", "status");
                     button(card, "Download private diagnostic file", async () => {
                         if (!historyCurrent()) return;
-                        status.replaceChildren();
+                        status.replaceChildren(ui("span", "Downloading private diagnostic file…"));
                         try {
                             await download(row);
+                            if (historyCurrent()) status.replaceChildren();
                         } catch (error) {
-                            if (historyCurrent() && error.name !== "AbortError")
+                            if (!historyCurrent()) return;
+                            status.replaceChildren();
+                            if (error.name !== "AbortError")
                                 status.append(ui("span", "Private diagnostic download failed. Try again or refresh diagnostic history."));
                         }
                     });
