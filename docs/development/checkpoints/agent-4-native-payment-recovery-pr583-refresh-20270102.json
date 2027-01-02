@@ -15,7 +15,7 @@
       47275374161,
       47275374188
     ],
-    "local": "Dart format and Git whitespace checks passed on both exact landed-source blobs. Flutter validation on the refreshed snapshot remains pending because the offline cache lacks dependencies required by the unchanged native lockfile, including crypto 3.0.8."
+    "local": "Dart format and Git whitespace checks passed on both exact PR source blobs. Flutter validation on the refreshed snapshot remains pending because the offline cache lacks dependencies required by the unchanged native lockfile, including crypto 3.0.8."
   },
   "next_action": "Run current protected Native and Platform checks on the refreshed existing PR when the higher-priority language candidate has cleared its verification slot.",
   "requirement_status": "Original native payment, refund, dispute and regional time acceptance remain open."
