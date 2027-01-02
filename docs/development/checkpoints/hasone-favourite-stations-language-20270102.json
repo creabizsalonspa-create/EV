@@ -1,0 +1,31 @@
+{
+  "agent": 4,
+  "requirement_id": "2.10.5",
+  "workflow": "HAS.ONE Profile to Favourite Station",
+  "canonical_base": "841eb1c455021e9d7010220969bafc8a2029be15",
+  "local_snapshot_commit": "484e73759c2e757ee6346f0c36e3f8159c5e626a",
+  "candidate_local_commit": "f966baf21ceb59d983080cf0fb53de684d040a05",
+  "candidate_patch": "favourite-stations-language.patch",
+  "candidate_patch_sha256": "d3f24d3657eb238141e45f4d7331d7c6b1a4e1181e2d342fd8f668b138036475",
+  "implementation": "Apply the existing Super Admin language scope to the mounted Favourite Station screen. English uses LTR while pending or revoked. Authorized Arabic uses RTL and localizes the title, empty state, available status, hourly unit, back and remove controls. Keep literal station names, addresses, operator status and price data. Language changes cause no station read or mutation; explicit removal uses the original station fields.",
+  "verification": {
+    "source": "Used the previously verified HAS.ONE local snapshot for 26d62b9 including the exact #941 blobs. The upstream screen, Profile route and app lockfile blob IDs were independently verified at 26d62b9. The candidate patch applies to the canonical snapshot and passes whitespace verification with the existing CRLF convention.",
+    "dependencies": "Dependency resolution enforced the unchanged lockfile offline with Flutter 3.35.7 and the existing Pub cache in a network namespace. Flutter widget test transport was restricted to loopback.",
+    "baseline": "The same final test blob fails via the real Profile route because the English Favourite Station title inherits RTL while language authorization is unresolved.",
+    "candidate": "The focused regression and complete HAS.ONE Flutter suite passed with 100 passes and four existing fixture-dependent skips. The regression covers English LTR, authorized Arabic, temporary revocation and restoration of saved preference, existing read count, original remove arguments, and the 320px fixture.",
+    "analysis": "Targeted Dart analysis reports only the existing file_names info lint on Favourite_Station_screen.dart, reproduced on the exact baseline.",
+    "combined": "The exact #943 app blobs apply without overlap. The combined HAS.ONE Flutter suite passed 101 tests with four existing fixture-dependent skips.",
+    "combined_privacy_policy_head": "23f51c294d15a26b0084513dc391467d6db2fe49",
+    "app_tree_refresh": "GitHub compare verified that the refreshed #943 head differs from the locally tested #943 head only in server, test and checkpoint paths outside the HAS.ONE app. The complete app input is identical. The exact Favourite Station screen and regression test blobs are preserved."
+  },
+  "blob_shas": {
+    "baseline_screen": "d064a862ce50be4f73b7b34408b4501e303be35c",
+    "profile_route": "05fb2266fd3e699818671bfe21107d25f5aad583",
+    "candidate_screen": "83514a791c03f916c570e5c13f36cc75de14a687",
+    "candidate_test": "549a92758d22054af4a942fa85fb70d153da6144",
+    "unchanged_lockfile": "be4fcbe0c0f812dfac6e4f5cc0fa5e7030554b46"
+  },
+  "integration": "Frozen on the current #943 head until that PR clears protected Platform and integrates. Then refresh if required and run protected Native and Platform checks before merge.",
+  "requirement_status": "Cross-client translation audit and production acceptance remain open.",
+  "pr_base": "2c3966830d96a36926f790364c75659e2091d294"
+}

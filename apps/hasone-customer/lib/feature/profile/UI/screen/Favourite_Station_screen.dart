@@ -5,6 +5,7 @@ import 'package:evcharg/app/resource.dart';
 import 'package:evcharg/app/wtext.dart';
 import 'package:evcharg/core/service/app_settings/app_settings_service.dart';
 import 'package:evcharg/core/service/utils/currency_helper.dart';
+import 'package:evcharg/feature/Booking/charging_language.dart';
 import 'package:evcharg/feature/profile/UI/controller/profile_controller.dart';
 import 'package:evcharg/feature/profile/model/favourite_Station_model.dart' as fav_model;
 import 'package:flutter/material.dart';
@@ -34,6 +35,14 @@ class _FavouriteStationScreenState extends State<FavouriteStationScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final useArabic = ChargingLanguageScope.maybeOf(context)?.useArabic ?? false;
+    return Directionality(
+      textDirection: useArabic ? TextDirection.rtl : TextDirection.ltr,
+      child: _buildFavouriteStations(useArabic),
+    );
+  }
+
+  Widget _buildFavouriteStations(bool useArabic) {
     return Scaffold(
       backgroundColor: R.color.offWhite,
       body: Column(
@@ -56,16 +65,24 @@ class _FavouriteStationScreenState extends State<FavouriteStationScreen> {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      GestureDetector(
-                        onTap: () => Get.back(),
-                        child: Icon(Icons.arrow_back_ios_new, color: R.color.darkNavy, size: 20.sp),
+                      IconButton(
+                        onPressed: () => Get.back(),
+                        tooltip: useArabic ? 'رجوع' : 'Back',
+                        icon: const Icon(Icons.arrow_back_ios_new),
+                        color: R.color.darkNavy,
+                        iconSize: 20.sp,
                       ),
                       Expanded(
                         child: Center(
-                          child: WText(text: 'Favourite Station', color: R.color.darkNavy, fontSize: 18.sp, fontWeight: FontWeight.w700),
+                          child: WText(
+                            text: useArabic ? 'محطة مفضلة' : 'Favourite Station',
+                            color: R.color.darkNavy,
+                            fontSize: 18.sp,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
-                      SizedBox(width: 22.w),
+                      const SizedBox(width: kMinInteractiveDimension),
                     ],
                   ),
                 ),
@@ -90,7 +107,9 @@ class _FavouriteStationScreenState extends State<FavouriteStationScreen> {
                       Icon(Icons.favorite_outline, size: 48.sp, color: R.color.neutralGray),
                       SizedBox(height: 12.h),
                       WText(
-                        text: 'No favourite stations yet.',
+                        text: useArabic
+                            ? 'لا توجد محطات مفضلة بعد.'
+                            : 'No favourite stations yet.',
                         color: R.color.neutralGray,
                         fontSize: 14.sp,
                         fontWeight: FontWeight.w500,
@@ -107,7 +126,7 @@ class _FavouriteStationScreenState extends State<FavouriteStationScreen> {
                   separatorBuilder: (_, __) => SizedBox(height: 12.h),
                   itemBuilder: (context, index) {
                     final s = _controller.favouriteStations[index];
-                    return _buildStationCard(s);
+                    return _buildStationCard(s, useArabic);
                   },
                 ),
               );
@@ -118,9 +137,13 @@ class _FavouriteStationScreenState extends State<FavouriteStationScreen> {
     );
   }
 
-  Widget _buildStationCard(fav_model.Data s) {
-    final bool isAvailable = (s.status ?? '').toLowerCase() == 'available';
-    final String priceText = s.pricePerHour != null ? '${s.pricePerHour}${getCurrencySymbol()}/hr' : '';
+  Widget _buildStationCard(fav_model.Data s, bool useArabic) {
+    final isAvailable = s.status?.toLowerCase() == 'available';
+    final statusLabel = useArabic && (isAvailable || s.status == null)
+        ? 'متاح'
+        : s.status ?? 'Available';
+    final amount = s.pricePerHour;
+    final price = amount == null ? '' : '$amount${getCurrencySymbol()}';
 
     return Container(
       width: 358.w,
@@ -157,29 +180,31 @@ class _FavouriteStationScreenState extends State<FavouriteStationScreen> {
                         fit: BoxFit.cover,
                       ),
               ),
-              // ── Heart icon top-right ──
-              Positioned(
+              PositionedDirectional(
                 top: 4.h,
-                right: 4.w,
-                child: GestureDetector(
-                  onTap: () => _controller.toggleFavouriteStationApi(
-                    stationId: s.stationId ?? s.sId ?? '',
-                    stationName: s.stationName ?? '',
-                    address: s.address ?? '',
-                    image: s.image,
-                    pricePerHour: s.pricePerHour,
-                    status: s.status,
-                    latitude: s.latitude,
-                    longitude: s.longitude,
-                  ),
-                  child: Container(
-                    width: 22.w,
-                    height: 22.w,
-                    decoration: BoxDecoration(
-                      color: R.color.white.withValues(alpha: 0.85),
-                      shape: BoxShape.circle,
+                end: 4.w,
+                child: Tooltip(
+                  message: useArabic ? 'إزالة من المفضلة' : 'Remove from favourites',
+                  child: GestureDetector(
+                    onTap: () => _controller.toggleFavouriteStationApi(
+                      stationId: s.stationId ?? s.sId ?? '',
+                      stationName: s.stationName ?? '',
+                      address: s.address ?? '',
+                      image: s.image,
+                      pricePerHour: s.pricePerHour,
+                      status: s.status,
+                      latitude: s.latitude,
+                      longitude: s.longitude,
                     ),
-                    child: Icon(Icons.favorite_rounded, size: 13.sp, color: Colors.red),
+                    child: Container(
+                      width: 22.w,
+                      height: 22.w,
+                      decoration: BoxDecoration(
+                        color: R.color.white.withValues(alpha: 0.85),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(Icons.favorite_rounded, size: 13.sp, color: Colors.red),
+                    ),
                   ),
                 ),
               ),
@@ -218,11 +243,13 @@ class _FavouriteStationScreenState extends State<FavouriteStationScreen> {
                       ),
                     ),
                     SizedBox(width: 4.w),
-                    WText(
-                      text: s.status ?? 'Available',
-                      color: isAvailable ? R.color.mintGreen : const Color(0xFFEF4444),
-                      fontSize: 11.sp,
-                      fontWeight: FontWeight.w500,
+                    Flexible(
+                      child: WText(
+                        text: statusLabel,
+                        color: isAvailable ? R.color.mintGreen : const Color(0xFFEF4444),
+                        fontSize: 11.sp,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ],
                 ),
@@ -235,9 +262,9 @@ class _FavouriteStationScreenState extends State<FavouriteStationScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              if (priceText.isNotEmpty)
+              if (price.isNotEmpty)
                 WText(
-                  text: priceText,
+                  text: useArabic ? '\u2066$price\u2069/ساعة' : '$price/hr',
                   color: R.color.mintGreen,
                   fontSize: 12.sp,
                   fontWeight: FontWeight.w700,
