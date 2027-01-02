@@ -1,0 +1,32 @@
+{
+  "reference": "docs/evidence/requirements/inventory.json",
+  "protected_integration": [
+    {
+      "pr": 804,
+      "source": "e8a751efad180ddc3fa6fd2d6d8f77afd9f2c74a",
+      "merge": "307ebbe05d4628b5f28b36ec7a50617ae9a731f8",
+      "run": 53217437878,
+      "jobs": 6,
+      "post_merge_run": 53230196748,
+      "post_merge_note": "The commercial test fixture hit its fixed-date limit after UTC rollover. The source candidate and post-merge PostgreSQL jobs passed; the deterministic fixture then integrated in #942."
+    },
+    {
+      "pr": 942,
+      "source": "53cdb7975c1ef2ac05ced9be691986fa584974ae",
+      "merge": "841eb1c455021e9d7010220969bafc8a2029be15",
+      "run": 53223218886,
+      "jobs": 6,
+      "verified_combined_tree": "049cbf05326757fd5101448a718d2e8228d6344b",
+      "combined_local": "Browser language suite and 55 focused Laravel tests with 561 assertions passed. The commercial browser passed the formerly failing range and reached the deliberate denial in the unchanged full suite."
+    }
+  ],
+  "candidate": {
+    "pr": 943,
+    "prior_source": "23f51c294d15a26b0084513dc391467d6db2fe49",
+    "prior_native_run": 53217859643,
+    "prior_platform_run": 53217859641,
+    "method": "Preserve the existing app source and test blobs. Refresh with canonical's corrected commercial date fixture and accurate queue links.",
+    "pending": "Exact-head hosted Native and Platform verification."
+  },
+  "inventory_impact": "No original requirement stage or production acceptance changed."
+}
