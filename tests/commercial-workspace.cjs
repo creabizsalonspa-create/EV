@@ -334,6 +334,44 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     assert.equal(await vr.locator("[data-vendor-revenue-results]").locator("*").count(), 0,
       "Denied cohort refresh must not retain prior financial output or CSV export");
     await vendor.unroute(revokedPath);
+    const revenueButton = revenueForm.getByRole("button", {
+      name: "View revenue cohorts", exact: true,
+    });
+    const revenueResults = vr.locator("[data-vendor-revenue-results]");
+    await revenueButton.click();
+    await exportLink.waitFor();
+    async function hideRevenuePage() {
+      assert.equal(await vendor.evaluate(() => {
+        const visibility = document.visibilityState;
+        window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+        return visibility;
+      }), "visible");
+    }
+    await hideRevenuePage();
+    assert.equal(await revenueResults.locator("*").count(), 0,
+      "Entering the back-forward cache must clear rendered financial output and the CSV link");
+
+    const reply = Promise.withResolvers();
+    await vendor.route(revokedPath, async (route) => {
+      await reply.promise;
+      await route.continue();
+    });
+    const staleResponse = vendor.waitForResponse(revokedPath);
+    try {
+      const pending = vendor.waitForRequest(revokedPath);
+      await revenueButton.click();
+      await pending;
+      await hideRevenuePage();
+    } finally {
+      reply.resolve();
+    }
+    assert.equal((await staleResponse).status(), 200);
+    await vendor.waitForFunction(() => !document.querySelector("#commercial-finance").inert);
+    assert.equal(await revenueResults.locator("*").count(), 0,
+      "A pre-navigation cohort response must not restore private financial output");
+    await vendor.unroute(revokedPath);
+    await revenueButton.click();
+    await exportLink.waitFor();
     // Keep the existing customer refund review and Admin reconciliation flows
     // intact; do not issue any synthetic payment or refund from this report.
     const request = vr.locator(".finance-row").filter({
