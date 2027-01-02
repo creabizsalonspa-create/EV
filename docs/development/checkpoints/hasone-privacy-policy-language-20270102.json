@@ -1,0 +1,19 @@
+{
+  "agent": 4,
+  "requirement_id": "2.10.5",
+  "workflow": "HAS.ONE Profile to Privacy Policy",
+  "canonical_base": "26d62b9af882abd5f9a3ed78211c3a574930a6ad",
+  "candidate_local_commit": "3f8a5cbb1f9b06c368615a3bca344904532f6954",
+  "implementation": "Default the app-owned heading and back control to English LTR. Apply RTL Arabic to navigation when enabled by the Super Admin policy and retain the original English policy copy in LTR.",
+  "verification": {
+    "baseline": "The Profile navigation regression failed on the verified 8e00a5d app snapshot because the English policy inherited RTL.",
+    "candidate": "The focused regression passed. The complete app suite passed with 100 tests and four existing skips after layering both exact #941 HAS.ONE blobs on the tested snapshot. The app source and test blobs match the prepared commit.",
+    "analysis": "Targeted analysis reported the existing screen filename lint. Git whitespace and patch application checks passed with existing CRLF preserved."
+  },
+  "blob_shas": {
+    "candidate_screen": "ac079db3e533ab9179b84e609c742a1e439ad46f",
+    "candidate_test": "c94a3897b25978c5560c6a9dfeccd54715f34a04"
+  },
+  "integration": "Local app verification passed. Protected Native and Platform validation are required for integration.",
+  "requirement_status": "Cross-client translation audit and production acceptance remain open."
+}
