@@ -34,6 +34,7 @@ RELEASE_INPUTS = {
     'THIRD_PARTY_NOTICES.md': 'third_party_notices',
 }
 EXACT_RELEASE_INPUTS = {
+    'infra/staging/Caddyfile': 'staging_edge_configuration',
     'docs/evidence/composer-licenses.json': 'composer_license_declarations',
     'services/business-api/package.json': 'web_build_manifest',
     'services/business-api/vite.config.js': 'web_build_configuration',
@@ -50,6 +51,12 @@ EXACT_RELEASE_INPUTS = {
 
 
 def release_input_kind(relative):
+    if relative.parent.as_posix() == '.github/workflows' and relative.suffix in {'.yml', '.yaml'}:
+        return 'github_workflow'
+    if relative.parts[:2] == ('.github', 'actions') and relative.name in {'action.yml', 'action.yaml'}:
+        return 'github_action'
+    if relative.name.endswith('.dockerignore'):
+        return 'container_build_context'
     if relative.suffix == '.xcconfig':
         return 'xcode_build_configuration'
     return EXACT_RELEASE_INPUTS.get(relative.as_posix(), RELEASE_INPUTS.get(relative.name))
@@ -59,6 +66,7 @@ def is_source_input(relative):
     return relative.name in LOCKS or release_input_kind(relative) is not None
 EXCLUDED = {'.git', 'node_modules', 'vendor', '.dart_tool', 'build', 'artifacts'}
 NAME = re.compile(r'^[A-Za-z0-9_@][A-Za-z0-9_.@/-]{0,159}$')
+NPM_INSTANCE = re.compile(r'^(?:node_modules/(?:@[A-Za-z0-9_.-]+/)?[A-Za-z0-9_.-]+/)*node_modules/(?:@[A-Za-z0-9_.-]+/)?[A-Za-z0-9_.-]+$')
 VERSION = re.compile(r'^(?:v?[0-9x]+(?:\.[0-9x]+){1,3}(?:[-+][A-Za-z0-9._-]+)?|dev-[A-Za-z0-9._/-]{1,120})$')
 LICENSE = re.compile(r'^[A-Za-z0-9(][A-Za-z0-9.+() /_-]{0,199}$')
 
@@ -169,8 +177,8 @@ def json_components(text, lock, composer):
             # Workspace links require separate audited source resolution; even
             # a supplied version is not proof of a locked package's contents.
             if (not isinstance(package, dict) or not isinstance(instance, str)
-                    or '\\' in instance or not instance.startswith('node_modules/')
-                    or any(part in ['', '.', '..'] for part in instance.split('/'))):
+                    or not NPM_INSTANCE.fullmatch(instance)
+                    or any(part in ['', '.', '..', '@.', '@..'] for part in instance.split('/'))):
                 raise InventoryError('Invalid or unsupported npm package instance.')
             if 'link' in package and type(package['link']) is not bool:
                 raise InventoryError('Malformed npm workspace link declaration.')
@@ -250,6 +258,64 @@ def pub_components(text, lock):
     if not seen:
         raise InventoryError('Flutter locked packages are missing.')
     return packages
+
+
+def docker_base_images(raw):
+    text = raw.decode('utf-8')
+    # Heredocs or custom escapes can change instruction boundaries.
+    # Keep their file hash without interpreting potential script content.
+    if '<<' in text or re.search(r'^\s*#\s*escape\s*=', text, re.IGNORECASE | re.MULTILINE):
+        return None
+    stages = set()
+    bases = []
+    continued = False
+    for line_number, line in enumerate(text.splitlines(), 1):
+        stripped = line.strip()
+        if not stripped or stripped.startswith('#'):
+            continue
+        previous_continued, continued = continued, stripped.endswith('\\')
+        if previous_continued:
+            continue
+        parts = line.split()
+        if not parts or parts[0].lower() != 'from':
+            continue
+        arguments = parts[1:]
+        if arguments and re.fullmatch(r'--platform=[^\s]+', arguments[0]):
+            arguments = arguments[1:]
+        reference = arguments[0] if arguments else ''
+        stage_alias = (len(arguments) == 3 and arguments[1].lower() == 'as'
+                       and re.fullmatch(r'[A-Za-z][A-Za-z0-9_.-]*', arguments[2]))
+        digest = None
+        if len(arguments) != 1 and not stage_alias:
+            status = 'unresolved'
+        elif reference.lower() == 'scratch' or reference.lower() in stages:
+            status = 'internal'
+        else:
+            pinned = re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_./:-]*@sha256:([0-9a-f]{64})', reference)
+            if pinned:
+                status, digest = 'digest_pinned', pinned[1]
+            elif re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_./:-]*', reference):
+                status = 'mutable_reference'
+            else:
+                status = 'unresolved'
+        if stage_alias:
+            stages.add(arguments[2].lower())
+        bases.append({'line': line_number, 'status': status, 'sha256': digest})
+    return bases
+
+
+def gradle_distribution_digest(raw):
+    lines = [line.strip() for line in raw.decode('utf-8').splitlines()
+             if line.strip() and not line.lstrip().startswith(('#', '!'))]
+    if any(line.endswith('\\') or '\\' in re.split(r'[:=\s]', line, maxsplit=1)[0]
+           for line in lines):
+        return None
+    declarations = [line for line in lines
+                    if re.match(r'^distributionSha256Sum(?=[:=\s]|$)', line)]
+    if len(declarations) != 1:
+        return None
+    digest = re.fullmatch(r'distributionSha256Sum\s*=\s*([a-f0-9]{64})', declarations[0])
+    return digest[1] if digest else None
 
 
 def inventory(root):
@@ -346,8 +412,13 @@ def inventory(root):
 
     release_inputs = []
     for relative in selected_release_inputs:
-        _, evidence = read_source(relative)
-        release_inputs.append({**evidence, 'kind': release_input_kind(relative)})
+        raw, evidence = read_source(relative)
+        kind = release_input_kind(relative)
+        if kind == 'container_build':
+            evidence['base_images'] = docker_base_images(raw)
+        if kind == 'android_toolchain':
+            evidence['distribution_sha256'] = gradle_distribution_digest(raw)
+        release_inputs.append({**evidence, 'kind': kind})
 
     if commit:
         try:
@@ -376,6 +447,10 @@ def main():
     parser.add_argument('--root', type=Path, default=Path(__file__).resolve().parent.parent)
     parser.add_argument('--require-source-match', action='store_true',
                         help='Require a clean Git checkout with commit-matched locks and release inputs.')
+    parser.add_argument('--require-pinned-base-images', action='store_true',
+                        help='Require inspectable Dockerfile base declarations and SHA-256 pins for external images.')
+    parser.add_argument('--require-pinned-gradle', action='store_true',
+                        help='Require inspected Gradle wrappers to declare an unambiguous distribution SHA-256.')
     args = parser.parse_args()
     try:
         report = inventory(args.root)
@@ -387,6 +462,20 @@ def main():
                                       or report['release_inputs_match_source_commit'] is False):
         print(json.dumps({'error': 'Release inventory requires a clean Git checkout with commit-matched inputs.'}), file=sys.stderr)
         return 2
+    if args.require_pinned_base_images:
+        dockerfiles = [item for item in report['release_inputs'] if item['kind'] == 'container_build']
+        if not dockerfiles or any(
+            not item['base_images'] or any(
+                image['status'] not in {'digest_pinned', 'internal'} for image in item['base_images']
+            ) for item in dockerfiles
+        ):
+            print(json.dumps({'error': 'Release inventory requires inspectable Dockerfiles with SHA-256-pinned external base images.'}), file=sys.stderr)
+            return 2
+    if args.require_pinned_gradle:
+        wrappers = [item for item in report['release_inputs'] if item['kind'] == 'android_toolchain']
+        if not wrappers or any(item['distribution_sha256'] is None for item in wrappers):
+            print(json.dumps({'error': 'Release inventory requires Gradle distribution SHA-256 pins.'}), file=sys.stderr)
+            return 2
     print(json.dumps(report, sort_keys=True, indent=2))
     return 0
 

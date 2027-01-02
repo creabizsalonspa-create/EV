@@ -24,6 +24,10 @@ test('repository inventory covers every current language lock and never infers a
  assert(!data.manifests_without_inventory_lock.includes('services/business-api/package.json'));
  for (const [file, kind] of [
   ['infra/staging/Dockerfile', 'container_build'],
+  ['.dockerignore', 'container_build_context'],
+  ['infra/staging/Caddyfile', 'staging_edge_configuration'],
+  ['.github/workflows/ci.yml', 'github_workflow'],
+  ['.github/workflows/mobile.yml', 'github_workflow'],
   ['infra/staging/compose.yaml', 'container_deployment'],
   ['apps/mobile/android/gradle/wrapper/gradle-wrapper.properties', 'android_toolchain'],
   ['apps/mobile/android/gradle.properties', 'android_build_properties'],
@@ -49,6 +53,91 @@ test('repository inventory covers every current language lock and never infers a
  ]) {
   assert(data.release_inputs.some(input => input.path === file && input.kind === kind));
  }
+});
+test('both Android wrappers pin the declared Gradle distribution', () => {
+ const expected = '7ebdac923867a3cec0098302416d1e3c6c0c729fc4e2e05c10637a8af33a76c5';
+ const result = run(path.resolve('.'));
+ assert.equal(result.status, 0, result.stderr);
+ const inventory = JSON.parse(result.stdout);
+ for (const app of ['mobile', 'hasone-customer']) {
+  const wrapper = 'apps/'+app+'/android/gradle/wrapper/gradle-wrapper.properties';
+  const properties = fs.readFileSync(wrapper, 'utf8').split(/\r?\n/);
+  assert.deepEqual(properties.filter(line => line.startsWith('distributionUrl=')), [
+   'distributionUrl=https\\://services.gradle.org/distributions/gradle-8.12-all.zip',
+  ]);
+  assert.deepEqual(properties.filter(line => line.startsWith('distributionSha256Sum=')), [
+   'distributionSha256Sum=' + expected,
+  ]);
+  assert.equal(inventory.release_inputs.find(input => input.path === wrapper).distribution_sha256, expected);
+ }
+});
+test('Gradle evidence with duplicate declarations never reports a verified pin', t => {
+ const root = fixture(t);
+ inputs(root);
+ const digest = 'a'.repeat(64);
+ write(root, 'gradle-wrapper.properties',
+  'distributionUrl=https://DO-NOT-EMIT.example/file\n' +
+  'distributionSha256Sum=' + digest + '\n' +
+  'distributionSha256Sum:' + digest + '\n');
+ const result = run(root);
+ assert.equal(result.status, 0, result.stderr);
+ assert.equal(JSON.parse(result.stdout).release_inputs[0].distribution_sha256, null);
+ assert.doesNotMatch(result.stdout, /DO-NOT-EMIT/);
+ const rejected = run(root, '--require-pinned-gradle');
+ assert.equal(rejected.status, 2, rejected.stderr);
+ assert.equal(rejected.stdout, '');
+ write(root, 'gradle-wrapper.properties', 'distributionSha256Sum=' + digest + '\n');
+ const pinned = run(root, '--require-pinned-gradle');
+ assert.equal(pinned.status, 0, pinned.stderr);
+});
+test('Dockerfile base image evidence distinguishes pins, stages and unresolved references', t => {
+ const root = fixture(t);
+ inputs(root);
+ const digest = 'a'.repeat(64);
+ write(root, 'Dockerfile', [
+  'FROM --platform=$BUILDPLATFORM registry.example/project/base@sha256:' + digest + ' AS builder',
+  'RUN echo \\',
+  '  FROM SHOULD-NOT-EMIT',
+  'FROM builder AS final',
+  'FROM scratch',
+  'FROM registry.example/mutable:latest',
+  'FROM ${PRIVATE_SOURCE}',
+  'FROM https://user:DO-NOT-EMIT@example.test/image',
+ ].join('\n'));
+ write(root, 'scripts/Dockerfile', 'FROM alpine\nRUN <<EOF\nFROM not-an-image\nEOF\n');
+ const result = run(root);
+ assert.equal(result.status, 0, result.stderr);
+ const files = JSON.parse(result.stdout).release_inputs;
+ assert.deepEqual(files.find(file => file.path === 'Dockerfile').base_images, [
+  {line: 1, status: 'digest_pinned', sha256: digest},
+  {line: 4, status: 'internal', sha256: null},
+  {line: 5, status: 'internal', sha256: null},
+  {line: 6, status: 'mutable_reference', sha256: null},
+  {line: 7, status: 'unresolved', sha256: null},
+  {line: 8, status: 'unresolved', sha256: null},
+ ]);
+ assert.equal(files.find(file => file.path === 'scripts/Dockerfile').base_images, null);
+ assert.doesNotMatch(result.stdout, /registry\.example|DO-NOT-EMIT|SHOULD-NOT-EMIT|PRIVATE_SOURCE/);
+});
+test('release pin gate rejects missing, mutable and unresolved Dockerfile evidence', t => {
+ const root = fixture(t);
+ inputs(root);
+ const invoke = () => run(root, '--require-pinned-base-images');
+ assert.equal(invoke().status, 2);
+ for (const dockerfile of [
+  '# no FROM declaration\n',
+  'FROM alpine:latest\n',
+  'FROM ${PRIVATE_IMAGE}\n',
+  'FROM scratch\nRUN <<EOF\ntext\nEOF\n',
+ ]) {
+  write(root, 'Dockerfile', dockerfile);
+  const result = invoke();
+  assert.equal(result.status, 2);
+  assert.equal(result.stdout, '');
+  assert.doesNotMatch(result.stderr, /PRIVATE_IMAGE/);
+ }
+ write(root, 'Dockerfile', 'FROM alpine@sha256:' + 'b'.repeat(64) + ' AS base\nFROM base AS final\nFROM scratch\n');
+ assert.equal(invoke().status, 0);
 });
 test('duplicate JSON keys and malformed Flutter structure reject the entire inventory without source text',t=>{
  const root=fixture(t);write(root,'package-lock.json','{"lockfileVersion":3,"lockfileVersion":"DO-NOT-LEAK","packages":{}}');let result=run(root);assert.equal(result.status,2);assert.equal(result.stdout,'');assert.doesNotMatch(result.stderr,/DO-NOT-LEAK/);
@@ -128,8 +217,8 @@ test('oversized source locks fail before parsing and never return a partial inve
 test('release input hashes detect changes independently of language locks without emitting contents', t => {
  const root = fixture(t);
  inputs(root);
- const compose = 'infra/compose.yaml';
- write(root, compose, 'internal release configuration DO-NOT-EMIT');
+ const workflow = '.github/workflows/build.yaml';
+ write(root, workflow, 'internal release configuration DO-NOT-EMIT');
  const archive = JSON.parse(run(root).stdout);
  assert.equal(archive.release_inputs_match_source_commit, null);
  assert.equal(archive.release_inputs[0].matches_source_commit, null);
@@ -148,7 +237,7 @@ test('release input hashes detect changes independently of language locks withou
  const original = JSON.parse(clean.stdout);
  assert.equal(original.release_inputs_match_source_commit, true);
 
- write(root, compose, 'changed DO-NOT-EMIT');
+ write(root, workflow, 'changed DO-NOT-EMIT');
  write(root, 'untracked/Dockerfile', 'untracked DO-NOT-EMIT');
  const changed = JSON.parse(run(root).stdout);
  assert.equal(changed.lockfiles_match_source_commit, true);
@@ -159,8 +248,8 @@ test('release input hashes detect changes independently of language locks withou
 
  const outside = fixture(t);
  write(outside, 'external', 'outside DO-NOT-EMIT');
- fs.unlinkSync(path.join(root, compose));
- fs.symlinkSync(path.join(outside, 'external'), path.join(root, compose));
+ fs.unlinkSync(path.join(root, workflow));
+ fs.symlinkSync(path.join(outside, 'external'), path.join(root, workflow));
  const symlink = run(root);
  assert.equal(symlink.status, 2);
  assert.equal(symlink.stdout, '');
@@ -199,6 +288,11 @@ test('npm lock inventory rejects invented package paths, versioned links and mal
   ['node_modules//private-package',{version:'1.2.3'}],
   ['node_modules/private-package/',{version:'1.2.3'}],
   ['node_modules/./private-package',{version:'1.2.3'}],
+  ['node_modules/private-package/subdirectory',{version:'1.2.3'}],
+  ['node_modules/private-package/subdirectory/node_modules/demo',{version:'1.2.3'}],
+  ['node_modules/@scope',{version:'1.2.3'}],
+  ['node_modules/@scope/demo/extra',{version:'1.2.3'}],
+  ['node_modules/@../demo',{version:'1.2.3'}],
   ['node_modules/private-package',{version:'1.2.3',link:true,resolved:'apps/private'}],
   ['node_modules/private-package',{version:'1.2.3',link:'false'}],
   ['node_modules/private-package',{version:'1.2.3',dev:'false'}],
